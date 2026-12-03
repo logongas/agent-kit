@@ -8,12 +8,9 @@ Skills y herramientas para ser usados por los agentes de IA (Claude Code y OpenC
 skills/
 ├── global/     → enlazados en ~/.claude/skills (todos los proyectos)
 ├── java/       → enlazados en ./.claude/skills del proyecto que los elija
-├── angular/
-├── gh/
-└── glab/
+└── angular/
 templates/
-├── agents_docs/   → se copia al proyecto (wiki OKF y planes)
-└── AGENTS.md      → se copia al proyecto si no tiene
+└── AGENTS.md   → se copia al proyecto si no tiene
 bin/
 └── agent-kit-install.sh
 ```
@@ -38,9 +35,10 @@ agent-kit-install.sh --solo-global
 Desde la carpeta de un proyecto:
 
 ```bash
-agent-kit-install.sh                          # pregunta grupos y wiki
-agent-kit-install.sh --grupos java,gh --wiki  # sin preguntas
-agent-kit-install.sh --grupos ""              # quita los grupos del proyecto
+agent-kit-install.sh                               # pregunta grupos, AGENTS.md y agent-config.json
+agent-kit-install.sh --grupos java --agents-md     # sin preguntar grupos ni AGENTS.md
+agent-kit-install.sh --grupos ""                   # quita los grupos del proyecto
+agent-kit-install.sh --no-config                   # no crea agent-config.json
 ```
 
 Cada vez que se lanza:
@@ -49,8 +47,33 @@ Cada vez que se lanza:
 2. En el proyecto:
    - Enlaza en `./.claude/skills` los grupos elegidos, proponiendo marcados los que ya tiene, y quita los enlaces de los grupos desmarcados.
    - Añade los enlaces a `.git/info/exclude`, para que no entren en el git del proyecto.
-3. Si el proyecto no tiene `agents_docs/`, pregunta si crearlo, junto con `AGENTS.md`, desde la plantilla.
+3. Si el proyecto no tiene `AGENTS.md`, pregunta si crearlo desde la plantilla.
+4. Si el proyecto no tiene `agent-config.json`, pregunta sus valores y lo crea (ver abajo). Si ya lo tiene, no lo toca.
 
 Solo toca enlaces que apuntan al kit. Una carpeta real o un enlace a otro sitio con el mismo nombre se deja como está y se avisa.
 
 Al lanzarse por primera vez instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los globales solos. En los proyectos, los skills editados ya se ven al momento por el enlace. Solo hay que volver a lanzar el script en un proyecto cuando se añade o se borra un skill de alguno de sus grupos.
+
+## `agent-config.json`
+
+Los skills necesitan en la raíz del proyecto un `agent-config.json` con, al menos, estos valores:
+
+```json
+{
+    "repositorio": "gitlab",
+    "ramaPrincipalDesarrollo": "develop",
+    "wiki": "agents_wiki",
+    "planes": "agents_plans"
+}
+```
+
+- `repositorio`: `"github"` o `"gitlab"`.
+- `ramaPrincipalDesarrollo`: rama donde acaba el trabajo y de la que salen las de los issues.
+- `wiki`: carpeta de la wiki del proyecto.
+- `planes`: carpeta de los planes.
+
+El instalador propone como valores por defecto la plataforma que dice la URL de `origin`, `develop`, `agents_wiki` y `agents_plans`, que son también los que usan los skills si falta una entrada. El fichero se commitea en el proyecto.
+
+## Wiki y planes
+
+La wiki es una carpeta normal de Markdown que empieza vacía: no hay plantilla. Cómo se lee y cómo se escribe lo dicen los skills globales `k-wiki-read` y `k-wiki-update`, y su descripción dice cuándo se usan, así que el `AGENTS.md` del proyecto no tiene que decir nada de la wiki. Los planes los escriben y aplican `do-plan` y `do-plan-aplicar`. En los dos, una ruta con `/` inicial parte de la raíz del repositorio.

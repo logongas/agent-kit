@@ -4,8 +4,10 @@
 # 1. Siempre: enlaza skills/global/* en ~/.claude/skills (y quita los enlaces
 #    del kit que ya no existen).
 # 2. En la carpeta desde la que se lanza (si no es $HOME ni el propio kit):
-#    pregunta qué grupos (java, angular, gh, glab…) enlazar en ./.claude/skills
-#    y, si no existe, si se crea agents_docs/ (wiki) y AGENTS.md desde la plantilla.
+#    pregunta qué grupos (java, angular…) enlazar en ./.claude/skills
+#    y, si no existe, si se crea AGENTS.md desde la plantilla.
+# 3. Si el proyecto no tiene agent-config.json (configuración que leen los skills),
+#    pregunta sus valores y lo crea.
 #
 # Solo toca enlaces que apuntan al kit: una carpeta real o un enlace a otro
 # sitio con el mismo nombre se respeta y se avisa.
@@ -26,7 +28,9 @@ Sin opciones pregunta qué grupos instalar en el proyecto de la carpeta actual.
 
   --grupos java,gh   Grupos a dejar instalados en el proyecto, sin preguntar
                      (--grupos "" quita todos). Disponibles: $(grupos_disponibles | tr '\n' ' ')
-  --wiki | --no-wiki Crear o no agents_docs/ y AGENTS.md si no existen, sin preguntar
+  --agents-md | --no-agents-md
+                     Crear o no AGENTS.md desde la plantilla si no existe, sin preguntar
+  --no-config        No crear agent-config.json si no existe
   --solo-global      Solo actualizar ~/.claude/skills
   -h, --help         Esta ayuda
 EOF
@@ -86,6 +90,16 @@ limpiar() {
 
 interactivo() { [ -t 0 ] && [ -t 1 ]; }
 
+preguntar_valor() { # $1 pregunta, $2 valor por defecto. Escribe la respuesta en stdout
+    local r
+    if command -v whiptail >/dev/null; then
+        r="$(whiptail --title agent-kit --inputbox "$1" 10 70 "$2" 3>&1 1>&2 2>&3)" || return 1
+    else
+        read -r -p "$1 [$2] " r </dev/tty 2>/dev/tty
+    fi
+    printf '%s\n' "${r:-$2}"
+}
+
 preguntar_si() { # $1 pregunta, $2 valor por defecto (si|no)
     local r
     if command -v whiptail >/dev/null; then
@@ -100,13 +114,14 @@ preguntar_si() { # $1 pregunta, $2 valor por defecto (si|no)
 
 # ---------- opciones ----------
 
-GRUPOS_SET=0; GRUPOS_ARG=""; WIKI_ARG=""; SOLO_GLOBAL=0
+GRUPOS_SET=0; GRUPOS_ARG=""; AGENTS_MD_ARG=""; SOLO_GLOBAL=0; CONFIG=1
 while [ $# -gt 0 ]; do
     case "$1" in
         --grupos) [ $# -ge 2 ] || { uso >&2; exit 1; }; GRUPOS_SET=1; GRUPOS_ARG="$2"; shift 2 ;;
         --grupos=*) GRUPOS_SET=1; GRUPOS_ARG="${1#*=}"; shift ;;
-        --wiki) WIKI_ARG=si; shift ;;
-        --no-wiki) WIKI_ARG=no; shift ;;
+        --agents-md) AGENTS_MD_ARG=si; shift ;;
+        --no-agents-md) AGENTS_MD_ARG=no; shift ;;
+        --no-config) CONFIG=0; shift ;;
         --solo-global) SOLO_GLOBAL=1; shift ;;
         -h|--help) uso; exit 0 ;;
         *) aviso "Opción desconocida: $1"; uso >&2; exit 1 ;;
@@ -221,23 +236,42 @@ if git -C "$PROJ" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     cat "$tmp" > "$exclude"; rm "$tmp"
 fi
 
-# ---------- 3. wiki ----------
+# ---------- 3. AGENTS.md ----------
 
-if [ -e "$PROJ/agents_docs" ]; then
-    info "agents_docs/ ya existe: no se toca."
+if [ -e "$PROJ/AGENTS.md" ]; then
+    info "AGENTS.md ya existe: no se toca."
 else
-    crear="$WIKI_ARG"
+    crear="$AGENTS_MD_ARG"
     if [ -z "$crear" ]; then
-        if interactivo && preguntar_si "¿Crear agents_docs/ (wiki del proyecto) y AGENTS.md desde la plantilla?" no; then crear=si; else crear=no; fi
+        if interactivo && preguntar_si "¿Crear AGENTS.md desde la plantilla?" no; then crear=si; else crear=no; fi
     fi
     if [ "$crear" = si ]; then
-        cp -r "$KIT/templates/agents_docs" "$PROJ/agents_docs"
-        info "  + agents_docs/ (cambia PROYECTO y RESUMEN en agents_docs/index.md y agents_docs/wiki/index.md)"
-        if [ -e "$PROJ/AGENTS.md" ]; then
-            info "  AGENTS.md ya existe: no se toca. Copia de la plantilla la sección «Documentación del proyecto» si no la tiene."
-        else
-            cp "$KIT/templates/AGENTS.md" "$PROJ/AGENTS.md"
-            info "  + AGENTS.md (rellena RESUMEN, Órdenes y Convenciones)"
-        fi
+        cp "$KIT/templates/AGENTS.md" "$PROJ/AGENTS.md"
+        info "  + AGENTS.md (rellena RESUMEN, Órdenes y Convenciones)"
     fi
+fi
+
+# ---------- 4. agent-config.json ----------
+
+CONFIG_JSON="$PROJ/agent-config.json"
+if [ -e "$CONFIG_JSON" ]; then
+    info "agent-config.json ya existe: no se toca."
+elif [ "$CONFIG" = 0 ]; then
+    :
+elif ! interactivo; then
+    aviso "El proyecto no tiene agent-config.json y no hay terminal para preguntar sus valores: lánzalo en una terminal para crearlo"
+else
+    # Por defecto: la plataforma según la URL de origin, develop, agents_wiki y agents_plans
+    origen="$(git -C "$PROJ" remote get-url origin 2>/dev/null || true)"
+    case "$origen" in *github*) repo=github ;; *) repo=gitlab ;; esac
+    while :; do
+        repo="$(preguntar_valor "agent-config.json — repositorio (github o gitlab):" "$repo")" || { info "Cancelado."; exit 1; }
+        case "$repo" in github|gitlab) break ;; *) aviso "repositorio tiene que ser github o gitlab" ;; esac
+    done
+    rama="$(preguntar_valor "agent-config.json — ramaPrincipalDesarrollo (rama donde acaba todo el trabajo y de la que salen las de los issues):" develop)" || { info "Cancelado."; exit 1; }
+    wiki="$(preguntar_valor "agent-config.json — wiki (carpeta de la wiki del proyecto):" agents_wiki)" || { info "Cancelado."; exit 1; }
+    planes="$(preguntar_valor "agent-config.json — planes (carpeta de los planes):" agents_plans)" || { info "Cancelado."; exit 1; }
+    printf '{\n    "repositorio": "%s",\n    "ramaPrincipalDesarrollo": "%s",\n    "wiki": "%s",\n    "planes": "%s"\n}\n' \
+        "$repo" "$rama" "$wiki" "$planes" > "$CONFIG_JSON"
+    info "  + agent-config.json (commitéalo: es la configuración de los skills para este proyecto)"
 fi
