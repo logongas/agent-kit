@@ -6,7 +6,7 @@
 # 2. En la carpeta desde la que se lanza (si no es $HOME ni el propio kit):
 #    pregunta qué grupos (java, angular…) enlazar en ./.claude/skills
 #    y, si no existe, si se crea AGENTS.md desde la plantilla.
-# 3. Si el proyecto no tiene agent-config.json (configuración que leen los skills),
+# 3. Si el proyecto no tiene agents.config.json (configuración que leen los skills),
 #    pregunta sus valores y lo crea.
 #
 # Solo toca enlaces que apuntan al kit: una carpeta real o un enlace a otro
@@ -26,11 +26,12 @@ Uso: agent-kit-install.sh [opciones]
 
 Sin opciones pregunta qué grupos instalar en el proyecto de la carpeta actual.
 
-  --grupos java,gh   Grupos a dejar instalados en el proyecto, sin preguntar
+  --grupos java,angular
+                     Grupos a dejar instalados en el proyecto, sin preguntar
                      (--grupos "" quita todos). Disponibles: $(grupos_disponibles | tr '\n' ' ')
   --agents-md | --no-agents-md
                      Crear o no AGENTS.md desde la plantilla si no existe, sin preguntar
-  --no-config        No crear agent-config.json si no existe
+  --no-config        No crear agents.config.json si no existe
   --solo-global      Solo actualizar ~/.claude/skills
   -h, --help         Esta ayuda
 EOF
@@ -56,7 +57,8 @@ skills_de_grupo() {
 
 # Enlaza el skill $1 dentro de la carpeta $2. Devuelve 1 si no lo pudo enlazar.
 enlazar() {
-    local origen="$1" dest="$2/$(basename "$1")" actual
+    local origen="$1" dest actual
+    dest="$2/$(basename "$1")"
     if [ -L "$dest" ]; then
         actual="$(readlink "$dest")"
         [ "$actual" = "$origen" ] && return 0
@@ -95,7 +97,7 @@ preguntar_valor() { # $1 pregunta, $2 valor por defecto. Escribe la respuesta en
     if command -v whiptail >/dev/null; then
         r="$(whiptail --title agent-kit --inputbox "$1" 10 70 "$2" 3>&1 1>&2 2>&3)" || return 1
     else
-        read -r -p "$1 [$2] " r </dev/tty 2>/dev/tty
+        read -r -p "$1 [$2] " r </dev/tty 2>/dev/tty || { echo >/dev/tty; return 1; }
     fi
     printf '%s\n' "${r:-$2}"
 }
@@ -230,6 +232,19 @@ if git -C "$PROJ" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
             git -C "$top" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1 && aviso "$rel ya está commiteado en el proyecto: quítalo con git rm --cached $rel"
         done
     fi
+    # El exclude es común a todos los worktrees del repo: se conservan las entradas
+    # de otras carpetas o worktrees que sigan siendo enlaces al kit.
+    mapfile -t raices < <(git -C "$PROJ" worktree list --porcelain | sed -n 's/^worktree //p')
+    while IFS= read -r e; do
+        [ -n "$e" ] || continue
+        for r in "${raices[@]}"; do
+            if [ -L "$r$e" ]; then
+                case "$(readlink "$r$e")" in "$SKILLS"/*) entradas+="$e"$'\n'; break ;; esac
+            fi
+        done
+    done < <(awk -v ini="$MARCA_INI" -v fin="$MARCA_FIN" '$0==ini{f=1;next} $0==fin{f=0;next} f' "$exclude")
+    entradas="$(sort -u <<<"$entradas" | sed '/^$/d')"
+    [ -z "$entradas" ] || entradas+=$'\n'
     tmp="$(mktemp)"
     awk -v ini="$MARCA_INI" -v fin="$MARCA_FIN" '$0==ini{f=1;next} $0==fin{f=0;next} !f' "$exclude" > "$tmp"
     [ -n "$entradas" ] && printf '%s\n%s%s\n' "$MARCA_INI" "$entradas" "$MARCA_FIN" >> "$tmp"
@@ -251,27 +266,27 @@ else
     fi
 fi
 
-# ---------- 4. agent-config.json ----------
+# ---------- 4. agents.config.json ----------
 
-CONFIG_JSON="$PROJ/agent-config.json"
+CONFIG_JSON="$PROJ/agents.config.json"
 if [ -e "$CONFIG_JSON" ]; then
-    info "agent-config.json ya existe: no se toca."
+    info "agents.config.json ya existe: no se toca."
 elif [ "$CONFIG" = 0 ]; then
     :
 elif ! interactivo; then
-    aviso "El proyecto no tiene agent-config.json y no hay terminal para preguntar sus valores: lánzalo en una terminal para crearlo"
+    aviso "El proyecto no tiene agents.config.json y no hay terminal para preguntar sus valores: lánzalo en una terminal para crearlo"
 else
     # Por defecto: la plataforma según la URL de origin, develop, agents_wiki y agents_plans
     origen="$(git -C "$PROJ" remote get-url origin 2>/dev/null || true)"
-    case "$origen" in *github*) repo=github ;; *) repo=gitlab ;; esac
+    case "$origen" in *github*) repo_def=github ;; *) repo_def=gitlab ;; esac
     while :; do
-        repo="$(preguntar_valor "agent-config.json — repositorio (github o gitlab):" "$repo")" || { info "Cancelado."; exit 1; }
+        repo="$(preguntar_valor "agents.config.json — repositorio (github o gitlab):" "$repo_def")" || { info "Cancelado."; exit 1; }
         case "$repo" in github|gitlab) break ;; *) aviso "repositorio tiene que ser github o gitlab" ;; esac
     done
-    rama="$(preguntar_valor "agent-config.json — ramaPrincipalDesarrollo (rama donde acaba todo el trabajo y de la que salen las de los issues):" develop)" || { info "Cancelado."; exit 1; }
-    wiki="$(preguntar_valor "agent-config.json — wiki (carpeta de la wiki del proyecto):" agents_wiki)" || { info "Cancelado."; exit 1; }
-    planes="$(preguntar_valor "agent-config.json — planes (carpeta de los planes):" agents_plans)" || { info "Cancelado."; exit 1; }
+    rama="$(preguntar_valor "agents.config.json — ramaPrincipalDesarrollo (rama donde acaba todo el trabajo y de la que salen las de los issues):" develop)" || { info "Cancelado."; exit 1; }
+    wiki="$(preguntar_valor "agents.config.json — wiki (carpeta de la wiki del proyecto):" agents_wiki)" || { info "Cancelado."; exit 1; }
+    planes="$(preguntar_valor "agents.config.json — planes (carpeta de los planes):" agents_plans)" || { info "Cancelado."; exit 1; }
     printf '{\n    "repositorio": "%s",\n    "ramaPrincipalDesarrollo": "%s",\n    "wiki": "%s",\n    "planes": "%s"\n}\n' \
         "$repo" "$rama" "$wiki" "$planes" > "$CONFIG_JSON"
-    info "  + agent-config.json (commitéalo: es la configuración de los skills para este proyecto)"
+    info "  + agents.config.json (commitéalo: es la configuración de los skills para este proyecto)"
 fi
