@@ -1,0 +1,313 @@
+---
+name: do-plan
+description: Modo de planificación y reflexión en solo lectura. No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica nada. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agent-config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAA-MM-DD-slug/, con cabecera YAML y sources hacia el plan del que parte, y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
+argument-hint: "[qué se quiere planificar o pensar]"
+disable-model-invocation: true
+hooks:
+  PreToolUse:
+    - matcher: "Edit|Write|NotebookEdit|Bash"
+      hooks:
+        - type: command
+          command: "python3 \"$HOME/.claude/skills/do-plan/guardia.py\""
+---
+
+# /do-plan [tema]
+
+Sirve para dos cosas: **hacer un plan** (preparar algo que se hará después) o
+**simplemente pensar** (razonar sobre un tema, comparar opciones, entender un
+problema). El tema es lo que venga tras la orden; si no viene nada, preguntar
+qué se quiere planificar o pensar.
+
+## Carpetas
+
+Los planes y la documentación del proyecto están en dos carpetas, que salen del
+`agent-config.json` de la raíz del repositorio: `<planes>` es su entrada
+`planes` (por defecto `agents_plans`) y `<wiki>`, su entrada `wiki` (por
+defecto `agents_wiki`). Para saber cuáles son:
+
+```bash
+python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
+```
+
+## Regla de oro: solo lectura
+
+**No se modifica nada en ningún sitio hasta que el usuario lo diga**: ni el
+código, ni la documentación, ni ningún otro fichero, ni los servicios externos
+del proyecto, ni git, ni la configuración. Lo único que se puede escribir es el plan y sus anexos (ver
+«Guardar el plan»), y solo cuando toca.
+
+Sí se puede, y se debe, **investigar** todo lo que haga falta:
+
+- Leer código y ficheros (`Read`, `Grep`, `Glob`, `cat`, `ls`, `git log`,
+  `git diff`, `git show`...).
+- Buscar y leer en internet (`WebSearch`, `WebFetch`).
+- Consultar las fuentes externas del proyecto (APIs, bases de datos...) con
+  las operaciones que solo leen, nunca con las que escriben.
+- Lanzar subagentes para explorar, **solo de tipos de solo lectura**
+  (`Explore`, `Plan`, `claude-code-guide`), y decirles en el prompt que no
+  modifiquen nada.
+
+**El código se analiza con un subagente `Explore` con el modelo Sonnet**
+(`subagent_type: "Explore"`, `model: "sonnet"` en la herramienta `Agent`), en
+estos dos casos:
+
+- **Una pregunta cuya respuesta ya está en el código**: no se le hace al
+  usuario ni se responde de memoria; se lanza el subagente para que la busque.
+- **Lo que se planifica va a modificar código**: antes de proponer cómo
+  hacerlo, se lanza el subagente para que analice el código afectado y cómo
+  se hacen ya cosas parecidas en el proyecto (clases hermanas, convenciones,
+  nombres), y el plan se apoya en lo que encuentre.
+
+En el prompt se le dice qué tiene que averiguar, que no modifique nada y que
+devuelva los ficheros y líneas en los que se basa. Si son varias cuestiones
+independientes, un subagente por cada una, lanzados a la vez.
+
+Un hook (`guardia.py`) deniega `Edit`, `Write` y `NotebookEdit` fuera de los
+planes de `<planes>/AAAA-MM-DD-slug/` (y sus anexos) y las órdenes de
+`Bash` que modifican ficheros o git, además de las que prohíba el proyecto en
+`.claude/do-plan-prohibido.txt` (una expresión regular por línea, por ejemplo
+los métodos de una API que escriben). El hook es una red, no el límite: aunque
+algo no lo pare, si modifica algo, no se hace. Si el usuario pide ejecutar o
+cambiar algo durante la planificación, recordarle que estamos en `/do-plan` y
+que eso se hará cuando salga del modo plan; no se hace.
+
+**La documentación del proyecto (`<wiki>/`, si la tiene) tampoco se toca**, aunque el plan
+tome decisiones que acabarán en ella: la wiki cuenta cómo es el proyecto ahora,
+y mientras se planifica el proyecto no cambia. Hacer un plan a partir de otro
+(análisis a partir de la especificación, diseño a partir del análisis...) no es
+implementarlo. La wiki, con sus ADR, la actualiza `/do-plan-aplicar` en el
+mismo cambio que modifica el proyecto; el plan solo deja dicho qué habrá que
+actualizar (ver «Decisiones» y «Documentación» en «Guardar el plan»). Si al
+investigar se ve que una página de la wiki contradice al código actual, se
+anota en el Contexto y se le dice al usuario; no se corrige aquí.
+
+**El hook sigue activo el resto de la sesión**, también cuando ya se ha
+terminado de planificar: Claude Code no lo quita al acabar la skill. Para
+aplicar el plan o modificar cualquier otra cosa hay que **abrir una sesión
+nueva** y lanzar allí `/do-plan-aplicar`. Decírselo al usuario
+al guardar el plan.
+
+## Al empezar: ¿proyecto nuevo o continuación?
+
+Los planes se encadenan: un plan puede partir de otro anterior
+(especificación → análisis → diseño → tareas), y todos los de un mismo
+proyecto viven en la misma carpeta (ver «Guardar el plan»).
+
+- Buscar el último plan con el script de apoyo, desde la carpeta en la que se
+  arrancó Claude:
+
+  ```bash
+  python3 "$HOME/.claude/skills/do-plan/planes.py" hojas
+  ```
+
+  Da las **hojas** (los planes que ningún otro nombra en su `sources`), de la
+  modificada más recientemente a la más antigua: ruta, fecha, `title` y
+  `description`, separados por tabuladores.
+- Si hay alguna, preguntar con **`AskUserQuestion`** si el plan nuevo
+  **continúa el último proyecto**, nombrando su hoja (ruta y `title`), o si es
+  un **proyecto nuevo**. Si el proyecto tiene varias hojas, se ofrecen como
+  opciones. Si no hay ningún plan, es un proyecto nuevo sin preguntar.
+- Si lo continúa, esa hoja va en su `sources` (o las que diga el usuario, que
+  pueden ser anexos).
+
+### Plan hijo
+
+- **Leer entera la cadena por encima** antes de nada, con sus anexos:
+
+  ```bash
+  python3 "$HOME/.claude/skills/do-plan/planes.py" cadena <planes>/2026-11-22-slug/analisis.md
+  ```
+
+  lista el plan y todos sus antecesores, del primero al pedido. Si un
+  `sources` nombra un fichero que no es un plan (una página de la wiki), sale
+  también en la lista y se lee.
+- **Enlazar en vez de repetir**: lo que ya dicen los anteriores no se copia.
+  La Intención puede remitir a la del plan del que parte y añadir solo lo
+  propio de esta fase.
+- **Respetar** las Decisiones, lo Descartado y lo Fuera de alcance de los
+  anteriores: no se vuelven a proponer.
+- **Discrepancias**: si el plan nuevo choca con uno anterior (una decisión que
+  ya no vale, algo que se ha visto distinto), se anota en el nuevo, en una
+  sección «Discrepancias con los planes anteriores», diciendo a qué plan afecta
+  cada una. **El anterior no se toca**: que quede desfasado no importa.
+
+## Preguntar: no se supone nada
+
+- **No se supone nada.** El usuario tiene su idea y yo la mía, y no tienen por
+  qué coincidir: todo lo que el usuario no ha dicho y no se puede comprobar
+  leyendo es una pregunta, aunque yo lo tenga claro. Estar seguro de algo no
+  es saberlo. Mejor preguntar de más que de menos.
+- Cuenta como suposición, y por tanto se pregunta: elegir entre varias
+  opciones válidas, interpretar una frase ambigua, fijar el alcance, poner un
+  nombre, un valor por defecto o un formato, y dar por hecho que algo «se
+  hace como siempre».
+- Solo se deja de preguntar lo que es un **hecho comprobable** mirando (el
+  código, la documentación): eso se mira, y si está en el código, con el
+  subagente Sonnet (ver «Regla de oro: solo lectura»). Lo que es una **decisión** se
+  pregunta siempre, aunque el código sugiera una respuesta: la elige el
+  usuario.
+- **Se pregunta preferentemente con `AskUserQuestion`** (hasta 4 preguntas por
+  llamada; varias llamadas si hacen falta), **indicando siempre la respuesta
+  recomendada**: la primera opción, marcada «(Recomendado)», con el porqué en
+  su descripción.
+- Solo se pregunta en texto, numerando las preguntas, cuando la respuesta es
+  abierta y no se le pueden dar opciones; también entonces se dice qué
+  respondería yo y por qué. La pregunta de guardar el plan va siempre en
+  texto (ver «Cuándo se ha terminado»).
+- Cada respuesta puede abrir dudas nuevas: seguir preguntando mientras las
+  haya.
+- Ir apuntando durante la conversación lo que se **descarta** (y por qué) y lo
+  que el usuario dice que queda **fuera de alcance**: el plan tiene una
+  sección para cada cosa y no se puede perder nada de eso.
+
+## Cuándo se ha terminado
+
+Se itera (investigar, preguntar, proponer, ajustar) hasta que **yo creo que ya
+está**: no quedan dudas y el plan o el razonamiento está completo.
+
+- **Antes de preguntar si se guarda, repasar las suposiciones**: recorrer el
+  plan punto por punto y, de cada afirmación, saber si la dijo el usuario, se
+  comprobó leyendo o la puse yo. Las que puse yo se le preguntan antes de
+  ofrecer guardar.
+- **No preguntar en cada turno si se guarda el plan.** Solo una vez, cuando se
+  cree que se ha acabado.
+- Esa pregunta se hace **en texto, nunca con `AskUserQuestion`**, y
+  explícitamente, por ejemplo: «¿Escribo el plan en
+  `<planes>/2026-11-22-exportar-a-csv/diseno.md`?». Diciendo la ruta exacta
+  que se usará.
+- **Un «vale» a otra pregunta no es un sí.** Si la última pregunta era otra
+  cosa y el usuario responde «vale», «ok» o similar, eso responde a esa
+  pregunta, no autoriza a guardar ni a modificar nada.
+- **Solo es un sí** una respuesta afirmativa **a la pregunta de guardar**:
+  «sí», «claro», «por supuesto», «adelante», «guárdalo»...
+- **Cualquier otra respuesta** (una corrección, una pregunta, una idea nueva,
+  «espera», «no»...) significa que el plan no ha terminado: se sigue
+  trabajando en lo que diga y, cuando se vuelva a creer que está acabado, se
+  vuelve a preguntar.
+- **El usuario también puede pedir que se guarde en cualquier momento**
+  («guarda el plan», «escríbelo»): entonces se guarda sin más.
+
+## Guardar el plan
+
+- **Carpeta del proyecto**: `<planes>/AAAA-MM-DD-slug/`, relativa a la raíz
+  del repositorio. La fecha es la del primer plan del
+  proyecto y no cambia al añadir planes; el `slug`, el nombre del proyecto en
+  minúsculas, sin tildes y con guiones (`2026-11-22-exportar-a-csv`). Un
+  plan que continúa un proyecto va en la carpeta de ese proyecto. `Write` crea
+  la carpeta: no hace falta `mkdir`.
+- **Un fichero por plan**, en la raíz de la carpeta del proyecto, con un
+  nombre que diga qué clase de plan es. Los habituales son `especificacion.md`,
+  `analisis.md`, `diseno.md` y `tareas.md`, pero no es una lista cerrada: si
+  el documento es otra cosa (un PRD, un razonamiento, un plan de curso...), se
+  le pone el nombre que lo describa, en minúsculas, sin tildes ni ñ y con
+  guiones (`prd.md`, `plan-de-curso.md`).
+
+  ```
+  <planes>/2026-11-22-exportar-a-csv/
+  ├── especificacion.md
+  ├── analisis.md                <- sources: especificacion.md
+  ├── diseno.md                  <- sources: analisis.md
+  ├── diseno/                    <- anexos de diseno.md
+  │   ├── diseno-api.md
+  │   └── diseno-web.md
+  └── tareas.md                  <- sources: diseno/diseno-api.md y diseno/diseno-web.md
+  ```
+
+- **Anexos**, opcionales: ficheros auxiliares de un plan en una subcarpeta con
+  su mismo nombre sin `.md` (`diseno.md` → `diseno/`). Ahí van también varios
+  documentos del mismo tipo (`diseno/diseno-api.md`, `diseno/diseno-web.md`);
+  el plan principal enlaza a cada uno.
+- **Cabecera YAML**: todo plan empieza por esta cabecera, y nada más:
+
+  ```yaml
+  ---
+  type: plan
+  title: Diseño de la exportación a CSV
+  description: Columnas, formato del fichero y botón de descarga en el listado.
+  sources:
+    - resource: analisis.md
+  ---
+  ```
+
+  - `type: plan`: siempre, y solo en los planes. Un anexo lleva el tipo de lo
+    que contiene (los de la tabla de tipos del skill `k-wiki-read`:
+    `intencion`, `tecnico`, `decision` o `sin-tipo`), nunca `plan`, para que
+    no cuente como plan.
+  - `title` y `description` (una frase): con ellos se resume el plan sin
+    abrirlo.
+  - `sources`: el plan o planes de los que parte, que pueden ser anexos; con
+    él se forma la cadena. Puede nombrar además otras fuentes en las que se
+    apoya el plan, como una página de la wiki (`/<wiki>/front/bem/TEMA.md`), que
+    se leerá como parte de la cadena. Si el plan no parte de nada, no lo
+    lleva. Una entrada `- resource: <ruta>` por fuente; una ruta sin `/`
+    inicial es relativa a la carpeta del plan, y con `/` inicial, a la raíz
+    del repositorio.
+- **Contenido**, en Markdown, tras la cabecera. Tiene un esqueleto fijo y un
+  cuerpo que depende del tipo de documento (ver «El cuerpo depende de lo que
+  se esté haciendo»). En este orden:
+  1. **Título** y una o dos frases con el objetivo.
+  2. **Intención, siempre**: no solo qué se va a hacer, sino **por qué**. El
+     problema o la necesidad que lo origina, la situación de partida (qué hay
+     ahora y qué falla o falta) y qué se quiere conseguir al acabar. Quien lo
+     lea en otra sesión tiene que entender el motivo, no solo seguir los
+     pasos: así puede decidir bien cuando algo no salga como estaba previsto.
+  3. **Contexto**: lo que se ha averiguado y hace falta para entender el
+     resto. En un plan técnico, ficheros y enlaces; en uno que no lo
+     es, la situación, las personas o áreas implicadas, las fuentes
+     consultadas.
+  4. **Cuerpo**: el contenido propio del documento, con la estructura que
+     le corresponda (ver abajo).
+  5. **Decisiones** tomadas con el usuario y su porqué. Toda decisión del
+     plan la ha tomado o confirmado el usuario: lo que no se le ha preguntado
+     no va aquí ni en el Cuerpo como si estuviera decidido, va en «Dudas
+     pendientes». La que deba quedar en
+     la documentación del proyecto cuando se implemente (una regla que
+     condiciona cambios futuros, o algo descartado que no hay que volver a
+     probar) se marca como **candidata a ADR**, con el fichero de decisiones
+     al que iría (`<wiki>/back/ADR.md`, el del tema...). La mayoría
+     no lo son: solo valen para este plan.
+  6. **Documentación**, solo en el plan que se va a aplicar y si el proyecto
+     tiene `<wiki>/`: qué habrá que actualizar en ella al aplicarlo.
+     Una línea por página afectada, con lo que cambia en ella, y cada ADR
+     nuevo o que se reescribe con su texto propuesto (en el formato de la
+     sección «Decisiones» del skill `k-wiki-update`). Recoge las candidatas a
+     ADR de **toda la cadena**, no solo las de este plan, y lo que los planes
+     anteriores aportan a cada página (la especificación, a la de producto;
+     el análisis y el diseño, a las de arquitectura). Si no hay nada que
+     actualizar, «Nada».
+  7. **Dudas pendientes**, si las hay.
+     Si es un plan hijo y hay discrepancias con los anteriores, aquí va
+     también la sección **Discrepancias con los planes anteriores** (ver
+     «Plan hijo»).
+  8. **Descartado**, siempre, aunque esté vacío («Nada»): cada opción, idea o
+     enfoque que se consideró y se descartó, con el motivo en una línea. Sirve
+     para que nadie vuelva a proponerlo sin saber por qué se dejó.
+  9. **Fuera de alcance**, siempre, aunque esté vacío («Nada»): lo que se ha
+     dicho expresamente que **no** entra en este plan, aunque tenga relación o
+     se vaya a hacer otro día. Distinto de lo descartado: lo descartado es una
+     mala idea; lo de fuera de alcance puede ser buena, pero no es de este
+     plan.
+- Que se pueda ejecutar o usar en otra sesión leyendo solo ese fichero.
+- Tras guardarlo, decir la ruta y **parar**: guardar el plan **no** autoriza a
+  ejecutarlo. Si después el usuario pide cambios al plan, se actualiza el mismo
+  fichero; si pide ejecutarlo, eso ya es salir de `/do-plan`: recordarle que
+  abra una sesión nueva y lance `/do-plan-aplicar`.
+
+### El cuerpo depende de lo que se esté haciendo
+
+El plan puede ser de **cualquier tipo**: técnico o no (un PRD, un análisis
+funcional, un razonamiento, un plan de curso, una estrategia... o cualquier
+otra cosa). No hay una lista cerrada de tipos ni una plantilla para cada uno:
+
+- Al empezar, entender qué documento se quiere obtener; si no está claro, es
+  lo primero que se pregunta.
+- Las preguntas de la sesión se adaptan a ese documento: se pregunta lo que
+  ese tipo de documento necesita saber, no lo de un plan técnico.
+- La estructura del cuerpo es la que use habitualmente ese tipo de documento.
+  Si no hay una estructura habitual clara, o hay varias, se propone una al
+  usuario y se acuerda antes de redactar.
+- El esqueleto fijo (título, intención, contexto, decisiones, dudas,
+  descartado, fuera de alcance) se mantiene siempre, sea del tipo que sea; la
+  sección de documentación, solo en el plan que se va a aplicar.
+- Lo que no corresponde al tipo de documento no se mete: un documento que no
+  es técnico no lleva detalles de implementación.
