@@ -1,6 +1,6 @@
 ---
 name: do-git-issue-create
-description: Crea un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agent-config.json, a partir de la descripción que da el usuario, y para trabajar en él crea desde la rama principal de desarrollo (ramaPrincipalDesarrollo de agent-config.json, por defecto develop) una rama issue_nnn_titulo_acortado y su git worktree en ../<repositorio>-wt-issue_nnn_titulo_acortado, lo prepara (npm ci) y sube la rama a origin. Usar siempre que se pida crear o abrir un issue nuevo, empezar a trabajar en un issue, o crear una rama o un worktree para un issue.
+description: Crea un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, a partir de la descripción que da el usuario, y para trabajar en él crea desde la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop) una rama issue_nnn_titulo_acortado y su git worktree en ../<repositorio>-wt-issue_nnn_titulo_acortado, lo prepara (npm ci) y sube la rama a origin. Usar siempre que se pida crear o abrir un issue nuevo, empezar a trabajar en un issue, o crear una rama o un worktree para un issue.
 argument-hint: '<descripción del issue>'
 ---
 
@@ -24,13 +24,13 @@ El skill vale para repositorios de GitHub y de GitLab. Cuál es se decide así:
    - si contiene `gitlab` → GitLab;
    - si no contiene ninguno de los dos (p. ej. un GitLab propio como `git.upv.es`), la URL no
      decide nada.
-2. **Por `agent-config.json`.** Se lee la entrada `repositorio` del `agent-config.json` de la raíz
+2. **Por `agents.config.json`.** Se lee la entrada `repositorio` del `agents.config.json` de la raíz
    del repositorio, si el fichero y la entrada existen. Sus valores válidos son `"github"` y
    `"gitlab"`.
 
 Con eso:
 
-| URL de `origin`        | `repositorio` en `agent-config.json` | Resultado                                     |
+| URL de `origin`        | `repositorio` en `agents.config.json` | Resultado                                     |
 |------------------------|-------------------------------------|-----------------------------------------------|
 | GitHub o GitLab        | no está                             | lo que dice la URL                            |
 | GitHub o GitLab        | coincide con la URL                 | lo que dice la URL                            |
@@ -51,13 +51,13 @@ aquí: se remite al usuario a `gh auth login` (GitHub) o a `glab auth login`
 ## Rama principal de desarrollo
 
 La rama sobre la que se trabaja y de la que salen las ramas de los issues es la de la entrada
-`ramaPrincipalDesarrollo` del `agent-config.json` de la raíz del repositorio. Si el fichero o la entrada no
+`ramaPrincipalDesarrollo` del `agents.config.json` de la raíz del repositorio. Si el fichero o la entrada no
 existen, es `develop`. En lo que sigue, `<ramaPrincipalDesarrollo>` es esa rama.
 
 El skill se lanza desde la carpeta principal del repositorio (la primera de `git worktree list`)
 y **hay que estar en `<ramaPrincipalDesarrollo>`** (`git branch --show-current`). Si se está en otra rama o en
 el worktree de un issue, **se para y se avisa** al usuario de en qué rama está y en cuál tiene que
-estar (diciendo si sale de `agent-config.json` o de `develop` por defecto), sin cambiar de rama ni
+estar (diciendo si sale de `agents.config.json` o de `develop` por defecto), sin cambiar de rama ni
 tocar nada.
 
 El título del issue será la descripción del commit final (`<tipo>(#<nnn>):<título del issue>`),
@@ -93,7 +93,7 @@ pantalla de login»). Si no la da, se le pide.
 ## Fase 1 — Comprobar
 
 1. Se comprueba que se está en `<ramaPrincipalDesarrollo>`, como dice «Rama principal de desarrollo».
-2. Se decide la plataforma y la CLI (`gh` o `glab`) con la URL de `origin` y `agent-config.json`,
+2. Se decide la plataforma y la CLI (`gh` o `glab`) con la URL de `origin` y `agents.config.json`,
    como dice «Plataforma: GitHub o GitLab». Si da error, **se para y se avisa**.
 3. Si `git status --porcelain` en la carpeta principal no está vacío, se guardan los cambios en un
    stash, como dice «Cambios sin commitear de la carpeta principal».

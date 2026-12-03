@@ -35,10 +35,10 @@ agent-kit-install.sh --solo-global
 Desde la carpeta de un proyecto:
 
 ```bash
-agent-kit-install.sh                               # pregunta grupos, AGENTS.md y agent-config.json
+agent-kit-install.sh                               # pregunta grupos, AGENTS.md y agents.config.json
 agent-kit-install.sh --grupos java --agents-md     # sin preguntar grupos ni AGENTS.md
 agent-kit-install.sh --grupos ""                   # quita los grupos del proyecto
-agent-kit-install.sh --no-config                   # no crea agent-config.json
+agent-kit-install.sh --no-config                   # no crea agents.config.json
 ```
 
 Cada vez que se lanza:
@@ -48,15 +48,15 @@ Cada vez que se lanza:
    - Enlaza en `./.claude/skills` los grupos elegidos, proponiendo marcados los que ya tiene, y quita los enlaces de los grupos desmarcados.
    - Añade los enlaces a `.git/info/exclude`, para que no entren en el git del proyecto.
 3. Si el proyecto no tiene `AGENTS.md`, pregunta si crearlo desde la plantilla.
-4. Si el proyecto no tiene `agent-config.json`, pregunta sus valores y lo crea (ver abajo). Si ya lo tiene, no lo toca.
+4. Si el proyecto no tiene `agents.config.json`, pregunta sus valores y lo crea (ver abajo). Si ya lo tiene, no lo toca.
 
 Solo toca enlaces que apuntan al kit. Una carpeta real o un enlace a otro sitio con el mismo nombre se deja como está y se avisa.
 
 Al lanzarse por primera vez instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los globales solos. En los proyectos, los skills editados ya se ven al momento por el enlace. Solo hay que volver a lanzar el script en un proyecto cuando se añade o se borra un skill de alguno de sus grupos.
 
-## `agent-config.json`
+## `agents.config.json`
 
-Los skills necesitan en la raíz del proyecto un `agent-config.json` con, al menos, estos valores:
+Los skills necesitan en la raíz del proyecto un `agents.config.json` con, al menos, estos valores:
 
 ```json
 {

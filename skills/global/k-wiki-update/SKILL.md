@@ -1,6 +1,6 @@
 ---
 name: k-wiki-update
-description: Reglas para escribir en la wiki del proyecto (la carpeta `wiki` de agent-config.json, por defecto agents_wiki) - qué se documenta, nombres, frontmatter, rutas, temas, decisiones (ADR) e índice. Usar siempre que se vaya a crear, cambiar, mover o borrar algo en la wiki - al documentar una funcionalidad, una decisión o un tema, al crear la wiki de un proyecto que no la tiene, cuando un cambio en el código deja desfasada una página, o cuando se pida actualizar la documentación del proyecto.
+description: Reglas para escribir en la wiki del proyecto (la carpeta `wiki` de agents.config.json, por defecto agents_wiki) - qué se documenta, nombres, frontmatter, rutas, temas, decisiones (ADR) e índice. Usar siempre que se vaya a crear, cambiar, mover o borrar algo en la wiki - al documentar una funcionalidad, una decisión o un tema, al crear la wiki de un proyecto que no la tiene, cuando un cambio en el código deja desfasada una página, o cuando se pida actualizar la documentación del proyecto.
 ---
 
 # k-wiki-update
@@ -10,7 +10,7 @@ antes de escribir. La fuente de todo lo que se escribe es el código del proyect
 
 ## Dónde está
 
-La carpeta de la wiki es la entrada `wiki` del `agent-config.json` de la raíz del repositorio; si
+La carpeta de la wiki es la entrada `wiki` del `agents.config.json` de la raíz del repositorio; si
 el fichero o la entrada no existen, es `agents_wiki`. En lo que sigue, `<wiki>` es esa carpeta.
 
 Si `<wiki>` no existe, se crea al escribir la primera página, junto con su `index.md` (ver
@@ -33,7 +33,7 @@ estándar y no depende de ninguna herramienta.
 - Lo que ya dice el código y se consulta en él.
 - El histórico de cambios.
 - Las instrucciones generales para agentes, que van en `AGENTS.md`.
-- Los planes, que van en la carpeta `planes` de `agent-config.json`.
+- Los planes, que van en la carpeta `planes` de `agents.config.json`.
 
 ## Nombres
 

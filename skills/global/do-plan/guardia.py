@@ -9,7 +9,7 @@ Solo necesita python3, sin dependencias.
 - Edit, Write: solo sobre los planes de un proyecto
   (<planes>/AAAA-MM-DD-slug/*.md) y sus anexos
   (<planes>/AAAA-MM-DD-slug/<plan>/...). <planes> es la entrada «planes» del
-  agent-config.json de la raíz del repositorio (por defecto agents_plans).
+  agents.config.json de la raíz del repositorio (por defecto agents_plans).
 - NotebookEdit: siempre denegado.
 - Bash: deniega las órdenes que modifican ficheros o git y las que casen con
   alguna expresión regular de $CLAUDE_PROJECT_DIR/.claude/do-plan-prohibido.txt

@@ -7,7 +7,7 @@ Solo necesita python3, sin dependencias. Uso:
     python3 ~/.claude/skills/do-plan/planes.py cadena <ruta-del-plan>
     python3 ~/.claude/skills/do-plan/planes.py carpetas
 
-La carpeta de los planes es la entrada «planes» del agent-config.json de la raíz
+La carpeta de los planes es la entrada «planes» del agents.config.json de la raíz
 del repositorio (por defecto agents_plans), y la de la wiki, la entrada «wiki»
 (por defecto agents_wiki). Estructura que entiende (ver SKILL.md de /do-plan):
 
@@ -82,13 +82,13 @@ def cabecera(ruta):
     return datos
 
 
-CONFIG = "agent-config.json"
+CONFIG = "agents.config.json"
 POR_DEFECTO = {"planes": "agents_plans", "wiki": "agents_wiki"}
 
 
 def raiz_repositorio(desde=None):
     """La raíz del repositorio: la primera carpeta, subiendo desde «desde» (por
-    defecto la actual), que tiene agent-config.json o .git. Si no hay ninguna,
+    defecto la actual), que tiene agents.config.json o .git. Si no hay ninguna,
     la carpeta actual."""
     actual = os.path.abspath(desde or os.getcwd())
     while True:
@@ -100,7 +100,7 @@ def raiz_repositorio(desde=None):
 
 
 def config(clave, raiz):
-    """El valor de texto de «clave» en el agent-config.json de «raiz», o el de
+    """El valor de texto de «clave» en el agents.config.json de «raiz», o el de
     POR_DEFECTO si el fichero o la clave no existen."""
     try:
         with open(os.path.join(raiz, CONFIG), encoding="utf-8") as f:

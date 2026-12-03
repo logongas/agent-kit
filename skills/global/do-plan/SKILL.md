@@ -1,6 +1,6 @@
 ---
 name: do-plan
-description: Modo de planificación y reflexión en solo lectura. No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica nada. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agent-config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAA-MM-DD-slug/, con cabecera YAML y sources hacia el plan del que parte, y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
+description: Modo de planificación y reflexión en solo lectura. No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica nada. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAA-MM-DD-slug/, con cabecera YAML y sources hacia el plan del que parte, y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
 argument-hint: "[qué se quiere planificar o pensar]"
 disable-model-invocation: true
 hooks:
@@ -21,7 +21,7 @@ qué se quiere planificar o pensar.
 ## Carpetas
 
 Los planes y la documentación del proyecto están en dos carpetas, que salen del
-`agent-config.json` de la raíz del repositorio: `<planes>` es su entrada
+`agents.config.json` de la raíz del repositorio: `<planes>` es su entrada
 `planes` (por defecto `agents_plans`) y `<wiki>`, su entrada `wiki` (por
 defecto `agents_wiki`). Para saber cuáles son:
 

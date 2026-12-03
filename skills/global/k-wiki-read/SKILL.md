@@ -1,6 +1,6 @@
 ---
 name: k-wiki-read
-description: Cómo se lee la wiki del proyecto (la carpeta `wiki` de agent-config.json, por defecto agents_wiki) y cómo buscar en ella - índice, tipos de página, temas y decisiones (ADR). Usar al empezar cualquier tarea en un proyecto que tenga wiki, para cargar su index.md y leer las páginas que toquen la tarea; siempre antes de proponer o hacer un cambio en algo que pueda tener decisiones documentadas; y cuando haya dudas sobre qué hace el proyecto, cómo está construido, por qué es así o cómo se compila, despliega o trabaja en él.
+description: Cómo se lee la wiki del proyecto (la carpeta `wiki` de agents.config.json, por defecto agents_wiki) y cómo buscar en ella - índice, tipos de página, temas y decisiones (ADR). Usar al empezar cualquier tarea en un proyecto que tenga wiki, para cargar su index.md y leer las páginas que toquen la tarea; siempre antes de proponer o hacer un cambio en algo que pueda tener decisiones documentadas; y cuando haya dudas sobre qué hace el proyecto, cómo está construido, por qué es así o cómo se compila, despliega o trabaja en él.
 ---
 
 # k-wiki-read
@@ -12,7 +12,7 @@ carpeta normal de Markdown en castellano. Cómo se escribe en ella está en el s
 
 ## Dónde está
 
-La carpeta de la wiki es la entrada `wiki` del `agent-config.json` de la raíz del repositorio; si
+La carpeta de la wiki es la entrada `wiki` del `agents.config.json` de la raíz del repositorio; si
 el fichero o la entrada no existen, es `agents_wiki`. En lo que sigue, `<wiki>` es esa carpeta.
 
 **Si `<wiki>` no existe, el proyecto no tiene wiki**: no hay nada que leer y se sigue con la
@@ -45,7 +45,7 @@ Todas las páginas, salvo `index.md`, llevan en el frontmatter un `type`:
 | tema | La entrada de un tema; solo la lleva un `TEMA.md` (ver [Temas](#temas)) | Para trabajar en un asunto amplio |
 | sin-tipo | Documentación a la que aún no se le ha dado tipo | Cuando no aparece en ningún otro tipo |
 
-Los planes (`type: plan`) no son de la wiki: están en la carpeta `planes` de `agent-config.json` y
+Los planes (`type: plan`) no son de la wiki: están en la carpeta `planes` de `agents.config.json` y
 los escriben y aplican los skills de planes.
 
 Una página puede llevar además un `subtype`, que dice qué clase de documento es dentro de su

@@ -4,7 +4,7 @@ Este fichero es el mismo en los tres skills. Explica la forma de trabajar del us
 sirve cada skill dentro de ella. Si en algún momento hay dudas de qué hacer, se sigue lo que dice
 este fichero; si aun así no está claro, se le pregunta al usuario.
 
-## Configuración: `agent-config.json`
+## Configuración: `agents.config.json`
 
 En la raíz del repositorio:
 

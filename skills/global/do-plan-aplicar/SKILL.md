@@ -1,6 +1,6 @@
 ---
 name: do-plan-aplicar
-description: Aplica un plan guardado en la carpeta de planes (entrada planes de agent-config.json, por defecto agents_plans), en AAAA-MM-DD-slug/, sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su title y description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
+description: Aplica un plan guardado en la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans), en AAAA-MM-DD-slug/, sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su title y description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
 argument-hint: "[ruta del plan .md, carpeta del proyecto o slug]"
 disable-model-invocation: true
 ---
@@ -15,7 +15,7 @@ lleva `type: plan` en su cabecera YAML y, si parte de otro, un `sources` que lo
 nombra (una entrada `- resource: <ruta>` por fuente; con `/` inicial, la ruta
 parte de la raíz del repositorio).
 
-`<planes>` y `<wiki>` son las entradas `planes` y `wiki` del `agent-config.json`
+`<planes>` y `<wiki>` son las entradas `planes` y `wiki` del `agents.config.json`
 de la raíz del repositorio (por defecto `agents_plans` y `agents_wiki`). Las da
 `planes.py carpetas`.
 

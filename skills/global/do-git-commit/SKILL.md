@@ -1,6 +1,6 @@
 ---
 name: do-git-commit
-description: Commitea los cambios pendientes agrupándolos por funcionalidad o arreglo. En la carpeta principal y en la rama principal de desarrollo (ramaPrincipalDesarrollo de agent-config.json, por defecto develop) crea antes un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agent-config.json, para cada grupo, con mensajes <tipo>(#nnn):<título del issue>, hace push (con fetch y rebase sobre la rama de origin si falla) y cierra los issues. En un worktree o en una rama con un número (la de un issue) nunca crea issues - solo hace los commits con mensajes sin tipo ni issue y el push de su rama. Usar siempre que se pida commitear, hacer commit, subir, hacer push o crear los issues de los cambios.
+description: Commitea los cambios pendientes agrupándolos por funcionalidad o arreglo. En la carpeta principal y en la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop) crea antes un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, para cada grupo, con mensajes <tipo>(#nnn):<título del issue>, hace push (con fetch y rebase sobre la rama de origin si falla) y cierra los issues. En un worktree o en una rama con un número (la de un issue) nunca crea issues - solo hace los commits con mensajes sin tipo ni issue y el push de su rama. Usar siempre que se pida commitear, hacer commit, subir, hacer push o crear los issues de los cambios.
 argument-hint: '[lo que se quiere commitear, opcionalmente con su tipo feat|fix]'
 ---
 
@@ -32,13 +32,13 @@ El skill vale para repositorios de GitHub y de GitLab. Cuál es se decide así:
    - si contiene `gitlab` → GitLab;
    - si no contiene ninguno de los dos (p. ej. un GitLab propio como `git.upv.es`), la URL no
      decide nada.
-2. **Por `agent-config.json`.** Se lee la entrada `repositorio` del `agent-config.json` de la raíz
+2. **Por `agents.config.json`.** Se lee la entrada `repositorio` del `agents.config.json` de la raíz
    del repositorio, si el fichero y la entrada existen. Sus valores válidos son `"github"` y
    `"gitlab"`.
 
 Con eso:
 
-| URL de `origin`        | `repositorio` en `agent-config.json` | Resultado                                     |
+| URL de `origin`        | `repositorio` en `agents.config.json` | Resultado                                     |
 |------------------------|-------------------------------------|-----------------------------------------------|
 | GitHub o GitLab        | no está                             | lo que dice la URL                            |
 | GitHub o GitLab        | coincide con la URL                 | lo que dice la URL                            |
@@ -60,7 +60,7 @@ aquí: se remite al usuario a `gh auth login` (GitHub) o a `glab auth login`
 ## Rama principal de desarrollo
 
 La rama sobre la que se trabaja y de la que salen las ramas de los issues es la de la entrada
-`ramaPrincipalDesarrollo` del `agent-config.json` de la raíz del repositorio. Si el fichero o la entrada no
+`ramaPrincipalDesarrollo` del `agents.config.json` de la raíz del repositorio. Si el fichero o la entrada no
 existen, es `develop`. En lo que sigue, `<ramaPrincipalDesarrollo>` es esa rama.
 
 El modo depende de dónde se lance el skill. La carpeta principal es la primera de
@@ -78,7 +78,7 @@ rama es la de `git branch --show-current`.
   que no, se para sin tocar nada.
 - En cualquier otro caso (por ejemplo, otra rama sin número en la carpeta principal)
   **se para y se avisa** al usuario de dónde está y cuál es `<ramaPrincipalDesarrollo>` (diciendo si sale de
-  `agent-config.json` o de `develop` por defecto), sin cambiar de rama ni tocar nada.
+  `agents.config.json` o de `develop` por defecto), sin cambiar de rama ni tocar nada.
 
 ## Formato del commit
 
@@ -107,7 +107,7 @@ nada, se agrupan todos los cambios pendientes.
 
 ## Fase 1 — Comprobar
 
-1. Se decide la plataforma y la CLI (`gh` o `glab`) con la URL de `origin` y `agent-config.json`,
+1. Se decide la plataforma y la CLI (`gh` o `glab`) con la URL de `origin` y `agents.config.json`,
    como dice «Plataforma: GitHub o GitLab». Si da error, **se para y se avisa**. En el modo `issue`
    no se usa la CLI, pero la comprobación se hace igual.
 2. Se decide el modo (`principal` o `issue`), como dice «Rama principal de desarrollo». Si no es ninguno,

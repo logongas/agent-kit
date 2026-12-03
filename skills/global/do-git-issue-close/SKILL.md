@@ -1,6 +1,6 @@
 ---
 name: do-git-issue-close
-description: Termina el trabajo de un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agent-config.json - busca el worktree y la rama del issue (los que llevan su número en el nombre), junta sus commits en un solo commit <tipo>(#nnn):<título del issue> (el tipo sale de la etiqueta del issue o de los cambios) en la rama principal de desarrollo (ramaPrincipalDesarrollo de agent-config.json, por defecto develop) con squash, hace push de esa rama, cierra el issue con gh o glab y borra su worktree y su rama (local y en origin). Usar siempre que se pida cerrar, terminar o acabar un issue, o llevar a la rama principal de desarrollo el trabajo de un worktree o de una rama de issue.
+description: Termina el trabajo de un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json - busca el worktree y la rama del issue (los que llevan su número en el nombre), junta sus commits en un solo commit <tipo>(#nnn):<título del issue> (el tipo sale de la etiqueta del issue o de los cambios) en la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop) con squash, hace push de esa rama, cierra el issue con gh o glab y borra su worktree y su rama (local y en origin). Usar siempre que se pida cerrar, terminar o acabar un issue, o llevar a la rama principal de desarrollo el trabajo de un worktree o de una rama de issue.
 argument-hint: '[número del issue; si no se da, se elige de los worktrees abiertos]'
 ---
 
@@ -25,13 +25,13 @@ El skill vale para repositorios de GitHub y de GitLab. Cuál es se decide así:
    - si contiene `gitlab` → GitLab;
    - si no contiene ninguno de los dos (p. ej. un GitLab propio como `git.upv.es`), la URL no
      decide nada.
-2. **Por `agent-config.json`.** Se lee la entrada `repositorio` del `agent-config.json` de la raíz
+2. **Por `agents.config.json`.** Se lee la entrada `repositorio` del `agents.config.json` de la raíz
    del repositorio, si el fichero y la entrada existen. Sus valores válidos son `"github"` y
    `"gitlab"`.
 
 Con eso:
 
-| URL de `origin`        | `repositorio` en `agent-config.json` | Resultado                                     |
+| URL de `origin`        | `repositorio` en `agents.config.json` | Resultado                                     |
 |------------------------|-------------------------------------|-----------------------------------------------|
 | GitHub o GitLab        | no está                             | lo que dice la URL                            |
 | GitHub o GitLab        | coincide con la URL                 | lo que dice la URL                            |
@@ -52,13 +52,13 @@ aquí: se remite al usuario a `gh auth login` (GitHub) o a `glab auth login`
 ## Rama principal de desarrollo
 
 La rama sobre la que se trabaja y de la que salen las ramas de los issues es la de la entrada
-`ramaPrincipalDesarrollo` del `agent-config.json` de la raíz del repositorio. Si el fichero o la entrada no
+`ramaPrincipalDesarrollo` del `agents.config.json` de la raíz del repositorio. Si el fichero o la entrada no
 existen, es `develop`. En lo que sigue, `<ramaPrincipalDesarrollo>` es esa rama.
 
 El skill se lanza desde la carpeta principal del repositorio (la primera de `git worktree list`)
 y **hay que estar en `<ramaPrincipalDesarrollo>`** (`git branch --show-current`). Si se está en otra rama o en
 el worktree de un issue, **se para y se avisa** al usuario de en qué rama está y en cuál tiene que
-estar (diciendo si sale de `agent-config.json` o de `develop` por defecto), sin cambiar de rama ni
+estar (diciendo si sale de `agents.config.json` o de `develop` por defecto), sin cambiar de rama ni
 tocar nada.
 
 ## Formato del commit
@@ -127,7 +127,7 @@ El número del issue. Si no lo da, se le pregunta cuál cerrar enseñándole los
 ## Fase 1 — Comprobar
 
 1. Se comprueba que se está en `<ramaPrincipalDesarrollo>`, como dice «Rama principal de desarrollo».
-2. Se decide la plataforma y la CLI (`gh` o `glab`) con la URL de `origin` y `agent-config.json`,
+2. Se decide la plataforma y la CLI (`gh` o `glab`) con la URL de `origin` y `agents.config.json`,
    como dice «Plataforma: GitHub o GitLab». Si da error, **se para y se avisa**.
 3. Se busca el worktree del issue en `git worktree list --porcelain`. La carpeta principal es la
    primera y no cuenta. El del issue es el que tiene el número `<nnn>` **tanto en la carpeta como
