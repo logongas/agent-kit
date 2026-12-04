@@ -1,0 +1,120 @@
+---
+type: tecnico
+title: Tarea 24 · factory.Start y cableado de main
+description: Arranque de la especificación 6.1 (comprobaciones que paran, clon con la rama de desarrollo, comprobaciones que esperan, avisos, tablero, etiqueta, plantilla) y main completo con configuración, cerrojo con hash, Brain, plantillas de comment, log, señales y dependencias reales.
+---
+
+# Tarea 24 · `factory.Start` y `main` completo
+
+## Objetivo
+
+Que `software-factory --config F` arranque de verdad:
+
+- lee la configuración;
+- coge el cerrojo del repositorio;
+- monta el log;
+- carga el Brain y las plantillas de los comentarios;
+- comprueba la máquina;
+- deja el clon, el tablero, la etiqueta y la plantilla listos.
+
+Después, de momento, sale. El bucle viene en la tarea 25 y la limpieza de restos en la 33.
+
+## Depende de
+
+Tareas 03, 05, 13 (`comment.New`), 14 (`git.Open`/`Clone`) y 23.
+
+## Qué hay que hacer
+
+1. **`factory.go`**, solo con la interfaz `Factory` (`Start` y `Run`), y **`loop.go`** con el tipo sin exportar `factory`, `var _ Factory = (*factory)(nil)`, `Options` y `New` (arquitectura §3.12 y §5), y `dirs` (`<carpeta>/{clon,logs,issues}`, creadas con 0700; las sesiones van en `issues/<N>/sesiones/`, arquitectura §11):
+   ```go
+   func New(cfg config.Config, run proc.Runner, b brain.Brain, gh github.Client, boxes sandbox.Sandboxes, texts comment.Texts, log *slog.Logger, opts Options) Factory
+   func (f *factory) Start(ctx context.Context) error // solo devuelve error fatal, errWouldWait (--run-once) o ctx
+   ```
+   `New` **no** recibe `git.Repo`: lo crea `Start` cuando ya conoce el autor por defecto (arquitectura decisión 26).
+2. **`startup.go`**, `Start(ctx)` (especificación §6.1, pasos 3-9; arquitectura §6 «Arranque»), en este orden:
+   1. `checkFatal`:
+      - `Account` con scopes `repo`, `project` y `workflow` (sin cabecera = token no clásico; `workflow` hace falta para subir cambios en `.github/workflows/`, especificación decisión 45);
+      - `unix.Access("/dev/kvm", R_OK|W_OK)`;
+      - `run.LookPath` (`proc.Runner`) de `sbx`, `docker` y `git`.
+
+      Devuelve error y `main` sale con 1. Con la cuenta ya conocida, completa `cfg.Person` y `cfg.GitAuthor` si están vacíos (nombre de la cuenta, o el login si no tiene; correo `<id>+<login>@users.noreply.github.com`).
+   2. **Clon** (especificación §6.1, paso 4):
+      - si existe `<carpeta>/clon`, `git.Open(f.run, clon, cfg.DevBranch, token, author)` y `Fetch --prune`; si no, `git.Clone(ctx, f.run, url, clon, cfg.DevBranch, token, author)` (tarea 14: `--branch`, la única rama local es la de desarrollo);
+      - un `*git.RemoteError` es infraestructura: espera y reintenta (la tarea 25 lo pasa a `infra`); con `--run-once`, `errWouldWait`;
+      - si `<rama>` no existe en GitHub (`BranchExists`), el clon no se puede hacer: es una comprobación que espera, como las del paso siguiente;
+      - limpieza del clon: `MergeInProgress` → `MergeAbort`; HEAD separado → `SwitchDev`; en la rama de desarrollo, `ResetHard origin/<rama>`, que deshace un squash sin subir. Queda en `<rama>` igual que `origin/<rama>`.
+   3. `waitReady`, que reintenta cada `espera_min` hasta que todo cuadra y lo dice claro en el log (especificación §6.1, paso 5):
+      - secreto `anthropic` en sbx;
+      - daemon de sbx al día. Si `DaemonNeedsRestart`, coge el cerrojo exclusivo `/run/lock/software-factory-sbx-daemon.lock`, **vuelve a mirar `DaemonNeedsRestart`** (otra factoría puede haberlo reiniciado mientras esperaba) y solo entonces `RestartDaemon` (arquitectura §8). El compartido de la vuelta llega en la tarea 25;
+      - `origin/<rama>` existe en el clon ya traído;
+      - `do-proyecto` en `origin/<rama>` (`.claude/skills/do-proyecto/SKILL.md` y `proyecto.sh`, con `git.HasFile`);
+      - tablero sin ambigüedad: `EnsureBoard(columns(brain))` no devuelve `github.ErrAmbiguousBoard` (especificación §6.1.7).
+
+      Con `--run-once`, `waitReady` **no espera**: si algo no cuadra, lo dice en el log y `Start` devuelve `errWouldWait`, y `main` sale con 1 (especificación §2.1, arquitectura §6 «Arranque»). Lo mismo con el tablero ambiguo.
+   4. `warn` (especificación §6.1, paso 6):
+      - secreto `github` en sbx;
+      - `cfg.Person` es la cuenta del token (lo que pasa por defecto): las menciones `@persona` no le notificarán (especificación §2.2, decisión 50);
+      - el aviso por `red` con GitHub o `**` solo si la denegación por sandbox no funciona (tarea 21, «Resultado»).
+   5. **Tablero** (el que ha dejado listo `waitReady`), **etiqueta** `agente trabajando` con color `D93F0B` y **plantilla**: `ensureTemplate` en `template.go`:
+      - se construye si falta la etiqueta `software-factory-<brain>:<hash>` (no existe o ha cambiado el hash) o si tiene más de 7 días; se mira al arrancar y al empezar cada vuelta, cuando esta factoría no tiene ningún agente en marcha (arquitectura decisión 11);
+      - con el cerrojo exclusivo `/run/lock/software-factory-plantilla-<brain>.lock`; **al conseguirlo se vuelve a mirar con `TemplateAge`**: solo si la etiqueta existe **y** no tiene más de 7 días no se construye (mirar solo si existe impediría reconstruirla por edad; arquitectura §8);
+      - si la construcción falla y hay una plantilla anterior, se sigue con ella y se apunta en el log; si no hay ninguna, es de infraestructura;
+      - `boxes.SetTemplate(tag)`.
+
+      La limpieza de restos (paso 10) llega en la tarea 33.
+3. **`main.go`** completo (arquitectura §6 «Arranque», §7 «Fatal», §8):
+   - `config.Load`, y aviso si los permisos no son 600;
+   - `lock.TryExclusive("/run/lock/software-factory-" + cfg.Repo.Slug() + ".lock")` (con el hash, tarea 02): con `ErrBusy`, mensaje y código 1;
+   - `logging.New(<carpeta>/logs, os.Stdout, token)`;
+   - Brain: `fs.Sub(softwarefactory.Brains, "brain/"+cfg.Brain)` o, con `--brain`, `os.DirFS`; `brain.Load`: un Brain inválido es fatal (sale con 1);
+   - `texts, err := comment.New()`: si las plantillas no compilan, sale con 1;
+   - `run := proc.New()`, `github.New` y `sandbox.New(run, cfg.Repo, <carpeta>/clon, cfg.Network)`. **No** crea `git.Repo`: el autor por defecto solo se conoce tras `Account` (arquitectura «Descartado»);
+   - `factory.New(cfg, run, brain, gh, boxes, texts, log, opts)`. `main` es el único sitio donde se crean las instancias y se conectan, a mano y sin contenedor (arquitectura principio 9 y §5); todo se pasa como interfaz;
+   - `signal.NotifyContext(SIGTERM, os.Interrupt)`;
+   - `f.Start(ctx)` y, de momento, salir con 0 (la tarea 25 añade `Run`); con `errWouldWait`, sale con 1;
+   - un error fatal se escribe y sale con 1.
+
+## Fuera de esta tarea
+
+- La limpieza de restos (paso 10 de §6.1, tarea 33).
+- El bucle (tarea 25).
+
+## Cómo se prueba que está hecha
+
+```bash
+go test ./engine/internal/factory/...
+golangci-lint run
+go build ./engine/cmd/software-factory
+```
+
+Con fakes:
+
+- [ ] `factory.go` solo tiene la interfaz `Factory`; `main` monta todo a mano y ningún paquete usa un tipo concreto de otro.
+- [ ] Scopes sin `project` o sin `workflow` → error fatal; sin cabecera → fatal con «token no clásico».
+- [ ] Sin `persona` en la configuración, `cfg.Person` es el login de la cuenta y el log avisa de que las menciones no le notificarán; con otra persona, sin aviso.
+- [ ] El primer `Start` clona con la rama de desarrollo (es la única rama local, aunque la rama por defecto del bare sea otra); el segundo hace `Open` + `Fetch`.
+- [ ] Los commits del Engine llevan el autor por defecto (nombre de la cuenta y correo `noreply`) si no hay `git_autor`.
+- [ ] Sin `<rama>` en el «origin» bare, `Start` espera; tras crearla, clona y sigue.
+- [ ] Sin `anthropic` en los secretos, `Start` espera (se ve en el log) y sigue en cuanto aparece (`synctest`).
+- [ ] Sin `do-proyecto` en `origin/<rama>`, espera; tras un push al «origin» bare que lo añade, sigue (el `Fetch` de cada intento lo trae).
+- [ ] Clon con un squash sin subir, con un merge a medias y con HEAD separado → queda en `<rama>` igual que `origin/<rama>`.
+- [ ] Daemon: si `DaemonNeedsRestart` da true y, ya con el exclusivo, false, no se llama a `RestartDaemon`.
+- [ ] Tablero ambiguo → espera sin salir.
+- [ ] Con `RunOnce` y sin `anthropic` → `Start` devuelve `errWouldWait` enseguida, sin esperar. Lo mismo con el tablero ambiguo y con un fallo de red al clonar.
+- [ ] La plantilla se construye si falta o tiene más de 7 días, y no si existe y es reciente (mirado otra vez con el cerrojo cogido); si la construcción falla y hay una anterior, `Start` sigue con ella.
+
+A mano:
+
+- [ ] Dos `software-factory --config F` a la vez: el segundo sale con 1 y «cerrojo ocupado». El cerrojo es `/run/lock/software-factory-<dueño>-<repo>-<6 hex>.lock`.
+- [ ] Con `--brain` apuntando a un Brain inválido (sin `plantilla/Dockerfile`), sale con 1 y el motivo.
+- [ ] Contra prueba-bucle-ralph, el arranque termina, aparece el clon en `<carpeta>/clon` sin el token en `.git/config` y el log está en `<carpeta>/logs/engine.log` con el token tachado. Hasta la tarea 38, el arranque espera por la falta de `do-proyecto`; se puede comprobar con `--brain` y un repositorio que ya lo tenga, o comprobar solo que espera con el mensaje claro.
+
+## Referencias
+
+- `../especificacion.md` §6.1, §2.1, §2.2, §3, §6.9 (lo que termina el proceso), §8.6, §8.9, decisiones 15, 45 y 50.
+- `../arquitectura.md` §3.4 (rutas de los cerrojos), §3.8 (`comment.New`), §3.9, §3.12, §6 «Arranque», §7 («Fatal»), §8 (cerrojos), §11, decisiones 11, 25 y 26.
+
+## Al terminar
+
+- `go test ./...` y `golangci-lint run` en verde.
+- `/do-git-commit` y marcar la tarea en `../task.md`.

@@ -1,0 +1,89 @@
+---
+type: tecnico
+title: Tarea 36 · Brain - los cuatro skills de fase
+description: Adaptar do-factory-fase-planeando, -implementando, -creando-tests y -depurando al contrato nuevo (entrada.json, do-proyecto, k-wiki-*, informe como JSON, sin push ni comentarios), probados con sesiones reales.
+---
+
+# Tarea 36 · Brain: skills de fase
+
+## Objetivo
+
+Que cada skill de fase haga una unidad de trabajo como hoy, pero:
+
+- lea la entrada de `entrada.json`;
+- compile y pruebe con `do-proyecto`;
+- use `k-wiki-*`;
+- termine devolviendo los campos del informe, sin push ni comentarios.
+
+## Depende de
+
+Tarea 35.
+
+## Qué hay que hacer
+
+Skills en `brain/java-angular/skills/`:
+
+- `do-factory-fase-planeando` (89 líneas);
+- `do-factory-fase-implementando` (72);
+- `do-factory-fase-creando-tests` (73);
+- `do-factory-fase-depurando` (60).
+
+Los cambios son casi iguales en los cuatro:
+
+1. **Contrato**: remitir a `do-factory-comun/contrato.md` en vez de `factory/contrato.md`.
+2. **Entrada**: la fase y el **motivo** de `decidir-fase` llegan en `entrada.json` (`fase`, `motivo`), y el motivo pide una sola unidad de trabajo.
+3. **Compilar y probar** con el skill `do-proyecto`, en vez de la página de desarrollo de la wiki:
+   - implementando L38;
+   - creando-tests L48 (`proyecto.sh test <Clase>` en vez de `./mvnw test -Dtest=<Clase>`);
+   - depurando L24.
+   - **Nunca se cambia `.claude/skills/do-proyecto/`** (especificación §3, decisión 43): si `proyecto.sh` falla por el entorno, `ha_surgido.tipo = fallo_entorno` con el detalle. El Engine descarta la sesión que lo toque. Depurando arregla el código, no el script.
+4. **Wiki** con `k-wiki-read` / `k-wiki-update` en vez de `wiki-update.md` (implementando L41-49, depurando L37). Planeando sigue sin tocar la wiki.
+5. **Planes desfasados** (planeando L17, L23) con el skill `do-factory-planes-desfasados`.
+6. **`do-factory-decidir`**: sin cambios en cómo se usa.
+7. **Al terminar**: sustituir el bloque «Al terminar» de cada uno (planeando L72-89, implementando L61-70, creando-tests L56-73, depurando L43-60):
+   - `notas.md` y commit(s) `[<Fase>] <unidad>: <resumen>`, como hoy;
+   - **sin `git push`** y sin `issue_manager.sh comentar`;
+   - el clon en `issue-N`, sin rebase, merge ni cherry-pick a medias y sin reescribir la historia (`do-factory-comun/contrato.md`);
+   - devolver el resultado `fase.v1` como salida estructurada (`structured_output`):
+     - `unidad`, `hecho`, `queda`;
+     - `compila` = `{estado, orden, resultado}`: `estado` `si | no | no_probado`, la orden exacta de `do-proyecto` y su resultado;
+     - `tests` = `{estado, orden, resultado}`: `estado` `pasan | fallan | no_ejecutados`;
+     - `ha_surgido` = `{tipo, detalle}`: `tipo` `nada | dudas | cambio_plan | nada_que_hacer | fallo_entorno`, y `detalle` (`D-nn en dudas.md`, `C-nn en cambios-plan.md`, qué falla del entorno).
+   - Lo no ejecutado se dice como no ejecutado.
+8. Fuera las referencias a `agents.config.js`, al informe publicado («lo que lee la fábrica es el comentario del issue») y a `factory/formatos.md` «Los comentarios en el issue».
+
+**Casos de `testdata/skills/`** sobre prueba-bucle-ralph, uno por fase, con un issue pequeño (por ejemplo, uno parecido al 23 «título en rojo»):
+
+- Planeando: escribe un plan y un commit `[Planeando] ...`.
+- Implementando: hace una tarea y `compila.estado = si`.
+- Creando tests: una clase de tests y `tests.estado = pasan`.
+- Depurando: con un test roto a propósito, lo arregla.
+
+## Fuera de esta tarea
+
+- Cambiar cómo trabaja cada fase: solo se adapta el contrato.
+
+## Cómo se prueba que está hecha
+
+```bash
+grep -nE 'issue_manager|gh |git push|agents\.config\.js|\.factory/|wiki-update\.md|wiki-read\.md|página de desarrollo|factory/(contrato|formatos)' brain/java-angular/skills/do-factory-fase-*/SKILL.md
+go test ./...
+SF_IT_SBX=1 go test -tags skills -run 'Skills/fase' ./engine/internal/factory/...
+```
+
+- [ ] El `grep` no encuentra nada.
+- [ ] Los cuatro casos pasan en sesión real: la salida pasa `agent.Decode`, hay al menos un commit con el prefijo de la fase y nada sin commit.
+- [ ] Ningún caso toca `.claude/skills/do-proyecto/` (`forbidden` vacío) y todos dejan `GitState` válido.
+- [ ] En los casos de implementando y creando tests, `compila.orden` y `tests.orden` son órdenes de `proyecto.sh`.
+- [ ] Revisión: el diff contra la copia de la tarea 08 solo toca entrada, compilar y probar, wiki y cierre.
+
+## Referencias
+
+- `../especificacion.md` §4.3 (`fase`), §4.6 (`fase`), §4.7, §3 (`do-proyecto`), decisiones 42 y 43.
+- Banco de pruebas y `do-proyecto` de ejemplo: tarea 34.
+- Versión en bash: `.claude/skills/do-factory-fase-*/SKILL.md` (líneas citadas arriba).
+
+## Al terminar
+
+- `go test ./...` y `golangci-lint run` en verde.
+- `/do-git-commit` y marcar la tarea en `../task.md`.

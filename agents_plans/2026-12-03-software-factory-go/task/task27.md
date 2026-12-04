@@ -1,0 +1,119 @@
+---
+type: tecnico
+title: Tarea 27 · work (vuelta normal sin conflictos)
+description: Rama issue-N antes de todo lo que puede fallar, carpeta del issue tras el fetch, sandbox del issue en origin/issue-N, decidir-fase, comentario de fase, Humano con ronda dudas, agente de fase con restos, push e informe de vuelta, asFailure y línea final de la vuelta.
+---
+
+# Tarea 27 · `work`: la vuelta normal
+
+## Objetivo
+
+Hacer los pasos 7, 9, 10, 11 (salvo Terminado) y 12 de la vuelta, para un issue en Pendiente o en una fase, cuando la rama de desarrollo ya está dentro de `issue-N`. Al acabar, la fábrica ya puede llevar un issue por sus fases.
+
+## Depende de
+
+Tareas 13 y 26.
+
+## Qué hay que hacer
+
+En `turn.go`, `work(ctx, t)`, con un método por paso de especificación §6.2:
+
+1. **Rama** (paso 7), lo primero de la vuelta:
+   - `Fetch`;
+   - si no existe `issue-N` en GitHub (`BranchExists`), se crea desde `origin/<rama>` subiéndola con `Push("origin/<rama>", "issue-N")` (solo avance rápido; el clon no tiene ramas locales `issue-N`, arquitectura §3.9).
+   - Va **antes que todo lo que puede fallar en el issue**: así una ronda, también la de `fallos`, siempre tiene un SHA de `issue-N` subido para su marca (especificación §6.2 paso 7, §6.6).
+   - Todo con GitHub, dentro de `infra` (tarea 25).
+2. **Carpeta del issue**, con `origin/issue-N` ya traído (especificación §4.5, §6.2 paso 7; arquitectura §6, decisión 31 del diseño):
+   - `issueFolder(plans, n, title, existing)`, pura (`session.go`): `existing` son las carpetas `<planes>/<N>-*` de `origin/issue-N`, con `git.Dirs`; si no hay ninguna, `<planes>/<N>-<Slug(título)>`; si hay más de una, `*failure{"varias carpetas de planes"}`.
+   - Se guarda en `t.folder` para la entrada, `forbidden` y el squash.
+3. **Tope** (paso 7): después de la carpeta. Aquí solo el sitio, con un `TODO` que la tarea 32 sustituye (ronda del tope y fin de la vuelta).
+4. **Traer la rama de desarrollo** (paso 8): aquí solo el caso «ya está dentro» (`IsAncestor`). Los demás se hacen en la tarea 28; hasta entonces, se deja un `TODO` que la tarea 28 sustituye.
+5. **Sandbox y `decidir-fase`** (paso 9):
+   - antes de la **primera sesión de la vuelta**, `boxes.Prepare(name, "issue-N", "refs/remotes/origin/issue-N")`: lo crea si falta, le vuelve a poner red, identidad y denegaciones, y deja el clon **exactamente** en `origin/issue-N` con `ResetTo`, sea cual sea su estado (especificación §6.2 paso 9, decisión 42).
+   - Si `Prepare` falla, `boxes.Exists` (decisión 9): si sbx responde, es `*failure{"sandbox: <error>"}`; si no, es infraestructura y `infra` repite `Prepare`;
+   - entrada con `estado` (columna actual) y `fases`;
+   - `runAgent(DecidePhase)`, `agent.Decode[PhaseDecision]` y `land(DecidePhase, before, outcome)`. Si la sesión ha fallado, `land` descarta sus commits; si ha ido bien, `land` tira sus cambios sin commit.
+6. **Comentario de fase** (paso 10): `comment.PhaseChange` con «Antes» (la columna) y «Motivo». **No** se publica con `Error`, que es un fallo de la vuelta.
+7. **Según la fase** (paso 11):
+   - **Humano**:
+     - ronda `dudas` con `comment.DoubtsRound(dudas)` y la marca con el HEAD de `issue-N` **ya subido**;
+     - mover a Humano;
+     - `boxes.Remove`.
+   - **Una fase**:
+     - si cambia, `SetColumn` + `SetIssueStatus`;
+     - entrada con `fase` y `motivo`;
+     - `runAgent(Phase)`;
+     - si `GitState` es válido, `boxes.CommitLeftovers(name, "[<Fase>] restos sin commit", "[<Fase>] sin commits", before)`; si no, `land` lo da como «estado de git inválido» (especificación §6.2 paso 11, §4.7);
+     - `land`, con el push;
+     - **después**, `comment.TurnReport(fase, report, commits)`, con los `[]git.Commit` convertidos a `[]comment.Commit`.
+     - Si la sesión ha fallado o ha sido cuota, `land` sube igual los commits (con `restos sin commit` si quedan cambios) y no hay informe.
+   - **Error**: fallo de la vuelta, `*failure{"Error: <motivo>"}`, sin comentario de fase.
+   - **Terminado**: se deja para la tarea 29.
+8. **Publicar tras el push** (`retry.go`, arquitectura §7, decisión 13):
+   - `publish(ctx, n, body)` va dentro de `infra`: se repite hasta que sale, con sus esperas, y la vuelta sigue después;
+   - sin duplicar: antes de cada reintento mira si ya hay un comentario de la fábrica con ese mismo texto desde que empezó la operación (una respuesta perdida tras crearlo no lo duplica);
+   - nunca se guarda en disco.
+9. **Mover** = `SetColumn` (por `boardOp`) + `SetIssueStatus(statusFor(col))`, dentro de `infra`. El tablero manda: un fallo del issue status se apunta y se sigue.
+10. **Línea final de la vuelta** (paso 12), `sesion: "vuelta"` y `tipo: "normal"`. Antes, `work` pasa todo error por `asFailure` (tarea 25): con el issue elegido, lo que no es infraestructura conocida, cuota, `errWouldWait` ni ctx es `*failure` (especificación §6.9, decisión 41).
+    - `resultado: "bien"` si la vuelta acaba bien;
+    - con `*failure` (`errors.As`): `fallo` y `motivo`, y `work` devuelve nil; la ronda `fallos` la añade la tarea 32;
+    - con cuota: `cuota`, y `work` devuelve `errQuota`;
+    - con `errWouldWait` o `ctx` cancelado: **sin línea final**; `work` lo devuelve y `abandon` escribe `cortada` (tarea 25).
+    - Los commits de una vuelta fallida ya los ha subido o descartado `land` con `discardCommits` (especificación §4.7, §6.9).
+11. Orden de efectos obligatorio: **traer → comprobar → subir → comentar → mover**.
+
+## Fuera de esta tarea
+
+- El conflicto (28), Terminado (29), las respuestas (30), el tope y los fallos (32).
+
+## Cómo se prueba que está hecha
+
+```bash
+go test ./engine/internal/factory/...
+golangci-lint run
+```
+
+Escenarios con fakes y git real:
+
+- [ ] **Vuelta de fase feliz**:
+  - Pendiente;
+  - `decidir-fase` devuelve Implementando;
+  - el agente de fase hace un commit y devuelve el informe.
+  - Se comprueba con el registro ordenado del `fakeGitHub`:
+    - comentario `### Fase`;
+    - tarjeta a Implementando;
+    - commit en `origin/issue-N` **antes** del comentario del informe;
+    - informe con el SHA corto sin comillas invertidas;
+    - etiqueta quitada.
+- [ ] Agente de fase que no hace commits → commit vacío `[Implementando] sin commits` subido.
+- [ ] Agente que deja cambios sin commit → `[Implementando] restos sin commit`.
+- [ ] **Humano con dudas**:
+  - `decidir-fase` hace el commit `[Humano] ...` en `dudas.md` y devuelve dos dudas;
+  - ronda `dudas` con la marca del SHA subido;
+  - tarjeta en Humano;
+  - sandbox borrado.
+- [ ] Issue sin rama `issue-N` → se crea desde `origin/<rama>` antes de la carpeta del issue y del sandbox.
+- [ ] `issueFolder`, con una tabla: ninguna carpeta (sale la del título con slug), una (se usa) y dos (`*failure`).
+- [ ] Dos carpetas `<planes>/<N>-*` en `issue-N` → línea `fallo` «varias carpetas de planes», sin sandbox ni agente.
+- [ ] Error sin clase con el issue elegido (un `ls-tree` que falla en `issueFolder`) → línea `fallo` con su texto y `work` devuelve nil: no sube a `Run`.
+- [ ] Sandbox con estado sucio al empezar (cambios sin commit, rebase a medias, otra rama sacada, `origin/issue-N` rehecha por la persona) → `Prepare` lo deja en `origin/issue-N` y la vuelta sigue.
+- [ ] Cambios sin commit de `decidir-fase` → no suben con los `restos sin commit` de la fase.
+- [ ] Comentario que falla dos veces y va a la tercera → se publica tras esperar 1 y 2 min (`synctest`), y la vuelta sigue.
+- [ ] Comentario que se crea pero cuya respuesta se pierde → no sale duplicado.
+- [ ] Hay una línea `vuelta` `iniciada` y otra final con `tipo: normal` y `bien` en la telemetría.
+- [ ] `decidir-fase` que falla tras un commit → no se sube, línea `fallo` con el motivo, `work` devuelve nil.
+- [ ] Agente de fase con timeout y un commit → el commit se sube, sin informe, y línea `fallo`.
+- [ ] Cuota agotada en el agente de fase → commits subidos sin informe, línea `cuota` y `errQuota`.
+- [ ] `decidir-fase` devuelve `Error` → línea `fallo` con «Error: <motivo>» y sin comentario `### Fase`.
+- [ ] `Prepare` falla con sbx vivo (`Exists` responde) → línea `fallo` con «sandbox: ...»; con sbx caído → `infra` espera y repite.
+- [ ] 422 al comentar → `*failure`, sin esperar para siempre.
+
+## Referencias
+
+- `../especificacion.md` §4.5 (`carpeta_issue`), §6.2 pasos 7-12, §4.6 (informe), §4.7, §6.6 (ronda dudas), §6.9, §7 (después del push), decisiones 41 y 42.
+- `../arquitectura.md` §3.8 (`comment.Commit`), §3.11 (`Prepare`), §6 «Vuelta» y tabla de funciones puras (`issueFolder`), §7 (`failure`, `infra`, `publish`, cuota), decisiones 9, 13, 19 y 31.
+
+## Al terminar
+
+- `go test ./...` y `golangci-lint run` en verde.
+- `/do-git-commit` y marcar la tarea en `../task.md`.
