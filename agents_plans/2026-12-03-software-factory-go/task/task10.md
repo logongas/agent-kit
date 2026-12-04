@@ -66,16 +66,16 @@ go test ./engine/internal/telemetry/...
 golangci-lint run
 ```
 
-- [ ] `telemetry.go` solo tiene `Log`. `<paquete>.go` solo tiene la interfaz, con un comentario por método; la implementación es un tipo sin exportar con `var _ <Interfaz> = (*<tipo>)(nil)`; quien la usa la guarda como interfaz.
-- [ ] Ida y vuelta: las líneas reales de `/home/logongas/Documentos/desarrollo/bucle-ralph/prueba-bucle-ralph/agents_plans/22-refactorizar-la-parte-de-angular/telemetria.jsonl` se leen y, al volver a codificarlas, dan el mismo JSON (normalizado). Se copian a `testdata/`.
-- [ ] Una línea rota en medio se salta sin error.
-- [ ] Una línea con campos desconocidos se lee igual, porque el formato puede crecer.
-- [ ] `NextTurn` de un fichero vacío es 1, de uno con vueltas 3 y 7 es 8, y de uno cuya última línea es la `iniciada` de la vuelta 8, sin final, es 9.
-- [ ] `Started` da una línea `vuelta` con `tipo`, `resultado: "iniciada"` y `fecha` e `inicio_ms` de la misma hora.
-- [ ] `ConsecutiveFailures`, con una tabla: sin fallos, 2 fallos tras una `bien`, fallos con una `bien` de `tipo: "respuesta"` en medio (el «Reintentar» de la ronda `fallos`: cuentan solo los posteriores), fallos con líneas `cuota` y `cortada` entre medias (ni cuentan ni cortan), una `iniciada` sin final en medio (cuenta como `fallo` con `motivo: "vuelta cortada"`, en su sitio), la última `iniciada` sin final (la de la vuelta en curso: no cuenta) y líneas de sesión intercaladas que no cuentan.
-- [ ] `TurnsSinceAnswer`, con una tabla: sin líneas es 0; sin ninguna respuesta cuenta desde el principio; vuelve a cero tras una `respuesta` `bien`; una `respuesta` con `fallo` no la pone a cero; las `iniciada`, y las `fallo`, `cuota` y `cortada` de tipo `normal`, no cuentan.
-- [ ] Las dos siguen el orden del fichero: con `inicio_ms` desordenados (reloj cambiado) el resultado es el mismo que con el orden de escritura.
-- [ ] `Append` concurrente no hace falta (un solo goroutine), pero dos `Append` seguidos dejan dos líneas completas.
+- [x] `telemetry.go` solo tiene `Log`. `<paquete>.go` solo tiene la interfaz, con un comentario por método; la implementación es un tipo sin exportar con `var _ <Interfaz> = (*<tipo>)(nil)`; quien la usa la guarda como interfaz.
+- [x] Ida y vuelta: las líneas reales de `/home/logongas/Documentos/desarrollo/bucle-ralph/prueba-bucle-ralph/agents_plans/22-refactorizar-la-parte-de-angular/telemetria.jsonl` se leen y, al volver a codificarlas, dan el mismo JSON (normalizado). Se copian a `testdata/`.
+- [x] Una línea rota en medio se salta sin error.
+- [x] Una línea con campos desconocidos se lee igual, porque el formato puede crecer.
+- [x] `NextTurn` de un fichero vacío es 1, de uno con vueltas 3 y 7 es 8, y de uno cuya última línea es la `iniciada` de la vuelta 8, sin final, es 9.
+- [x] `Started` da una línea `vuelta` con `tipo`, `resultado: "iniciada"` y `fecha` e `inicio_ms` de la misma hora.
+- [x] `ConsecutiveFailures`, con una tabla: sin fallos, 2 fallos tras una `bien`, fallos con una `bien` de `tipo: "respuesta"` en medio (el «Reintentar» de la ronda `fallos`: cuentan solo los posteriores), fallos con líneas `cuota` y `cortada` entre medias (ni cuentan ni cortan), una `iniciada` sin final en medio (cuenta como `fallo` con `motivo: "vuelta cortada"`, en su sitio), la última `iniciada` sin final (la de la vuelta en curso: no cuenta) y líneas de sesión intercaladas que no cuentan.
+- [x] `TurnsSinceAnswer`, con una tabla: sin líneas es 0; sin ninguna respuesta cuenta desde el principio; vuelve a cero tras una `respuesta` `bien`; una `respuesta` con `fallo` no la pone a cero; las `iniciada`, y las `fallo`, `cuota` y `cortada` de tipo `normal`, no cuentan.
+- [x] Las dos siguen el orden del fichero: con `inicio_ms` desordenados (reloj cambiado) el resultado es el mismo que con el orden de escritura.
+- [x] `Append` concurrente no hace falta (un solo goroutine), pero dos `Append` seguidos dejan dos líneas completas.
 
 ## Referencias
 

@@ -428,3 +428,89 @@ caracteres `archive/tar` pasa a PAX por su cuenta y el tar sigue siendo determin
 fecha cero, ver ADR-30) y no deja poner el prefijo `.claude/` ni mezclar los extra.
 **Consecuencias:** los permisos (0755 a carpetas y `.sh`, 0644 al resto) los decide el nombre, no
 el `fs.FS`: un ejecutable que no acabe en `.sh` sale sin bit de ejecución.
+
+## ADR-32 · Los valores de las líneas de vuelta son constantes exportadas sin tipo
+
+**Contexto:** el tope y los fallos se cuentan comparando `sesion`, `tipo`, `resultado` y `motivo`
+de las líneas de vuelta con textos fijos (`"vuelta"`, `"respuesta"`, `"bien"`, `"vuelta
+cortada"`…), y esas líneas las escriben `telemetry` y `factory`.
+**Decisión:** `telemetry` exporta esos valores como constantes sin tipo (`SessionTurn`,
+`KindNormal`/`KindAnswer`, `ResultStarted`/`OK`/`Failed`/`Quota`/`Cut`, `ReasonCut`, en
+`/software-factory/engine/internal/telemetry/line.go`) y quien escribe una línea de vuelta las usa.
+Al no tener tipo, los campos de `Line` y el `kind` de `Started` siguen siendo `string`.
+**Alternativas descartadas:** escribir los literales donde se usan: una errata en `factory` rompería
+en silencio el tope o los fallos. Añadirlas cuando las use `factory`: el contrato es de este paquete
+desde ya. Un tipo propio (`type Result string`): obligaría a convertir en cada campo de `Line` y
+en `Started` sin ganar nada, porque el valor sale de un JSON que puede traer cualquier texto.
+**Consecuencias:** un `resultado`, `tipo` o `motivo` nuevo de las líneas de vuelta se añade como
+constante en `line.go`, no como literal en `factory`.
+
+## ADR-33 · `fecha` se escribe en segundos, recortada en `Append`
+
+**Contexto:** en la versión en bash `fecha` es ISO 8601 en segundos con zona
+(`2026-12-01T22:51:05+01:00`) e `inicio_ms` lleva los milisegundos. Un `time.Time` de Go se
+codifica con nanosegundos.
+**Decisión:** `Append` recorta `fecha` a segundos antes de codificar, sea cual sea la línea (de
+sesión, de red, iniciada o final). `inicio_ms` lleva los milisegundos de la misma lectura del reloj
+(`/software-factory/engine/internal/telemetry/file.go`).
+**Alternativas descartadas:** recortar solo en `Started`: las líneas de sesión y las finales que
+monta `factory` saldrían con nanosegundos. Dejar los nanosegundos: rompe el formato de bash. Un
+tipo de fecha propio con `MarshalJSON`: más código para lo mismo.
+**Consecuencias:** quien monta una `Line` pone el `time.Time` tal cual y no lo recorta. Con una
+hora en UTC Go escribe `Z`, no `+00:00`; las expresiones de `telemetria.sh` que leen `fecha` (miran
+`^AAAA-MM-DDTHH:MM`) la aceptan igual.
+
+## ADR-34 · En `Tokens` solo `razonamiento` es puntero
+
+**Contexto:** «lo que no se sabe va a `null`» (arquitectura §3.7), pero hacer puntero cada número
+de `tokens` complica a quien los suma.
+**Decisión:** dentro de `Tokens` solo `razonamiento` es `*int64`; `entrada`, `salida`,
+`cache_leida` y `cache_escrita` son `int64`. Lo que puede faltar entero (`tokens`, `modelos`) sí
+puede ir a `null`.
+**Alternativas descartadas:** todos punteros: en los 339 `telemetria.jsonl` reales de la versión
+en bash, el único campo de `tokens` que sale `null` es `razonamiento`, que es también el único
+puntero de `agent.Usage`.
+**Consecuencias:** si una versión de claude dejara de traer otro campo de `tokens`, saldría `0` y
+no `null`; habría que hacerlo puntero en `Tokens` y en `agent.Usage` a la vez.
+
+## ADR-35 · `Lines` salta las líneas con un campo de otro tipo, al revés que ADR-22
+
+**Contexto:** el `telemetria.jsonl` puede tener una línea cortada (el Engine se cayó al escribir) o
+editada a mano. ADR-22 tolera un campo de otro tipo en la salida de claude.
+**Decisión:** `Lines` salta toda línea que no sea un objeto JSON (también `null`, `42` o una línea
+cortada) y toda línea con un campo de otro tipo; los campos desconocidos se aceptan
+(`/software-factory/engine/internal/telemetry/file.go`).
+**Alternativas descartadas:** tolerar el campo de otro tipo como ADR-22: aquella es para la salida
+de claude, que el Engine no controla; este fichero lo escribe el Engine, y una línea a medio leer
+daría cuentas engañosas (una `vuelta` a 0, un `resultado` vacío). Fallar con la primera línea rota:
+un issue se quedaría sin poder contar vueltas por una línea.
+**Consecuencias:** una línea saltada no cuenta para la vuelta, el tope ni los fallos. Ojo:
+`json.Unmarshal("null", &line)` no da error y deja la `Line` vacía; por eso se rechaza lo que no
+empieza por `{`.
+
+## ADR-36 · La vuelta en curso es la última `iniciada` del fichero y el final se busca por número de vuelta
+
+**Contexto:** `ConsecutiveFailures` y `TurnsSinceAnswer` tienen que distinguir la `iniciada` de la
+vuelta en curso (no cuenta) de las que dejó una caída (cuentan como fallo), y saber cuál tiene
+final. Entre la `iniciada` y su final van las líneas de sesión de la vuelta.
+**Decisión:** la vuelta en curso es la última línea `iniciada` del fichero, aunque detrás vengan
+sesiones suyas, si no tiene final. El final de una `iniciada` es cualquier línea de vuelta con su
+mismo `vuelta` en cualquier parte del fichero. Las demás `iniciada` sin final se cuentan como esa
+misma línea (con su `tipo`, `fecha` y `vuelta`) con `resultado: "fallo"` y `motivo: "vuelta
+cortada"`, en su sitio (`/software-factory/engine/internal/telemetry/count.go`).
+**Alternativas descartadas:** tomar como vuelta en curso la última línea del fichero: deja de serlo
+en cuanto se escribe una sesión.
+**Consecuencias:** las cuentas dan lo mismo con la vuelta en curso abierta o ya cerrada, así que
+`factory` puede llamarlas antes o después de escribir la línea final.
+
+## ADR-37 · `Append` escribe como jq: sin escapar `<`, `>` ni `&`, y la línea en un solo `Write`
+
+**Contexto:** `encoding/json` escapa por defecto `<`, `>` y `&` (`\u003c`…), y jq, que escribía
+el fichero en bash, no. Además una línea escrita en dos trozos podría quedar mezclada o cortada.
+**Decisión:** `Append` codifica con `SetEscapeHTML(false)` y escribe la línea entera, con su `\n`,
+en un solo `Write` sobre el fichero abierto con `O_APPEND` y modo 0600
+(`/software-factory/engine/internal/telemetry/file.go`).
+**Alternativas descartadas:** el escapado por defecto: un `motivo` o un `resultado` con `<` o `&`
+saldría distinto del de bash y peor de leer a mano.
+**Consecuencias:** al leer da igual (los dos escapados decodifican igual). Una caída a mitad deja
+como mucho una línea cortada al final, que `Lines` salta (ADR-35).
