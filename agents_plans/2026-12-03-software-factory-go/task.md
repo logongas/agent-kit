@@ -58,7 +58,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 
 - [✓] [02 · Paquete config](task/task02.md)
 - [✓] [03 · Paquete logging](task/task03.md)
-- [ ] [04 · Paquete proc](task/task04.md)
+- [✓] [04 · Paquete proc](task/task04.md)
 - [ ] [05 · Paquete lock](task/task05.md)
 - [ ] [06 · Paquete agent (contrato)](task/task06.md)
 - [ ] [07 · Paquete agent (salida de Claude Code)](task/task07.md)

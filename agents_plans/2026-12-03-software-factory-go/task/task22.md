@@ -76,6 +76,12 @@ golangci-lint run
 
 _(Se rellena al hacer la tarea.)_
 
+## Cambios respecto al plan
+
+- **El `Read` del tar del contexto de `docker build` no puede bloquearse sin fin** (de la tarea 04): `proc.Run` espera a la copia de `Stdin`, aunque venza el límite, y no puede cortar un `Read` bloqueado. Se genera en memoria desde el `fs.FS` (por ejemplo en un `bytes.Buffer`), sin carpeta temporal y sin un `io.Pipe` con una goroutine: las goroutines solo están en `proc` (arquitectura principio 10).
+- **Cómo llega el límite vencido de `docker build`** (de la tarea 04): `proc.Run` devuelve un error sin tipo con `Result.LimitHit`, nunca `*proc.ExitError`. Para que sea infraestructura (arquitectura §7 clase 2), `sandbox` lo convierte, mirando `LimitHit`, en un error que `classify` (tarea 25) reconozca, como hace con el límite de las órdenes `sbx` (`ErrUnavailable`, tarea 20).
+- **El daemon de sbx que arranque `RestartDaemon` tiene que salir del grupo de procesos** (de la tarea 04): al volver, `proc.Run` manda SIGKILL al grupo de la orden. El daemon real de sbx ya lo hace (tiene su propia sesión y la entrada y las salidas en `/dev/null`); si no, moriría con la orden.
+
 ## Referencias
 
 - `../especificacion.md` §6.1.5 (daemon y `anthropic`), §6.1.6 (secreto `github`), §8.6, §8.9.

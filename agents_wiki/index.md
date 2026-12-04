@@ -14,3 +14,4 @@ La wiki documenta lo que no se ve en el código: por qué es así, qué se desca
 - [Decisiones de la Software Factory](software-factory/ADR.md) — Por qué la Software Factory en Go es como es y qué se descartó, decisión a decisión.
 - [El log del Engine](software-factory/log.md) — Qué hay que respetar al tocar el paquete logging (una línea con un solo Write, el tachado del token, el orden de los writers, la rotación) y cómo se comportan slog y strings.Replacer.
 - [Entorno de la máquina para la Software Factory](software-factory/entorno.md) — Cómo cargar Go y golangci-lint en la shell y cómo se comporta sbx con los secretos al prepararlo o limpiarlo sin terminal.
+- [Lanzar órdenes del host con proc](software-factory/proc.md) — Qué tiene que respetar quien lanza una orden con proc (entrada, daemons, límite vencido, stderr), cómo se comportan de verdad os/exec, sbx y git al matar el grupo, y cómo se prueban los procesos reales.

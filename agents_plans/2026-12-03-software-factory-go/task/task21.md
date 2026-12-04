@@ -107,6 +107,10 @@ Integración con sbx real, con la base `docker/sandbox-templates:claude-code` co
 
 _(Se rellena al hacer la tarea.)_
 
+## Cambios respecto al plan
+
+- **El `Read` del tar de `Copy` no puede bloquearse sin fin** (de la tarea 04): `proc.Run` espera a la copia de `Stdin`, aunque venza el límite, y no puede cortar un `Read` bloqueado. Se pasa un lector en memoria (por ejemplo un `bytes.Reader`), no un `io.Pipe` con una goroutine que escriba: las goroutines solo están en `proc` (arquitectura principio 10).
+
 ## Referencias
 
 - `../especificacion.md` §8.2-8.4, §8.7, §8.8, §4.7, §6.1.10, §6.2.8-6.2.9, §6.9, decisión 42.

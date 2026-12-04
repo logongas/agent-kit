@@ -83,6 +83,10 @@ Con git real: un repositorio bare como «origin» y clones en `t.TempDir()`.
 - [ ] `Log`, `DiffStat`, `ChangedFiles`, `HasFile` y `Dirs` sobre una historia preparada.
 - [ ] `Fetch` contra un remoto que no responde (por ejemplo `http://127.0.0.1:1/x.git`) da `*RemoteError` (`errors.As`).
 
+## Cambios respecto al plan
+
+- **Cómo llega el límite vencido** (de la tarea 04): si una orden pasa su límite, `proc.Run` devuelve un error sin tipo («<orden> pasó el límite de <Limit>»), con `Result.LimitHit`, y nunca `*proc.ExitError`. Para que sea infraestructura, como pide arriba, `git` lo convierte, mirando `LimitHit`, en un error que `classify` (tarea 25, arquitectura §7 clase 2) reconozca con `errors.As`/`errors.Is`: `classify` no ve el `Result`. Qué error es se decide al hacer esta tarea.
+
 ## Referencias
 
 - `../arquitectura.md` §1 (principio 12), §3.9, §7 (infraestructura), §10, decisiones 18, 22 y 26, «Descartado» (go-git, `-c http.extraHeader`, `GIT_ASKPASS`).

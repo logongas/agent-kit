@@ -73,6 +73,8 @@ Reglas al tocar el código:
   fecha) se prueba dentro de `synctest.Test` y el reloj falso se avanza con `<-time.After(d)`. Un
   test que dependa de la fecha y no vaya en `synctest` puede fallar si se lanza al cruzar la
   medianoche. Más en [el log del Engine](log.md#pruebas).
+- Las pruebas que lanzan procesos reales se sincronizan con lo que escribe el proceso, no con
+  esperas fijas. Más en [proc](proc.md#pruebas-con-procesos-reales).
 
 ## Probar una regla de `depguard` sobre una biblioteca que no está en `go.mod`
 

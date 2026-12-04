@@ -129,6 +129,10 @@ Con fakes y `testing/synctest`:
 - [ ] Con daemon que necesita reinicio → se reinicia con el cerrojo exclusivo (comprobado en un fichero de cerrojo de `t.TempDir()`).
 - [ ] `canWrite` se llama una vez por login y vuelta.
 
+## Cambios respecto al plan
+
+- **Los límites de las órdenes cortas** (de la tarea 04): `proc.Run` da un error sin tipo cuando vence un límite (con `Result.LimitHit`), y `classify` no ve el `Result`. Los paquetes de borde lo convierten en un error que entra en la lista cerrada: `sandbox.ErrUnavailable` para las órdenes `sbx` (tarea 20), el que elija `git` (tarea 14) y el de `docker build` (tarea 22). `classify` reconoce esos, no el error de `proc`.
+
 ## Referencias
 
 - `../especificacion.md` §2.1, §6.2 pasos 1-5 y la línea `iniciada`, §6.9 (regla general, infraestructura, tablero borrado y cuota), §6.10, §8.6, §9.3, decisiones 41, 46 y 49.

@@ -237,14 +237,14 @@ type Cmd struct {
     Env    []string      // se añade a os.Environ()
     Stdin  io.Reader     // nil: /dev/null, nunca la terminal
     Stdout io.Writer     // nil: se guarda y vuelve en Result
-    Stderr io.Writer
+    Stderr io.Writer     // nil: se guarda y vuelve en Result
     Limit  time.Duration // 0: sin límite propio (solo ctx)
     Grace  time.Duration // tras SIGTERM al grupo, SIGKILL al grupo
 }
 type Result struct {
     ExitCode   int
     Stdout     []byte // solo si Cmd.Stdout es nil
-    Stderr     []byte
+    Stderr     []byte // solo si Cmd.Stderr es nil
     LimitHit   bool   // venció Limit (no ctx)
     Elapsed    time.Duration
 }
@@ -259,8 +259,12 @@ func New() Runner
 type ExitError struct{ Cmd string; Code int; Stderr string } // código ≠ 0
 ```
 
-- `Setpgid: true`. Al vencer `Limit` o cancelarse `ctx`, manda SIGTERM a `-pgid` y SIGKILL a `-pgid` tras `Grace`. Lo hace a mano, no con `cmd.Cancel`/`WaitDelay`, porque `WaitDelay` solo mata al proceso padre y no al grupo.
-- Un código ≠ 0 se devuelve como `*ExitError` **y** con `Result` relleno: quien llama decide si es fallo (git `merge-base --is-ancestor` usa el 1 como «no»).
+- `Setpgid: true`. Al vencer `Limit` o cancelarse `ctx`, manda SIGTERM a `-pgid` y SIGKILL a `-pgid` tras `Grace`. Lo hace a mano, no con `cmd.Cancel`, porque exec solo mataría al proceso padre y no al grupo.
+- Al volver `Wait`, manda **siempre** SIGKILL a `-pgid`: nada del grupo sobrevive a `Run`. Lo que tenga que seguir vivo (un daemon) sale del grupo con `setsid`.
+- `WaitDelay = max(Grace, 1 s)`, **solo** para dejar de esperar a las tuberías de stdout y stderr que se queda un hijo cuando la orden ya ha salido; no mata a nadie, porque el contexto de exec no se cancela (`context.WithoutCancel`). `exec.ErrWaitDelay` (la orden salió con 0) no es un error. El `Read` de un `Stdin` que no sea nil no puede bloquearse sin fin: `Wait` espera a la copia, y `WaitDelay` no la corta (un lector en memoria vale; un `io.Pipe` sin nadie que escriba, no).
+- `exec.CommandContext(context.WithoutCancel(ctx), …)` y no `exec.Command`, que prohíbe `noctx`: la cancelación la sigue haciendo `proc` sobre el grupo. Si `ctx` ya está cancelado, no lanza la orden.
+- Errores: si no se puede lanzar, o `ctx` ya estaba cancelado, un error sin `Result`. Si no, todos con `Result` relleno: si se cancela `ctx`, uno que envuelve `ctx.Err()`; si vence `Limit`, uno que lo dice («<orden> pasó el límite de <Limit>»), sea cual sea el código, porque la orden no ha acabado sola (sbx captura SIGTERM y puede salir con 0); si no, un código ≠ 0 se devuelve como `*ExitError`: quien llama decide si es fallo (git `merge-base --is-ancestor` usa el 1 como «no»).
+- El SIGKILL final, `WaitDelay`, `CommandContext` y el error de `Limit` se cambiaron al implementar la tarea 04, por decisión de la persona (antes: «`*ExitError` con cualquier código ≠ 0» y «no con `WaitDelay`»).
 - Es el único paquete que importa `os/exec`.
 
 #### 3.4 `lock`
@@ -737,7 +741,7 @@ var ErrUnavailable = errors.New("sbx no ha podido lanzar la orden") // 125 y fal
 ```
 
 - **Envoltorio fino:** cada método es una o dos órdenes `sbx --no-input ...` a través de `proc`, con stdin `nil` salvo en `Copy`, que usa `exec -i` y un tar por la entrada estándar.
-- **`Run`:** lanza `sbx exec -w <workspace> <n> timeout <s> <args>` con `proc.Cmd{Limit: limit + 300s, Grace: 60s}`. `TimedOut` vale si el código es 124, o 137 con `LimitHit`. Con `TimedOut` hace `Stop`.
+- **`Run`:** lanza `sbx exec -w <workspace> <n> timeout <s> <args>` con `proc.Cmd{Limit: limit + 300s, Grace: 60s}`. `TimedOut` vale si el código es 124, o con `LimitHit` y cualquier código (sbx captura SIGTERM y puede salir con 0 o 143; cambiado al implementar la tarea 04). Con `TimedOut` hace `Stop`.
 - **Git dentro del sandbox:** `Prepare`, `GitState`, `CommitLeftovers`, `ResetTo`, `StartMerge`, `MergeInProgress` y `AbortMerge` son guiones de `sh` cortos con argumentos (`sh -c '...' sh "$1"`), como `repo pull-branch` de `sandbox.sh`, contra `/run/sandbox/source`. Ninguno fuerza nada (principio 12): `ResetTo` usa `rebase --abort`, `merge --abort`, `cherry-pick --abort`, `reset --hard`, `clean` y `switch`/`switch -c`. El `clean -fd` se lanza como `git -c clean.requireForce=false clean -d`, que hace lo mismo sin la opción `-f`: así la regla «ninguna orden lleva `-f`» de la prueba no tiene excepciones (`clean` solo borra ficheros sin seguimiento del clon del sandbox; no toca historia ni refs).
 - **`clean` también de lo ignorado** (decisión 28): `git -c clean.requireForce=false clean -dx` borra además lo que ignora git dentro del clon (`node_modules`, `target/`...). Así cada vuelta parte de un clon idéntico a `origin/issue-N` y un artefacto viejo nunca puede dar un fallo espurio ni ocultar uno real. Las dependencias descargadas fuera del clon (`~/.m2`, la caché de npm) se quedan, así que el coste es pequeño.
 - **`Prepare` deja siempre el clon en `ref`** con `ResetTo`, sin `merge --ff-only`: si la persona ha borrado o rehecho `issue-N`, o una vuelta cortada dejó un rebase a medias, otra rama sacada o HEAD separado, el sandbox vuelve a `origin/issue-N` sin fallo. Fuera de una vuelta no hay nada pendiente de subir (especificación 8.8). `ref` es `refs/remotes/origin/issue-N` para el sandbox del issue y `refs/heads/<rama>` (con el squash) o `refs/remotes/origin/issue-N` para la red de seguridad.
@@ -1006,7 +1010,7 @@ Reglas adicionales:
 - **Límites (8.5):**
   - dentro del sandbox, `timeout <s>`;
   - en el host, `Limit = s + 300s` y `Grace = 60s`;
-  - 124 → timeout; 137 → timeout solo con `LimitHit`;
+  - 124 → timeout; con `LimitHit`, timeout con cualquier código (un 137 sin `LimitHit` es un SIGKILL dentro; cambiado al implementar la tarea 04: antes, «137 → timeout solo con `LimitHit`», que dejaba sin `Stop` a un sbx que sale con 0 o 143);
   - con timeout, `sbx stop`.
   - Las órdenes cortas (git, sbx ls, docker) llevan un límite propio razonable (5 min; 60 min para `docker build`). Pasarlo es un error de infraestructura.
 - **Cerrojos:**
@@ -1403,7 +1407,7 @@ Ninguna abierta. Las que había ya están recogidas en `especificacion.md`:
 - **Solo dos interfaces, `GitHub` y `Sandboxes`, en `factory`** (la decisión 7 de antes): obligaba a leer la implementación entera para saber qué ofrece un paquete.
 - **Mocks generados (gomock, mockery) y testify:** fakes a mano más legibles; la biblioteca estándar basta.
 - **Paquetes por capa (`domain`, `ports`, `adapters`, `usecases`):** separan por tecnología lo que se entiende por funcionalidad.
-- **`cmd.Cancel` + `WaitDelay` para matar:** `WaitDelay` solo mata al padre, no al grupo.
+- **`cmd.Cancel` + `WaitDelay` para matar:** exec solo mata al padre, no al grupo. `WaitDelay` sí se usa, solo para dejar de esperar a las tuberías (§3.3).
 - **Un goroutine por issue o workers:** la especificación excluye el paralelismo dentro de un Engine.
 - **Guardar estado propio en disco o en memoria entre vueltas** (cola de comentarios, SHA de ronda, contador del tope, fallos al crear sandbox): lo excluye la especificación; todo sale de git, GitHub y la telemetría.
 - **`docker build` sobre una carpeta temporal:** el contexto va por stdin como tar desde el `fs.FS`.

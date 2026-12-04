@@ -51,7 +51,7 @@ func (s *sandboxes) Remove(ctx context.Context, name string) error // reglas de 
 - **`Exists`**: `sbx ls --json`, una orden que no depende de ningún issue, y mira si está `name`. Si sbx no responde, `ErrUnavailable` envuelto. La usa `factory` cuando falla `Prepare` (tarea 21) o cuando una orden da `ErrUnavailable` (125), en el sandbox del issue o en el de la red de seguridad: si sbx responde (exista el sandbox o no, por ejemplo porque alguien lo borró a mano), el fallo es del issue; si no, es infraestructura (especificación §6.9, arquitectura §3.11 y decisión 9).
 - **`Run`**:
   - `sbx --no-input exec -w <workspace> <n> timeout <s> <args>` con `proc.Cmd{Limit: limit + 300s, Grace: 60s}` y stdin nil;
-  - `TimedOut` vale con 124, o con 137 y `LimitHit`. Con `TimedOut`, hace `Stop`;
+  - `TimedOut` vale con 124, o con `LimitHit` y cualquier código. Con `LimitHit`, `proc` devuelve su error de límite (no `*ExitError`), que aquí es `TimedOut` y no `ErrUnavailable`. Con `TimedOut`, hace `Stop`;
   - el código 125 (sbx no ha podido lanzar la orden) da `ErrUnavailable`; cualquier otro código es el de la orden y vuelve en `Exit.Code`.
 - **`Remove`**:
   - primero las reglas de red del sandbox (`sbx policy ls <n> --json`), quitadas una a una por id con `sbx policy rm ... --force`;
@@ -92,6 +92,10 @@ golangci-lint run
 ## Resultado
 
 _(Se rellena al hacer la tarea.)_
+
+## Cambios respecto al plan
+
+- **`TimedOut` con `LimitHit` y cualquier código**, no solo con 137 (cambiado al implementar la tarea 04, por decisión de la persona; arquitectura §3.11 y §8). sbx captura SIGTERM: tras pasar el límite del host puede salir con 0 o con 143, y con la regla de antes no habría `TimedOut`, así que no se haría `Stop` y lo de dentro seguiría vivo (especificación §8.5). Además, desde la tarea 04, si vence `Limit` `proc.Run` devuelve un error de límite (no `*ExitError`) con `Result.LimitHit`: `Run` lo mira antes de tratar el error como fallo del CLI. Un 137 sin `LimitHit` sigue siendo un SIGKILL dentro, sin `TimedOut`. El caso de sbx saliendo con 0 o 143 tras el límite del host no tiene casilla con sbx real (el límite del host es el de dentro + 300 s): si no se puede provocar, se apunta en «Resultado» como no probado.
 
 ## Referencias
 
