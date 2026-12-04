@@ -62,12 +62,12 @@ go test ./engine/internal/brain/...
 golangci-lint run
 ```
 
-- [ ] `brain.go` solo tiene `Brain`. `<paquete>.go` solo tiene la interfaz, con un comentario por método; la implementación es un tipo sin exportar con `var _ <Interfaz> = (*<tipo>)(nil)`; quien la usa la guarda como interfaz.
-- [ ] `Load` sobre `fstest.MapFS`, con una tabla de casos inválidos: sin fases, fase repetida, fase reservada, falta un agente, `timeout_s` 0, skill que no existe (también uno con `{fase}` al que le falta una fase) y sin Dockerfile.
-- [ ] `Slug`: «Creando tests» → `creando-tests`, «Planeando» → `planeando`, «Añadir ArchUnit» → `anadir-archunit` (ñ → n), acentos fuera, espacios repetidos → un guion.
-- [ ] `Agent(Phase, "Creando tests").Skill` = `do-factory-fase-creando-tests`.
-- [ ] **El Brain embebido real** (`java-angular`) se carga sin errores.
-- [ ] **Prueba de copia de `k-wiki-*`**: compara `brain/java-angular/skills/k-wiki-*` con `../skills/global/k-wiki-*` (ruta relativa al módulo) y falla si difieren. Se salta con `t.Skip` si los originales no están.
+- [x] `brain.go` solo tiene `Brain`. `<paquete>.go` solo tiene la interfaz, con un comentario por método; la implementación es un tipo sin exportar con `var _ <Interfaz> = (*<tipo>)(nil)`; quien la usa la guarda como interfaz.
+- [x] `Load` sobre `fstest.MapFS`, con una tabla de casos inválidos: sin fases, fase repetida, fase reservada, falta un agente, `timeout_s` 0, skill que no existe (también uno con `{fase}` al que le falta una fase) y sin Dockerfile.
+- [x] `Slug`: «Creando tests» → `creando-tests`, «Planeando» → `planeando`, «Añadir ArchUnit» → `anadir-archunit` (ñ → n), acentos fuera, espacios repetidos → un guion.
+- [x] `Agent(Phase, "Creando tests").Skill` = `do-factory-fase-creando-tests`.
+- [x] **El Brain embebido real** (`java-angular`) se carga sin errores.
+- [x] **Prueba de copia de `k-wiki-*`**: compara `brain/java-angular/skills/k-wiki-*` con `../skills/global/k-wiki-*` (ruta relativa al módulo) y falla si difieren. Se salta con `t.Skip` si los originales no están.
 
 ## Referencias
 

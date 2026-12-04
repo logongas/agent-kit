@@ -63,6 +63,10 @@ Reglas al tocar el código:
   quitan bits (`&^0o222`) y al acabar se restaura.
 - **`unparam`** mira también los helpers de los tests: avisa de uno que siempre recibe el mismo
   argumento.
+- **`funlen`** (80 líneas, 50 sentencias) mira también los tests: una tabla de casos larga va en
+  una función aparte que la devuelve (`invalidCases()` en
+  [`brain/load_test.go`](/software-factory/engine/internal/brain/load_test.go)) y el test solo la
+  recorre.
 
 ## Tests
 

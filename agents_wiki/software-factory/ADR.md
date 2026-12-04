@@ -317,3 +317,67 @@ Claude Code cambia el tipo de un campo de telemetría, `json.Unmarshal` devuelve
 como fallo por un dato de telemetría.
 **Consecuencias:** el campo con otro tipo queda a cero; si es un puntero, apunta a cero en vez de
 quedar `nil`, así que en la telemetría sale `0` y no `null`, y no se nota que el dato faltaba.
+
+## ADR-23 · `brain.json` se valida en modo estricto
+
+**Contexto:** arquitectura §3.5 dice qué valida `Load`, pero no qué hacer con lo que sobra en
+`brain.json`: campos que no conoce, un tipo de agente de más (el `conflictos` de la versión en bash,
+que desaparece por la decisión 12 de la especificación) o `{fase}` en un agente al que no se llama
+con fase.
+**Decisión:** la carga falla con un campo desconocido (`DisallowUnknownFields`), con contenido
+después del objeto, con `nombre` vacío, con un tipo de agente que no es de los cinco y con `{fase}`
+en el skill de un agente que no es `fase` (`/software-factory/engine/internal/brain/load.go`). El
+`nombre` no se valida como etiqueta de Docker.
+**Alternativas descartadas:** el modo tolerante de `encoding/json`: una errata en un campo o un
+agente que sobra pasarían en silencio y el Brain se usaría con valores que nadie ha escrito.
+Validar el `nombre` como etiqueta de Docker: lo hará `docker build` al construir la imagen.
+**Consecuencias:** `nombre` es obligatorio porque forma la etiqueta `software-factory-<brain>:<hash>`
+de la imagen. Un campo nuevo en `brain.json` hay que añadirlo al `manifest` de `load.go` antes de
+usarlo en un Brain. Un `brain.json` de la versión en bash no carga sin quitarle `conflictos`.
+
+## ADR-24 · Las fases se comparan por su `Slug`, no por su texto
+
+**Contexto:** `Load` tiene que rechazar fases repetidas y con nombre reservado (arquitectura §3.5).
+El skill de cada fase sale de `do-factory-fase-{fase}` con el `Slug` de su nombre, así que dos
+fases que solo cambian en mayúsculas, acentos o signos comparten skill.
+**Decisión:** la repetición y los nombres reservados se comparan por `Slug`: se rechazan dos fases
+con el mismo slug, una cuyo slug es el de un reservado («hecho», «HUMANO») y una con slug vacío.
+`IsPhase` sigue comparando el nombre exacto.
+**Alternativas descartadas:** comparar el texto exacto o con `strings.EqualFold`: dejarían pasar
+«Creando tests» y «creando-tests», que comparten skill, o «Hécho» frente a «Hecho».
+**Consecuencias:** una fase que no tiene letras latinas ni cifras no se puede usar.
+
+## ADR-25 · `Slug` hace un guion por cada tanda de lo que no es `[a-z0-9]`, como el `slug` de bash
+
+**Contexto:** arquitectura §3.5 pide «sin acentos, minúsculas, guiones», y `Slug` da también la
+carpeta del issue (`carpeta_issue`, especificación §4.5), que en la versión en bash salía de
+`slug` (`iconv -t ascii//TRANSLIT | tr | sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g'`).
+**Decisión:** tras quitar las marcas, cada tanda de caracteres que no sean letra o cifra ASCII es
+un solo guion, y no hay guiones en los extremos (`/software-factory/engine/internal/brain/slug.go`).
+**Alternativas descartadas:** convertir solo los espacios en guiones: un `/` u otro signo del título
+de un issue acabaría en `carpeta_issue` y rompería la ruta.
+**Consecuencias:** las carpetas de issue que creaba la versión en bash salen igual, salvo las
+letras de ADR-26. `Slug` puede dar `""`: quien forme con él una ruta tiene que tratarlo.
+
+## ADR-26 · `Slug` descompone con NFKD, no con NFD
+
+**Contexto:** arquitectura §3.5 manda usar `golang.org/x/text/unicode/norm` para quitar los
+acentos. NFD separa la letra de su acento (ñ = n + virgulilla), pero deja tal cual las formas de
+compatibilidad (º, ligaduras como ﬁ, superíndices), que el `iconv //TRANSLIT` de bash sí convertía.
+**Decisión:** `Slug` usa `norm.NFKD` y se salta las marcas (`unicode.Mn`): º da `o` y ﬁ da `fi`.
+**Alternativas descartadas:** NFD: más lejos de lo que hacía bash. Una tabla de transliteración
+para las letras que no se descomponen: código de más para casos raros, y la tarea manda usar
+`norm`.
+**Consecuencias:** las letras que no se descomponen (ß, æ, ø, œ, ł) cuentan como separador:
+«Straße» da `stra-e`, cuando bash daba `strasse`.
+
+## ADR-27 · El Brain no lleva carpeta `agents/` mientras no tenga subagentes
+
+**Contexto:** la arquitectura prevé `brain/<nombre>/agents/` para los subagentes, que se copian a
+`~/.claude/agents/` del sandbox, pero `java-angular` aún no tiene ninguno. Ni git ni `go:embed`
+guardan una carpeta vacía.
+**Decisión:** la carpeta no existe hasta que haya un subagente, y quien copia los subagentes al
+sandbox la trata como opcional.
+**Alternativas descartadas:** crearla con un `.gitkeep`: se embebería y acabaría copiado en
+`~/.claude/agents/` del sandbox.
+**Consecuencias:** el primer subagente del Brain crea la carpeta; la carga no la comprueba.

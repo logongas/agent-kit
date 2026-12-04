@@ -17,6 +17,11 @@ const (
 	AnswersClose  Kind = "respuestas-cerrar"
 )
 
+// Kinds devuelve los tipos de agente: los que tiene que declarar todo Brain.
+func Kinds() []Kind {
+	return []Kind{DecidePhase, Phase, Merge, AnswersDoubts, AnswersClose}
+}
+
 // Input es ~/factory/entrada.json: lo que el agente puede leer de su sesión (especificación §4.5).
 type Input struct {
 	Version     int         `json:"version"`

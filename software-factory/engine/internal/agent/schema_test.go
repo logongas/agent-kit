@@ -13,7 +13,6 @@ import (
 
 var (
 	brainPhases = []string{"Planeando", "Implementando", "Creando tests", "Depurando"}
-	allKinds    = []Kind{DecidePhase, Phase, Merge, AnswersDoubts, AnswersClose}
 	answerKinds = []Kind{AnswersDoubts, AnswersClose}
 )
 
@@ -65,7 +64,7 @@ func normalize(t *testing.T, raw []byte) any {
 }
 
 func TestValidExamplesRoundTrip(t *testing.T) {
-	for _, kind := range allKinds {
+	for _, kind := range Kinds() {
 		t.Run(string(kind), func(t *testing.T) {
 			raw := validExample(t, kind)
 			v, err := decode(kind, raw)
@@ -138,7 +137,7 @@ func invalidCases(t *testing.T) []invalidCase {
 		raw := variant(t, kind, func(o map[string]any) { at(o, path...)[field] = value })
 		return invalidCase{name, kind, raw, jsonPointer(append(path, field)...)}
 	}
-	for _, kind := range allKinds {
+	for _, kind := range Kinds() {
 		cases = append(cases,
 			extra(kind),
 			set("version 2", kind, "version", 2),
@@ -276,7 +275,7 @@ func TestSchemaDecidePhaseEnum(t *testing.T) {
 // allOf/anyOf/oneOf en la raíz (la API lo rechaza: «input_schema does not support oneOf, allOf, or
 // anyOf at the top level»).
 func TestSchemaClaudeCodeRestrictions(t *testing.T) {
-	for _, kind := range allKinds {
+	for _, kind := range Kinds() {
 		t.Run(string(kind), func(t *testing.T) {
 			raw, err := Schema(kind, brainPhases)
 			if err != nil {
