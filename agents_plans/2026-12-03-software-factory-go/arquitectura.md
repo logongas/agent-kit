@@ -37,8 +37,9 @@ Lo propio de este diseño: la versión en bash funciona, pero se rompió por su 
 
 ### Claude Code
 
-- `claude -p ... --output-format json --json-schema '<esquema en línea>'` devuelve el resultado validado en el campo **`structured_output`** del objeto de resultado (no en `result`), como dice la especificación (4.4). Si no hay salida válida, el campo no está. Un esquema inválido es un error antes de empezar. Fuente: https://code.claude.com/docs/en/headless. *A comprobar al implementar*: que el Claude Code de la plantilla lo tiene (la plantilla hace `claude update` en cada construcción, así que lo tendrá).
-- *A comprobar al implementar*: cómo aparece en la salida JSON la cuota agotada (texto de `result`, `subtype` o `api_error_status`). Se aísla en una sola función, `agent.Session.QuotaExhausted()`.
+- `claude -p ... --output-format json --json-schema '<esquema en línea>'` devuelve el resultado validado en el campo **`structured_output`** del objeto de resultado, como dice la especificación (4.4); `result` trae ese mismo JSON como texto. Si no hay salida válida (sin `--json-schema`, `error_max_turns`), el campo no está. Un esquema inválido es un error antes de empezar. Fuente: https://code.claude.com/docs/en/headless. **Comprobado** con Claude Code 2.1.336 (tarea 07).
+- `--json-schema` **no acepta** `"$schema"` del draft 2020-12 (claude sale con 1 antes de empezar) ni `allOf`/`anyOf`/`oneOf` en la raíz del esquema (la API lo rechaza con un 400). Sí aplica `if/then`, `not`, `pattern`, `const` y `minItems`: valida y el modelo reintenta hasta cumplir; un `required` que se le pide omitir lo rellena. Una rama `then` o `not` con `minItems` o `pattern` sin su `"type"` hace que Claude Code escriba avisos (`strictTypes`) en stderr. Comprobado con Claude Code 2.1.336 (tarea 07).
+- **Cuota agotada** (sacada del esquema y del código de Claude Code 2.1.336, sin poder provocarla; tarea 07): el objeto de resultado lleva `is_error` true, `subtype` `success`, `api_error_status` 429, `api_error` `usage_limit_reached` y `result` «You've hit your <límite> · resets <hora>». `api_error` es un campo interno de Claude Code, así que el texto de `result` es el respaldo. Se aísla en una sola función, `agent.Session.QuotaExhausted()`.
 
 ### Bibliotecas
 
@@ -52,7 +53,7 @@ Lo propio de este diseño: la versión en bash funciona, pero se rompió por su 
 
 ### Sin comprobar todavía (se comprueba al implementar)
 
-El límite de longitud de los nombres de sbx, cómo aparece la cuota agotada de Claude en su salida, si go-github devuelve el issue status por REST, si githubv4 acepta tipos de entrada declarados fuera, y si el tablero y todo lo de GitHub funcionan igual con repositorios y proyectos de organización.
+El límite de longitud de los nombres de sbx, si go-github devuelve el issue status por REST, si githubv4 acepta tipos de entrada declarados fuera, y si el tablero y todo lo de GitHub funcionan igual con repositorios y proyectos de organización.
 
 ## Cuerpo
 
@@ -348,7 +349,6 @@ const (
 type Input struct {
     Version     int          `json:"version"`
     Kind        Kind         `json:"tipo"`
-    Output      string       `json:"salida"`
     Issue       Issue        `json:"issue"`
     Comments    []Comment    `json:"comentarios"`
     State       string       `json:"estado,omitempty"`
@@ -447,7 +447,7 @@ func (s Session) QuotaExhausted() bool           // la única función que sabe 
 
 **Esquemas (decisión 5):**
 
-- Ficheros `schemas/<tipo>.v1.json` embebidos y escritos a mano: son el contrato. El sandbox no ve `engine/`, así que antes de cada sesión `factory` los copia (ya con las fases en el de `decidir-fase`) a `~/factory/esquemas/`, junto a `entrada.json`, y `contrato.md` remite ahí en vez de copiarlos (especificación 4.5). Llevan `"version": {"const": 1}` y `additionalProperties: false`. Se validan con `santhosh-tekuri/jsonschema/v6`.
+- Ficheros `schemas/<tipo>.v1.json` embebidos y escritos a mano: son el contrato. El sandbox no ve `engine/`, así que antes de cada sesión `factory` los copia (ya con las fases en el de `decidir-fase`) a `~/factory/esquemas/`, junto a `entrada.json`, y `contrato.md` remite ahí en vez de copiarlos (especificación 4.5). Llevan `"version": {"const": 1}` y `additionalProperties: false`. Se validan con `santhosh-tekuri/jsonschema/v6`. No llevan `"$schema"` ni `allOf`/`anyOf`/`oneOf` en la raíz, porque `--json-schema` no los acepta (Contexto / Claude Code): el draft 2020-12 lo fija el compilador de Go y las reglas entre campos van con `if/then` (en `respuestas-*`, `if/then/else` anidados).
 - El de `decidir-fase` es una plantilla en la que el Engine pone el `enum` de `fase` (las fases del Brain más `Humano`, `Terminado` y `Error`). Así Claude Code valida también eso.
 - `informe` dentro de `fusionar` usa el mismo `Report` sin `version` (su esquema no la admite); por eso `version` lleva `omitempty`.
 - Las reglas entre campos que caben en el esquema van con `if/then` (`dudas` con `minItems: 1` si `fase` es `Humano`; `comentario` vacío si `resultado` es `Cerrar` y empezando por `### ` si no). Las que no caben van en Go dentro de `Decode`: en `decidir-fase` (solo ahí), `motivo` no vacío y de una sola línea. En `respuestas-*`, el esquema fija también el título: con `Humano`, `comentario` empieza por `### Falta algo en tu respuesta`; con `Pendiente`, no (ese título deja la ronda abierta, especificación 6.3). Las que dependen de los commits (`Humano` o `Cerrar` con commits) no son del esquema: las mira `factory` al traer los commits (`discardCommits`, sección 6) y son fallo de esquema igual.
@@ -1235,7 +1235,7 @@ Los textos que no cambian (`### Fase`, «Informe de vuelta», `### Verificación
 - **Unitarias de tabla** (stdlib `testing` y `go-cmp` para los diffs) en:
   - `config`: campos que faltan, defectos, desconocidos;
   - `brain`: `Load` sobre `fstest.MapFS`, `Slug`, nombres reservados y `{fase}`; además una prueba que carga **el Brain embebido real** y la que compara la copia de `k-wiki-*`;
-  - `agent`: `ParseOutput` con salidas reales de claude guardadas en `testdata/` (objeto suelto, array, sin resultado, error_max_turns, cuota), `Decode` válido e inválido por tipo y la coherencia esquema↔struct;
+  - `agent`: `ParseOutput` con salidas reales de claude guardadas en `testdata/` (objeto suelto, array, sin resultado, error_max_turns, y una de cuota construida a mano), `Decode` válido e inválido por tipo y la coherencia esquema↔struct;
   - `telemetry`: `NextTurn` (también con una `iniciada` sin final), `ConsecutiveFailures` (con líneas `cuota` y `cortada` entre medias, que no cuentan ni cortan; una `iniciada` sin final en medio cuenta como `vuelta cortada`; la última `iniciada`, la de la vuelta en curso, no cuenta), `TurnsSinceAnswer` (vuelve a cero tras una respuesta, no cuenta fallos, `iniciada`, `cuota` ni `cortada`), líneas rotas, límite de 60 000 bytes;
   - `comment`: `ParseMarker`/`String` ida y vuelta (también la marca de `conflictos` con dos SHA), sus tres estados (sin marca, válida, mal formada) y que una marca fuera de la segunda línea no cuenta; `IsFactory` (un comentario de la cuenta del token sin la marca no es de la fábrica), `KeepsRound`, `Closing`, `TestTemplatesParse` (sobre `New`) y que ningún texto que no escribe el Engine (campos de agente, salida de `proyecto.sh`, salida de sesión, asuntos de commit, nombres de fichero, mensajes de GitHub) con `<!--` sale en ninguna plantilla;
   - `sandbox` y `config`: nombres con el hash siempre (`a-b/c` y `a/b-c`, `my.repo` y `my-repo` dan prefijos distintos) y recorte que conserva el hash;
@@ -1411,7 +1411,7 @@ Ninguna abierta. Las que había ya están recogidas en `especificacion.md`:
 - **Un goroutine por issue o workers:** la especificación excluye el paralelismo dentro de un Engine.
 - **Guardar estado propio en disco o en memoria entre vueltas** (cola de comentarios, SHA de ronda, contador del tope, fallos al crear sandbox): lo excluye la especificación; todo sale de git, GitHub y la telemetría.
 - **`docker build` sobre una carpeta temporal:** el contexto va por stdin como tar desde el `fs.FS`.
-- **Leer el JSON de `result` (el texto final):** se usa `structured_output`; el texto es tan frágil como `FASE:`.
+- **Leer el JSON de `result`:** se usa `structured_output`, ya validado; el texto es tan frágil como `FASE:`.
 - **Varias versiones de esquema a la vez:** Engine y Brain van en el mismo binario.
 - **Enlaces simbólicos para embeber el Brain:** go:embed no los sigue.
 - **`go.mod` en `engine/` con un paso que copia `brain/` antes de compilar:** es un paso que se olvida y deja copias desfasadas.

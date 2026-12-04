@@ -1,5 +1,4 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Resultado del agente respuestas-dudas, versión 1",
   "type": "object",
   "additionalProperties": false,
@@ -12,22 +11,24 @@
       "type": "string"
     }
   },
-  "allOf": [
-    {
-      "if": { "required": ["resultado"], "properties": { "resultado": { "const": "Cerrar" } } },
-      "then": { "properties": { "comentario": { "const": "" } } }
+  "if": { "required": ["resultado"], "properties": { "resultado": { "const": "Cerrar" } } },
+  "then": { "properties": { "comentario": { "type": "string", "const": "" } } },
+  "else": {
+    "if": { "required": ["resultado"], "properties": { "resultado": { "const": "Humano" } } },
+    "then": {
+      "properties": { "comentario": { "type": "string", "pattern": "^### Falta algo en tu respuesta(\\r?\\n|$)" } }
     },
-    {
-      "if": { "required": ["resultado"], "properties": { "resultado": { "const": "Humano" } } },
-      "then": { "properties": { "comentario": { "pattern": "^### Falta algo en tu respuesta(\\r?\\n|$)" } } }
-    },
-    {
+    "else": {
       "if": { "required": ["resultado"], "properties": { "resultado": { "const": "Pendiente" } } },
       "then": {
         "properties": {
-          "comentario": { "pattern": "^### ", "not": { "pattern": "^### Falta algo en tu respuesta" } }
+          "comentario": {
+            "type": "string",
+            "pattern": "^### ",
+            "not": { "type": "string", "pattern": "^### Falta algo en tu respuesta" }
+          }
         }
       }
     }
-  ]
+  }
 }

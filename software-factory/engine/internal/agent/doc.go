@@ -1,5 +1,6 @@
 // Package agent es el contrato entre el Engine y los agentes del Brain: qué reciben (entrada.json)
-// y qué devuelven (un JSON tipado por tipo de agente).
+// y qué devuelven (un JSON tipado por tipo de agente), y la lectura de la salida de claude -p, de
+// la que salen ese JSON, los datos de telemetría y si se agotó la cuota.
 //
 // Los esquemas de schemas/ son el contrato: los structs se decodifican de lo que ellos aceptan, y
 // no al revés. Antes de cada sesión, factory copia los de todos los tipos (el de decidir-fase ya

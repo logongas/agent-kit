@@ -1,7 +1,7 @@
 ---
 type: tecnico
 title: Entorno de la máquina para la Software Factory
-description: Cómo cargar Go y golangci-lint en la shell y cómo se comporta sbx con los secretos al prepararlo o limpiarlo sin terminal.
+description: Cómo cargar Go y golangci-lint en la shell, cómo se comporta sbx con los secretos al prepararlo o limpiarlo sin terminal y qué deja un sandbox de usar y tirar de claude.
 tags: []
 sources:
   - resource: /agents_plans/2026-12-03-software-factory-go/task/task00.md
@@ -35,3 +35,10 @@ dice `command not found`, falta esto. No se instala nada.
   filtra la lista.
 - El login de Claude es el secreto `anthropic`; si falta, se crea a mano como dice la
   especificación 8.9.
+
+## Sandboxes de usar y tirar para pruebas a mano
+
+- `sbx create … claude <carpeta>` avisa de que «claude now ships as a kit» y usa
+  `docker.io/sbx/claude:latest`. El sandbox lleva una regla de red del kit que no se puede editar y
+  que desaparece sola con `sbx rm`: al limpiar no hay que borrar reglas de red a mano.
+- Cómo se sacan con ellos salidas de `claude -p` para las pruebas, en [agent](agent.md).

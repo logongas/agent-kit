@@ -65,6 +65,15 @@ golangci-lint run
 - [x] `Input` con todos los campos se serializa con los nombres de especificación §4.5, y los `omitempty` desaparecen cuando no tocan.
 - [x] `depguard` no se queja (el paquete no importa infraestructura).
 
+## Cambios respecto al plan
+
+Hechos en la tarea 07. Los tres primeros, al pasar los esquemas a un Claude Code real (2.1.336) con `--json-schema`; el último, por decisión de la persona:
+
+- **Sin `"$schema"`**: con `"$schema": "https://json-schema.org/draft/2020-12/schema"` claude rechaza el esquema antes de empezar («no schema with key or ref»). Los ficheros no lo llevan y siguen siendo draft 2020-12: lo fija el compilador de Go (`DefaultDraft(Draft2020)`). Ninguna palabra clave de los esquemas es exclusiva de ese draft.
+- **Sin `allOf` en la raíz**: la API rechaza `allOf`, `anyOf` y `oneOf` en la raíz del esquema. Las reglas de `comentario` de `respuestas-*` van como `if/then/else` anidados (`Cerrar`, si no `Humano`, si no `Pendiente`), cada `if` con su `required`, con los mismos `pattern` y `not` de antes.
+- **`"type"` en las ramas**: las ramas `then`/`not` llevan su `"type"` junto a `minItems` o `pattern`; sin él, Claude Code escribe avisos `strictTypes` en stderr.
+- **Sin `Input.Output`** (`salida` de `entrada.json`): solo servía para la alternativa del fichero de salida, que no hace falta porque Claude Code da `structured_output`. La persona decidió quitarlo (especificación §4.5, arquitectura §3.6).
+
 ## Referencias
 
 - `../especificacion.md` §4.3-4.6, §6.3, decisión 40.

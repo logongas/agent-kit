@@ -272,6 +272,29 @@ func TestSchemaDecidePhaseEnum(t *testing.T) {
 	}
 }
 
+// Lo que se pasa a claude --json-schema no puede llevar "$schema" (claude lo rechaza) ni
+// allOf/anyOf/oneOf en la raíz (la API lo rechaza: «input_schema does not support oneOf, allOf, or
+// anyOf at the top level»).
+func TestSchemaClaudeCodeRestrictions(t *testing.T) {
+	for _, kind := range allKinds {
+		t.Run(string(kind), func(t *testing.T) {
+			raw, err := Schema(kind, brainPhases)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var root map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &root); err != nil {
+				t.Fatal(err)
+			}
+			for _, key := range []string{"$schema", "allOf", "anyOf", "oneOf"} {
+				if _, ok := root[key]; ok {
+					t.Errorf("el esquema lleva %q en la raíz", key)
+				}
+			}
+		})
+	}
+}
+
 func TestSchemaUnknownKind(t *testing.T) {
 	if _, err := Schema(Kind("revisar"), nil); err == nil {
 		t.Error("Schema de un tipo que no existe no da error")

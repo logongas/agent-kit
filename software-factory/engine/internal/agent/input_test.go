@@ -13,7 +13,6 @@ func TestInputJSONAllFields(t *testing.T) {
 	in := Input{
 		Version:     1,
 		Kind:        AnswersDoubts,
-		Output:      "/home/agent/factory/salida.json",
 		Issue:       issue,
 		Comments:    []Comment{{Date: date, Body: "### Informe de vuelta · Planeando"}},
 		State:       "Pendiente",
@@ -34,7 +33,7 @@ func TestInputJSONAllFields(t *testing.T) {
 		Turn: 3,
 	}
 	want := `{
-		"version": 1, "tipo": "respuestas-dudas", "salida": "/home/agent/factory/salida.json",
+		"version": 1, "tipo": "respuestas-dudas",
 		"issue": {"repositorio": "logongas/prueba-bucle-ralph", "numero": 12, "titulo": "Archivar tareas", "cuerpo": "Cuerpo", "url": "https://github.com/logongas/prueba-bucle-ralph/issues/12"},
 		"comentarios": [{"fecha": "2026-12-04T10:30:00Z", "texto": "### Informe de vuelta · Planeando"}],
 		"estado": "Pendiente", "fases": ["Planeando"], "fase": "Planeando", "motivo": "TAREA-01",
@@ -53,7 +52,6 @@ func TestInputJSONOmitsWhatDoesNotApply(t *testing.T) {
 	in := Input{
 		Version:     1,
 		Kind:        Phase,
-		Output:      "/home/agent/factory/salida.json",
 		Comments:    []Comment{},
 		Folder:      "agents_plans/12-archivar-tareas",
 		DevBranch:   "develop",
@@ -63,7 +61,7 @@ func TestInputJSONOmitsWhatDoesNotApply(t *testing.T) {
 		Turn:        1,
 	}
 	want := `{
-		"version": 1, "tipo": "fase", "salida": "/home/agent/factory/salida.json",
+		"version": 1, "tipo": "fase",
 		"issue": {"repositorio": "", "numero": 0, "titulo": "", "cuerpo": "", "url": ""},
 		"comentarios": [],
 		"carpeta_issue": "agents_plans/12-archivar-tareas", "rama": "develop", "rama_issue": "issue-12",

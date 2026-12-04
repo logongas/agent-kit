@@ -74,6 +74,8 @@ func compile(kind Kind, phases []string) (*jsonschema.Schema, error) {
 	}
 	url := "esquemas:///" + string(kind) + ".v1.json"
 	c := jsonschema.NewCompiler()
+	// Los esquemas no llevan $schema porque claude --json-schema lo rechaza: el draft lo fija aquí.
+	c.DefaultDraft(jsonschema.Draft2020)
 	if err := c.AddResource(url, doc); err != nil {
 		return nil, fmt.Errorf("esquema de %s: %w", kind, err)
 	}

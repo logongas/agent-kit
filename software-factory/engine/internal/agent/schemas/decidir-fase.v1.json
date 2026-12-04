@@ -1,5 +1,4 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Resultado del agente decidir-fase, versión 1",
   "type": "object",
   "additionalProperties": false,
@@ -43,5 +42,5 @@
     }
   },
   "if": { "required": ["fase"], "properties": { "fase": { "const": "Humano" } } },
-  "then": { "properties": { "dudas": { "minItems": 1 } } }
+  "then": { "properties": { "dudas": { "type": "array", "minItems": 1 } } }
 }

@@ -33,7 +33,7 @@ Origen: `/home/logongas/Documentos/desarrollo/bucle-ralph/prueba-bucle-ralph/fac
      - **Al terminar**:
        - commits con el prefijo de la fase;
        - **sin `git push`** y sin comentar;
-       - devolver el resultado de su tipo de agente como salida estructurada: Claude Code lo valida con `--json-schema` y el Engine lo lee de `structured_output`. No se escribe en un fichero ni en el texto final (la ruta `salida` de la entrada solo vale si no hubiera salida estructurada);
+       - devolver el resultado de su tipo de agente como salida estructurada: Claude Code lo valida con `--json-schema` y el Engine lo lee de `structured_output`. No se escribe en un fichero ni en el texto final;
        - sin GitHub (no hay red ni token);
        - nunca crear issues.
      - **Git** (especificación §4.7, decisiones 39 y 42): no cambiar de rama, no hacer push, no forzar nada y no reescribir la historia (sin rebase, amend ni reset de commits hechos). Terminar en `issue-N`, sin un rebase, merge ni cherry-pick a medias (salvo el merge de `fusionar`, que se termina o se cancela): si no, el Engine descarta la sesión («estado de git inválido»). Los cambios sin commit de `decidir-fase` y `respuestas-*` se tiran: lo que vale se commitea.
@@ -93,6 +93,10 @@ grep -rnE 'issue_manager|gh |git push|agents\.config\.js|\.factory/|cerrar\.sh|v
 - [ ] En el clon de prueba del banco, `sh .claude/skills/do-proyecto/proyecto.sh compilar` sale con 0 en el sandbox con la plantilla.
 - [ ] La prueba `skills` de planes desfasados pasa en el sandbox real.
 - [ ] Revisión: `formatos.md` no describe nada que haga ya el Engine.
+
+## Cambios respecto al plan
+
+- **Sin `salida` en la entrada** (de la tarea 07): la entrada ya no lleva el campo `salida` (la ruta para escribir el JSON si no hubiera salida estructurada): la tarea 07 comprobó que Claude Code da `structured_output`, y la persona decidió quitarlo (especificación §4.5).
 
 ## Referencias
 

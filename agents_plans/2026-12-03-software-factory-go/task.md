@@ -61,7 +61,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 - [✓] [04 · Paquete proc](task/task04.md)
 - [✓] [05 · Paquete lock](task/task05.md)
 - [✓] [06 · Paquete agent (contrato)](task/task06.md)
-- [ ] [07 · Paquete agent (salida de Claude Code)](task/task07.md)
+- [✓] [07 · Paquete agent (salida de Claude Code)](task/task07.md)
 - [ ] [08 · Paquete brain (carga y validación) y skills de partida](task/task08.md)
 - [ ] [09 · Paquete brain (tar y plantilla)](task/task09.md)
 - [ ] [10 · Paquete telemetry (líneas y cuentas)](task/task10.md)
@@ -111,7 +111,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 
 | Punto | Tarea |
 | --- | --- |
-| Campo de la salida estructurada (`structured_output`) y forma de la cuota agotada | 07 |
+| Campo de la salida estructurada (`structured_output`) y forma de la cuota agotada | 07 (comprobado: ver su «Resultado») |
 | go-github: `issue_dependencies_summary` y el issue status por REST | 17 |
 | githubv4: tipos de entrada declarados fuera (`SetIssueStatusInput`) | 18 |
 | Tablero y GitHub con repositorios y proyectos de organización | 19 (si no se puede, queda en 39) |

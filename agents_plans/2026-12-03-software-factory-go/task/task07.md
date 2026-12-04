@@ -56,14 +56,24 @@ go test ./engine/internal/agent/...
 golangci-lint run
 ```
 
-- [ ] La comprobación a mano está apuntada en «Resultado»: campo real del JSON validado y forma de la cuota agotada.
-- [ ] `ParseOutput` sobre cada salida de `testdata/`: objeto suelto, array (coge el **último** `result`), sin resultado (`ErrNoResult`), `error_max_turns` (subtype leído) y cuota (`QuotaExhausted` true).
-- [ ] La salida con éxito da `Structured` que pasa `Decode` de la tarea 06.
-- [ ] Coste, turnos, duraciones, `session_id`, denegaciones, subagentes y modelos se leen; los campos puntero (coste, turnos, duraciones, subagentes, denegaciones), si faltan, son `nil`.
+- [x] La comprobación a mano está apuntada en «Resultado»: campo real del JSON validado y forma de la cuota agotada.
+- [x] `ParseOutput` sobre cada salida de `testdata/`: objeto suelto, array (coge el **último** `result`), sin resultado (`ErrNoResult`), `error_max_turns` (subtype leído) y cuota (`QuotaExhausted` true).
+- [x] La salida con éxito da `Structured` que pasa `Decode` de la tarea 06.
+- [x] Coste, turnos, duraciones, `session_id`, denegaciones, subagentes y modelos se leen; los campos puntero (coste, turnos, duraciones, subagentes, denegaciones), si faltan, son `nil`.
 
 ## Resultado
 
-_(Se rellena al hacer la tarea: campo de la salida estructurada y forma de la cuota agotada.)_
+Comprobado el 2026-12-04 con Claude Code 2.1.336 (el de `docker/sandbox-templates:claude-code` tras `claude update`), en un sandbox de usar y tirar, con la entrada estándar sin terminal:
+
+- **Salida estructurada**: el JSON validado llega en **`structured_output`** del objeto `"type":"result"`. `result` trae ese mismo JSON como texto (no un texto aparte). Sin `--json-schema` no hay `structured_output`; con `error_max_turns` tampoco (ni `result`). Con `--verbose` la salida es un array de eventos (`system`, `assistant`, `user`, `rate_limit_event`, `result`) y el result es el último. No hace falta la alternativa del fichero de salida de especificación §4.4, y la persona decidió quitar el campo `salida` de `entrada.json` (`Input.Output`), que solo servía para ella.
+- **`--json-schema` y los esquemas de la tarea 06** (cambiados en esta tarea, ver task06 «Cambios respecto al plan»):
+  - Con `"$schema": "https://json-schema.org/draft/2020-12/schema"` claude sale con 1 antes de empezar: `--json-schema is not a valid JSON Schema: no schema with key or ref "https://json-schema.org/draft/2020-12/schema"`. Los ficheros ya no lo llevan y el compilador de Go fija el draft 2020-12.
+  - La API rechaza `allOf`/`anyOf`/`oneOf` en la raíz: sesión con `is_error` true, `subtype` `success`, `api_error_status` 400 y `result` `API Error: 400 tools.8.custom.input_schema: input_schema does not support oneOf, allOf, or anyOf at the top level`. Los `respuestas-*` pasan a `if/then/else` anidados.
+  - `if/then`, `not`, `pattern`, `const` y `minItems` funcionan: Claude Code valida (Ajv) y el modelo reintenta hasta cumplir (`Humano` con `dudas: []` → «rejected: '/dudas: must NOT have fewer than 1 items'» y añade una duda; `Humano` con comentario «hola» → «### Falta algo en tu respuesta\nhola»). Un `required` que se le pide omitir lo rellena (`motivo: "-"`): ADR-16 sigue valiendo. Los cinco esquemas finales se han pasado a `--json-schema` sin errores ni avisos.
+  - Ajv avisa en stderr (`strict mode: missing type "array" for keyword "minItems" … (strictTypes)`) si una rama `then`/`not` usa `minItems` o `pattern` sin `"type"`; con el `"type"` puesto no sale nada.
+- **Cuota agotada**: no se ha podido provocar ni había ninguna en `~/.local/state/factory/sesiones/` (615 ficheros, ninguno con error de cuota). Su forma sale del propio Claude Code 2.1.336 (el esquema del mensaje result y el código que lo arma): `is_error` true, `subtype` `success`, `terminal_reason` `api_error`, `api_error_status` 429, `api_error_type` `rate_limit_error`, **`api_error` `usage_limit_reached`** (campo marcado `@internal`: «treat an unknown value as absent», el texto es el respaldo) y `result` `You've hit your <límite> · resets <hora>`. `QuotaExhausted` es: `is_error` y `api_error` = `usage_limit_reached`, o, si no viene `api_error`, `result` empieza por `You've hit your`. `testdata/salida-cuota-sintetica.json` está construida a mano con esa forma sobre una salida real de error de API.
+- **`model_requires_usage_credits` es fallo, no cuota** (decisión de la persona): `api_error` = `model_requires_usage_credits` (el modelo pide créditos de uso: el límite semanal de un modelo, o un plan que no lo incluye, que es permanente) cuenta como fallo de la sesión, como dicen especificación §6.9 y arquitectura §7. Se descartó tratarlo como cuota porque el caso permanente dejaría la fábrica esperando para siempre.
+- Telemetría: los tokens de razonamiento están en `usage.output_tokens_details.thinking_tokens`, los subagentes en `subagent_stats.spawned` y las denegaciones son la longitud de `permission_denials` (como en bash). `modelUsage` trae los modelos usados.
 
 ## Referencias
 

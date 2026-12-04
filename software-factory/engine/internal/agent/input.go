@@ -21,7 +21,6 @@ const (
 type Input struct {
 	Version     int         `json:"version"`
 	Kind        Kind        `json:"tipo"`
-	Output      string      `json:"salida"`
 	Issue       Issue       `json:"issue"`
 	Comments    []Comment   `json:"comentarios"`
 	State       string      `json:"estado,omitempty"`

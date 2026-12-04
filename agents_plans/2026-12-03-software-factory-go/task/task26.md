@@ -38,7 +38,7 @@ Tareas 07, 10 y 25.
      ```
    - El `error` que devuelve `runAgent` es solo de infraestructura o de `ctx` (`errWouldWait` incluido), nunca de la sesión.
    - `spec := brain.Agent(kind, in.Phase)`.
-   - Entrada: `in.Version = 1`, `Kind`, `Output` (ruta de salida, por si no hay salida estructurada), datos comunes (`issue`, `comentarios` de la fábrica sin marcas, `carpeta_issue`, `rama`, `rama_issue`, `wiki`, `planes`, `vuelta`).
+   - Entrada: `in.Version = 1`, `Kind`, datos comunes (`issue`, `comentarios` de la fábrica sin marcas, `carpeta_issue`, `rama`, `rama_issue`, `wiki`, `planes`, `vuelta`).
      - Los comentarios: solo los de la fábrica según `comment.IsFactory` (de la cuenta del token **y** con la marca en la primera línea), pasados por `comment.Strip`. Los de la cuenta del token sin la marca son de la persona y no entran aquí (especificación §2.2, §4.5).
    - Copia: `brain.WriteHomeTar(w, extra)` con `extra` = `factory/entrada.json` y `factory/esquemas/<tipo>.v1.json` de **todos** los tipos (`agent.Schema`; el de `decidir-fase` ya con las fases del Brain) → `boxes.Copy(name, tar, [".claude/skills", ".claude/agents", "factory"])`, dentro de `infra`. Así `contrato.md` remite a `~/factory/esquemas/` (especificación §4.5, decisión 29 del diseño).
    - Lanza con `boxes.Run(name, spec.Timeout, out, errw, "claude", "-p", "/"+spec.Skill+" ~/factory/entrada.json", "--model", spec.Model, "--dangerously-skip-permissions", "--output-format", "json", "--json-schema", <agent.Schema(kind, fases)>)`.
@@ -114,6 +114,10 @@ Con `fakeSandboxes` y git real:
 - [ ] Push rehusado por un hook `pre-receive` del bare → `*failure` «push rechazado por GitHub: <mensaje>», sin reintentar, y el sandbox en `before`.
 - [ ] Push cuya respuesta se pierde (el remoto sí lo recibió) → al reintentar, `RemoteSHA` ya cuadra y no se sube otra vez.
 - [ ] El token no aparece en ningún fichero de `sesiones/` ni de `issues/`.
+
+## Cambios respecto al plan
+
+- **Sin `salida` en la entrada** (de la tarea 07): la entrada ya no lleva `Output` (`salida`, la ruta donde el agente escribiría el JSON si no hubiera salida estructurada): la tarea 07 comprobó que Claude Code da `structured_output`, y la persona decidió quitar el campo (especificación §4.5, arquitectura §3.6).
 
 ## Referencias
 

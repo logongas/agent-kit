@@ -1,5 +1,4 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Resultado del agente fase, versión 1: los campos del informe de vuelta",
   "type": "object",
   "additionalProperties": false,
