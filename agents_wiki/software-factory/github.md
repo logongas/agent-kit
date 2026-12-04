@@ -1,11 +1,12 @@
 ---
 type: tecnico
 title: El cliente de GitHub (paquete github)
-description: Qué hay que respetar al añadir llamadas a GitHub (GraphQL por client.query, errores por classify, 404 que no son error, ErrUnavailable, sin estado de cupo, el token solo en el transporte y su host, plazo por petición, nombres escapados en la ruta, nada de GetBranch), cómo se comportan de verdad go-github v93, githubv4 y la API (bloqueos, issue status, permisos), qué queda por comprobar y cómo se prueba con httptest y respuestas grabadas.
+description: Qué hay que respetar al añadir llamadas a GitHub (GraphQL por client.query y client.mutate, tipos de $input, etiquetas de shurcooL, graphQLInt, errores por classify, 404 que no son error, ErrUnavailable, sin estado de cupo, el token solo en el transporte y su host, plazo por petición, nombres escapados en la ruta, nada de GetBranch), cómo se comportan de verdad go-github v93, githubv4 y la API (bloqueos, issue status, permisos, errores GraphQL con 200), qué queda por comprobar en la tarea 19 y cómo se prueba con httptest y respuestas grabadas.
 tags: []
 sources:
   - resource: /software-factory/engine/internal/github/
   - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
+  - resource: /agents_plans/2026-12-03-software-factory-go/especificacion.md
   - resource: /agents_plans/2026-12-03-software-factory-go/task/task16.md
   - resource: /agents_plans/2026-12-03-software-factory-go/task/task17.md
   - resource: /agents_plans/2026-12-03-software-factory-go/task/task18.md
@@ -20,10 +21,27 @@ Qué hace el paquete y en qué clases quedan sus errores está en arquitectura �
 
 ## Reglas al añadir una llamada
 
-- **Toda llamada GraphQL pasa por `client.query`**, y toda mutación por un `client.mutate` igual
-  (tarea 18); nunca se llama a `c.gql` directamente. githubv4 solo no deja saber el código HTTP ni
-  el `type` de los errores, y sin eso un error del tablero o un cupo agotado se clasificaría mal
-  (ADR-66 de [ADR.md](ADR.md)). Con error no se usan los datos parciales de la respuesta.
+- **Toda consulta GraphQL pasa por `client.query` y toda mutación por `client.mutate`**; nunca se
+  llama a `c.gql` directamente. githubv4 solo no deja saber el código HTTP ni el `type` de los
+  errores, y sin eso un error del tablero o un cupo agotado se clasificaría mal (ADR-66 de
+  [ADR.md](ADR.md)). Con error no se usan los datos parciales de la respuesta.
+- **El tipo Go del `input` de una mutación se llama exactamente como el tipo GraphQL y está
+  exportado**: shurcooL/graphql escribe el tipo de `$input` con `reflect.Type.Name()`. Se usa el de
+  githubv4 si lo trae generado; si no (como `SetIssueStatusInput`), se declara en el paquete con
+  ese nombre. Un tipo sin exportar daría `$input:setIssueStatusInput!` y GitHub no lo conoce.
+- **Un campo que shurcooL no pasa bien a camelCase lleva su etiqueta `graphql:"…"`**: shurcooL
+  cambia las mayúsculas con sus propias reglas de siglas, y `ProjectV2Item` saldría
+  `projectV2item`; por eso lleva `graphql:"projectV2Item"`. Antes de dar por buena una consulta
+  nueva se mira el texto que manda (las pruebas lo comprueban, ver [Pruebas](#pruebas)).
+- **Un `int` que va a una variable `githubv4.Int` pasa por `graphQLInt`**: `githubv4.Int` es de
+  32 bits y gosec G115 avisa de la conversión directa.
+- **Una consulta del tablero que lea la columna pide también `field(name: "Status")`**:
+  `fieldValueByName` no ve un campo `Status` borrado (ADR-75).
+- **Un valor que el código no encuentra en lo que ya tiene (una columna que no está en `b.Options`,
+  un issue status que no está en `planningStatuses`) es `*PermanentError` 422 sin llamar**, nunca
+  `*BoardGoneError` (ADR-76).
+- **Una lista GraphQL pagina con su propio bucle**, con `pageInfo` y el cursor en `after`; no hay
+  genérico mientras sean dos (ADR-77).
 - **Todo error REST pasa por `classify`** antes de salir del paquete, con `board` a `true` si la
   petición es del tablero.
 - **Un 404 que no es error se mira con `isNotFound` antes de `classify`**: después ya es
@@ -54,14 +72,16 @@ Qué hace el paquete y en qué clases quedan sus errores está en arquitectura �
   cumple `errors.Is(err, context.DeadlineExceeded)`: para saber si es la parada se mira el
   `ctx.Err()` propio, nunca el error.
 - **Una escritura que no cambia nada no se manda**: `EnsureLabel` no toca una etiqueta que ya
-  tiene el color (ADR-73).
+  tiene el color (ADR-73), y `SetIssueStatus` no escribe si el issue ya tiene ese status
+  (especificación §7, «solo si cambia»).
 - **Un autor que llega sin login es `ghost`**, nunca la cadena vacía (ADR-74).
 - **Para un puntero a un valor, `new(valor)`**, no `gogithub.Ptr`: está obsoleto y el analizador
   `inline` de govet avisa.
 
 ## Cómo se comportan de verdad las bibliotecas y la API
 
-Lo de GitHub se midió con GET contra prueba-bucle-ralph el 2026-12-04 (tarea 17, «Resultado»).
+Lo de GitHub se midió contra prueba-bucle-ralph el 2026-12-04 solo con lecturas (GET y consultas
+GraphQL, sin mutaciones), en las tareas 17 y 18 («Resultado»).
 
 - **go-github v93**:
   - Sin `WithDisableRateLimitCheck`, tras una respuesta con `X-RateLimit-Remaining: 0` corta las
@@ -79,9 +99,13 @@ Lo de GitHub se midió con GET contra prueba-bucle-ralph el 2026-12-04 (tarea 17
     se puede filtrar.
   - La primera página sale sin `page` en la query.
   - `github.Issue` no tiene campo para el issue status.
-- **shurcooL/githubv4 (shurcooL/graphql)**: con una respuesta que no es 200 da
-  `non-200 OK status code: …` como un error de texto, sin tipo ni código. Con 200 decodifica de
-  cada error solo `message` y `locations`: el `type` se pierde.
+- **shurcooL/githubv4 (shurcooL/graphql)**:
+  - Con una respuesta que no es 200 da `non-200 OK status code: …` como un error de texto, sin
+    tipo ni código. Con 200 decodifica de cada error solo `message` y `locations`: el `type` se
+    pierde.
+  - Trae generados `AddProjectV2ItemByIdInput`, `UpdateProjectV2ItemFieldValueInput` y
+    `ProjectV2FieldValue`, pero no `SetIssueStatusInput`. En el esquema de GitHub este lleva
+    `issueId: ID!` y `statusId: ID!` (y `clientMutationId` y `duplicateIssueId`, opcionales).
 - **`net/http`**: `http.Client` quita `Authorization` al seguir un redirect a otro host, pero no ve
   la que pone el transporte después. El error de `http.Client.Timeout` cumple
   `errors.Is(err, context.DeadlineExceeded)`.
@@ -93,8 +117,18 @@ Lo de GitHub se midió con GET contra prueba-bucle-ralph el 2026-12-04 (tarea 17
     `total_blocked_by` cuenta también los cerrados. Un issue bloqueado solo por uno ya cerrado da
     `blocked_by: 0`. Llega en `GET /issues` y en `GET /issues/{n}`.
   - **Issue status**: REST sí lo manda (`"status": {"name": "Done", "category": "completed"}`,
-    o `Not planned`/`not_planned`), pero como go-github no lo expone, `Card.IssueStatus` sale de
-    la consulta GraphQL de tarjetas (tarea 18).
+    o `Not planned`/`not_planned`), pero go-github no lo expone, así que se lee por GraphQL. Ahí
+    es `Issue.status { name }`, de tipo `PlanningStatus`, `null` si el issue no tiene.
+  - **`planningStatuses`** del repositorio de pruebas: Backlog, Todo, In progress, In review,
+    Done, Not planned y Duplicate, cada uno con un id `IS_…` propio del repositorio. Por eso
+    `SetIssueStatus` los lee en cada llamada, en la misma consulta que el issue.
+  - **Errores GraphQL**: llegan con HTTP 200 y `type: NOT_FOUND` los de `projectV2(number:)` de
+    un proyecto que no existe, `projectV2 { field(name:) }` de un campo que no existe,
+    `node(id:)` de un id que no existe e `issue(number:)` de un issue que no existe.
+  - **Lo que no da error**: `fieldValueByName(name:)` con un campo que no existe da `null`, y un
+    `node(id:)` de otro tipo pedido con `... on IssueComment` llega como `{}` (`Editors` da una
+    lista vacía).
+  - `userContentEdits` da una entrada por edición: la misma cuenta se repite.
   - **Permisos** (`GET /collaborators/{login}/permission`):
     - `permission` llega ya reducido a `admin`, `write`, `read` o `none`; el rol fino va en
       `role_name`.
@@ -106,31 +140,40 @@ Lo de GitHub se midió con GET contra prueba-bucle-ralph el 2026-12-04 (tarea 17
   - `GET /git/ref/heads/<rama>` busca la rama exacta: `heads/issue-1` da 404 aunque exista
     `issue-12`.
 
-## Por comprobar contra GitHub (tareas 18 y 19)
+## Por comprobar contra GitHub (tarea 19)
 
-- El nombre del campo GraphQL del issue status (`status { name }`): no se ha consultado porque
-  GraphQL va por POST.
-- Si el error de una opción de `Status` que no existe llega con `type: UNPROCESSABLE` o sin
-  `type`. Sin `type` sería infraestructura, no `*BoardGoneError`, y `boardOp` no rehará el
-  tablero.
-- Con `board`, cualquier `NOT_FOUND` es `*BoardGoneError`: también el de un `issueNodeID` que ya
-  no existe (por ejemplo en `AddCard`).
-- Que cada struct de consulta decodifica la respuesta real: un 200 sin `errors` que no se puede
-  decodificar queda como infraestructura y se reintentaría para siempre.
+Necesita mutaciones reales: todo lo de arriba se midió solo con lecturas.
+
+- Que `AddCard`, `SetColumn` y `SetIssueStatus` funcionan contra GitHub y que sus structs
+  decodifican la respuesta real: las respuestas de mutación de las pruebas están escritas a mano,
+  y un 200 sin `errors` que no se puede decodificar queda como infraestructura y se reintentaría
+  para siempre.
+- Qué error da `SetColumn` con una opción de `Status` borrada: un 422 HTTP, un 200 con
+  `type: UNPROCESSABLE` o un 200 sin `type`. Sin `type` sería infraestructura, no
+  `*BoardGoneError`, y `boardOp` no rehará el tablero.
+- El `NOT_FOUND` de un `issueNodeID` (en `AddCard`) o de un `itemID` (en `SetColumn`, si la persona
+  ha quitado la tarjeta) que ya no existe: con `board`, cualquier `NOT_FOUND` es
+  `*BoardGoneError`, así que `boardOp` rehace el tablero sin necesidad y repite con el mismo id.
 
 ## Pruebas
 
 - Con `httptest.Server` y `newWithURLs`, que apunta los dos clientes a sus URL; no se mockea
   go-github ni githubv4. Las órdenes, en [compilar y probar](compilar-y-probar.md). El plazo se
   prueba pasando a `newWithURLs` uno de milisegundos, nunca esperando los 60 s.
-- Las respuestas de `testdata/` son **reales**: se graban con GET (`gh api`, nunca una escritura)
-  contra prueba-bucle-ralph y se sanean antes de guardarlas (logins `autora` y `duena`, id
-  `1001`). Un caso que no hay en ese repositorio se saca de una grabada cambiándole campos, no se
+- Las respuestas de `testdata/` son **reales**: se graban con lecturas (`gh api` con GET o
+  `gh api graphql` con una `query`, nunca una escritura) contra prueba-bucle-ralph y se sanean
+  antes de guardarlas (logins `autora` y `duena`, id `1001`, repositorio `dueño/repo`). Un caso que no hay en ese repositorio se saca de una grabada cambiándole campos, no se
   escribe entero a mano. El repositorio no tiene pull requests: que `OpenIssues` las quite solo se
   prueba así.
-- Las pruebas comprueban las peticiones que llegan (método, ruta escapada, query y cuerpo), no
-  solo el resultado: así fallan si se quita un `PathEscape` (`TestLabelNameEscaped`, con
-  `50% #1?`) o si `RemoveLabelEverywhere` borra antes de leer la última página.
+- **Una grabación GraphQL usa las claves de la consulta del código, sin alias**: si se graba con
+  `gh api graphql` y un alias (`status: fieldValueByName(…)`), la clave no es la del campo del
+  struct y la prueba ya no lee lo que leería con la respuesta de GitHub. En `cards-*.json` la
+  clave del valor es `fieldValueByName`. Las respuestas de las mutaciones no se graban (sería
+  escribir en GitHub): se escriben a mano en las pruebas.
+- Las pruebas comprueban las peticiones que llegan (método, ruta escapada, query y cuerpo; en
+  GraphQL, el texto de la consulta y las variables), no solo el resultado: así fallan si se quita
+  un `PathEscape` (`TestLabelNameEscaped`, con `50% #1?`), si `RemoveLabelEverywhere` borra antes
+  de leer la última página o si shurcooL cambia el nombre de un campo.
 - El dueño del repositorio de prueba es `dueño`, no ASCII. Por lo de `net/url`, no hay caso de
   prueba con `/` en un nombre de etiqueta.
 - La constante con el token de prueba tiene que ser de poca entropía: `gosec` G101 salta con una

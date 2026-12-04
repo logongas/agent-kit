@@ -1094,3 +1094,65 @@ comentario puede llegar nulo o sin login. Con la cadena vacía, el autor acabar�
 **Consecuencias:** `ghost` nunca tiene permiso de escritura: `Permission("ghost")` da `read` en un
 repositorio público (medido en la tarea 17, ver [github.md](github.md)), y quien decide por el
 permiso lo trata como a cualquier cuenta sin `write`.
+
+## ADR-75 · `Cards` pide también `field(name: "Status")`, y un id que no es `StatusFieldID` es `*BoardGoneError`
+
+**Contexto:** arquitectura §3.10 y su decisión 32 dicen que, en el tablero, un `NOT_FOUND` del
+campo `Status` es `*BoardGoneError`. Pero la consulta de tarjetas de §3.10 lee la columna solo con
+`fieldValueByName(name: "Status")`, y con un campo que no existe eso da `null` sin error (medido,
+ver [github.md](github.md)): con el campo borrado o renombrado, todas las tarjetas saldrían sin
+columna, en Backlog, y `factory` pondría el issue status Backlog a todos los issues.
+**Decisión:** la consulta de `Cards` pide además, en el proyecto,
+`field(name: "Status") { ... on ProjectV2SingleSelectField { id } }`. Si el campo no existe, GitHub
+da `NOT_FOUND` y `classify` lo hace `*BoardGoneError`. Si existe pero su id no es
+`b.StatusFieldID` (vuelto a crear, o que ya no es de selección única y llega sin id), también es
+`*BoardGoneError{Msg: "campo Status"}`: las escrituras con `StatusFieldID` fallarían. Cuesta lo
+mismo que la consulta sin el campo.
+**Alternativas descartadas:** dejar la consulta de §3.10 tal cual, solo con `fieldValueByName`: no
+ve un campo `Status` desaparecido y lo deja todo en Backlog.
+**Consecuencias:** el `StatusFieldID` que devuelva `EnsureBoard` (tarea 19) tiene que ser el id del
+campo que lee `Cards`; si no, cada `Cards` da `*BoardGoneError` y `boardOp` rehace el tablero en
+cada vuelta.
+
+## ADR-76 · Una columna o un issue status que no existen son `*PermanentError` 422 sin llamar a GitHub, no `*BoardGoneError`
+
+**Contexto:** `SetColumn` recibe una columna que puede no estar en `b.Options`, y `SetIssueStatus`
+un nombre que puede no estar en los `planningStatuses` del repositorio. Las columnas salen del
+Brain y `EnsureBoard` las crea todas, así que una que falta es un error de programación, no un
+tablero roto.
+**Decisión:** los dos dan `*PermanentError` con `Status` 422, sin mandar la mutación.
+**Alternativas descartadas:** `*BoardGoneError` para la columna: `boardOp` rehace el tablero, que
+sigue sin esa columna, y el segundo fallo pasa a infraestructura, que se reintenta para siempre.
+Un error sin clase: el contrato de `Client` deja todo error en una de sus tres clases
+(arquitectura §7).
+**Consecuencias:** en «Mover» (tarea 27), `SetColumn` y `SetIssueStatus` van dentro de `infra`, y
+ahí un `*PermanentError` acaba en `*failure`. Un fallo de `SetIssueStatus` se apunta y se sigue,
+no se devuelve: el tablero manda.
+
+## ADR-77 · Las listas GraphQL paginan con un bucle en cada método, sin genérico, y `Editors` da cada cuenta una vez
+
+**Contexto:** `Cards` y `Editors` leen listas GraphQL paginadas con `pageInfo` y el cursor en
+`after`. Las listas REST tienen un genérico, `allPages` (ADR-72). `userContentEdits` da una entrada
+por edición, así que la misma cuenta sale tantas veces como haya editado; bash lo arreglaba con
+`sort -u`.
+**Decisión:** cada método lleva su propio bucle de paginación; solo comparten `pageInfo`.
+`Editors` quita los repetidos mientras pagina y deja las cuentas en el orden en que aparecen.
+**Alternativas descartadas:** un genérico de paginación GraphQL como `allPages`: con dos consultas
+de forma distinta (la lista está a distinta profundidad en cada struct) cuesta más que los dos
+bucles. Devolver las cuentas repetidas y que las quite quien las usa, como hacía bash: es fácil
+olvidarlo.
+**Consecuencias:** si una consulta paginada más (la del tablero de la tarea 19, por ejemplo) se
+suma a estas dos, conviene sacar el genérico entonces.
+
+## ADR-78 · `Cards` compara el repositorio de cada tarjeta sin distinguir mayúsculas
+
+**Contexto:** un tablero puede tener issues de varios repositorios, y `Cards` se queda solo con los
+de este comparando `Repository.NameWithOwner` con el `config.Repo` del Engine. GitHub da
+`nameWithOwner` con sus mayúsculas, y el repositorio de la configuración lo escribe la persona,
+que puede ponerlas de otra forma; GitHub no distingue mayúsculas en los nombres.
+**Decisión:** la comparación es con `strings.EqualFold`.
+**Alternativas descartadas:** comparar exacto: con `Duena/Repo` en la configuración y
+`duena/repo` en GitHub, `Cards` descartaría todas las tarjetas y la fábrica vería el tablero
+vacío.
+**Consecuencias:** ninguna más: dos repositorios que solo se distinguen en mayúsculas no pueden
+existir en GitHub.

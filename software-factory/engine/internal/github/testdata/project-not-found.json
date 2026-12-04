@@ -1,0 +1,23 @@
+{
+  "data": {
+    "repositoryOwner": {
+      "projectV2": null
+    }
+  },
+  "errors": [
+    {
+      "type": "NOT_FOUND",
+      "path": [
+        "repositoryOwner",
+        "projectV2"
+      ],
+      "locations": [
+        {
+          "line": 1,
+          "column": 66
+        }
+      ],
+      "message": "Could not resolve to a ProjectV2 with the number 999."
+    }
+  ]
+}

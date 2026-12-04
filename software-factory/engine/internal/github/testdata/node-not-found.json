@@ -1,0 +1,20 @@
+{
+  "data": {
+    "node": null
+  },
+  "errors": [
+    {
+      "type": "NOT_FOUND",
+      "path": [
+        "node"
+      ],
+      "locations": [
+        {
+          "line": 1,
+          "column": 8
+        }
+      ],
+      "message": "Could not resolve to a node with the global id of 'IC_noexiste'"
+    }
+  ]
+}

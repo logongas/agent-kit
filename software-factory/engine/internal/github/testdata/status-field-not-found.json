@@ -1,0 +1,26 @@
+{
+  "data": {
+    "repositoryOwner": {
+      "projectV2": {
+        "field": null
+      }
+    }
+  },
+  "errors": [
+    {
+      "type": "NOT_FOUND",
+      "path": [
+        "repositoryOwner",
+        "projectV2",
+        "field"
+      ],
+      "locations": [
+        {
+          "line": 1,
+          "column": 176
+        }
+      ],
+      "message": "Could not resolve to a Unions::ProjectV2FieldConfiguration with the name Status"
+    }
+  ]
+}

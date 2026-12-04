@@ -138,3 +138,65 @@ func TestClose(t *testing.T) {
 		})
 	}
 }
+
+// openIssueStatus es testdata/issue-status.json (el issue cerrado con Done) con el issue abierto y
+// con el issue status status (nil es ninguno).
+func openIssueStatus(t *testing.T, status any) string {
+	t.Helper()
+	m := fixture(t, "issue-status.json")
+	issue := m["data"].(map[string]any)["repository"].(map[string]any)["issue"].(map[string]any)
+	issue["state"] = "OPEN"
+	if status != nil {
+		status = map[string]any{"name": status}
+	}
+	issue["status"] = status
+	return jsonOf(t, m)
+}
+
+type setIssueStatusCase struct {
+	name     string
+	query    string // respuesta a la consulta del issue y de planningStatuses
+	status   string
+	statusID string // el id de planningStatuses que se manda; "" si no hay mutación
+	want     string // clase del error
+}
+
+func setIssueStatusCases(t *testing.T) []setIssueStatusCase {
+	t.Helper()
+	return []setIssueStatusCase{
+		{"abierto con otro status", openIssueStatus(t, "Todo"), "In progress", "IS_kgAE", "nil"},
+		{"abierto sin status", openIssueStatus(t, nil), "In review", "IS_kgAI", "nil"},
+		// Un status abierto reabriría el issue (especificación §5).
+		{"cerrado", readTestdata(t, "issue-status.json"), "In progress", "", "nil"},
+		{"ya lo tiene", openIssueStatus(t, "In progress"), "In progress", "", "nil"},
+		{
+			"status que no está", openIssueStatus(t, "Todo"), "Bloqueado", "",
+			"permanente 422: el repositorio no tiene el issue status Bloqueado",
+		},
+	}
+}
+
+func TestSetIssueStatus(t *testing.T) {
+	read := wantGraphQL{
+		[]string{`repository(owner: $owner, name: $name)`, `issue(number: $number)`, `planningStatuses(first: 100)`, `status{name}`},
+		map[string]any{"owner": "dueño", "name": "repo", "number": 15.0},
+	}
+	for _, tc := range setIssueStatusCases(t) {
+		t.Run(tc.name, func(t *testing.T) {
+			var reqs []gotRequest
+			var c Client = newTestClient(t, record(t, &reqs, replies(t, tc.query, `{"data": {"setIssueStatus": {"clientMutationId": null}}}`)))
+			err := c.SetIssueStatus(t.Context(), 15, tc.status)
+			if got := class(err); got != tc.want {
+				t.Errorf("clase = %q, quiere %q (error: %v)", got, tc.want, err)
+			}
+			want := []wantGraphQL{read}
+			if tc.statusID != "" {
+				want = append(want, wantGraphQL{
+					[]string{`$input:SetIssueStatusInput!`, `setIssueStatus(input: $input)`},
+					map[string]any{"input": map[string]any{"issueId": "I_kwDOV_lSNM8AAAABkn9jjQ", "statusId": tc.statusID}},
+				})
+			}
+			checkGraphQL(t, reqs, want...)
+		})
+	}
+}

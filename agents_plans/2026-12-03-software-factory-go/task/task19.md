@@ -81,6 +81,14 @@ golangci-lint run
 
 _(Se rellena al hacer la tarea.)_
 
+## Cambios respecto al plan
+
+- **Lo que la tarea 18 deja por comprobar contra GitHub** (necesita mutaciones; ver su «Resultado» y «Cambios respecto al plan»), que se añade a la prueba manual del punto 3:
+  - `AddCard` (`addProjectV2ItemById`), `SetColumn` (`updateProjectV2ItemFieldValue`) y `SetIssueStatus` (`setIssueStatus` con el `SetIssueStatusInput` declarado en el paquete) funcionan, y `AddCard` de un issue que ya tiene tarjeta devuelve el mismo item.
+  - Qué da `SetColumn` con el id de una opción de `Status` que ya no existe: 422 HTTP o `UNPROCESSABLE` es `*BoardGoneError`; sin `type` sería infraestructura y `boardOp` no rehará el tablero.
+  - Qué da `AddCard` con un `issueNodeID` y `SetColumn` con un `itemID` que ya no existen: con `board`, un `NOT_FOUND` es `*BoardGoneError`, y `boardOp` rehace el tablero sin necesidad.
+- **`Cards` pide `field(name: "Status")`** además de lo de arquitectura §3.10 (tarea 18): `EnsureBoard` no tiene que hacer nada por ello, pero el `StatusFieldID` del `Board` que devuelve tiene que ser el id de ese campo, o `Cards` dará `*BoardGoneError`.
+
 ## Referencias
 
 - `../especificacion.md` §2.2 (token), §5, §6.1.7, §7.

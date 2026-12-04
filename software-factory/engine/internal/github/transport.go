@@ -71,8 +71,8 @@ func rateLimitReset(h http.Header, now time.Time) (time.Time, bool) {
 	return time.Unix(unix, 0), true
 }
 
-// seenKey es la clave del ctx con la que client.query pide al transporte una copia de la
-// respuesta, como hace httptrace.
+// seenKey es la clave del ctx con la que client.query y client.mutate piden al transporte una copia
+// de la respuesta, como hace httptrace.
 type seenKey struct{}
 
 // seenResponse es la copia de la respuesta que apunta el transporte: githubv4 pierde su código y el

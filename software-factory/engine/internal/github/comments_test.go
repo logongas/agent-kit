@@ -97,3 +97,83 @@ func TestCommentErrors(t *testing.T) {
 		})
 	}
 }
+
+// editsQuery son los trozos que debe llevar la consulta de Editors.
+var editsQuery = []string{`node(id: $id)`, `... on IssueComment`, `userContentEdits(first: 100, after: $cursor)`, `editor{login}`}
+
+// editsPage es testdata/comment-edits.json con los editores editors (nil es una cuenta borrada) y,
+// si cursor no es "", con otra página después que empieza en cursor.
+func editsPage(t *testing.T, cursor string, editors ...any) string {
+	t.Helper()
+	m := fixture(t, "comment-edits.json")
+	edits := m["data"].(map[string]any)["node"].(map[string]any)["userContentEdits"].(map[string]any)
+	nodes := make([]any, 0, len(editors))
+	for _, e := range editors {
+		if e != nil {
+			e = map[string]any{"login": e}
+		}
+		nodes = append(nodes, map[string]any{"editor": e})
+	}
+	edits["nodes"] = nodes
+	if cursor != "" {
+		edits["pageInfo"] = map[string]any{"hasNextPage": true, "endCursor": cursor}
+	}
+	return jsonOf(t, m)
+}
+
+func TestEditors(t *testing.T) {
+	const cursor = "Y3Vyc29yOnYyOpHPAAAAAYCRHqk="
+	var reqs []gotRequest
+	var c Client = newTestClient(t, record(t, &reqs, replies(t,
+		editsPage(t, cursor, "autora", nil, "autora"),
+		editsPage(t, "", "duena", nil, "autora"),
+	)))
+	got, err := c.Editors(t.Context(), "IC_kwDOV_lSNM7hXKmz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]string{"autora", "ghost", "duena"}, got); diff != "" {
+		t.Errorf("Editors (-quiere +da):\n%s", diff)
+	}
+	checkGraphQL(t, reqs,
+		wantGraphQL{editsQuery, map[string]any{"id": "IC_kwDOV_lSNM7hXKmz", "cursor": nil}},
+		wantGraphQL{editsQuery, map[string]any{"id": "IC_kwDOV_lSNM7hXKmz", "cursor": cursor}},
+	)
+}
+
+// Un node id que no es de un comentario no tiene ediciones que leer.
+func TestEditorsNotAComment(t *testing.T) {
+	var c Client = newTestClient(t, replies(t, `{"data": {"node": {}}}`))
+	got, err := c.Editors(t.Context(), "I_kwDOV_lSNM8AAAABkn9jjQ")
+	if err != nil || len(got) != 0 {
+		t.Errorf("Editors = %v, %v; quiere ninguno sin error", got, err)
+	}
+}
+
+// Los errores GraphQL llegan con HTTP 200 y se clasifican por su type.
+func TestEditorsErrors(t *testing.T) {
+	for name, tc := range map[string]struct {
+		handler http.HandlerFunc
+		want    string
+	}{
+		"NOT_FOUND": {
+			respond(http.StatusOK, nil, readTestdata(t, "node-not-found.json")),
+			"permanente 404: Could not resolve to a node with the global id of 'IC_noexiste'",
+		},
+		"RATE_LIMITED": {respond(http.StatusOK, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1900000000"},
+			`{"data": null, "errors": [{"type": "RATE_LIMITED", "message": "API rate limit already exceeded for user ID 1001."}]}`), "cupo"},
+		"type desconocido": {
+			respond(http.StatusOK, nil, `{"data": null, "errors": [{"type": "SERVICE_UNAVAILABLE", "message": "algo ha ido mal"}]}`),
+			"infraestructura",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var c Client = newTestClient(t, tc.handler)
+			got, err := c.Editors(t.Context(), "IC_noexiste")
+			if class(err) != tc.want || got != nil {
+				t.Errorf("Editors = %v, clase %q; quiere ninguno, clase %q (error: %v)", got, class(err), tc.want, err)
+			}
+			wantNoToken(t, err)
+		})
+	}
+}

@@ -1,0 +1,24 @@
+{
+  "data": {
+    "node": {
+      "userContentEdits": {
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "Y3Vyc29yOnYyOpHPAAAAAYCRHqk="
+        },
+        "nodes": [
+          {
+            "editor": {
+              "login": "autora"
+            }
+          },
+          {
+            "editor": {
+              "login": "autora"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

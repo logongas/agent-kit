@@ -1,0 +1,51 @@
+{
+  "data": {
+    "repositoryOwner": {
+      "projectV2": {
+        "field": {
+          "id": "PVTSSF_lAHOABgKys4BtptQzhryJqw"
+        },
+        "items": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOnYyOpKqMDAwMDAwMTAuMM4TWekH"
+          },
+          "nodes": [
+            {
+              "id": "PVTI_lAHOABgKys4BtptQzhNVuPM",
+              "fieldValueByName": {
+                "name": "Hecho"
+              },
+              "content": {
+                "number": 20,
+                "state": "CLOSED",
+                "status": {
+                  "name": "Done"
+                },
+                "repository": {
+                  "nameWithOwner": "dueño/repo"
+                }
+              }
+            },
+            {
+              "id": "PVTI_lAHOABgKys4BtptQzhNZ6Qc",
+              "fieldValueByName": {
+                "name": "Hecho"
+              },
+              "content": {
+                "number": 21,
+                "state": "CLOSED",
+                "status": {
+                  "name": "Not planned"
+                },
+                "repository": {
+                  "nameWithOwner": "dueño/repo"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

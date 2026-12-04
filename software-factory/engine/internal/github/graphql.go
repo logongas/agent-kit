@@ -4,23 +4,51 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"time"
 
 	gogithub "github.com/google/go-github/v93/github"
+	"github.com/shurcooL/githubv4"
 )
 
-// query lanza la consulta q con c.gql y clasifica su error con classify (board: es del tablero).
-// Las llamadas GraphQL pasan por aquí (y las mutaciones, por un mutate igual, de la tarea 18): githubv4 solo no
+// query lanza la consulta q y mutate la mutación m con su input, y los dos clasifican su error con
+// classify (board: es del tablero). Toda llamada GraphQL pasa por uno de los dos: githubv4 solo no
 // deja saber el código HTTP ni el type de los errores.
 func (c *client) query(ctx context.Context, board bool, q any, vars map[string]any) error {
+	return classified(ctx, board, func(ctx context.Context) error { return c.gql.Query(ctx, q, vars) })
+}
+
+func (c *client) mutate(ctx context.Context, board bool, m any, input githubv4.Input) error {
+	return classified(ctx, board, func(ctx context.Context) error { return c.gql.Mutate(ctx, m, input, nil) })
+}
+
+// classified lanza call con un hueco en el ctx para que el transporte apunte la respuesta, y
+// clasifica el error con lo que dice esa respuesta.
+func classified(ctx context.Context, board bool, call func(context.Context) error) error {
 	var seen seenResponse
-	err := c.gql.Query(context.WithValue(ctx, seenKey{}, &seen), q, vars)
+	err := call(context.WithValue(ctx, seenKey{}, &seen))
 	if err == nil {
 		return nil
 	}
 	return classify(graphQLFailure(err, &seen), board)
+}
+
+// pageInfo es dónde sigue una lista GraphQL paginada: el cursor va en after de la página siguiente.
+type pageInfo struct {
+	HasNextPage bool
+	EndCursor   githubv4.String
+}
+
+// graphQLInt pasa n al Int de GraphQL, que es de 32 bits: un número que no cabe no es de nada de
+// GitHub, y sin comprobarlo se truncaría y pediría otro.
+func graphQLInt(n int) (githubv4.Int, error) {
+	if n < math.MinInt32 || n > math.MaxInt32 {
+		return 0, &PermanentError{Status: http.StatusUnprocessableEntity, Msg: fmt.Sprintf("el número %d no cabe en un Int de GraphQL", n)}
+	}
+	return githubv4.Int(n), nil
 }
 
 // graphQLFailure cambia el error de githubv4 por uno con lo que dice la respuesta: si no es 200, el

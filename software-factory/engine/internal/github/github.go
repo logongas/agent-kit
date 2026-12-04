@@ -8,7 +8,9 @@ import "context"
 // Sus errores quedan en tres clases (arquitectura §7): *RateLimitError, cupo agotado, se espera
 // hasta Reset; *PermanentError, repetir no lo arregla, es un fallo de la vuelta del issue; y la
 // infraestructura (5xx, red, plazo vencido, 401), envuelta con ErrUnavailable y un 401 además con
-// ErrUnauthorized. Con el ctx cancelado, el error de ctx. Ninguno lleva el token.
+// ErrUnauthorized. Cards, AddCard y SetColumn dan además *BoardGoneError: el tablero, su campo
+// Status o una opción ya no existe; factory rehace el tablero y repite. Con el ctx cancelado, el
+// error de ctx. Ninguno lleva el token.
 type Client interface {
 	// Account devuelve la cuenta del token y sus scopes (cabecera X-OAuth-Scopes de GET /user).
 	// Scopes es nil si GitHub no manda la cabecera: el token no es clásico.
@@ -53,4 +55,24 @@ type Client interface {
 
 	// BranchExists dice si la rama branch existe en el repositorio. Que no exista (404) no es error.
 	BranchExists(ctx context.Context, branch string) (bool, error)
+
+	// Cards devuelve las tarjetas del tablero b que son issues de este repositorio, con una consulta
+	// GraphQL de bajo coste por cada 100 items (arquitectura §3.10).
+	Cards(ctx context.Context, b Board) ([]Card, error)
+
+	// AddCard añade al tablero b el issue de node id issueNodeID y devuelve el id del item. Si ya
+	// está, GitHub devuelve el item que había: repetirlo no duplica la tarjeta.
+	AddCard(ctx context.Context, b Board, issueNodeID string) (string, error)
+
+	// SetColumn pone el item itemID del tablero b en la columna column. Una columna que no está en
+	// b.Options es *PermanentError, sin llamar a GitHub.
+	SetColumn(ctx context.Context, b Board, itemID, column string) error
+
+	// Editors devuelve las cuentas que han editado el comentario de node id commentNodeID
+	// (userContentEdits), cada una una vez y en el orden de GitHub. Una cuenta borrada es ghost.
+	Editors(ctx context.Context, commentNodeID string) ([]string, error)
+
+	// SetIssueStatus pone al issue n el issue status status. Si el issue está cerrado o ya lo tiene,
+	// no hace nada; un status que el repositorio no tiene es *PermanentError.
+	SetIssueStatus(ctx context.Context, n int, status string) error
 }

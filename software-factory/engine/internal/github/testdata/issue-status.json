@@ -1,0 +1,45 @@
+{
+  "data": {
+    "repository": {
+      "issue": {
+        "id": "I_kwDOV_lSNM8AAAABkn9jjQ",
+        "state": "CLOSED",
+        "status": {
+          "name": "Done"
+        }
+      },
+      "planningStatuses": {
+        "nodes": [
+          {
+            "id": "IS_kgAC",
+            "name": "Backlog"
+          },
+          {
+            "id": "IS_kgAD",
+            "name": "Todo"
+          },
+          {
+            "id": "IS_kgAE",
+            "name": "In progress"
+          },
+          {
+            "id": "IS_kgAI",
+            "name": "In review"
+          },
+          {
+            "id": "IS_kgAF",
+            "name": "Done"
+          },
+          {
+            "id": "IS_kgAG",
+            "name": "Not planned"
+          },
+          {
+            "id": "IS_kgAH",
+            "name": "Duplicate"
+          }
+        ]
+      }
+    }
+  }
+}

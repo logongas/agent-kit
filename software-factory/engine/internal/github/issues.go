@@ -3,9 +3,12 @@ package github
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"slices"
 	"time"
 
 	gogithub "github.com/google/go-github/v93/github"
+	"github.com/shurcooL/githubv4"
 )
 
 // Issue es un issue del repositorio de la factoría.
@@ -64,6 +67,60 @@ func (c *client) Close(ctx context.Context, n int, reason CloseReason) error {
 	})
 	if err != nil {
 		return fmt.Errorf("cerrar el issue %d: %w", n, classify(err, false))
+	}
+	return nil
+}
+
+// SetIssueStatusInput es la entrada de la mutación setIssueStatus, que githubv4 no trae generada.
+// Se llama y se exporta igual que el tipo GraphQL porque shurcooL/graphql escribe el tipo de la
+// variable $input con el nombre del tipo Go.
+type SetIssueStatusInput struct {
+	IssueID  githubv4.ID `json:"issueId"`
+	StatusID githubv4.ID `json:"statusId"`
+}
+
+func (c *client) SetIssueStatus(ctx context.Context, n int, status string) error {
+	var q struct {
+		Repository struct {
+			Issue struct {
+				ID     string
+				State  githubv4.IssueState
+				Status struct{ Name string }
+			} `graphql:"issue(number: $number)"`
+			// Sin paginar: un repositorio tiene pocos planningStatuses (hoy 7, de Backlog a Duplicate).
+			PlanningStatuses struct {
+				Nodes []struct{ ID, Name string }
+			} `graphql:"planningStatuses(first: 100)"`
+		} `graphql:"repository(owner: $owner, name: $name)"`
+	}
+	number, err := graphQLInt(n)
+	if err != nil {
+		return fmt.Errorf("leer el issue status del issue %d: %w", n, err)
+	}
+	vars := map[string]any{
+		"owner":  githubv4.String(c.repo.Owner),
+		"name":   githubv4.String(c.repo.Name),
+		"number": number,
+	}
+	if err := c.query(ctx, false, &q, vars); err != nil {
+		return fmt.Errorf("leer el issue status del issue %d: %w", n, err)
+	}
+	issue, statuses := q.Repository.Issue, q.Repository.PlanningStatuses.Nodes
+	// A un issue cerrado no se le pone: un status abierto lo reabriría (especificación §5). Si ya lo
+	// tiene, no se escribe (ADR-73).
+	if issue.State == githubv4.IssueStateClosed || issue.Status.Name == status {
+		return nil
+	}
+	i := slices.IndexFunc(statuses, func(s struct{ ID, Name string }) bool { return s.Name == status })
+	if i < 0 {
+		err := &PermanentError{Status: http.StatusUnprocessableEntity, Msg: "el repositorio no tiene el issue status " + status}
+		return fmt.Errorf("poner el issue status %s al issue %d: %w", status, n, err)
+	}
+	var m struct {
+		SetIssueStatus struct{ ClientMutationID string } `graphql:"setIssueStatus(input: $input)"`
+	}
+	if err := c.mutate(ctx, false, &m, SetIssueStatusInput{IssueID: issue.ID, StatusID: statuses[i].ID}); err != nil {
+		return fmt.Errorf("poner el issue status %s al issue %d: %w", status, n, err)
 	}
 	return nil
 }
