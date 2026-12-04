@@ -1,7 +1,7 @@
 ---
 type: tecnico
-title: Las marcas y el envoltorio de los comentarios (paquete comment)
-description: Qué hay que respetar al leer marcas o títulos de los comentarios de la fábrica (línea entera, \r normalizados, marca estricta), al sanear texto ajeno (campo a campo, fronteras, vallas) y al recortar a MaxLen, y por qué un Pendiente se comprueba en Go además de en el esquema.
+title: Los comentarios de la fábrica (paquete comment)
+description: Qué hay que respetar al leer marcas o títulos de los comentarios de la fábrica (línea entera, \r normalizados, marca estricta), al meter texto ajeno en una plantilla (Sanitize campo a campo, una línea o varias, vallas, límites) y al recortar a MaxLen, qué no está cubierto, y cómo se prueban las plantillas con sus goldens.
 tags: []
 sources:
   - resource: /software-factory/engine/internal/comment/
@@ -10,10 +10,12 @@ sources:
   - resource: ADR.md
 ---
 
-# Las marcas y el envoltorio de los comentarios (paquete `comment`)
+# Los comentarios de la fábrica (paquete `comment`)
 
 Qué marcas hay, dónde van y qué estado sale de ellas está en especificación §6.3, §6.6 y §7, y en
-arquitectura §3.8 (ver también `doc.go` del paquete). Aquí va lo que no se ve en el código.
+arquitectura §3.8 (ver también `doc.go` del paquete). Los textos de cada comentario son los de
+arquitectura §12, en `templates/*.md.tmpl`. Aquí va lo que no se ve en el código. Las ADR citadas
+son las de [ADR.md](ADR.md).
 
 ## Reglas al leer marcas y títulos
 
@@ -21,11 +23,16 @@ arquitectura §3.8 (ver también `doc.go` del paquete). Aquí va lo que no se ve
   en la web de GitHub llegan con `\r\n`. Una función nueva que lea un comentario usa `splitLines`,
   no `strings.Split(body, "\n")`; si no, `<\r!--` o un título con `\r` al final se leerían distinto.
 - **`KeepsRound` y `Closing` comparan la línea del título entera**, la primera tras las marcas. El
-  `not` de `Pendiente` de los esquemas `respuestas-*` rechaza esos títulos como prefijo (ADR-18 de
-  [ADR.md](ADR.md)): un título nuevo que lea el Engine se añade en los dos sitios.
+  `not` de `Pendiente` de los esquemas `respuestas-*` rechaza esos títulos como prefijo (ADR-18): un
+  título nuevo que lea el Engine se añade en los dos sitios.
 - **El título de un `Pendiente` lo decide Go, no el esquema**: `respond` compone
   `AnswerApplied(comentario, nil)` y, si `KeepsRound` o `Closing` lo leen como suyo, es `sin
-  esquema` (ADR-42). Por eso `AnswerApplied` tiene que dar el mismo título con y sin commits.
+  esquema` (ADR-42). Por eso `AnswerApplied` tiene que dar el mismo título con y sin commits:
+  - el recorte de su texto nunca entra en la primera línea (se reserva el doble de ella, por si es
+    una valla y se le añade la de cierre; ADR-51);
+  - los blancos del final se quitan con `trimEnd`, no con `strings.TrimRight`: sobre un texto
+    recortado, `TrimRight` podía dejar la primera línea con o sin blancos al final (`### Cerrado `)
+    según cuántos commits hubiera, y así esquivar la comprobación de ADR-42.
 - **`ParseMarker` solo acepta lo que escribe `Marker.String`**: N sin signo ni ceros a la
   izquierda, SHA en minúscula, la marca al principio de la línea (ADR-46). Si se cambia el formato
   de la marca, se cambian las dos a la vez.
@@ -33,25 +40,90 @@ arquitectura §3.8 (ver también `doc.go` del paquete). Aquí va lo que no se ve
   `telemetryMark` repite a propósito la constante `closedMarker` de `telemetry`: si cambia una, se
   cambia la otra.
 
-## Reglas al sanear texto ajeno (plantillas de la tarea 13)
+## Reglas al meter texto ajeno en una plantilla
 
-`Sanitize` se aplica a cada campo que no escribe el Engine, dentro del método que compone el
-comentario (arquitectura decisión 21). Quita `<!--` y `\r` en una sola pasada (ADR-45). Al escribir
-una plantilla:
+Texto ajeno es todo lo que no escribe el Engine (la lista está en arquitectura §3.8). Se prepara en
+el método que compone el comentario (arquitectura decisión 21), nunca en la plantilla ni en quien
+llama, y siempre con uno de los helpers de `texts.go` según dónde vaya, no con `Sanitize` suelto:
 
-- **Entre dos campos ajenos va texto del Engine que no pueda completar un `<!--`**: nada de guiones
-  ni `!` sueltos en la frontera, porque `<!` + `--` de dos campos saneados vuelve a formar la marca
+| Dónde va | Helper | Qué hace además de `Sanitize` |
+| --- | --- | --- |
+| Un sitio de una línea: título `#### D-nn · …`, casilla, elemento de lista, campo de una línea del informe | `line` | Saltos de línea → espacio, límite `lineMax` (ADR-50) |
+| Una celda de tabla (`fallos`) | `cell` | Lo de `line` y `\|` → `\|` escapado (ADR-50) |
+| Varias líneas fuera de una valla (`hecho`, `queda`, contexto, recomendada, descartado, abierto, texto de `AnswerApplied`) | `paragraph` | Cierra la valla que deje abierta, sin pasar del límite (ADR-48) |
+| Dentro de una valla de la plantilla (salidas, `diff --stat`) | `lastLines`, `diffStat` + `fence` | Elige las líneas **antes** de sanear, límite `MaxLen` (ADR-51, ADR-53) |
+
+- **`Sanitize` va campo a campo** y quita `<!--` y `\r` en una sola pasada (ADR-45). **Entre dos
+  campos ajenos va texto del Engine que no pueda completar un `<!--`**: nada de guiones ni `!`
+  sueltos en la frontera, porque `<!` + `--` de dos campos saneados vuelve a formar la marca
   (ADR-47). La prueba de inyección mira el cuerpo completo, no cada campo.
-- **La valla que rodea texto ajeno lleva una comilla invertida más que la secuencia más larga del
-  texto, y como mínimo 3**, y el texto ajeno que deja abierta una valla (también `~~~`) se cierra al
-  final de ese texto, ya saneado y recortado (ADR-48). Si no, líneas del Engine como las casillas
-  caen dentro de un bloque: en GitHub no se pueden marcar y `fit` podría recortarlas. Qué es una
-  valla se decide con la misma regla que `codeBlocks` (un helper común, no dos criterios), y las
-  `~~~` se cierran aunque `codeBlocks` no las vea, porque GitHub sí las ve.
+- **Un campo de una línea no puede llevar saltos de línea**: con uno, un nombre de fichero o un
+  asunto de commit añadiría una casilla (`- [x] Cerrarlo sin fusionar`), un campo del informe o una
+  fila de la tabla. Cerrar vallas no lo evita (ADR-50).
+- **Qué es una valla lo decide un solo escáner, `fence.go`**, para `codeBlocks`, `fit`,
+  `closeFences` y `fenceFor`, con la regla de CommonMark sin contenedores: 3 o más `` ` `` o `~`
+  con como mucho 3 espacios de sangría (un tabulador ya no es valla); la cierra solo el mismo
+  carácter, igual o más largo y sin info (ADR-49). Con dos criterios, una línea del Engine podría
+  quedar dentro de un bloque para uno de ellos: en GitHub una casilla dentro de un bloque no se
+  puede marcar, y `fit` podría recortarla.
+- **La valla que rodea texto ajeno la da `fence`** (`fenceFor`): una comilla invertida más que la
+  secuencia más larga del texto, y como mínimo 3 (ADR-48).
+- **El texto de varias líneas que va detrás de un prefijo del Engine en la misma línea**
+  (`- **Hecho**: `, `- **Respuesta recomendada**: `…) se pasa con `afterPrefix`: su primera línea no
+  es una valla en el comentario (no empieza la línea), así que cerrarla como si lo fuera abriría un
+  bloque que se traga el resto. En su propia línea, `ownLine`.
+- **Los límites dependen de dónde va el campo** (ADR-51): `lineMax` (1000 runas) en los de una
+  línea, `textMax` (10 000) en los de varias líneas fuera de valla (en la ronda `dudas` se reparten
+  entre las dudas) y `MaxLen` dentro de una valla, porque esos los acorta `fit`. Un campo nuevo
+  fuera de valla con `MaxLen` empujaría las casillas más allá del corte final.
+
+### Lo que no está cubierto
+
+- No se modelan las listas de Markdown: una valla dentro de una lista cuyo cierre tiene otra
+  sangría, o una valla de lista abierta seguida de texto en la columna 0 dentro del mismo campo, no
+  se cierran como lo haría GitHub (ADR-49).
+- En la ronda `dudas`, muchas dudas con muchas opciones de 1000 caracteres pueden pasar de `MaxLen`
+  y perder las últimas casillas: la pregunta y las opciones no se reparten el límite.
+- En la ronda `dudas`, los campos de varias líneas (contexto, recomendada, descartado, abierto)
+  pueden meter líneas `- [ ] …`. Las lee el agente `respuestas-dudas`, no el Engine, y se dejó así.
+- Una línea de texto ajeno que empiece por `<pre`, `<script`, `<style`, `<textarea`, `<?`, `<!X` o
+  `<![CDATA[` abre un bloque HTML que, sin cierre, llega al final del comentario y deja las casillas
+  de detrás sin poder marcarse en GitHub. Deducido de la especificación de CommonMark, no probado.
+
+## Cosas de las plantillas
+
+- **Una plantilla puede fallar al ejecutar**, no solo al compilar (`New`): `text/template` falla,
+  por ejemplo, al llamar a un campo que no existe en el dato. `render` publica entonces lo que haya
+  salido y una nota con el error (ADR-54); los goldens las ejecutan todas, así que no debería pasar.
+- **`- **Commits**:`** del informe y de `AnswerApplied` es el mismo `define` (`commits.md.tmpl`,
+  ADR-52). Los SHA van sin comillas invertidas para que GitHub los enlace (especificación §4.6).
+- **`diff --stat` se recorta por líneas, no por ancho** (ADR-53). Al escribir `git.DiffStat`
+  (tarea 14) conviene seguir pasando `--stat=200`, que en bash era el ancho: sin él, git abrevia
+  con `...` las rutas largas.
+- **Las líneas de «Falta algo en tu conflicto» son opcionales** (`ConflictFile.Lines`): arquitectura
+  §3.9 dice que `git.ConflictMarkers` devuelve solo ficheros, pero el texto de §12 lleva «(líneas n,
+  m)». Si nadie las da, la plantilla no las pone. Lo tienen que resolver las tareas 15 y 32.
 
 ## El recorte a `MaxLen`
 
 `MaxLen` son caracteres (runas), no bytes: lo que pasa de ahí lo rechaza GitHub con un 422. `fit`
-acorta primero los bloques de código cerrados más largos, dejando sus primeras líneas y «… N líneas
-más» antes de la valla de cierre, y solo si no basta corta el final (ADR-44). Como las marcas van
-al principio, el corte nunca las quita.
+acorta primero los bloques de código cerrados más largos (de `` ` `` o de `~`), dejando sus primeras
+líneas y «… N líneas más» antes de la valla de cierre, y solo si no basta corta el final (ADR-44).
+Como las marcas van al principio, el corte nunca las quita.
+
+## Cómo se prueba
+
+```bash
+go test ./engine/internal/comment/...
+go test ./engine/internal/comment/ -update   # reescribe los goldens; solo al cambiar textos a propósito
+```
+
+- Los goldens están en `testdata/<comentario>[-caso].golden`, un caso de `goldenCases`
+  (`texts_test.go`) cada uno. La prueba falla si sobra un `.golden` sin caso: al quitar o renombrar
+  un caso hay que borrar su fichero a mano, porque `-update` no lo hace.
+- Los textos de los goldens son los aceptados por la persona en arquitectura §12: un cambio de texto
+  se revisa contra §12 antes de regenerarlos (especificación decisión 29).
+- `foreign_test.go` compone cada comentario con el mismo texto hostil en todos los campos ajenos y
+  mira el cuerpo completo: que los únicos `<!--` sean los del Engine, y que los bloques que ve
+  `codeBlocks` sean exactamente las vallas de la plantilla (con ```` ``` ````, ```` ```` ````,
+  `~~~` y vallas sin cerrar). Un campo ajeno nuevo se añade ahí.

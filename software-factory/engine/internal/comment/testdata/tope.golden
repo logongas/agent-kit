@@ -1,0 +1,16 @@
+<!-- factory -->
+<!-- factory:humano:dudas:7:a1b2c3d4e5f60718293a4b5c6d7e8f9001122334 -->
+### Tope de vueltas
+@logongas, la fábrica lleva 30 vueltas en este issue desde tu última respuesta sin terminarlo y no sigue sin ti. La última fase ha sido Depurando: SaludApiTest.devuelveOk sigue fallando.
+
+**Cómo responder** (desde GitHub):
+1. Marca **una casilla**.
+2. Si eliges «Cambiar el plan» u «Otra», escribe un comentario tuyo con una línea `D-tope: ...`.
+3. Cuando acabes, **mueve la tarjeta a Respondido**.
+
+#### D-tope · ¿Qué hace la fábrica con este issue?
+
+- [ ] Seguir otras 30 vueltas (recomendada)
+- [ ] Cambiar el plan (lo explico en un comentario `D-tope: ...`)
+- [ ] Cerrarlo sin fusionar (la rama `issue-7` se conserva en GitHub)
+- [ ] Otra: la escribo en un comentario `D-tope: ...`

@@ -1,0 +1,8 @@
+{{- $n := .Round.Issue -}}
+### Falta algo en tu conflicto
+@{{.Person}}, en {{.RoundURL}}, `issue-{{$n}}` (en {{short .SHA}}) todavía no está listo:
+{{if .Rewritten}}- ya no parte de {{short .Round.SHA}}, el commit de la ronda: se ha reescrito la rama. Recupera ese commit en `issue-{{$n}}`.
+{{end}}{{if .MissingDev}}- no contiene {{short .Round.DevSHA}} de `{{.DevBranch}}`: falta `git merge {{.Round.DevSHA}}` y su push.
+{{end}}{{range .Conflicts}}- quedan marcas de conflicto en `{{.Path}}`{{if .Lines}} (líneas {{range $i, $l := .Lines}}{{if $i}}, {{end}}{{$l}}{{end}}){{end}}.
+{{end}}
+Corrígelo, sube `issue-{{$n}}` y vuelve a mover la tarjeta a **Respondido**.

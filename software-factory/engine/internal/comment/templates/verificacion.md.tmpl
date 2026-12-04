@@ -1,0 +1,7 @@
+### Verificación
+- **Rama**: {{if .Squash}}`{{.Branch}}` con el squash{{else}}{{.Branch}} en {{short .SHA}}{{end}}
+- **Resultado**: {{if .OK}}bien{{else}}falla
+- **Salida**:
+{{$f := fence .Output}}{{$f}}
+{{.Output}}
+{{$f}}{{end}}

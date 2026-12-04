@@ -1,0 +1,11 @@
+<!-- factory -->
+### Informe de vuelta · Fusionando
+
+- **Unidad de trabajo**: TAREA-03 · Proyecto Angular
+- **Hecho**: Proyecto Angular en `cliente/` con la ruta de inicio.
+Ficheros principales: `app.routes.ts` y `inicio.component.ts`.
+- **Queda**: nada
+- **Compila**: no se ha probado
+- **Tests**: no se han ejecutado
+- **Ha surgido**: conflicto sin resolver: servidor/pom.xml (las dos ramas cambian la versión de Spring Boot)
+- **Commits**: 0a1b2c3 [Implementando] TAREA-03: proyecto Angular

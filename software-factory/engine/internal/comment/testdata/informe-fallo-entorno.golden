@@ -1,0 +1,11 @@
+<!-- factory -->
+### Informe de vuelta · Creando tests
+
+- **Unidad de trabajo**: TAREA-03 · Proyecto Angular
+- **Hecho**: Proyecto Angular en `cliente/` con la ruta de inicio.
+Ficheros principales: `app.routes.ts` y `inicio.component.ts`.
+- **Queda**: nada
+- **Compila**: no se ha probado
+- **Tests**: no se han ejecutado
+- **Ha surgido**: fallo de entorno: sin red para descargar las dependencias
+- **Commits**: 0a1b2c3 [Implementando] TAREA-03: proyecto Angular

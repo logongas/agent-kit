@@ -1,0 +1,25 @@
+<!-- factory -->
+<!-- factory:humano:cerrar:7:a1b2c3d4e5f60718293a4b5c6d7e8f9001122334 -->
+### Terminado: falta tu revisión
+@logongas, la fábrica da este issue por terminado y todas las pruebas pasan en un clon limpio. Revísalo antes de fusionarlo en `develop`: [la comparación develop...issue-7](https://github.com/logongas/prueba-bucle-ralph/compare/develop...issue-7). Si quieres cambiar algo tú, sube tus commits a `issue-7` antes de responder: el cierre vuelve a pasar todas las pruebas con ellos.
+
+**Cómo responder** (desde GitHub):
+1. Marca **una casilla**.
+2. Si eliges «Que la fábrica siga», escribe un comentario tuyo con lo que quieres que haga.
+3. Cuando acabes, **mueve la tarjeta a Respondido**.
+
+**Commits**:
+- 0a1b2c3 [Implementando] TAREA-03: proyecto Angular
+- 1b2c3d4 [Implementando] restos sin commit
+
+**Cambios**:
+```
+ cliente/src/app/app.routes.ts | 12 ++++++++++--
+ README.md                     |  2 +-
+ 2 files changed, 11 insertions(+), 3 deletions(-)
+```
+
+**Mensaje de la fusión**: `feat(#7): Página de inicio`. Al cerrar, se trae `develop`, se hace `git merge --squash`, se vuelven a pasar todas las pruebas antes del push y se cierra el issue.
+
+- [ ] Acepto cerrar
+- [ ] Que la fábrica siga (lo explico en un comentario)

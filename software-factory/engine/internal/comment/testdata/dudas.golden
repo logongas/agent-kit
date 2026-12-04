@@ -1,0 +1,27 @@
+<!-- factory -->
+<!-- factory:humano:dudas:7:a1b2c3d4e5f60718293a4b5c6d7e8f9001122334 -->
+### Dudas: falta tu respuesta
+@logongas, hay dudas que solo puedes responder tú.
+
+**Cómo responder** (desde GitHub):
+1. Marca **una casilla por pregunta** en este comentario.
+2. Si eliges «Otra», escribe un comentario tuyo con una línea `D-nn: ...` por duda.
+3. Cuando acabes, **mueve la tarjeta a Respondido**.
+
+#### D-01 · ¿El cliente se sirve desde el propio Spring Boot o aparte?
+
+El issue no lo dice y cambia cómo se despliega.
+
+- [ ] Desde Spring Boot (recomendada)
+- [ ] Aparte, con su propio servidor
+- [ ] Otra: la escribo en un comentario `D-01: ...`
+
+- **Respuesta recomendada**: Desde Spring Boot: un solo despliegue.
+- **Descartado**: Un proxy delante: no hace falta todavía.
+- **Abierto**: Si más adelante hay CDN.
+
+#### D-02 · ¿Qué texto lleva el botón?
+
+- [ ] «Guardar» (recomendada)
+- [ ] «Aceptar»
+- [ ] Otra: la escribo en un comentario `D-02: ...`

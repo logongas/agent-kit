@@ -1,0 +1,4 @@
+{{- /* El comentario de respuestas-dudas o respuestas-cerrar, ya saneado, y los commits detrás: la
+primera línea es la misma con commits y sin ellos (la lee factory antes de tenerlos). */ -}}
+{{.Text}}
+{{if .Commits}}{{template "commits" .Commits}}{{end}}

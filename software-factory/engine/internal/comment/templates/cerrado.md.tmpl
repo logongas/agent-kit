@@ -1,0 +1,6 @@
+### Cerrado
+- **Fusionado en `{{.DevBranch}}`**: {{short .SHA}} feat(#{{.Issue}}): {{.Title}}
+- **Red de seguridad** (en un clon limpio, antes del push): bien.
+- **Rama**: `issue-{{.Issue}}` {{if .BranchKept}}se conserva en GitHub: ha cambiado después de la comprobación (en {{short .BranchSHA}}){{else}}borrada{{end}}.
+
+{{.Telemetry}}

@@ -1,0 +1,9 @@
+### Informe de vuelta · {{.Phase}}
+
+- **Unidad de trabajo**: {{.Unit}}
+- **Hecho**: {{.Done}}
+- **Queda**: {{.Remaining}}
+- **Compila**: {{.Compiles.State}}{{if .Compiles.Ran}} — {{.Compiles.Command}} → {{.Compiles.Result}}{{end}}
+- **Tests**: {{if .Tests.Ran}}{{.Tests.Command}} → {{.Tests.Result}}{{else}}no se han ejecutado{{end}}
+- **Ha surgido**: {{.Arose}}
+{{template "commits" .Commits}}

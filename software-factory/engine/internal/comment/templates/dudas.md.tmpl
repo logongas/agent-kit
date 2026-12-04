@@ -1,0 +1,19 @@
+{{- /* Va detrás de «### Dudas: falta tu respuesta» y «@<persona>, », que pone Round. */ -}}
+hay dudas que solo puedes responder tú.
+
+**Cómo responder** (desde GitHub):
+1. Marca **una casilla por pregunta** en este comentario.
+2. Si eliges «Otra», escribe un comentario tuyo con una línea `D-nn: ...` por duda.
+3. Cuando acabes, **mueve la tarjeta a Respondido**.
+{{range .}}
+#### {{.ID}} · {{.Question}}
+{{if .Context}}
+{{.Context}}
+{{end}}
+{{range .Options}}- [ ] {{.}}
+{{end}}- [ ] Otra: la escribo en un comentario `{{.ID}}: ...`
+{{if or .Recommended .Discarded .Open}}
+{{if .Recommended}}- **Respuesta recomendada**: {{.Recommended}}
+{{end}}{{if .Discarded}}- **Descartado**: {{.Discarded}}
+{{end}}{{if .Open}}- **Abierto**: {{.Open}}
+{{end}}{{end}}{{end}}

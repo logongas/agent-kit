@@ -1,0 +1,8 @@
+<!-- factory -->
+### Falta algo en tu conflicto
+@logongas, en https://github.com/logongas/prueba-bucle-ralph/issues/7#issuecomment-123, `issue-7` (en c3d4e5f) todavía no está listo:
+- ya no parte de a1b2c3d, el commit de la ronda: se ha reescrito la rama. Recupera ese commit en `issue-7`.
+- no contiene b2b2b2b de `develop`: falta `git merge b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2` y su push.
+- quedan marcas de conflicto en `servidor/pom.xml` (líneas 12, 40).
+
+Corrígelo, sube `issue-7` y vuelve a mover la tarjeta a **Respondido**.

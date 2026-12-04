@@ -159,3 +159,11 @@ func TestFitIgnoresInlineCode(t *testing.T) {
 		t.Errorf("fit ha tomado el código en línea por una valla y ha recortado la prosa")
 	}
 }
+
+func TestFitShortensTildeBlock(t *testing.T) {
+	text := "~~~\n" + numberedLines(4000) + "\n~~~\n\n- [ ] Reintentar"
+	got := fit(text)
+	if !strings.HasSuffix(got, " líneas más\n~~~\n\n- [ ] Reintentar") || utf8.RuneCountInString(got) > MaxLen {
+		t.Errorf("fit no acorta el bloque ~~~ y deja lo de detrás:\n%s", got[len(got)-200:])
+	}
+}

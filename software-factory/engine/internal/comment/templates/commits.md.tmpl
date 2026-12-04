@@ -1,0 +1,7 @@
+{{- /* La línea «Commits» del informe de vuelta y de la respuesta aplicada: el primer commit en la
+misma línea y los demás debajo, uno por línea, en el mismo elemento de la lista (en un comentario,
+GitHub enseña cada salto de línea). Los SHA van sin comillas invertidas, para que GitHub los enlace. */ -}}
+{{define "commits" -}}
+- **Commits**:{{range $i, $c := .}}{{if $i}}
+ {{end}} {{short $c.SHA}} {{$c.Subject}}{{else}} ninguno{{end}}
+{{- end}}

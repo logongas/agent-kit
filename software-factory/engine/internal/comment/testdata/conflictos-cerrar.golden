@@ -1,0 +1,30 @@
+<!-- factory -->
+<!-- factory:humano:conflictos:7:a1b2c3d4e5f60718293a4b5c6d7e8f9001122334:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 -->
+### Conflicto: falta tu ayuda
+@logongas, al cerrar, al traer `develop` (en b2b2b2b) a `issue-7` hay conflictos que la fábrica no ha sabido resolver. Chocan estos ficheros:
+- `servidor/pom.xml`
+- `cliente/package.json`
+
+**Cómo responder** (desde GitHub):
+1. Marca **una casilla**.
+2. Cuando acabes, **mueve la tarjeta a Respondido**.
+
+Esto se resuelve a mano, con tu git:
+
+```
+git fetch origin
+git switch issue-7          # si no la tienes: git switch -c issue-7 origin/issue-7
+git merge --ff-only origin/issue-7
+git merge b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+# resuelve los conflictos, y después:
+git add <ficheros>
+git commit
+git push origin issue-7
+```
+
+Súbelo con un push normal, encima de lo que ya hay: la fábrica necesita que `issue-7` siga partiendo de a1b2c3d.
+
+- [ ] Ya está resuelto
+- [ ] Cerrarlo sin fusionar (la rama `issue-7` se conserva en GitHub)
+
+Con «Ya está resuelto», la fábrica comprobará que `issue-7` parte de a1b2c3d, que contiene b2b2b2b y que no quedan bloques de conflicto (`<<<<<<<` … `=======` … `>>>>>>>`), y seguirá: la vuelta siguiente lo compilará y probará.

@@ -628,15 +628,16 @@ línea (no tiene `<!--`). Si `telemetry` cambia su marca, hay que cambiar tambi�
 **Contexto:** un comentario de más de 65 536 caracteres (runas, no bytes) lo rechaza GitHub con un
 422. Arquitectura §3.8 dice que se recortan los bloques largos con «… N líneas más», pero no cuáles
 ni qué se hace si no basta.
-**Decisión:** `fit` acorta los bloques de código cerrados (vallas de 3 o más comillas invertidas)
-de mayor a menor, uno a uno y solo lo necesario: conserva sus primeras líneas y pone «… N líneas
-más» antes de la valla de cierre. Un bloque sin cerrar no cuenta. Si aun así no cabe, corta el
-texto a `MaxLen` como último recurso.
+**Decisión:** `fit` acorta los bloques de código cerrados (los que ve `codeBlocks`, vallas de
+`` ` `` o de `~` con la regla de ADR-49) de mayor a menor, uno a uno y solo lo necesario: conserva
+sus primeras líneas y pone «… N líneas más» antes de la valla de cierre. Un bloque sin cerrar no
+cuenta. Si aun así no cabe, corta el texto a `MaxLen` como último recurso.
 **Alternativas descartadas:** conservar las últimas líneas del bloque: las salidas largas ya llegan
-recortadas a sus últimas 40 o 20 líneas por las plantillas (tarea 13). Dejar el texto largo: GitHub
-lo rechaza.
+recortadas a sus últimas 40 o 20 líneas por las plantillas. Dejar el texto largo: GitHub lo rechaza.
 **Consecuencias:** el corte final puede partir una línea o dejar una valla abierta, pero el
-comentario se publica. Como las marcas van al principio, el corte nunca las quita.
+comentario se publica. Como las marcas van al principio, el corte nunca las quita. Para que el
+corte final no se lleve las casillas, los campos ajenos fuera de valla tienen sus propios límites
+(ADR-51).
 
 ## ADR-45 · `Sanitize` quita también los `\r`, y en una sola pasada
 
@@ -682,17 +683,107 @@ linter no lo vigila.
 
 ## ADR-48 · Las vallas alrededor de texto ajeno llevan una comilla más que el texto, y se cierran las que el texto deja abiertas
 
-**Contexto:** el texto que no escribe el Engine puede traer líneas de comillas invertidas que
-cierren una valla de la plantilla antes de tiempo, o dejar una valla abierta que se empareje con una
-del Engine posterior. En los dos casos, líneas del Engine (las casillas, «Cómo responder») caen
-dentro de un bloque de código: en GitHub no se pueden marcar y `fit` podría recortarlas.
-**Decisión:** reglas de las plantillas (tarea 13): la valla que rodea texto ajeno (salida de
-`proyecto.sh`, lo último de la salida de una sesión, `diff --stat`) lleva una comilla más que la
-secuencia de comillas más larga del texto, y como mínimo 3. El texto ajeno de varias líneas que va
-fuera de una valla y deja una abierta se cierra al final de ese texto, mirado sobre el texto ya
-saneado y recortado, con la misma regla de vallas que `codeBlocks` (un helper común). También se
-cierran las vallas `~~~`, que `codeBlocks` no ve pero GitHub sí.
+**Contexto:** el texto que no escribe el Engine puede traer líneas de valla que cierren una valla de
+la plantilla antes de tiempo, o dejar una valla abierta que se empareje con una del Engine
+posterior. En los dos casos, líneas del Engine (las casillas, «Cómo responder») caen dentro de un
+bloque de código: en GitHub no se pueden marcar y `fit` podría recortarlas.
+**Decisión:** reglas de las plantillas: la valla que rodea texto ajeno (salida de `proyecto.sh`,
+lo último de la salida de una sesión, `diff --stat`) lleva una comilla invertida más que la
+secuencia de comillas más larga del texto, y como mínimo 3 (`fenceFor`). El texto ajeno de varias
+líneas que va fuera de una valla y deja una abierta se cierra al final de ese texto (`closeFences`),
+mirado sobre el texto ya saneado y recortado (el recorte puede dejar abierta una valla que estaba
+cerrada) y con el escáner de ADR-49: la valla que se añade copia la sangría, el carácter y la
+longitud de la de apertura, y cabe en el límite del campo. Si el texto va detrás de un prefijo del
+Engine en la misma línea (`- **Hecho**: `), su primera línea no cuenta como valla, porque en el
+comentario no empieza la línea: cerrarla como si lo fuera abriría un bloque que se traga el resto.
 **Alternativas descartadas:** escapar o quitar las comillas en `Sanitize`: cambia el texto más allá
 de lo que piden especificación §7 y su decisión 44.
 **Consecuencias:** los bloques que ve `codeBlocks` en un comentario compuesto son exactamente las
-vallas que pone la plantilla, y ninguna línea del Engine queda dentro de un bloque.
+vallas que pone la plantilla, y ninguna línea del Engine queda dentro de un bloque (salvo lo que no
+cubre ADR-49). Lo comprueba `foreign_test.go` sobre el cuerpo completo.
+
+## ADR-49 · Un solo escáner de vallas, con la regla de CommonMark sin contenedores, también para `~~~`
+
+**Contexto:** `codeBlocks` (y con él `fit`) solo veía vallas de comillas invertidas, pero GitHub
+también abre bloques con `~~~`, y las plantillas tienen que cerrar las vallas que deja abiertas un
+texto ajeno con la misma regla con la que `codeBlocks` ve los bloques (ADR-48).
+**Decisión:** `fence.go` es el único sitio que decide qué es una valla, y lo usan `codeBlocks`,
+`fit`, `closeFences` y `fenceFor`. Regla de CommonMark sin contenedores: 3 o más `` ` `` o `~` con
+como mucho 3 espacios de sangría (un tabulador ya no es valla, es código sangrado); la cierra solo
+el mismo carácter, igual o más largo y sin info; una de comillas con comillas en la info es código
+en línea y no abre. Decidido por consenso en un debate.
+**Alternativas descartadas:** un escáner solo de comillas: con el texto ajeno `~~~` /
+```` ``` ```` / `~~~` ningún cierre deja bien a la vez GitHub y `codeBlocks`. Aceptar cualquier
+sangría (como hacía `codeBlocks` con `TrimSpace`): una línea de 4 espacios y ```` ``` ```` es código
+sangrado para GitHub, y cerrarla añadiría una valla que se traga las casillas.
+**Consecuencias:** no se modelan las listas: quedan sin cubrir una valla dentro de una lista cuyo
+cierre tiene otra sangría y una valla de lista abierta seguida de texto en la columna 0 dentro del
+mismo campo.
+
+## ADR-50 · El texto ajeno que va en un sitio de una línea se aplana tras `Sanitize`
+
+**Contexto:** un salto de línea en un texto ajeno que va en un título de duda, una casilla, una
+lista de ficheros o de commits, un campo de una línea del informe o una celda de la tabla de
+`fallos` puede añadir casillas, campos o filas: por ejemplo, un nombre de fichero con
+`\n- [x] Cerrarlo sin fusionar` en la ronda `conflictos`.
+**Decisión:** en esos sitios, tras `Sanitize` los saltos de línea pasan a espacios (`line`), y en
+las celdas además `|` pasa a `\|` (`cell`). El texto de varias líneas (`hecho`, `queda`, contexto,
+recomendada, descartado, abierto, texto de `AnswerApplied`) sigue en varias líneas, con las vallas
+cerradas (ADR-48). Decidido por consenso en un debate.
+**Alternativas descartadas:** solo cerrar vallas: deja tablas rotas y casillas inyectadas. Aplanar
+dentro de `Sanitize`: cambiaría su contrato (arquitectura §3.8) para todos los que la usan.
+**Consecuencias:** un campo ajeno nuevo de una línea se prepara con `line` o `cell`, no con
+`Sanitize` suelto; el linter no lo vigila.
+
+## ADR-51 · Los límites de `Sanitize` dependen de dónde va el campo
+
+**Contexto:** `fit` acorta los bloques de código y, si no basta, corta el final del comentario. Un
+campo ajeno enorme fuera de una valla no se puede acortar así y empujaría las casillas, que van al
+final, más allá del corte.
+**Decisión:** 1000 runas (`lineMax`) en los campos de una línea; 10 000 (`textMax`) en los de varias
+líneas fuera de valla, que en la ronda `dudas` se reparten entre las dudas (no es exacto: la
+pregunta y las opciones no se reparten); `MaxLen` en lo que va dentro de una valla, porque eso lo
+acorta `fit`. El texto de `AnswerApplied` se recorta al espacio que dejan la marca y los commits,
+para que el corte final no se lleve los commits, pero siempre se le reserva el doble de su primera
+línea más un salto, por si es una valla y se le añade la de cierre, para que el título salga igual
+con y sin commits (ADR-42). En las salidas (`Verification`, `fallos`) se toman primero las últimas
+40 o 20 líneas y después se sanea, para que el recorte de `Sanitize` no se coma lo último.
+**Alternativas descartadas:** `MaxLen` en todos los campos: un campo enorme haría que el corte
+final se llevara las casillas.
+**Consecuencias:** muchas dudas con muchas opciones de 1000 caracteres aún pueden pasar de `MaxLen`
+y perder las últimas casillas (límite conocido, poco realista).
+
+## ADR-52 · `- **Commits**:` lleva el primer commit en la línea y los demás debajo, en el mismo elemento
+
+**Contexto:** especificación §4.6 enseña `- **Commits**:` con un solo commit en la línea, pero una
+vuelta puede subir varios o ninguno.
+**Decisión:** en el informe de vuelta y en `AnswerApplied`, el primer commit va en la misma línea y
+los demás debajo, sangrados 2 espacios, en el mismo elemento de la lista (GitHub enseña cada salto
+de línea de un comentario). Sin commits, el informe pone `ninguno` y `AnswerApplied` no pone la
+línea.
+**Alternativas descartadas:** una lista anidada solo cuando hay varios: el campo cambiaría de forma
+según cuántos commits haya. Una lista anidada siempre: deja de ser el formato de especificación
+§4.6 con un solo commit.
+**Consecuencias:** con un commit sale exactamente el formato de especificación §4.6.
+
+## ADR-53 · El `diff --stat` de la ronda `cerrar` se recorta a 200 líneas, con la del resumen
+
+**Contexto:** arquitectura §3.8 dice que el `diff --stat` se recorta «a 200»; en bash, `--stat=200`
+era el ancho de las líneas, no cuántas.
+**Decisión:** son líneas de ficheros: si pasa de 200, las 200 primeras, «… N líneas más» y la
+última, la del resumen. Se sanea después de elegirlas, para que el recorte de `Sanitize` no parta
+la del resumen.
+**Alternativas descartadas:** leer el 200 como ancho, como en bash: el ancho lo fija git al
+sacarlo, y un `diff --stat` de miles de ficheros seguiría llenando el comentario.
+**Consecuencias:** `git.DiffStat` (tarea 14) conviene que siga pasando `--stat=200`: sin él git
+abrevia con `...` las rutas largas.
+
+## ADR-54 · Si una plantilla falla al ejecutar, se publica lo que haya salido con una nota del error
+
+**Contexto:** ningún método de `Texts` devuelve error, pero `text/template` puede fallar al
+ejecutar, no solo al compilar (`New`), por ejemplo con un campo que no existe en el dato.
+**Decisión:** `render` devuelve lo que haya salido hasta el error y detrás la nota «(No se ha
+podido componer el resto de este comentario: <error>)», y el comentario se publica así.
+**Alternativas descartadas:** un `panic`: tumbaría el Engine por un texto. Devolver un error:
+cambia la interfaz y nadie lo trataría mejor. No publicar nada: se perdería el comentario.
+**Consecuencias:** solo pasa con una plantilla mal escrita, y los goldens las ejecutan todas.

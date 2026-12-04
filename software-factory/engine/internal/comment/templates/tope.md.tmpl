@@ -1,0 +1,14 @@
+{{- /* Va detrás de «### Tope de vueltas» y «@<persona>, », que pone Round. */ -}}
+la fábrica lleva {{.Turns}} vueltas en este issue desde tu última respuesta sin terminarlo y no sigue sin ti. La última fase ha sido {{.Phase}}: {{.Reason}}.
+
+**Cómo responder** (desde GitHub):
+1. Marca **una casilla**.
+2. Si eliges «Cambiar el plan» u «Otra», escribe un comentario tuyo con una línea `D-tope: ...`.
+3. Cuando acabes, **mueve la tarjeta a Respondido**.
+
+#### D-tope · ¿Qué hace la fábrica con este issue?
+
+- [ ] Seguir otras {{.Turns}} vueltas (recomendada)
+- [ ] Cambiar el plan (lo explico en un comentario `D-tope: ...`)
+- [ ] Cerrarlo sin fusionar (la rama `issue-{{.Marker.Issue}}` se conserva en GitHub)
+- [ ] Otra: la escribo en un comentario `D-tope: ...`

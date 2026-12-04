@@ -1,0 +1,11 @@
+<!-- factory -->
+### Informe de vuelta · Depurando
+
+- **Unidad de trabajo**: TAREA-03 · Proyecto Angular
+- **Hecho**: Proyecto Angular en `cliente/` con la ruta de inicio.
+Ficheros principales: `app.routes.ts` y `inicio.component.ts`.
+- **Queda**: nada
+- **Compila**: no — proyecto.sh compilar → BUILD SUCCESS
+- **Tests**: proyecto.sh probar → 12 pasan, 0 fallan
+- **Ha surgido**: cambio de plan (C-01 en cambios-plan.md)
+- **Commits**: 0a1b2c3 [Implementando] TAREA-03: proyecto Angular

@@ -1,0 +1,27 @@
+{{- /* Va detrás de «### Fallos: falta tu ayuda» y «@<persona>, », que pone Round. Con Mismatch
+(la fusión ya subida no cuadra) cambian el primer párrafo y la tabla. */ -}}
+{{- $n := .Marker.Issue -}}
+{{with .Mismatch -}}
+he subido la fusión de este issue a `{{.DevBranch}}` ({{short .SHA}} feat(#{{$n}}): {{.Title}}), pero al comprobarla no cuadra: {{if .Files}}`{{.DevBranch}}` e `issue-{{$n}}` se diferencian en {{range $i, $f := .Files}}{{if $i}}, {{end}}`{{$f}}`{{end}}{{else}}`origin/{{.DevBranch}}` no está en el squash{{end}}. No toco `{{.DevBranch}}` sin ti. Revísala y arréglala tú en `{{.DevBranch}}` si hace falta. Con «Reintentar» el issue vuelve a Pendiente y la fábrica sigue trayendo `{{.DevBranch}}` tal como esté; con «Cerrarlo sin fusionar» lo cierra sin tocar más `{{.DevBranch}}`.
+{{- else -}}
+la fábrica ha fallado {{.Max}} vueltas seguidas en este issue y no lo vuelve a intentar sin ti. Si sabes arreglarlo, puedes subir antes tus commits a `issue-{{$n}}`.
+{{- if .AnswerURL}}
+Tus respuestas a {{.AnswerURL}} no se han aplicado; con «Reintentar», si siguen haciendo falta, la fábrica abrirá otra ronda.
+{{- end}}
+{{- end}}
+
+**Cómo responder** (desde GitHub):
+1. Marca **una casilla**.
+2. Cuando acabes, **mueve la tarjeta a Respondido**.
+{{if not .Mismatch}}
+| Vuelta | Fecha | Sesión | Fallo |
+| ---: | --- | --- | --- |
+{{range .Rows}}| {{.Turn}} | {{.Date.Format "02-01 15:04"}} | {{.Session}} | {{.Reason}} |
+{{end}}{{end}}{{with .Last}}{{if .Text}}
+**Lo último de la salida** (vuelta {{.Turn}}, {{.Session}}):
+{{$f := fence .Text}}{{$f}}
+{{.Text}}
+{{$f}}
+{{end}}{{end}}
+- [ ] Reintentar
+- [ ] Cerrarlo sin fusionar (la rama `issue-{{$n}}` se conserva en GitHub)

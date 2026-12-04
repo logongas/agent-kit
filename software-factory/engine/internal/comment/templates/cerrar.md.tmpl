@@ -1,0 +1,21 @@
+{{- /* Va detrás de «### Terminado: falta tu revisión» y «@<persona>, », que pone Round. */ -}}
+{{- $n := .Marker.Issue -}}
+la fábrica da este issue por terminado y todas las pruebas pasan en un clon limpio. Revísalo antes de fusionarlo en `{{.DevBranch}}`: [la comparación {{.DevBranch}}...issue-{{$n}}](https://github.com/{{.Repo}}/compare/{{.DevBranch}}...issue-{{$n}}). Si quieres cambiar algo tú, sube tus commits a `issue-{{$n}}` antes de responder: el cierre vuelve a pasar todas las pruebas con ellos.
+
+**Cómo responder** (desde GitHub):
+1. Marca **una casilla**.
+2. Si eliges «Que la fábrica siga», escribe un comentario tuyo con lo que quieres que haga.
+3. Cuando acabes, **mueve la tarjeta a Respondido**.
+
+**Commits**:
+{{range .Commits}}- {{short .SHA}} {{.Subject}}
+{{end}}
+**Cambios**:
+{{$f := fence .DiffStat}}{{$f}}
+{{.DiffStat}}
+{{$f}}
+
+**Mensaje de la fusión**: `feat(#{{$n}}): {{.Title}}`. Al cerrar, se trae `{{.DevBranch}}`, se hace `git merge --squash`, se vuelven a pasar todas las pruebas antes del push y se cierra el issue.
+
+- [ ] Acepto cerrar
+- [ ] Que la fábrica siga (lo explico en un comentario)

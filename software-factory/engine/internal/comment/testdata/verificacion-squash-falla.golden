@@ -1,0 +1,10 @@
+<!-- factory -->
+### Verificación
+- **Rama**: `develop` con el squash
+- **Resultado**: falla
+- **Salida**:
+````
+[ERROR] Tests run: 12, Failures: 1
+```
+BUILD FAILURE
+````

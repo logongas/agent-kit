@@ -64,7 +64,7 @@ func fit(text string) string {
 		return text
 	}
 	lines := strings.Split(text, "\n")
-	blocks := codeBlocks(lines)
+	blocks, _ := codeBlocks(lines)
 	slices.SortStableFunc(blocks, func(a, b block) int {
 		return cmp.Compare(runes(lines[b.from:b.to]), runes(lines[a.from:a.to]))
 	})
@@ -117,26 +117,4 @@ func runes(lines []string) int {
 		n += utf8.RuneCountInString(l) + 1
 	}
 	return n
-}
-
-// codeBlocks son los bloques de código de lines, delimitados por líneas de tres o más comillas
-// invertidas. Un bloque sin cerrar no cuenta: lo que no quepa se corta al final.
-func codeBlocks(lines []string) []block {
-	var blocks []block
-	open := 0 // comillas de la línea que abrió el bloque en curso; 0 fuera de un bloque
-	from := 0
-	for i, l := range lines {
-		l = strings.TrimSpace(l)
-		n := len(l) - len(strings.TrimLeft(l, "`"))
-		switch {
-		// Una línea con más comillas detrás de las del principio (```js```) es código en línea, no
-		// una valla.
-		case open == 0 && n >= 3 && !strings.Contains(l[n:], "`"):
-			open, from = n, i+1
-		case open > 0 && n >= open && n == len(l):
-			blocks = append(blocks, block{from, i})
-			open = 0
-		}
-	}
-	return blocks
 }
