@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "resultado": "resuelto",
+  "ficheros": ["servidor/src/main/java/es/ejemplo/TareaController.java"],
+  "motivo": "Los dos lados añadían un endpoint al mismo controlador.\nSe quedan los dos.",
+  "informe": {
+    "unidad": "Fusionar develop en issue-12",
+    "hecho": "Conflicto en TareaController.java resuelto conservando los dos endpoints.",
+    "queda": "nada",
+    "compila": { "estado": "si", "orden": "proyecto.sh compilar", "resultado": "BUILD SUCCESS" },
+    "tests": { "estado": "pasan", "orden": "proyecto.sh tests", "resultado": "Tests run: 42, Failures: 0" },
+    "ha_surgido": { "tipo": "nada", "detalle": "" }
+  }
+}

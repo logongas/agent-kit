@@ -199,3 +199,80 @@ cerrojos (el del daemon de sbx) que nadie va a usar.
 **Consecuencias:** quien coja un cerrojo durante la limpieza de la parada tiene que pasar un
 contexto sin cancelar (`context.WithoutCancel`), como hace la limpieza con `proc`.
 `TryExclusive` no recibe `ctx` y no cambia.
+
+## ADR-14 · Un fichero de esquema por tipo, aunque `respuestas-dudas` y `respuestas-cerrar` sean iguales
+
+**Contexto:** los esquemas de `respuestas-dudas` y `respuestas-cerrar` son el mismo salvo el
+`title`.
+**Decisión:** dos ficheros, `respuestas-dudas.v1.json` y `respuestas-cerrar.v1.json`
+(`/software-factory/engine/internal/agent/schemas/`), como dicen la tarea y arquitectura §3.6
+(`<tipo>.v1.json`). `Schema` lee el fichero por el nombre del tipo sin casos especiales, la versión
+va por fichero y cada uno se copia suelto al sandbox para `--json-schema`.
+**Alternativas descartadas:** un fichero compartido con un alias en `Schema`: ahorra unas 30 líneas
+a cambio de un caso especial y de atar la versión de los dos tipos.
+**Consecuencias:** un cambio en uno se hace también en el otro, salvo que los tipos se separen de
+verdad.
+
+## ADR-15 · El `enum` de fases de `decidir-fase` se rellena sustituyendo texto en la plantilla
+
+**Contexto:** el esquema de `decidir-fase` es una plantilla: el `enum` de `fase` son las fases del
+Brain más `Humano`, `Terminado` y `Error`. Ese esquema lo lee el agente en el sandbox
+(arquitectura decisión 29).
+**Decisión:** la plantilla lleva `"enum": "__FASES__"` (entre comillas, el fichero sigue siendo
+JSON válido) y `Schema` reemplaza ese texto con `bytes.Replace` por el `json.Marshal` de la lista
+(`/software-factory/engine/internal/agent/schema.go`). Conserva el orden y el formato del fichero
+escrito a mano.
+**Alternativas descartadas:** decodificar a `map` y volver a codificar: ordena las claves
+alfabéticamente y necesita aserciones de tipo. `text/template`: el fichero deja de ser JSON válido
+y no se puede compilar ni revisar como esquema.
+**Consecuencias:** el hueco tiene que aparecer una sola vez en la plantilla. Lo que se escribe a
+mano en el fichero (orden, `description`) es lo que ve el agente.
+
+## ADR-16 · En los esquemas de los agentes todo es `required` salvo `opciones[].recomendada`
+
+**Contexto:** especificación §4.6 no dice qué campos son obligatorios en cada resultado. Go no
+distingue un campo que falta de uno vacío al decodificar, y para el modelo un campo opcional se lee
+como «puedes no darlo».
+**Decisión:** en todos los objetos de todos los esquemas todas las propiedades son `required`,
+salvo `opciones[].recomendada`; los vacíos se escriben explícitos (`[]`, `""`), y el `informe` de
+`fusionar` no admite `version`. Tomada por consenso en un debate.
+**Alternativas descartadas:** exigir solo lo que la especificación hace obligatorio: un campo que
+falta pasaría como vacío sin que nadie lo note.
+**Consecuencias:** se apoya en que `--json-schema` existe y Claude Code hace corregir al modelo el
+campo que falta (a comprobar en las tareas 07 y 22): si hay que usar la alternativa del fichero de
+salida de especificación §4.4, esta decisión se revisa, porque un olvido del modelo sería un fallo
+de la vuelta. Los `testdata/*.valid.json` no pueden llevar `"recomendada": false`: el `omitempty`
+lo quita al volver a codificar.
+
+## ADR-17 · El error de validación de `jsonschema/v6` se envuelve sin reformatear
+
+**Contexto:** el error de validación acaba en el log como «sin esquema» y tiene que decir qué campo
+falla. El de `jsonschema/v6` es multilínea y ya nombra el campo (`at '/fase': …`).
+**Decisión:** `Decode` lo envuelve con el tipo de agente (`fmt.Errorf("%s: %w", …)`) sin tocarlo.
+**Alternativas descartadas:** aplanarlo a las causas hoja: código propio que recorre el árbol del
+error para algo que el handler del log ya resuelve (escapa los saltos de línea, ADR-09).
+**Consecuencias:** el error ocupa varias líneas lógicas, que en el log salen escapadas en una.
+
+## ADR-18 · El título de `Humano` se ancla a la línea y el `not` de `Pendiente` no
+
+**Contexto:** en `respuestas-*`, con `Humano` el `comentario` empieza por `### Falta algo en tu
+respuesta`, y con `Pendiente` no, porque ese título deja la ronda abierta (especificación §6.3). Aún
+no se sabe si `comment.KeepsRound` (tarea 12) compara el prefijo o la línea entera.
+**Decisión:** con `Humano`, `pattern` `^### Falta algo en tu respuesta(\r?\n|$)`; con `Pendiente`,
+`not` `pattern` `^### Falta algo en tu respuesta`, sin anclar el final: rechaza todo lo que empiece
+por ese texto.
+**Alternativas descartadas:** los dos anclados o los dos sin anclar: uno de los dos casos dejaría
+pasar un comentario que `KeepsRound` leería al revés de lo que dice `resultado`.
+**Consecuencias:** el esquema es seguro compare `KeepsRound` el prefijo o la línea. Un `Pendiente`
+con un título como `### Falta algo en tu respuesta anterior` se rechaza.
+
+## ADR-19 · El `motivo` no vacío de `decidir-fase` lo comprueba el esquema, no Go
+
+**Contexto:** arquitectura §3.6 pone «`motivo` no vacío y de una sola línea» en Go dentro de
+`Decode`; la tarea 06 pone el «no vacío» en el esquema (`minLength: 1`).
+**Decisión:** se sigue a la tarea: `minLength: 1` en `decidir-fase.v1.json`, y Go solo comprueba
+que sea de una línea. Así el agente ve la regla en el esquema que lee.
+**Alternativas descartadas:** las dos reglas en Go, como dice la arquitectura: el agente no vería
+en el esquema que el motivo no puede ir vacío.
+**Consecuencias:** un `motivo` solo de espacios pasa. Donde arquitectura §3.6 dice que el «no
+vacío» va en Go, vale esta decisión.

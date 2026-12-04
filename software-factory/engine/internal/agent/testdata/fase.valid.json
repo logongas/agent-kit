@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "unidad": "TAREA-03 · Proyecto Angular",
+  "hecho": "Qué se ha hecho, en dos o tres líneas, con los ficheros principales.",
+  "queda": "nada",
+  "compila": { "estado": "si", "orden": "proyecto.sh compilar", "resultado": "BUILD SUCCESS" },
+  "tests": { "estado": "no_ejecutados", "orden": "", "resultado": "" },
+  "ha_surgido": { "tipo": "nada", "detalle": "" }
+}

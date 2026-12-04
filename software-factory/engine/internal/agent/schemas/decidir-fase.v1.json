@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resultado del agente decidir-fase, versión 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "fase", "motivo", "dudas"],
+  "properties": {
+    "version": { "const": 1 },
+    "fase": { "enum": "__FASES__" },
+    "motivo": {
+      "description": "Una sola línea: la unidad de trabajo que se pide. Se le pasa tal cual al agente de fase.",
+      "type": "string",
+      "minLength": 1
+    },
+    "dudas": {
+      "description": "Las dudas abiertas de dudas.md. Al menos una si fase es Humano.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "pregunta", "contexto", "opciones", "respuesta_recomendada", "descartado", "abierto"],
+        "properties": {
+          "id": { "type": "string" },
+          "pregunta": { "type": "string" },
+          "contexto": { "type": "string" },
+          "opciones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["texto"],
+              "properties": {
+                "texto": { "type": "string" },
+                "recomendada": { "type": "boolean" }
+              }
+            }
+          },
+          "respuesta_recomendada": { "type": "string" },
+          "descartado": { "type": "string" },
+          "abierto": { "type": "string" }
+        }
+      }
+    }
+  },
+  "if": { "required": ["fase"], "properties": { "fase": { "const": "Humano" } } },
+  "then": { "properties": { "dudas": { "minItems": 1 } } }
+}

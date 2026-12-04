@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resultado del agente fusionar, versión 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "resultado", "ficheros", "motivo", "informe"],
+  "properties": {
+    "version": { "const": 1 },
+    "resultado": { "enum": ["resuelto", "cancelado"] },
+    "ficheros": { "type": "array", "items": { "type": "string" } },
+    "motivo": { "type": "string" },
+    "informe": {
+      "description": "Los campos del informe de vuelta de fase, sin version.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unidad", "hecho", "queda", "compila", "tests", "ha_surgido"],
+      "properties": {
+        "unidad": { "type": "string" },
+        "hecho": { "type": "string" },
+        "queda": { "type": "string" },
+        "compila": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["estado", "orden", "resultado"],
+          "properties": {
+            "estado": { "enum": ["si", "no", "no_probado"] },
+            "orden": { "type": "string" },
+            "resultado": { "type": "string" }
+          }
+        },
+        "tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["estado", "orden", "resultado"],
+          "properties": {
+            "estado": { "enum": ["pasan", "fallan", "no_ejecutados"] },
+            "orden": { "type": "string" },
+            "resultado": { "type": "string" }
+          }
+        },
+        "ha_surgido": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tipo", "detalle"],
+          "properties": {
+            "tipo": { "enum": ["nada", "dudas", "cambio_plan", "nada_que_hacer", "fallo_entorno"] },
+            "detalle": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

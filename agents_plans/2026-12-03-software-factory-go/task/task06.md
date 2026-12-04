@@ -55,15 +55,15 @@ go test ./engine/internal/agent/...
 golangci-lint run
 ```
 
-- [ ] **Coherencia esquema ↔ struct**: un ejemplo válido por tipo en `testdata/<tipo>.valid.json` (los de especificación §4.6) pasa el esquema, se decodifica al struct y, al volver a codificarlo, sale idéntico (comparación de JSON normalizado con `go-cmp`).
-- [ ] `fusionar` de ida y vuelta: su `informe` no lleva `version` ni al decodificar ni al volver a codificar.
-- [ ] Ejemplos inválidos por tipo (tabla) fallan, y el error nombra el campo:
+- [x] **Coherencia esquema ↔ struct**: un ejemplo válido por tipo en `testdata/<tipo>.valid.json` (los de especificación §4.6) pasa el esquema, se decodifica al struct y, al volver a codificarlo, sale idéntico (comparación de JSON normalizado con `go-cmp`).
+- [x] `fusionar` de ida y vuelta: su `informe` no lleva `version` ni al decodificar ni al volver a codificar.
+- [x] Ejemplos inválidos por tipo (tabla) fallan, y el error nombra el campo:
   - campo de más, `version` 2, `version` dentro del `informe` de `fusionar`, `fase` que no es del Brain, `Humano` sin dudas, `motivo` de `decidir-fase` vacío o con salto de línea;
   - `compila.estado` desconocido, `resultado` fuera del enum, `comentario` que no empieza por `### ` con `Pendiente`, `Humano` sin `### Falta algo en tu respuesta`, `Pendiente` con `### Falta algo en tu respuesta` y `comentario` no vacío con `Cerrar`.
-- [ ] Válidos: `fusionar` con `motivo` vacío o de varias líneas (la regla es solo de `decidir-fase`); `Humano` con `### Falta algo en tu respuesta` y `Pendiente` con `### Dudas resueltas`.
-- [ ] `Schema(DecidePhase, fases)` contiene en el `enum` exactamente las fases más `Humano`, `Terminado` y `Error`, y es un JSON Schema que compila.
-- [ ] `Input` con todos los campos se serializa con los nombres de especificación §4.5, y los `omitempty` desaparecen cuando no tocan.
-- [ ] `depguard` no se queja (el paquete no importa infraestructura).
+- [x] Válidos: `fusionar` con `motivo` vacío o de varias líneas (la regla es solo de `decidir-fase`); `Humano` con `### Falta algo en tu respuesta` y `Pendiente` con `### Dudas resueltas`.
+- [x] `Schema(DecidePhase, fases)` contiene en el `enum` exactamente las fases más `Humano`, `Terminado` y `Error`, y es un JSON Schema que compila.
+- [x] `Input` con todos los campos se serializa con los nombres de especificación §4.5, y los `omitempty` desaparecen cuando no tocan.
+- [x] `depguard` no se queja (el paquete no importa infraestructura).
 
 ## Referencias
 

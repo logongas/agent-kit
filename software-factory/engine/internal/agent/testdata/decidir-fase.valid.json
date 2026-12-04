@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "fase": "Humano",
+  "motivo": "D-01 abierta en dudas.md",
+  "dudas": [
+    {
+      "id": "D-01",
+      "pregunta": "¿Las tareas se pueden borrar o solo archivar?",
+      "contexto": "El plan habla de borrar, pero el issue de archivar.",
+      "opciones": [
+        { "texto": "Archivar", "recomendada": true },
+        { "texto": "Borrar" }
+      ],
+      "respuesta_recomendada": "Archivar, como dice el issue.",
+      "descartado": "Borrado lógico con una columna nueva.",
+      "abierto": "Si los archivados se ven en la lista."
+    }
+  ]
+}

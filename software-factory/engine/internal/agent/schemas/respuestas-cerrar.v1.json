@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resultado del agente respuestas-cerrar, versión 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "resultado", "comentario"],
+  "properties": {
+    "version": { "const": 1 },
+    "resultado": { "enum": ["Pendiente", "Humano", "Cerrar"] },
+    "comentario": {
+      "description": "Markdown que publica el Engine. Vacío con Cerrar; con Humano su primera línea es «### Falta algo en tu respuesta»; con Pendiente empieza por «### » y no por ese título, que deja la ronda abierta.",
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["resultado"], "properties": { "resultado": { "const": "Cerrar" } } },
+      "then": { "properties": { "comentario": { "const": "" } } }
+    },
+    {
+      "if": { "required": ["resultado"], "properties": { "resultado": { "const": "Humano" } } },
+      "then": { "properties": { "comentario": { "pattern": "^### Falta algo en tu respuesta(\\r?\\n|$)" } } }
+    },
+    {
+      "if": { "required": ["resultado"], "properties": { "resultado": { "const": "Pendiente" } } },
+      "then": {
+        "properties": {
+          "comentario": { "pattern": "^### ", "not": { "pattern": "^### Falta algo en tu respuesta" } }
+        }
+      }
+    }
+  ]
+}
