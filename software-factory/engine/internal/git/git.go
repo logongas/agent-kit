@@ -41,4 +41,42 @@ type Repo interface {
 	// Dirs devuelve las carpetas que hay justo dentro de path en el commit rev, con su ruta desde la
 	// raíz del repositorio; ninguna si path no existe. Un rev que no existe es error.
 	Dirs(ctx context.Context, rev, path string) ([]string, error)
+	// MergeConflicts devuelve los ficheros que chocarían al fusionar theirs en ours, cada uno una
+	// vez; ninguno si la fusión es limpia. No toca el árbol, el índice ni ninguna ref.
+	MergeConflicts(ctx context.Context, ours, theirs string) ([]string, error)
+	// Merge fusiona rev en HEAD con un commit de merge (--no-ff) con el mensaje msg. Con conflicto da
+	// error y deja el merge a medias (MergeInProgress); se deshace con MergeAbort.
+	Merge(ctx context.Context, rev, msg string) error
+	// MergeAbort deshace el merge a medias. Sin merge a medias es error.
+	MergeAbort(ctx context.Context) error
+	// MergeInProgress dice si hay un merge a medias en el clon.
+	MergeInProgress() bool
+	// SquashCommit fusiona rev (origin/issue-N) en la rama de desarrollo como un solo commit con el
+	// mensaje msg, que lleva también los ficheros de extra (ruta desde la raíz del clon → contenido),
+	// y devuelve su SHA. Si HEAD no está en la rama de desarrollo, da error sin tocar nada. Si rev no
+	// trae ningún cambio, no hace el commit ni escribe los extra, y da un error que envuelve
+	// ErrEmptySquash. Con otro error después del merge --squash (un conflicto, un extra que no se
+	// puede escribir), el índice y el árbol quedan a medias sin merge en curso: se deshace con
+	// ResetHard, no con MergeAbort.
+	SquashCommit(ctx context.Context, rev, msg string, extra map[string][]byte) (string, error)
+	// Push sube rev a la rama branch de origin, solo si es de avance rápido. Si no lo es (alguien ha
+	// subido antes), da un error que envuelve ErrRejected; si GitHub lo rehúsa por otro motivo
+	// (protección de rama, hook, scope workflow), *PushRefusedError; un fallo de red o de
+	// autenticación, *RemoteError. Si el push se repite, antes se mira RemoteSHA: el anterior puede
+	// haber entrado aunque diera error.
+	Push(ctx context.Context, rev, branch string) error
+	// RemoteSHA devuelve el SHA de la rama branch en origin, o "" si no existe. Un fallo de red o de
+	// autenticación es *RemoteError.
+	RemoteSHA(ctx context.Context, branch string) (string, error)
+	// DeleteRemoteBranch borra la rama branch de origin. Si ya no existe, no es error. Un fallo de
+	// red o de autenticación es *RemoteError.
+	DeleteRemoteBranch(ctx context.Context, branch string) error
+	// ConflictMarkers devuelve "fichero:línea" del inicio de cada bloque de conflicto completo de
+	// files en el commit rev, sin tocar el árbol. Un fichero que no está en rev no tiene bloques. Con
+	// algún fichero, un rev que no existe es error.
+	ConflictMarkers(ctx context.Context, rev string, files []string) ([]string, error)
+	// FetchSandbox trae la rama branch del remoto del sandbox (sandbox-<sandbox>, que existe solo
+	// mientras el sandbox está en marcha: despertarlo es cosa de quien llama) y devuelve su SHA, sin
+	// crear ni mover ninguna ref del clon. Un fallo de red al hablar con el remoto es *RemoteError.
+	FetchSandbox(ctx context.Context, sandbox, branch string) (string, error)
 }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -98,16 +97,27 @@ func (r *repo) remote(ctx context.Context, args ...string) ([]byte, error) {
 }
 
 func (r *repo) exec(ctx context.Context, dir string, talksToRemote bool, args ...string) ([]byte, error) {
-	if err := checkNotInherited(); err != nil {
-		return nil, err
-	}
-	res, err := r.run.Run(ctx, proc.Cmd{
-		Name: "git", Args: args, Dir: dir, Env: r.env, Limit: cmdLimit, Grace: cmdGrace,
-	})
+	res, err := r.runGit(ctx, dir, args...)
 	if err != nil {
-		return nil, cmdError("git "+strings.Join(args, " "), talksToRemote, res, err)
+		return nil, cmdError(command(args), talksToRemote, res, err)
 	}
 	return res.Stdout, nil
+}
+
+// runGit lanza git y devuelve el Result y el error de proc tal cual, para quien tiene que mirar el
+// código de salida o stderr entero antes de dar contexto al error.
+func (r *repo) runGit(ctx context.Context, dir string, args ...string) (proc.Result, error) {
+	if err := checkNotInherited(); err != nil {
+		return proc.Result{}, err
+	}
+	return r.run.Run(ctx, proc.Cmd{
+		Name: "git", Args: args, Dir: dir, Env: r.env, Limit: cmdLimit, Grace: cmdGrace,
+	})
+}
+
+// command es la orden para los errores, sin el entorno.
+func command(args []string) string {
+	return "git " + strings.Join(args, " ")
 }
 
 func (r *repo) Fetch(ctx context.Context, remote string, refspecs ...string) error {
@@ -125,8 +135,7 @@ func (r *repo) RevParse(ctx context.Context, rev string) (string, error) {
 
 func (r *repo) IsAncestor(ctx context.Context, a, b string) (bool, error) {
 	_, err := r.git(ctx, "merge-base", "--is-ancestor", a, b)
-	var exitErr *proc.ExitError
-	if errors.As(err, &exitErr) && exitErr.Code == 1 {
+	if isExit1(err) {
 		return false, nil
 	}
 	return err == nil, err
@@ -146,17 +155,24 @@ func (r *repo) Detach(ctx context.Context, rev string) error {
 }
 
 func (r *repo) ResetHard(ctx context.Context, rev string) error {
+	if err := r.requireDev(ctx, "deshacer hasta "+rev); err != nil {
+		return err
+	}
+	_, err := r.git(ctx, "reset", "--hard", rev, "--")
+	return err
+}
+
+// requireDev da un error que empieza por what si HEAD no está en la rama de desarrollo.
+func (r *repo) requireDev(ctx context.Context, what string) error {
 	// Con HEAD separado, symbolic-ref sale con 1.
 	out, err := r.git(ctx, "symbolic-ref", "--quiet", "HEAD")
-	var exitErr *proc.ExitError
-	if err != nil && (!errors.As(err, &exitErr) || exitErr.Code != 1) {
+	if err != nil && !isExit1(err) {
 		return err
 	}
 	if strings.TrimSpace(string(out)) != "refs/heads/"+r.dev {
-		return fmt.Errorf("deshacer hasta %s: HEAD no está en la rama %s", rev, r.dev)
+		return fmt.Errorf("%s: HEAD no está en la rama %s", what, r.dev)
 	}
-	_, err = r.git(ctx, "reset", "--hard", rev, "--")
-	return err
+	return nil
 }
 
 func (r *repo) Log(ctx context.Context, rng string) ([]Commit, error) {
@@ -197,8 +213,7 @@ func (r *repo) HasFile(ctx context.Context, rev, path string) (bool, error) {
 		return false, err
 	}
 	_, err = r.git(ctx, "cat-file", "-e", commit+":"+path)
-	var exitErr *proc.ExitError
-	if errors.As(err, &exitErr) {
+	if isExitError(err) {
 		return false, nil
 	}
 	return err == nil, err

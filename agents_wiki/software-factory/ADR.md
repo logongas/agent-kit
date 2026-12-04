@@ -864,6 +864,8 @@ choca. Un merge a medias se deshace antes con `MergeAbort` (tarea 15).
 **Alternativas descartadas:** exigir un árbol limpio: un HEAD separado sucio se quedaría sin salida,
 porque `SwitchDev` es justo la forma de salir de él.
 **Consecuencias:** quien deja un merge a medias tiene que llamar a `MergeAbort` antes de `SwitchDev`.
+Un `SquashCommit` que falla tras el `merge --squash` no deja `MERGE_HEAD`: se deshace con
+`ResetHard`.
 
 ## ADR-60 · `*RemoteError` se reconoce por el texto de stderr de git
 
@@ -877,3 +879,74 @@ for '`, `could not read Username for '`, `could not read Password for '`, `RPC f
 **Alternativas descartadas:** el código de salida: es el mismo para todo.
 **Consecuencias:** sin `LC_ALL=C` la clasificación falla en silencio; un texto nuevo de git que no
 esté en la lista sale como error sin clase.
+
+## ADR-61 · `ConflictMarkers` lee con `ls-tree` y `cat-file blob`, no con `git show rev:fichero`
+
+**Contexto:** la tarea decía leer cada fichero con `git show rev:fichero`. Los ficheros llegan de
+`ChangedFiles`, así que pueden estar borrados en `rev`, y uno puede ser una carpeta. `git show`
+sale con 128 tanto en esos casos como cuando `rev` no existe, y solo se separarían por el texto.
+**Decisión:** un `git ls-tree -r -z <rev> -- <ficheros>` da el objeto de los que son ficheros en
+`rev`, y cada uno se lee con `git cat-file blob <objeto>`. Lo que no sale (borrado o carpeta) no
+tiene bloques; un `rev` que no existe es error, porque «sin bloques» daría por resuelto el
+conflicto. Un bloque es una línea que empieza por `<<<<<<< `, después una `=======` y después
+una que empieza por `>>>>>>> `; el `\r` del final de línea se ignora (CRLF).
+**Alternativas descartadas:** `git show` fichero a fichero: obliga a clasificar errores por el
+texto. `git cat-file --batch -Z`: una sola orden, pero pide git 2.42 y la máquina pide 2.38.
+**Consecuencias:** una orden `cat-file` por fichero con objeto; `ls-tree` toma las rutas tal cual,
+sin comodines.
+
+## ADR-62 · Los extra de `SquashCommit` se añaden con `update-index --add` y se escriben con `os.Root`
+
+**Contexto:** `SquashCommit` añade al commit los ficheros extra (la copia de la telemetría en la
+carpeta del issue). `git add` sale con error si el `.gitignore` del proyecto ignora la ruta (por
+ejemplo `*.jsonl`), y `git add -f` está prohibido (arquitectura principio 12): cada cierre de un
+proyecto así fallaría. La carpeta del issue la crean los agentes, así que un enlace simbólico o
+un `..` en ella podría llevar la escritura fuera del clon.
+**Decisión:** se escriben con `os.Root` sobre la raíz del clon y se añaden con
+`git update-index --add -- <rutas>`, que no mira los ignorados. «Nada que fusionar»
+(`ErrEmptySquash`) se mira con `git diff --cached --quiet` justo después del `merge --squash` y
+antes de escribir los extra.
+**Alternativas descartadas:** `git add`: falla con una ruta ignorada. `git add -f`: fuerza.
+`os.WriteFile` con la ruta unida a mano: un enlace en la carpeta del issue escribiría fuera.
+**Consecuencias:** los extra solos nunca hacen un commit, y con `ErrEmptySquash` no queda nada
+escrito. Con otro fallo tras el `merge --squash` no hay `MERGE_HEAD`: se deshace con `ResetHard`.
+
+## ADR-63 · `PushRefusedError.Msg` sale de stderr entero, y los rechazos se miran antes que la red
+
+**Contexto:** el mensaje de un `[remote rejected]` de GitHub (protección de rama, hook, scope
+`workflow`) va en las líneas `remote:`, que llegan antes que la del rechazo y pueden ser muchas.
+`proc.ExitError.Stderr` guarda solo las 20 últimas líneas. El texto de un hook lo escribe quien
+quiere y puede llevar uno de los textos de red de ADR-60.
+**Decisión:** `Push` lee `Result.Stderr` entero. `Msg` junta las líneas `remote:` sin el prefijo
+ni el relleno del final y, detrás, el motivo entre paréntesis del `[remote rejected]`.
+`ErrRejected` es `[rejected]` con `(non-fast-forward)` o `(fetch first)`. Los dos rechazos se
+miran antes que los textos de red.
+**Alternativas descartadas:** `ExitError.Stderr`: perdería el principio de un mensaje largo.
+Mirar la red primero: un hook con «unable to access '» en su mensaje saldría como `*RemoteError` y
+se reintentaría como infraestructura en vez de ser un fallo del issue.
+**Consecuencias:** `Msg` puede tener varias líneas; quien lo publique lo trata como texto ajeno.
+
+## ADR-64 · `DeleteRemoteBranch` borra `refs/heads/<rama>`, y una rama que ya no existe no es error
+
+**Contexto:** la arquitectura dice `git push origin --delete <rama>`, sin más. Con el nombre corto,
+una etiqueta del mismo nombre en GitHub haría la orden ambigua. Tiene que ser idempotente
+(arquitectura §7).
+**Decisión:** `git push origin --delete refs/heads/<rama>`, sin opciones; si falla con
+`remote ref does not exist` en stderr, no es error.
+**Alternativas descartadas:** el nombre corto: choca con una etiqueta. Mirar antes con
+`ls-remote` si existe: una orden más y una carrera entre las dos.
+**Consecuencias:** sigue sin forzar nada; el texto se lee con `LC_ALL=C` (ADR-56).
+
+## ADR-65 · «Nada se fuerza» se comprueba en `TestMain`, después de todas las pruebas
+
+**Contexto:** la arquitectura (§13) pide una prueba que registre las órdenes de `Repo` durante
+todas las pruebas de `git` con un `git` al principio del `PATH`, y falle si alguna fuerza algo.
+**Decisión:** `TestMain` pone ese `git` (registra los argumentos de cada orden, separados por
+NUL, y lanza el de verdad) y, si `m.Run` sale bien, `checkNothingForced` mira todas las órdenes:
+`-f` (también dentro de un grupo como `-fd`), `--force*`, un argumento que empieza por `+`,
+`branch -D`, `switch -C` y un `fetch sandbox-*` sin `--refmap=`. Lo que preparan las pruebas se
+lanza con `realGit`, que no se registra.
+**Alternativas descartadas:** un test que corra el último: Go no asegura el orden de los tests.
+Un `proc.Runner` falso: la arquitectura no los quiere.
+**Consecuencias:** una prueba nueva del paquete que prepare con git tiene que usar `setupGit`;
+con `-run` solo se miran las órdenes de las pruebas lanzadas. No ve un `--refmap=+…`.

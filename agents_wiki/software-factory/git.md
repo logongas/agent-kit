@@ -1,12 +1,13 @@
 ---
 type: tecnico
 title: El git del Engine (paquete git)
-description: Qué hay que respetar al lanzar git desde el Engine o sus pruebas (nunca con variables GIT_* que elijan repositorio, TestMain con ClearInheritedRepo, sin la configuración de la persona, LC_ALL=C), cómo se clasifican sus errores (ErrLimit, RemoteError) y cómo se comporta de verdad git en lo que condiciona el código.
+description: Qué hay que respetar al lanzar git desde el Engine o sus pruebas (nunca con variables GIT_* que elijan repositorio, TestMain con ClearInheritedRepo, sin la configuración de la persona, LC_ALL=C, nada se fuerza), cómo deshacer un merge o un squash a medias y añadir los extra, cómo se clasifican sus errores (ErrLimit, RemoteError, ErrRejected, PushRefusedError) y cómo se comporta de verdad git en lo que condiciona el código.
 tags: []
 sources:
   - resource: /software-factory/engine/internal/git/
   - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
   - resource: /agents_plans/2026-12-03-software-factory-go/task/task14.md
+  - resource: /agents_plans/2026-12-03-software-factory-go/task/task15.md
   - resource: ADR.md
 ---
 
@@ -58,6 +59,46 @@ del clon y ese entorno (ADR-56):
 - Los helpers de las pruebas (`setupGit`) usan el mismo `environment`: así la configuración de
   quien lanza las pruebas no cambia lo que preparan.
 
+## Nada se fuerza
+
+Lo que no puede llevar una orden de `Repo` está en arquitectura principio 12 y decisión 22. Lo
+vigila una prueba (ver [Pruebas](#pruebas)), no el linter. Al tocar o añadir una orden:
+
+- Una rama remota se nombra con la ref entera (`refs/heads/<rama>`), también en `push --delete`:
+  con el nombre corto, una etiqueta que se llame igual que la rama sería ambigua (ADR-64 de
+  [ADR.md](ADR.md)).
+- Lo que haría falta con `git add -f` se hace con `git update-index --add` (ADR-62).
+
+## Merge, squash y conflictos
+
+- **Deshacer lo que queda a medias**: un `Merge` con conflicto deja `MERGE_HEAD` y se deshace con
+  `MergeAbort` antes de `SwitchDev` (ADR-59). Un `SquashCommit` que falla después del
+  `merge --squash` (un conflicto, un extra que no se puede escribir) deja el índice y el árbol a
+  medias **sin** `MERGE_HEAD`: `MergeAbort` falla, y se deshace con `ResetHard`.
+- «Nada que fusionar» (`ErrEmptySquash`) se mira justo después del `merge --squash` y antes de
+  escribir los extra: los extra solos nunca hacen un commit, y con ese error no queda nada que
+  deshacer.
+- Los extra (la copia de la telemetría) se escriben con `os.Root` y se añaden con
+  `git update-index --add`, nunca con `git add` (ADR-62): el `.gitignore` del proyecto puede
+  ignorar la ruta (`*.jsonl`) y el `-f` está prohibido.
+- `MergeConflicts` solo toma como conflicto un 1 **con** salida: un rev que no existe también
+  sale con 1, sin escribir nada, y sería una fusión «limpia».
+- `ConflictMarkers` lee con `ls-tree -r -z` y `cat-file blob`, no con `git show rev:fichero`
+  (ADR-61). Un rev que no existe es error, no «sin bloques»: un «sin bloques» de más daría por
+  resuelto un conflicto. Los `\r` del final de línea se ignoran, para que un fichero con CRLF
+  cuente.
+
+## Push y ramas remotas
+
+- `pushError` mira los rechazos (`[rejected]`, `[remote rejected]`) **antes** que los textos de
+  red de `isRemoteFailure`: el mensaje de un hook lo escribe quien quiere y puede llevar uno de
+  esos textos.
+- `PushRefusedError.Msg` sale de `Result.Stderr` entero, no de `ExitError.Stderr`, que guarda solo
+  las 20 últimas líneas: las líneas `remote:` llegan antes que la del rechazo y un mensaje de
+  GitHub puede ser más largo (ADR-63). Quien necesite stderr entero lanza la orden con `runGit`.
+- `RemoteSHA` se queda solo con la línea de la ref exacta: el patrón de `ls-remote` casa con el
+  final de la ref.
+
 ## Errores
 
 - **Límite vencido** (5 min por orden): error que envuelve `git.ErrLimit`, en cualquier orden,
@@ -67,6 +108,10 @@ del clon y ese entorno (ADR-56):
   [`errors.go`](/software-factory/engine/internal/git/errors.go). El código de salida no sirve:
   git sale con 128 casi siempre (ADR-60).
 - Un `fetch` de una rama que no existe en el remoto es un error sin clase, no `*RemoteError`.
+- **Push**: `ErrRejected` es solo `[rejected]` con `(non-fast-forward)` o `(fetch first)`;
+  `[remote rejected]` con cualquier motivo es `*PushRefusedError`; un `[rejected]` con otro motivo
+  es un error sin clase.
+- `DeleteRemoteBranch` es idempotente porque reconoce `remote ref does not exist` en stderr.
 - **`LC_ALL=C` es obligatoria**: con `LANG=es_ES` git escribe los errores en español y la
   clasificación por texto falla.
 - Sin decidir: qué hacer con un error local de git sin clase durante el clon o la limpieza del
@@ -76,7 +121,8 @@ del clon y ese entorno (ADR-56):
 
 - `~/.config/git/ignore` y `~/.config/git/attributes` se leen **aunque** `GIT_CONFIG_GLOBAL=/dev/null`:
   son el valor por defecto de `core.excludesFile` y `core.attributesFile`, por eso se apagan aparte.
-  Con ellos activos, un `git add` de un fichero ignorado falla (importa en los extra de un squash).
+- `git add` de una ruta ignorada (por el `.gitignore` del proyecto o por `core.excludesFile`) sale
+  con error aunque el fichero exista; `git update-index --add` la añade sin mirar los ignorados.
 - `GIT_TERMINAL_PROMPT=0` no corta `credential.helper`, `GIT_ASKPASS` ni `SSH_ASKPASS`. Con
   `GIT_ASKPASS=` vacía git no prueba `core.askPass` ni `SSH_ASKPASS`.
 - `GIT_DIR=` vacía no equivale a quitarla: git la toma como el repositorio y falla.
@@ -91,6 +137,24 @@ del clon y ese entorno (ADR-56):
   `core.quotePath=false` escribe las rutas con acentos entre comillas y con escapes octales.
 - Con detección de renombrados, `git diff --name-only` da solo la ruta nueva de un fichero movido
   (ADR-58).
+- `git merge-tree --write-tree` sale con 1 tanto si hay conflicto como si un rev no existe
+  (`not something we can merge`); en el segundo caso no escribe nada en stdout.
+- Con `--name-only`, `merge-tree` lista cada fichero en conflicto una sola vez aunque tenga varias
+  entradas. Con `-z` y sin `--no-messages`, los mensajes salen en un formato con NUL difícil de
+  leer; con `--no-messages -z` la salida es `árbol\0fichero\0…`.
+- `git ls-tree` toma las rutas literalmente (`c*` no expande); `--literal-pathspecs` no cambia
+  nada ahí. `git cat-file --batch -Z` pide git 2.42 (la máquina pide 2.38).
+- `git ls-remote origin refs/heads/<rama>` casa con el final de la ref: también saca
+  `refs/heads/x/refs/heads/<rama>`.
+- `git push origin <rev>:refs/heads/<rama>` actualiza `refs/remotes/origin/<rama>` aunque `rev`
+  sea el HEAD separado o un SHA suelto, y `push --delete` borra también esa ref de seguimiento.
+- `git push --delete` de una rama que no existe en el remoto sale con error y
+  `remote ref does not exist` en stderr.
+- Las líneas `remote:` de un push llegan con espacios de relleno al final, y antes de la línea
+  `[remote rejected]`.
+- `git fetch --refmap= sandbox-<n> refs/heads/<rama>` no toca ninguna ref aunque el remoto tenga
+  el refspec por defecto con `+`, y sigue funcionando después de un `reset --hard` hacia atrás en
+  el sandbox.
 
 ## Pruebas
 
@@ -98,7 +162,18 @@ del clon y ese entorno (ADR-56):
 - El límite de 5 min no se provoca con git real: se prueba la función pura `cmdError` con el
   `proc.Result` que da `proc` al vencer (la arquitectura no quiere fakes de `proc`).
 - Lo que va en el entorno o en los argumentos se mira con un `git` falso al principio del `PATH`
-  que vuelca `$@` y `env` y lanza el de verdad (`fakeGit`).
+  que vuelca `$@` y `env` y lanza el siguiente git del `PATH` (`fakeGit`).
+- **Nada se fuerza** (ADR-65): `TestMain` pone primero en el `PATH` un `git` que registra los
+  argumentos de cada orden y lanza el de verdad, y después de `m.Run` falla si alguna fuerza algo
+  (`forced` en [`forced_test.go`](/software-factory/engine/internal/git/forced_test.go)). De ahí:
+  - Lo que prepara una prueba (commits, ramas, bares, un `reset --hard` en el sandbox…) se lanza
+    con `setupGit`, que usa `realGit` y no se registra. Si una prueba nueva lanza git de otra
+    forma, lo que haga para prepararse cuenta como si fuera de `Repo`.
+  - Solo se comprueba si todas las pruebas pasan, y solo con las órdenes de las pruebas lanzadas:
+    con `-run` se mira una parte.
+  - No ve un `--refmap=+…`.
+- **Push rehusado**: un `pre-receive` en el bare que escribe un mensaje y sale con 1 hace lo mismo
+  que una protección de rama de GitHub (`[remote rejected] … (pre-receive hook declined)`).
 - Que no se lee la configuración de la persona se prueba con `HOME`, `XDG_CONFIG_HOME` y
   `GIT_ASKPASS` en carpetas temporales y un servidor que responde 401. Hay que poner
   `NO_PROXY=*`: con un proxy el 401 no llegaría y la prueba aprobaría en falso.

@@ -27,7 +27,8 @@ var author = config.Author{Name: "Fábrica de pruebas", Email: "fabrica@example.
 func setupGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	env := environment("", config.Author{Name: "persona", Email: "persona@example.com"})
-	res, err := proc.New().Run(t.Context(), proc.Cmd{Name: "git", Args: args, Dir: dir, Env: env})
+	// Con el git de verdad: las órdenes que preparan la prueba no son de Repo y no se registran.
+	res, err := proc.New().Run(t.Context(), proc.Cmd{Name: realGit, Args: args, Dir: dir, Env: env})
 	if err != nil {
 		t.Fatalf("git %s: %v", strings.Join(args, " "), err)
 	}
@@ -112,17 +113,17 @@ func TestCloneKeepsTokenOutOfTheClone(t *testing.T) {
 }
 
 // fakeGit pone al principio del PATH un git que apunta sus argumentos y su entorno en dump y lanza
-// el git de verdad. Devuelve la ruta de dump.
+// el git que había en el PATH (el que registra las órdenes, ver TestMain). Devuelve la ruta de dump.
 func fakeGit(t *testing.T) string {
 	t.Helper()
-	realGit, err := proc.New().LookPath("git")
+	next, err := proc.New().LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
 	dump := filepath.Join(bin, "dump")
 	writeScript(t, filepath.Join(bin, "git"), "{ echo \"ARGS: $*\"; env; } >>'"+dump+"'\n"+
-		"exec '"+realGit+"' \"$@\"\n")
+		"exec '"+next+"' \"$@\"\n")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return dump
 }

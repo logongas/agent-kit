@@ -76,20 +76,20 @@ golangci-lint run
 
 Con git real en `t.TempDir()`:
 
-- [ ] Los métodos nuevos están en la interfaz `Repo`.
-- [ ] `MergeConflicts` da una lista vacía con cambios en ficheros distintos y los ficheros en conflicto (sin repetir) cuando chocan; el árbol y el índice siguen limpios después.
-- [ ] `Merge` con conflicto deja `MergeInProgress()` true, y `MergeAbort` lo deja en false.
-- [ ] `SquashCommit` con un fichero extra: un solo commit con los cambios de la rama más el extra, con el mensaje y el autor dados. Sin cambios da `errors.Is(err, ErrEmptySquash)` y no deja commit. Con HEAD separado da error.
-- [ ] **Push rechazado**: otro clon sube antes; `Push` da `errors.Is(err, ErrRejected)`.
-- [ ] **Push rehusado**: un hook `pre-receive` del bare que sale con 1 y escribe un mensaje; `Push` da `*PushRefusedError` (`errors.As`) con ese mensaje, y no `ErrRejected`.
-- [ ] `Push(rev, branch)` sube un SHA que no es la punta de ninguna rama local a `refs/heads/<branch>`.
-- [ ] Tras un `Push` bueno, `RemoteSHA` da el SHA subido; de una rama que no existe da "" sin error; con un remoto que no responde, `Push` y `RemoteSHA` dan `*RemoteError`.
-- [ ] `DeleteRemoteBranch` funciona, y repetido sobre una rama ya borrada no da error.
-- [ ] Merge en HEAD separado sobre `origin/issue-N` y `Push("HEAD", "issue-N")`: la rama remota avanza y `origin/issue-N` queda al día, sin crear ninguna rama local.
-- [ ] `ConflictMarkers` encuentra un bloque completo; no cuenta una línea `=======` suelta ni un `<<<<<<< ` sin cierre; nada en un commit limpio.
-- [ ] `FetchSandbox`: un segundo repositorio añadido como remoto `sandbox-x` (con el refspec por defecto, que lleva `+`) con commits en `issue-3` devuelve su SHA y no crea ni mueve ninguna ref (`git for-each-ref` igual antes y después; no existe ninguna `refs/remotes/sandbox-*`).
-- [ ] Tras un descarte en el sandbox (`reset --hard` a un commit anterior en `sandbox-x`), el siguiente `FetchSandbox` funciona sin forzar y devuelve el SHA nuevo.
-- [ ] **Nada se fuerza** (arquitectura §13): una prueba registra las órdenes que lanza `Repo` durante todas las pruebas de `git` (tareas 14 y 15) y falla si alguna lleva `-f` o una opción que empiece por `--force` en cualquier subcomando, un refspec propio que empiece por `+`, `branch -D` o `switch -C`, o si `FetchSandbox` no lleva `--refmap=`.
+- [x] Los métodos nuevos están en la interfaz `Repo`.
+- [x] `MergeConflicts` da una lista vacía con cambios en ficheros distintos y los ficheros en conflicto (sin repetir) cuando chocan; el árbol y el índice siguen limpios después.
+- [x] `Merge` con conflicto deja `MergeInProgress()` true, y `MergeAbort` lo deja en false.
+- [x] `SquashCommit` con un fichero extra: un solo commit con los cambios de la rama más el extra, con el mensaje y el autor dados. Sin cambios da `errors.Is(err, ErrEmptySquash)` y no deja commit. Con HEAD separado da error.
+- [x] **Push rechazado**: otro clon sube antes; `Push` da `errors.Is(err, ErrRejected)`.
+- [x] **Push rehusado**: un hook `pre-receive` del bare que sale con 1 y escribe un mensaje; `Push` da `*PushRefusedError` (`errors.As`) con ese mensaje, y no `ErrRejected`.
+- [x] `Push(rev, branch)` sube un SHA que no es la punta de ninguna rama local a `refs/heads/<branch>`.
+- [x] Tras un `Push` bueno, `RemoteSHA` da el SHA subido; de una rama que no existe da "" sin error; con un remoto que no responde, `Push` y `RemoteSHA` dan `*RemoteError`.
+- [x] `DeleteRemoteBranch` funciona, y repetido sobre una rama ya borrada no da error.
+- [x] Merge en HEAD separado sobre `origin/issue-N` y `Push("HEAD", "issue-N")`: la rama remota avanza y `origin/issue-N` queda al día, sin crear ninguna rama local.
+- [x] `ConflictMarkers` encuentra un bloque completo; no cuenta una línea `=======` suelta ni un `<<<<<<< ` sin cierre; nada en un commit limpio.
+- [x] `FetchSandbox`: un segundo repositorio añadido como remoto `sandbox-x` (con el refspec por defecto, que lleva `+`) con commits en `issue-3` devuelve su SHA y no crea ni mueve ninguna ref (`git for-each-ref` igual antes y después; no existe ninguna `refs/remotes/sandbox-*`).
+- [x] Tras un descarte en el sandbox (`reset --hard` a un commit anterior en `sandbox-x`), el siguiente `FetchSandbox` funciona sin forzar y devuelve el SHA nuevo.
+- [x] **Nada se fuerza** (arquitectura §13): una prueba registra las órdenes que lanza `Repo` durante todas las pruebas de `git` (tareas 14 y 15) y falla si alguna lleva `-f` o una opción que empiece por `--force` en cualquier subcomando, un refspec propio que empiece por `+`, `branch -D` o `switch -C`, o si `FetchSandbox` no lleva `--refmap=`.
 
 ## Referencias
 
