@@ -12,4 +12,5 @@ La wiki documenta lo que no se ve en el código: por qué es así, qué se desca
 - [Compilar, probar y pasar el linter en la Software Factory](software-factory/compilar-y-probar.md) — Cómo se compila y se prueba el módulo Go, qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
 - [Configuración de una factoría y su token](software-factory/configuracion.md) — Qué hace falta para que el token no salga en fmt, slog, JSON ni en un error, y cómo se comporta encoding/json al leer el JSON de una factoría.
 - [Decisiones de la Software Factory](software-factory/ADR.md) — Por qué la Software Factory en Go es como es y qué se descartó, decisión a decisión.
+- [El log del Engine](software-factory/log.md) — Qué hay que respetar al tocar el paquete logging (una línea con un solo Write, el tachado del token, el orden de los writers, la rotación) y cómo se comportan slog y strings.Replacer.
 - [Entorno de la máquina para la Software Factory](software-factory/entorno.md) — Cómo cargar Go y golangci-lint en la shell y cómo se comporta sbx con los secretos al prepararlo o limpiarlo sin terminal.

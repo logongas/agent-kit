@@ -57,7 +57,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 **Piezas base y dominio**
 
 - [✓] [02 · Paquete config](task/task02.md)
-- [ ] [03 · Paquete logging](task/task03.md)
+- [✓] [03 · Paquete logging](task/task03.md)
 - [ ] [04 · Paquete proc](task/task04.md)
 - [ ] [05 · Paquete lock](task/task05.md)
 - [ ] [06 · Paquete agent (contrato)](task/task06.md)

@@ -45,11 +45,11 @@ go test ./engine/internal/logging/...
 golangci-lint run
 ```
 
-- [ ] Una línea sin `issue` sale con `[factory]`, y una con `With("issue", 12)` sale con `[issue-12]`, con los atributos al final.
-- [ ] El token pasado en `redact` sale como `***` en el fichero y en `stdout`.
-- [ ] Al cambiar de día se crea `engine-<día anterior>.log` y un `engine.log` nuevo.
-- [ ] Los ficheros de más de 30 días se borran y los recientes no.
-- [ ] Varias líneas escritas seguidas no se mezclan (un `Write` por línea).
+- [x] Una línea sin `issue` sale con `[factory]`, y una con `With("issue", 12)` sale con `[issue-12]`, con los atributos al final.
+- [x] El token pasado en `redact` sale como `***` en el fichero y en `stdout`.
+- [x] Al cambiar de día se crea `engine-<día anterior>.log` y un `engine.log` nuevo.
+- [x] Los ficheros de más de 30 días se borran y los recientes no.
+- [x] Varias líneas escritas seguidas no se mezclan (un `Write` por línea).
 
 ## Referencias
 

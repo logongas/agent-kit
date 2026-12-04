@@ -58,12 +58,21 @@ Reglas al tocar el código:
   pero sí sobre un `io.Writer` cualquiera (ADR-06).
 - **`gosec` G304** avisa de `os.ReadFile(ruta)` con la ruta en una variable. Se arregla con
   `os.ReadFile(filepath.Clean(ruta))`, sin `//nolint`.
+- **`gosec` G302** avisa de un `os.Chmod` con una constante que lleve el bit de ejecución, aunque
+  sea restrictiva (`0o500`). En un test que quite permisos se lee el modo con `os.Stat`, se le
+  quitan bits (`&^0o222`) y al acabar se restaura.
+- **`unparam`** mira también los helpers de los tests: avisa de uno que siempre recibe el mismo
+  argumento.
 
 ## Tests
 
 - `go vet`, que también lanza `go test`, avisa de un verbo que no casa con el tipo (`%d` sobre un
   string) si el formato es un literal. Un test que pruebe varios verbos sobre el mismo valor los
   pone en una variable (`for _, verb := range []string{...}`).
+- `forbidigo` prohíbe `time.Sleep` también en los tests. Lo que dependa del reloj (esperas, la
+  fecha) se prueba dentro de `synctest.Test` y el reloj falso se avanza con `<-time.After(d)`. Un
+  test que dependa de la fecha y no vaya en `synctest` puede fallar si se lanza al cruzar la
+  medianoche. Más en [el log del Engine](log.md#pruebas).
 
 ## Probar una regla de `depguard` sobre una biblioteca que no está en `go.mod`
 
