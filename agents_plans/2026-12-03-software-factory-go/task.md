@@ -51,7 +51,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 
 **Preparación**
 
-- [ ] [00 · Comprobar el entorno](task/task00.md)
+- [✓] [00 · Comprobar el entorno](task/task00.md)
 - [ ] [01 · Esqueleto del módulo](task/task01.md)
 
 **Piezas base y dominio**

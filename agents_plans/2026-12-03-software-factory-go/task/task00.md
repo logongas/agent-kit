@@ -48,13 +48,21 @@ test -w /run/lock && echo lock-ok
 sbx secret ls                    # aparece anthropic y no aparece github
 ```
 
-- [ ] Todas las órdenes terminan bien y las versiones cumplen los mínimos.
-- [ ] `anthropic` está en `sbx secret ls` y `github` no.
-- [ ] Las versiones están apuntadas en «Resultado».
+- [x] Todas las órdenes terminan bien y las versiones cumplen los mínimos.
+- [x] `anthropic` está en `sbx secret ls` y `github` no.
+- [x] Las versiones están apuntadas en «Resultado».
 
 ## Resultado
 
-_(Se rellena al hacer la tarea.)_
+Comprobado el 2026-12-04:
+
+- Go `go1.27.4 linux/amd64` (≥ 1.25).
+- golangci-lint `2.15.0` (v2), compilado con go1.27.4.
+- git `2.43.0` (≥ 2.38).
+- Docker: `docker info` funciona sin `sudo`.
+- sbx `v0.55.0`; `sbx diagnose`: 16 pasan, 4 omitidas (ZFS, eCryptfs, Claude Desktop en Windows, TLS en Linux), ninguna falla.
+- `/dev/kvm` legible y escribible; `/run/lock` escribible.
+- `sbx secret ls`: `anthropic` (oauth configurado). Había un secreto global `github` (de la versión en bash); con el visto bueno de la persona se quitó con `sbx secret rm github --force` (sin `--force`, `sbx secret rm` pide confirmación por terminal y falla si stdin no es una terminal).
 
 ## Referencias
 
