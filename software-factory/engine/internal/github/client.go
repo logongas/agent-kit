@@ -46,3 +46,20 @@ func newWithURLs(token config.Secret, repo config.Repo, restURL, gqlURL string, 
 		repo: repo,
 	}
 }
+
+// allPages pide con list todas las páginas, de 100 en 100, y junta lo que devuelven.
+func allPages[T any](list func(page gogithub.ListOptions) ([]T, *gogithub.Response, error)) ([]T, error) {
+	page := gogithub.ListOptions{PerPage: 100}
+	var all []T
+	for {
+		items, resp, err := list(page)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, items...)
+		if resp.NextPage == 0 {
+			return all, nil
+		}
+		page.Page = resp.NextPage
+	}
+}

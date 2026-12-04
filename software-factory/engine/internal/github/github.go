@@ -13,4 +13,44 @@ type Client interface {
 	// Account devuelve la cuenta del token y sus scopes (cabecera X-OAuth-Scopes de GET /user).
 	// Scopes es nil si GitHub no manda la cabecera: el token no es clásico.
 	Account(ctx context.Context) (Account, error)
+
+	// OpenIssues devuelve los issues abiertos, sin las pull requests, del más antiguo al más nuevo:
+	// el orden en que se eligen (especificación §6.2 paso 5).
+	OpenIssues(ctx context.Context) ([]Issue, error)
+
+	// Issue devuelve el issue n, abierto o cerrado. Si no existe, *PermanentError.
+	Issue(ctx context.Context, n int) (Issue, error)
+
+	// Comments devuelve todos los comentarios del issue n, del más antiguo al más nuevo. Si el issue
+	// no existe, *PermanentError.
+	Comments(ctx context.Context, n int) ([]Comment, error)
+
+	// Permission devuelve el permiso de la cuenta login en el repositorio: admin, write, read o none.
+	// Una cuenta que no existe (404) da none sin error. La cuenta ghost, en un repositorio público,
+	// da read.
+	Permission(ctx context.Context, login string) (string, error)
+
+	// EnsureLabel crea la etiqueta name con el color color (hexadecimal sin #) si no existe, y si
+	// existe con otro color, se lo cambia.
+	EnsureLabel(ctx context.Context, name, color string) error
+
+	// AddLabel pone la etiqueta name al issue n. Si el issue no existe, *PermanentError.
+	AddLabel(ctx context.Context, n int, name string) error
+
+	// RemoveLabel quita la etiqueta name del issue n. Que el issue no la tenga (404) no es error.
+	RemoveLabel(ctx context.Context, n int, name string) error
+
+	// RemoveLabelEverywhere quita la etiqueta name de todos los issues que la tienen, abiertos y
+	// cerrados (especificación §6.1.10).
+	RemoveLabelEverywhere(ctx context.Context, name string) error
+
+	// Comment publica body como comentario del issue n y devuelve la URL del comentario. Si el
+	// issue no existe o body no vale (demasiado largo), *PermanentError.
+	Comment(ctx context.Context, n int, body string) (string, error)
+
+	// Close cierra el issue n con el motivo reason. Si el issue no existe, *PermanentError.
+	Close(ctx context.Context, n int, reason CloseReason) error
+
+	// BranchExists dice si la rama branch existe en el repositorio. Que no exista (404) no es error.
+	BranchExists(ctx context.Context, branch string) (bool, error)
 }

@@ -1336,7 +1336,7 @@ Los textos que no cambian (`### Fase`, «Informe de vuelta», `### Verificación
 - go-github para REST y githubv4 para GraphQL, consultas de bajo coste y caché de permisos por vuelta (17).
 - Cerrojos flock por repositorio, daemon y plantilla (18).
 - Nombres de sandbox (19), plantilla compartida por Brain (21), red con GitHub denegado (22) y vida del sandbox (23).
-- Clasificación de fallos; la infraestructura reintenta la misma operación con esperas 1/2/5/10 y `X-RateLimit-Reset`; cuota que no cuenta; ronda `fallos` (24).
+- Clasificación de fallos; la infraestructura reintenta la misma operación con esperas 1/2/5/10 y, con el cupo de GitHub agotado, `Retry-After` o `X-RateLimit-Reset`; cuota que no cuenta; ronda `fallos` (24).
 - Carpeta de trabajo y telemetría versión 1 con los cambios de 9.3, con `tipo` y `resultado` `iniciada|bien|fallo|cuota|cortada` en las líneas de vuelta (27, 49).
 - Tope contado con la telemetría (33), vuelta de respuesta que falla sin subir nada (34), cierre retomable (35), `--run-once` que sale con 1 en vez de esperar (36), `carpeta_trabajo` y `carpeta_issue` (37) y cerrojo del daemon suelto en las esperas (38).
 - Ronda abierta solo hasta que la fábrica publica su resultado (40); todo error con el issue elegido es del issue (41); sandbox en `origin/issue-N` al empezar cada vuelta y estado de git comprobado tras cada sesión (42); `do-proyecto` intocable (43); todo texto que no escribe el Engine, saneado (44); push rehusado por protección o hook y scope `workflow` (45); issue cerrado lo último y lo «ya hecho» posterior a la ronda (46); hash siempre en los nombres (47); ronda `conflictos` con casillas (48); vuelta `iniciada` (49); comentarios de la cuenta del token sin marca, de la persona (50).

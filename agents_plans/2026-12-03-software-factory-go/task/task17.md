@@ -63,23 +63,30 @@ golangci-lint run
 
 Con `httptest.Server` y respuestas JSON grabadas en `testdata/`. Se pueden sacar de la documentación de la API o de una llamada real con `curl` contra prueba-bucle-ralph, quitando datos personales.
 
-- [ ] Los métodos nuevos están en la interfaz `Client`.
-- [ ] `OpenIssues` recorre tres páginas (comprobando `page` y `per_page` en las peticiones), quita las PR y lee `BlockedBy`.
-- [ ] `Comments` pagina: 130 comentarios en dos páginas llegan todos.
-- [ ] `Permission` devuelve el permiso de la respuesta; con un 404 da `none` sin error.
-- [ ] `BranchExists` da true con un 200, false sin error con un 404 y `*PermanentError` con un 422.
-- [ ] `Issue` lee título, cuerpo, autor, estado y `BlockedBy`; con un 404 da `*PermanentError`.
-- [ ] `AddLabel` envía la etiqueta pedida.
-- [ ] `RemoveLabelEverywhere` pide `labels=<nombre>&state=all` (paginado) y quita la etiqueta de cada issue, abiertos y cerrados.
-- [ ] `Close` envía `state: closed` y `state_reason` correcto para los dos motivos.
-- [ ] `RemoveLabel` sobre una etiqueta que no tiene el issue (404) no es error.
-- [ ] `EnsureLabel` crea si no existe (404) y actualiza el color si existe.
-- [ ] `Comment` con un 422 da `*PermanentError`; con un 502, un error que no es `*PermanentError`; con un 401, `ErrUnauthorized`.
-- [ ] Lo comprobado sobre el issue status y los bloqueos está en «Resultado».
+- [x] Los métodos nuevos están en la interfaz `Client`.
+- [x] `OpenIssues` recorre tres páginas (comprobando `page` y `per_page` en las peticiones), quita las PR y lee `BlockedBy`.
+- [x] `Comments` pagina: 130 comentarios en dos páginas llegan todos.
+- [x] `Permission` devuelve el permiso de la respuesta; con un 404 da `none` sin error.
+- [x] `BranchExists` da true con un 200, false sin error con un 404 y `*PermanentError` con un 422.
+- [x] `Issue` lee título, cuerpo, autor, estado y `BlockedBy`; con un 404 da `*PermanentError`.
+- [x] `AddLabel` envía la etiqueta pedida.
+- [x] `RemoveLabelEverywhere` pide `labels=<nombre>&state=all` (paginado) y quita la etiqueta de cada issue, abiertos y cerrados.
+- [x] `Close` envía `state: closed` y `state_reason` correcto para los dos motivos.
+- [x] `RemoveLabel` sobre una etiqueta que no tiene el issue (404) no es error.
+- [x] `EnsureLabel` crea si no existe (404) y actualiza el color si existe.
+- [x] `Comment` con un 422 da `*PermanentError`; con un 502, un error que no es `*PermanentError`; con un 401, `ErrUnauthorized`.
+- [x] Lo comprobado sobre el issue status y los bloqueos está en «Resultado».
 
 ## Resultado
 
-_(Se rellena al hacer la tarea.)_
+Comprobado con llamadas de solo lectura (`gh api`, GET) contra prueba-bucle-ralph el 2026-12-04; las respuestas, saneadas, están en `engine/internal/github/testdata/`.
+
+- **Bloqueos**: go-github v93 expone `Issue.IssueDependenciesSummary` (`blocked_by`, `blocking`, `total_blocked_by`, `total_blocking`) y GitHub lo manda en `GET /issues` y en `GET /issues/{n}`. `blocked_by` cuenta solo los bloqueos **abiertos**: el issue 15, bloqueado por el 14 (cerrado), da `blocked_by: 0` y `total_blocked_by: 1`. `BlockedBy` lee `blocked_by`. No hace falta decodificar nada a mano.
+- **Issue status**: la API REST **sí** lo manda (`"status": {"id": 5, "name": "Done", "category": "completed"}`; también `Not planned`/`not_planned`), pero go-github v93 **no lo expone** (no hay campo `Status` en `github.Issue`) y `Issue` no lo lleva (arquitectura §3.10). Como `Card` sale de la consulta GraphQL de tarjetas y no de REST, se cumple el caso de arquitectura §3.10 «si el issue status no viene en REST con go-github»: la **tarea 18** añade `status { name }` del issue a la consulta de tarjetas para rellenar `Card.IssueStatus` (el nombre del campo GraphQL sigue *a comprobar* allí; no se ha consultado porque GraphQL va por POST).
+- **Permisos**: `GET /collaborators/{login}/permission` da `permission` ya reducido a `admin|write|read|none` (`role_name` lleva el rol fino). Una cuenta que no existe da 404 («x is not a user») → `none`. La cuenta `ghost` en un repositorio público da **200 con `read`**, no 404: tampoco tiene permiso.
+- **Ramas**: `GET /git/ref/heads/<rama>` es de coincidencia exacta (`heads/issue-1` da 404 aunque exista `issue-12`). `Repositories.GetBranch` de go-github v93 no vale: llama al transporte sin pasar por el `http.Client` (se salta el plazo de ADR-68) y da sus 404/422 como errores de texto, no como `*ErrorResponse`.
+- **Etiquetas**: `GetLabel`, `UpdateLabel` y `RemoveLabelForIssue` de go-github v93 no escapan el nombre en la ruta; se pasa con `url.PathEscape`.
+- El repositorio no tiene pull requests: que `OpenIssues` las quite se prueba solo con httptest.
 
 ## Referencias
 

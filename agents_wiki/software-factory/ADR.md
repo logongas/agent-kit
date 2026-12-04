@@ -1042,3 +1042,55 @@ la cadena de redirects, y lo pone en una copia: la respuesta apunta a la petici�
 Confiar en `http.Client`: no ve la cabecera, que aún no está puesta.
 **Consecuencias:** lo comprueba `TestRedirectToOtherHostWithoutToken`. Quien añada otro transporte
 o cliente HTTP en el paquete pone el token de la misma forma.
+
+## ADR-71 · `BranchExists` usa `Git.GetRef`, no `Repositories.GetBranch`
+
+**Contexto:** `BranchExists` necesita que el 404 llegue como `*ErrorResponse` (para darlo como
+«no existe» antes de `classify`) y que la petición tenga el plazo de ADR-68. En go-github v93,
+`Repositories.GetBranch` llama a `Transport.RoundTrip` directamente, sin pasar por el
+`http.Client`, y da sus 404 y 422 como errores de texto.
+**Decisión:** `BranchExists` pide `Git.GetRef("heads/"+rama)` (`GET /git/ref/heads/<rama>`).
+GitHub busca la ref exacta y go-github escapa cada segmento de la rama.
+**Alternativas descartadas:** `Repositories.GetBranch`: sin plazo, y `classify` tomaría su 404 por
+infraestructura, así que una rama que no existe se reintentaría siempre. `GET /git/matching-refs`:
+busca por prefijo (`issue-1` encontraría `issue-12`).
+**Consecuencias:** `Repositories.GetBranch` no se usa en el paquete. Antes de usar otra llamada de
+go-github se mira que pase por el `http.Client` y dé `*ErrorResponse`.
+
+## ADR-72 · Las listas REST se leen enteras con un solo `allPages`, antes de escribir sobre ellas
+
+**Contexto:** `OpenIssues`, `Comments` y `RemoveLabelEverywhere` paginan igual (100 por página,
+`resp.NextPage`). `RemoveLabelEverywhere` lista los issues con la etiqueta y se la quita: si la
+quita mientras pagina, la lista de GitHub encoge y la paginación por `page` se salta issues.
+**Decisión:** un genérico `allPages[T]` en `client.go` lee todas las páginas y devuelve la lista
+entera; quien escribe lo hace después, sobre esa lista. `RemoveLabelEverywhere` hace todos los
+GET antes del primer DELETE.
+**Alternativas descartadas:** un bucle de paginación en cada método: tres copias del mismo código.
+Quitar la etiqueta página a página: se salta issues.
+**Consecuencias:** una lista se tiene entera en memoria; para los tamaños de un repositorio de la
+fábrica no importa. `TestRemoveLabelEverywhere` comprueba la secuencia exacta de peticiones.
+También se quita la etiqueta de las pull requests que la tengan, porque `GET /issues` las incluye.
+
+## ADR-73 · `EnsureLabel` no escribe si la etiqueta ya tiene el color
+
+**Contexto:** `EnsureLabel` crea la etiqueta si no existe y le pone el color si existe con otro.
+GitHub puede devolver el color en otras mayúsculas que las pedidas.
+**Decisión:** primero lee la etiqueta. Si no existe (404), la crea. Si el color coincide sin
+distinguir mayúsculas, no hace nada; si no, un PATCH solo con el color.
+**Alternativas descartadas:** PATCH siempre: una escritura en cada llamada aunque no cambie nada.
+Crear y, si da 422 porque ya existe, actualizar: también escribe siempre. Comparar el color
+exacto: un `0E8A16` frente a un `0e8a16` haría un PATCH inútil cada vez.
+**Consecuencias:** en el caso normal, `EnsureLabel` es un solo GET. El 404 de `GetLabel` se trata
+antes de `classify`.
+
+## ADR-74 · Un autor sin login es `ghost`
+
+**Contexto:** GitHub da como `ghost` las cuentas borradas, pero el usuario de un issue o de un
+comentario puede llegar nulo o sin login. Con la cadena vacía, el autor acabaría en
+`Permission("")`.
+**Decisión:** `Issue.Author` y `Comment.Author` son `ghost` si el usuario no trae login.
+**Alternativas descartadas:** dejar la cadena vacía y que cada uso la trate: es fácil olvidarlo, y
+`Permission("")` pide una ruta que no es la de ninguna cuenta.
+**Consecuencias:** `ghost` nunca tiene permiso de escritura: `Permission("ghost")` da `read` en un
+repositorio público (medido en la tarea 17, ver [github.md](github.md)), y quien decide por el
+permiso lo trata como a cualquier cuenta sin `write`.

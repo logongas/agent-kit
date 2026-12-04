@@ -117,3 +117,9 @@ func restMessage(e *gogithub.ErrorResponse) string {
 	}
 	return e.Message + ": " + strings.Join(details, "; ")
 }
+
+// isNotFound dice si err es un 404 de REST, para los que no son error y se tratan antes de classify.
+func isNotFound(err error) bool {
+	e, ok := errors.AsType[*gogithub.ErrorResponse](err)
+	return ok && e.Response != nil && e.Response.StatusCode == http.StatusNotFound
+}

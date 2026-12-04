@@ -74,7 +74,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 - [✓] [14 · Paquete git (clon y lectura)](task/task14.md)
 - [✓] [15 · Paquete git (merge, squash, push y sandbox)](task/task15.md)
 - [✓] [16 · Paquete github (cliente y cupo)](task/task16.md)
-- [ ] [17 · Paquete github (REST)](task/task17.md)
+- [✓] [17 · Paquete github (REST)](task/task17.md)
 - [ ] [18 · Paquete github (GraphQL)](task/task18.md)
 - [ ] [19 · Paquete github (EnsureBoard) y prueba real](task/task19.md)
 - [ ] [20 · Paquete sandbox (nombres, ejecución y borrado)](task/task20.md)

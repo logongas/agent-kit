@@ -1,0 +1,10 @@
+{
+  "ref": "refs/heads/issue-12",
+  "node_id": "REF_kwDOV_lSNLNyZWZzL2hlYWRzL2lzc3VlLTEy",
+  "url": "https://api.github.com/repos/duena/prueba-bucle-ralph/git/refs/heads/issue-12",
+  "object": {
+    "sha": "4c15cb67318e9e138e92793536cd0eef6201a451",
+    "type": "commit",
+    "url": "https://api.github.com/repos/duena/prueba-bucle-ralph/git/commits/4c15cb67318e9e138e92793536cd0eef6201a451"
+  }
+}

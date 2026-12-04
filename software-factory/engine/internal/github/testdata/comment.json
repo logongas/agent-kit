@@ -1,0 +1,38 @@
+{
+  "url": "https://api.github.com/repos/duena/prueba-bucle-ralph/issues/comments/7275190756",
+  "html_url": "https://github.com/duena/prueba-bucle-ralph/issues/15#issuecomment-7275190756",
+  "issue_url": "https://api.github.com/repos/duena/prueba-bucle-ralph/issues/15",
+  "id": 7275190756,
+  "node_id": "IC_kwDOV_lSNM8AAAABsaKZ5A",
+  "user": {
+    "login": "autora",
+    "id": 1001,
+    "node_id": "U_autora",
+    "avatar_url": "https://avatars.githubusercontent.com/u/1001?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/autora",
+    "html_url": "https://github.com/autora",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "created_at": "2026-11-30T10:08:47Z",
+  "updated_at": "2026-11-30T10:08:47Z",
+  "body": "<!-- factory -->\n### Fase: Planeando\n- **Antes**: Pendiente\n- **Motivo**: falta `tareas.md`, el único plan que pide el issue: una tarea para el `placeholder` del campo de tarea nueva en el cliente, con su test. El texto exacto del placeholder lo decide la persona según el issue, así que hay que apuntarlo como duda en `dudas.md` y no inventarlo.\n",
+  "author_association": "OWNER",
+  "pin": null,
+  "reactions": {
+    "url": "https://api.github.com/repos/duena/prueba-bucle-ralph/issues/comments/7275190756/reactions",
+    "total_count": 0,
+    "+1": 0,
+    "-1": 0,
+    "laugh": 0,
+    "hooray": 0,
+    "confused": 0,
+    "heart": 0,
+    "rocket": 0,
+    "eyes": 0
+  },
+  "performed_via_github_app": null,
+  "minimized": null
+}

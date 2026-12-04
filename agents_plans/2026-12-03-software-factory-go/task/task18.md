@@ -81,6 +81,7 @@ _(Se rellena al hacer la tarea.)_
 
 - **Las llamadas GraphQL pasan por `client.query`** (de la tarea 16): githubv4 pierde el código HTTP y el `type` de los errores, así que `client.query(ctx, board, q, vars)` pide al transporte una copia de la respuesta y clasifica con ella. Las mutaciones necesitan un `client.mutate` igual (con el `input`), que se añade en esta tarea; ningún método llama a `c.gql` directamente. Con error no se usan los datos parciales de la respuesta. El comentario de `Client` en `github.go` nombra entonces `*BoardGoneError` entre sus errores.
 - **A comprobar contra GitHub** (tarea 19): con `board`, cualquier `NOT_FOUND` es `*BoardGoneError`, también el de un `issueNodeID` que ya no existe en `AddCard`; y si GitHub da el error de opción desconocida de `Status` sin `type`, sería infraestructura y no `*BoardGoneError`.
+- **`Card.IssueStatus` sale de esta consulta** (tarea 17, «Resultado»): la API REST sí manda el issue status (`status.name`), pero go-github v93 no lo expone y `Issue` no lo lleva, así que se cumple el caso «no viene en REST con go-github» de arquitectura §3.10: `Cards` añade `status { name }` del issue (*a comprobar* el nombre del campo GraphQL).
 
 ## Referencias
 
