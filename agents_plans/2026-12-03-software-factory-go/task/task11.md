@@ -50,10 +50,10 @@ go test ./engine/internal/telemetry/...
 golangci-lint run
 ```
 
-- [ ] Para cada issue real, `ClosedBlock` da **byte a byte** la salida de `telemetria.sh` (golden de bash).
-- [ ] Con líneas `vuelta` añadidas al jsonl, las tablas son las mismas que sin ellas.
-- [ ] El caso grande no pasa de 60 000 bytes, lleva `sesiones_en` con la carpeta y la fila «… N sesiones anteriores».
-- [ ] Sin líneas, sale la marca y `_(No hay telemetría de este issue.)_`.
+- [x] Para cada issue real, `ClosedBlock` da **byte a byte** la salida de `telemetria.sh` (golden de bash).
+- [x] Con líneas `vuelta` añadidas al jsonl, las tablas son las mismas que sin ellas.
+- [x] El caso grande no pasa de 60 000 bytes, lleva `sesiones_en` con la carpeta y la fila «… N sesiones anteriores».
+- [x] Sin líneas, sale la marca y `_(No hay telemetría de este issue.)_`.
 
 ## Referencias
 

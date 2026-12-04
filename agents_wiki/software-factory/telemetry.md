@@ -1,7 +1,7 @@
 ---
 type: tecnico
 title: La telemetría de un issue (paquete telemetry)
-description: Qué hay que respetar al escribir líneas de telemetria.jsonl o tocar sus cuentas (constantes de vuelta, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) y cómo se prueba la ida y vuelta contra el jsonl real de bash.
+description: Qué hay que respetar al escribir líneas de telemetria.jsonl, tocar sus cuentas (constantes de vuelta, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
 tags: []
 sources:
   - resource: /software-factory/engine/internal/telemetry/
@@ -51,16 +51,54 @@ línea saltada no cuenta para la vuelta, el tope ni los fallos.
 `Append` escribe como jq: sin escapar `<`, `>` ni `&`, y cada línea entera en un solo `Write` con
 `O_APPEND` (ADR-37). Si se cambia la forma de escribir hay que mantener las dos cosas.
 
+## El bloque de «Cerrado»
+
+`ClosedBlock(lines, carpeta)` da, byte a byte, lo que daría `factory/telemetria.sh` de la versión en
+bash sobre el jsonl que escribiría `Append` con esas líneas (ADR-38). Al tocarlo:
+
+- **La referencia es el programa jq de `telemetria.sh`**, no `formatos.md`: ante una duda se mira
+  qué hace jq y se copia, también en los casos raros (cifras, redondeos, desempates).
+- **Los números que el bloque calcula** (sumas, `round` a 6 decimales) van como `jqFloat` en el JSON
+  plegado, nunca como `float64` (ADR-39). Los que jq lee y no toca los repite tal cual.
+- **El modelo principal** de una sesión es el de más coste y, si empatan, el último por nombre
+  (ADR-38).
+- Sin sesiones (sin líneas o solo líneas de vuelta) sale «No hay telemetría» (ADR-40). Si el JSON no
+  se puede codificar, el aviso de bash «No se ha podido generar la telemetría» (ADR-41).
+
 ## Cómo se prueba
 
 ```bash
 go test ./engine/internal/telemetry/...
 ```
 
-- `testdata/issue-22.jsonl` es una copia literal del `telemetria.jsonl` real del issue 22 de
-  `prueba-bucle-ralph`
-  (`agents_plans/22-refactorizar-la-parte-de-angular/telemetria.jsonl`). No se edita: es lo que
-  prueba que el formato es el de bash.
+- `testdata/closed/bash-N.jsonl` (N = 15, 18, 21, 22, 23) son copias literales de
+  `.factory/issue-N/telemetria.jsonl` de `prueba-bucle-ralph`, y `bash-N.golden` la salida de
+  `factory/telemetria.sh N agents_plans/N-…` lanzado desde esa carpeta (el 21 sin carpeta: no tiene
+  la suya en `agents_plans`). No se editan ni se regeneran: son lo que prueba que el formato y el
+  bloque de «Cerrado» son los de bash. `bash-22.jsonl` es también el de la ida y vuelta de
+  `Append`/`Lines`.
+- Los goldens propios (`resultados`, `vacio`, `grande`) cubren lo que bash no tiene (líneas de
+  vuelta, `sin esquema`, el límite de 60 000 bytes) y se regeneran con:
+
+  ```bash
+  go test ./engine/internal/telemetry/ -update
+  ```
+
+  Tras regenerarlos hay que volver a comparar `resultados` con el programa jq de bash. Como
+  `telemetria.sh` lee `.factory/issue-N/telemetria.jsonl` de la carpeta principal del repositorio,
+  para un jsonl cualquiera se saca el programa y se lanza a mano:
+
+  ```bash
+  sed -n '/^def pad2/,/^JQ$/{/^JQ$/!p}' \
+    /home/logongas/Documentos/desarrollo/bucle-ralph/prueba-bucle-ralph/factory/telemetria.sh \
+    > /tmp/programa.jq
+  jq -nrR --arg carpeta agents_plans/7-resultados --argjson limite 60000 -f /tmp/programa.jq \
+    < testdata/closed/resultados.jsonl | cmp - testdata/closed/resultados.golden
+  ```
+
+  (desde `engine/internal/telemetry/`). `--arg carpeta` tiene que ser la carpeta que pasa el test a
+  `ClosedBlock` (`""` si no pasa ninguna). El caso grande se genera en el test, sin jsonl en
+  `testdata`: para pasarlo por jq hay que volcar antes sus líneas con `Append`.
 - Para comparar «el mismo JSON normalizado» se decodifican las dos líneas a `map[string]any`: así no
   cuentan el orden de los campos ni el escapado. Los floats del jsonl real
   (`0.6632859999999999`) vuelven iguales con `float64`.

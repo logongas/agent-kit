@@ -56,7 +56,8 @@ Reglas al tocar el código:
   con `slog.` (arquitectura §14).
 - **`errcheck` y `fmt.Fprint*`**: no avisa si se escribe en `os.Stderr` (está en sus exclusiones),
   pero sí sobre un `io.Writer` cualquiera (ADR-06).
-- **`gosec` G304** avisa de `os.ReadFile(ruta)` con la ruta en una variable. Se arregla con
+- **`gosec` G304** avisa de `os.ReadFile(ruta)` con la ruta en una variable, también si la ruta es
+  un `filepath.Join(...)` de literales y también en los tests. Se arregla con
   `os.ReadFile(filepath.Clean(ruta))`, sin `//nolint`.
 - **`gosec` G302** avisa de un `os.Chmod` con una constante que lleve el bit de ejecución, aunque
   sea restrictiva (`0o500`). En un test que quite permisos se lee el modo con `os.Stat`, se le

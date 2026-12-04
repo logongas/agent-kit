@@ -14,8 +14,8 @@ import (
 )
 
 // realFile es el telemetria.jsonl de un issue de la versión en bash (prueba-bucle-ralph, issue
-// 22): sesiones de host y de sandbox y una red de seguridad con los datos de Claude a null.
-const realFile = "testdata/issue-22.jsonl"
+// 22): sesiones de host y de sandbox y redes de seguridad con los datos de Claude a null.
+const realFile = "testdata/closed/bash-22.jsonl"
 
 func TestRoundTrip(t *testing.T) {
 	lines, err := Open(realFile).Lines()

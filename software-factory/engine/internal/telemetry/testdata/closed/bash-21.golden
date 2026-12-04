@@ -1,0 +1,31 @@
+<!-- factory:telemetria -->
+#### Telemetría por sesión
+
+| Vuelta | Fecha | Fase | Sesión | Modelo | Duración | Turnos | Entrada | Salida | Caché leída | Caché escrita | Coste* |
+| ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 01-12 17:13 | Humano | siguiente-fase | sonnet-5-5 | 0 min 24 s | 10 | 10 | 2 062 | 160 829 | 34 602 | 0,18 $ |
+| **Total** | | | **1 sesión** | | **0 min 24 s** | **10** | **10** | **2 062** | **160 829** | **34 602** | **0,18 $** |
+
+#### Telemetría por fase
+
+| Fase | Vueltas | Sesiones | Duración | Entrada | Salida | Coste* |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Humano | 1 | 1 | 0 min 24 s | 10 | 2 062 | 0,18 $ |
+| **Total** | **1** | **1** | **0 min 24 s** | **10** | **2 062** | **0,18 $** |
+
+#### Telemetría por modelo
+
+| Modelo | Duración | Entrada | Salida | Caché leída | Caché escrita | Coste* |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| sonnet-5-5 | 0 min 24 s | 10 | 2 062 | 160 829 | 34 602 | 0,18 $ |
+| **Total** | **0 min 24 s** | **10** | **2 062** | **160 829** | **34 602** | **0,18 $** |
+
+\* Coste estimado con el precio de lista de la API; no es lo que se paga con suscripción.
+
+<details><summary>Los datos en JSON</summary>
+
+```json
+{"version":1,"total":{"duracion_ms":24064,"entrada":10,"salida":2062,"cache_leida":160829,"cache_escrita":34602,"coste_usd":0.175131,"sesiones":1,"vueltas":1,"turnos":10},"por_fase":[{"fase":"Humano","vueltas":1,"sesiones":1,"duracion_ms":24064,"entrada":10,"salida":2062,"cache_leida":160829,"cache_escrita":34602,"coste_usd":0.175131}],"por_modelo":[{"modelo":"claude-sonnet-5-5","duracion_ms":24064,"entrada":10,"salida":2062,"cache_leida":160829,"cache_escrita":34602,"coste_usd":0.175131}],"sesiones":[{"vuelta":1,"fecha":"2026-12-01T17:13:43+01:00","fase":"Humano","sesion":"siguiente-fase","donde":"host","resultado":"success","rc":0,"error":false,"dentro_de_sesion":false,"modelo":"claude-sonnet-5-5","duracion_ms":24064,"turnos":10,"entrada":10,"salida":2062,"cache_leida":160829,"cache_escrita":34602,"coste_usd":0.175131}]}
+```
+
+</details>

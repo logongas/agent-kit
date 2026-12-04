@@ -514,3 +514,59 @@ en un solo `Write` sobre el fichero abierto con `O_APPEND` y modo 0600
 saldría distinto del de bash y peor de leer a mano.
 **Consecuencias:** al leer da igual (los dos escapados decodifican igual). Una caída a mitad deja
 como mucho una línea cortada al final, que `Lines` salta (ADR-35).
+
+## ADR-38 · `ClosedBlock` da lo que daría `telemetria.sh` sobre el jsonl que escribiría `Append`
+
+**Contexto:** el bloque de «Cerrado» tiene que ser idéntico al de la versión en bash (tarea 11),
+pero `ClosedBlock` recibe `[]Line`, no el jsonl: los campos vacíos, las fechas y el orden de las
+claves de `modelos` ya no se distinguen como en el fichero de bash.
+**Decisión:** la referencia es la salida de `telemetria.sh` sobre el jsonl que escribiría `Append`
+con esas líneas. De ahí sale: `fase` y `resultado` vacíos dan `""` en la tabla, no `—`; `donde`
+vacío va a `null` en el JSON; `fecha` se escribe con `time.RFC3339Nano`; y, si dos modelos de una
+sesión empatan en coste, el principal es el último por nombre, que es lo que hace `max_by` de jq
+(el último de mayor valor en el orden de claves) sobre un jsonl de `Append`, donde `encoding/json`
+ordena las claves de un map (`/software-factory/engine/internal/telemetry/closed.go`,
+`closedsum.go`).
+**Alternativas descartadas:** distinguir en `Line` lo vacío de lo nulo para copiar cada `—` de
+bash: más punteros en `Line` para casos que no hay en ningún jsonl real. Guardar el orden de las
+claves de `modelos` para el desempate: `map` no lo tiene y no hay empates reales.
+**Consecuencias:** da lo mismo que el programa jq de bash (comparado sobre los 24 jsonl reales de
+la máquina y 1500 aleatorios: 0 diferencias). Solo podría diferir con un jsonl editado a mano o de
+bash con `null` en `fase`, `sesion`, `resultado`, `duracion_ms`, `vuelta` o `fecha`, con `+00:00`
+en `fecha`, o con dos modelos empatados y las claves desordenadas; no hay ninguno.
+
+## ADR-39 · Los números calculados del JSON plegado se escriben como jq 1.7, con `jqFloat`
+
+**Contexto:** jq 1.7 escribe un número calculado (una suma, un `round`) con las cifras justas para
+volver a leerlo, pero en notación científica si la primera cifra significativa está en la cuarta
+decimal o más allá (`0.000012` → `1.2e-05`, `0.0001` → `0.0001`) o si tiene más de 15 ceros detrás
+de sus cifras (`1e+16`). Los números que lee y no toca los repite tal cual. `encoding/json`
+escribiría `0.000012` y `1e-7`.
+**Decisión:** las sumas y los costes redondeados del JSON plegado son `jqFloat`, con un
+`MarshalJSON` que sigue la regla de jq
+(`/software-factory/engine/internal/telemetry/closedformat.go`).
+**Alternativas descartadas:** `float64` con `encoding/json`: un coste pequeño o un total redondo
+grande saldrían con otros bytes que bash.
+**Consecuencias:** un número calculado nuevo del JSON va como `jqFloat`, no como `float64`.
+
+## ADR-40 · Sin sesiones el bloque dice «No hay telemetría», también con solo líneas de vuelta
+
+**Contexto:** las líneas `sesion: "vuelta"` no cuentan en el bloque. Un fichero con solo líneas de
+vuelta se queda sin sesiones. En bash, «No hay telemetría» solo sale si el fichero no existe; con un
+fichero sin sesiones el programa jq saca las tablas vacías con «**0 sesiones**».
+**Decisión:** sin sesiones tras quitar las líneas de vuelta, `ClosedBlock` da la marca y
+`_(No hay telemetría de este issue.)_`, como sin líneas.
+**Alternativas descartadas:** copiar el «0 sesiones» de bash: con líneas de vuelta saldría otra
+cosa que sin ellas, y la tarea pide que las líneas de vuelta no cambien el bloque.
+**Consecuencias:** las líneas de vuelta nunca cambian el bloque.
+
+## ADR-41 · Un JSON que no se puede codificar deja el aviso de bash, no un error
+
+**Contexto:** `encoding/json` no codifica `Inf` ni `NaN`, y un coste así no se puede escribir en el
+JSON plegado. `ClosedBlock` devuelve un `string` para un comentario que se publica igual.
+**Decisión:** si el JSON no se puede codificar, el bloque es la marca y
+`_(No se ha podido generar la telemetría.)_`, el aviso que pone `cerrar.sh` de la versión en bash
+(`formatos.md`, «El bloque de "Cerrado"») cuando `telemetria.sh` falla.
+**Alternativas descartadas:** un `panic`: tumbaría el Engine por un dato de telemetría. Devolver un
+error: nadie lo trataría mejor que con ese aviso, y complica la firma.
+**Consecuencias:** `ClosedBlock` no falla; un dato imposible solo cuesta las tablas de ese issue.
