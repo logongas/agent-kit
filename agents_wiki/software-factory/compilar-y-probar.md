@@ -61,6 +61,8 @@ Reglas al tocar el código:
 - **`gosec` G302** avisa de un `os.Chmod` con una constante que lleve el bit de ejecución, aunque
   sea restrictiva (`0o500`). En un test que quite permisos se lee el modo con `os.Stat`, se le
   quitan bits (`&^0o222`) y al acabar se restaura.
+- **`staticcheck` ST1005** toma un mensaje de error que acaba en `..` por uno que acaba en
+  puntuación y lo rechaza. Se arregla poniendo los puntos entre comillas (`«..»`).
 - **`unparam`** mira también los helpers de los tests: avisa de uno que siempre recibe el mismo
   argumento.
 - **`funlen`** (80 líneas, 50 sentencias) mira también los tests: una tabla de casos larga va en

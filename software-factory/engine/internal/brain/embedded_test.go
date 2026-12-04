@@ -1,6 +1,7 @@
 package brain
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -69,4 +70,42 @@ func files(t *testing.T, fsys fs.FS) map[string]string {
 		t.Fatal(err)
 	}
 	return out
+}
+
+func TestEmbeddedHomeTar(t *testing.T) {
+	b, err := Load(javaAngular(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := map[string][]byte{"factory/entrada.json": []byte("{}")}
+	for _, kind := range agent.Kinds() {
+		schema, err := agent.Schema(kind, b.Phases())
+		if err != nil {
+			t.Fatal(err)
+		}
+		extra["factory/esquemas/"+string(kind)+".v1.json"] = schema
+	}
+	var buf bytes.Buffer
+	if err := b.WriteHomeTar(&buf, extra); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, e := range readTar(t, buf.Bytes()) {
+		got[e.Name] = e.Data
+	}
+	for _, name := range []string{
+		".claude/skills/do-factory-siguiente-fase/SKILL.md",
+		".claude/skills/k-wiki-read/SKILL.md",
+		".claude/skills/k-wiki-update/SKILL.md",
+		"factory/",
+		"factory/esquemas/",
+		"factory/entrada.json",
+	} {
+		if _, ok := got[name]; !ok {
+			t.Errorf("el tar no tiene %s", name)
+		}
+	}
+	if got["factory/esquemas/decidir-fase.v1.json"] != string(extra["factory/esquemas/decidir-fase.v1.json"]) {
+		t.Error("factory/esquemas/decidir-fase.v1.json no es el esquema de decidir-fase con las fases del Brain")
+	}
 }

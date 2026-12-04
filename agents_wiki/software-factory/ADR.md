@@ -381,3 +381,50 @@ sandbox la trata como opcional.
 **Alternativas descartadas:** crearla con un `.gitkeep`: se embebería y acabaría copiado en
 `~/.claude/agents/` del sandbox.
 **Consecuencias:** el primer subagente del Brain crea la carpeta; la carga no la comprueba.
+
+## ADR-28 · Un extra de `WriteHomeTar` que choca con un fichero del Brain da error
+
+**Contexto:** `WriteHomeTar` junta en un tar los ficheros del Brain (`.claude/skills/`,
+`.claude/agents/`) y los `extra` que le pasa quien llama (arquitectura §3.5). Nada impide que un
+extra caiga en la ruta de un fichero del Brain o que una ruta sea a la vez fichero y carpeta.
+**Decisión:** la llamada falla si un extra tiene la ruta de un fichero del Brain, si no es una ruta
+válida de `fs.FS` (absoluta, con `..`, o `.`) o si una ruta del tar es fichero y a la vez carpeta
+de otra (`/software-factory/engine/internal/brain/hometar.go`).
+**Alternativas descartadas:** dejar que el extra pise: sustituía en silencio el fichero de un
+skill, y `{"factory", "factory/x"}` o un extra `.claude` daban un tar con un fichero y una carpeta
+en la misma ruta, que no se descomprime bien.
+**Consecuencias:** los extra solo pueden ir fuera de lo que ocupa el Brain (hoy, `factory/`).
+
+## ADR-29 · El hash de la plantilla es SHA-256 de `ruta\0longitud\0contenido` de cada fichero, sin permisos
+
+**Contexto:** la etiqueta de la imagen sale de un hash de «las rutas y contenidos de `plantilla/`
+en orden» (arquitectura §3.5, decisión 12), sin decir cómo se juntan.
+**Decisión:** por cada fichero, en el orden de `fs.WalkDir` (alfabético), entra en el SHA-256
+`ruta\0longitud\0` y el contenido; la etiqueta usa los 12 primeros hexadecimales
+(`/software-factory/engine/internal/brain/template.go`). Los permisos no entran.
+**Alternativas descartadas:** solo `ruta\0contenido`: es ambiguo, porque un fichero `a` con
+`"xb\0y"` daría los mismos bytes que `a` = `"x"` y `b` = `"y"`. Meter los permisos: la tarea dice
+«rutas y contenidos», y con el Brain embebido todos son 0444.
+**Consecuencias:** con un `--brain` local, un `chmod +x` en `plantilla/` cambia lo que copia el
+`COPY` del Dockerfile sin cambiar la etiqueta, así que no se reconstruye la imagen. Con el Brain
+embebido no pasa.
+
+## ADR-30 · La fecha de las entradas del tar del home es `time.Unix(0, 0)`
+
+**Contexto:** el tar del home tiene que dar los mismos bytes para el mismo contenido, así que
+lleva una fecha fija.
+**Decisión:** `ModTime: time.Unix(0, 0)` (1970-01-01) y dueño 0/0 en todas las entradas.
+**Alternativas descartadas:** `time.Time{}` (la fecha cero): es negativa respecto a Unix, USTAR no
+la puede guardar y `archive/tar` cambia de formato solo.
+**Consecuencias:** GNU tar lo lista y lo descomprime sin avisos. Con nombres de más de 100
+caracteres `archive/tar` pasa a PAX por su cuenta y el tar sigue siendo determinista.
+
+## ADR-31 · El tar del home se escribe a mano, sin `tar.Writer.AddFS`
+
+**Contexto:** `archive/tar` trae `AddFS`, que escribe un `fs.FS` entero.
+**Decisión:** `writeTar` arma cada cabecera: ruta con prefijo, modo, fecha y dueño
+(`/software-factory/engine/internal/brain/hometar.go`).
+**Alternativas descartadas:** `AddFS`: toma el modo y la fecha del `fs.FileInfo` (embed da 0444 y
+fecha cero, ver ADR-30) y no deja poner el prefijo `.claude/` ni mezclar los extra.
+**Consecuencias:** los permisos (0755 a carpetas y `.sh`, 0644 al resto) los decide el nombre, no
+el `fs.FS`: un ejecutable que no acabe en `.sh` sale sin bit de ejecución.

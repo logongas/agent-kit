@@ -63,7 +63,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 - [✓] [06 · Paquete agent (contrato)](task/task06.md)
 - [✓] [07 · Paquete agent (salida de Claude Code)](task/task07.md)
 - [✓] [08 · Paquete brain (carga y validación) y skills de partida](task/task08.md)
-- [ ] [09 · Paquete brain (tar y plantilla)](task/task09.md)
+- [✓] [09 · Paquete brain (tar y plantilla)](task/task09.md)
 - [ ] [10 · Paquete telemetry (líneas y cuentas)](task/task10.md)
 - [ ] [11 · Paquete telemetry (bloque de «Cerrado»)](task/task11.md)
 - [ ] [12 · Paquete comment (marcas)](task/task12.md)

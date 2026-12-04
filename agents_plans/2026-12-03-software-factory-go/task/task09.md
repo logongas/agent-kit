@@ -48,12 +48,12 @@ go test ./engine/internal/brain/...
 golangci-lint run
 ```
 
-- [ ] `WriteHomeTar` y `Template` están en la interfaz `Brain`.
-- [ ] El tar del Brain embebido contiene `.claude/skills/do-factory-siguiente-fase/SKILL.md` y los `k-wiki-*`, y los extra en su ruta (`factory/entrada.json` y `factory/esquemas/decidir-fase.v1.json`, con las carpetas `factory/` y `factory/esquemas/`).
-- [ ] Un `.sh` sale con 0755 y un `.md` con 0644 (con `fstest.MapFS` y leyendo el tar con `archive/tar`).
-- [ ] Dos llamadas dan bytes idénticos.
-- [ ] El hash no cambia al tocar un skill y cambia al tocar `plantilla/Dockerfile` o añadir un fichero en `plantilla/`.
-- [ ] El hash tiene 12 caracteres hexadecimales.
+- [x] `WriteHomeTar` y `Template` están en la interfaz `Brain`.
+- [x] El tar del Brain embebido contiene `.claude/skills/do-factory-siguiente-fase/SKILL.md` y los `k-wiki-*`, y los extra en su ruta (`factory/entrada.json` y `factory/esquemas/decidir-fase.v1.json`, con las carpetas `factory/` y `factory/esquemas/`).
+- [x] Un `.sh` sale con 0755 y un `.md` con 0644 (con `fstest.MapFS` y leyendo el tar con `archive/tar`).
+- [x] Dos llamadas dan bytes idénticos.
+- [x] El hash no cambia al tocar un skill y cambia al tocar `plantilla/Dockerfile` o añadir un fichero en `plantilla/`.
+- [x] El hash tiene 12 caracteres hexadecimales.
 
 ## Referencias
 

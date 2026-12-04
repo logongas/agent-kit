@@ -1,7 +1,7 @@
 ---
 type: tecnico
-title: Cargar y validar un Brain (paquete brain)
-description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash y qué hay que hacer al tocar k-wiki-* o la carpeta agents/.
+title: El Brain (paquete brain)
+description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki-* o la carpeta agents/, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
 tags: []
 sources:
   - resource: /software-factory/engine/internal/brain/
@@ -11,7 +11,7 @@ sources:
   - resource: ADR.md
 ---
 
-# Cargar y validar un Brain (paquete `brain`)
+# El Brain (paquete `brain`)
 
 El Brain embebido y uno local con `--brain` se cargan por el mismo camino
 ([`load.go`](/software-factory/engine/internal/brain/load.go)); lo que se valida está en
@@ -71,3 +71,28 @@ y descompone con NFKD (ADR-26). Lo que hay que saber al usarlo:
   `.gitkeep` (ADR-27). Quien copie los subagentes al sandbox la trata como opcional.
 - Un skill con `..` en su nombre no es una ruta válida de `fs.FS`: la carga falla en vez de mirar
   fuera de `skills/`. Por eso la ruta del `SKILL.md` no se forma con `path.Join`, que la limpiaría.
+
+## El tar del home del sandbox
+
+`WriteHomeTar` da los mismos bytes para el mismo contenido: orden alfabético, fecha
+`time.Unix(0, 0)` (no la fecha cero, ADR-30) y dueño 0/0. Lo que hay que saber al usarlo:
+
+- **Los extra no pisan al Brain**: un extra en la ruta de un fichero del Brain, una ruta que sea
+  fichero y carpeta a la vez o una ruta absoluta o con `..` da error (ADR-28). Los extra van fuera
+  de `.claude/`.
+- **El bit de ejecución lo da el nombre**: 0755 a carpetas y `.sh`, 0644 al resto (ADR-31). Un
+  script de un skill que no acabe en `.sh` no se podrá ejecutar en el sandbox.
+- **Al descomprimirlo en el sandbox** (quien lo copia):
+  - el tar lleva dueño 0/0 y una entrada `.claude/`: descomprimido como root sin
+    `--no-same-owner`, `~/.claude` quedaría de root y Claude Code no podría escribir en él. Hay que
+    descomprimir como el usuario del sandbox o con `--no-same-owner`;
+  - sobre un `~/.claude` que ya existe, tar le pone 0755 y fecha de 1970;
+  - un skill que se haya quitado del Brain no desaparece del sandbox solo por descomprimir encima.
+
+## El hash de la plantilla
+
+`Template` hace el hash de `plantilla/` con la ruta, la longitud y el contenido de cada fichero
+(ADR-29). **No incluye los permisos**: con un `--brain` local, un `chmod +x` en `plantilla/`
+cambia lo que copia el `COPY` del Dockerfile pero no la etiqueta, y la imagen no se reconstruye
+sola. Con el Brain embebido no pasa (embed da 0444 a todo). Cambiar un skill no cambia el hash
+(arquitectura decisión 12).

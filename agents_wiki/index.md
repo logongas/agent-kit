@@ -9,11 +9,11 @@ La wiki documenta lo que no se ve en el código: por qué es así, qué se desca
 
 ## Software Factory
 
-- [Cargar y validar un Brain (paquete brain)](software-factory/brain.md) — Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash y qué hay que hacer al tocar k-wiki-* o la carpeta agents/.
 - [Cerrojos flock con lock](software-factory/lock.md) — Qué hay que respetar al coger o tocar los cerrojos de /run/lock (un solo usuario, ctx cancelado, ficheros que no se borran) y cómo se prueban las esperas y el cerrojo entre procesos.
 - [Compilar, probar y pasar el linter en la Software Factory](software-factory/compilar-y-probar.md) — Cómo se compila y se prueba el módulo Go, qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
 - [Configuración de una factoría y su token](software-factory/configuracion.md) — Qué hace falta para que el token no salga en fmt, slog, JSON ni en un error, y cómo se comporta encoding/json al leer el JSON de una factoría.
 - [Decisiones de la Software Factory](software-factory/ADR.md) — Por qué la Software Factory en Go es como es y qué se descartó, decisión a decisión.
+- [El Brain (paquete brain)](software-factory/brain.md) — Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki-* o la carpeta agents/, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
 - [El contrato con los agentes (paquete agent)](software-factory/agent.md) — Qué hay que respetar al tocar los esquemas JSON de los agentes y sus structs (todo required, sin $schema ni allOf en la raíz, if con required, la plantilla de decidir-fase), cómo se comportan jsonschema/v6, --json-schema y la salida de claude -p (cuota agotada incluida) y cómo se sacan sus testdata.
 - [El log del Engine](software-factory/log.md) — Qué hay que respetar al tocar el paquete logging (una línea con un solo Write, el tachado del token, el orden de los writers, la rotación) y cómo se comportan slog y strings.Replacer.
 - [Entorno de la máquina para la Software Factory](software-factory/entorno.md) — Cómo cargar Go y golangci-lint en la shell, cómo se comporta sbx con los secretos al prepararlo o limpiarlo sin terminal y qué deja un sandbox de usar y tirar de claude.
