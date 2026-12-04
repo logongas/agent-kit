@@ -31,7 +31,7 @@ En `engine/internal/agent/`:
    - `decidir-fase` es una **plantilla**: el `enum` de `fase` se rellena con las fases del Brain más `Humano`, `Terminado` y `Error`;
    - con `if/then`: si `fase` es `Humano`, `dudas` tiene `minItems: 1`;
    - `motivo` no vacío (`minLength: 1`) **solo en `decidir-fase`**; el `motivo` de `fusionar` es texto libre (especificación §4.6);
-   - `comentario` de las respuestas, con `if/then` (decisión 40): vacío si `resultado` es `Cerrar`; con `Humano`, empieza por `### Falta algo en tu respuesta`; con `Pendiente`, empieza por `### ` y **no** por `### Falta algo en tu respuesta` (ese título deja la ronda abierta, especificación §6.3).
+   - `comentario` de las respuestas, con `if/then` (decisión 40): vacío si `resultado` es `Cerrar`; con `Humano`, empieza por `### Falta algo en tu respuesta`; con `Pendiente`, empieza por `### ` y **no** por `### Falta algo en tu respuesta` (ese título deja la ronda abierta, especificación §6.3) ni por ningún otro título que el Engine lee como suyo (`### Respuesta no recogida`, `### Falta algo en tu conflicto`, `### Cerrado`; ver «Cambios respecto al plan»).
 3. **Funciones**:
    ```go
    func Schema(kind Kind, phases []string) ([]byte, error)          // para claude --json-schema
@@ -59,7 +59,7 @@ golangci-lint run
 - [x] `fusionar` de ida y vuelta: su `informe` no lleva `version` ni al decodificar ni al volver a codificar.
 - [x] Ejemplos inválidos por tipo (tabla) fallan, y el error nombra el campo:
   - campo de más, `version` 2, `version` dentro del `informe` de `fusionar`, `fase` que no es del Brain, `Humano` sin dudas, `motivo` de `decidir-fase` vacío o con salto de línea;
-  - `compila.estado` desconocido, `resultado` fuera del enum, `comentario` que no empieza por `### ` con `Pendiente`, `Humano` sin `### Falta algo en tu respuesta`, `Pendiente` con `### Falta algo en tu respuesta` y `comentario` no vacío con `Cerrar`.
+  - `compila.estado` desconocido, `resultado` fuera del enum, `comentario` que no empieza por `### ` con `Pendiente`, `Humano` sin `### Falta algo en tu respuesta`, `Pendiente` con `### Falta algo en tu respuesta`, `### Falta algo en tu conflicto`, `### Respuesta no recogida`, `### Cerrado` o `### Cerrado sin fusionar` y `comentario` no vacío con `Cerrar`.
 - [x] Válidos: `fusionar` con `motivo` vacío o de varias líneas (la regla es solo de `decidir-fase`); `Humano` con `### Falta algo en tu respuesta` y `Pendiente` con `### Dudas resueltas`.
 - [x] `Schema(DecidePhase, fases)` contiene en el `enum` exactamente las fases más `Humano`, `Terminado` y `Error`, y es un JSON Schema que compila.
 - [x] `Input` con todos los campos se serializa con los nombres de especificación §4.5, y los `omitempty` desaparecen cuando no tocan.
@@ -72,6 +72,7 @@ Hechos en la tarea 07. Los tres primeros, al pasar los esquemas a un Claude Code
 - **Sin `"$schema"`**: con `"$schema": "https://json-schema.org/draft/2020-12/schema"` claude rechaza el esquema antes de empezar («no schema with key or ref»). Los ficheros no lo llevan y siguen siendo draft 2020-12: lo fija el compilador de Go (`DefaultDraft(Draft2020)`). Ninguna palabra clave de los esquemas es exclusiva de ese draft.
 - **Sin `allOf` en la raíz**: la API rechaza `allOf`, `anyOf` y `oneOf` en la raíz del esquema. Las reglas de `comentario` de `respuestas-*` van como `if/then/else` anidados (`Cerrar`, si no `Humano`, si no `Pendiente`), cada `if` con su `required`, con los mismos `pattern` y `not` de antes.
 - **`"type"` en las ramas**: las ramas `then`/`not` llevan su `"type"` junto a `minItems` o `pattern`; sin él, Claude Code escribe avisos `strictTypes` en stderr.
+- **`Pendiente` no puede empezar por ningún título que lea el Engine** (hecho en la tarea 12, a raíz de su verificación; decidido por el `decididor` por consenso): el `not` de `Pendiente` en `respuestas-dudas` y `respuestas-cerrar` es `^### (Respuesta no recogida|Falta algo en tu (respuesta|conflicto)|Cerrado)`, como prefijo igual que ADR-18. El comentario de `Pendiente` se publica como comentario de la fábrica y `comment.KeepsRound`/`comment.Closing` leen su título: un `### Cerrado` escrito por el agente (por ejemplo, por inyección desde el issue) haría que `lastRound` viera un cierre cortado y cerrara el issue sin fusionar; un `### Respuesta no recogida`, que la ronda siguiera abierta y se aplicara otra vez. El esquema es solo una ayuda para que el modelo se corrija en la sesión: valida el texto **antes** de `Sanitize`, que borra `<!--` y `\r`, así que `### Cerr<!--ado` lo pasa. La comprobación que decide va en Go (tarea 30, «Cambios respecto al plan»).
 - **Sin `Input.Output`** (`salida` de `entrada.json`): solo servía para la alternativa del fichero de salida, que no hace falta porque Claude Code da `structured_output`. La persona decidió quitarlo (especificación §4.5, arquitectura §3.6).
 
 ## Referencias

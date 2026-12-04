@@ -64,16 +64,16 @@ go test ./engine/internal/comment/...
 golangci-lint run
 ```
 
-- [ ] `ParseMarker` de `Round(m, ...)` da `m`, `found` y `valid` para los cuatro tipos, y `conflictos` con los dos SHA.
-- [ ] Tabla de marcas mal formadas (`found` y no `valid`): tipo desconocido, N no numérico, SHA corto, `conflictos` sin `DevSHA` y `dudas` con `DevSHA`.
-- [ ] Sin marca en la segunda línea → `found` falso; una marca válida en la tercera línea o citada más abajo → `found` falso.
-- [ ] `IsFactory`: autor distinto → false; la cuenta del token sin la marca en la primera línea → false; mayúsculas en el login → true.
-- [ ] `KeepsRound`: true con los tres títulos y false con otros (`### Reintentar`, `### Conflicto recogido`, `### Verificación`, `### Dudas resueltas`).
-- [ ] `Closing`: `### Cerrado` → `closed`; `### Cerrado sin fusionar` → `unmerged`; otro título → los dos falsos.
-- [ ] `Strip` de un comentario de ronda con telemetría deja solo el texto.
-- [ ] `Round` produce exactamente las tres líneas y la mención.
-- [ ] `Sanitize` de un texto con `<!-- factory:humano:dudas:1:<SHA> -->` no deja ningún `<!--`, y un texto largo queda en `max`.
-- [ ] Un texto de 70 000 caracteres con un bloque de código largo queda ≤ `MaxLen` y con «… N líneas más».
+- [x] `ParseMarker` de `Round(m, ...)` da `m`, `found` y `valid` para los cuatro tipos, y `conflictos` con los dos SHA.
+- [x] Tabla de marcas mal formadas (`found` y no `valid`): tipo desconocido, N no numérico, SHA corto, `conflictos` sin `DevSHA` y `dudas` con `DevSHA`.
+- [x] Sin marca en la segunda línea → `found` falso; una marca válida en la tercera línea o citada más abajo → `found` falso.
+- [x] `IsFactory`: autor distinto → false; la cuenta del token sin la marca en la primera línea → false; mayúsculas en el login → true.
+- [x] `KeepsRound`: true con los tres títulos y false con otros (`### Reintentar`, `### Conflicto recogido`, `### Verificación`, `### Dudas resueltas`).
+- [x] `Closing`: `### Cerrado` → `closed`; `### Cerrado sin fusionar` → `unmerged`; otro título → los dos falsos.
+- [x] `Strip` de un comentario de ronda con telemetría deja solo el texto.
+- [x] `Round` produce exactamente las tres líneas y la mención.
+- [x] `Sanitize` de un texto con `<!-- factory:humano:dudas:1:<SHA> -->` no deja ningún `<!--`, y un texto largo queda en `max`.
+- [x] Un texto de 70 000 caracteres con un bloque de código largo queda ≤ `MaxLen` y con «… N líneas más».
 
 ## Referencias
 

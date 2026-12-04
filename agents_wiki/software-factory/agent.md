@@ -38,7 +38,15 @@ el contrato en sí son los esquemas de
   lee el agente en el sandbox tal cual (ADR-15).
 - **El título de `Humano` va anclado y el `not` de `Pendiente` no**: con `Humano` la primera línea
   es exactamente `### Falta algo en tu respuesta`; con `Pendiente` se rechaza todo lo que empiece
-  por ese texto, aunque siga la línea. No se «arregla» anclando el `not` (ADR-18).
+  por un título que el Engine lea como suyo (`### Respuesta no recogida`, `### Falta algo en tu
+  respuesta`, `### Falta algo en tu conflicto`, `### Cerrado`), aunque siga la línea. No se
+  «arregla» anclando el `not` (ADR-18). Un título nuevo en `comment.KeepsRound` o `comment.Closing`
+  se añade también a este `not` en los dos `respuestas-*`.
+- **El `not` de `Pendiente` es solo una ayuda al modelo**: el esquema valida el texto antes de
+  `Sanitize`, y `### Cerr<!--ado` lo pasa y se publica como `### Cerrado`. Lo que decide es la
+  comprobación en Go sobre el comentario ya compuesto, en `respond` (ADR-42). No se quita esa
+  comprobación porque el esquema «ya lo cubre», ni se meten en el esquema reglas sobre `<!--` o
+  `\r`.
 - **El `motivo` de `decidir-fase`** lo comprueba el esquema (`minLength: 1`) y Go solo mira que sea
   de una línea. Un motivo solo de espacios pasa (ADR-19).
 - **El error de validación no se reformatea**: se envuelve tal cual (ADR-17).
@@ -81,6 +89,9 @@ Code»). Reglas para quien toque un esquema:
   reintenta hasta cumplir (un `Humano` con `dudas: []` se rechaza con `'/dudas: must NOT have fewer
   than 1 items'` y el modelo añade una duda). Un `required` que se le pide omitir lo rellena (con
   `"-"`, por ejemplo): por eso vale ADR-16.
+- Sin comprobar: el `not` de `Pendiente` con alternancias anidadas
+  (`^### (Respuesta no recogida|Falta algo en tu (respuesta|conflicto)|Cerrado)`) no se ha pasado a
+  un `--json-schema` real; lo cubrirá el banco de pruebas de skills (tarea 34).
 - Falta comprobar en la tarea 22 que el Claude Code de la plantilla del Brain lista `--json-schema`
   en `claude -p --help` (la plantilla hace `claude update` en cada construcción).
 

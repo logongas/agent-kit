@@ -50,6 +50,7 @@ En `respond.go` (especificación §6.3; arquitectura §6 «Vuelta de respuesta»
      - `Prepare(name, "issue-N", "refs/remotes/origin/issue-N")` de un sandbox **nuevo** para esta vuelta (el de antes se borró al abrir la ronda), con la regla de `Exists` de la tarea 27;
      - entrada con `persona` y `ronda`: tipo, SHA, URL, texto actual **sin marcas** con las casillas marcadas, y posteriores;
      - `runAgent(AnswersDoubts|AnswersClose)` y `Decode[Answer]`. El esquema ya exige que `Humano` empiece por `### Falta algo en tu respuesta` y que `Pendiente` no (arquitectura §3.6): si no, es `sin esquema`.
+     - Con `Pendiente`, además, la comprobación en Go de «Cambios respecto al plan»: si el comentario ya compuesto tiene un título que el Engine lee como suyo, `sin esquema`.
    - `conflictos` y `fallos`: delegan en la tarea 32. Hasta entonces, un `TODO` que lo deja en el log.
 8. **`afterAnswer(kind comment.RoundKind, a agent.Answer) next`**, pura:
    - `Pendiente` → mover a Pendiente (el sandbox se queda);
@@ -92,6 +93,7 @@ golangci-lint run
 - [ ] Tras una «Respuesta no recogida», la línea `vuelta` es `respuesta`/`bien`: no suma a la cuenta de fallos y `TurnsSinceAnswer` vuelve a cero.
 - [ ] Comentarios de la persona con la cuenta del token (sin la marca) → entran en `ronda.posteriores` y como respuestas `D-nn:`.
 - [ ] Respuesta `Humano` sin el título `### Falta algo en tu respuesta`, y `Pendiente` con ese título → `sin esquema`, línea `fallo` y el issue sigue en Respondido.
+- [ ] Respuesta `Pendiente`, con commits, cuyo comentario empieza por `### Cerrado`, por `### Cerr<!--ado` y por `### Falta algo en tu<!-- respuesta` → línea de sesión `sin esquema`, línea `vuelta` `fallo`, nada subido a `origin/issue-N`, ningún comentario y el issue en Respondido.
 - [ ] Respuesta `Pendiente` a `dudas`:
   - commit `[Humano] Dudas resueltas` subido;
   - **después**, el comentario con el SHA enlazado;
@@ -104,6 +106,15 @@ golangci-lint run
 - [ ] Las líneas `vuelta` de estas vueltas llevan `tipo: respuesta`.
 - [ ] La entrada de la respuesta lleva el texto de la ronda sin marcas y solo los comentarios posteriores de cuentas con permiso.
 - [ ] Una vuelta de respuesta no traerá la rama de desarrollo aunque haya avanzado.
+
+## Cambios respecto al plan
+
+Escrito en la tarea 12, a raíz de su verificación (decidido por el `decididor` por consenso; no cambia la especificación ni la arquitectura, que dicen que el esquema fija el título, y se suma a él):
+
+- **Comprobación del título de `Pendiente` en Go.** En `respond`, justo después de `Decode[Answer]` y antes de `land`, si el resultado es `Pendiente`, se compone `texts.AnswerApplied(comentario, nil)` y, si da `comment.KeepsRound` o `comment.Closing` (`closed` o `unmerged`), es un fallo `sin esquema`: `respond` lo marca en el mismo dato del que `land` saca el fallo de esquema (`s.fail` con `sin esquema` y `s.result = nil`) y sigue por `land`, que descarta los commits y escribe la línea de sesión. `line.Result` no se toca a mano: solo `land` decide el resultado de la sesión (arquitectura decisión 30). No cambia ninguna firma ni `landCheck`.
+- **Por qué no basta el esquema** (tarea 06, «Cambios respecto al plan»): el esquema valida el texto antes de `Sanitize`, que borra `<!--` y `\r` sin poner nada, así que `### Cerr<!--ado` o `### Falta algo en tu<!-- respuesta` lo pasan y se publican como `### Cerrado` o `### Falta algo en tu respuesta`. Un `### Cerrado` publicado haría que `lastRound` viera un cierre cortado (o que la limpieza de la tarea 25 cerrara el issue) sin fusionar; un título de `KeepsRound`, que la ronda siguiera abierta y se aplicara otra vez. Comprobar en Go con `KeepsRound`/`Closing` sobre los mismos bytes que se publicarán es correcto por construcción.
+- Se compone con `nil` porque los commits van detrás del texto (especificación §4.6); una prueba de la tarea 13 fija que `AnswerApplied` da el mismo título con y sin commits. Con `Humano` no hace falta: su `pattern` ancla la línea entera.
+- Descartado: solo el esquema con reglas sobre `<!--` y `\r` (metería en `agent` el funcionamiento de `Sanitize` y `fit`); un título propio del Engine delante del texto del agente (cambia especificación §4.6 y decisión 40); otra marca para `Closing`/`KeepsRound` (cambia arquitectura §3.8); hacerlo en `discardCommits` (es pura sobre booleanos, decisión 19); que `AnswerApplied` neutralice los títulos (no conoce el `resultado` y no distinguiría el `### Falta algo en tu respuesta` legítimo de `Humano`).
 
 ## Referencias
 

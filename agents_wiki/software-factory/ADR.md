@@ -255,15 +255,25 @@ error para algo que el handler del log ya resuelve (escapa los saltos de línea,
 ## ADR-18 · El título de `Humano` se ancla a la línea y el `not` de `Pendiente` no
 
 **Contexto:** en `respuestas-*`, con `Humano` el `comentario` empieza por `### Falta algo en tu
-respuesta`, y con `Pendiente` no, porque ese título deja la ronda abierta (especificación §6.3). Aún
-no se sabe si `comment.KeepsRound` (tarea 12) compara el prefijo o la línea entera.
+respuesta`, y con `Pendiente` no puede empezar por ningún título que el Engine lea como suyo: los
+de `comment.KeepsRound` (`### Respuesta no recogida`, `### Falta algo en tu respuesta`, `### Falta
+algo en tu conflicto`), que dejan la ronda abierta (especificación §6.3), ni los de
+`comment.Closing` (`### Cerrado`, `### Cerrado sin fusionar`), que la cierran. `KeepsRound` y
+`Closing` comparan la línea del título entera.
 **Decisión:** con `Humano`, `pattern` `^### Falta algo en tu respuesta(\r?\n|$)`; con `Pendiente`,
-`not` `pattern` `^### Falta algo en tu respuesta`, sin anclar el final: rechaza todo lo que empiece
-por ese texto.
-**Alternativas descartadas:** los dos anclados o los dos sin anclar: uno de los dos casos dejaría
-pasar un comentario que `KeepsRound` leería al revés de lo que dice `resultado`.
-**Consecuencias:** el esquema es seguro compare `KeepsRound` el prefijo o la línea. Un `Pendiente`
-con un título como `### Falta algo en tu respuesta anterior` se rechaza.
+`not` `pattern` `^### (Respuesta no recogida|Falta algo en tu (respuesta|conflicto)|Cerrado)`, sin
+anclar el final: rechaza todo lo que empiece por uno de esos textos (también `### Cerrado sin
+fusionar` y `### Falta algo en tu respuesta anterior`).
+**Alternativas descartadas:** dejar sin anclar el `pattern` de `Humano`: pasaría un `### Falta algo
+en tu respuestas` que `KeepsRound` no lee como suyo, y la ronda se daría por respondida al revés de
+lo que dice `resultado`. Anclar el `not` de `Pendiente` a la línea: bastaría con lo que leen hoy
+`KeepsRound` y `Closing`, pero dejaría de bastar si una de las dos pasara a mirar el prefijo, y un
+`Pendiente` no necesita empezar por esos textos.
+**Consecuencias:** el esquema no es la garantía: valida antes de `Sanitize`, y `### Cerr<!--ado`
+lo pasa y se publica como `### Cerrado`. La que decide es la comprobación en Go de ADR-42; el `not`
+sirve para que el modelo se corrija dentro de la sesión. Un título nuevo que lea el Engine se añade
+a `KeepsRound` o `Closing` y también a este `not`. El regex con alternancias anidadas no se ha
+probado con `--json-schema` real (lo cubrirá el banco de pruebas de skills, tarea 34).
 
 ## ADR-19 · El `motivo` no vacío de `decidir-fase` lo comprueba el esquema, no Go
 
@@ -570,3 +580,119 @@ JSON plegado. `ClosedBlock` devuelve un `string` para un comentario que se publi
 **Alternativas descartadas:** un `panic`: tumbaría el Engine por un dato de telemetría. Devolver un
 error: nadie lo trataría mejor que con ese aviso, y complica la firma.
 **Consecuencias:** `ClosedBlock` no falla; un dato imposible solo cuesta las tablas de ese issue.
+
+## ADR-42 · Go comprueba que un `Pendiente` no publica un título del Engine, sobre lo que se publica
+
+**Contexto:** con `Pendiente`, el `comentario` del agente es la primera línea de
+`AnswerApplied`, así que su título es el que leen `KeepsRound` y `Closing`. Si un agente escribe
+`### Cerrado` (por ejemplo, por una inyección desde el issue), `lastRound` vería un cierre cortado y
+una vuelta posterior cerraría el issue sin fusionar; con un título de `KeepsRound`, la ronda
+seguiría abierta y se aplicaría otra vez. El esquema no basta (ADR-18): valida antes de `Sanitize`,
+que borra `<!--` y `\r` sin poner nada en su lugar, así que `### Cerr<!--ado` o `### Falta algo en
+tu<!-- respuesta` pasan cualquier `not` y se publican como `### Cerrado` o `### Falta algo en tu
+respuesta`.
+**Decisión:** decide Go, sobre los mismos bytes que se publican. En `respond` (tarea 30), tras
+`Decode[Answer]` y antes de `land`, si el resultado es `Pendiente` se compone
+`texts.AnswerApplied(comentario, nil)`; si da `KeepsRound` o `Closing` (`closed` o `unmerged`), es
+un fallo `sin esquema`: `respond` lo marca en el mismo dato del que `land` saca el fallo de esquema
+y sigue por `land`, que descarta los commits y escribe la línea de sesión. Se compone con `nil`
+porque los commits van detrás del texto (especificación §4.6): `AnswerApplied` tiene que dar el
+mismo título con y sin commits (lo fija una prueba de la tarea 13). Precedente: arquitectura
+decisión 30 (solo `land` decide el resultado de la sesión). Decidido por consenso en un debate.
+**Alternativas descartadas:** solo el esquema, con reglas sobre `<!--` y `\r`: metería en `agent`
+cómo funcionan `Sanitize` y el recorte de `comment`. Un título propio del Engine delante del texto
+del agente: cambia especificación §4.6 y su decisión 40. Otra marca para `Closing` y `KeepsRound`:
+cambia arquitectura §3.8. Hacerlo en `discardCommits`: es una función pura sobre booleanos
+(arquitectura decisión 19). Que `AnswerApplied` neutralice los títulos: no conoce el `resultado` y no
+distinguiría el `### Falta algo en tu respuesta` legítimo de `Humano`.
+**Consecuencias:** es correcto por construcción: lo que se comprueba es lo que se publicaría. Con
+`Humano` no hace falta, porque su `pattern` ancla la línea entera. El esquema se amplía solo como
+ayuda al modelo (ADR-18).
+
+## ADR-43 · `Strip` quita el bloque de telemetría entero, de su marca al final
+
+**Contexto:** arquitectura §3.8 dice que `Strip` quita la marca de telemetría. Detrás de esa marca
+el comentario de «Cerrado» lleva hasta 60 KB de tablas y JSON (especificación §7), que no le sirven
+a ningún agente.
+**Decisión:** `Strip` corta desde la línea que es exactamente `<!-- factory:telemetria -->` hasta el
+final, además de quitar los `\r`, `Mark`, la marca de ronda y los espacios del final
+(`/software-factory/engine/internal/comment/marker.go`). La constante `telemetryMark` repite la de
+`telemetry` a propósito: `comment` no importa `telemetry`.
+**Alternativas descartadas:** quitar solo la línea de la marca: dejaría todo el bloque en
+`entrada.json`.
+**Consecuencias:** es seguro cortar hasta el final porque un texto saneado no puede llevar esa
+línea (no tiene `<!--`). Si `telemetry` cambia su marca, hay que cambiar también `telemetryMark`.
+
+## ADR-44 · El recorte a `MaxLen` acorta primero los bloques de código más largos y deja sus primeras líneas
+
+**Contexto:** un comentario de más de 65 536 caracteres (runas, no bytes) lo rechaza GitHub con un
+422. Arquitectura §3.8 dice que se recortan los bloques largos con «… N líneas más», pero no cuáles
+ni qué se hace si no basta.
+**Decisión:** `fit` acorta los bloques de código cerrados (vallas de 3 o más comillas invertidas)
+de mayor a menor, uno a uno y solo lo necesario: conserva sus primeras líneas y pone «… N líneas
+más» antes de la valla de cierre. Un bloque sin cerrar no cuenta. Si aun así no cabe, corta el
+texto a `MaxLen` como último recurso.
+**Alternativas descartadas:** conservar las últimas líneas del bloque: las salidas largas ya llegan
+recortadas a sus últimas 40 o 20 líneas por las plantillas (tarea 13). Dejar el texto largo: GitHub
+lo rechaza.
+**Consecuencias:** el corte final puede partir una línea o dejar una valla abierta, pero el
+comentario se publica. Como las marcas van al principio, el corte nunca las quita.
+
+## ADR-45 · `Sanitize` quita también los `\r`, y en una sola pasada
+
+**Contexto:** todo lo que lee marcas en `comment` quita los `\r` antes (los comentarios editados en
+la web de GitHub llegan con `\r\n`), así que `<\r!--` en un texto saneado se leería como `<!--`.
+Además, quitar `<!--` con `strings.ReplaceAll` repetido hasta que no quede ninguno (porque quitar
+uno puede formar otro: `<!<!----`) es cuadrático.
+**Decisión:** `Sanitize` quita los `\r` y los `<!--` en una sola pasada, borrando cada `<!--` en
+cuanto aparece en lo ya escrito, también el que se forma al quitar otro
+(`/software-factory/engine/internal/comment/publish.go`).
+**Alternativas descartadas:** dejar los `\r`: abre una marca falsa. `ReplaceAll` en bucle: coste
+cuadrático con un texto de agente hecho a propósito.
+**Consecuencias:** el texto saneado pierde sus `\r` (en Markdown no cambia nada). Quien lea marcas
+de otra forma tiene que normalizar `\r` igual que `splitLines`.
+
+## ADR-46 · `ParseMarker` es estricta con el formato que escribe `Marker.String`
+
+**Contexto:** la tarea pide tipo conocido, N positivo, SHA de 40 hexadecimales y `DevSHA` solo en
+`conflictos`, pero no si se aceptan variantes que `String` nunca escribe.
+**Decisión:** solo vale lo que escribiría `String`: N sin signo ni ceros a la izquierda, SHA en
+hexadecimal minúscula, y la línea tiene que empezar por la marca (con espacios delante no es
+marca). Una marca inválida devuelve el `Marker` vacío. Los cuerpos con `\r\n` se leen igual que con
+`\n`.
+**Alternativas descartadas:** aceptar las variantes (`+3`, `007`, SHA en mayúsculas): ninguna sale
+del Engine, así que solo podrían venir de alguien que edita a mano el comentario.
+**Consecuencias:** una marca retocada a mano queda `found` y no `valid`: la «marca de la última ronda
+mal formada» de la tarea 30.
+
+## ADR-47 · `Sanitize` va campo a campo, y entre dos campos ajenos va texto del Engine
+
+**Contexto:** las plantillas de la tarea 13 sanean cada campo que no escribe el Engine por
+separado. Dos campos saneados pegados (uno acaba en `<!` y el siguiente empieza por `--`) vuelven a
+formar `<!--`.
+**Decisión:** regla de las plantillas: entre dos campos que no escribe el Engine va siempre texto
+del Engine que no pueda completar un `<!--` (no guiones ni `!` sueltos en la frontera). La prueba
+de inyección de cada plantilla mira el cuerpo completo, con variantes que empiezan por `-`, `--` o
+`!--` y acaban en `<`, `<!` o `<!-`.
+**Alternativas descartadas:** sanear el comentario entero ya compuesto: habría que saltarse a mano
+las marcas y el bloque de telemetría, que sí escribe el Engine, y escondería errores de las
+plantillas.
+**Consecuencias:** al escribir o cambiar una plantilla hay que mirar las fronteras entre campos; el
+linter no lo vigila.
+
+## ADR-48 · Las vallas alrededor de texto ajeno llevan una comilla más que el texto, y se cierran las que el texto deja abiertas
+
+**Contexto:** el texto que no escribe el Engine puede traer líneas de comillas invertidas que
+cierren una valla de la plantilla antes de tiempo, o dejar una valla abierta que se empareje con una
+del Engine posterior. En los dos casos, líneas del Engine (las casillas, «Cómo responder») caen
+dentro de un bloque de código: en GitHub no se pueden marcar y `fit` podría recortarlas.
+**Decisión:** reglas de las plantillas (tarea 13): la valla que rodea texto ajeno (salida de
+`proyecto.sh`, lo último de la salida de una sesión, `diff --stat`) lleva una comilla más que la
+secuencia de comillas más larga del texto, y como mínimo 3. El texto ajeno de varias líneas que va
+fuera de una valla y deja una abierta se cierra al final de ese texto, mirado sobre el texto ya
+saneado y recortado, con la misma regla de vallas que `codeBlocks` (un helper común). También se
+cierran las vallas `~~~`, que `codeBlocks` no ve pero GitHub sí.
+**Alternativas descartadas:** escapar o quitar las comillas en `Sanitize`: cambia el texto más allá
+de lo que piden especificación §7 y su decisión 44.
+**Consecuencias:** los bloques que ve `codeBlocks` en un comentario compuesto son exactamente las
+vallas que pone la plantilla, y ninguna línea del Engine queda dentro de un bloque.

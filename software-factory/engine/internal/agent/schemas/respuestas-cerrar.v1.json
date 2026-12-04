@@ -7,7 +7,7 @@
     "version": { "const": 1 },
     "resultado": { "enum": ["Pendiente", "Humano", "Cerrar"] },
     "comentario": {
-      "description": "Markdown que publica el Engine. Vacío con Cerrar; con Humano su primera línea es «### Falta algo en tu respuesta»; con Pendiente empieza por «### » y no por ese título, que deja la ronda abierta.",
+      "description": "Markdown que publica el Engine. Vacío con Cerrar; con Humano su primera línea es «### Falta algo en tu respuesta»; con Pendiente empieza por «### » y no por ese título ni por «### Respuesta no recogida», «### Falta algo en tu conflicto» o «### Cerrado», que el Engine lee como suyos (dejan la ronda abierta o la cierran).",
       "type": "string"
     }
   },
@@ -25,7 +25,7 @@
           "comentario": {
             "type": "string",
             "pattern": "^### ",
-            "not": { "type": "string", "pattern": "^### Falta algo en tu respuesta" }
+            "not": { "type": "string", "pattern": "^### (Respuesta no recogida|Falta algo en tu (respuesta|conflicto)|Cerrado)" }
           }
         }
       }
