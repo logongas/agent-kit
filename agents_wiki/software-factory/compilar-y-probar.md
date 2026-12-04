@@ -1,0 +1,65 @@
+---
+type: tecnico
+title: Compilar, probar y pasar el linter en la Software Factory
+description: Cómo se compila y se prueba el módulo Go, qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
+tags: []
+sources:
+  - resource: /software-factory/.golangci.yml
+  - resource: /software-factory/README.md
+  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
+  - resource: ADR.md
+---
+
+# Compilar, probar y pasar el linter en la Software Factory
+
+Las órdenes están en [`/software-factory/README.md`](/software-factory/README.md) y se lanzan desde
+`/software-factory/` después de `source ~/.profile` (ver [entorno](entorno.md)). La configuración
+del linter es [`/software-factory/.golangci.yml`](/software-factory/.golangci.yml) y lo que vigila,
+arquitectura §14.
+
+## Compilar
+
+- `go build ./engine/cmd/software-factory` deja el binario `software-factory` en la raíz del módulo;
+  `.gitignore` lo ignora.
+- `go.mod` lleva solo la línea `go` con la versión instalada, sin `toolchain`: si son iguales,
+  `go mod tidy` la borra y escrita a mano `go build` pide pasar `go mod tidy` (ADR-01 de
+  [ADR.md](ADR.md)).
+
+## Linter
+
+`golangci-lint run` comprueba también el formato (`gofumpt` y `goimports`); `golangci-lint fmt`
+lo arregla y `golangci-lint fmt --diff` enseña qué cambiaría.
+
+Reglas al tocar el código:
+
+- Un aviso del linter se arregla en el código: nada de `//nolint` ni de cambiar `.golangci.yml`
+  para que pase, salvo que lo pida una tarea o la arquitectura.
+- Las reglas de `depguard` (`$all`) miran también los `_test.go`: un test que lance un proceso lo
+  hace con `proc`, no con `os/exec`.
+- Una interfaz de más de 10 métodos solo vale en `git/git.go`, `github/github.go`,
+  `sandbox/sandbox.go` y `comment/comment.go` de `engine/internal/`, hasta 25 (ADR-03). Una
+  interfaz de borde nueva en otro fichero obliga a cambiar la ruta de esa exclusión.
+
+## Trampas de golangci-lint v2 (2.15)
+
+- **Rutas de `exclusions.rules`**: se resuelven respecto a la carpeta de `.golangci.yml`, así que
+  `^engine/...` funciona aunque el linter se lance desde una subcarpeta.
+- **`pkg` de `depguard` casa por prefijo**: `.../internal/git` casaría también con
+  `.../internal/github`. Para un paquete concreto se ancla con `$` (`.../internal/git$`).
+- **No se puede ajustar un linter por ruta**: los ajustes de `linters.settings` son para todo el
+  módulo. Un tope distinto en unos ficheros se emula con una exclusión por `path` y `text` del
+  mensaje (ADR-03).
+- **`revive:var-naming` ya no mira los nombres de paquete** (`utils`, `common`…): lo hace
+  `package-naming` (ADR-04).
+- **`forbidigo` sin tipos compara texto**: `^log\.` casaría con una variable `log` de tipo
+  `*slog.Logger`; por eso va con `analyze-types: true` (ADR-05). Sin anclar, `log\.` casa también
+  con `slog.` (arquitectura §14).
+- **`errcheck` y `fmt.Fprint*`**: no avisa si se escribe en `os.Stderr` (está en sus exclusiones),
+  pero sí sobre un `io.Writer` cualquiera (ADR-06).
+
+## Probar una regla de `depguard` sobre una biblioteca que no está en `go.mod`
+
+Para ver que la regla de go-github falla fuera de `engine/internal/github` sin añadir la biblioteca
+al módulo: se copia el módulo a `/tmp`, se crea allí un módulo falso con la ruta de go-github, se
+apunta a él con una directiva `replace` en el `go.mod` de la copia, se importa desde otro paquete y
+se lanza `golangci-lint run` en la copia. El módulo real no se toca.

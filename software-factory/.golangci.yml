@@ -1,0 +1,97 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - revive
+    - errorlint
+    - nilerr
+    - bodyclose
+    - noctx
+    - contextcheck
+    - interfacebloat
+    - funlen
+    - gocognit
+    - unparam
+    - usestdlibvars
+    - gosec
+    - depguard
+    - forbidigo
+  settings:
+    revive:
+      rules:
+        - name: exported
+        - name: var-naming
+        - name: receiver-naming
+        - name: package-naming
+    interfacebloat:
+      max: 10
+    funlen:
+      lines: 80
+      statements: 50
+    gocognit:
+      min-complexity: 20
+    gosec:
+      excludes:
+        - G204 # el Engine lanza órdenes a propósito (git, sbx, docker)
+    depguard:
+      rules:
+        github:
+          list-mode: lax
+          files:
+            - $all
+            - "!**/engine/internal/github/**"
+          deny:
+            - pkg: github.com/google/go-github
+              desc: go-github solo en engine/internal/github
+            - pkg: github.com/shurcooL/githubv4
+              desc: githubv4 solo en engine/internal/github
+        exec:
+          list-mode: lax
+          files:
+            - $all
+            - "!**/engine/internal/proc/**"
+          deny:
+            - pkg: os/exec
+              desc: las órdenes del host se lanzan con engine/internal/proc
+        dominio:
+          list-mode: lax
+          files:
+            - "**/engine/internal/agent/**"
+            - "**/engine/internal/comment/**"
+            - "**/engine/internal/telemetry/**"
+            - "**/engine/internal/brain/**"
+            - "**/engine/internal/config/**"
+          deny:
+            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/proc
+              desc: el dominio no importa infraestructura
+            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/git$
+              desc: el dominio no importa infraestructura
+            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/github
+              desc: el dominio no importa infraestructura
+            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/sandbox
+              desc: el dominio no importa infraestructura
+    forbidigo:
+      # Con los tipos, ^log\. es el paquete log y no un *slog.Logger que se llame log.
+      analyze-types: true
+      forbid:
+        - pattern: ^panic$
+        - pattern: ^log\.
+        - pattern: ^time\.Sleep$
+        - pattern: ^fmt\.Print
+  exclusions:
+    rules:
+      - path: ^engine/cmd/
+        linters:
+          - forbidigo
+      # Interfaces de borde: tope 25 (arquitectura §5). golangci-lint v2 no deja ajustar un linter
+      # por ruta, así que el tope se emula excluyendo los avisos de 11 a 25 métodos en estos ficheros.
+      - path: ^engine/internal/(git/git|github/github|sandbox/sandbox|comment/comment)\.go$
+        linters:
+          - interfacebloat
+        text: "methods: (1[1-9]|2[0-5])$"
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports

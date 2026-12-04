@@ -1,0 +1,12 @@
+{
+  "nombre": "java-angular",
+  "fases": ["Planeando", "Implementando", "Creando tests", "Depurando"],
+  "agentes": {
+    "decidir-fase":      { "skill": "do-factory-siguiente-fase", "modelo": "sonnet", "timeout_s": 900 },
+    "fase":              { "skill": "do-factory-fase-{fase}",    "modelo": "opus",   "timeout_s": 7200 },
+    "fusionar":          { "skill": "do-factory-fusionar",       "modelo": "opus",   "timeout_s": 3600 },
+    "respuestas-dudas":  { "skill": "do-factory-dudas",          "modelo": "opus",   "timeout_s": 1800 },
+    "respuestas-cerrar": { "skill": "do-factory-cerrar",         "modelo": "opus",   "timeout_s": 1800 }
+  },
+  "verificar_timeout_s": 3600
+}

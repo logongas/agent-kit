@@ -48,6 +48,13 @@ Tarea 00.
    - el **glosario** de arquitectura §1.11: Round = ronda, Turn = vuelta, Phase = fase, Column = columna, SafetyNet = red de seguridad, Doubt = duda, Answer = respuesta, Board = tablero.
 8. Crear las carpetas vacías que aún no tienen ficheros solo cuando se usen. No se crean `doc.go` vacíos de paquetes que no existen.
 
+## Cambios respecto al plan
+
+- **`go.mod` sin línea `toolchain`**: igual a la de `go` (1.27.4), queda implícita en ella; `go mod tidy` la borra y, si se escribe a mano, `go build` pide pasar `go mod tidy`.
+- **Dockerfile**: copia de la de bash salvo dos comentarios que ya no eran ciertos: la primera línea (la plantilla es del Brain, no de un proyecto) y la de `construir.sh`, que pasa a decir que el Engine la construye con `docker build --pull --no-cache` (especificación §8.9).
+- **`revive` con `package-naming`**: en el revive de golangci-lint 2.15 (v1.17) los nombres de paquete prohibidos (`utils`, `common`…, arquitectura §1.2) ya no los mira `var-naming`, sino `package-naming`.
+- **`forbidigo` con `analyze-types: true`**: sin los tipos compara el texto, y `^log\.` prohibía también un `*slog.Logger` guardado en una variable `log` (el nombre que usa arquitectura §5).
+
 ## Fuera de esta tarea
 
 - Los skills del Brain (tarea 08) y la carga del Brain (tarea 08).
@@ -64,12 +71,12 @@ golangci-lint run
 ./software-factory --config x.json; echo $? # «sin implementar», código 1
 ```
 
-- [ ] `go build` y `golangci-lint run` sin errores ni avisos.
-- [ ] Sin `--config`, sale con 2 y muestra las cuatro opciones.
-- [ ] Un fichero de prueba que haga `panic` o `time.Sleep` fuera de `cmd` hace fallar el linter (comprobarlo y borrarlo).
-- [ ] Un fichero de prueba que use `slog.Info` fuera de `cmd` pasa el linter (comprobarlo y borrarlo).
-- [ ] Una importación de `os/exec` en un paquete que no sea `proc`, también en un `_test.go`, hace fallar `depguard` (comprobarlo y borrarlo).
-- [ ] `brains.go` compila con `//go:embed all:brain`, porque ya existe `brain/java-angular/`.
+- [x] `go build` y `golangci-lint run` sin errores ni avisos.
+- [x] Sin `--config`, sale con 2 y muestra las cuatro opciones.
+- [x] Un fichero de prueba que haga `panic` o `time.Sleep` fuera de `cmd` hace fallar el linter (comprobarlo y borrarlo).
+- [x] Un fichero de prueba que use `slog.Info` fuera de `cmd` pasa el linter (comprobarlo y borrarlo).
+- [x] Una importación de `os/exec` en un paquete que no sea `proc`, también en un `_test.go`, hace fallar `depguard` (comprobarlo y borrarlo).
+- [x] `brains.go` compila con `//go:embed all:brain`, porque ya existe `brain/java-angular/`.
 
 ## Referencias
 
