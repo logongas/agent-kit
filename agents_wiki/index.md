@@ -9,6 +9,7 @@ La wiki documenta lo que no se ve en el código: por qué es así, qué se desca
 
 ## Software Factory
 
+- [Cerrojos flock con lock](software-factory/lock.md) — Qué hay que respetar al coger o tocar los cerrojos de /run/lock (un solo usuario, ctx cancelado, ficheros que no se borran) y cómo se prueban las esperas y el cerrojo entre procesos.
 - [Compilar, probar y pasar el linter en la Software Factory](software-factory/compilar-y-probar.md) — Cómo se compila y se prueba el módulo Go, qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
 - [Configuración de una factoría y su token](software-factory/configuracion.md) — Qué hace falta para que el token no salga en fmt, slog, JSON ni en un error, y cómo se comporta encoding/json al leer el JSON de una factoría.
 - [Decisiones de la Software Factory](software-factory/ADR.md) — Por qué la Software Factory en Go es como es y qué se descartó, decisión a decisión.

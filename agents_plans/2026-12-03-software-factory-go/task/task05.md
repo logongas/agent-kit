@@ -56,14 +56,14 @@ golangci-lint run
 
 Con ficheros en `t.TempDir()` y, para el caso entre procesos, un proceso hijo real: el propio binario de test relanzado con `proc.New().Run` (`os.Args[0]`, `-test.run` de una función auxiliar y una variable de entorno que la activa). Sin `os/exec` (depguard también mira los `_test.go`) ni el `flock` del sistema (especificación §11: ya no hace falta).
 
-- [ ] `lock.go` solo tiene `Lock`. `<paquete>.go` solo tiene la interfaz, con un comentario por método; la implementación es un tipo sin exportar con `var _ <Interfaz> = (*<tipo>)(nil)`; quien la usa la guarda como interfaz.
-- [ ] Dos `TryExclusive` sobre la misma ruta: el segundo da `ErrBusy`.
-- [ ] Tras `Release`, otro `TryExclusive` lo consigue.
-- [ ] Dos `Shared` conviven, y un `Exclusive` espera hasta que se sueltan los dos.
-- [ ] `Exclusive` con `ctx` cancelado vuelve con el error del contexto.
-- [ ] Entre procesos: con el cerrojo cogido por la prueba, el hijo da `ErrBusy` (lo dice con su código de salida).
-- [ ] El cerrojo se suelta solo al morir el proceso que lo tiene: el hijo lo coge y se mata con SIGKILL sin `Release`; después la prueba lo consigue con `TryExclusive`.
-- [ ] Las esperas se prueban con `testing/synctest` donde se pueda.
+- [x] `lock.go` solo tiene `Lock`. `<paquete>.go` solo tiene la interfaz, con un comentario por método; la implementación es un tipo sin exportar con `var _ <Interfaz> = (*<tipo>)(nil)`; quien la usa la guarda como interfaz.
+- [x] Dos `TryExclusive` sobre la misma ruta: el segundo da `ErrBusy`.
+- [x] Tras `Release`, otro `TryExclusive` lo consigue.
+- [x] Dos `Shared` conviven, y un `Exclusive` espera hasta que se sueltan los dos.
+- [x] `Exclusive` con `ctx` cancelado vuelve con el error del contexto.
+- [x] Entre procesos: con el cerrojo cogido por la prueba, el hijo da `ErrBusy` (lo dice con su código de salida).
+- [x] El cerrojo se suelta solo al morir el proceso que lo tiene: el hijo lo coge y se mata con SIGKILL sin `Release`; después la prueba lo consigue con `TryExclusive`.
+- [x] Las esperas se prueban con `testing/synctest` donde se pueda.
 
 ## Referencias
 

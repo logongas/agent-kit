@@ -73,8 +73,16 @@ Reglas al tocar el código:
   fecha) se prueba dentro de `synctest.Test` y el reloj falso se avanza con `<-time.After(d)`. Un
   test que dependa de la fecha y no vaya en `synctest` puede fallar si se lanza al cruzar la
   medianoche. Más en [el log del Engine](log.md#pruebas).
+- Dentro de `synctest`, una espera que reintenta con `time.After` y no acaba nunca cuelga la prueba
+  en vez de fallar: se le pasa un contexto con plazo. Más en [lock](lock.md#pruebas).
 - Las pruebas que lanzan procesos reales se sincronizan con lo que escribe el proceso, no con
   esperas fijas. Más en [proc](proc.md#pruebas-con-procesos-reales).
+- **Un proceso hijo escrito en Go** es el propio binario de la prueba: se relanza `os.Args[0]` con
+  `proc` (no `os/exec`), `-test.run=^TestChildProcess$` y una variable de entorno que lo activa; sin
+  ella, `TestChildProcess` se salta. El resultado que espera la prueba tiene que ser un código de
+  salida distinto de 0: un hijo al que no le llega la variable sale con 0 y daría un falso
+  aprobado. Ejemplo en
+  [`lock_test.go`](/software-factory/engine/internal/lock/lock_test.go).
 
 ## Probar una regla de `depguard` sobre una biblioteca que no está en `go.mod`
 
