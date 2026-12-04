@@ -1,0 +1,17 @@
+package git
+
+import (
+	"fmt"
+	"os"
+	"testing"
+)
+
+// Las pruebas lanzan git real: sin quitar antes las variables heredadas, un go test lanzado desde
+// un gancho de git haría commits en ese repositorio.
+func TestMain(m *testing.M) {
+	if _, err := ClearInheritedRepo(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	os.Exit(m.Run())
+}

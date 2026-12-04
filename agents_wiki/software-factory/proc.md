@@ -28,7 +28,11 @@ no se ve ahí.
   orden. Un daemon que se quede en el grupo muere con ella.
 - **El límite vencido no es `*ExitError`**: es un error sin tipo, sea cual sea el código (sbx
   puede salir con 0 o 143 tras SIGTERM), y solo `Result.LimitHit` lo distingue. `classify` no ve
-  el `Result`: cada paquete de borde lo convierte en un error que `classify` reconozca.
+  el `Result`: cada paquete de borde lo convierte en un error que `classify` reconozca (en `git`,
+  `git.ErrLimit`: ver [git](git.md#errores)).
+- **La orden hereda el entorno del proceso**: `Cmd.Env` se añade a `os.Environ()`, así que lo que
+  no deba llegar a la orden se quita del proceso al arrancar (como las variables `GIT_*` de
+  [git](git.md)).
 - **`ExitError` recorta stderr por líneas (20), no por bytes**: una línea puede ser enorme. Quien
   lo publique en GitHub lo recorta antes (especificación §7).
 - **Lo que se acepta**: si `Limit` vence mientras se espera a las tuberías de una orden que ya

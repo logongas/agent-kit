@@ -61,7 +61,10 @@ Reglas al tocar el código:
   `os.ReadFile(filepath.Clean(ruta))`, sin `//nolint`.
 - **`gosec` G302** avisa de un `os.Chmod` con una constante que lleve el bit de ejecución, aunque
   sea restrictiva (`0o500`). En un test que quite permisos se lee el modo con `os.Stat`, se le
-  quitan bits (`&^0o222`) y al acabar se restaura.
+  quitan bits (`&^0o222`) y al acabar se restaura. Un guion de prueba ejecutable se escribe con
+  `0o600` (G306 avisa de un `os.WriteFile` con más) y luego se hace
+  `os.Chmod(ruta, modo|0o100)` con el modo de `os.Stat` (`writeScript` en
+  [`git/config_test.go`](/software-factory/engine/internal/git/config_test.go)).
 - **`staticcheck` ST1005** toma un mensaje de error que acaba en `..` por uno que acaba en
   puntuación y lo rechaza. Se arregla poniendo los puntos entre comillas (`«..»`).
 - **`unparam`** mira también los helpers de los tests: avisa de uno que siempre recibe el mismo
@@ -73,6 +76,10 @@ Reglas al tocar el código:
 
 ## Tests
 
+- **Nunca se lanzan con variables `GIT_*` que digan a git qué repositorio usar** (`GIT_DIR`,
+  `GIT_INDEX_FILE`, `GIT_WORK_TREE`…): las pruebas que lanzan git real escribirían en ese
+  repositorio. Un paquete que pruebe con git real lleva un `TestMain` con
+  `git.ClearInheritedRepo()`. Qué pasó y cómo se arregla, en [git](git.md).
 - `go vet`, que también lanza `go test`, avisa de un verbo que no casa con el tipo (`%d` sobre un
   string) si el formato es un literal. Un test que pruebe varios verbos sobre el mismo valor los
   pone en una variable (`for _, verb := range []string{...}`).

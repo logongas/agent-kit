@@ -132,6 +132,7 @@ Con fakes y `testing/synctest`:
 ## Cambios respecto al plan
 
 - **Los límites de las órdenes cortas** (de la tarea 04): `proc.Run` da un error sin tipo cuando vence un límite (con `Result.LimitHit`), y `classify` no ve el `Result`. Los paquetes de borde lo convierten en un error que entra en la lista cerrada: `sandbox.ErrUnavailable` para las órdenes `sbx` (tarea 20), el que elija `git` (tarea 14) y el de `docker build` (tarea 22). `classify` reconoce esos, no el error de `proc`.
+  - **Elegido en la tarea 14**: `git.ErrLimit` (centinela, con `errors.Is`), para cualquier orden git, también las que hablan con el remoto. No es `*git.RemoteError`, que sigue siendo solo red o autenticación: `classify` reconoce los dos como infraestructura.
 
 ## Referencias
 

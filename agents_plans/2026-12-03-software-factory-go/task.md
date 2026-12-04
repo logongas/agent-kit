@@ -71,7 +71,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 
 **Bordes: git, GitHub y sandboxes**
 
-- [ ] [14 · Paquete git (clon y lectura)](task/task14.md)
+- [✓] [14 · Paquete git (clon y lectura)](task/task14.md)
 - [ ] [15 · Paquete git (merge, squash, push y sandbox)](task/task15.md)
 - [ ] [16 · Paquete github (cliente y cupo)](task/task16.md)
 - [ ] [17 · Paquete github (REST)](task/task17.md)

@@ -89,6 +89,10 @@ golangci-lint run
 - [ ] Una prueba trivial del `fakeSandboxes`: un «agente» hace un commit y `git.FetchSandbox` lo trae sin crear ninguna `refs/remotes/sandbox-*`.
 - [ ] Otra del `fakeSandboxes`: tras borrar el sandbox, `Run` da `ErrUnavailable` y `Exists` false; `GitState` da el rebase a medias que deja un «agente».
 
+## Cambios respecto al plan
+
+- **Variables de git heredadas** (de la tarea 14): las pruebas de `factory` usan git real, así que el paquete lleva un `TestMain` que llama a `git.ClearInheritedRepo()` y, si da error, lo escribe en `os.Stderr` y sale con 1 sin `m.Run` (como `engine/internal/git/main_test.go`). Sin él, un `go test` lanzado desde un gancho de git escribiría en ese repositorio, y `Repo` se niega a lanzar git.
+
 ## Referencias
 
 - `../arquitectura.md` §3.12, §4, §5, §6 (tabla de funciones puras), §13 (fakes y escenarios).

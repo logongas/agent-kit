@@ -775,8 +775,9 @@ era el ancho de las líneas, no cuántas.
 la del resumen.
 **Alternativas descartadas:** leer el 200 como ancho, como en bash: el ancho lo fija git al
 sacarlo, y un `diff --stat` de miles de ficheros seguiría llenando el comentario.
-**Consecuencias:** `git.DiffStat` (tarea 14) conviene que siga pasando `--stat=200`: sin él git
-abrevia con `...` las rutas largas.
+**Consecuencias:** `git.DiffStat` pasa además `--stat=200` como ancho: sin él git abrevia con `...`
+las rutas largas. También `-c core.quotePath=false`, para que las rutas con acentos salgan tal
+cual y no entre comillas con escapes octales.
 
 ## ADR-54 · Si una plantilla falla al ejecutar, se publica lo que haya salido con una nota del error
 
@@ -787,3 +788,92 @@ podido componer el resto de este comentario: <error>)», y el comentario se publ
 **Alternativas descartadas:** un `panic`: tumbaría el Engine por un texto. Devolver un error:
 cambia la interfaz y nadie lo trataría mejor. No publicar nada: se perdería el comentario.
 **Consecuencias:** solo pasa con una plantilla mal escrita, y los goldens las ejecutan todas.
+
+## ADR-55 · El límite vencido de cualquier orden git es el centinela `git.ErrLimit`
+
+**Contexto:** `proc.Run` da un error sin tipo cuando vence el límite (con `Result.LimitHit`), y
+`classify` no ve el `Result`: `git` tenía que convertirlo en un error de infraestructura que
+`classify` reconozca.
+**Decisión:** un centinela `git.ErrLimit`, envuelto con la orden («git fetch --prune origin: pasó
+el límite de 5m0s»), para todas las órdenes git, también las que hablan con el remoto. Se mira
+antes que el texto de stderr o el código de salida: la salida de una orden cortada a medias no es
+fiable. Un `Clone` o `Fetch` colgado da `ErrLimit`; uno que falla al momento por red,
+`*RemoteError`, y `classify` toma los dos como infraestructura.
+**Alternativas descartadas:** meterlo en `*RemoteError`: este es solo red o autenticación
+(especificación §6.9, arquitectura §3.9), y un merge local colgado no es red. Un tipo
+`*LimitError`: no lleva ningún dato que no esté en el texto. Un error tipado en `proc`: ya lo
+descartaba la tarea 04.
+**Consecuencias:** se prueba con la función pura `cmdError` y el `proc.Result` del límite, sin
+fakes de `proc` (la arquitectura los rechaza) ni esperar los 5 minutos. En el clon del arranque,
+`*git.RemoteError` o `git.ErrLimit` es infraestructura (espera y reintenta).
+
+## ADR-56 · El git del Engine no lee la configuración de la persona
+
+**Contexto:** el Engine corre con el usuario de la persona. Su `~/.gitconfig` (en esta máquina,
+`credential.helper=store`) o un `GIT_ASKPASS` heredado harían que, si GitHub rechaza el token, git
+subiera con las credenciales de la persona; sus ganchos, `gpgsign`, `autocrlf` o `insteadOf`
+cambiarían lo que hace git. La tarea decía «no se toca la configuración global»: ni se escribe ni
+se lee.
+**Decisión:** cada orden lleva `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`,
+`GIT_CONFIG_PARAMETERS=` y `GIT_ASKPASS=` vacías, `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C` (los errores
+se clasifican por el texto de git) y `GIT_CONFIG_COUNT=3`: la cabecera del token,
+`core.excludesFile=/dev/null` y `core.attributesFile=/dev/null` (`~/.config/git/ignore` y
+`attributes` se leen aunque se aísle la configuración). Amplía la decisión 18 de arquitectura,
+que dice `GIT_CONFIG_COUNT=1` y git ≥ 2.31: ahora son 3 y git ≥ 2.32, por `GIT_CONFIG_GLOBAL`.
+**Alternativas descartadas:** neutralizar solo `credential.helper`: es una lista negra que no
+acaba (ganchos, firma, `insteadOf`, `askPass`…).
+**Consecuencias:** una opción de git que haga falta va en el entorno de la orden o con `-c`, nunca
+en la configuración global. El proxy y la CA llegan igual por el entorno (`https_proxy`,
+`GIT_SSL_CAINFO`). Con un git anterior a 2.32, `GIT_CONFIG_GLOBAL` se ignoraría sin avisar (la
+máquina ya pide 2.38).
+
+## ADR-57 · Las variables heredadas que eligen repositorio se quitan del proceso al arrancar, y `Repo` se niega a lanzar git si quedan
+
+**Contexto:** `proc` añade `Cmd.Env` a `os.Environ()`. Con `GIT_DIR`, `GIT_INDEX_FILE` y las demás
+de `git rev-parse --local-env-vars` (más `GIT_NAMESPACE`) heredadas (un Engine o un `go test`
+lanzado desde un gancho de git, un `rebase -x` o a mano), las órdenes van a ese repositorio y no
+al clon. Pasó de verdad: un `go test` con `GIT_DIR` apuntando a agent-kit le escribió commits y le
+vació el índice.
+**Decisión:** `git.ClearInheritedRepo()` las quita con `os.Unsetenv` y devuelve sus nombres; la
+llaman `main`, lo primero (tarea 24), y el `TestMain` de cada paquete que pruebe con git real. `repo.exec` da
+un error sin clase con el nombre de la variable (nunca el valor) si alguna sigue puesta. Una
+prueba compara la lista con la de `git rev-parse --local-env-vars`.
+**Alternativas descartadas:** un campo `Unset` en `proc.Cmd`: cambia `proc` y no cubre `sbx` ni los
+helpers de las pruebas. Fijar `GIT_DIR` y `GIT_WORK_TREE` en cada orden: rompe `clone`. Vaciarlas
+en el entorno de la orden: `GIT_DIR=` vacía rompe git. `env -u`: otra orden en medio y lo mismo
+que el campo `Unset`. Solo documentarlo: ya pasó.
+**Consecuencias:** un paquete nuevo con git real sin su `TestMain` falla en cuanto `Repo` lanza git
+con una variable heredada, pero sus helpers que lanzan git con `proc` no están protegidos. El log
+del arranque apunta solo los nombres de las variables quitadas (`GIT_CONFIG_PARAMETERS` puede
+llevar un token).
+
+## ADR-58 · `ChangedFiles` va sin detección de renombrados
+
+**Contexto:** con la detección de renombrados de git, un fichero movido sale en
+`git diff --name-only` solo con su ruta nueva.
+**Decisión:** `--no-renames`: un fichero movido sale con su ruta vieja y la nueva.
+**Alternativas descartadas:** el comportamiento por defecto: quien mira los ficheros protegidos no
+vería que uno sale de su sitio.
+**Consecuencias:** un movimiento cuenta como un borrado y un alta.
+
+## ADR-59 · `SwitchDev` no comprueba que el árbol esté limpio
+
+**Contexto:** `SwitchDev` vuelve a la rama de desarrollo tirando lo que quede en HEAD separado.
+**Decisión:** no comprueba antes que el árbol esté limpio; `git switch` falla solo si lo que hay
+choca. Un merge a medias se deshace antes con `MergeAbort` (tarea 15).
+**Alternativas descartadas:** exigir un árbol limpio: un HEAD separado sucio se quedaría sin salida,
+porque `SwitchDev` es justo la forma de salir de él.
+**Consecuencias:** quien deja un merge a medias tiene que llamar a `MergeAbort` antes de `SwitchDev`.
+
+## ADR-60 · `*RemoteError` se reconoce por el texto de stderr de git
+
+**Contexto:** git sale con 128 tanto por un fallo de red o de autenticación como por casi
+cualquier otro error, así que el código de salida no distingue un fallo de infraestructura.
+**Decisión:** en las órdenes que hablan con el remoto, es `*RemoteError` si stderr trae
+`unable to access '` (los errores de curl: conexión, DNS, TLS, HTTP 5xx), `Authentication failed
+for '`, `could not read Username for '`, `could not read Password for '`, `RPC failed`,
+`early EOF` o `the remote end hung up unexpectedly`, con `LC_ALL=C` (ADR-56). Lo demás, como un
+`fetch` de una rama que no existe en el remoto, es un error sin clase.
+**Alternativas descartadas:** el código de salida: es el mismo para todo.
+**Consecuencias:** sin `LC_ALL=C` la clasificación falla en silencio; un texto nuevo de git que no
+esté en la lista sale como error sin clase.

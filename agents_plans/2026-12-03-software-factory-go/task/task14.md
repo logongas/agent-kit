@@ -70,22 +70,26 @@ golangci-lint run
 
 Con git real: un repositorio bare como «origin» y clones en `t.TempDir()`.
 
-- [ ] `git.go` solo tiene `Repo`. `<paquete>.go` solo tiene la interfaz, con un comentario por método; la implementación es un tipo sin exportar con `var _ <Interfaz> = (*<tipo>)(nil)`; quien la usa la guarda como interfaz.
-- [ ] `Clone` y `Fetch` funcionan contra el bare local.
-- [ ] `Clone` con `--branch`: con un bare cuya rama por defecto no es la de desarrollo, `git branch` solo lista la de desarrollo, HEAD está en ella y `origin/*` trae todas las ramas.
-- [ ] Tras `Clone`, ni `.git/config` ni `git remote -v` contienen el token: se comprueba leyendo el fichero con un token falso conocido.
-- [ ] El token falso está en el entorno de la orden y no en sus argumentos. Se prueba con un `git` falso al principio del `PATH` que vuelca `$@` y el entorno.
-- [ ] Los commits hechos por el `Repo` (en la tarea 15) llevan el autor dado. Aquí se comprueba con una orden de prueba.
-- [ ] `Detach(origin/x)` deja HEAD separado sin crear ninguna rama local; `SwitchDev` vuelve a la rama de desarrollo y la pone al día con `merge --ff-only`.
-- [ ] Tras cualquier secuencia de órdenes de `Repo`, `git branch` solo lista la rama de desarrollo.
-- [ ] `ResetHard` con HEAD separado (tras `Detach`) da error y no mueve nada; con HEAD en la rama de desarrollo la deja en `rev`.
-- [ ] `IsAncestor` da true, false y error (rev inexistente) en sus tres casos.
-- [ ] `Log`, `DiffStat`, `ChangedFiles`, `HasFile` y `Dirs` sobre una historia preparada.
-- [ ] `Fetch` contra un remoto que no responde (por ejemplo `http://127.0.0.1:1/x.git`) da `*RemoteError` (`errors.As`).
+- [x] `git.go` solo tiene `Repo`. `<paquete>.go` solo tiene la interfaz, con un comentario por método; la implementación es un tipo sin exportar con `var _ <Interfaz> = (*<tipo>)(nil)`; quien la usa la guarda como interfaz.
+- [x] `Clone` y `Fetch` funcionan contra el bare local.
+- [x] `Clone` con `--branch`: con un bare cuya rama por defecto no es la de desarrollo, `git branch` solo lista la de desarrollo, HEAD está en ella y `origin/*` trae todas las ramas.
+- [x] Tras `Clone`, ni `.git/config` ni `git remote -v` contienen el token: se comprueba leyendo el fichero con un token falso conocido.
+- [x] El token falso está en el entorno de la orden y no en sus argumentos. Se prueba con un `git` falso al principio del `PATH` que vuelca `$@` y el entorno.
+- [x] Los commits hechos por el `Repo` (en la tarea 15) llevan el autor dado. Aquí se comprueba con una orden de prueba.
+- [x] `Detach(origin/x)` deja HEAD separado sin crear ninguna rama local; `SwitchDev` vuelve a la rama de desarrollo y la pone al día con `merge --ff-only`.
+- [x] Tras cualquier secuencia de órdenes de `Repo`, `git branch` solo lista la rama de desarrollo.
+- [x] `ResetHard` con HEAD separado (tras `Detach`) da error y no mueve nada; con HEAD en la rama de desarrollo la deja en `rev`.
+- [x] `IsAncestor` da true, false y error (rev inexistente) en sus tres casos.
+- [x] `Log`, `DiffStat`, `ChangedFiles`, `HasFile` y `Dirs` sobre una historia preparada.
+- [x] `Fetch` contra un remoto que no responde (por ejemplo `http://127.0.0.1:1/x.git`) da `*RemoteError` (`errors.As`).
 
 ## Cambios respecto al plan
 
 - **Cómo llega el límite vencido** (de la tarea 04): si una orden pasa su límite, `proc.Run` devuelve un error sin tipo («<orden> pasó el límite de <Limit>»), con `Result.LimitHit`, y nunca `*proc.ExitError`. Para que sea infraestructura, como pide arriba, `git` lo convierte, mirando `LimitHit`, en un error que `classify` (tarea 25, arquitectura §7 clase 2) reconozca con `errors.As`/`errors.Is`: `classify` no ve el `Result`. Qué error es se decide al hacer esta tarea.
+  - **Decidido** (por consenso en un debate): un centinela `git.ErrLimit`, envuelto con la orden («git fetch --prune origin: pasó el límite de 5m0s»), para **todas** las órdenes git, también las que hablan con el remoto, y mirado antes que el texto o el código de salida. No es `*RemoteError`: este sigue siendo solo un fallo de red o de autenticación (especificación §6.9, arquitectura §3.9). Un `Clone`/`Fetch` colgado da `ErrLimit`; uno que falla al momento por red, `*RemoteError`. Afecta a la tarea 25 (`classify` reconoce `git.ErrLimit` como «los límites de las órdenes cortas») y a la 24 (en el clon del arranque, `*git.RemoteError` **o** `git.ErrLimit` es infraestructura).
+- **El git del Engine no lee la configuración de la persona** (decidido por consenso en un debate; concreta «No se toca la configuración global»: ni se escribe ni se lee). El Engine corre con el usuario de la persona, y su `credential.helper` (en esta máquina, `store`) o un `GIT_ASKPASS` heredado subirían como la persona si GitHub rechaza el token; sus ganchos, firma, `autocrlf` o `insteadOf` cambiarían lo que hace git. Cada orden lleva además `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_ASKPASS=` (vacía) y `LC_ALL=C` (los errores se clasifican por el texto de git, que sin eso sale en español), y `GIT_CONFIG_COUNT=3`: a la cabecera del token se añaden `core.excludesFile=/dev/null` y `core.attributesFile=/dev/null`, porque `~/.config/git/ignore` y `attributes` se leen aunque se aísle la configuración. Donde arquitectura §3.9 y esta tarea dicen `GIT_CONFIG_COUNT=1`, ahora es 3; la decisión 18 (el token en `GIT_CONFIG_*`) no cambia. También va `GIT_CONFIG_PARAMETERS=` (vacía), para que no entre la configuración de un `git -c` que lance el Engine. `GIT_CONFIG_GLOBAL` pide git ≥ 2.32 (no 2.31 como dice arquitectura §3.9): con uno más viejo se ignora sin avisar y se volvería a leer la configuración de la persona.
+
+- **Variables heredadas que dicen a git qué repositorio usar** (decidido por consenso en un debate): `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` y las demás de `git rev-parse --local-env-vars`, más `GIT_NAMESPACE`, llegan a cada orden porque `proc` añade `Cmd.Env` a `os.Environ()`. Con `GIT_DIR` puesta (un `go test` o un Engine lanzado desde un gancho de git o un `rebase -x`), las órdenes irían a ese repositorio y no al clon; vaciarlas no sirve (`GIT_DIR=` vacía también rompe git). Pasó de verdad al revisar esta tarea: un `go test` con `GIT_DIR` apuntando a agent-kit escribió commits en él. `git` gana `ClearInheritedRepo() ([]string, error)`, que las quita del entorno del proceso (`os.Unsetenv`) y devuelve sus nombres; es solo para el arranque. `Repo` no lanza git si alguna sigue puesta (error sin clase que dice el nombre, nunca el valor). `proc` no cambia. La llaman `main` (tarea 24) y el `TestMain` de cada paquete que pruebe con git real (`git` ya; `factory`, tarea 23).
 
 ## Referencias
 

@@ -109,6 +109,11 @@ A mano:
 - [ ] Con `--brain` apuntando a un Brain inválido (sin `plantilla/Dockerfile`), sale con 1 y el motivo.
 - [ ] Contra prueba-bucle-ralph, el arranque termina, aparece el clon en `<carpeta>/clon` sin el token en `.git/config` y el log está en `<carpeta>/logs/engine.log` con el token tachado. Hasta la tarea 38, el arranque espera por la falta de `do-proyecto`; se puede comprobar con `--brain` y un repositorio que ya lo tenga, o comprobar solo que espera con el mensaje claro.
 
+## Cambios respecto al plan
+
+- **El límite de las órdenes git** (de la tarea 14): una orden git que pasa su límite (5 min) da un error que envuelve `git.ErrLimit`, no `*git.RemoteError`, también en `Clone` y `Fetch` (un clon colgado). En el paso 2, `*git.RemoteError` **o** `git.ErrLimit` es infraestructura: espera y reintenta; con `--run-once`, `errWouldWait`.
+- **Variables de git heredadas** (de la tarea 14): lo primero de `main`, antes de lanzar nada, es `git.ClearInheritedRepo()`; si da error, sale con 1. Los nombres que quita se guardan y se apuntan en el log en cuanto existe (`logging.New` va después de `config.Load` y del cerrojo), **solo los nombres** (un `GIT_CONFIG_PARAMETERS` heredado puede llevar un token). Sin eso, `Repo` se niega a lanzar git. Se comprueba a mano: lanzado con `GIT_DIR=/tmp/x/.git`, el log nombra `GIT_DIR` sin su valor y el clon funciona.
+
 ## Referencias
 
 - `../especificacion.md` §6.1, §2.1, §2.2, §3, §6.9 (lo que termina el proceso), §8.6, §8.9, decisiones 15, 45 y 50.
