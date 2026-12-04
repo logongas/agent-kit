@@ -74,7 +74,7 @@ golangci-lint run
 - [ ] Las pruebas con `httptest` de todos los casos pasan.
 - [ ] Antes de lanzarlo, la persona ha visto qué cambia en el tablero de bash.
 - [ ] Contra prueba-bucle-ralph: el tablero de bash se adopta (mismo número) y queda con Backlog, Pendiente, las cuatro fases, Hecho, Humano y Respondido en ese orden y con los colores de especificación §5. La segunda ejecución no cambia nada.
-- [ ] Contra prueba-bucle-ralph: el resto de llamadas funcionan y el cupo gastado por `Cards` es de pocos puntos (se mira `X-RateLimit-Remaining` antes y después).
+- [ ] Contra prueba-bucle-ralph: el resto de llamadas funcionan y el cupo gastado por `Cards` es de pocos puntos (se mira con `GET /rate_limit`, que no gasta cupo, antes y después: el cliente no guarda el cupo; tarea 16).
 - [ ] «Resultado» dice lo comprobado y lo que queda (organizaciones).
 
 ## Resultado

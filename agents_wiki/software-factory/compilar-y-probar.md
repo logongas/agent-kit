@@ -65,6 +65,9 @@ Reglas al tocar el código:
   `0o600` (G306 avisa de un `os.WriteFile` con más) y luego se hace
   `os.Chmod(ruta, modo|0o100)` con el modo de `os.Stat` (`writeScript` en
   [`git/config_test.go`](/software-factory/engine/internal/git/config_test.go)).
+- **`gosec` G101** toma por una credencial escrita en el código una constante de nombre `token` con
+  un valor de mucha entropía, también en los tests (`"ghp_tokenDePrueba1234567890"` salta;
+  `"ghp_secreto123"` pasa). En un test se usa un token de prueba corto, sin `//nolint`.
 - **`staticcheck` ST1005** toma un mensaje de error que acaba en `..` por uno que acaba en
   puntuación y lo rechaza. Se arregla poniendo los puntos entre comillas (`«..»`).
 - **`unparam`** mira también los helpers de los tests: avisa de uno que siempre recibe el mismo
@@ -100,7 +103,9 @@ Reglas al tocar el código:
 
 ## Probar una regla de `depguard` sobre una biblioteca que no está en `go.mod`
 
-Para ver que la regla de go-github falla fuera de `engine/internal/github` sin añadir la biblioteca
-al módulo: se copia el módulo a `/tmp`, se crea allí un módulo falso con la ruta de go-github, se
-apunta a él con una directiva `replace` en el `go.mod` de la copia, se importa desde otro paquete y
-se lanza `golangci-lint run` en la copia. El módulo real no se toca.
+Para ver que una regla que limita una biblioteca a un paquete falla fuera de él sin añadir la
+biblioteca al módulo: se copia el módulo a `/tmp`, se crea allí un módulo falso con la ruta de la
+biblioteca, se apunta a él con una directiva `replace` en el `go.mod` de la copia, se importa desde
+otro paquete y se lanza `golangci-lint run` en la copia. El módulo real no se toca. Con una
+biblioteca que ya está en `go.mod` (go-github, githubv4) basta con importarla desde otro paquete en
+la copia.

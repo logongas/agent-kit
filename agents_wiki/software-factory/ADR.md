@@ -950,3 +950,95 @@ lanza con `realGit`, que no se registra.
 Un `proc.Runner` falso: la arquitectura no los quiere.
 **Consecuencias:** una prueba nueva del paquete que prepare con git tiene que usar `setupGit`;
 con `-run` solo se miran las órdenes de las pruebas lanzadas. No ve un `--refmap=+…`.
+
+## ADR-66 · Los errores GraphQL se clasifican con una copia de la respuesta que el transporte deja en un hueco del ctx
+
+**Contexto:** arquitectura §3.10 pide clasificar los errores GraphQL igual que los de REST: por el
+código HTTP si no es 200 y por el `type` de cada error si llega con 200. githubv4
+(shurcooL/graphql) no deja ver ninguna de las dos cosas: con un no 200 da un error de texto sin
+tipo, y con 200 solo decodifica `message` y `locations`.
+**Decisión:** `client.query` mete en el ctx un hueco (como hace `httptrace`) y `rateTransport`
+apunta ahí una copia de la respuesta y de su cuerpo, sin interpretarla. Con ella, `query` decide:
+- si no es 200, la pasa por `gogithub.CheckResponse`, que da los mismos tipos que REST y así
+  `classify` es una sola función para los dos;
+- si es 200 con `errors`, un `RATE_LIMITED` en **cualquier** posición manda sobre el primer error
+  (si hay que esperar, da igual qué más haya fallado); si no, se clasifica el primero por su
+  `type`, y un `type` permanente lleva el código HTTP equivalente (`NOT_FOUND` 404, `FORBIDDEN`
+  403, `UNPROCESSABLE` 422), para que el «del tablero» de `classify` (decisión 32) valga igual
+  para REST y GraphQL;
+- con error, los datos parciales de la respuesta no se usan.
+
+Las mutaciones (tarea 18) van por un `client.mutate` igual.
+**Alternativas descartadas:** un `graphQLTransport` que convierta los errores, en una capa aparte
+o dentro de `rateTransport`: rompe el contrato de `http.RoundTripper` (no interpretar la
+respuesta) más allá de la única excepción, el cupo. Mirar solo el primer error: un `RATE_LIMITED`
+detrás de otro error se tomaría por un fallo del issue o por infraestructura y no se esperaría
+hasta `Reset`. Usar los datos parciales: quien llama no sabría qué parte vale.
+**Consecuencias:** ninguna llamada GraphQL usa `c.gql` directamente. Un 200 sin `errors` que no
+se puede decodificar (una struct de consulta mal escrita) queda como infraestructura y se
+reintentaría para siempre: las consultas se prueban con respuestas reales.
+
+## ADR-67 · go-github va sin su comprobación de cupo, y un límite que no dice hasta cuándo esperar es infraestructura
+
+**Contexto:** el cliente no guarda el cupo entre llamadas: lo lee de la respuesta en curso
+(decisión de la persona, en arquitectura §3.10). go-github v93, por su cuenta, sí lo guarda: tras
+una respuesta con `X-RateLimit-Remaining: 0` corta las peticiones siguientes con su propio
+`*RateLimitError` sin salir a la red, y mientras dura un `Retry-After` con `*AbuseRateLimitError`.
+Ninguno de los dos es `*ErrorResponse`.
+**Decisión:** go-github va con `WithDisableRateLimitCheck`: toda petición sale a la red y el cupo
+lo decide solo `rateTransport`. Lo que no es `*github.RateLimitError` del paquete (un
+`*AbuseRateLimitError`, el `*RateLimitError` de go-github, un 429 sin cabeceras, un 403 de cupo
+sin `Retry-After` ni `X-RateLimit-Reset`, un `RATE_LIMITED` de GraphQL sin cabeceras) es
+infraestructura, nunca `*PermanentError`.
+**Alternativas descartadas:** dejar la comprobación de go-github: sería un estado de cupo oculto,
+contra lo que dice §3.10, y su error no lleva el `Reset` del paquete. Tomar el límite secundario
+como `*PermanentError`: repetir sí lo arregla, y contaría como fallo del issue.
+**Consecuencias:** un límite sin hora de espera se reintenta con la espera de infraestructura de
+`infra` (1, 2, 5, 10… min). Nunca se usa la consulta `rateLimit`; el cupo se mide a mano con
+`GET /rate_limit`, que no lo gasta.
+
+## ADR-68 · Cada petición a GitHub tiene un plazo de 60 s, en el `http.Client`
+
+**Contexto:** ni la arquitectura ni la especificación ponían plazo a las peticiones a GitHub. Sin
+él, una conexión colgada para la factoría para siempre. GitHub corta en su lado las que pasan de
+10 s.
+**Decisión:** 60 s por petición, del envío al final del cuerpo, en el `http.Client` de los dos
+clientes (REST y GraphQL). `newWithURLs` recibe el plazo para que las pruebas usen uno corto.
+**Alternativas descartadas:** el plazo en el ctx: el error no llevaría la URL y se confundiría con
+la parada. En `factory.infra`: mide la operación entera, con todas sus páginas.
+`Transport.ResponseHeaderTimeout`: no cubre la lectura del cuerpo.
+**Consecuencias:** el error de `http.Client.Timeout` cumple
+`errors.Is(err, context.DeadlineExceeded)`, así que por el error no se distingue de una parada:
+quien tenga que saber si es la parada mira su propio `ctx.Err()` (tarea 25). Es infraestructura
+(ADR-69).
+
+## ADR-69 · Los errores de infraestructura de GitHub llevan el centinela `github.ErrUnavailable`, sin ser una clase nueva
+
+**Contexto:** arquitectura §7 dice que la infraestructura es una lista cerrada (lo que no está en
+ella, con el issue elegido, es `*failure`) y que no hay «sentinelas de más». Pero el `classify`
+puro de `factory` no puede saber que un `*url.Error`, un 5xx o un error GraphQL sin clase vienen
+de GitHub: un GitHub lento acabaría como fallo del issue.
+**Decisión:** `github` envuelve con `ErrUnavailable` todo error de infraestructura: 5xx, red, plazo
+vencido, 401 (que lleva además `ErrUnauthorized`), error GraphQL desconocido y límite que no dice
+hasta cuándo esperar. No lo llevan `*RateLimitError`, `*PermanentError`, `*BoardGoneError` ni el
+ctx cancelado, que sale tal cual. `factory` lo reconoce con `errors.Is`. Es lo mismo que
+`sandbox.ErrUnavailable` y `git.ErrLimit` (ADR-55): **no añade ninguna clase** a §7, solo hace
+reconocible una entrada que ya está en su lista («errores de GitHub que no son
+`PermanentError`»). Por eso no se cambia `arquitectura.md`.
+**Alternativas descartadas:** que `factory` mire tipos de la red y de go-github: tendría que
+conocer go-github, que solo puede importar `github` (depguard). Tomar como infraestructura todo
+error sin clase: rompe la lista cerrada de §7.
+**Consecuencias:** un error de infraestructura nuevo de `github` se envuelve con `ErrUnavailable`
+o acabará como `*failure`.
+
+## ADR-70 · El token solo va al host de la petición que lanza el Engine
+
+**Contexto:** `http.Client` quita `Authorization` al seguir un redirect a otro host, pero
+`rateTransport` pone la cabecera después, en cada `RoundTrip`, también en los redirects. Además,
+go-github guarda en sus errores la petición que llegó al transporte.
+**Decisión:** `rateTransport` pone el token solo si la petición va al mismo host que la primera de
+la cadena de redirects, y lo pone en una copia: la respuesta apunta a la petición sin el token.
+**Alternativas descartadas:** no seguir redirects: GitHub los usa (repositorios renombrados).
+Confiar en `http.Client`: no ve la cabecera, que aún no está puesta.
+**Consecuencias:** lo comprueba `TestRedirectToOtherHostWithoutToken`. Quien añada otro transporte
+o cliente HTTP en el paquete pone el token de la misma forma.

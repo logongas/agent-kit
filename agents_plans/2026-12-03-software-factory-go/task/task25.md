@@ -133,6 +133,8 @@ Con fakes y `testing/synctest`:
 
 - **Los límites de las órdenes cortas** (de la tarea 04): `proc.Run` da un error sin tipo cuando vence un límite (con `Result.LimitHit`), y `classify` no ve el `Result`. Los paquetes de borde lo convierten en un error que entra en la lista cerrada: `sandbox.ErrUnavailable` para las órdenes `sbx` (tarea 20), el que elija `git` (tarea 14) y el de `docker build` (tarea 22). `classify` reconoce esos, no el error de `proc`.
   - **Elegido en la tarea 14**: `git.ErrLimit` (centinela, con `errors.Is`), para cualquier orden git, también las que hablan con el remoto. No es `*git.RemoteError`, que sigue siendo solo red o autenticación: `classify` reconoce los dos como infraestructura.
+- **Los errores de GitHub que son infraestructura** (de la tarea 16): un `classify` puro no sabe que un `*url.Error`, un 5xx o un error GraphQL sin clase vienen de GitHub. `github` envuelve todos los de infraestructura (5xx, red, plazo vencido, error GraphQL desconocido, 401) con el centinela `github.ErrUnavailable` (un 401 lleva además `ErrUnauthorized`), y `classify` lo reconoce con `errors.Is`. `*github.RateLimitError` y `*github.BoardGoneError` no lo llevan; un `ctx` cancelado sale tal cual, sin él.
+  - Cada petición HTTP a GitHub tiene un plazo de 60 s dentro de `github`. Su error cumple también `errors.Is(err, context.DeadlineExceeded)`, así que la parada no se deduce del error: la decide `infra` mirando su propio `ctx.Err()`. Prueba de `infra`: un plazo vencido de GitHub con el `ctx` vivo se reintenta (y con el issue elegido no da `*failure`); con el `ctx` cancelado sale sin esperar.
 
 ## Referencias
 

@@ -8,7 +8,7 @@ description: Client con go-github y githubv4 sobre un rateTransport que pone el 
 
 ## Objetivo
 
-Crear el cliente de GitHub (REST y GraphQL) con un solo transporte que tiene el token, vigila el cupo y convierte el cupo agotado en un error tipado. También leer la cuenta del token y sus *scopes*.
+Crear el cliente de GitHub (REST y GraphQL) con un solo transporte que tiene el token, reconoce el cupo agotado y lo convierte en un error tipado. También leer la cuenta del token y sus *scopes*.
 
 ## Depende de
 
@@ -21,9 +21,9 @@ Tarea 02.
 En `engine/internal/github/`. Es el único paquete con go-github (la última versión mayor al implementar) y `github.com/shurcooL/githubv4`.
 
 ```go
-type client struct { rest *gogithub.Client; gql *githubv4.Client; repo config.Repo; limits *rateTransport }
+type client struct { rest *gogithub.Client; gql *githubv4.Client; repo config.Repo }
 func New(token config.Secret, repo config.Repo) Client
-func newWithURLs(token config.Secret, repo config.Repo, restURL, gqlURL string) *client // para httptest
+func newWithURLs(token config.Secret, repo config.Repo, restURL, gqlURL string, timeout time.Duration) *client // para httptest
 
 type Account struct{ Login string; ID int64; Name string; Scopes []string }
 func (c *client) Account(ctx context.Context) (Account, error) // GET /user, cabecera X-OAuth-Scopes
@@ -46,7 +46,7 @@ var ErrUnauthorized = errors.New("token no válido")
 
 - **`rateTransport`** (`http.RoundTripper`):
   - pone `Authorization: bearer <token>` (el token solo vive aquí);
-  - guarda `X-RateLimit-Remaining` y `X-RateLimit-Reset`;
+  - no guarda el cupo entre llamadas: lo lee de la respuesta en curso;
   - convierte 403/429 con `X-RateLimit-Remaining: 0` o con `Retry-After` en `*RateLimitError`, con `Reset` sacado de la cabecera o de `Retry-After`;
   - nunca usa la consulta `rateLimit`.
 - **Clasificación de errores** (arquitectura §3.10, decisión 20): el `rateTransport` y una función sin exportar `classify`, que usan todas las llamadas de las tareas 17-19, dejan cada error en una de tres clases:
@@ -64,7 +64,7 @@ var ErrUnauthorized = errors.New("token no válido")
   - quien llama (tarea 24) comprueba que hay `repo`, `project` y `workflow` (`workflow` hace falta para subir commits que cambian `.github/workflows/`; especificación §2.2, decisión 45).
 - Los errores no llevan la cabecera ni el token. Los de go-github llevan la URL, y eso vale.
 - Cada petición lleva el `ctx` (linter `noctx`).
-- El cliente no tiene estado salvo las cabeceras de cupo que guarda el transporte. La caché de permisos irá en `factory`.
+- El cliente no tiene estado. La caché de permisos irá en `factory`.
 
 ## Fuera de esta tarea
 
@@ -79,14 +79,22 @@ golangci-lint run
 
 Con `httptest.Server` (no se mockea go-github: se le da otro `BaseURL`):
 
-- [ ] `github.go` solo tiene `Client`. `<paquete>.go` solo tiene la interfaz, con un comentario por método; la implementación es un tipo sin exportar con `var _ <Interfaz> = (*<tipo>)(nil)`; quien la usa la guarda como interfaz.
-- [ ] `Account` lee login, id, nombre y `X-OAuth-Scopes: repo, project, workflow, read:org` como cuatro scopes; sin cabecera, `Scopes` es nil.
-- [ ] El servidor recibe `Authorization` con el token, y el token no aparece en ningún error devuelto.
-- [ ] Un 403 con `X-RateLimit-Remaining: 0` y `X-RateLimit-Reset` da `*RateLimitError` con esa hora; un 429 con `Retry-After: 60`, ahora + 60 s.
-- [ ] Una petición GraphQL de prueba pasa por el mismo transporte.
-- [ ] Tabla de `classify`: 422 y 404 → `*PermanentError` con el código y el mensaje; 401 → `errors.Is(err, ErrUnauthorized)`, sin `*PermanentError`; 500 y un error de red → ni `*PermanentError` ni `*RateLimitError`; 403 de cupo → `*RateLimitError`.
-- [ ] En una petición del tablero, un `NOT_FOUND` del proyecto y un 422 por una opción que no existe dan `*BoardGoneError`, no `*PermanentError`.
-- [ ] Tabla de errores GraphQL con HTTP 200 por `type`: `RATE_LIMITED` → `*RateLimitError`; `NOT_FOUND`, `FORBIDDEN` y `UNPROCESSABLE` → `*PermanentError`; otro `type` o ninguno → infraestructura.
+- [x] `github.go` solo tiene `Client`. `<paquete>.go` solo tiene la interfaz, con un comentario por método; la implementación es un tipo sin exportar con `var _ <Interfaz> = (*<tipo>)(nil)`; quien la usa la guarda como interfaz.
+- [x] `Account` lee login, id, nombre y `X-OAuth-Scopes: repo, project, workflow, read:org` como cuatro scopes; sin cabecera, `Scopes` es nil.
+- [x] El servidor recibe `Authorization` con el token, y el token no aparece en ningún error devuelto.
+- [x] Un 403 con `X-RateLimit-Remaining: 0` y `X-RateLimit-Reset` da `*RateLimitError` con esa hora; un 429 con `Retry-After: 60`, ahora + 60 s.
+- [x] Una petición GraphQL de prueba pasa por el mismo transporte.
+- [x] Tabla de `classify`: 422 y 404 → `*PermanentError` con el código y el mensaje; 401 → `errors.Is(err, ErrUnauthorized)`, sin `*PermanentError`; 500 y un error de red → ni `*PermanentError` ni `*RateLimitError`; 403 de cupo → `*RateLimitError`.
+- [x] En una petición del tablero, un `NOT_FOUND` del proyecto y un 422 por una opción que no existe dan `*BoardGoneError`, no `*PermanentError`.
+- [x] Tabla de errores GraphQL con HTTP 200 por `type`: `RATE_LIMITED` → `*RateLimitError`; `NOT_FOUND`, `FORBIDDEN` y `UNPROCESSABLE` → `*PermanentError`; otro `type` o ninguno → infraestructura.
+
+## Cambios respecto al plan
+
+- **No se guarda el cupo** (decisión de la persona; cambia arquitectura §3.10, que ya lo dice, y la tarea 19). El cupo se lee de las cabeceras de la respuesta que lo agota (el 403/429 en `rateTransport`, el `RATE_LIMITED` con HTTP 200 en `client.query`) y no se guarda `X-RateLimit-Remaining/Reset`, y `client` no tiene el campo `limits`: nadie los leería. `Reset` sale de `Retry-After` o de `X-RateLimit-Reset` con `Remaining: 0`; un `RATE_LIMITED` de GraphQL o un 403 de cupo sin ninguna de las dos es infraestructura. go-github va con `WithDisableRateLimitCheck`, para que no corte peticiones con su propio cupo. La prueba manual del cupo gastado (tarea 19) se hace con `GET /rate_limit`, que no gasta cupo.
+- **GraphQL por `client.query`**: githubv4 pierde el código HTTP de una respuesta que no es 200 y el `type` de los errores. `client.query` pone en el `ctx` un hueco donde `rateTransport` apunta una copia de la respuesta (sin interpretarla, como `httptrace`) y clasifica con ella: si no es 200, con `gogithub.CheckResponse` (los mismos tipos que REST); si es 200 con `errors`, por su `type`. Un `type` permanente lleva el código HTTP equivalente (`NOT_FOUND` 404, `FORBIDDEN` 403, `UNPROCESSABLE` 422). `classify(err, board bool)`: con `board`, un 404 o 422 (HTTP o `NOT_FOUND`/`UNPROCESSABLE`) es `*BoardGoneError`.
+- **`ErrUnavailable`**: centinela nuevo que envuelve todo error de infraestructura (5xx, red, plazo vencido, 401, error GraphQL desconocido, límite secundario sin `Retry-After`, 429 sin cabeceras), para que el `classify` de `factory` (tarea 25) pueda reconocer la lista cerrada de arquitectura §7. Un 401 lleva `ErrUnavailable` y `ErrUnauthorized`. El `ctx` cancelado sale tal cual.
+- **Plazo de 60 s por petición** HTTP en los dos clientes: sin él, una conexión colgada pararía la factoría. `newWithURLs` recibe además el plazo (`New` pasa 60 s).
+- **El token solo va al host de la petición del Engine**: un redirect a otro host sale sin `Authorization`.
 
 ## Referencias
 

@@ -77,6 +77,11 @@ Con `httptest.Server` que comprueba el **texto de la consulta y las variables** 
 
 _(Se rellena al hacer la tarea.)_
 
+## Cambios respecto al plan
+
+- **Las llamadas GraphQL pasan por `client.query`** (de la tarea 16): githubv4 pierde el código HTTP y el `type` de los errores, así que `client.query(ctx, board, q, vars)` pide al transporte una copia de la respuesta y clasifica con ella. Las mutaciones necesitan un `client.mutate` igual (con el `input`), que se añade en esta tarea; ningún método llama a `c.gql` directamente. Con error no se usan los datos parciales de la respuesta. El comentario de `Client` en `github.go` nombra entonces `*BoardGoneError` entre sus errores.
+- **A comprobar contra GitHub** (tarea 19): con `board`, cualquier `NOT_FOUND` es `*BoardGoneError`, también el de un `issueNodeID` que ya no existe en `AddCard`; y si GitHub da el error de opción desconocida de `Status` sin `type`, sería infraestructura y no `*BoardGoneError`.
+
 ## Referencias
 
 - `../arquitectura.md` §3.10 (consulta de tarjetas y clasificación de errores), §6 («Tablero desaparecido»), §9, decisión 32.

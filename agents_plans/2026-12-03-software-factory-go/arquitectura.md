@@ -615,7 +615,7 @@ type PushRefusedError struct{ Branch, Msg string }
 
 ```go
 // Client, en github.go: todo lo que el Engine hace en GitHub (los métodos de abajo).
-type client struct { rest *gogithub.Client; gql *githubv4.Client; repo config.Repo; limits *rateTransport }
+type client struct { rest *gogithub.Client; gql *githubv4.Client; repo config.Repo }
 func New(token config.Secret, repo config.Repo) Client
 
 // Arranque
@@ -689,7 +689,7 @@ var ErrUnauthorized = errors.New("token no válido")
   }
   ```
   Si el issue status no viene en REST con go-github, se añade aquí `status { name }` del issue (*a comprobar* el nombre del campo).
-- **Cupo:** un `rateTransport` (`http.RoundTripper`) envuelve el transporte de los dos clientes. Pone la cabecera `Authorization`, guarda `X-RateLimit-Remaining/Reset` y convierte 403/429 con cupo agotado (o con `Retry-After`) en `*RateLimitError`. Nunca se usa la consulta `rateLimit`.
+- **Cupo:** un `rateTransport` (`http.RoundTripper`) envuelve el transporte de los dos clientes. Pone la cabecera `Authorization` y convierte 403/429 con cupo agotado (o con `Retry-After`) en `*RateLimitError`. Cuando se agota, la espera sale de la respuesta en curso: `Retry-After`, o `X-RateLimit-Reset` si `X-RateLimit-Remaining` es 0; sin ninguna de las dos, es infraestructura. No se guarda estado entre llamadas. Nunca se usa la consulta `rateLimit`; para medir el cupo a mano se usa `GET /rate_limit`, que no lo gasta. Cambiado en la tarea 16 por decisión de la persona: antes, el transporte guardaba `X-RateLimit-Remaining/Reset` en un campo `limits` del cliente, que nadie leía.
 - **Clasificación de errores:** `rateTransport` y una función `classify` dejan cada error en una de tres clases: `*RateLimitError` (esperar hasta `Reset`), `*PermanentError` (4xx que no son cupo ni 401) y el resto (5xx, red, 401), que es infraestructura. Un 401 se envuelve con `ErrUnauthorized` para que el log diga «token no válido». Antes de `classify`, cada método trata los 404 que no son errores: en `BranchExists` es «no existe» y en `Permission` es «sin permiso» (`none`). En las operaciones del tablero, un `NOT_FOUND` del proyecto o del campo `Status`, o un 422 por una opción de `Status` que ya no existe, es `*BoardGoneError` y no `*PermanentError`: no es culpa del issue. Los errores de GraphQL que llegan con HTTP 200 se clasifican por su `type`: `RATE_LIMITED` es cupo; `NOT_FOUND`, `FORBIDDEN` y `UNPROCESSABLE` son `*PermanentError`; cualquier otro, o uno desconocido, es infraestructura. `factory` no mira códigos HTTP.
 - **Caché de permisos:** no está en `Client` (que no tiene estado), sino en `factory`, por vuelta.
 - El token solo está en el `rateTransport`. Los errores de go-github llevan la URL, no la cabecera.
