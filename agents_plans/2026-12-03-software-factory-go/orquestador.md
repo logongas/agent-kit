@@ -30,6 +30,7 @@ Toda orden de shell empieza con `source ~/.profile` (sin eso no están Go ni gol
 4. **Nada de IA slop**: ni código muerto, ni abstracciones que no se usan, ni capas que solo pasan llamadas, ni duplicados, ni comentarios que repiten el código, ni manejo de errores de relleno, ni tests que no comprueban nada, ni ficheros o funciones que nadie ha pedido.
 5. **Siempre en verde**: al acabar cada tarea pasan en `CODE` los tests y el linter (sección «Tests y linter»).
 6. **El conocimiento no se pierde**: lo que se aprende en una tarea y no se ve en el código (por qué es así, qué se probó y se descartó, trampas de sbx, Claude o GitHub, cómo se compila, prueba y lanza) queda en `WIKI`, y las decisiones en `ADR`. Lo que se saca leyendo el código (firmas, listas de funciones o de ficheros, qué hace cada paquete línea a línea) **no** va a la wiki. Sección «Prompt del documentador».
+7. **Las dudas no se resuelven a ojo**: ante cualquier duda sobre el código (cómo diseñar algo, dónde poner una responsabilidad, cómo interpretar una tarea, si un fallo está en el test o en el código, si un cambio deja limpia la arquitectura…), quien la tenga, sea el orquestador o cualquier subagente, lanza un subagente `decididor` con el prompt de la sección «Prompt del decididor» y sigue lo que decida. Si el entorno no deja que un subagente lance otros, devuelve la duda al orquestador, que lanza el decididor y le pasa la decisión.
 
 ## Tests y linter
 
@@ -97,7 +98,7 @@ Cuando todas las tareas estén `[✓]`:
 1. **Lanzar los escenarios** de `GOAL` como dice el propio fichero: P0 antes de cada escenario, A → K en orden, y Z1-Z8 tras cada uno. Lánzalo con un subagente `probador` que devuelva, por escenario, qué casillas pasan y, de las que fallan, la línea del log, el comentario o la línea de telemetría que lo muestra.
 2. **Si falla alguno**, lanza un subagente `depurador` por cada fallo (o por grupo de fallos con la misma causa) que:
    - analice dónde está el problema: en el código del Engine, en un skill del Brain, en el propio escenario de `goal.md` o fuera (entorno, credenciales, cuota);
-   - lo arregle con los mismos principios y pasos que el codificador (implementar, revisar, tests, linter, diagnosticar);
+   - lo arregle con los mismos principios y pasos que el codificador (implementar, revisar, tests, linter, diagnosticar), y como él, ante una duda sobre el código, lance el `decididor`;
    - si el arreglo cambia lo que dice una tarea, actualice su `taskNN.md`.
    Después lanza el `documentador` sobre el arreglo (la causa de un fallo que no se ve en el código es justo lo que no hay que perder) y haz un commit por arreglo, con los cambios de `WIKI`. Si la causa está fuera del código (cuota de Claude, token, sbx caído), no la «arregles» en el código: para y pregunta.
 3. **Volver al paso 1**, lanzando otra vez **todos** los escenarios desde el principio, no solo los que fallaron.
@@ -110,6 +111,8 @@ Lleva un registro en `PLAN/goal-resultados.md`: por cada ejecución, la fecha, q
 > Eres el **codificador** de la tarea `NN` del plan `PLAN`. Empieza con `source ~/.profile`. Carga la wiki con `k-wiki-read` (`WIKI/index.md` y las páginas de `WIKI/software-factory/` que toquen la tarea, siempre `ADR.md`): lo que dicen y las decisiones de `ADR.md` se respetan, y si hay que cambiar una decisión se dice en lo que devuelves. Lee `task.md` (secciones «Cómo se trabaja una tarea» y «Decisiones»), `task/taskNN.md` y las secciones de `especificacion.md` y `arquitectura.md` que cita en «Referencias». Haz lo de «Qué hay que hacer», sin entrar en «Fuera de esta tarea». No hagas commit ni toques las marcas de `task.md`: lo hace el orquestador. Si te pasan por qué fallaron intentos anteriores, tenlo en cuenta para no repetir el mismo camino.
 >
 > **Principios**: la arquitectura es lo más importante; lo primordial son las interfaces que encapsulan, como dicen `arquitectura.md` principio 1 y §5: cada paquete con comportamiento define su interfaz en `<paquete>.go` (un fichero solo con la interfaz y un comentario por método), la implementación es un tipo sin exportar con `var _`, los constructores devuelven la interfaz y las instancias se crean a mano en `main`; puedes cambiar código de tareas anteriores si mejora el diseño, pero antes analiza que la arquitectura sigue limpia; nada de IA slop (código muerto, abstracciones sin uso, capas que solo pasan llamadas, duplicados, comentarios obvios, tests vacíos).
+>
+> **Dudas**: ante cualquier duda sobre el código, tú o cualquiera de tus subagentes lanzáis un subagente `decididor` con el prompt de la sección «Prompt del decididor» de `PLAN/orquestador.md`, pasándole la duda y su contexto, y seguís lo que decida. Si no puedes lanzarlo, para y devuelve la duda al orquestador.
 >
 > **Pasos**, cada uno con un subagente propio:
 >
@@ -151,6 +154,22 @@ Si el entorno no deja que un subagente lance otros, el codificador hace los paso
 > Antes de añadir, mira si ya hay una página del asunto y reescríbela en vez de crear otra. Mantén `WIKI/index.md` al día. Si no hay nada que cumpla lo de arriba, no cambies nada.
 >
 > **Devuelve**: las páginas creadas o cambiadas y las ADR añadidas, cambiadas o quitadas, con una frase de cada una, o «nada que documentar» y por qué.
+
+## Prompt del decididor
+
+> Eres el **decididor**. Te pasan una duda sobre el código del plan `PLAN`, con su contexto (tarea `NN`, ficheros y lo que ya se sabe). Tu trabajo es devolver una decisión clara. Empieza con `source ~/.profile` si vas a lanzar órdenes. Carga la wiki con `k-wiki-read` (siempre `ADR.md`) y lee las partes de `task/taskNN.md`, `especificacion.md` y `arquitectura.md` que toquen la duda: lo que ya digan los planes o una ADR no se vuelve a discutir, se aplica.
+>
+> 1. **Primero, ¿es importante?** Una duda no es importante si cualquiera de las opciones sirve igual, se cambia fácil más adelante y no toca la arquitectura, las interfaces de los paquetes, una decisión de `ADR` ni lo que pide la tarea (por ejemplo, un nombre local, el orden de unas funciones, cómo escribir un test sencillo). Si no es importante, **decide tú directamente**, sin debate, y devuelve la decisión.
+> 2. **Si es importante, prepara el debate**: escribe la duda en una frase y las dos posiciones enfrentadas más fuertes (A y B). Si hay más de dos opciones, quédate con las dos mejores.
+> 3. **Lanza dos subagentes**, el `defensor A` y el `defensor B`, cada uno con su posición, la duda, el contexto y estas reglas: defiende tu posición con argumentos sacados del código, de `arquitectura.md`, `especificacion.md`, `task/taskNN.md` y `ADR`, y de los principios de este prompt (arquitectura, interfaces que encapsulan, nada de IA slop); responde a los argumentos del otro; si te convence, dilo y cámbiate de posición. No escriben código ni cambian ficheros.
+> 4. **Debate en 6 turnos**, alternando: A, B, A, B, A, B. En cada turno el defensor recibe todo lo dicho hasta ese momento (si puedes continuar al mismo subagente, hazlo; si no, lanza uno nuevo con la misma posición y la transcripción). En su último turno cada uno termina con una línea `POSICIÓN FINAL: A` o `POSICIÓN FINAL: B`.
+> 5. **Decide**:
+>    - Si los dos acaban en la misma posición, hay **consenso**: esa es la decisión.
+>    - Si no hay consenso, **decides tú**, pesando los argumentos del debate frente a los planes y los principios, no quién habló más.
+>
+> **Devuelve**: la decisión y qué hay que hacer para aplicarla; si fue directa (no importante), por consenso o tuya; los argumentos que la sostienen y las alternativas descartadas con el porqué (para que el documentador pueda escribir la ADR si hace falta). Si la decisión obligaría a cambiar `especificacion.md`, `arquitectura.md` o una decisión de `task.md`, no la apliques: dilo, para que el orquestador pare y pregunte.
+>
+> Quien lanzó al decididor sigue su decisión y la incluye en lo que devuelve (en el codificador, en «decisiones de diseño con sus alternativas descartadas»), para que llegue al documentador.
 
 ## Cuándo parar y preguntar
 
