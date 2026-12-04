@@ -86,3 +86,24 @@ sale con el código (`/software-factory/engine/cmd/software-factory/main.go`). L
 `os.Stderr` dentro de `run` (no se puede probar).
 **Consecuencias:** es provisional: cuando `main` monte el Engine (tarea 24) puede cambiar la forma de
 `run`.
+
+## ADR-07 · `config.Secret` se oculta también con `Format` y `MarshalText`
+
+**Contexto:** el token no puede salir nunca en un `fmt`, un `slog` ni un JSON (arquitectura §3.1),
+y la arquitectura solo le da `String` y `LogValue`. Con eso no basta: con `%#v` `fmt` llama a
+`GoString`; con un verbo que no vale para un string (`%d`) `fmt` imprime
+`%!d(config.Secret=<token>)` sin llamar a ningún método; y `LogValue` solo actúa cuando el valor
+del atributo es el propio `Secret`: `slog.NewJSONHandler(...).Info("x", "cfg", cfg)` y
+`json.Marshal(cfg)` serializan el struct con `encoding/json` y sacaban el token.
+**Decisión:** `Secret` lleva además `Format(fmt.State, rune)`, que escribe `***` con cualquier
+verbo, y `MarshalText()`, que devuelve `***`
+(`/software-factory/engine/internal/config/secret.go`). No lleva `GoString` ni `UnmarshalText`.
+**Alternativas descartadas:** solo `String` (falla con `%#v`); solo `GoString` además de `String`
+(falla con `%d`); `GoString` junto a `Format` (con `Format`, `fmt` nunca lo llama: código muerto);
+no añadir `MarshalText` porque hoy nadie serializa `Config` (la seguridad del token no puede
+depender de qué handler de `slog` se use).
+**Consecuencias:** `Format` y `MarshalText` parecen sobrar al lado de `String` y `LogValue`, pero
+no se quitan: cada uno tapa un camino distinto, y las pruebas de `secret_test.go`
+recorren los verbos `%v %+v %#v %s %d %x %q` y `slog` de texto y JSON. Serializar `Config` y
+volver a leerla deja el token en `***`: `Config` no se guarda para releerla. El `_, _ =` de
+`Format` es inevitable, porque `Format` no devuelve error.

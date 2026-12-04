@@ -56,6 +56,14 @@ Reglas al tocar el código:
   con `slog.` (arquitectura §14).
 - **`errcheck` y `fmt.Fprint*`**: no avisa si se escribe en `os.Stderr` (está en sus exclusiones),
   pero sí sobre un `io.Writer` cualquiera (ADR-06).
+- **`gosec` G304** avisa de `os.ReadFile(ruta)` con la ruta en una variable. Se arregla con
+  `os.ReadFile(filepath.Clean(ruta))`, sin `//nolint`.
+
+## Tests
+
+- `go vet`, que también lanza `go test`, avisa de un verbo que no casa con el tipo (`%d` sobre un
+  string) si el formato es un literal. Un test que pruebe varios verbos sobre el mismo valor los
+  pone en una variable (`for _, verb := range []string{...}`).
 
 ## Probar una regla de `depguard` sobre una biblioteca que no está en `go.mod`
 
