@@ -265,6 +265,8 @@ func (f *factory) closeAttempt(ctx context.Context, t *turnCtx, roundSHA string)
 	if err := f.pushBranch(ctx, dev, squash); err != nil {
 		return joinCleanup(err, f.undoSquash(ctx))
 	}
+	// Con la fusión en GitHub, la respuesta Cerrar ya está aplicada.
+	t.roundURL = ""
 	t.log.Info("fusión subida", "rama", dev, "commit", squash)
 	checked, err := f.checkClose(ctx, t, squash)
 	if err != nil || checked == "" {
@@ -366,6 +368,7 @@ func (f *factory) closeEmpty(ctx context.Context, t *turnCtx, roundSHA string) e
 		return &failure{reason: "nada que fusionar"}
 	}
 	t.log.Info("la fusión ya estaba subida: se termina el cierre", "fusión", squash)
+	t.roundURL = ""
 	return f.finishClose(ctx, t, squash, checked)
 }
 
@@ -387,7 +390,7 @@ func (f *factory) closeNetFailed(ctx context.Context, t *turnCtx, out string) er
 	}
 	t.log.Info("la red de seguridad del cierre falla: no se sube nada y el issue vuelve a Pendiente")
 	verification := f.texts.Verification(comment.VerificationData{Branch: f.cfg.DevBranch, Squash: true, Output: out})
-	if err := f.publish(ctx, t.issue.Number, verification); err != nil {
+	if err := f.publishAnswer(ctx, t, verification); err != nil {
 		return err
 	}
 	if err := f.move(ctx, t, colPending); err != nil {
@@ -396,10 +399,11 @@ func (f *factory) closeNetFailed(ctx context.Context, t *turnCtx, out string) er
 	return f.removeBox(ctx, t)
 }
 
-// checkClose comprueba la fusión ya subida, squash (especificación §6.5 paso 5): HEAD en origin/<rama>,
-// y origin/<rama> sin diferencias con origin/issue-N salvo la copia de la telemetría. Devuelve el SHA de
-// origin/issue-N comprobado. Si no cuadra, abre la ronda fallos con lo que no cuadra y devuelve "": la
-// fusión ya está en GitHub, así que no se deshace nada ni se arregla sola (decisión 35).
+// checkClose comprueba la fusión ya subida, squash (especificación §6.5 paso 5): squash en la historia
+// de origin/<rama>, aunque otro haya subido después, y sin diferencias con origin/issue-N salvo la copia
+// de la telemetría. Devuelve el SHA de origin/issue-N comprobado. Si no cuadra, abre la ronda fallos
+// con lo que no cuadra y devuelve "": la fusión ya está en GitHub, así que no se deshace nada ni se
+// arregla sola (decisión 35).
 func (f *factory) checkClose(ctx context.Context, t *turnCtx, squash string) (string, error) {
 	// Tras un push desde el host, el clon solo vale después de un Fetch (ADR-117).
 	if err := f.fetchOrigin(ctx); err != nil {
@@ -407,25 +411,25 @@ func (f *factory) checkClose(ctx context.Context, t *turnCtx, squash string) (st
 	}
 	n := t.issue.Number
 	dev, issue := "refs/remotes/origin/"+f.cfg.DevBranch, "refs/remotes/origin/"+issueBranch(n)
-	var shas [3]string
-	for i, rev := range []string{"HEAD", dev, issue} {
-		var err error
-		if shas[i], err = f.repo.RevParse(ctx, rev); err != nil {
-			return "", fmt.Errorf("leer %s: %w", rev, err)
-		}
+	checked, err := f.repo.RevParse(ctx, issue)
+	if err != nil {
+		return "", fmt.Errorf("leer %s: %w", issue, err)
 	}
-	head, remote, checked := shas[0], shas[1], shas[2]
+	inside, err := f.contains(ctx, dev, squash)
+	if err != nil {
+		return "", err
+	}
 	mismatch := &comment.Mismatch{DevBranch: f.cfg.DevBranch, SHA: squash, Title: t.issue.Title}
-	if head == remote {
-		diff, err := f.repo.ChangedFiles(ctx, dev, issue)
+	if inside {
+		diff, err := f.repo.ChangedFiles(ctx, squash, issue)
 		if err != nil {
-			return "", fmt.Errorf("comparar la rama de desarrollo con %s: %w", issueBranch(n), err)
+			return "", fmt.Errorf("comparar la fusión con %s: %w", issueBranch(n), err)
 		}
 		if mismatch.Files = mergeDiff(diff, telemetryCopy(t.folder)); len(mismatch.Files) == 0 {
 			return checked, nil
 		}
 	}
-	t.log.Warn("la fusión subida no cuadra: ronda fallos", "HEAD", head, "origin", remote, "ficheros", mismatch.Files)
+	t.log.Warn("la fusión subida no cuadra: ronda fallos", "en origin", inside, "ficheros", mismatch.Files)
 	round := f.texts.FailuresRound(comment.FailuresData{
 		Marker:   comment.Marker{Kind: comment.RoundFailures, Issue: n, SHA: checked},
 		Person:   f.cfg.Person,
@@ -434,7 +438,7 @@ func (f *factory) checkClose(ctx context.Context, t *turnCtx, squash string) (st
 	return "", f.openRound(ctx, t, round)
 }
 
-// mergeDiff son los ficheros de diff, los que difieren entre la rama de desarrollo e issue-N, sin
+// mergeDiff son los ficheros de diff, los que difieren entre la fusión o la rama de desarrollo e issue-N, sin
 // telemetryPath, la copia de la telemetría que solo lleva el squash.
 func mergeDiff(diff []string, telemetryPath string) []string {
 	return slices.DeleteFunc(slices.Clone(diff), func(file string) bool { return file == telemetryPath })
@@ -511,7 +515,7 @@ func (f *factory) discard(ctx context.Context, t *turnCtx, from string) error {
 		return err
 	}
 	unmerged := f.texts.ClosedUnmerged(comment.ClosedData{Issue: n, RoundURL: from, BranchSHA: remote, Telemetry: block})
-	if err := f.publish(ctx, n, unmerged); err != nil {
+	if err := f.publishAnswer(ctx, t, unmerged); err != nil {
 		return err
 	}
 	return f.closeOut(ctx, t, github.CloseNotPlanned)

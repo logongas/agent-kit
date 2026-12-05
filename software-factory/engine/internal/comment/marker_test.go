@@ -1,6 +1,7 @@
 package comment
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -141,6 +142,57 @@ func TestClosing(t *testing.T) {
 	for _, c := range cases {
 		if closed, unmerged := Closing(c.body); closed != c.closed || unmerged != c.unmerged {
 			t.Errorf("Closing(%q) = %t, %t; quiere %t, %t", c.body, closed, unmerged, c.closed, c.unmerged)
+		}
+	}
+}
+
+func TestChecked(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want []string
+	}{
+		{"marcadas con x y X", Publish("texto\n- [x] Uno\n- [ ] Dos\n- [X] Tres  "), []string{"Uno", "Tres"}},
+		{"ninguna", Publish("- [ ] Uno\n- [ ] Dos"), nil},
+		{"editada en la web", Publish("- [ ] Uno\r\n- [x] Dos\r\n"), []string{"Dos"}},
+		{"dentro de un bloque no cuenta", Publish("```\n- [x] Uno\n```\n- [x] Dos"), []string{"Dos"}},
+		{"dentro de un bloque con más comillas", Publish("````\n```\n- [x] Uno\n````\n- [ ] Dos"), nil},
+		{"detrás de una valla sin cerrar", Publish("- [x] Uno\n~~~\n- [x] Dos"), []string{"Uno"}},
+		{"con sangría o en otra lista no es de la ronda", Publish("  - [x] Uno\n* [x] Dos\n-[x] Tres"), nil},
+		{"en una ronda, tras sus marcas", Round(Marker{Kind: RoundFailures, Issue: 1, SHA: sha}, "Fallos", "persona", "texto.\n\n- [x] Reintentar"), []string{"Reintentar"}},
+	}
+	for _, c := range cases {
+		if got := Checked(c.body); !slices.Equal(got, c.want) {
+			t.Errorf("%s: Checked = %q, quiere %q", c.name, got, c.want)
+		}
+	}
+}
+
+// PhaseChangeOf lee lo que escribe PhaseChange, también editado en la web, y nada más.
+func TestPhaseChangeOf(t *testing.T) {
+	x := newTexts(t)
+	change := x.PhaseChange(PhaseChangeData{Phase: "Depurando", Before: "Implementando", Reason: "falla SaludApiTest"})
+	cases := []struct {
+		name          string
+		body          string
+		phase, reason string
+		ok            bool
+	}{
+		{"de PhaseChange", change, "Depurando", "falla SaludApiTest", true},
+		{"editado en la web", strings.ReplaceAll(change, "\n", "\r\n"), "Depurando", "falla SaludApiTest", true},
+		{"sin motivo", Publish("### Fase: Depurando"), "Depurando", "", true},
+		{
+			"con un motivo de varias líneas, que la plantilla junta",
+			x.PhaseChange(PhaseChangeData{Phase: "Depurando", Before: "Implementando", Reason: "falla\n- **Motivo**: otro"}),
+			"Depurando", "falla - **Motivo**: otro", true,
+		},
+		{"otro título", Publish("### Fases: Depurando\n- **Motivo**: no"), "", "", false},
+		{"solo la marca", Mark, "", "", false},
+	}
+	for _, c := range cases {
+		phase, reason, ok := PhaseChangeOf(c.body)
+		if phase != c.phase || reason != c.reason || ok != c.ok {
+			t.Errorf("%s: PhaseChangeOf = %q, %q, %t; quiere %q, %q, %t", c.name, phase, reason, ok, c.phase, c.reason, c.ok)
 		}
 	}
 }

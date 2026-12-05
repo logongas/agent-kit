@@ -36,6 +36,13 @@ type turnCtx struct {
 	// blocks son los ficheros con bloques de conflicto del merge de fusionar que ha descartado land.
 	// Los lista la ronda conflictos (askConflict).
 	blocks []string
+	// roundURL es la ronda que aplica una vuelta de respuesta mientras no ha escrito nada de la
+	// respuesta en GitHub: si la vuelta falla, sus respuestas no se han aplicado, y la ronda fallos lo
+	// dice. Lo pone respond al ir a aplicar la respuesta a una ronda que vale, y lo vacía lo primero
+	// de la respuesta que llega a GitHub: sus commits, un comentario que la aplica (publishAnswer) o la
+	// fusión subida. Lo que prepara el cierre sin hacerlo, como traer la rama de desarrollo a issue-N,
+	// no la aplica.
+	roundURL string
 	// open dice que su línea iniciada aún no tiene final: la escriben work y respond o, si la
 	// vuelta se corta, abandon.
 	open  bool
@@ -259,7 +266,7 @@ func (f *factory) labeled(ctx context.Context, t *turnCtx) error {
 			err = asFailure(f.work(ctx, t))
 		}
 	}
-	return recordTurn(t, err)
+	return f.recordTurn(ctx, t, err)
 }
 
 // work es la vuelta normal de un issue en el bucle (especificación §6.2, pasos 7-11), con el orden de
@@ -272,7 +279,9 @@ func (f *factory) work(ctx context.Context, t *turnCtx) error {
 	if err := f.findFolder(ctx, t); err != nil {
 		return err
 	}
-	// TODO: tope de vueltas (especificación §6.8): si toca, ronda del tope y fin de la vuelta.
+	if stop, err := f.topeRound(ctx, t); err != nil || stop {
+		return err
+	}
 	before, stop, err := f.bringDevBranch(ctx, t)
 	if err != nil || stop {
 		return err

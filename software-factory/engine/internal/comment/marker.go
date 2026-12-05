@@ -15,6 +15,9 @@ const (
 	// telemetryMark empieza el bloque de telemetría de «Cerrado», que va hasta el final del
 	// comentario. Lo escribe telemetry.ClosedBlock.
 	telemetryMark = "<!-- factory:telemetria -->"
+	// phaseTitle y phaseReason empiezan el título y la línea del motivo de templates/fase.md.tmpl.
+	phaseTitle  = "### Fase: "
+	phaseReason = "- **Motivo**: "
 )
 
 // RoundKind es el tipo de una ronda: qué tiene que responder la persona.
@@ -137,6 +140,48 @@ func KeepsRound(body string) bool {
 func Closing(body string) (closed, unmerged bool) {
 	t := title(body)
 	return t == "### Cerrado", t == "### Cerrado sin fusionar"
+}
+
+// Checked son los textos de las casillas marcadas de body («- [x] <texto>», con x o X), en su
+// orden y sin los blancos del final. Las de dentro de un bloque de código no cuentan, tampoco detrás
+// de una valla que no se cierra: en GitHub no se pueden marcar, y ahí va texto ajeno, como lo último
+// de la salida de una sesión en la ronda fallos.
+func Checked(body string) []string {
+	lines := unmarked(body)
+	blocks, open := codeBlocks(lines)
+	if open.n > 0 {
+		lines = lines[:open.from]
+	}
+	var out []string
+	for i, l := range lines {
+		if slices.ContainsFunc(blocks, func(b block) bool { return i >= b.from && i < b.to }) {
+			continue
+		}
+		for _, box := range []string{"- [x] ", "- [X] "} {
+			if text, ok := strings.CutPrefix(l, box); ok {
+				out = append(out, strings.TrimRight(text, " \t"))
+			}
+		}
+	}
+	return out
+}
+
+// PhaseChangeOf lee la fase y el motivo de body, un comentario «### Fase: <fase>» (PhaseChange).
+// ok dice si lo es.
+func PhaseChangeOf(body string) (phase, reason string, ok bool) {
+	lines := unmarked(body)
+	if len(lines) == 0 {
+		return "", "", false
+	}
+	if phase, ok = strings.CutPrefix(lines[0], phaseTitle); !ok {
+		return "", "", false
+	}
+	for _, l := range lines[1:] {
+		if r, found := strings.CutPrefix(l, phaseReason); found {
+			reason = r
+		}
+	}
+	return phase, reason, true
 }
 
 // Strip es el texto de body sin marcas, como lo ven los agentes: sin Mark, sin la marca de ronda y

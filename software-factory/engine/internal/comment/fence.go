@@ -8,6 +8,7 @@ type fence struct {
 	char   byte
 	n      int
 	indent string
+	from   int // en la valla que queda abierta tras codeBlocks, la primera línea de su bloque
 }
 
 // parseFence lee l como valla, con la regla de CommonMark sin contenedores (no se miran las
@@ -31,21 +32,22 @@ func parseFence(l string) (f fence, opens, closes bool) {
 }
 
 // codeBlocks son los bloques de código de lines y la valla que queda abierta al final (n 0 si no
-// queda ninguna). Un bloque se cierra con una valla del mismo carácter y al menos tan larga como la
-// que lo abrió, como en GitHub fuera de una lista. Las plantillas usan la misma regla para cerrar
-// las vallas que deja abiertas un texto ajeno (closeFences): con dos criterios, una línea del
-// Engine podría quedar dentro de un bloque para uno de ellos.
+// queda ninguna), con la primera línea de su bloque, que en GitHub llega hasta el final. Un bloque
+// se cierra con una valla del mismo carácter y al menos tan larga como la que lo abrió, como en
+// GitHub fuera de una lista. Las plantillas usan la misma regla para cerrar las vallas que deja
+// abiertas un texto ajeno (closeFences): con dos criterios, una línea del Engine podría quedar
+// dentro de un bloque para uno de ellos.
 func codeBlocks(lines []string) ([]block, fence) {
 	var blocks []block
 	var open fence // la valla del bloque en curso; n 0 fuera de un bloque
-	from := 0
 	for i, l := range lines {
 		f, opens, closes := parseFence(l)
 		switch {
 		case open.n == 0 && opens:
-			open, from = f, i+1
+			open = f
+			open.from = i + 1
 		case open.n > 0 && closes && f.char == open.char && f.n >= open.n:
-			blocks = append(blocks, block{from, i})
+			blocks = append(blocks, block{open.from, i})
 			open = fence{}
 		}
 	}

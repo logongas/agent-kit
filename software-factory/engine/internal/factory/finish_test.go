@@ -363,10 +363,10 @@ func pushTo(args []string, branch string) bool {
 // issueFiles son los ficheros del commit de issue-1 de las pruebas del cierre.
 var issueFiles = map[string]string{testFolder + "/plan.md": "plan\n", "README.md": "del issue\n"}
 
-// closeAgents son los agentes de la respuesta a la ronda kind del cierre: respuestas-* responde
-// Cerrar y la red de seguridad hace net.
-func closeAgents(t *testing.T, e *startEnv, kind agent.Kind, net agentFunc) agentFunc {
-	return withNet(t, e, net, map[agent.Kind]agentFunc{kind: agentDoing(t, claudeOutput(closeAnswer), sandbox.Exit{}, nil)})
+// closeAgents son los agentes de la respuesta a la ronda cerrar: respuestas-cerrar responde Cerrar
+// y la red de seguridad hace net.
+func closeAgents(t *testing.T, e *startEnv, net agentFunc) agentFunc {
+	return withNet(t, e, net, map[agent.Kind]agentFunc{agent.AnswersClose: agentDoing(t, claudeOutput(closeAnswer), sandbox.Exit{}, nil)})
 }
 
 // passingNet es una red de seguridad que pasa.
@@ -391,7 +391,7 @@ func closeEnv(t *testing.T, prepare func(e *startEnv, n int), net agentFunc) (e 
 	f = e.started(t, Options{RunOnce: true})
 	f.repo = git.Open(pushesInWrites{Runner: f.run, gh: e.gh}, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
 	f.boxes = removesInWrites{Sandboxes: e.sbx, gh: e.gh}
-	e.sbx.agent = closeAgents(t, e, agent.AnswersClose, net)
+	e.sbx.agent = closeAgents(t, e, net)
 	return e, f, n, sha
 }
 
@@ -716,7 +716,7 @@ func TestCloseIssueWithNothingToMerge(t *testing.T) {
 	setupGit(t, e.origin, "branch", issueBranch(n), e.cfg.DevBranch)
 	e.gh.addComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
 	f := e.started(t, Options{RunOnce: true})
-	e.sbx.agent = closeAgents(t, e, agent.AnswersClose, passingNet(t))
+	e.sbx.agent = closeAgents(t, e, passingNet(t))
 	runOnce(t, e, f, nil)
 
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "nada que fusionar")
@@ -765,7 +765,7 @@ func TestCloseAReopenedIssueWithNothingNew(t *testing.T) {
 			setupGit(t, e.origin, "branch", issueBranch(n), e.cfg.DevBranch)
 			e.gh.addComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
 			f := e.started(t, Options{RunOnce: true})
-			e.sbx.agent = closeAgents(t, e, agent.AnswersClose, passingNet(t))
+			e.sbx.agent = closeAgents(t, e, passingNet(t))
 			if direct {
 				err := f.closeIssue(t.Context(), answerTurn(t, e, f, n), sha)
 				if fail := (*failure)(nil); !errors.As(err, &fail) || fail.reason != "nada que fusionar" {
@@ -1043,20 +1043,57 @@ func pushAfterTheMerge(t *testing.T, e *startEnv, branch string) func(args []str
 	}
 }
 
+// rewriteAfterTheMerge es el gancho de git que, justo después del push de la fusión a develop y antes
+// del Fetch que la comprueba, devuelve develop en origin al commit de antes, como otra persona que la
+// reescribe.
+func rewriteAfterTheMerge(t *testing.T, e *startEnv) func(args []string) {
+	pushed := false
+	return func(args []string) {
+		switch {
+		case pushTo(args, "develop"):
+			pushed = true
+		case pushed && args[0] == "fetch":
+			pushed = false
+			setupGit(t, e.origin, "update-ref", "refs/heads/develop", "refs/heads/develop~1")
+		}
+	}
+}
+
+// Si alguien sube a develop justo después del push de la fusión, la fusión sigue en la historia de
+// develop e igual que issue-1: cuadra, y el cierre termina sin ronda.
+func TestCloseWithTheDevBranchAheadAfterThePush(t *testing.T) {
+	e, f, n, _ := closeEnv(t, nil, passingNet(t))
+	hookGit(e, f, pushAfterTheMerge(t, e, "develop"))
+	runOnce(t, e, f, nil)
+	if written(e, "comment #1: ### Fallos") || !written(e, "comment #1: ### Cerrado") {
+		t.Errorf("escrituras = %q; se esperaba «Cerrado» sin ronda fallos", e.gh.writes)
+	}
+	if got, want := devSubjects(t, e), []string{"tarde", "feat(#1): un issue", "inicio"}; !slices.Equal(got, want) {
+		t.Errorf("commits de develop = %q, se esperaba %q", got, want)
+	}
+	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
+	requireRemote(t, f, n, "")
+	requireClosedAs(t, e, n, github.CloseCompleted)
+}
+
 // Si la fusión ya subida no cuadra, se abre al momento la ronda fallos con lo que no cuadra, sin
 // deshacer nada ni cerrar: la vuelta acaba bien y la cuenta de fallos empieza de cero.
 func TestCloseWithAMergeThatDoesNotMatch(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		branch string // la rama a la que sube otro justo después de la fusión
-		says   string
+		name string
+		hook func(t *testing.T, e *startEnv) func(args []string) // lo que hace otro justo después de la fusión
+		says string
 	}{
-		{"issue-1 con un cambio más", "issue-1", "`develop` e `issue-1` se diferencian en `tarde.md`"},
-		{"develop con un commit más", "develop", "`origin/develop` no está en el squash"},
+		{
+			name: "issue-1 con un cambio más",
+			hook: func(t *testing.T, e *startEnv) func([]string) { return pushAfterTheMerge(t, e, "issue-1") },
+			says: "la fusión e `issue-1` se diferencian en `tarde.md`",
+		},
+		{"develop reescrita", rewriteAfterTheMerge, "la fusión ya no está en `origin/develop`"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, _ := closeEnv(t, func(e *startEnv, n int) { pastFailures(t, e, n) }, passingNet(t))
-			hookGit(e, f, pushAfterTheMerge(t, e, tc.branch))
+			hookGit(e, f, tc.hook(t, e))
 			runOnce(t, e, f, nil)
 
 			box, net := closeBoxes(e, n)

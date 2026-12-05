@@ -1993,28 +1993,34 @@ cuanto `decidePhase` sube algo, el mismo riesgo que evita ADR-117.
 decide `land`; manda el código. `turnCtx` es por vuelta, así que `devSHA` y `blocks` no pasan a la
 siguiente.
 
-## ADR-120 · En `fusionar`, `forbidden` y los bloques de conflicto miran solo los ficheros que no llegan tal cual de la rama de desarrollo
+## ADR-120 · Los bloques de conflicto (y en `fusionar`, `forbidden`) miran solo los ficheros que no llegan tal cual de la rama de desarrollo
 
 **Contexto:** lo que trae `fusionar` cambia, desde el HEAD de antes de la sesión, todos los
 ficheros que llegan con el merge además de los que toca él. Entre los que llegan puede haber un
 cambio de la persona en `.claude/skills/do-proyecto/`, que está permitido (especificación §4.7), o
 un fichero con un bloque de conflicto a propósito (un ejemplo en la documentación). Especificación
 §4.6 pide buscar bloques en «los ficheros que cambia la sesión»; arquitectura §6 dice todo
-`ChangedFiles(before, traído)`.
-**Decisión:** `checkMerge`
-([`session.go`](/software-factory/engine/internal/factory/session.go)) se queda con los ficheros
-de `ChangedFiles(before, traído)` que tampoco están como en `devSHA`: esos son los que cambia la
-propia sesión. Solo a ellos se les aplica `forbidden` y solo en ellos se buscan bloques para
-`badMerge` (si `devSHA` ya está dentro de lo traído).
-**Alternativas descartadas:** mirar todo `ChangedFiles(before, traído)`, como pone arquitectura §6:
-un fichero con un bloque a propósito en la rama de desarrollo haría descartar todos los merges, y
-un cambio de la persona en `do-proyecto` contaría como prohibido. No se pierde nada al estrechar:
-un fichero con un conflicto sin resolver nunca está como en `devSHA`.
-**Consecuencias:** arquitectura §6 aún dice que se mira todo `ChangedFiles(before, traído)`; manda
-el código. `badMerge` solo se mira si `devSHA` está dentro de lo traído: un commit con marcas que no
-es un merge (un squash a mano) se sube y queda como «no resuelto». La comprobación de «Ya está
-resuelto» de la ronda `conflictos` mira `ChangedFiles(<SHA issue>, HEAD)` (especificación §6.7) y
-tiene el mismo falso positivo con un bloque a propósito que llega de la rama de desarrollo.
+`ChangedFiles(before, traído)`. Con «Ya está resuelto» de la ronda `conflictos` pasa lo mismo: el
+merge de la persona trae esos ficheros, y especificación §6.7 busca en `ChangedFiles(<SHA issue>,
+HEAD)`.
+**Decisión:** `ownFiles` ([`session.go`](/software-factory/engine/internal/factory/session.go))
+se queda con los ficheros de la lista que tampoco están como en el commit de la rama de desarrollo:
+esos son los que no llegan tal cual con el merge. Lo usan los dos sitios:
+- `checkMerge`, en `fusionar`: solo a ellos se les aplica `forbidden` y solo en ellos se buscan
+  bloques para `badMerge` (si `devSHA` ya está dentro de lo traído);
+- `checkConflict` ([`conflict.go`](/software-factory/engine/internal/factory/conflict.go)), con
+  `m.DevSHA` de la marca, si ya está dentro de `issue-N`.
+
+**Alternativas descartadas:** mirar todo `ChangedFiles(before, traído)` o `ChangedFiles(<SHA issue>,
+HEAD)`, como ponen arquitectura §6 y especificación §6.7: un fichero con un bloque a propósito en la
+rama de desarrollo haría descartar todos los merges y no dejaría recoger nunca la respuesta a la
+ronda `conflictos`, y un cambio de la persona en `do-proyecto` contaría como prohibido. No se pierde
+nada al estrechar: un fichero con un conflicto sin resolver nunca está como en el commit de la rama
+de desarrollo.
+**Consecuencias:** manda el código sobre lo que dicen arquitectura §6 y especificación §6.7. Los
+bloques solo se quitan así si el commit de la rama de desarrollo está dentro: un commit con marcas
+que no es un merge (un squash a mano) se sube en `fusionar` y queda como «no resuelto», y en la
+ronda `conflictos` sin el merge se buscan en todos los ficheros cambiados desde la ronda.
 
 ## ADR-121 · En la entrada `desarrollo` de `fusionar`, `feat(#M):` vale con o sin espacio, y un issue M que GitHub no da se salta
 
@@ -2205,44 +2211,169 @@ un rechazo (especificación §4.7 caso 5, decisión 45), aunque su error envuelv
 motivo sale «push rechazado 3 veces», que no es exacto; la especificación solo habla de push
 rechazados, y está por decidir si se cambia el texto.
 
-## ADR-129 · Al terminar un cierre cortado tras «Cerrado», el SHA comprobado de `issue-N` sale de comprobar otra vez la fusión; si no cuadra, `issue-N` se conserva
+## ADR-129 · Un cierre cortado tras el push se reconoce por un `feat(#N)` posterior a la ronda, o por la rama de desarrollo, igual que `issue-N`; el SHA comprobado sale de esa comprobación y, si no cuadra, `issue-N` se conserva
 
-**Contexto:** `issue-N` solo se borra si sigue en el SHA comprobado en el paso 5 (especificación
-§6.5). Si el cierre se corta después de publicar «Cerrado», la vuelta siguiente lo termina sin
-agente (especificación §6.3 paso 1), y ese SHA no está guardado en ningún sitio: «Cerrado» solo lleva
-SHA cortos. «Cerrado» tampoco se puede publicar otra vez.
-**Decisión** (`resumeCut` y `pushedClose` en
+**Contexto:** la vuelta de respuesta termina sin agente un cierre que se cortó después de subir la
+fusión (especificación §6.3 paso 1, decisión 35). Para verlo hay que saber que la fusión ya está en
+la rama de desarrollo y que es la de `issue-N`. Mientras el issue espera a la persona (sobre todo
+con rondas `fallos` encima, ADR-131) la rama de desarrollo puede avanzar con commits de otros. Y
+`issue-N` solo se borra si sigue en el SHA comprobado en el paso 5 (especificación §6.5), que no
+está guardado en ningún sitio: «Cerrado» solo lleva SHA cortos y no se puede publicar otra vez.
+**Decisión** (`pushedClose` y `closeCommits` en
 [`respond.go`](/software-factory/engine/internal/factory/respond.go), `finishClose` en
 [`finish.go`](/software-factory/engine/internal/factory/finish.go)):
-- Con «Cerrado» después de la ronda y con `issue-N`, el SHA comprobado sale de rehacer la
-  comprobación del cierre cortado (`pushedClose`: un `feat(#N)` posterior a la ronda en
-  `origin/<rama>` y sin diferencias con `origin/issue-N` salvo la copia de la telemetría). Si no
-  cuadra, es `""` y `issue-N` se conserva, con un WARN en el log.
-- `finishClose` recibe la fusión que anuncia «Cerrado», o `""` si ya está publicado: entonces
-  empieza en el borrado de `issue-N`.
+- Hay corte si en `Log(<SHA de la ronda>..origin/<rama>)` (con `HasCommit` antes, ADR-125) hay un
+  `feat(#N)` y `origin/issue-N` es igual, sin contar la copia de la telemetría, **a cualquiera de
+  esos `feat(#N)`** (del más nuevo al más viejo) **o a `origin/<rama>`**. Lo primero ve la fusión
+  aunque la rama de desarrollo haya avanzado; lo segundo, aunque la persona haya llevado a la rama
+  de desarrollo lo que subió a `issue-N` después del squash.
+- El SHA comprobado es el de `origin/issue-N` leído en esa comprobación, también tras «Cerrado». Si
+  no cuadra es `""`, e `issue-N` se conserva con un WARN en el log.
+- `finishClose` recibe la fusión que anuncia «Cerrado» (la que cuadra, o el `feat(#N)` más nuevo si
+  lo que cuadra es `origin/<rama>`), o `""` si ya está publicado: entonces empieza en el borrado de
+  `issue-N`.
 - Con el squash vacío en `closeIssue`, `pushedClose` ya es la comprobación del paso 5: no se repite
   la de después del push.
 
-**Alternativas descartadas:** no borrar nunca `issue-N` al terminar un cierre cortado: quedaría en
-GitHub una rama ya fusionada en cada corte. Sacar el SHA del texto de «Cerrado»: solo lleva SHA
-cortos, y lo publicado no es una marca que se pueda comprobar. Borrarla sin comprobar: podría borrar
-commits que alguien subió después.
-**Consecuencias:** si alguien sube a `issue-N` entre el corte y la vuelta siguiente, la rama se
-conserva y «Cerrado», ya publicado, no lo dice: solo queda en el log, como cuando cambia entre el
-comentario y el borrado.
+**Alternativas descartadas:**
+- Comparar `origin/<rama>` entera con `issue-N`: un commit de otro en la rama de desarrollo tapaba
+  el corte, y «Reintentar» mandaba a `work` un issue ya fusionado.
+- Mirar solo el `feat(#N)` más nuevo: un `feat(#N)` hecho a mano después del squash tapaba el corte.
+- Mirar solo los `feat(#N)`: no vería el caso de la persona que arregla la rama de desarrollo
+  dejándola igual que `issue-N` (ADR-130).
+- No borrar nunca `issue-N` al terminar un cierre cortado: quedaría en GitHub una rama ya fusionada
+  en cada corte. Sacar el SHA del texto de «Cerrado»: solo lleva SHA cortos, y lo publicado no es
+  una marca que se pueda comprobar. Borrarla sin comprobar: podría borrar commits que alguien subió
+  después.
 
-## ADR-130 · La fusión subida que no cuadra abre la ronda `fallos` y la vuelta acaba en `bien`, que pone a cero la cuenta de fallos
+**Consecuencias:** si la persona cambia `issue-N` después del squash y no lleva el cambio a la rama
+de desarrollo, no hay corte: la fusión subida ya no es la de `issue-N`, y «Reintentar» lleva el
+issue a Pendiente. Tampoco lo hay si la persona borra `issue-N` antes de «Cerrado»: no hay con qué
+comprobar. Si alguien sube a `issue-N` entre el corte y la vuelta siguiente, la rama se conserva y
+«Cerrado», si ya estaba publicado, no lo dice: solo queda en el log.
 
-**Contexto:** si la comprobación del paso 5 no cuadra, la fusión ya está en GitHub y se abre al
-momento la variante de la ronda `fallos` (especificación §6.5, arquitectura §12). Ni especificación
-ni arquitectura dicen con qué línea final acaba esa vuelta. La línea final la escribe solo
-`recordTurn`: con un `*failure` escribe `fallo` y, si hay `fallos_max` seguidos, abre la ronda
-`fallos` (arquitectura §7).
-**Decisión:** `checkClose` ([`finish.go`](/software-factory/engine/internal/factory/finish.go)) abre
-la ronda con `openRound` (con la marca en el SHA de `origin/issue-N` leído en la comprobación) y
-devuelve nil: la vuelta acaba en `bien`. No se deshace nada ni se cierra nada.
-**Alternativas descartadas:** acabar en `fallo`: contaría para `fallos_max`, y con los fallos de
-antes `recordTurn` abriría una segunda ronda `fallos` encima de la que se acaba de abrir.
-**Consecuencias:** `bien` no solo no cuenta: **pone a cero** la cuenta de fallos de antes, como hace
-ya la vuelta de «Reintentar». La ronda abierta deja el issue en Humano, así que no vuelve al bucle
-hasta que la persona responde.
+## ADR-130 · La fusión subida cuadra si está en la historia de `origin/<rama>` y es igual que `issue-N`; si no, se abre la ronda `fallos` y la vuelta acaba en `bien`
+
+**Contexto:** tras subir la fusión, el cierre la comprueba (especificación §6.5 paso 5) después de
+un `Fetch` (ADR-117), que puede traer commits que otro ha subido a la rama de desarrollo justo
+después. Si no cuadra, la fusión ya está en GitHub y se abre al momento la variante de la ronda
+`fallos` (arquitectura §12). Una ronda `fallos` encima de una fusión que sí es la de `issue-N` es un
+corte que la vuelta de respuesta termina con cualquier respuesta (ADR-129, ADR-131), y esa ronda
+promete otra cosa: «Cerrarlo sin fusionar» y «Reintentar». Además, la línea final la escribe
+`recordTurn`: con un `*failure` escribe `fallo` y, con `fallos_max` seguidos, abre la ronda `fallos`
+(ADR-132).
+**Decisión** (`checkClose` en [`finish.go`](/software-factory/engine/internal/factory/finish.go)):
+- La fusión cuadra si el squash está en la historia de `origin/<rama>` (`contains`: `HasCommit`
+  antes de `IsAncestor`, ADR-125) y `ChangedFiles(squash, origin/issue-N)` solo tiene la copia de la
+  telemetría, aunque la rama de desarrollo haya avanzado. Es el mismo criterio que reconoce el corte
+  (ADR-129).
+- La variante solo se abre si el squash ya no está en `origin/<rama>` (alguien la ha reescrito) o si
+  `issue-N` ha cambiado. Se abre con `openRound`, con la marca en el SHA de `origin/issue-N` leído
+  en la comprobación, y `checkClose` devuelve nil: la vuelta acaba en `bien`. No se deshace ni se
+  cierra nada.
+
+**Alternativas descartadas:**
+- Pedir `HEAD` = `origin/<rama>` y comparar `origin/<rama>` con `issue-N`: un commit de otro subido
+  justo después abría la ronda con la fusión bien, y la respuesta de la persona no servía de nada.
+- Cambiar el texto de la ronda para decir que cualquier respuesta termina el cierre: la ronda se
+  seguiría abriendo sin motivo.
+- Respetar «Cerrarlo sin fusionar» antes de reanudar el corte cuando la última ronda es `fallos`:
+  choca con que las rondas `fallos` no tapan un corte (ADR-131).
+- Acabar en `fallo`: contaría para `fallos_max`, y con los fallos de antes `recordTurn` abriría una
+  segunda ronda `fallos` encima de la que se acaba de abrir.
+
+**Consecuencias:** `bien` no solo no cuenta: **pone a cero** la cuenta de fallos de antes, como la
+vuelta de «Reintentar». La ronda deja el issue en Humano hasta que la persona responde. Queda un
+caso en que la respuesta no cuenta: si la ronda se abrió porque `issue-N` cambió y la persona deja
+después `issue-N` igual que la fusión, o lleva el cambio a la rama de desarrollo, la vuelta
+siguiente termina el cierre como «Cerrado» marque lo que marque, también «Cerrarlo sin fusionar»,
+porque la fusión ya está hecha. La plantilla lo avisa en ese caso. Con la rama de desarrollo
+reescrita sin el squash no pasa: no hay `feat(#N)` y la respuesta se respeta.
+
+## ADR-131 · Las rondas `fallos` no tapan un cierre o descarte cortado, salvo que la telemetría diga que ese cierre terminó y el issue se ha reabierto
+
+**Contexto:** un cierre o descarte cortado (ya hay «Cerrado», «Cerrado sin fusionar» o la fusión
+subida) lo termina la vuelta de respuesta siguiente, mirando lo que hay después de la última ronda
+(especificación §6.3 paso 1). Si esas vueltas siguen fallando, `recordTurn` abre una ronda `fallos`
+encima, que pasa a ser la última: el corte deja de verse y «Reintentar» manda a `work` un issue ya
+fusionado o descartado. Pero mirar más atrás de la última ronda hace que un «Cerrado» viejo cuente
+también en un issue que se cerró del todo y la persona ha reabierto.
+**Decisión** (`readRound`, `scanRounds`, `resumeCut` y `closedLater` en
+[`respond.go`](/software-factory/engine/internal/factory/respond.go)):
+- La ronda `fallos` se sigue abriendo encima del corte, para avisar a la persona.
+- Si la última ronda es `fallos`, el corte se mira desde la última ronda que no es `fallos` o, si no
+  hay otra, desde la primera `fallos` (el descarte desde la única ronda `fallos`), con todo lo
+  publicado después contado hasta el final. Cualquier vuelta de respuesta, también la de
+  «Reintentar», empieza por terminarlo y no llega a `applyFailures`.
+- Un «Cerrado» o «Cerrado sin fusionar» no es un corte si la telemetría tiene después una vuelta
+  `respuesta` acabada en `bien` (`closedLater`, sobre la fecha en GitHub del último de esos
+  comentarios, con el margen `clockSkew` hacia atrás para la línea de la propia vuelta del cierre).
+  Toda vuelta de respuesta sobre un corte empieza por terminarlo y, si no puede, falla: una `bien`
+  posterior es la del cierre que llegó hasta `Close`, que va lo último. Se mira antes que la fusión
+  subida, porque el `feat(#N)` de ese cierre también es posterior a su ronda `cerrar`.
+
+**Alternativas descartadas:**
+- No abrir la ronda `fallos` encima de un corte: el issue seguiría fallando sin avisar a nadie.
+- Mirar solo la última ronda, como antes: «Reintentar» llevaba a Pendiente un issue ya fusionado o
+  descartado.
+- Mirar más atrás sin `closedLater`: un issue reabierto se volvía a cerrar en cuanto la persona lo
+  movía a Respondido.
+
+**Consecuencias:**
+- Un issue reabierto que la persona pasa de Hecho a Respondido sin ronda nueva da «Respuesta no
+  recogida: la última ronda ya se aplicó», en vez de volver a cerrarse.
+- `closedLater` no lo ve todo:
+  - si la telemetría no recoge el final del cierre (lo terminó la limpieza, hubo una caída entre
+    `Close` y la línea final, el corte se cerró a mano o la telemetría se perdió), un issue
+    reabierto se vuelve a cerrar una vez, y esa vuelta deja su `bien`;
+  - una vuelta de respuesta que acaba en `bien` sin haber visto el corte lo tapa para siempre: una
+    ronda con la marca rota por la persona encima, o una ronda nueva que abre `work` sobre el corte;
+  - supone el reloj de la máquina a menos de `clockSkew` del de GitHub y `readDelay` entre vueltas.
+- No lo ven las vueltas que no son de respuesta: una vuelta normal sobre un corte (la persona mueve
+  la tarjeta a Pendiente a mano) va a `work`, y la limpieza (`closeCut`, ADR-107) vuelve a cerrar un
+  issue reabierto que la persona deja en Hecho. Verlo en `work` costaría una lectura más de
+  comentarios en cada vuelta normal y un paso más en especificación §6.2, y no se ha hecho.
+
+## ADR-132 · La ronda `fallos` de `fallos_max` la abre `recordTurn` después de la línea `fallo`; si no se puede abrir, ERROR y nil, y su marca sale de `RemoteSHA`
+
+**Contexto:** los fallos se cuentan con la telemetría (especificación §6.9), así que la ronda se
+decide con la línea de la vuelta ya escrita. Abrirla puede fallar (un 422 al publicar, el tablero) y
+la vuelta ya ha terminado. Su marca lleva el SHA de `issue-N` (especificación §6.6), y la vuelta
+puede haber subido desde el host antes de fallar, con la respuesta del push perdida.
+**Decisión** (`recordTurn` y `failuresRound` en
+[`failures.go`](/software-factory/engine/internal/factory/failures.go)):
+- `recordTurn` escribe primero la línea `fallo` y después, si la cuenta llega a `fallos_max`, abre
+  la ronda con `openRound`, como todas las demás.
+- Si no se puede abrir por algo del issue, lo apunta como ERROR y devuelve nil. Solo suben la parada
+  y `errWouldWait`, y `abandon` no escribe `cortada`, porque la línea final ya está.
+- La marca lleva `RemoteSHA(issue-N)` y, si no existe (la persona la ha borrado),
+  `RemoteSHA(<rama>)`, desde la que la vuelta siguiente la volverá a crear.
+
+**Alternativas descartadas:** devolver el error de abrir la ronda: la vuelta ya tiene su línea final,
+y la siguiente vuelta que falle lo vuelve a intentar, porque la cuenta sigue en `fallos_max` o más.
+Sacar el SHA del clon: tras un push desde el host con la respuesta perdida, `origin/issue-N` del
+clon se queda viejo (ADR-117).
+**Consecuencias:** una ronda que no se abre no se apunta en ningún sitio más que en el log; si la
+vuelta siguiente va bien, la cuenta vuelve a cero y no se abre. La ronda del tope, en cambio, lee el
+SHA del clon: va justo después del `Fetch` del paso 7, sin nada subido en medio.
+
+## ADR-133 · Si una respuesta no se ha aplicado lo dice un campo de la vuelta que pone `respond` y se vacía con el primer efecto en GitHub
+
+**Contexto:** la ronda `fallos` dice «Tus respuestas a <URL> no se han aplicado» si los fallos eran
+al aplicar una respuesta a una ronda (arquitectura §12). Es falso si la vuelta ya ha dejado algo de
+esa respuesta en GitHub antes de fallar: commits, un comentario, la fusión.
+**Decisión** (`turnCtx.roundURL`, en
+[`respond.go`](/software-factory/engine/internal/factory/respond.go) y
+[`finish.go`](/software-factory/engine/internal/factory/finish.go)): `respond` lo pone con la URL de
+toda ronda que vale, de cualquier tipo, después del corte y de `roundProblem`. Se vacía con el primer
+efecto de la respuesta en GitHub: todo comentario que la aplica, que va por `publishAnswer` (el de
+`respuestas-*`, «Conflicto recogido», «Falta algo en tu conflicto», «Falta algo en tu respuesta»,
+«Reintentar», la Verificación del cierre, «Cerrado sin fusionar»), los commits que sube `answer` y
+la fusión subida del cierre (también con el squash vacío). Traer la rama de desarrollo a `issue-N` al
+cerrar no cuenta: un cierre que falla antes del push sí lleva la frase.
+**Alternativas descartadas:** deducir de los comentarios de GitHub si la respuesta ya se había
+publicado: es otra lectura, y no ve los commits ni la fusión subidos. Ponerlo solo en las rondas que
+aplica un agente (`dudas` y `cerrar`): una respuesta a `conflictos` o `fallos` que falla saldría sin
+la frase.
+**Consecuencias:** un efecto nuevo en GitHub al aplicar una respuesta tiene que vaciarlo. Si falla
+«Reintentar», la ronda nueva dice que no se han aplicado las respuestas a la ronda `fallos` anterior.

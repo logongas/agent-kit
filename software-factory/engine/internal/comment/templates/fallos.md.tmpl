@@ -2,7 +2,7 @@
 (la fusión ya subida no cuadra) cambian el primer párrafo y la tabla. */ -}}
 {{- $n := .Marker.Issue -}}
 {{with .Mismatch -}}
-he subido la fusión de este issue a `{{.DevBranch}}` ({{short .SHA}} feat(#{{$n}}): {{.Title}}), pero al comprobarla no cuadra: {{if .Files}}`{{.DevBranch}}` e `issue-{{$n}}` se diferencian en {{range $i, $f := .Files}}{{if $i}}, {{end}}`{{$f}}`{{end}}{{else}}`origin/{{.DevBranch}}` no está en el squash{{end}}. No toco `{{.DevBranch}}` sin ti. Revísala y arréglala tú en `{{.DevBranch}}` si hace falta. Con «Reintentar» el issue vuelve a Pendiente y la fábrica sigue trayendo `{{.DevBranch}}` tal como esté; con «Cerrarlo sin fusionar» lo cierra sin tocar más `{{.DevBranch}}`.
+he subido la fusión de este issue a `{{.DevBranch}}` ({{short .SHA}} feat(#{{$n}}): {{.Title}}), pero al comprobarla no cuadra: {{if .Files}}la fusión e `issue-{{$n}}` se diferencian en {{range $i, $f := .Files}}{{if $i}}, {{end}}`{{$f}}`{{end}}{{else}}la fusión ya no está en `origin/{{.DevBranch}}`{{end}}. No toco `{{.DevBranch}}` sin ti. Revísala y arréglala tú en `{{.DevBranch}}` si hace falta. Con «Reintentar» el issue vuelve a Pendiente y la fábrica sigue trayendo `{{.DevBranch}}` tal como esté; con «Cerrarlo sin fusionar» lo cierra sin tocar más `{{.DevBranch}}`.{{if .Files}} Pero la fusión ya está en `{{.DevBranch}}`: si dejas `issue-{{$n}}` igual que ella o llevas esos cambios a `{{.DevBranch}}`, la fábrica termina el cierre marques lo que marques.{{end}}
 {{- else -}}
 la fábrica ha fallado {{.Max}} vueltas seguidas en este issue y no lo vuelve a intentar sin ti. Si sabes arreglarlo, puedes subir antes tus commits a `issue-{{$n}}`.
 {{- if .AnswerURL}}

@@ -82,8 +82,8 @@ type Mismatch struct {
 	DevBranch string
 	SHA       string // el del squash subido
 	Title     string // el del issue
-	// Files son los ficheros en que se diferencian la rama de desarrollo e issue-N. Sin ellos, lo
-	// que no cuadra es que origin/<rama> no está en el squash.
+	// Files son los ficheros en que se diferencian el squash e issue-N. Sin ellos, lo que no cuadra
+	// es que el squash ya no está en la historia de origin/<rama>.
 	Files []string
 }
 

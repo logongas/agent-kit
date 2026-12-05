@@ -194,13 +194,20 @@ func factoryComments(comments []github.Comment, account string) []agent.Comment 
 }
 
 // sessionBase es la ruta, sin extensión, de los ficheros de una sesión de kind que empieza en
-// start: issues/<N>/sesiones/<AAAAMMDD-HHMMSS>-<tipo> (arquitectura §11).
+// start: issues/<N>/sesiones/<sessionName> (arquitectura §11).
 func (f *factory) sessionBase(t *turnCtx, kind agent.Kind, start time.Time) (string, error) {
 	dir := filepath.Join(f.dirs.issues, strconv.Itoa(t.issue.Number), "sesiones")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("preparar la carpeta de las sesiones: %w", err)
 	}
-	return filepath.Join(dir, start.Format("20060102-150405")+"-"+string(kind)), nil
+	return filepath.Join(dir, sessionName(kind, start)), nil
+}
+
+// sessionName es el nombre, sin extensión, de los ficheros de una sesión de kind que empieza en
+// start: <AAAAMMDD-HHMMSS>-<tipo>. Con la fecha de la línea de la sesión, que es start en segundos y
+// con su desfase horario, da el mismo nombre.
+func sessionName(kind agent.Kind, start time.Time) string {
+	return start.Format("20060102-150405") + "-" + string(kind)
 }
 
 // copyInput guarda la entrada in en <base>.entrada.json y deja en el home del sandbox el Brain, la
@@ -619,20 +626,12 @@ func (f *factory) bring(ctx context.Context, t *turnCtx, kind agent.Kind, before
 
 // checkMerge mira lo que ha traído fusionar, sha, con los ficheros files que cambia desde el HEAD de
 // antes de la sesión (especificación §4.6, §4.7). own son los de files que tampoco están como en
-// devSHA, el commit de la rama de desarrollo que se trae: los que cambia la propia sesión. Los demás
-// llegan tal cual con el merge, también los cambios de la persona en do-proyecto. blocks son los de
-// own con bloques de conflicto si devSHA ya está dentro de sha: el merge se ha hecho con ellos. Un
-// fichero con un conflicto sin resolver nunca está como en devSHA, y uno que llega tal cual de la
-// rama de desarrollo puede llevar un bloque a propósito (un ejemplo en la documentación).
+// devSHA, el commit de la rama de desarrollo que se trae (ownFiles): los que cambia la propia sesión.
+// blocks son los de own con bloques de conflicto si devSHA ya está dentro de sha: el merge se ha hecho
+// con ellos.
 func (f *factory) checkMerge(ctx context.Context, devSHA, sha string, files []string) (own, blocks []string, err error) {
-	fromDev, err := f.repo.ChangedFiles(ctx, devSHA, sha)
-	if err != nil {
-		return nil, nil, fmt.Errorf("leer los ficheros que cambia fusionar respecto a la rama de desarrollo: %w", err)
-	}
-	for _, file := range files {
-		if slices.Contains(fromDev, file) {
-			own = append(own, file)
-		}
+	if own, err = f.ownFiles(ctx, devSHA, sha, files); err != nil {
+		return nil, nil, err
 	}
 	merged, err := f.repo.IsAncestor(ctx, devSHA, sha)
 	if err != nil {
@@ -641,17 +640,58 @@ func (f *factory) checkMerge(ctx context.Context, devSHA, sha string, files []st
 	if !merged || len(own) == 0 {
 		return own, nil, nil
 	}
-	markers, err := f.repo.ConflictMarkers(ctx, sha, own)
+	conflicts, err := f.conflictFiles(ctx, sha, own)
 	if err != nil {
-		return nil, nil, fmt.Errorf("buscar bloques de conflicto en lo traído de fusionar: %w", err)
+		return nil, nil, err
 	}
-	for _, m := range markers {
-		// Cada uno es "fichero:línea".
-		if file := m[:strings.LastIndex(m, ":")]; !slices.Contains(blocks, file) {
-			blocks = append(blocks, file)
-		}
+	for _, c := range conflicts {
+		blocks = append(blocks, c.Path)
 	}
 	return own, blocks, nil
+}
+
+// ownFiles son los de files que en sha no están como en devSHA, el commit de la rama de desarrollo
+// que se trae. Los demás llegan tal cual con el merge, también los cambios de la persona en
+// do-proyecto. Un fichero con un conflicto sin resolver nunca está como en devSHA, y uno que llega tal
+// cual de la rama de desarrollo puede llevar un bloque de conflicto a propósito (un ejemplo en la
+// documentación).
+func (f *factory) ownFiles(ctx context.Context, devSHA, sha string, files []string) ([]string, error) {
+	fromDev, err := f.repo.ChangedFiles(ctx, devSHA, sha)
+	if err != nil {
+		return nil, fmt.Errorf("leer los ficheros que no están como en la rama de desarrollo: %w", err)
+	}
+	var own []string
+	for _, file := range files {
+		if slices.Contains(fromDev, file) {
+			own = append(own, file)
+		}
+	}
+	return own, nil
+}
+
+// conflictFiles son los ficheros de files con bloques de conflicto completos en el commit sha, cada
+// uno una vez, en el orden en que salen, con las líneas donde empiezan sus bloques.
+func (f *factory) conflictFiles(ctx context.Context, sha string, files []string) ([]comment.ConflictFile, error) {
+	markers, err := f.repo.ConflictMarkers(ctx, sha, files)
+	if err != nil {
+		return nil, fmt.Errorf("buscar bloques de conflicto: %w", err)
+	}
+	var out []comment.ConflictFile
+	for _, m := range markers {
+		// Cada uno es "fichero:línea".
+		i := strings.LastIndex(m, ":")
+		line, err := strconv.Atoi(m[i+1:])
+		if err != nil {
+			return nil, fmt.Errorf("leer el bloque de conflicto %q: %w", m, err)
+		}
+		k := slices.IndexFunc(out, func(c comment.ConflictFile) bool { return c.Path == m[:i] })
+		if k < 0 {
+			k = len(out)
+			out = append(out, comment.ConflictFile{Path: m[:i]})
+		}
+		out[k].Lines = append(out[k].Lines, line)
+	}
+	return out, nil
 }
 
 // gitState lee el estado de git del sandbox de la vuelta y dice si es válido: en issue-N y sin

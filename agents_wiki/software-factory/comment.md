@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al leer marcas o títulos de los comentarios de la fábrica (línea entera, \r normalizados, marca estricta), al meter texto ajeno en una plantilla (Sanitize campo a campo, una línea o varias, vallas, límites) y al recortar a MaxLen, en qué orden llegan los commits, qué no está cubierto, y cómo se prueban las plantillas con sus goldens.
+description: Qué hay que respetar al leer marcas, títulos o casillas de los comentarios de la fábrica (línea entera, \r normalizados, marca estricta, casillas fuera de los bloques de código y de una valla sin cerrar), al meter texto ajeno en una plantilla (Sanitize campo a campo, una línea o varias, vallas, límites) y al recortar a MaxLen, en qué orden llegan los commits, qué no está cubierto, y cómo se prueban las plantillas con sus goldens.
 ---
 
 # Los comentarios de la fábrica (paquete `comment`)
@@ -9,7 +9,7 @@ arquitectura §3.8 (ver también `doc.go` del paquete). Los textos de cada comen
 arquitectura §12, en `templates/*.md.tmpl`. Aquí va lo que no se ve en el código. Las ADR citadas
 son las de [ADR.md](ADR.md).
 
-## Reglas al leer marcas y títulos
+## Reglas al leer marcas, títulos y casillas
 
 - **Todo lo que lee marcas o títulos quita antes los `\r`** (`splitLines`): los comentarios editados
   en la web de GitHub llegan con `\r\n`. Una función nueva que lea un comentario usa `splitLines`,
@@ -31,6 +31,11 @@ son las de [ADR.md](ADR.md).
 - **`Strip` corta desde la línea exacta `<!-- factory:telemetria -->` hasta el final** (ADR-43).
   `telemetryMark` repite a propósito la constante `closedMarker` de `telemetry`: si cambia una, se
   cambia la otra.
+- **`Checked` no cuenta las casillas de los bloques de código ni las de detrás de una valla que no
+  se cierra**: en GitHub no se pueden marcar, y la ronda `fallos` mete ahí lo último de la salida
+  del agente, que puede llevar `- [x] Reintentar`. Por eso `codeBlocks` da también dónde empieza el
+  bloque que queda abierto (`fence.from`): sin cierre, en GitHub llega hasta el final del
+  comentario. Una casilla nueva que lea el Engine va siempre fuera de toda valla de la plantilla.
 
 ## Reglas al meter texto ajeno en una plantilla
 
@@ -93,9 +98,6 @@ llama, y siempre con uno de los helpers de `texts.go` según dónde vaya, no con
   --reverse` en bash: el paquete no los ordena, y `land` los da al revés (ver [factory.md](factory.md)).
 - **`diff --stat` se recorta por líneas, no por ancho** (ADR-53): el ancho lo fija `git.DiffStat`
   con `--stat=200`, como en bash, para que git no abrevie con `...` las rutas largas.
-- **Las líneas de «Falta algo en tu conflicto» son opcionales** (`ConflictFile.Lines`): arquitectura
-  §3.9 dice que `git.ConflictMarkers` devuelve solo ficheros, pero el texto de §12 lleva «(líneas n,
-  m)». Si nadie las da, la plantilla no las pone, y hoy `git.ConflictMarkers` solo da los ficheros.
 
 ## El recorte a `MaxLen`
 

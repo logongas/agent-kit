@@ -682,46 +682,47 @@ func TestRespondToACloseRoundWithADescendant(t *testing.T) {
 	}
 }
 
-// Una ronda fallos sin issue-N vale si origin/<rama>, sobre la que se abrió, parte de su commit: no
-// se publica «Respuesta no recogida».
+// Una ronda fallos sin issue-N vale si origin/<rama>, sobre la que se abrió, parte de su commit: con
+// «Reintentar», el issue vuelve a Pendiente, y la vuelta normal siguiente creará la rama.
 func TestRespondToAFailuresRoundWithoutTheIssueBranch(t *testing.T) {
 	e, f, n, _ := answerEnv(t, Options{RunOnce: true}, "")
 	dev := setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch)
-	e.gh.addComment(n, "fabrica", roundBody(comment.RoundFailures, n, dev))
+	e.gh.addComment(n, "fabrica", comment.Round(comment.Marker{Kind: comment.RoundFailures, Issue: n, SHA: dev},
+		"Fallos: falta tu ayuda", "persona", "falla.\n\n- [x] Reintentar\n- [ ] Cerrarlo sin fusionar"))
 	setupGit(t, e.origin, "branch", "-D", issueBranch(n))
 	e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "en desarrollo", map[string]string{"otro.md": "otro\n"})
 	runOnce(t, e, f, nil)
-	if want := answerWrites(); !slices.Equal(e.gh.writes, want) {
+	if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.writes, want) {
 		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
 	}
 	if got, want := e.turns(t, n), []string{"1 iniciada respuesta", "1 bien respuesta"}; !slices.Equal(got, want) {
 		t.Errorf("telemetría = %q, se esperaba %q", got, want)
 	}
-	if logs := e.logs.String(); !strings.Contains(logs, "ronda="+string(comment.RoundFailures)) {
-		t.Errorf("el log no dice que la ronda fallos se ha recogido:\n%s", logs)
-	}
 }
 
-func TestCloseAlreadyPushed(t *testing.T) {
-	telemetryPath := testFolder + "/telemetria.jsonl"
-	feat := git.Commit{SHA: strings.Repeat("a", 40), Subject: "feat(#1): un issue"}
+func TestCloseCommitsAndMergeDiff(t *testing.T) {
+	newer := git.Commit{SHA: strings.Repeat("a", 40), Subject: "feat(#1): un issue"}
+	older := git.Commit{SHA: strings.Repeat("c", 40), Subject: "feat(#1): un issue"}
 	other := git.Commit{SHA: strings.Repeat("b", 40), Subject: "feat(#2): otro issue"}
+	if got := closeCommits([]git.Commit{other}, 1); len(got) != 0 {
+		t.Errorf("closeCommits = %q; no se esperaba ninguno entre los de otro issue", got)
+	}
+	if got, want := closeCommits([]git.Commit{other, newer, older}, 1), []string{newer.SHA, older.SHA}; !slices.Equal(got, want) {
+		t.Errorf("closeCommits = %q; se esperaban los feat(#1) del más nuevo al más viejo, %q", got, want)
+	}
+	telemetryPath := testFolder + "/telemetria.jsonl"
 	for _, tc := range []struct {
-		name   string
-		devLog []git.Commit
-		diff   []string
-		want   bool
+		name string
+		diff []string
+		want []string
 	}{
-		{"sin feat(#1)", []git.Commit{other}, nil, false},
-		{"feat(#1) posterior y sin diferencias", []git.Commit{other, feat}, nil, true},
-		{"feat(#1) posterior y diferencia solo en la telemetría", []git.Commit{feat}, []string{telemetryPath}, true},
-		{"feat(#1) posterior y con diferencias", []git.Commit{feat}, []string{telemetryPath, "README.md"}, false},
-		{"feat(#1) posterior y otra telemetría", []git.Commit{feat}, []string{"agents_plans/2-otro/telemetria.jsonl"}, false},
+		{"sin diferencias", nil, nil},
+		{"solo la telemetría", []string{telemetryPath}, nil},
+		{"con otro fichero", []string{telemetryPath, "README.md"}, []string{"README.md"}},
+		{"otra telemetría", []string{"agents_plans/2-otro/telemetria.jsonl"}, []string{"agents_plans/2-otro/telemetria.jsonl"}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := closeAlreadyPushed(tc.devLog, 1, tc.diff, telemetryPath); got != tc.want {
-				t.Errorf("closeAlreadyPushed = %v; se esperaba %v", got, tc.want)
-			}
-		})
+		if got := mergeDiff(tc.diff, telemetryPath); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: mergeDiff = %q; se esperaba %q", tc.name, got, tc.want)
+		}
 	}
 }
