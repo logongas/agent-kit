@@ -735,28 +735,35 @@ func (f *factory) push(ctx context.Context, t *turnCtx, before, sha string) erro
 	return fail
 }
 
-// pushIssue sube sha a issue-n, del sandbox o del merge en el host. Se puede repetir: si un intento
-// anterior ya entró aunque diera error, el remoto ya está en sha. Si GitHub lo rechaza (alguien ha
+// pushIssue sube sha a issue-n, del sandbox o del merge en el host. Si GitHub lo rechaza (alguien ha
 // subido a issue-N durante la vuelta, una protección de rama o un hook), repetir no lo arregla y no
 // se fuerza nada: es un *failure, «push rechazado» o «push rechazado por GitHub: <mensaje>»
-// (especificación §4.7 caso 5, decisión 45).
+// (especificación §4.7 caso 5, decisión 45). El de «push rechazado» envuelve además git.ErrRejected:
+// el cierre lo reconoce para empezar otro intento.
 func (f *factory) pushIssue(ctx context.Context, n int, sha string) error {
-	branch := issueBranch(n)
-	err := f.infra(ctx, "subir "+branch, func(ctx context.Context) error {
+	err := f.pushBranch(ctx, issueBranch(n), sha)
+	if err == nil || classify(err) != classIssue {
+		return err
+	}
+	if errors.Is(err, git.ErrRejected) {
+		return fmt.Errorf("%w: %w", &failure{reason: "push rechazado"}, err)
+	}
+	// El de *git.PushRefusedError ya es «push rechazado por GitHub: <mensaje>» (unrepeatable).
+	return asFailure(err)
+}
+
+// pushBranch sube sha a la rama branch de origin dentro de infra, solo si es de avance rápido. Se
+// puede repetir: si un intento anterior ya entró aunque diera error, el remoto ya está en sha y no
+// sube nada. Un *git.PushRefusedError sale como el *failure de unrepeatable; git.ErrRejected, tal
+// cual.
+func (f *factory) pushBranch(ctx context.Context, branch, sha string) error {
+	return f.infra(ctx, "subir "+branch, func(ctx context.Context) error {
 		remote, err := f.repo.RemoteSHA(ctx, branch)
 		if err != nil || remote == sha {
 			return err
 		}
 		return f.repo.Push(ctx, sha, branch)
 	})
-	if err == nil || classify(err) != classIssue {
-		return err
-	}
-	if errors.Is(err, git.ErrRejected) {
-		return &failure{reason: "push rechazado"}
-	}
-	// El de *git.PushRefusedError ya es «push rechazado por GitHub: <mensaje>» (unrepeatable).
-	return asFailure(err)
 }
 
 // resetBox deja el sandbox de la vuelta en issue-N, exactamente en sha, sin nada a medias ni

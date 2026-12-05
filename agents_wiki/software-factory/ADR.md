@@ -2140,3 +2140,109 @@ sería distinto del resto del paquete, que con error no escribe nada más en Git
 movimiento fallido, el issue se queda en Respondido con su sandbox, y la vuelta siguiente da «la
 última ronda ya se aplicó» y lo lleva a Humano en vez de a Pendiente. En los dos casos la persona lo
 mueve a mano. Lo mismo pasa con la parada entre el push y el comentario en `work`.
+
+## ADR-127 · Con Cerrar, el sandbox de la respuesta lo borran el cierre y el descarte en su sitio del orden, no `answer`
+
+**Contexto:** el sandbox de una vuelta de respuesta solo se queda con `Pendiente`; con `Cerrar` se
+borra siempre (especificación §8.8). `answer` lo borraba al acabar, después de aplicar la respuesta.
+Pero el cierre y el descarte tienen su propio orden, con el sandbox borrado antes de pasar a Hecho y
+el issue cerrado lo último (especificación §6.5, decisión 46), y la red del cierre que falla, la
+ronda `conflictos` al cerrar y la ronda `fallos` de la fusión que no cuadra también acaban la vuelta.
+**Decisión** ([`respond.go`](/software-factory/engine/internal/factory/respond.go),
+[`finish.go`](/software-factory/engine/internal/factory/finish.go)): con `Cerrar` y con el descarte,
+`answer` no borra el sandbox si no hay error. Lo borra cada salida en su sitio: `closeOut` antes de
+Hecho y de `Close`, `closeNetFailed` después de mover a Pendiente, y `openRound` después de mover a
+Humano. Con error lo sigue borrando `dropBox`. `answer` solo borra con `Humano`.
+**Alternativas descartadas:** borrarlo en `answer` después de `closeIssue` o `discard`: ese `Remove`
+iría después de cerrar el issue, que dejaría de ser lo último, y una caída entre los dos dejaría el
+issue cerrado con su sandbox, sin cierre cortado que lo termine. Borrarlo dos veces (en su
+sitio y otra vez en `answer`) contando con que `Remove` de un sandbox que ya no existe no falla: un
+efecto más después de `Close` y una llamada a sbx sin motivo.
+**Consecuencias:** toda salida nueva sin error de `closeIssue` o `discard` borra el sandbox ella
+misma, en su sitio del orden. Si `closeOut` se corta antes de borrarlo, lo borra el cierre cortado
+de la vuelta siguiente.
+
+## ADR-128 · El cierre solo empieza otro intento con alguien que ha subido antes (`ErrRejected` o `errDevMoved`) y con el clon ya limpio
+
+**Contexto:** el cierre hace hasta tres intentos si GitHub rechaza un push porque alguien ha subido
+antes, a `issue-N` en el paso 1 o a la rama de desarrollo en el paso 4 (especificación §6.5). El
+push a `issue-N` va por `pushIssue` (con el merge en el host, `mergeOnHost`), que convierte el
+rechazo en el `*failure` «push rechazado». Cada intento parte del clon en la rama de desarrollo igual
+que `origin/<rama>`: si el anterior lo deja con el squash o con HEAD separado, el siguiente fusiona
+sobre lo que no es. Además, el `Fetch` de después del push del merge (ADR-117) puede traer commits
+que otro ha subido a la rama de desarrollo mientras tanto: el clon queda con una rama de desarrollo
+que `issue-N` no tiene dentro, y la comprobación del paso 5, ya con la fusión subida, no cuadraría.
+**Decisión** ([`finish.go`](/software-factory/engine/internal/factory/finish.go),
+[`session.go`](/software-factory/engine/internal/factory/session.go)):
+- Solo pide otro intento un error que envuelve `git.ErrRejected` o `errDevMoved` (`closeRaced`).
+  Todo lo demás acaba el cierre, también `*git.PushRefusedError`.
+- `pushIssue` sigue sin reintentar, pero su `*failure` «push rechazado» envuelve además
+  `git.ErrRejected`, para que el cierre lo reconozca sin duplicar el merge en el host. El push de la
+  rama de desarrollo va por `pushBranch`, el mismo push dentro de `infra` (mira antes `RemoteSHA`)
+  sin la conversión a `*failure`: el rechazo llega tal cual.
+- Tras el merge en el host, el cierre mira que `origin/<rama>` está dentro de `origin/issue-N`; si
+  no, es `errDevMoved`, otro intento. No envuelve `ErrRejected`: no es un push rechazado.
+- La limpieza de un intento fallido (deshacer el squash, el `SwitchDev` del merge en el host) se une
+  al error con `joinCleanup`. Si la limpieza falla, el error deja de envolver `ErrRejected` y
+  `errDevMoved` (no hay otro intento), y es un `*failure` con el motivo corto de la causa («push
+  rechazado» o el de su `*failure`); los textos de los dos errores van solo en el mensaje.
+- Tras tres intentos, el `*failure` «push rechazado 3 veces» envuelve el último error.
+
+**Alternativas descartadas:**
+- Reintentar con `errors.Join(causa, limpieza)`: `errors.Is` sigue viendo `ErrRejected` y el
+  intento siguiente partiría de un clon a medio deshacer.
+- Quedarse con el texto de la causa sin tipo (`errors.New(causa.Error())`): no se reintenta, pero se
+  pierde el `*failure` y el motivo de la línea `fallo` es el texto entero, de varias líneas.
+  `errorlint` no deja `%v` con un error.
+- Un merge en el host propio del cierre que devuelva el rechazo sin convertir: duplica `mergeOnHost`.
+- No mirar la rama de desarrollo tras el merge: la carrera acaba en una ronda `fallos` falsa con la
+  fusión ya subida. Envolver `ErrRejected` en `errDevMoved`: no es un rechazo de GitHub.
+
+**Consecuencias:** `closeRaced` solo se usa en el cierre: `land` y el paso 8 siguen sin reintentar
+un rechazo (especificación §4.7 caso 5, decisión 45), aunque su error envuelva ahora
+`git.ErrRejected`. En el paso 8, un push rechazado cuyo `SwitchDev` también falla sigue siendo el
+`*failure` «push rechazado». Un intento con `errDevMoved` cuenta en los tres, y si es el último el
+motivo sale «push rechazado 3 veces», que no es exacto; la especificación solo habla de push
+rechazados, y está por decidir si se cambia el texto.
+
+## ADR-129 · Al terminar un cierre cortado tras «Cerrado», el SHA comprobado de `issue-N` sale de comprobar otra vez la fusión; si no cuadra, `issue-N` se conserva
+
+**Contexto:** `issue-N` solo se borra si sigue en el SHA comprobado en el paso 5 (especificación
+§6.5). Si el cierre se corta después de publicar «Cerrado», la vuelta siguiente lo termina sin
+agente (especificación §6.3 paso 1), y ese SHA no está guardado en ningún sitio: «Cerrado» solo lleva
+SHA cortos. «Cerrado» tampoco se puede publicar otra vez.
+**Decisión** (`resumeCut` y `pushedClose` en
+[`respond.go`](/software-factory/engine/internal/factory/respond.go), `finishClose` en
+[`finish.go`](/software-factory/engine/internal/factory/finish.go)):
+- Con «Cerrado» después de la ronda y con `issue-N`, el SHA comprobado sale de rehacer la
+  comprobación del cierre cortado (`pushedClose`: un `feat(#N)` posterior a la ronda en
+  `origin/<rama>` y sin diferencias con `origin/issue-N` salvo la copia de la telemetría). Si no
+  cuadra, es `""` y `issue-N` se conserva, con un WARN en el log.
+- `finishClose` recibe la fusión que anuncia «Cerrado», o `""` si ya está publicado: entonces
+  empieza en el borrado de `issue-N`.
+- Con el squash vacío en `closeIssue`, `pushedClose` ya es la comprobación del paso 5: no se repite
+  la de después del push.
+
+**Alternativas descartadas:** no borrar nunca `issue-N` al terminar un cierre cortado: quedaría en
+GitHub una rama ya fusionada en cada corte. Sacar el SHA del texto de «Cerrado»: solo lleva SHA
+cortos, y lo publicado no es una marca que se pueda comprobar. Borrarla sin comprobar: podría borrar
+commits que alguien subió después.
+**Consecuencias:** si alguien sube a `issue-N` entre el corte y la vuelta siguiente, la rama se
+conserva y «Cerrado», ya publicado, no lo dice: solo queda en el log, como cuando cambia entre el
+comentario y el borrado.
+
+## ADR-130 · La fusión subida que no cuadra abre la ronda `fallos` y la vuelta acaba en `bien`, que pone a cero la cuenta de fallos
+
+**Contexto:** si la comprobación del paso 5 no cuadra, la fusión ya está en GitHub y se abre al
+momento la variante de la ronda `fallos` (especificación §6.5, arquitectura §12). Ni especificación
+ni arquitectura dicen con qué línea final acaba esa vuelta. La línea final la escribe solo
+`recordTurn`: con un `*failure` escribe `fallo` y, si hay `fallos_max` seguidos, abre la ronda
+`fallos` (arquitectura §7).
+**Decisión:** `checkClose` ([`finish.go`](/software-factory/engine/internal/factory/finish.go)) abre
+la ronda con `openRound` (con la marca en el SHA de `origin/issue-N` leído en la comprobación) y
+devuelve nil: la vuelta acaba en `bien`. No se deshace nada ni se cierra nada.
+**Alternativas descartadas:** acabar en `fallo`: contaría para `fallos_max`, y con los fallos de
+antes `recordTurn` abriría una segunda ronda `fallos` encima de la que se acaba de abrir.
+**Consecuencias:** `bien` no solo no cuenta: **pone a cero** la cuenta de fallos de antes, como hace
+ya la vuelta de «Reintentar». La ronda abierta deja el issue en Humano, así que no vuelve al bucle
+hasta que la persona responde.

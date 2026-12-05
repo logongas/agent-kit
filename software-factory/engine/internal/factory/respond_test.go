@@ -701,3 +701,27 @@ func TestRespondToAFailuresRoundWithoutTheIssueBranch(t *testing.T) {
 		t.Errorf("el log no dice que la ronda fallos se ha recogido:\n%s", logs)
 	}
 }
+
+func TestCloseAlreadyPushed(t *testing.T) {
+	telemetryPath := testFolder + "/telemetria.jsonl"
+	feat := git.Commit{SHA: strings.Repeat("a", 40), Subject: "feat(#1): un issue"}
+	other := git.Commit{SHA: strings.Repeat("b", 40), Subject: "feat(#2): otro issue"}
+	for _, tc := range []struct {
+		name   string
+		devLog []git.Commit
+		diff   []string
+		want   bool
+	}{
+		{"sin feat(#1)", []git.Commit{other}, nil, false},
+		{"feat(#1) posterior y sin diferencias", []git.Commit{other, feat}, nil, true},
+		{"feat(#1) posterior y diferencia solo en la telemetría", []git.Commit{feat}, []string{telemetryPath}, true},
+		{"feat(#1) posterior y con diferencias", []git.Commit{feat}, []string{telemetryPath, "README.md"}, false},
+		{"feat(#1) posterior y otra telemetría", []git.Commit{feat}, []string{"agents_plans/2-otro/telemetria.jsonl"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := closeAlreadyPushed(tc.devLog, 1, tc.diff, telemetryPath); got != tc.want {
+				t.Errorf("closeAlreadyPushed = %v; se esperaba %v", got, tc.want)
+			}
+		})
+	}
+}

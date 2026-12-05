@@ -22,30 +22,38 @@ const mergeResolved = "resuelto"
 // decidir-fase; "" si no lo ha preparado. stop dice que la vuelta acaba: fusionar no ha resuelto el
 // conflicto y el issue ha pasado a Humano con la ronda conflictos.
 func (f *factory) bringDevBranch(ctx context.Context, t *turnCtx) (before string, stop bool, err error) {
-	dev, branch := "origin/"+f.cfg.DevBranch, "origin/"+issueBranch(t.issue.Number)
-	inside, err := f.repo.IsAncestor(ctx, dev, branch)
-	if err != nil {
-		return "", false, fmt.Errorf("mirar si %s está dentro de %s: %w", dev, branch, err)
-	}
-	if inside {
-		return "", false, nil
-	}
-	files, err := f.repo.MergeConflicts(ctx, branch, dev)
-	if err != nil {
-		return "", false, fmt.Errorf("mirar si %s choca con %s: %w", dev, branch, err)
-	}
-	if len(files) == 0 {
+	inside, files, err := f.devConflicts(ctx, t)
+	switch {
+	case err != nil || inside:
+		return "", false, err
+	case len(files) == 0:
 		return "", false, f.mergeOnHost(ctx, t)
 	}
 	return f.mergeInBox(ctx, t, files)
 }
 
+// devConflicts mira, en el clon ya traído, si origin/<rama> ya está dentro de origin/issue-N y, si no
+// lo está, qué ficheros chocarían al traerla; ninguno si se fusiona limpia.
+func (f *factory) devConflicts(ctx context.Context, t *turnCtx) (inside bool, files []string, err error) {
+	dev, branch := "origin/"+f.cfg.DevBranch, "origin/"+issueBranch(t.issue.Number)
+	if inside, err = f.repo.IsAncestor(ctx, dev, branch); err != nil {
+		return false, nil, fmt.Errorf("mirar si %s está dentro de %s: %w", dev, branch, err)
+	}
+	if inside {
+		return true, nil, nil
+	}
+	if files, err = f.repo.MergeConflicts(ctx, branch, dev); err != nil {
+		return false, nil, fmt.Errorf("mirar si %s choca con %s: %w", dev, branch, err)
+	}
+	return false, files, nil
+}
+
 // mergeOnHost fusiona la rama de desarrollo en issue-N en el clon del Engine, con HEAD separado en
 // origin/issue-N porque el clon no tiene ramas issue-N (arquitectura §3.9), lo sube y vuelve a la
 // rama de desarrollo, donde se deja siempre el clon. Si GitHub rechaza el push, el merge se tira al
-// volver y es un *failure: nada se fuerza, y la vuelta siguiente lo intenta otra vez sobre lo que
-// haya. Un merge que falla aunque MergeConflicts lo daba por limpio se deshace y es un error sin
-// clase, un fallo de la vuelta (decisión 41).
+// volver y es el *failure de pushIssue: nada se fuerza, y la vuelta siguiente (o, al cerrar, el
+// intento siguiente) lo intenta otra vez sobre lo que haya. Un merge que falla aunque MergeConflicts
+// lo daba por limpio se deshace y es un error sin clase, un fallo de la vuelta (decisión 41).
 func (f *factory) mergeOnHost(ctx context.Context, t *turnCtx) (err error) {
 	branch := issueBranch(t.issue.Number)
 	if err := f.repo.Detach(ctx, "origin/"+branch); err != nil {
@@ -53,7 +61,7 @@ func (f *factory) mergeOnHost(ctx context.Context, t *turnCtx) (err error) {
 	}
 	defer func() {
 		if switchErr := f.repo.SwitchDev(ctx); switchErr != nil {
-			err = errors.Join(err, fmt.Errorf("volver a la rama de desarrollo: %w", switchErr))
+			err = joinCleanup(err, fmt.Errorf("volver a la rama de desarrollo: %w", switchErr))
 		}
 	}()
 	msg := fmt.Sprintf("Merge branch '%s' into %s", f.cfg.DevBranch, branch)
@@ -253,19 +261,12 @@ func (f *factory) devIssue(ctx context.Context, m int) (issue github.Issue, foun
 // (especificación §6.6). Si land ha descartado un merge con bloques de conflicto, la ronda lista esos
 // ficheros; si no, remite a notas.md.
 func (f *factory) askConflict(ctx context.Context, t *turnCtx, head string) error {
-	n := t.issue.Number
 	round := f.texts.ConflictRound(comment.ConflictData{
-		Marker:    comment.Marker{Kind: comment.RoundConflicts, Issue: n, SHA: head, DevSHA: t.devSHA},
+		Marker:    comment.Marker{Kind: comment.RoundConflicts, Issue: t.issue.Number, SHA: head, DevSHA: t.devSHA},
 		Person:    f.cfg.Person,
 		DevBranch: f.cfg.DevBranch,
 		Folder:    t.folder,
 		Files:     t.blocks,
 	})
-	if err := f.publish(ctx, n, round); err != nil {
-		return err
-	}
-	if err := f.move(ctx, t, colHuman); err != nil {
-		return err
-	}
-	return f.removeBox(ctx, t)
+	return f.openRound(ctx, t, round)
 }

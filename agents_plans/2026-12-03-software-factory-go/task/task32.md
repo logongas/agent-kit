@@ -110,6 +110,12 @@ golangci-lint run
   - `TestRespondToAFailuresRoundWithoutTheIssueBranch` (en `respond_test.go`) lee el WARN del `TODO`: hay que cambiarla al conectar `applyFailures`.
   - Las vueltas de respuesta ya devuelven nil con «Respuesta no recogida» (línea `respuesta`/`bien`), así que la cuenta de fallos y `TurnsSinceAnswer` ya ven lo que deben; las pruebas lo comprueban con `telemetry.ConsecutiveFailures` y `TurnsSinceAnswer`.
   - Si una sesión se queda sin cuota y además `land` da un `*failure` (p. ej. estado de git inválido), gana el `*failure` en `work` y en `respond` (línea `fallo`, cuenta para `fallos_max`). Si se cambia, que sea en todo el paquete.
+- **De la tarea 31**:
+  - `openRound(ctx, t, round)` (en `turn.go`) publica una ronda, mueve a Humano y borra el sandbox del issue. La usan las rondas dudas, cerrar y conflictos, y la variante de fallos del cierre. Las rondas `fallos` y tope de aquí pueden usarla.
+  - La variante de fallos del cierre (`checkClose` en `finish.go`, «la fusión subida no cuadra») abre la ronda `fallos` con `Mismatch`, marcada con el SHA de `origin/issue-N`, y la vuelta devuelve nil (línea final `bien`), por decisión del decididor: la vuelta queda en `bien` y pone a cero la cuenta de fallos, como «Reintentar». `recordTurn` no debe abrir otra ronda `fallos` en esa vuelta. `applyFailures` recibe también esta ronda: «Reintentar» vuelve al bucle como en cualquier ronda `fallos`.
+  - `pushIssue` envuelve `git.ErrRejected` en el `*failure` (`%w: %w`), así que `errors.Is(err, git.ErrRejected)` sigue valiendo. `pushBranch(ctx, branch, sha)` (en `session.go`) es el push sin envolver, el que usa el cierre para reintentar.
+  - `discard(ctx, t, from)` lee el SHA de `issue-N` con `RemoteSHA` (sin `issue-N`, «Cerrado sin fusionar» va sin SHA). `closeOut(ctx, t, reason)` borra el sandbox, mueve a Hecho y cierra el issue. `finishClose(ctx, t, squash, checked)` es el final del cierre y se puede repetir.
+  - Con «Cerrar» y «Descartar», `answer` no borra el sandbox: lo borran el cierre y el descarte. Con un error del cierre (p. ej. el `*failure` «push rechazado 3 veces» o «nada que fusionar»), `answer` hace `dropBox` como con cualquier otro error.
 
 ## Referencias
 

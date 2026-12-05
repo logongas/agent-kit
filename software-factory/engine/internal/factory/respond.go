@@ -78,18 +78,9 @@ func (f *factory) respond(ctx context.Context, t *turnCtx) error {
 	}
 	// Antes que nada más, el cierre o el descarte cortado, sin agente ni respuestas: issue-N puede
 	// estar ya borrada.
-	switch r.closed {
-	case closedMerged:
-		// TODO: terminar el cierre (finishClose): cada parte mira si ya está hecha.
-		t.log.Warn("cierre cortado: terminarlo aún no está hecho")
-		return nil
-	case closedUnmerged:
-		// TODO: terminar el descarte (el final de discard).
-		t.log.Warn("descarte cortado: terminarlo aún no está hecho")
-		return nil
+	if cut, err := f.resumeCut(ctx, t, r.roundInfo, exists); err != nil || cut {
+		return err
 	}
-	// TODO: con una ronda cerrar cuya fusión ya está subida (closeAlreadyPushed), comprobarla y
-	// terminar el cierre.
 	if problem := roundProblem(r.roundInfo, t.issue.Number, r.head, r.descends, r.badEditor); problem != "" {
 		return f.notCollected(ctx, t, problem)
 	}
@@ -100,6 +91,86 @@ func (f *factory) respond(ctx context.Context, t *turnCtx) error {
 		return nil
 	}
 	return f.answer(ctx, t, r)
+}
+
+// resumeCut termina el cierre o el descarte que se cortó tras la ronda r (especificación §6.3 paso 1,
+// decisiones 35 y 46), sin agente ni respuestas, y dice si lo era: después de la ronda ya hay
+// «Cerrado» o «Cerrado sin fusionar», o es una ronda cerrar cuya fusión ya está subida
+// (pushedClose). exists dice si existe issue-N: sin ella no hay fusión que comprobar ni rama que
+// borrar. Tras «Cerrado», el SHA comprobado de issue-N sale de comprobar otra vez la fusión: si ya no
+// cuadra, alguien ha subido a issue-N después, y la rama se conserva.
+func (f *factory) resumeCut(ctx context.Context, t *turnCtx, r roundInfo, exists bool) (bool, error) {
+	if r.closed == closedUnmerged {
+		t.log.Info("descarte cortado: se termina")
+		return true, f.closeOut(ctx, t, github.CloseNotPlanned)
+	}
+	var squash, checked string
+	if exists && r.valid && r.marker.Kind == comment.RoundClose && r.marker.Issue == t.issue.Number {
+		var err error
+		if squash, checked, err = f.pushedClose(ctx, t, r.marker.SHA); err != nil {
+			return false, err
+		}
+	}
+	switch {
+	case r.closed == closedMerged:
+		t.log.Info("cierre cortado después de «Cerrado»: se termina")
+		return true, f.finishClose(ctx, t, "", checked)
+	case squash != "":
+		t.log.Info("cierre cortado después del push: se termina", "fusión", squash)
+		return true, f.finishClose(ctx, t, squash, checked)
+	}
+	return false, nil
+}
+
+// pushedClose mira, en el clon ya traído y con issue-N, si la fusión de la ronda cerrar del commit
+// roundSHA ya está en origin/<rama> (closeAlreadyPushed). Si lo está, devuelve el commit de la fusión
+// y el SHA de origin/issue-N comprobado; si no, los dos vacíos. Un commit de ronda que el clon no tiene
+// no tiene nada posterior (ADR-125).
+func (f *factory) pushedClose(ctx context.Context, t *turnCtx, roundSHA string) (squash, checked string, err error) {
+	known, err := f.repo.HasCommit(ctx, roundSHA)
+	if err != nil {
+		return "", "", fmt.Errorf("mirar si el clon tiene el commit de la ronda: %w", err)
+	}
+	if !known {
+		return "", "", nil
+	}
+	n := t.issue.Number
+	dev, issue := "refs/remotes/origin/"+f.cfg.DevBranch, "refs/remotes/origin/"+issueBranch(n)
+	devLog, err := f.repo.Log(ctx, roundSHA+".."+dev)
+	if err != nil {
+		return "", "", fmt.Errorf("leer los commits de la rama de desarrollo desde la ronda: %w", err)
+	}
+	diff, err := f.repo.ChangedFiles(ctx, dev, issue)
+	if err != nil {
+		return "", "", fmt.Errorf("comparar la rama de desarrollo con %s: %w", issueBranch(n), err)
+	}
+	if !closeAlreadyPushed(devLog, n, diff, telemetryCopy(t.folder)) {
+		return "", "", nil
+	}
+	if checked, err = f.repo.RevParse(ctx, issue); err != nil {
+		return "", "", fmt.Errorf("leer origin/%s: %w", issueBranch(n), err)
+	}
+	c, _ := closeCommit(devLog, n)
+	return c.SHA, checked, nil
+}
+
+// closeAlreadyPushed dice si el cierre del issue n se cortó después de subir la fusión (especificación
+// §6.3 paso 1, decisión 35): devLog, Log(<SHA de la ronda>..origin/<rama>), tiene un feat(#n), que así
+// es posterior a la ronda y no el de un cierre anterior de un issue reabierto, y diff, los ficheros que
+// difieren entre origin/<rama> y origin/issue-N, no tiene más que telemetryPath, la copia de la
+// telemetría del squash.
+func closeAlreadyPushed(devLog []git.Commit, n int, diff []string, telemetryPath string) bool {
+	_, found := closeCommit(devLog, n)
+	return found && len(mergeDiff(diff, telemetryPath)) == 0
+}
+
+// closeCommit es el feat(#n) más nuevo de devLog, que va del más nuevo al más viejo.
+func closeCommit(devLog []git.Commit, n int) (git.Commit, bool) {
+	i := slices.IndexFunc(devLog, func(c git.Commit) bool { return featIssue(c.Subject) == n })
+	if i < 0 {
+		return git.Commit{}, false
+	}
+	return devLog[i], true
 }
 
 // readRound lee la última ronda del issue de la vuelta (especificación §6.3 paso 1); exists dice si
@@ -288,8 +359,9 @@ func (f *factory) notCollected(ctx context.Context, t *turnCtx, reason string) e
 // answer aplica con respuestas-dudas o respuestas-cerrar la respuesta a la ronda r, en un sandbox
 // nuevo: el de antes se borró al abrir la ronda (especificación §6.3 pasos 3-5, §8.8). El sandbox solo
 // se queda con Pendiente; con Humano o Cerrar se borra siempre, también si falla el comentario o el
-// movimiento. Si la sesión falla o se queda sin cuota, también se borra y el issue se queda en
-// Respondido sin comentario: la ronda sigue valiendo, porque issue-N no ha cambiado.
+// movimiento. Con Cerrar lo borran el cierre o el descarte, en el orden que les toca. Si la sesión
+// falla o se queda sin cuota, también se borra y el issue se queda en Respondido sin comentario: la
+// ronda sigue valiendo, porque issue-N no ha cambiado.
 func (f *factory) answer(ctx context.Context, t *turnCtx, r round) error {
 	before, err := f.prepareBox(ctx, t)
 	if err != nil {
@@ -299,19 +371,21 @@ func (f *factory) answer(ctx context.Context, t *turnCtx, r round) error {
 	if err != nil {
 		return f.dropBox(ctx, t, err)
 	}
-	err = f.applyAnswer(ctx, t, a, act, commits)
+	err = f.applyAnswer(ctx, t, r, a, act, commits)
 	switch {
 	case act == nextPending:
 		return err
 	case err != nil:
 		return f.dropBox(ctx, t, err)
+	case act == nextHuman:
+		return f.removeBox(ctx, t)
 	}
-	return f.removeBox(ctx, t)
+	return nil
 }
 
-// applyAnswer publica el comentario de la respuesta a, si lo hay, con los commits ya subidos, y mueve
-// el issue según act (especificación §6.3 paso 4).
-func (f *factory) applyAnswer(ctx context.Context, t *turnCtx, a agent.Answer, act next, commits []git.Commit) error {
+// applyAnswer publica el comentario de la respuesta a a la ronda r, si lo hay, con los commits ya
+// subidos, y sigue según act: mueve el issue, o lo cierra o lo descarta (especificación §6.3 paso 4).
+func (f *factory) applyAnswer(ctx context.Context, t *turnCtx, r round, a agent.Answer, act next, commits []git.Commit) error {
 	if a.Comment != "" {
 		if err := f.publish(ctx, t.issue.Number, f.texts.AnswerApplied(a.Comment, commentCommits(commits))); err != nil {
 			return err
@@ -322,11 +396,12 @@ func (f *factory) applyAnswer(ctx context.Context, t *turnCtx, a agent.Answer, a
 		return f.move(ctx, t, colPending)
 	case nextHuman:
 		return f.move(ctx, t, colHuman)
+	case nextClose:
+		return f.closeIssue(ctx, t, r.marker.SHA)
+	case nextDiscard:
+		return f.discard(ctx, t, r.comment.URL)
 	}
-	// TODO: el cierre (closeIssue) o el descarte (discard), que mueven el issue. El sandbox lo borra
-	// answer igual, también si la red de seguridad del cierre devuelve el issue a Pendiente.
-	t.log.Warn("respuesta Cerrar: el cierre y el descarte aún no están hechos", "cierre", act == nextClose)
-	return nil
+	return fmt.Errorf("respuesta sin acción que aplicar (%d)", act)
 }
 
 // answerSession lanza el agente de la ronda r en el sandbox, que está en before, y sube o descarta

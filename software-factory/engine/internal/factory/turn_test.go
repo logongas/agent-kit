@@ -81,8 +81,8 @@ func workWrites(n int) []string {
 }
 
 // pushesInWrites es el proc.Runner del clon del Engine que apunta cada git push que sale bien en las
-// escrituras de gh, como «push <rama>»: así una prueba ve en qué orden van los push y los
-// comentarios.
+// escrituras de gh, como «push <rama>», o «delete <rama>» si borra la rama: así una prueba ve en qué
+// orden van los push y los comentarios.
 type pushesInWrites struct {
 	proc.Runner
 	gh *fakeGitHub
@@ -91,9 +91,14 @@ type pushesInWrites struct {
 func (r pushesInWrites) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 	res, err := r.Runner.Run(ctx, c)
 	if err == nil && c.Name == "git" && slices.Contains(c.Args, "push") {
-		_, branch, _ := strings.Cut(c.Args[len(c.Args)-1], ":refs/heads/")
+		ref := c.Args[len(c.Args)-1]
+		write := "delete " + strings.TrimPrefix(ref, "refs/heads/")
+		if !slices.Contains(c.Args, "--delete") {
+			_, branch, _ := strings.Cut(ref, ":refs/heads/")
+			write = "push " + branch
+		}
 		r.gh.mu.Lock()
-		r.gh.writes = append(r.gh.writes, "push "+branch)
+		r.gh.writes = append(r.gh.writes, write)
 		r.gh.mu.Unlock()
 	}
 	return res, err

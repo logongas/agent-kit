@@ -76,7 +76,7 @@ golangci-lint run
 
 Con fakes y git real:
 
-- [ ] **Cierre feliz**:
+- [x] **Cierre feliz**:
   - un único commit `feat(#N): <título>` en `origin/<rama>`, con `telemetria.jsonl` en la carpeta del issue;
   - comentario Cerrado con la telemetría (incluida la sesión `respuestas-cerrar`) y la línea `Rama`: borrada;
   - `issue-N` borrada en GitHub;
@@ -85,22 +85,22 @@ Con fakes y git real:
   - issue cerrado como completado, lo último;
   - la línea final de la vuelta del cierre está en `issues/<N>/telemetria.jsonl` y no en el bloque de «Cerrado».
   - Orden de efectos: push → «Cerrado» → borrar la rama → borrar el sandbox → Hecho → cerrar el issue.
-- [ ] **Push rechazado dos veces y bien a la tercera**: otro «desarrollador» sube a `<rama>` entre intentos; al final hay un solo squash encima de sus commits.
-- [ ] Tres rechazos → no se cierra nada, `<rama>` local = `origin/<rama>`, línea `vuelta` `fallo` con `push rechazado 3 veces` y el issue sigue en Respondido.
-- [ ] Push de `<rama>` rehusado por un hook `pre-receive` → squash deshecho y línea `fallo` con el mensaje, sin más intentos.
-- [ ] Push de `issue-N` rechazado en el paso 1 → `SwitchDev` y otro intento, que cuenta en los tres; rehusado por un hook → fallo con el mensaje, sin reintentar.
-- [ ] Squash vacío sin `feat(#N)` posterior a la ronda → línea `fallo` «nada que fusionar»; no sube a `Run`.
-- [ ] **Cierre cortado tras el push** (el `feat(#N)` ya está en `origin/<rama>` y el issue sigue abierto): la vuelta siguiente solo hace `finishClose`, sin agente ni otro squash.
-- [ ] **Cierre cortado en cada punto del paso 6** (tras «Cerrado», tras borrar la rama, tras Hecho): la vuelta siguiente (Respondido) o la limpieza de la vuelta (abierto en Hecho, tarea 25) lo terminan, sin duplicar «Cerrado», y el issue se cierra lo último.
-- [ ] **Issue reabierto** con un «Cerrado» y un `feat(#N)` de un cierre anterior: no cuentan como hechos; el cierre nuevo se hace entero.
-- [ ] Rama `issue-N` que cambia después de la comprobación → se conserva y «Cerrado» lo dice en la línea `Rama`.
-- [ ] `closeAlreadyPushed`, con una tabla (sin `feat(#N)`, `feat(#N)` anterior a la ronda, con diferencias, diferencia solo en la telemetría).
-- [ ] **Fusión que no cuadra** tras el push → ronda `fallos` (variante), Humano, sin `undo` ni cierre.
-- [ ] **Red del cierre que falla** → nada subido, squash deshecho, Verificación, Pendiente y el sandbox de la respuesta borrado. Si la persona vuelve a mover la tarjeta a Respondido → «Respuesta no recogida: la última ronda ya se aplicó», sin fusionar nada.
-- [ ] Conflicto al traer `<rama>` → ronda `conflictos` «al cerrar» con la lista de ficheros de `MergeConflicts`, y Humano.
-- [ ] **Descarte**: Cerrado sin fusionar, sandbox borrado, Hecho, `not_planned` lo último y la rama remota sigue.
-- [ ] Descarte cortado tras «Cerrado sin fusionar» → la vuelta siguiente lo termina sin duplicar el comentario.
-- [ ] Tras un cierre y un descarte, `git branch` en el clon solo lista la rama de desarrollo.
+- [x] **Push rechazado dos veces y bien a la tercera**: otro «desarrollador» sube a `<rama>` entre intentos; al final hay un solo squash encima de sus commits.
+- [x] Tres rechazos → no se cierra nada, `<rama>` local = `origin/<rama>`, línea `vuelta` `fallo` con `push rechazado 3 veces` y el issue sigue en Respondido.
+- [x] Push de `<rama>` rehusado por un hook `pre-receive` → squash deshecho y línea `fallo` con el mensaje, sin más intentos.
+- [x] Push de `issue-N` rechazado en el paso 1 → `SwitchDev` y otro intento, que cuenta en los tres; rehusado por un hook → fallo con el mensaje, sin reintentar.
+- [x] Squash vacío sin `feat(#N)` posterior a la ronda → línea `fallo` «nada que fusionar»; no sube a `Run`.
+- [x] **Cierre cortado tras el push** (el `feat(#N)` ya está en `origin/<rama>` y el issue sigue abierto): la vuelta siguiente solo hace `finishClose`, sin agente ni otro squash.
+- [x] **Cierre cortado en cada punto del paso 6** (tras «Cerrado», tras borrar la rama, tras Hecho): la vuelta siguiente (Respondido) o la limpieza de la vuelta (abierto en Hecho, tarea 25) lo terminan, sin duplicar «Cerrado», y el issue se cierra lo último.
+- [x] **Issue reabierto** con un «Cerrado» y un `feat(#N)` de un cierre anterior: no cuentan como hechos; el cierre nuevo se hace entero.
+- [x] Rama `issue-N` que cambia después de la comprobación → se conserva y «Cerrado» lo dice en la línea `Rama`.
+- [x] `closeAlreadyPushed`, con una tabla (sin `feat(#N)`, `feat(#N)` anterior a la ronda, con diferencias, diferencia solo en la telemetría).
+- [x] **Fusión que no cuadra** tras el push → ronda `fallos` (variante), Humano, sin `undo` ni cierre.
+- [x] **Red del cierre que falla** → nada subido, squash deshecho, Verificación, Pendiente y el sandbox de la respuesta borrado. Si la persona vuelve a mover la tarjeta a Respondido → «Respuesta no recogida: la última ronda ya se aplicó», sin fusionar nada.
+- [x] Conflicto al traer `<rama>` → ronda `conflictos` «al cerrar» con la lista de ficheros de `MergeConflicts`, y Humano.
+- [x] **Descarte**: Cerrado sin fusionar, sandbox borrado, Hecho, `not_planned` lo último y la rama remota sigue.
+- [x] Descarte cortado tras «Cerrado sin fusionar» → la vuelta siguiente lo termina sin duplicar el comentario.
+- [x] Tras un cierre y un descarte, `git branch` en el clon solo lista la rama de desarrollo.
 
 ## Cambios respecto al plan
 

@@ -387,13 +387,18 @@ func (f *factory) decidePhase(ctx context.Context, t *turnCtx, before string) (a
 // askDoubts abre la ronda dudas con doubts y la marca del HEAD head de issue-N, ya subido, mueve el
 // issue a Humano y borra su sandbox (especificación §6.6).
 func (f *factory) askDoubts(ctx context.Context, t *turnCtx, doubts []agent.Doubt, head string) error {
-	n := t.issue.Number
 	round := f.texts.DoubtsRound(comment.DoubtsData{
-		Marker: comment.Marker{Kind: comment.RoundDoubts, Issue: n, SHA: head},
+		Marker: comment.Marker{Kind: comment.RoundDoubts, Issue: t.issue.Number, SHA: head},
 		Person: f.cfg.Person,
 		Doubts: doubts,
 	})
-	if err := f.publish(ctx, n, round); err != nil {
+	return f.openRound(ctx, t, round)
+}
+
+// openRound publica round, el comentario que abre una ronda, mueve el issue de la vuelta a Humano y
+// borra su sandbox (especificación §6.6, §8.8).
+func (f *factory) openRound(ctx context.Context, t *turnCtx, round string) error {
+	if err := f.publish(ctx, t.issue.Number, round); err != nil {
 		return err
 	}
 	if err := f.move(ctx, t, colHuman); err != nil {
