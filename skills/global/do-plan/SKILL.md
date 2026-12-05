@@ -263,12 +263,13 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
      condiciona cambios futuros, o algo descartado que no hay que volver a
      probar) se marca como **candidata a ADR**, con el fichero de decisiones
      al que iría (`<wiki>/back/ADR.md`, el del tema...). La mayoría
-     no lo son: solo valen para este plan.
+     no lo son: solo valen para este plan, o son obvias (ver qué no es un
+     ADR en la sección «Decisiones» del skill `k-wiki`).
   6. **Documentación**, solo en el plan que se va a aplicar y si el proyecto
      tiene `<wiki>/`: qué habrá que actualizar en ella al aplicarlo.
      Una línea por página afectada, con lo que cambia en ella, y cada ADR
      nuevo o que se reescribe con su texto propuesto (en el formato de la
-     sección «Decisiones» del skill `k-wiki-update`). Recoge las candidatas a
+     sección «Decisiones» del skill `k-wiki`). Recoge las candidatas a
      ADR de **toda la cadena**, no solo las de este plan, y lo que los planes
      anteriores aportan a cada página (la especificación, a la de producto;
      el análisis y el diseño, a las de arquitectura). Si no hay nada que

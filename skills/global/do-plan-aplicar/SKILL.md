@@ -118,7 +118,7 @@ no se tocó.
 en el resumen final y se pasa al 5.
 
 La actualiza **un solo subagente**, que hace toda la wiki: páginas de
-intención y técnicas, glosario, decisiones, temas e `index.md`.
+dominio y técnicas, glosario, decisiones, temas e `index.md`.
 
 ### Antes de lanzarlo
 
@@ -137,21 +137,20 @@ Un subagente no ve esta conversación: su prompt lleva todo lo que necesita.
   último, para que los lea enteros con sus anexos, y la sección
   «Documentación» del plan aplicado como punto de partida.
 - El resumen de lo hecho, las desviaciones y las decisiones nuevas.
-- Que lea antes `<wiki>/index.md` y los skills `k-wiki-read` y `k-wiki-update`
-  (`~/.claude/skills/k-wiki-read/SKILL.md` y `~/.claude/skills/k-wiki-update/SKILL.md`),
-  y los siga. Se le da ya resuelta la carpeta `<wiki>`.
+- Que lea antes `<wiki>/index.md` y el skill `k-wiki`
+  (`~/.claude/skills/k-wiki/SKILL.md`), y lo siga. Se le da ya resuelta la carpeta `<wiki>`.
 - **Que lea el código tal como ha quedado** (y el `git diff` de lo aplicado):
   es la fuente de lo que escribe. Se escribe lo que se ha hecho, no lo que
   decía el plan; los planes dan el porqué y el resumen dice dónde mirar.
 - Que trabaje en este orden, como dice la sección «Cómo se escribe» de
-  `k-wiki-update`, y no escriba ningún fichero hasta haber decidido los tres
+  `k-wiki`, y no escriba ningún fichero hasta haber decidido los tres
   primeros pasos para todos:
   1. **Qué páginas** hay que crear, cambiar, mover o borrar, y de qué clase
-     es cada una: intención, técnica, glosario, decisión o tema. Se miran
-     todas las clases, también los términos nuevos para el glosario y las
-     candidatas a ADR y lo Descartado de toda la cadena para las decisiones.
-     Si un asunto amplio merece un tema nuevo, o un tema ha crecido tanto que
-     conviene partirlo en dos o tres, se decide aquí.
+     es cada una: dominio, técnica, glosario o decisión. Se miran todas las
+     clases, también los términos nuevos para el glosario y las candidatas a
+     ADR y lo Descartado de toda la cadena para las decisiones. Si algo no
+     cabe en una página, o una página ha crecido demasiado, se decide aquí
+     convertirlo en tema.
   2. **El nombre de cada fichero**.
   3. **La carpeta de cada fichero**.
   4. **Cada fichero con su contenido**, uno a uno, y al final `<wiki>/index.md`.
