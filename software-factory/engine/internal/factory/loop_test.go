@@ -344,7 +344,8 @@ func TestTurnStartsWithItsLine(t *testing.T) {
 		work                 []string // las escrituras de work o respond
 	}{
 		{colPending, telemetry.KindNormal, "Todo", workWrites(1)},
-		{colAnswered, telemetry.KindAnswer, "In progress", nil},
+		// Sin ronda, la respuesta no se recoge: la vuelta acaba bien igual.
+		{colAnswered, telemetry.KindAnswer, "In progress", []string{"comment #1: ### Respuesta no recogida", "column #1 Humano", "status #1 In review"}},
 	} {
 		t.Run(tc.column, func(t *testing.T) {
 			e := newStartEnv(t)

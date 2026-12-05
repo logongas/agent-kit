@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al lanzar git desde el Engine o sus pruebas (nunca con variables GIT_* que elijan repositorio, TestMain con ClearInheritedRepo, sin la configuración de la persona, LC_ALL=C, nada se fuerza), cómo deshacer un merge o un squash a medias y añadir los extra, cómo se clasifican sus errores (ErrLimit, RemoteError, ErrRejected, PushRefusedError, el error sin clase que es un clon roto), el techo del repositorio, en qué estados falla SwitchDev y cómo se comporta de verdad git en lo que condiciona el código (.git roto, config --local, clone en una carpeta vacía, un pre-merge-commit que falla).
+description: Qué hay que respetar al lanzar git desde el Engine o sus pruebas (nunca con variables GIT_* que elijan repositorio, TestMain con ClearInheritedRepo, sin la configuración de la persona, LC_ALL=C, nada se fuerza), cómo deshacer un merge o un squash a medias y añadir los extra, cómo se clasifican sus errores (ErrLimit, RemoteError, ErrRejected, PushRefusedError, el error sin clase que es un clon roto), el techo del repositorio, en qué estados falla SwitchDev y cómo se comporta de verdad git en lo que condiciona el código (.git roto, config --local, clone en una carpeta vacía, un pre-merge-commit que falla, el 128 de merge-base --is-ancestor con un commit que el clon no tiene y el 1 de rev-parse --verify).
 ---
 
 # El git del Engine (paquete git)
@@ -149,6 +149,12 @@ vigila una prueba (ver [Pruebas](#pruebas)), no el linter. Al tocar o añadir un
   preparado, y `git merge` sale con 1, como un conflicto: se deshace con `MergeAbort`. Así que un
   `Merge` puede fallar aunque `merge-tree` lo dé por limpio, porque `merge-tree` no lanza hooks
   (git 2.43).
+- `git merge-base --is-ancestor a b` sale con 1 si `a` no está en la historia de `b`, pero con 128
+  si el clon no tiene el commit `a`: no es un «no» sino un error. Por eso `IsAncestor` da error con
+  un rev que no existe, y con un SHA que viene de fuera (el de una marca) se pregunta antes
+  `HasCommit` (ADR-125 de [ADR.md](ADR.md)).
+- `git rev-parse --verify --quiet <sha>^{commit}` sale con 1, sin escribir nada, justo cuando el
+  objeto no existe: ese 1 es el «no» de `HasCommit`.
 - `git merge-tree --write-tree` sale con 1 tanto si hay conflicto como si un rev no existe
   (`not something we can merge`); en el segundo caso no escribe nada en stdout.
 - Con `--name-only`, `merge-tree` lista cada fichero en conflicto una sola vez aunque tenga varias

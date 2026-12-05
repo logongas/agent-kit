@@ -56,11 +56,12 @@ const (
 // phaseFinished es la fase que da decidir-fase cuando el issue está terminado (especificación §6.4).
 const phaseFinished = "Terminado"
 
-// Los resultados de respuestas-* que cierran la ronda o la dejan en Humano: con commits son fallo
-// de esquema (especificación §4.6).
+// Los resultados de respuestas-* (especificación §4.6). Humano y Cerrar cierran la ronda o la dejan
+// en Humano: con commits son fallo de esquema.
 const (
-	answerHuman = "Humano"
-	answerClose = "Cerrar"
+	answerPending = "Pendiente"
+	answerHuman   = "Humano"
+	answerClose   = "Cerrar"
 )
 
 // issueBranch es la rama del issue n, en GitHub y en el sandbox.
@@ -155,12 +156,8 @@ func (f *factory) runAgent(ctx context.Context, t *turnCtx, kind agent.Kind, in 
 // fillInput pone en in lo común a todos los tipos de agente (especificación §4.5).
 func (f *factory) fillInput(ctx context.Context, t *turnCtx, kind agent.Kind, in *agent.Input) error {
 	n := t.issue.Number
-	var comments []github.Comment
-	if err := f.infra(ctx, fmt.Sprintf("leer los comentarios del issue %d", n), func(ctx context.Context) error {
-		var err error
-		comments, err = f.gh.Comments(ctx, n)
-		return err
-	}); err != nil {
+	comments, err := f.comments(ctx, n)
+	if err != nil {
 		return err
 	}
 	in.Version, in.Kind, in.Turn = 1, kind, t.number
@@ -169,6 +166,17 @@ func (f *factory) fillInput(ctx context.Context, t *turnCtx, kind agent.Kind, in
 	in.Folder, in.IssueBranch = t.folder, issueBranch(n)
 	in.DevBranch, in.Wiki, in.Plans = f.cfg.DevBranch, f.cfg.Wiki, f.cfg.Plans
 	return nil
+}
+
+// comments lee los comentarios del issue n, dentro de infra.
+func (f *factory) comments(ctx context.Context, n int) ([]github.Comment, error) {
+	var comments []github.Comment
+	err := f.infra(ctx, fmt.Sprintf("leer los comentarios del issue %d", n), func(ctx context.Context) error {
+		var err error
+		comments, err = f.gh.Comments(ctx, n)
+		return err
+	})
+	return comments, err
 }
 
 // factoryComments son los comentarios de la fábrica de comments (de la cuenta del token, account, y

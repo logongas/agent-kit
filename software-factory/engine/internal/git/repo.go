@@ -162,6 +162,14 @@ func (r *repo) IsAncestor(ctx context.Context, a, b string) (bool, error) {
 	return err == nil, err
 }
 
+func (r *repo) HasCommit(ctx context.Context, sha string) (bool, error) {
+	_, err := r.git(ctx, "rev-parse", "--verify", "--quiet", sha+"^{commit}")
+	if isExit1(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (r *repo) SwitchDev(ctx context.Context) error {
 	if _, err := r.git(ctx, "switch", r.dev); err != nil {
 		return err

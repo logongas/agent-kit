@@ -104,6 +104,12 @@ golangci-lint run
 - **`ErrUnavailable` no es solo el 125** (de la tarea 21, por decisión de la persona): cualquier fallo de `Copy` y de los guiones de git dentro del sandbox, también los de `Prepare`, lo envuelve (salvo ctx cancelado); en `Run`, solo el 125 o un fallo del CLI. Todo error de `boxes` pasa por `boxes.Exists` (arquitectura §3.11 y §6).
 - **De la tarea 25**: un error del issue al poner la etiqueta (`AddLabel` con un `*failure`, p. ej. un 422) lo trata `turn.labeled` fuera de `work`: apunta «vuelta fallida» y escribe la línea final `fallo` con `t.end`. Al montar aquí el registro de la vuelta y la ronda `fallos`, ese camino tiene que pasar por lo mismo que los fallos de `work` y `respond`, para que cuente igual para `fallos_max`.
 - **De la tarea 27**: `recordTurn(t, err)` ya está en `failures.go` y la llama `labeled` para `AddLabel`, `work` y `respond`, así que el fallo de la etiqueta ya pasa por el mismo sitio (la nota de la tarea 25 de arriba queda hecha): aquí se le añade la ronda `fallos` (y el `ctx` que necesite). El tope va en el `TODO` de `work` entre `findFolder` y `bringDevBranch`.
+- **De la tarea 30**: `respond.go` deja con un `TODO` y un WARN (`ronda=conflictos|fallos`), que devuelve nil, el sitio de `applyConflict` y `applyFailures`, después de `roundProblem`. Lo que hay que saber:
+  - `roundProblem` ya aplica la regla del SHA de `fallos` («el SHA o un descendiente») y no mira el SHA en `conflictos` (salvo sin `issue-N`, que da «ya no parte de»).
+  - Con `issue-N` borrada, en una ronda `fallos` `readRound` toma como `head` `origin/<rama>` (especificación §6.6), y `respond` no calcula la carpeta: `t.folder` queda vacío. Si `applyFailures` la necesita, la calcula.
+  - `TestRespondToAFailuresRoundWithoutTheIssueBranch` (en `respond_test.go`) lee el WARN del `TODO`: hay que cambiarla al conectar `applyFailures`.
+  - Las vueltas de respuesta ya devuelven nil con «Respuesta no recogida» (línea `respuesta`/`bien`), así que la cuenta de fallos y `TurnsSinceAnswer` ya ven lo que deben; las pruebas lo comprueban con `telemetry.ConsecutiveFailures` y `TurnsSinceAnswer`.
+  - Si una sesión se queda sin cuota y además `land` da un `*failure` (p. ej. estado de git inválido), gana el `*failure` en `work` y en `respond` (línea `fallo`, cuenta para `fallos_max`). Si se cambia, que sea en todo el paquete.
 
 ## Referencias
 

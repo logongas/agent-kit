@@ -81,31 +81,31 @@ go test ./engine/internal/factory/...
 golangci-lint run
 ```
 
-- [ ] `lastRound`, con una tabla: sin ronda; marca mal formada; marca citada fuera de la segunda línea (no cuenta); ronda seguida de «Falta algo en tu respuesta» (abierta); ronda seguida de la respuesta aplicada (cerrada); ronda seguida de «Cerrado» o «Cerrado sin fusionar» (`closed`); comentario de la cuenta del token sin la marca (no es de la fábrica).
-- [ ] `roundProblem`, con una tabla de sus motivos y los casos que valen:
+- [x] `lastRound`, con una tabla: sin ronda; marca mal formada; marca citada fuera de la segunda línea (no cuenta); ronda seguida de «Falta algo en tu respuesta» (abierta); ronda seguida de la respuesta aplicada (cerrada); ronda seguida de «Cerrado» o «Cerrado sin fusionar» (`closed`); comentario de la cuenta del token sin la marca (no es de la fábrica).
+- [x] `roundProblem`, con una tabla de sus motivos y los casos que valen:
   - `dudas` con HEAD distinto falla;
   - `cerrar` con un descendiente vale;
   - `conflictos` con HEAD distinto vale;
   - ronda cerrada → «la última ronda ya se aplicó».
-- [ ] Ronda editada por una cuenta sin permiso (o `ghost`) → «Respuesta no recogida» con el login, y Humano.
-- [ ] Sin ronda, y con la marca mal formada → «Respuesta no recogida».
-- [ ] **Ronda ya aplicada**: respuesta `Pendiente` aplicada y la persona vuelve a mover la tarjeta a Respondido → «Respuesta no recogida: la última ronda ya se aplicó», sin agente.
-- [ ] Tras una «Respuesta no recogida», la línea `vuelta` es `respuesta`/`bien`: no suma a la cuenta de fallos y `TurnsSinceAnswer` vuelve a cero.
-- [ ] Comentarios de la persona con la cuenta del token (sin la marca) → entran en `ronda.posteriores` y como respuestas `D-nn:`.
-- [ ] Respuesta `Humano` sin el título `### Falta algo en tu respuesta`, y `Pendiente` con ese título → `sin esquema`, línea `fallo` y el issue sigue en Respondido.
-- [ ] Respuesta `Pendiente`, con commits, cuyo comentario empieza por `### Cerrado`, por `### Cerr<!--ado` y por `### Falta algo en tu<!-- respuesta` → línea de sesión `sin esquema`, línea `vuelta` `fallo`, nada subido a `origin/issue-N`, ningún comentario y el issue en Respondido.
-- [ ] Respuesta `Pendiente` a `dudas`:
+- [x] Ronda editada por una cuenta sin permiso (o `ghost`) → «Respuesta no recogida» con el login, y Humano.
+- [x] Sin ronda, y con la marca mal formada → «Respuesta no recogida».
+- [x] **Ronda ya aplicada**: respuesta `Pendiente` aplicada y la persona vuelve a mover la tarjeta a Respondido → «Respuesta no recogida: la última ronda ya se aplicó», sin agente.
+- [x] Tras una «Respuesta no recogida», la línea `vuelta` es `respuesta`/`bien`: no suma a la cuenta de fallos y `TurnsSinceAnswer` vuelve a cero.
+- [x] Comentarios de la persona con la cuenta del token (sin la marca) → entran en `ronda.posteriores` y como respuestas `D-nn:`.
+- [x] Respuesta `Humano` sin el título `### Falta algo en tu respuesta`, y `Pendiente` con ese título → `sin esquema`, línea `fallo` y el issue sigue en Respondido.
+- [x] Respuesta `Pendiente`, con commits, cuyo comentario empieza por `### Cerrado`, por `### Cerr<!--ado` y por `### Falta algo en tu<!-- respuesta` → línea de sesión `sin esquema`, línea `vuelta` `fallo`, nada subido a `origin/issue-N`, ningún comentario y el issue en Respondido.
+- [x] Respuesta `Pendiente` a `dudas`:
   - commit `[Humano] Dudas resueltas` subido;
   - **después**, el comentario con el SHA enlazado;
   - Pendiente;
   - el sandbox sigue.
-- [ ] Respuesta `Humano` sin commits → comentario «Falta algo», Humano y sandbox borrado.
-- [ ] Respuesta `Humano` **con** commits, y `Cerrar` con commits → no se suben, el sandbox se borra, línea `vuelta` `fallo` y el issue sigue en Respondido sin comentario.
-- [ ] **Sesión que falla después de hacer un commit**: no se sube nada, no se comenta, el issue sigue en Respondido y, en la vuelta siguiente, la ronda sigue valiendo.
-- [ ] Cuota agotada en `respuestas-dudas` con un commit → nada subido, sandbox borrado, línea `cuota`, `errQuota` y el issue en Respondido.
-- [ ] Las líneas `vuelta` de estas vueltas llevan `tipo: respuesta`.
-- [ ] La entrada de la respuesta lleva el texto de la ronda sin marcas y solo los comentarios posteriores de cuentas con permiso.
-- [ ] Una vuelta de respuesta no traerá la rama de desarrollo aunque haya avanzado.
+- [x] Respuesta `Humano` sin commits → comentario «Falta algo», Humano y sandbox borrado.
+- [x] Respuesta `Humano` **con** commits, y `Cerrar` con commits → no se suben, el sandbox se borra, línea `vuelta` `fallo` y el issue sigue en Respondido sin comentario.
+- [x] **Sesión que falla después de hacer un commit**: no se sube nada, no se comenta, el issue sigue en Respondido y, en la vuelta siguiente, la ronda sigue valiendo.
+- [x] Cuota agotada en `respuestas-dudas` con un commit → nada subido, sandbox borrado, línea `cuota`, `errQuota` y el issue en Respondido.
+- [x] Las líneas `vuelta` de estas vueltas llevan `tipo: respuesta`.
+- [x] La entrada de la respuesta lleva el texto de la ronda sin marcas y solo los comentarios posteriores de cuentas con permiso.
+- [x] Una vuelta de respuesta no traerá la rama de desarrollo aunque haya avanzado.
 
 ## Cambios respecto al plan
 
@@ -117,6 +117,10 @@ Escrito en la tarea 12, a raíz de su verificación (decidido por el `decididor`
 - Descartado: solo el esquema con reglas sobre `<!--` y `\r` (metería en `agent` el funcionamiento de `Sanitize` y `fit`); un título propio del Engine delante del texto del agente (cambia especificación §4.6 y decisión 40); otra marca para `Closing`/`KeepsRound` (cambia arquitectura §3.8); hacerlo en `discardCommits` (es pura sobre booleanos, decisión 19); que `AnswerApplied` neutralice los títulos (no conoce el `resultado` y no distinguiría el `### Falta algo en tu respuesta` legítimo de `Humano`).
 - **De la tarea 25**: pasa aquí, ampliando «Cuota agotada en `respuestas-dudas`», la prueba de la tarea 25 con `respond` que devuelve `errQuota`: la etiqueta se quita, la línea final es `cuota` y no `cortada`, sin `RunOnce` `Run` espera con `backoff` y con `RunOnce` devuelve `errQuota` sin esperar.
 - **De la tarea 27**: `respond` no escribe la línea final: devuelve cómo acaba la vuelta (nil, un `*failure`, `errQuota`...) y la escribe `recordTurn`, desde `labeled`, tras pasarla por `asFailure`. Las vueltas `respuesta`/`bien` («Respuesta no recogida», «Falta algo...») devuelven nil. Ya están `issueFolder`/`findFolder` (este lee `origin/issue-N`), `publish`, `move`, `removeBox`, `commentCommits` y `sessionOutcome.err()`.
+- **Al implementarla, `issue-N` que no existe** (decidido por el `decididor`; no cambia la especificación ni la arquitectura, que ya dicen que sin `issue-N` la ronda no cuadra y que la ronda `fallos` sin rama lleva el SHA de `origin/<rama>`):
+  - Se mantiene el orden del paso 1 (especificación §6.3; arquitectura §6 «Vuelta de respuesta»): `BranchExists(issue-N)` dentro de `infra`, después `fetchOrigin` (el orden del paso 7: así el clon tiene siempre la rama que GitHub ha dicho que existe, aunque alguien la cree entre las dos llamadas), después la carpeta con `findFolder` y después `readRound`, que recibe si existe la rama y no vuelve a preguntar. Lo único nuevo es que **sin `issue-N` se salta la carpeta**: `findFolder` lee `origin/issue-N`, y sin ella la ronda no cuadra. Un error del clon no se toma por «la rama no existe»: es un fallo o infraestructura, nunca una «Respuesta no recogida».
+  - `readRound` solo lee las ediciones, `issue-N` y los posteriores con una ronda de este issue que se entiende y sigue abierta. `descends` (`IsAncestor`) solo se calcula donde lo usa `roundProblem`, en `cerrar` y `fallos` con el HEAD distinto del SHA de la marca: con un SHA que el clon no tiene, `merge-base --is-ancestor` sale con 128, que es un error y no false, y la ronda acabaría en `fallos` en vez de no recogerse. Por lo mismo, antes de `IsAncestor` se mira con `git.Repo.HasCommit` (nuevo, `rev-parse --verify --quiet <sha>^{commit}`, con el 1 como «no») si el clon tiene el commit de la ronda: tras el `Fetch`, uno que no tiene (la persona ha reescrito `issue-N` y el clon es nuevo) no desciende, y da «ya no parte de». Los demás errores de git siguen siendo errores.
+  - Sin la rama, `head` es `""` y `roundProblem` da «`issue-<N>` ya no parte de <sha>, el commit de la ronda» en `dudas`, `cerrar` y `conflictos` (el de `dudas` necesitaría el SHA de la rama). En `fallos`, `readRound` toma como `head` `origin/<rama>`, sobre el que se abrió la ronda, y se aplica la regla «el SHA o un descendiente» (especificación §6.6; tarea 32, «Ronda `fallos` con `issue-N` borrada»). Esa vuelta no tiene carpeta: si `applyFailures` la necesita, la saca la tarea 32.
 
 ## Referencias
 

@@ -458,9 +458,3 @@ func (f *factory) removeBox(ctx context.Context, t *turnCtx) error {
 		return f.boxErr(ctx, t.box, f.boxes.Remove(ctx, t.box))
 	})
 }
-
-// respond es la vuelta de respuesta de un issue en Respondido (especificación §6.3). Por ahora no
-// hace nada: la vuelta acaba bien.
-func (f *factory) respond(context.Context, *turnCtx) error {
-	return nil
-}

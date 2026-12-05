@@ -1,0 +1,428 @@
+package factory
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
+)
+
+// Lo que puede decir roundInfo.closed: después de la ronda la fábrica ya ha publicado «Cerrado» o
+// «Cerrado sin fusionar», y el cierre o el descarte se cortó antes de terminar.
+const (
+	closedMerged   = "cerrado"
+	closedUnmerged = "sin fusionar"
+)
+
+// roundInfo es la última ronda de un issue y lo que la fábrica ha publicado después (arquitectura
+// §4).
+type roundInfo struct {
+	comment *github.Comment // nil: no hay ninguna
+	marker  comment.Marker
+	valid   bool   // la marca se entiende (comment.ParseMarker)
+	open    bool   // después solo hay comentarios de la fábrica con comment.KeepsRound
+	closed  string // closedMerged o closedUnmerged si después hay «Cerrado» o «Cerrado sin fusionar»
+}
+
+// round es lo que lee readRound: la última ronda y, si se puede recoger, lo que hace falta para ver
+// si vale y para el agente.
+type round struct {
+	roundInfo
+	head      string          // origin/issue-N en el clon, u origin/<rama> en fallos sin issue-N; "" sin issue-N
+	descends  bool            // head desciende del SHA de la marca; solo donde lo mira roundProblem
+	badEditor string          // el primer editor del comentario de la ronda sin permiso de escritura
+	replies   []agent.Comment // los comentarios posteriores de cuentas con permiso que no son de la fábrica
+}
+
+// next es lo que se hace con la respuesta de respuestas-* (especificación §4.6, §6.3 paso 4).
+type next int
+
+const (
+	nextPending  next = iota // a Pendiente; el sandbox se queda para las vueltas siguientes
+	nextHuman                // a Humano con la misma ronda, y se borra el sandbox
+	nextClose                // cierre con fusión
+	nextDiscard              // descarte, cerrar sin fusionar
+	nextNoSchema             // la respuesta no cabe en la ronda: fallo de esquema
+)
+
+// respond es la vuelta de respuesta de un issue en Respondido (especificación §6.3): lee la ronda y,
+// si vale, aplica lo que ha respondido la persona. No trae la rama de desarrollo ni crea issue-N: si
+// no existe, la ronda no cuadra. Devuelve cómo acaba, y la línea final la escribe recordTurn; una
+// respuesta que no se recoge acaba bien, porque no es un fallo de la fábrica (arquitectura §6,
+// decisión 24).
+func (f *factory) respond(ctx context.Context, t *turnCtx) error {
+	// Primero GitHub y después el Fetch, como en el paso 7: así el clon tiene siempre la rama que
+	// GitHub ha dicho que existe, aunque alguien la cree entre las dos llamadas.
+	exists, err := f.issueExists(ctx, t.issue.Number)
+	if err != nil {
+		return err
+	}
+	if err := f.fetchOrigin(ctx); err != nil {
+		return err
+	}
+	// Sin issue-N no hay carpeta: la ronda no cuadra.
+	if exists {
+		if err := f.findFolder(ctx, t); err != nil {
+			return err
+		}
+	}
+	r, err := f.readRound(ctx, t, exists)
+	if err != nil {
+		return err
+	}
+	// Antes que nada más, el cierre o el descarte cortado, sin agente ni respuestas: issue-N puede
+	// estar ya borrada.
+	switch r.closed {
+	case closedMerged:
+		// TODO: terminar el cierre (finishClose): cada parte mira si ya está hecha.
+		t.log.Warn("cierre cortado: terminarlo aún no está hecho")
+		return nil
+	case closedUnmerged:
+		// TODO: terminar el descarte (el final de discard).
+		t.log.Warn("descarte cortado: terminarlo aún no está hecho")
+		return nil
+	}
+	// TODO: con una ronda cerrar cuya fusión ya está subida (closeAlreadyPushed), comprobarla y
+	// terminar el cierre.
+	if problem := roundProblem(r.roundInfo, t.issue.Number, r.head, r.descends, r.badEditor); problem != "" {
+		return f.notCollected(ctx, t, problem)
+	}
+	switch r.marker.Kind {
+	case comment.RoundConflicts, comment.RoundFailures:
+		// TODO: aplicar sin agente la ronda conflictos (applyConflict) o fallos (applyFailures).
+		t.log.Warn("respuesta a una ronda sin agente: aplicarla aún no está hecho", "ronda", r.marker.Kind)
+		return nil
+	}
+	return f.answer(ctx, t, r)
+}
+
+// readRound lee la última ronda del issue de la vuelta (especificación §6.3 paso 1); exists dice si
+// issue-N existe. Solo con una ronda de este issue que se entiende y sigue abierta lee además las
+// ediciones de su comentario, issue-N y los comentarios posteriores: sin ella roundProblem ya tiene el
+// motivo, y un cierre o descarte cortado se termina sin leer las respuestas.
+func (f *factory) readRound(ctx context.Context, t *turnCtx, exists bool) (round, error) {
+	comments, err := f.comments(ctx, t.issue.Number)
+	if err != nil {
+		return round{}, err
+	}
+	r := round{roundInfo: lastRound(comments, f.account.Login)}
+	if !r.valid || !r.open || r.marker.Issue != t.issue.Number {
+		return r, nil
+	}
+	if r.badEditor, err = f.badEditor(ctx, t, r.comment.NodeID); err != nil {
+		return round{}, err
+	}
+	if r.head, r.descends, err = f.issueHead(ctx, t.issue.Number, r.marker, exists); err != nil {
+		return round{}, err
+	}
+	after := slices.IndexFunc(comments, func(c github.Comment) bool { return c.ID == r.comment.ID })
+	r.replies, err = f.replies(ctx, t, comments[after+1:])
+	return r, err
+}
+
+// lastRound busca, de entre comments, el último comentario de la fábrica (comment.IsFactory con la
+// cuenta del token, account) cuya segunda línea es una marca de ronda, y lee lo que la fábrica ha
+// publicado después: solo comentarios que la dejan abierta, o algo que la da por aplicada, o el
+// «Cerrado» de un cierre que se ha cortado (especificación §6.3, decisión 40).
+func lastRound(comments []github.Comment, account string) roundInfo {
+	var r roundInfo
+	for i := range comments {
+		c := &comments[i]
+		if !comment.IsFactory(c.Body, c.Author, account) {
+			continue
+		}
+		if m, found, valid := comment.ParseMarker(c.Body); found {
+			r = roundInfo{comment: c, marker: m, valid: valid, open: true}
+			continue
+		}
+		if r.comment == nil {
+			continue
+		}
+		r.open = r.open && comment.KeepsRound(c.Body)
+		switch closed, unmerged := comment.Closing(c.Body); {
+		case closed:
+			r.closed = closedMerged
+		case unmerged:
+			r.closed = closedUnmerged
+		}
+	}
+	return r
+}
+
+// roundProblem dice por qué no se puede recoger la ronda r del issue issue, con el motivo de
+// «Respuesta no recogida» (arquitectura §12), o "" si se puede. head es el de issueHead, descends si
+// desciende del SHA de la marca y badEditor, el primer editor del comentario sin permiso. closed no es
+// un problema: respond lo mira antes. Sin issue-N (head vacío) la ronda no cuadra, y el motivo es el
+// de un SHA del que ya no parte: no hay rama en la que esté. conflictos no mira el SHA de issue-N.
+func roundProblem(r roundInfo, issue int, head string, descends bool, badEditor string) string {
+	m := r.marker
+	switch {
+	case r.comment == nil:
+		return "no hay ningún comentario de la fábrica que abra una ronda"
+	case !r.valid:
+		return "la marca de la última ronda está mal formada"
+	case !r.open:
+		return "la última ronda ya se aplicó"
+	case m.Issue != issue:
+		return fmt.Sprintf("la última ronda es del issue %d, no de este", m.Issue)
+	case badEditor != "":
+		return "el comentario de la ronda lo ha editado @" + badEditor + ", que no tiene permiso de escritura"
+	}
+	branch := "`" + issueBranch(issue) + "`"
+	switch {
+	case head == "",
+		(m.Kind == comment.RoundClose || m.Kind == comment.RoundFailures) && head != m.SHA && !descends:
+		return branch + " ya no parte de " + m.SHA + ", el commit de la ronda"
+	case m.Kind == comment.RoundDoubts && head != m.SHA:
+		return fmt.Sprintf("%s ha cambiado desde la ronda (la ronda es de %s y la rama está en %s)", branch, m.SHA, head)
+	}
+	return ""
+}
+
+// badEditor es el primer editor del comentario de la ronda, de node id nodeID, sin permiso de
+// escritura, o "" si todos lo tienen (especificación §6.3): una cuenta sin permiso podría haber
+// marcado las casillas. ghost, una cuenta borrada, nunca lo tiene.
+func (f *factory) badEditor(ctx context.Context, t *turnCtx, nodeID string) (string, error) {
+	var editors []string
+	if err := f.infra(ctx, "leer las ediciones de la ronda", func(ctx context.Context) error {
+		var err error
+		editors, err = f.gh.Editors(ctx, nodeID)
+		return err
+	}); err != nil {
+		return "", err
+	}
+	for _, login := range editors {
+		ok, err := f.canWrite(ctx, t.perms, login)
+		if err != nil || !ok {
+			return login, err
+		}
+	}
+	return "", nil
+}
+
+// issueExists dice si issue-n existe en GitHub. Se pregunta a GitHub, como al crearla, y no se toma
+// por inexistente un error del clon, que es un fallo o infraestructura y nunca una «Respuesta no
+// recogida».
+func (f *factory) issueExists(ctx context.Context, n int) (bool, error) {
+	branch := issueBranch(n)
+	var exists bool
+	err := f.infra(ctx, "mirar si existe "+branch, func(ctx context.Context) error {
+		var err error
+		exists, err = f.gh.BranchExists(ctx, branch)
+		return err
+	})
+	return exists, err
+}
+
+// issueHead es el HEAD de origin/issue-n en el clon ya traído, o "" si no existe (exists): la vuelta
+// de respuesta no la crea. La excepción es la ronda fallos, que sin issue-N se abre sobre
+// origin/<rama>, desde donde la vuelta normal siguiente la vuelve a crear: su HEAD es entonces el de
+// origin/<rama> (especificación §6.6). descends, si desciende del SHA de la marca m, solo se mira
+// donde lo usa roundProblem, en cerrar y fallos con otro HEAD. Un SHA que el clon no tiene (la
+// persona ha reescrito la rama y el clon es nuevo) no desciende: con el clon ya traído no está en la
+// historia de origin/issue-N, e IsAncestor daría error y no false, así que la ronda acabaría en
+// fallos en vez de no recogerse.
+func (f *factory) issueHead(ctx context.Context, n int, m comment.Marker, exists bool) (head string, descends bool, err error) {
+	branch := issueBranch(n)
+	switch {
+	case !exists && m.Kind == comment.RoundFailures:
+		branch = f.cfg.DevBranch
+	case !exists:
+		return "", false, nil
+	}
+	if head, err = f.repo.RevParse(ctx, "refs/remotes/origin/"+branch); err != nil {
+		return "", false, fmt.Errorf("leer origin/%s: %w", branch, err)
+	}
+	if head == m.SHA || m.Kind != comment.RoundClose && m.Kind != comment.RoundFailures {
+		return head, false, nil
+	}
+	known, err := f.repo.HasCommit(ctx, m.SHA)
+	if err != nil {
+		return "", false, fmt.Errorf("mirar si el clon tiene el commit de la ronda: %w", err)
+	}
+	if !known {
+		return head, false, nil
+	}
+	if descends, err = f.repo.IsAncestor(ctx, m.SHA, head); err != nil {
+		return "", false, fmt.Errorf("mirar si origin/%s parte del commit de la ronda: %w", branch, err)
+	}
+	return head, descends, nil
+}
+
+// replies son los comentarios de after, los posteriores a la ronda, que puede leer el agente: los de
+// cuentas con permiso de escritura que no son de la fábrica. Los de la cuenta del token sin la marca
+// son de la persona y sí entran (especificación §2.2, §4.5). Sin ninguno, una lista vacía.
+func (f *factory) replies(ctx context.Context, t *turnCtx, after []github.Comment) ([]agent.Comment, error) {
+	out := []agent.Comment{}
+	for _, c := range after {
+		if comment.IsFactory(c.Body, c.Author, f.account.Login) {
+			continue
+		}
+		ok, err := f.canWrite(ctx, t.perms, c.Author)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, agent.Comment{Date: c.Created, Author: c.Author, Body: c.Body})
+		}
+	}
+	return out, nil
+}
+
+// notCollected publica «Respuesta no recogida» con el motivo reason, sin marca de ronda, y mueve el
+// issue a Humano, de donde solo sale si la persona lo mueve (especificación §6.3 paso 2).
+func (f *factory) notCollected(ctx context.Context, t *turnCtx, reason string) error {
+	t.log.Info("respuesta no recogida", "motivo", reason)
+	if err := f.publish(ctx, t.issue.Number, f.texts.NotCollected(f.cfg.Person, reason)); err != nil {
+		return err
+	}
+	return f.move(ctx, t, colHuman)
+}
+
+// answer aplica con respuestas-dudas o respuestas-cerrar la respuesta a la ronda r, en un sandbox
+// nuevo: el de antes se borró al abrir la ronda (especificación §6.3 pasos 3-5, §8.8). El sandbox solo
+// se queda con Pendiente; con Humano o Cerrar se borra siempre, también si falla el comentario o el
+// movimiento. Si la sesión falla o se queda sin cuota, también se borra y el issue se queda en
+// Respondido sin comentario: la ronda sigue valiendo, porque issue-N no ha cambiado.
+func (f *factory) answer(ctx context.Context, t *turnCtx, r round) error {
+	before, err := f.prepareBox(ctx, t)
+	if err != nil {
+		return err
+	}
+	a, act, commits, err := f.answerSession(ctx, t, r, before)
+	if err != nil {
+		return f.dropBox(ctx, t, err)
+	}
+	err = f.applyAnswer(ctx, t, a, act, commits)
+	switch {
+	case act == nextPending:
+		return err
+	case err != nil:
+		return f.dropBox(ctx, t, err)
+	}
+	return f.removeBox(ctx, t)
+}
+
+// applyAnswer publica el comentario de la respuesta a, si lo hay, con los commits ya subidos, y mueve
+// el issue según act (especificación §6.3 paso 4).
+func (f *factory) applyAnswer(ctx context.Context, t *turnCtx, a agent.Answer, act next, commits []git.Commit) error {
+	if a.Comment != "" {
+		if err := f.publish(ctx, t.issue.Number, f.texts.AnswerApplied(a.Comment, commentCommits(commits))); err != nil {
+			return err
+		}
+	}
+	switch act {
+	case nextPending:
+		return f.move(ctx, t, colPending)
+	case nextHuman:
+		return f.move(ctx, t, colHuman)
+	}
+	// TODO: el cierre (closeIssue) o el descarte (discard), que mueven el issue. El sandbox lo borra
+	// answer igual, también si la red de seguridad del cierre devuelve el issue a Pendiente.
+	t.log.Warn("respuesta Cerrar: el cierre y el descarte aún no están hechos", "cierre", act == nextClose)
+	return nil
+}
+
+// answerSession lanza el agente de la ronda r en el sandbox, que está en before, y sube o descarta
+// sus commits con land. Devuelve la respuesta, qué hacer con ella y los commits subidos. El error es
+// el de runAgent o land, o el de la propia sesión (s.err). Con él no se publica ni se mueve nada, como
+// en decidePhase y runPhase, aunque land haya subido algo: devuelve lo subido también con error, por
+// ejemplo si falla devolver el sandbox al HEAD traído tras el push (ADR-114).
+func (f *factory) answerSession(ctx context.Context, t *turnCtx, r round, before string) (agent.Answer, next, []git.Commit, error) {
+	var a agent.Answer
+	kind := agent.AnswersDoubts
+	if r.marker.Kind == comment.RoundClose {
+		kind = agent.AnswersClose
+	}
+	s, err := f.runAgent(ctx, t, kind, agent.Input{
+		Person: f.cfg.Person,
+		Round: &agent.RoundInput{
+			Kind:    string(r.marker.Kind),
+			SHA:     r.marker.SHA,
+			URL:     r.comment.URL,
+			Body:    comment.Strip(r.comment.Body),
+			Replies: r.replies,
+		},
+	})
+	if err != nil {
+		return a, nextNoSchema, nil, err
+	}
+	a, act := f.checkAnswer(&s, r.marker.Kind)
+	commits, err := f.land(ctx, t, kind, before, s)
+	if err == nil {
+		err = s.err()
+	}
+	return a, act, commits, err
+}
+
+// checkAnswer lee la respuesta de la sesión s a una ronda kind y decide qué se hace con ella. Si no
+// vale aunque haya pasado el esquema, marca s como «sin esquema» antes de land, que así descarta sus
+// commits y lo escribe en la línea de la sesión (ADR-114). Es el caso de un Pendiente cuyo
+// comentario, ya compuesto como se publicará, tiene un título que el Engine lee como suyo: el
+// esquema lo ve antes de Sanitize, que quita «<!--», y «### Cerr<!--ado» se publicaría como
+// «### Cerrado» (un cierre cortado sin fusionar nada) o un título de KeepsRound dejaría la ronda
+// abierta para aplicarla otra vez.
+func (f *factory) checkAnswer(s *sessionOutcome, kind comment.RoundKind) (agent.Answer, next) {
+	var a agent.Answer
+	if s.result == nil {
+		return a, nextNoSchema
+	}
+	act := nextNoSchema
+	if json.Unmarshal(s.result, &a) == nil {
+		act = afterAnswer(kind, a)
+	}
+	if act == nextPending {
+		// Sin commits: AnswerApplied da el mismo título con ellos y sin ellos.
+		text := f.texts.AnswerApplied(a.Comment, nil)
+		if closed, unmerged := comment.Closing(text); closed || unmerged || comment.KeepsRound(text) {
+			act = nextNoSchema
+		}
+	}
+	if act == nextNoSchema {
+		s.fail, s.result = &failure{reason: resultNoSchema}, nil
+	}
+	return a, act
+}
+
+// afterAnswer es lo que se hace con la respuesta a de respuestas-* a una ronda kind (especificación
+// §4.6): Cerrar es el cierre en una ronda cerrar y el descarte en una dudas. Humano o Cerrar con
+// commits también es fallo de esquema, pero eso lo ve land.
+func afterAnswer(kind comment.RoundKind, a agent.Answer) next {
+	switch a.Result {
+	case answerPending:
+		return nextPending
+	case answerHuman:
+		return nextHuman
+	case answerClose:
+		switch kind {
+		case comment.RoundClose:
+			return nextClose
+		case comment.RoundDoubts:
+			return nextDiscard
+		}
+	}
+	return nextNoSchema
+}
+
+// dropBox borra el sandbox de una vuelta de respuesta que ha acabado con err, un fallo o la cuota, y
+// devuelve err: lo que tenga sin subir no se subirá nunca, y la vuelta siguiente crea otro
+// (especificación §8.8). Con la parada o errWouldWait no lo borra: abandon deja la vuelta cortada y
+// la vuelta siguiente lo prepara otra vez. Si no se puede borrar, el error lleva los dos, como en
+// push: errors.As da el motivo del fallo, y classify, la parada del borrado.
+func (f *factory) dropBox(ctx context.Context, t *turnCtx, err error) error {
+	// Antes de unirlo al del borrado: si no, un *failure de removeBox daría el motivo.
+	err = asFailure(err)
+	if !errors.Is(err, errQuota) && classify(err) != classIssue {
+		return err
+	}
+	if rmErr := f.removeBox(ctx, t); rmErr != nil {
+		return errors.Join(err, rmErr)
+	}
+	return err
+}

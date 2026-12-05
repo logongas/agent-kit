@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr, recordTurn único que escribe la línea final), lo que la vuelta escribe en GitHub (todo comentario por publish después del push, deduplicación por texto normalizado con clockSkew menor que readDelay, todo movimiento por move, lo subido se toma del push y no de origin/issue-N, todo push a issue-N por pushIssue, Fetch tras un push desde el host, commits del más antiguo al más nuevo, commit vacío solo tras una sesión buena), el paso 8 (el merge en el host deja el clon en la rama de desarrollo, «resuelto» lo decide git después de land, turnCtx.blocks solo de land, los HEAD como valores, solo los ficheros propios de fusionar), Terminado y la red de seguridad (fetchOrigin antes y el SHA verificado en la marca de cerrar, el sandbox de la red borrado por un defer fuera de infra, Exists sin boxErr, la línea de la red solo de safetyNet), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, runInBox único que lanza Run, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond, agentes por tipo con byKind y la red con withNet, los push en writes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, cómo se simula una respuesta perdida de git y una ref de seguimiento vieja (staleTracking), y cómo se provoca un Merge del host que falla.
+description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr, recordTurn único que escribe la línea final), lo que la vuelta escribe en GitHub (todo comentario por publish después del push, deduplicación por texto normalizado con clockSkew menor que readDelay, todo movimiento por move, lo subido se toma del push y no de origin/issue-N, todo push a issue-N por pushIssue, Fetch tras un push desde el host, commits del más antiguo al más nuevo, commit vacío solo tras una sesión buena), el paso 8 (el merge en el host deja el clon en la rama de desarrollo, «resuelto» lo decide git después de land, turnCtx.blocks solo de land, los HEAD como valores, solo los ficheros propios de fusionar), Terminado y la red de seguridad (fetchOrigin antes y el SHA verificado en la marca de cerrar, el sandbox de la red borrado por un defer fuera de infra, Exists sin boxErr, la línea de la red solo de safetyNet), la vuelta de respuesta (BranchExists antes del Fetch y nunca un error del clon por «no existe», HasCommit antes de IsAncestor, el título de Pendiente en Go, el sandbox solo con Pendiente y dropBox con error, sin compensar tras subir o publicar), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, runInBox único que lanza Run, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, el *failure de land gana a la cuota, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond, agentes por tipo con byKind y la red con withNet, la cuenta del token sin permiso en el fake, las órdenes git apuntadas con gitArgs, los push en writes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, cómo se simula una respuesta perdida de git y una ref de seguimiento vieja (staleTracking), y cómo se provoca un Merge del host que falla.
 ---
 
 # El arranque y el bucle de la fábrica (paquete factory)
@@ -17,6 +17,7 @@ código ([`startup.go`](/software-factory/engine/internal/factory/startup.go),
 [`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go),
 [`session.go`](/software-factory/engine/internal/factory/session.go),
 [`finish.go`](/software-factory/engine/internal/factory/finish.go),
+[`respond.go`](/software-factory/engine/internal/factory/respond.go),
 [`cleanup.go`](/software-factory/engine/internal/factory/cleanup.go),
 [`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go)…). Aquí va lo que no se
 ve ahí.
@@ -133,6 +134,9 @@ ve ahí.
   cuota de la sesión no vuelven como error, así que quien llama mira `s.fail` y `s.quota` después
   de `land` aunque dé nil. Un push rechazado que tampoco puede devolver el sandbox a `before` da
   los dos errores juntos: el motivo se saca con `errors.As` y la clase, con `classify`.
+- **Si `land` da un `*failure` en una sesión que además se ha quedado sin cuota, gana el
+  `*failure`**: quien llama devuelve el error de `land` antes de mirar `s.err()`. Es así en todo el
+  paquete; si se cambia, se cambia en todos los sitios que llaman a `land`.
 - **El motivo de la vuelta y el resultado de la línea pueden no coincidir** (ADR-113): con rc 1 y
   JSON válido, el motivo es «rc 1» y la línea dice `success`; con la cuota, la línea dice
   `sin esquema`.
@@ -175,6 +179,35 @@ ve ahí.
 - **La línea de telemetría de la red la escribe solo `safetyNet`**, no `land`, y si falla `Append`
   queda un WARN, como la de una sesión. Su fase y su duración siguen a bash (ver
   [telemetry.md](telemetry.md)).
+
+## Reglas al tocar la vuelta de respuesta
+
+- **El orden de `respond`** es `BranchExists(issue-N)` dentro de `infra` → `fetchOrigin` → la
+  carpeta, solo si existe `issue-N` → `readRound` → el cierre o descarte cortado → `roundProblem`
+  (ADR-124 de [ADR.md](ADR.md)). Si `issue-N` existe lo dice GitHub: **nunca se toma un error del
+  clon por «la rama no existe»**. Un error del clon es un fallo o infraestructura, nunca una
+  «Respuesta no recogida».
+- **`HasCommit` antes de `IsAncestor`** con el SHA de una marca, y `descends` solo donde lo usa
+  `roundProblem` (ADR-125): con un SHA que el clon no tiene, `IsAncestor` da error y no false (ver
+  [git.md](git.md#cómo-se-comporta-de-verdad-git)), y la ronda acabaría en `fallos` en vez de no
+  recogerse. Vale también para los `IsAncestor` sobre `m.SHA` y `m.DevSHA` de `conflictos`.
+- **El título de un `Pendiente` lo comprueba Go, no el esquema** (ADR-42): `checkAnswer` compone
+  `AnswerApplied(comentario, nil)` y mira `KeepsRound` y `Closing` sobre esos bytes, antes de `land`.
+  Lo marca como cualquier «sin esquema» (ver [las sesiones](#reglas-al-tocar-las-sesiones-runagent-y-land)).
+  Si se toca `AnswerApplied`, tiene que seguir dando el mismo título con commits y sin ellos.
+- **El sandbox de la vuelta de respuesta solo se queda con `Pendiente`**. Con `Humano` o `Cerrar`
+  se borra siempre, también si fallan el comentario o el movimiento (especificación §8.8).
+- **Con error, el sandbox lo borra solo `dropBox`**:
+  - pasa el error por `asFailure` antes de unirlo con el del borrado; si no, un `*failure` de
+    `removeBox` taparía el motivo de la vuelta;
+  - no borra con la parada ni con `errWouldWait`: la vuelta queda cortada y la siguiente prepara
+    el sandbox otra vez;
+  - si falla `prepareBox` no se llama, como en `work`: `Prepare` ya borra lo que ha creado
+    (ADR-91).
+
+  Una salida nueva con error después de preparar el sandbox pasa por `dropBox`.
+- **Tras subir o publicar, un error no se compensa** (ADR-126): no se publica ni se mueve nada
+  más, y la vuelta siguiente da «Respuesta no recogida».
 
 ## Reglas al tocar el tablero y la elección
 
@@ -327,6 +360,15 @@ demás se prueban reales.
   [`finish_test.go`](/software-factory/engine/internal/factory/finish_test.go)), que mira el
   nombre del sandbox con `sandbox.ParseName` y da al de verificación el «agente» de la red
   (`netDoing`, que comprueba además la orden).
+- **La cuenta del token no tiene permiso en el fake**: `Permission` da `none` a todo login sin
+  entrada en `perms`, también a `fabrica`, que en GitHub tiene `write` porque sube a `issue-N`. Una
+  prueba en la que los comentarios de la cuenta del token sin la marca tienen que entrar como
+  respuestas de la persona le da `e.gh.perms["fabrica"] = "write"`; sin eso se quedan fuera y la
+  prueba no mira lo que cree.
+- **Que una orden git no se lanza** (por ejemplo, que en `dudas` no se mira si la rama desciende de
+  la ronda) se comprueba abriendo el clon con `git.Open` sobre un `proc.Runner` que apunta los
+  argumentos de cada orden (`gitArgs` en
+  [`respond_test.go`](/software-factory/engine/internal/factory/respond_test.go)).
 - **El orden subir → comentar se comprueba en `writes`**: el clon del Engine se abre sobre un
   `proc.Runner` que lanza el git real y apunta en `writes` cada `git push` que sale bien
   (`pushesInWrites`), así los push y los comentarios quedan en la misma lista.

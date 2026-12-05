@@ -2071,3 +2071,72 @@ para cerrar commits que `decidir-fase` no ha visto. Es coherente, porque lo que 
 justo lo verificado, y la validez de `cerrar` (el SHA o un descendiente) se cumple igual. La red
 sobre la rama de desarrollo con el squash local (`refs/heads/<rama>`) no necesita `Fetch`: esa ref
 no viene de GitHub.
+
+## ADR-124 · En la vuelta de respuesta, si existe `issue-N` lo dice GitHub antes del `Fetch`; sin ella no hay carpeta y la ronda no se recoge, salvo `fallos`, que mira `origin/<rama>`
+
+**Contexto:** la vuelta de respuesta no crea `issue-N`: si no existe, la ronda no cuadra
+(especificación §6.3). Arquitectura §6 pone `Fetch`, la carpeta del issue y `readRound`, pero la
+carpeta se lee de `origin/issue-N` y falla sin ella. Hace falta saber si la rama existe sin que un
+fallo del clon pase por «no existe»: eso acabaría en «Respuesta no recogida» y en Humano.
+**Decisión** ([`respond.go`](/software-factory/engine/internal/factory/respond.go)):
+- Se pregunta a GitHub con `BranchExists` dentro de `infra`, y **antes** de `fetchOrigin`, como el
+  paso 7 (`BranchExists` → `Push` → `Fetch`, ADR-117). Así el clon tiene siempre la rama que GitHub
+  ha dicho que existe, aunque alguien la cree entre las dos llamadas.
+- Sin `issue-N` se salta solo la carpeta. El resto va en el orden de especificación §6.3.
+- Sin `issue-N`, `head` es `""` y el motivo es «`issue-<N>` ya no parte de <sha>, el commit de la
+  ronda», en `dudas`, `cerrar` y `conflictos`. En `fallos`, `head` es `origin/<rama>`, sobre la que se
+  abre esa ronda sin rama (especificación §6.6), y vale la regla «el SHA o un descendiente».
+
+**Alternativas descartadas:**
+- Tomar un error de `RevParse` del clon por «no existe»: un clon roto o `ErrLimit` acabarían en
+  «Respuesta no recogida».
+- `RemoteSHA`: da el SHA del remoto, no el del clon traído, que es el que se compara con la marca.
+- `Fetch` antes de `BranchExists`: si alguien crea la rama entre los dos, la carpeta se busca en una
+  `origin/issue-N` que el clon no tiene y la vuelta acaba en `fallo`, que cuenta para `fallos_max`.
+- Buscar la carpeta justo antes del agente: se aparta del orden de especificación §6.3 y de
+  arquitectura §6.
+
+**Consecuencias:** queda la carrera al revés: si se borra `issue-N` entre `BranchExists` y el `Fetch`
+(que lleva `--prune`), la carpeta falla y la vuelta acaba en `fallo`. Solo la borran la persona o el
+cierre del propio issue. Una ronda `fallos` sin `issue-N` llega sin carpeta: quien la aplique y la
+necesite la saca de otro sitio.
+
+## ADR-125 · Un commit de ronda que el clon no tiene no desciende: se mira con `HasCommit` antes de `IsAncestor`, que sigue dando error con un rev que no existe
+
+**Contexto:** las rondas `cerrar` y `fallos` valen si `issue-N` está en el SHA de la marca o en un
+descendiente. Si la persona ha reescrito `issue-N` y el clon es nuevo (se ha vuelto a clonar), el
+SHA de la marca no está en el clon, y `git merge-base --is-ancestor` sale con 128, no con 1. Sería
+un error del issue, no un «no»: la vuelta acabaría en `fallo` y contaría para la ronda `fallos` en
+vez de dar «Respuesta no recogida».
+**Decisión:**
+- `git.Repo.HasCommit` (`rev-parse --verify --quiet <sha>^{commit}`, con el 1 como «no»).
+- En la vuelta de respuesta se llama antes de `IsAncestor`. Tras el `Fetch`, un commit que el clon
+  no tiene no está en la historia de ninguna rama de origin, así que no desciende y el motivo es
+  «ya no parte de». Los demás errores de git siguen siendo errores.
+- `descends` solo se calcula donde lo usa `roundProblem`: en `cerrar` y `fallos` con un HEAD
+  distinto del de la marca. En `dudas` (que exige el mismo SHA) no se lanza ninguna de las dos
+  órdenes.
+
+**Alternativas descartadas:** que `IsAncestor` dé false con un rev que no existe: taparía errores,
+como un nombre de ref mal escrito, en `land`, en la comprobación del merge y en la de `conflictos`.
+Calcular `descends` siempre: en `dudas` el 128 saldría sin hacer falta.
+**Consecuencias:** la interfaz `git.Repo` tiene 24 métodos, a uno del tope de 25 de
+`interfacebloat` para las interfaces de borde (ADR-03). Todo `IsAncestor` nuevo sobre un SHA que
+viene de un comentario (el de una marca, como `m.SHA` o `m.DevSHA` en `conflictos`) va detrás de
+`HasCommit`.
+
+## ADR-126 · Si la vuelta de respuesta falla después de subir o de publicar, no se sigue ni se compensa: la vuelta siguiente no recoge la ronda
+
+**Contexto:** `land` puede subir los commits de `respuestas-*` y fallar después (por ejemplo, al
+devolver el sandbox al HEAD traído tras el push, ADR-114), o llegar la parada entre el push y el
+comentario. Con `Pendiente`, también puede publicarse el comentario y fallar el movimiento.
+**Decisión:** como en `decidePhase` y `runPhase`: si la sesión o `land` dan error, no se publica ni
+se mueve nada, aunque haya commits subidos, y el error sube. Si falla el movimiento después de
+publicar, el error sube igual.
+**Alternativas descartadas:** publicar y mover igualmente con los commits que devuelve `land`:
+sería distinto del resto del paquete, que con error no escribe nada más en GitHub.
+**Consecuencias:** en `dudas`, con commits subidos, la vuelta siguiente da «Respuesta no recogida:
+`issue-N` ha cambiado desde la ronda» y el issue va a Humano. Con `Pendiente` publicado y el
+movimiento fallido, el issue se queda en Respondido con su sandbox, y la vuelta siguiente da «la
+última ronda ya se aplicó» y lo lleva a Humano en vez de a Pendiente. En los dos casos la persona lo
+mueve a mano. Lo mismo pasa con la parada entre el push y el comentario en `work`.

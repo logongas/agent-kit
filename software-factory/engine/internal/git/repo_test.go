@@ -361,6 +361,20 @@ func TestIsAncestor(t *testing.T) {
 	}
 }
 
+func TestHasCommit(t *testing.T) {
+	ctx := t.Context()
+	origin, work := newOrigin(t)
+	r, _ := cloneOrigin(t, origin)
+	if ok, err := r.HasCommit(ctx, setupGit(t, work, "rev-parse", "HEAD")); err != nil || !ok {
+		t.Errorf("HasCommit de origin/develop = %v, %v; se esperaba true", ok, err)
+	}
+	// Un commit que solo está en el clon de la persona, sin subir.
+	commit(t, work, "sin subir", map[string]string{"nuevo.txt": "x\n"})
+	if ok, err := r.HasCommit(ctx, setupGit(t, work, "rev-parse", "HEAD")); err != nil || ok {
+		t.Errorf("HasCommit de un commit que el clon no tiene = %v, %v; se esperaba false sin error", ok, err)
+	}
+}
+
 // historyRepo clona un origin con una issue-5 que tiene, sobre develop, dos commits: uno que crea dos
 // carpetas de planes y otro que renombra README.md y añade una ruta larga con un acento.
 func historyRepo(t *testing.T) Repo {

@@ -87,7 +87,8 @@ func isExitError(err error) bool {
 }
 
 // isExit1 dice si err es una orden git que ha acabado con 1: en las que no cambian nada, es la
-// respuesta «no» (merge-base --is-ancestor, diff --quiet, symbolic-ref --quiet) o el conflicto
+// respuesta «no» (merge-base --is-ancestor, rev-parse --verify --quiet, diff --quiet,
+// symbolic-ref --quiet) o el conflicto
 // (merge-tree).
 func isExit1(err error) bool {
 	var exitErr *proc.ExitError
