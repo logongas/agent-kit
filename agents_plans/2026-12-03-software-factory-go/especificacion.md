@@ -378,7 +378,7 @@ Una vuelta trabaja **un** issue. El Engine **no recuerda nada entre vueltas**: t
 
 1. **Daemon de sbx** al día (8.6) y **plantilla** al día (8.9: se reconstruye si ha cambiado el hash o tiene más de 7 días).
 2. **Skill `do-proyecto`** en `origin/<rama>` (sección 3). Si falta, no se coge ningún issue (con `--run-once`, sale con 1: sería esperar, 2.1).
-3. **Sincronizar** (una sola lectura del tablero por vuelta): los issues abiertos sin tarjeta se añaden en Backlog; los de Backlog, Pendiente y Respondido reciben su issue status si no lo tienen. Solo escribe lo que cambia. Un fallo aquí se apunta y no para la vuelta.
+3. **Sincronizar** (una sola lectura del tablero por vuelta): los issues abiertos sin tarjeta se añaden en Backlog, y a los que tienen tarjeta sin columna se les pone Backlog (§5; precisado en la tarea 23); los de Backlog, Pendiente y Respondido reciben su issue status si no lo tienen. Solo escribe lo que cambia. Un fallo aquí se apunta y no para la vuelta.
 4. **Limpieza** con esa misma lectura:
    - Los sandboxes de issues que no están en el bucle (cerrados, en Backlog, Humano, Respondido o Hecho) se borran sin subir nada. Fuera de una vuelta un sandbox no tiene nada pendiente de subir (cada vuelta sube lo suyo antes de acabar), así que lo que hubiera sería de una vuelta cortada (4.7, caso 4).
    - Un issue **abierto con la tarjeta en Hecho** cuyo último comentario de la fábrica es «Cerrado» o «Cerrado sin fusionar» es un cierre o descarte cortado justo antes del último paso (6.5): se cierra (completado o not planned, según el comentario). Si el último comentario de la fábrica es otro, lo ha movido la persona y no se toca.

@@ -1,0 +1,131 @@
+---
+description: Qué hay que respetar al tocar el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y cómo son y se usan los fakes de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante.
+---
+
+# El bucle de la fábrica (paquete factory)
+
+Qué hace el paquete, sus ficheros y los escenarios que se prueban están en arquitectura §3.12, §4,
+§6 y §13; las columnas, sus colores y sus issue status, en especificación §5. Lo de cada función
+está en los comentarios de [`board.go`](/software-factory/engine/internal/factory/board.go),
+[`pick.go`](/software-factory/engine/internal/factory/pick.go) y
+[`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go). Aquí va lo que no se ve
+ahí.
+
+## Reglas al tocar el tablero y la elección
+
+- **Una tarjeta sin columna se trata en `syncBoard` como un issue sin tarjeta, salvo el
+  `AddCard`**: `SetColumn(Backlog)` y después su issue status Backlog (ADR-98 de
+  [ADR.md](ADR.md)). En la vuelta en que se ve, `pick` la salta y la apunta en `skip`, porque lee
+  las mismas tarjetas.
+- **`statusFor` solo recibe columnas de `columns`**: toda columna que no es de la fábrica la toma
+  por una fase y da «In progress» (ADR-100). Quien la llame con una columna leída del tablero la
+  filtra antes, con `isPhase` (`brain.IsPhase`) o dejando que `pick` la descarte.
+- **`ParseFilter` solo toma por issue un número positivo**; lo demás es una cuenta (ADR-99).
+
+## Los fakes
+
+Están en [`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go), así que solo
+los ven las pruebas del paquete. Son los dos únicos fakes de la arquitectura: git, `proc` y lo
+demás se prueban reales.
+
+### `fakeGitHub`
+
+- **En memoria**: `issues[n-1]` es el issue n. Las ramas no están en el fake: son las del bare
+  `origin` del entorno, y `BranchExists` las mira con git real.
+- **Se prepara** con los helpers (`addIssue`, `putCard`) o con sus campos (`perms`, `account`,
+  `labels`, `editors`, `ambiguous`, `boardGone`). `putCard` es la persona moviendo la tarjeta en la
+  web: no cuenta como escritura del Engine.
+- **`calls` y `writes`**: `calls` apunta, en orden y con sus argumentos, cada llamada que llega a
+  GitHub; `writes`, solo las escrituras del Engine en los issues y sus tarjetas, una línea corta
+  por escritura. Para comprobar el orden de los efectos se compara `writes` entera. Una escritura
+  que no cambia nada no se apunta, como en GitHub: `RemoveLabel` sin la etiqueta, `SetIssueStatus`
+  con el mismo status o a un issue cerrado.
+- **Errores inyectados por campos** (ADR-101): `errs[método]` es una cola; cada llamada a ese
+  método saca la primera entrada.
+  - `injected{err: e}`: la llamada falla sin hacer nada.
+  - `injected{err: e, lost: true}`: la escritura se hace (y se apunta en `writes`) y la llamada
+    devuelve `e`. Es la respuesta perdida: GitHub lo ha hecho y el Engine no lo sabe. En una
+    lectura, `lost` no cambia nada.
+  - La clave es el nombre del método como texto: con una errata el error no sale nunca. Por eso
+    una prueba que inyecta comprueba al final que la cola se ha gastado.
+  - Un error inyectado solo se gasta si la llamada llega a GitHub: `SetColumn` con una columna que
+    no está en `b.Options` falla antes, sin apuntarse en `calls` ni sacar nada de la cola.
+- **Los errores del tablero salen sin envolver**: el cliente real envuelve el
+  `*github.BoardGoneError` con contexto («leer las tarjetas del tablero N: …») y el fake no. Se
+  reconocen con `errors.As`, nunca comparando el texto del error ni la línea del log.
+
+### El tablero borrado
+
+- `boardGone = true` es la persona borrando el proyecto con el Engine en marcha (especificación
+  §6.9): `Cards`, `AddCard` y `SetColumn` dan `*github.BoardGoneError` hasta el siguiente
+  `EnsureBoard`.
+- Ese `EnsureBoard` crea un proyecto nuevo (ADR-102): el número siguiente, ids nuevos de proyecto,
+  campo y opciones, y ninguna tarjeta. Los items son `PVTI_<proyecto>_<issue>`, así que un item o
+  un `Board` de antes dan también `*github.BoardGoneError`.
+- Una prueba que rehace el tablero tiene que usar el `Board` que devuelve `EnsureBoard` y contar con
+  que las tarjetas hay que volver a añadirlas.
+- No se modela un campo Status borrado y vuelto a crear dentro del mismo proyecto.
+- Con `ambiguous`, `EnsureBoard` da `github.ErrAmbiguousBoard`.
+
+### `fakeSandboxes`
+
+- **Cada sandbox es git real**: una carpeta con `clon`, un clon del clon del Engine (que hace de
+  `/run/sandbox/source`), y `home`, donde `Copy` extrae su tar. Mientras está en marcha, `clon` es
+  el remoto `sandbox-<nombre>` del clon del Engine, así que `git.FetchSandbox` es el real.
+- **En marcha o parado, como sbx**: lo arranca cualquier orden que se lanza dentro (`Prepare`,
+  `Copy`, `Run`, los métodos de git y `Wake`), y lo paran `Stop`, `RestartDaemon` y un `Run` que
+  acaba con `TimedOut`. Parado, su remoto no está en el clon del Engine.
+- **El «agente» es el campo `agent`** (`agentFunc`). Recibe el clon, donde hace sus commits
+  (`agentCommit`), y `home`, donde lee lo que ha copiado `Copy` (`entrada.json`, los esquemas).
+  Escribe la salida de claude con `claudeOutput` y devuelve el `sandbox.Exit`. Corre sin el mutex
+  cogido: puede mirar el fake mientras tanto. Un rebase a medias u otra rama sacada los deja él con
+  git en el clon.
+- **Antes de preparar un sandbox nuevo hace falta `SetTemplate`**, como en el real.
+- **Los nombres salen de `sandbox.IssueName` o `sandbox.VerifyName` con
+  `sandbox.Prefix(cfg.Repo)`**: `Prepare` rehúsa cualquier otro. Es una salvaguarda del fake, no
+  del contrato: el `Prepare` real no mira el nombre.
+- **Errores**: `errs[método]` es una cola de `error`, sin `lost`. `removeByHand` es la persona con
+  `sbx rm`: desde entonces sus órdenes dan `sandbox.ErrUnavailable` y `Exists` da false. `daemon` es
+  la cola de lo que da `DaemonNeedsRestart`.
+
+### `newTestEnv` y `refusePushes`
+
+- **`newTestEnv`** monta en `t.TempDir()`:
+  - `origin`, un bare que hace de GitHub para git, con `main` y `develop`;
+  - `work`, el clon de la persona: lo que la persona sube se hace con un commit en `work` y un push;
+  - el clon del Engine, hecho con `git.Clone`;
+  - la configuración de la factoría, con el Brain `java-angular`.
+- **`refusePushes`** pone en `origin` un hook `pre-receive` que rehúsa todo push con el mensaje que
+  se le da, como una protección de rama: el push del Engine da `*git.PushRefusedError`. Rehúsa
+  también los de `work`, así que lo que tenga que subir la persona se sube antes.
+- El git que lanzan las pruebas fuera de `git.Repo` va por `runGit`, `setupGit` y `commit`, con
+  `testGitEnv`: sin la configuración de la persona y con la identidad del Engine dentro de los
+  sandboxes. El paquete tiene su `TestMain` con `git.ClearInheritedRepo()` (ver
+  [git.md](git.md)).
+
+## Reglas al tocar los fakes
+
+- **Siguen el contrato real, no el que conviene a la prueba**: un fake más permisivo deja pasar un
+  `factory` que falla contra GitHub o sbx. En concreto:
+  - los 404 que no son error: `Permission` da `none`, `BranchExists` da false y `RemoveLabel` da
+    nil con cualquier 404 (ver [github.md](github.md));
+  - un issue que no existe da `*github.PermanentError` 404;
+  - un valor que no se conoce (una columna que no está en `b.Options`) da `*github.PermanentError`
+    422 sin llamar a GitHub;
+  - en los sandboxes, todo fallo envuelve `sandbox.ErrUnavailable` salvo en `Run`, que da el código
+    del agente en `Exit.Code` y `ErrUnavailable` solo si el sandbox no existe (ADR-88; ver
+    [sandbox.md](sandbox.md)).
+
+  Antes de cambiar un método del fake se lee el comentario del método en la interfaz y su página.
+- **El retraso de las lecturas de GitHub no se simula**: en el fake, una lectura ve lo que se
+  acaba de escribir. Una prueba de `factory` no detecta código que dé por hecho que una lectura ve
+  la escritura de justo antes; eso se razona con
+  [el retraso de las lecturas](github.md#retraso-de-las-lecturas-después-de-escribir).
+- **Un helper o un campo nuevo se añade con la primera prueba que lo usa**: sin ella, el linter
+  `unused` falla (ADR-101). Por eso aún no hay helper para los comentarios de la persona.
+- **`sync.Mutex` no es reentrante**: los métodos y los helpers (`addIssue`, `putCard`,
+  `removeByHand`) cogen `mu` solos, y las funciones internas que dicen «se llama con mu cogido» no
+  lo cogen. Un helper que llame a un método del fake con `mu` cogido se queda bloqueado para
+  siempre. Una prueba que toca los campos con el Engine en marcha en otra goroutine coge `mu`.
+- **Las variables de paquete de las pruebas** (`planningStatuses`, `testGitEnv`) no se modifican
+  nunca.

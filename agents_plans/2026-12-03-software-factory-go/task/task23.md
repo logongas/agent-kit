@@ -73,11 +73,11 @@ go test ./engine/internal/factory/...
 golangci-lint run
 ```
 
-- [ ] Compila con `var _ github.Client = (*fakeGitHub)(nil)` y `var _ sandbox.Sandboxes = (*fakeSandboxes)(nil)`: los fakes implementan las interfaces enteras.
-- [ ] `columns` del Brain real da el orden y los colores de especificación §5.
-- [ ] Con cinco fases, la quinta vuelve a BLUE: PINK solo lo lleva Respondido.
-- [ ] `statusFor`, con una tabla de todas las columnas.
-- [ ] `pick`, con una tabla:
+- [x] Compila con `var _ github.Client = (*fakeGitHub)(nil)` y `var _ sandbox.Sandboxes = (*fakeSandboxes)(nil)`: los fakes implementan las interfaces enteras. *Prueba: `fake_test.go:86` y `:546`; `go build`, `go vet` y `go test` en verde.*
+- [x] `columns` del Brain real da el orden y los colores de especificación §5. *Prueba: `TestColumns/java-angular` (`board_test.go:49`), con el Brain embebido.*
+- [x] Con cinco fases, la quinta vuelve a BLUE: PINK solo lo lleva Respondido. *Prueba: `TestColumns/la quinta fase vuelve a BLUE` (`board_test.go:64`).*
+- [x] `statusFor`, con una tabla de todas las columnas. *Prueba: `TestStatusFor` (`board_test.go:90`), que además falla si `columns` da una columna que no está en la tabla.*
+- [x] `pick`, con una tabla: *Prueba: `TestPick` con `pickCases` (`pick_test.go:32-106`), un caso por punto, con los motivos de `skip` comprobados por `checkSkips`; `TestParseFilter` para `ParseFilter`.*
   - Respondido gana a Pendiente aunque sea más nuevo;
   - más antiguo primero;
   - Backlog, sin tarjeta, Humano y Hecho fuera;
@@ -86,14 +86,17 @@ golangci-lint run
   - tarjeta sin columna y columna desconocida (ni fase ni estado) → skip con motivo;
   - filtro por número y por autor con mayúsculas;
   - sin candidatos.
-- [ ] `syncBoard` con `fakeGitHub`: añade la tarjeta en Backlog, pone los status que faltan, no escribe nada en una segunda pasada y sigue si una escritura falla.
-- [ ] Una prueba trivial del `fakeSandboxes`: un «agente» hace un commit y `git.FetchSandbox` lo trae sin crear ninguna `refs/remotes/sandbox-*`.
-- [ ] Otra del `fakeSandboxes`: tras borrar el sandbox, `Run` da `ErrUnavailable` y `Exists` false; `GitState` da el rebase a medias que deja un «agente».
+- [x] `syncBoard` con `fakeGitHub`: añade la tarjeta en Backlog, pone los status que faltan, no escribe nada en una segunda pasada y sigue si una escritura falla. *Prueba: `TestSyncBoard` (`board_test.go:159`, escrituras exactas de la primera pasada y ninguna en la segunda, también la tarjeta sin columna) y `TestSyncBoardGoesOnAfterFailure` (`board_test.go:210`: `ErrUnavailable` y `*github.PermanentError` en `AddCard`, `SetColumn` y `SetIssueStatus`; apunta el WARN, sigue con el issue siguiente y la pasada siguiente lo repara).*
+- [x] Una prueba trivial del `fakeSandboxes`: un «agente» hace un commit y `git.FetchSandbox` lo trae sin crear ninguna `refs/remotes/sandbox-*`. *Prueba: `TestFakeSandboxesFetch` (`fake_sandboxes_test.go:70`).*
+- [x] Otra del `fakeSandboxes`: tras borrar el sandbox, `Run` da `ErrUnavailable` y `Exists` false; `GitState` da el rebase a medias que deja un «agente». *Prueba: `TestFakeSandboxesRebaseAndGone` (`fake_sandboxes_test.go:113`).*
 
 ## Cambios respecto al plan
 
-- **Errores de `fakeSandboxes`** (de la tarea 21, por decisión de la persona): como `sandbox.Sandboxes`, cualquier fallo de `Copy` y de los métodos de git dentro, también los de `Prepare`, (también git real que falla en el repositorio del sandbox) envuelve `sandbox.ErrUnavailable`; `Run` devuelve el código del «agente» en `Exit.Code` y solo da `ErrUnavailable` si el sandbox no existe.
+- **Errores de `fakeSandboxes`** (de la tarea 21, por decisión de la persona): como `sandbox.Sandboxes`, cualquier fallo de `Copy` y de los métodos de git dentro, también los de `Prepare` (salvo sin plantilla o con un sandbox de otro clon, que fallan sin él, como el real), (también git real que falla en el repositorio del sandbox) envuelve `sandbox.ErrUnavailable`; `Run` devuelve el código del «agente» en `Exit.Code` y solo da `ErrUnavailable` si el sandbox no existe.
 - **Variables de git heredadas** (de la tarea 14): las pruebas de `factory` usan git real, así que el paquete lleva un `TestMain` que llama a `git.ClearInheritedRepo()` y, si da error, lo escribe en `os.Stderr` y sale con 1 sin `m.Run` (como `engine/internal/git/main_test.go`). Sin él, un `go test` lanzado desde un gancho de git escribiría en ese repositorio, y `Repo` se niega a lanzar git.
+
+- **Tarjeta sin columna en `syncBoard`** (tarea 23, por el decididor): especificación §5 dice «sin tarjeta o sin columna = Backlog», y si `AddCard` sale bien y `SetColumn` falla, la tarjeta se quedaría sin columna para siempre. Por eso `syncBoard` trata una tarjeta sin columna como un issue sin tarjeta, salvo el `AddCard`: `SetColumn(Backlog)` y después su issue status Backlog. Así se repara sola en la vuelta siguiente. `pick` la sigue saltando y apuntando en `skip` en la vuelta en que la ve, porque lee las mismas tarjetas. Se descartó cambiarle solo el status (leer §6.2.3 al pie de la letra), porque deja sin arreglar el fallo a medias del propio Engine.
+- **`ParseFilter`**: solo un número positivo es `Issue`; cualquier otra cosa es `Author`. Así `-i 0` no se queda sin filtro.
 
 ## Referencias
 

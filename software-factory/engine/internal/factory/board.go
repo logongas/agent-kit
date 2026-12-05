@@ -1,0 +1,98 @@
+package factory
+
+import (
+	"context"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/brain"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
+)
+
+// Las columnas del tablero que no son fases (especificación §5). Las fases son las del Brain.
+const (
+	colBacklog  = "Backlog"
+	colPending  = "Pendiente"
+	colHuman    = "Humano"
+	colAnswered = "Respondido"
+	colDone     = "Hecho"
+)
+
+// columns da las columnas del tablero en su orden y con sus colores (especificación §5): Backlog y
+// Pendiente, las fases de b, Hecho, Humano y Respondido.
+func columns(b brain.Brain) []github.Column {
+	// Los colores de las fases van por turnos. PINK no está: es solo de Respondido.
+	phaseColors := [...]string{"BLUE", "YELLOW", "ORANGE", "PURPLE"}
+	cols := []github.Column{{Name: colBacklog, Color: "GRAY"}, {Name: colPending, Color: "GRAY"}}
+	for i, phase := range b.Phases() {
+		cols = append(cols, github.Column{Name: phase, Color: phaseColors[i%len(phaseColors)]})
+	}
+	return append(cols,
+		github.Column{Name: colDone, Color: "GREEN"},
+		github.Column{Name: colHuman, Color: "RED"},
+		github.Column{Name: colAnswered, Color: "PINK"},
+	)
+}
+
+// statusFor da el issue status de un issue abierto en la columna col (especificación §5). col es
+// una de las de columns, y la que no es de la fábrica se toma por una fase: syncBoard pone antes en
+// Backlog la tarjeta sin columna, y un issue en una columna que ya no es una fase no se coge (pick).
+// En Hecho no se pone: el issue está cerrado, y un status de issue abierto lo reabriría.
+func statusFor(col string) (string, bool) {
+	switch col {
+	case colBacklog:
+		return "Backlog", true
+	case colPending:
+		return "Todo", true
+	case colHuman:
+		return "In review", true
+	case colDone:
+		return "", false
+	default: // Respondido y las fases
+		return "In progress", true
+	}
+}
+
+// syncBoard pone el tablero al día con la lectura de la vuelta (especificación §6.2, paso 3): los
+// issues abiertos sin tarjeta o con la tarjeta sin columna, que son Backlog (especificación §5),
+// entran en la columna Backlog, y los de Backlog, Pendiente y Respondido reciben su issue status si
+// no lo tienen. Solo escribe lo que cambia. Así, la vuelta siguiente repara sola un SetColumn que
+// ha fallado tras añadir la tarjeta. El riesgo: Cards puede ir unos segundos por detrás de lo
+// escrito, y una tarjeta que la persona acaba de sacar de «No Status» puede volver a Backlog.
+// No va dentro de infra: solo escribe un reflejo, así que un fallo, también un
+// *github.PermanentError, se apunta y se sigue con el issue siguiente (arquitectura §6).
+func (f *factory) syncBoard(ctx context.Context, cards []github.Card, issues []github.Issue) {
+	byIssue := make(map[int]github.Card, len(cards))
+	for _, c := range cards {
+		byIssue[c.Issue] = c
+	}
+	for _, issue := range issues {
+		card, ok := byIssue[issue.Number]
+		if !ok {
+			item, err := f.gh.AddCard(ctx, f.board, issue.NodeID)
+			if err != nil {
+				f.log.Warn("no se ha podido añadir la tarjeta de un issue", "issue", issue.Number, "err", err)
+				continue
+			}
+			card = github.Card{ItemID: item, Issue: issue.Number}
+		}
+		if card.Column == "" {
+			if err := f.gh.SetColumn(ctx, f.board, card.ItemID, colBacklog); err != nil {
+				f.log.Warn("no se ha podido poner en Backlog una tarjeta sin columna", "issue", issue.Number, "err", err)
+				continue
+			}
+			f.log.Info("issue en Backlog", "issue", issue.Number)
+			card.Column = colBacklog
+		}
+		if card.Column != colBacklog && card.Column != colPending && card.Column != colAnswered {
+			continue
+		}
+		status, _ := statusFor(card.Column)
+		if card.IssueStatus == status {
+			continue
+		}
+		if err := f.gh.SetIssueStatus(ctx, issue.Number, status); err != nil {
+			f.log.Warn("no se ha podido poner el issue status", "issue", issue.Number, "status", status, "err", err)
+			continue
+		}
+		f.log.Info("issue status puesto", "issue", issue.Number, "status", status)
+	}
+}

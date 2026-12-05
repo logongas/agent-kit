@@ -1528,3 +1528,82 @@ más de 4 veces. El límite corto para `docker build`: sin caché baja la base y
 la plantilla, y depende de la red.
 **Consecuencias:** si la plantilla crece mucho o el disco es lento, `save` o `load` pueden pasar
 de 5 min y dar `ErrUnavailable`; entonces necesitarían su propio límite.
+
+## ADR-98 · Una tarjeta sin columna se pone en Backlog con `SetColumn`, no solo con su issue status
+
+**Contexto:** especificación §5 dice que sin tarjeta o con la tarjeta sin columna un issue está en
+Backlog. Una tarjeta se queda sin columna si la persona la saca a «No Status» o si el Engine falla
+entre el `AddCard` y el `SetColumn` de un issue nuevo.
+**Decisión:** `syncBoard` ([`board.go`](/software-factory/engine/internal/factory/board.go)) trata
+una tarjeta sin columna como un issue sin tarjeta, salvo el `AddCard`: `SetColumn(Backlog)` y
+después el issue status Backlog. Si `SetColumn` falla, se apunta y se sigue; la vuelta siguiente lo
+repite.
+**Alternativas descartadas:** ponerle solo el issue status Backlog, leyendo especificación §6.2.3
+al pie de la letra: deja para siempre sin columna la tarjeta de un `SetColumn` que ha fallado tras
+el `AddCard`.
+**Consecuencias:** `Cards` puede ir unos segundos por detrás de lo escrito (ver
+[github.md](github.md#retraso-de-las-lecturas-después-de-escribir)), así que una tarjeta que la
+persona acaba de sacar de «No Status» puede volver a Backlog. En la vuelta en que se ve, `pick` la
+salta, porque lee las mismas tarjetas.
+
+## ADR-99 · `ParseFilter` solo toma por issue un número positivo
+
+**Contexto:** `-i` lleva un número de issue o una cuenta, y `Filter` con `Issue` 0 y `Author` vacío
+no filtra nada.
+**Decisión:** `ParseFilter` ([`pick.go`](/software-factory/engine/internal/factory/pick.go)) da
+`Issue` solo si el valor es un número mayor que 0; cualquier otro valor va a `Author`.
+**Alternativas descartadas:** tomar por issue cualquier entero: `-i 0` daría un filtro vacío y la
+fábrica cogería cualquier issue, justo lo contrario de lo que se pide con `-i`.
+**Consecuencias:** `-i 0` o `-i -3` filtran por una cuenta con ese nombre, que no coincide con
+ningún autor, y no se coge nada.
+
+## ADR-100 · `statusFor` da «In progress» a toda columna que no es de la fábrica
+
+**Contexto:** `statusFor` da el issue status de una columna. Las fases son las del Brain, así que
+para distinguir una fase de una columna desconocida (una fase que ya no está en el Brain) tendría
+que saber cuáles son.
+**Decisión:** `statusFor` ([`board.go`](/software-factory/engine/internal/factory/board.go)) solo
+recibe columnas de `columns`: su `default` da «In progress» para Respondido y para cualquier otra
+columna, que toma por una fase, y Hecho da `("", false)`. Una columna sin nombre no le llega,
+porque `syncBoard` la pone antes en Backlog (ADR-98), y una desconocida tampoco, porque `pick` no
+coge ese issue.
+**Alternativas descartadas:** devolver `("", false)` para una columna desconocida: necesitaría
+`isPhase` como parámetro, y quien la llama ya ha descartado esas columnas: complicaría la firma
+solo para un caso que no llega.
+**Consecuencias:** quien llame a `statusFor` con una columna leída del tablero la filtra antes con
+`isPhase` o con `pick`; si no, una columna desconocida recibe «In progress» sin aviso.
+
+## ADR-101 · Los errores de los fakes de `factory` se inyectan con campos, no con métodos
+
+**Contexto:** las pruebas de `factory` necesitan que una llamada concreta al `fakeGitHub` o al
+`fakeSandboxes` falle, y en GitHub también que la escritura se haga y la respuesta se pierda. Los
+fakes se escriben antes que la mayoría de las pruebas que los usan, y el linter `unused` falla con
+todo método de un `_test.go` que no use nadie.
+**Decisión:** cada fake tiene un campo `errs` que es, por método, una cola de lo que dan sus
+próximas llamadas ([`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go)). En el
+`fakeGitHub` cada entrada es un `injected{err, lost}`: con `lost`, la llamada hace lo suyo y
+devuelve el error igual. En el `fakeSandboxes`, un `error`.
+**Alternativas descartadas:** métodos como `failNext…`: mientras ninguna prueba los usa, `unused`
+no deja el linter en verde. Un error por método sin cola: no deja que falle la segunda llamada y
+no la primera.
+**Consecuencias:** la clave es el nombre del método como texto, y una errata hace que el error no
+salga nunca; por eso la prueba comprueba que la cola se ha gastado. Lo mismo vale para cualquier
+helper de los fakes: se añade con la primera prueba que lo usa.
+
+## ADR-102 · El tablero borrado del `fakeGitHub` se rehace como un proyecto nuevo, con ids nuevos y sin tarjetas
+
+**Contexto:** con el Engine en marcha, la persona puede borrar el proyecto del tablero
+(especificación §6.9). Entonces todo lo que el Engine tiene del tablero (el `Board` y los items)
+deja de valer, y el código que rehace el tablero tiene que usar el `Board` nuevo.
+**Decisión:** con `boardGone`, `Cards`, `AddCard` y `SetColumn` dan `*github.BoardGoneError`.
+El `EnsureBoard` siguiente crea un proyecto con el número siguiente, ids nuevos de proyecto, campo
+y opciones, y sin tarjetas. Los items llevan el número del proyecto (`PVTI_<proyecto>_<issue>`), y
+un `Board` o un item de antes dan `*github.BoardGoneError`
+([`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go)).
+**Alternativas descartadas:** un híbrido con ids nuevos y las mismas tarjetas: no es lo que hace
+GitHub al borrar un proyecto, y con él pasaba la prueba un código que rehacía el tablero sin
+guardar el `Board` nuevo. Modelar también un campo Status borrado y vuelto a crear dentro del
+mismo proyecto: no hace falta para probar cómo se rehace el tablero.
+**Consecuencias:** las pruebas que rehacen el tablero tienen que contar con que las tarjetas
+desaparecen y hay que volver a añadirlas. Un campo Status rehecho por separado no se puede probar
+con el fake.
