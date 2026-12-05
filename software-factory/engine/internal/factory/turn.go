@@ -30,6 +30,12 @@ type turnCtx struct {
 	kind   string // telemetry.KindNormal o telemetry.KindAnswer
 	number int    // el número de la vuelta
 	folder string // carpeta_issue: la carpeta de planes del issue, que calculan work y respond
+	// devSHA es el commit de la rama de desarrollo que trae fusionar, si hay conflicto. land lo usa
+	// para ver qué llega con el merge y si se ha hecho con bloques de conflicto.
+	devSHA string
+	// blocks son los ficheros con bloques de conflicto del merge de fusionar que ha descartado land.
+	// Los lista la ronda conflictos (askConflict).
+	blocks []string
 	// open dice que su línea iniciada aún no tiene final: la escriben work y respond o, si la
 	// vuelta se corta, abandon.
 	open  bool
@@ -267,12 +273,14 @@ func (f *factory) work(ctx context.Context, t *turnCtx) error {
 		return err
 	}
 	// TODO: tope de vueltas (especificación §6.8): si toca, ronda del tope y fin de la vuelta.
-	if err := f.bringDevBranch(ctx, t); err != nil {
+	before, stop, err := f.bringDevBranch(ctx, t)
+	if err != nil || stop {
 		return err
 	}
-	before, err := f.prepareBox(ctx, t)
-	if err != nil {
-		return err
+	if before == "" {
+		if before, err = f.prepareBox(ctx, t); err != nil {
+			return err
+		}
 	}
 	d, pushed, err := f.decidePhase(ctx, t, before)
 	if err != nil {
@@ -404,7 +412,7 @@ func (f *factory) runPhase(ctx context.Context, t *turnCtx, d agent.PhaseDecisio
 	if err != nil {
 		return err
 	}
-	if err := f.commitLeftovers(ctx, t, d.Phase, before, s); err != nil {
+	if err := f.commitLeftovers(ctx, t, d.Phase, before, s.err() == nil); err != nil {
 		return err
 	}
 	commits, err := f.land(ctx, t, agent.Phase, before, s)
@@ -421,21 +429,21 @@ func (f *factory) runPhase(ctx context.Context, t *turnCtx, d agent.PhaseDecisio
 	return f.publish(ctx, t.issue.Number, f.texts.TurnReport(d.Phase, r, commentCommits(commits)))
 }
 
-// commitLeftovers hace en el sandbox, tras la sesión s del agente de la fase phase, el commit de lo
-// que ha dejado sin commit y, si ha ido bien sin hacer ninguno desde before, uno vacío, para que
-// decidir-fase lo note (especificación §6.2, paso 11). Tras un fallo o la cuota no hay commit vacío:
-// la sesión ya queda en la telemetría. Con el estado de git inválido no hace nada: lo da land
-// (arquitectura §6).
-func (f *factory) commitLeftovers(ctx context.Context, t *turnCtx, phase, before string, s sessionOutcome) error {
+// commitLeftovers hace en el sandbox, tras la sesión del agente de la fase phase (o de fusionar, con
+// Fusionando), el commit de lo que ha dejado sin commit y, con empty y sin ninguno desde before, uno
+// vacío, para que decidir-fase lo note (especificación §6.2, pasos 8 y 11). empty solo va tras una
+// sesión de fase que ha ido bien: tras un fallo o la cuota la sesión ya queda en la telemetría.
+// Con el estado de git inválido no hace nada: lo da land (arquitectura §6).
+func (f *factory) commitLeftovers(ctx context.Context, t *turnCtx, phase, before string, empty bool) error {
 	if _, ok, err := f.gitState(ctx, t); err != nil || !ok {
 		return err
 	}
-	empty := ""
-	if s.err() == nil {
-		empty = "[" + phase + "] sin commits"
+	emptyMsg := ""
+	if empty {
+		emptyMsg = "[" + phase + "] sin commits"
 	}
 	return f.infra(ctx, "guardar los restos de la sesión", func(ctx context.Context) error {
-		err := f.boxes.CommitLeftovers(ctx, t.box, "["+phase+"] restos sin commit", empty, before)
+		err := f.boxes.CommitLeftovers(ctx, t.box, "["+phase+"] restos sin commit", emptyMsg, before)
 		return f.boxErr(ctx, t.box, err)
 	})
 }

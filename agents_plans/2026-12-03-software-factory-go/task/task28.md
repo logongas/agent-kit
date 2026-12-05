@@ -66,23 +66,34 @@ golangci-lint run
 
 Con fakes y git real (el «origin» bare recibe un commit en `<rama>` que choca o no con `issue-N`):
 
-- [ ] Sin conflicto → merge en el host con el autor `git_autor`, push de `issue-N`, sin sandbox ni agente, y la vuelta sigue a `decidir-fase`.
-- [ ] Ya dentro → nada.
-- [ ] Push de `issue-N` rechazado tras el merge limpio → `SwitchDev`, línea `fallo` «push rechazado» y el clon en la rama de desarrollo; rehusado por un hook → fallo con el mensaje, sin reintentar.
-- [ ] `Merge` del host que falla aunque `MergeConflicts` dijo limpio → `MergeAbort`, `SwitchDev` y línea `fallo`; no sube a `Run`.
-- [ ] Con conflicto y un «agente» que lo resuelve (commit de merge en el repositorio del sandbox) → `origin/issue-N` contiene `devSHA`, hay informe `Fusionando` y la vuelta sigue.
-- [ ] `fusionar` resuelto con cambios sin commit → commit `[Fusionando] restos sin commit`; sin cambios, ningún commit vacío.
-- [ ] Con conflicto y un agente que lo cancela → `notas.md` subido, informe, ronda `conflictos` con los dos SHA en la marca y las dos casillas, Humano y sandbox borrado.
-- [ ] Agente que dice «resuelto» pero deja `MERGE_HEAD` → vale lo que dice git (no resuelto), se llama a `AbortMerge` antes de `CommitLeftovers` y queda en el log; ningún commit sube con marcas de conflicto.
-- [ ] `fusionar` que deja el merge hecho con bloques de conflicto → se descarta (nada subido), y la ronda lista esos ficheros.
-- [ ] `fusionar` que trae de la rama de desarrollo un cambio de la persona en `.claude/skills/do-proyecto/` → permitido; `fusionar` que cambia esa carpeta por su cuenta → prohibido y descartado.
-- [ ] La entrada de `fusionar` lleva el issue `feat(#M)` de un autor con permiso, y no el de uno sin permiso.
-- [ ] `fusionar` con timeout tras un commit → merge cancelado, commit subido sin informe, línea `fallo` y sin ronda.
+- [x] Sin conflicto → merge en el host con el autor `git_autor`, push de `issue-N`, sin sandbox ni agente, y la vuelta sigue a `decidir-fase`.
+- [x] Ya dentro → nada.
+- [x] Push de `issue-N` rechazado tras el merge limpio → `SwitchDev`, línea `fallo` «push rechazado» y el clon en la rama de desarrollo; rehusado por un hook → fallo con el mensaje, sin reintentar.
+- [x] `Merge` del host que falla aunque `MergeConflicts` dijo limpio → `MergeAbort`, `SwitchDev` y línea `fallo`; no sube a `Run`.
+- [x] Con conflicto y un «agente» que lo resuelve (commit de merge en el repositorio del sandbox) → `origin/issue-N` contiene `devSHA`, hay informe `Fusionando` y la vuelta sigue.
+- [x] `fusionar` resuelto con cambios sin commit → commit `[Fusionando] restos sin commit`; sin cambios, ningún commit vacío.
+- [x] Con conflicto y un agente que lo cancela → `notas.md` subido, informe, ronda `conflictos` con los dos SHA en la marca y las dos casillas, Humano y sandbox borrado.
+- [x] Agente que dice «resuelto» pero deja `MERGE_HEAD` → vale lo que dice git (no resuelto), se llama a `AbortMerge` antes de `CommitLeftovers` y queda en el log; ningún commit sube con marcas de conflicto.
+- [x] `fusionar` que deja el merge hecho con bloques de conflicto → se descarta (nada subido), y la ronda lista esos ficheros.
+- [x] `fusionar` que trae de la rama de desarrollo un cambio de la persona en `.claude/skills/do-proyecto/` → permitido; `fusionar` que cambia esa carpeta por su cuenta → prohibido y descartado.
+- [x] La entrada de `fusionar` lleva el issue `feat(#M)` de un autor con permiso, y no el de uno sin permiso.
+- [x] `fusionar` con timeout tras un commit → merge cancelado, commit subido sin informe, línea `fallo` y sin ronda.
 
 
 ## Cambios respecto al plan
 
 - **De la tarea 27**: ya están `prepareBox` (Prepare dentro de `infra` con `boxErr` y el SHA de `origin/issue-N`), `commitLeftovers` (mira antes `gitState`), `gitState`, `move`, `publish`, `removeBox`, `head`, `commentCommits` y `sessionOutcome.err()`. `bringDevBranch` está en `devbranch.go` y hoy solo mira `IsAncestor` y devuelve `error`; aquí pasa a `(stop bool, err error)` y `work` lo llama ya entre la carpeta del issue y `prepareBox`. `prepareBox` no lleva la cuenta de «primera sesión de la vuelta»: si el conflicto ya ha preparado el sandbox, `work` no vuelve a llamarlo, y el `before` de `decidir-fase` es el HEAD que deja el `land` de `fusionar`.
+
+- **De la tarea 28** (decididas al implementarla):
+  - `bringDevBranch` devuelve `(before string, stop bool, err error)`, no `(stop bool, err error)`: `before` es el HEAD que deja el `land` de `fusionar` en el sandbox ya preparado (lo subido según el push, ADR-117), y `""` si no lo ha preparado (ya dentro o merge en el host). `work` llama a `prepareBox` solo con `""`. Así los HEAD de la vuelta siguen viajando como valores, como `pushed` de `decidePhase`, y no como un campo de `turnCtx` que caduca en cuanto se sube algo.
+  - `land` conserva su firma de arquitectura §6. Los ficheros con bloques del merge que descarta por `badMerge` vuelven por `turnCtx.blocks` (lo escribe solo `land`), junto a `turnCtx.devSHA`, que `land` lee para `forbidden` y `badMerge`. «Resuelto» no necesita saber `badMerge`: con el merge descartado, lo subido no contiene `devSHA`.
+  - El push de `land` se parte: `pushIssue` (`RemoteSHA` + `Push`, y el `*failure` «push rechazado» o «push rechazado por GitHub: ...») lo usan `land` y el merge en el host; `push` le añade el `ResetTo(before)` del sandbox.
+  - Tras el push del merge en el host se hace `Fetch` (dentro de `infra`): si la respuesta del push se pierde, `origin/issue-N` del clon se queda atrás y el sandbox saldría de ahí (ADR-117).
+  - `commitLeftovers` recibe `empty bool` en vez del `sessionOutcome`: la fase pasa `s.err() == nil`; `fusionar`, `false`.
+  - `badMerge` busca los bloques solo en los ficheros que cambia la propia sesión (los de `ChangedFiles(before, traído)` que tampoco están como en `devSHA`, los mismos que mira `forbidden`), no en todo `ChangedFiles(before, traído)`: un fichero con un conflicto sin resolver nunca está como en `devSHA`, así que no se pierde nada, y uno que llega tal cual de la rama de desarrollo con un bloque a propósito (un ejemplo en la documentación) no hace descartar cada merge. Es lo que dice especificación §4.6 («los ficheros que cambia la sesión»).
+  - Si git contradice a `fusionar` (merge a medias, o hecho con bloques), el «por qué» de «conflicto sin resolver» es lo que ha visto git, no el `motivo` del agente, que cree haberlo resuelto.
+  - `feat(#M):` se reconoce con o sin espacio detrás: los commits que deja `do-git-issue-close` en la rama de desarrollo van sin él.
+  - En la entrada `desarrollo`, un `feat(#M)` cuyo issue GitHub no da (`*github.PermanentError`: borrado, transferido) se salta con un WARN: no es algo del issue de la vuelta y no debe dar un fallo en cada vuelta.
 
 ## Referencias
 

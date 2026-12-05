@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al lanzar git desde el Engine o sus pruebas (nunca con variables GIT_* que elijan repositorio, TestMain con ClearInheritedRepo, sin la configuración de la persona, LC_ALL=C, nada se fuerza), cómo deshacer un merge o un squash a medias y añadir los extra, cómo se clasifican sus errores (ErrLimit, RemoteError, ErrRejected, PushRefusedError, el error sin clase que es un clon roto), el techo del repositorio, en qué estados falla SwitchDev y cómo se comporta de verdad git en lo que condiciona el código (.git roto, config --local, clone en una carpeta vacía).
+description: Qué hay que respetar al lanzar git desde el Engine o sus pruebas (nunca con variables GIT_* que elijan repositorio, TestMain con ClearInheritedRepo, sin la configuración de la persona, LC_ALL=C, nada se fuerza), cómo deshacer un merge o un squash a medias y añadir los extra, cómo se clasifican sus errores (ErrLimit, RemoteError, ErrRejected, PushRefusedError, el error sin clase que es un clon roto), el techo del repositorio, en qué estados falla SwitchDev y cómo se comporta de verdad git en lo que condiciona el código (.git roto, config --local, clone en una carpeta vacía, un pre-merge-commit que falla).
 ---
 
 # El git del Engine (paquete git)
@@ -145,6 +145,10 @@ vigila una prueba (ver [Pruebas](#pruebas)), no el linter. Al tocar o añadir un
   `core.quotePath=false` escribe las rutas con acentos entre comillas y con escapes octales.
 - Con detección de renombrados, `git diff --name-only` da solo la ruta nueva de un fichero movido
   (ADR-58).
+- Un hook `pre-merge-commit` que falla deja el merge a medias, con `MERGE_HEAD` y el índice
+  preparado, y `git merge` sale con 1, como un conflicto: se deshace con `MergeAbort`. Así que un
+  `Merge` puede fallar aunque `merge-tree` lo dé por limpio, porque `merge-tree` no lanza hooks
+  (git 2.43).
 - `git merge-tree --write-tree` sale con 1 tanto si hay conflicto como si un rev no existe
   (`not something we can merge`); en el segundo caso no escribe nada en stdout.
 - Con `--name-only`, `merge-tree` lista cada fichero en conflicto una sola vez aunque tenga varias

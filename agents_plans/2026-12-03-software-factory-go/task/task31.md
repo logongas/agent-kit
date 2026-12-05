@@ -102,6 +102,10 @@ Con fakes y git real:
 - [ ] Descarte cortado tras «Cerrado sin fusionar» → la vuelta siguiente lo termina sin duplicar el comentario.
 - [ ] Tras un cierre y un descarte, `git branch` en el clon solo lista la rama de desarrollo.
 
+## Cambios respecto al plan
+
+- **De la tarea 28**: en `devbranch.go`, `mergeOnHost` ya hace el merge de la rama de desarrollo en el host (`Detach`, `Merge`, push y `SwitchDev` en un `defer`, `MergeAbort` si el merge falla, y `Fetch` tras el push por ADR-117), y `pushIssue` (en `session.go`) sube un SHA a `issue-N` mirando antes `RemoteSHA`. Ojo: los dos convierten `ErrRejected` en `*failure{"push rechazado"}`, y el paso 1 del cierre necesita distinguirlo para otro intento: al reutilizarlos, que el rechazo se pueda reconocer (por ejemplo, que `pushIssue` envuelva `git.ErrRejected` en el `*failure`) en vez de duplicar el merge.
+
 ## Referencias
 
 - `../especificacion.md` §6.2 paso 4, §6.3 paso 1 (cierre o descarte cortado), §6.5, §6.6 (ronda `conflictos` al cerrar), §9.4, §8.7, §8.8, decisiones 35, 45, 46 y 48.

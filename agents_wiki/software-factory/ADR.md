@@ -1908,28 +1908,37 @@ No está comprobado contra GitHub qué hace con los finales de línea y los blan
 normalización cubre lo que se supone, no lo medido. Si se sube `clockSkew` o se baja `readDelay`,
 `clockSkew` tiene que seguir siendo menor.
 
-## ADR-117 · Lo subido a `issue-N` se toma de lo que dice el push, no de `origin/issue-N` del clon: el paso 7 trae el clon después del push y la marca de la ronda usa el HEAD que da `land`
+## ADR-117 · Lo subido a `issue-N` se toma de lo que dice el push, no de `origin/issue-N` del clon: tras un push desde el host se trae el clon y la marca de la ronda usa el HEAD que da `land`
 
 **Contexto:** si la respuesta de un `git push` se pierde, el push ha llegado a GitHub pero git no
 mueve `origin/issue-N` en el clon del Engine. `infra` lo repite, el reintento ve la rama ya subida y
-no sube nada, y `origin/issue-N` sigue viejo hasta el siguiente `Fetch`. El paso 7 crea `issue-N`
-desde `origin/<rama>` si no existe y la deja traída antes de leer la carpeta del issue y de
-preparar el sandbox (especificación §6.2); la ronda `dudas` lleva en su marca el SHA de `issue-N`
-ya subido (especificación §6.6).
+no sube nada, y `origin/issue-N` sigue viejo hasta el siguiente `Fetch`. Del clon salen la carpeta
+del issue y el sandbox (`Prepare` parte de `refs/remotes/origin/issue-N`). Hay dos push que se hacen
+desde el host antes de preparar el sandbox: el del paso 7, que crea `issue-N` desde `origin/<rama>`
+si no existe (especificación §6.2), y el del merge sin conflictos de la rama de desarrollo del
+paso 8. La ronda `dudas` lleva en su marca el SHA de `issue-N` ya subido (especificación §6.6).
 **Decisión:**
-- El paso 7 es `BranchExists` → `Push` (si falta) → `Fetch`, todo dentro de `infra`
-  ([`turn.go`](/software-factory/engine/internal/factory/turn.go), `ensureIssueBranch`), con un
-  solo `Fetch` y después del push. `origin/<rama>` ya está traída por el `Fetch` del paso 2.
+- Todo push a `issue-N` hecho desde el host va seguido de un `Fetch`, dentro de `infra`, antes de
+  leer el clon o preparar el sandbox:
+  - el paso 7 es `BranchExists` → `Push` (si falta) → `Fetch`
+    ([`turn.go`](/software-factory/engine/internal/factory/turn.go), `ensureIssueBranch`), con un
+    solo `Fetch` y después del push; `origin/<rama>` ya está traída por el `Fetch` del paso 2;
+  - el merge en el host (`mergeOnHost` en
+    [`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go)) hace `Fetch` después
+    del push de `issue-N`.
 - La marca de la ronda `dudas` lleva el HEAD que sale de los commits que devuelve `land` (o el de
   antes de la sesión si no hay ninguno), nunca `origin/issue-N` del clon.
 
-**Alternativas descartadas:** `Fetch` antes de crear la rama, como decía el plan: tras el push haría
+**Alternativas descartadas:** `Fetch` antes de crear la rama: tras el push haría
 falta un segundo `Fetch` o la carpeta y el sandbox verían un `origin/issue-N` viejo o inexistente.
-Leer la marca de `origin/issue-N` del clon: con la respuesta del push perdida llevaría un SHA de
-antes de los commits de `decidir-fase`.
-**Consecuencias:** si alguien crea `issue-N` con otra historia entre `BranchExists` y `Push`, el
-push da un error que envuelve `git.ErrRejected`, sin clase, que es un fallo de la vuelta; la
-vuelta siguiente ve la rama y sigue.
+Confiar en que el push mueve la ref de seguimiento: lo hace cuando la respuesta llega, pero con la
+respuesta perdida el sandbox saldría de antes del merge y el push de `decidir-fase` acabaría en
+«push rechazado». Leer la marca de `origin/issue-N` del clon: con la respuesta del push perdida
+llevaría un SHA de antes de los commits de `decidir-fase`.
+**Consecuencias:** un `Fetch` más en cada merge en el host. Si alguien crea `issue-N` con otra
+historia entre `BranchExists` y `Push`, el push da un error que envuelve `git.ErrRejected`, sin
+clase, que es un fallo de la vuelta; la vuelta siguiente ve la rama y sigue. Un push nuevo desde el
+host a `issue-N` necesita su `Fetch` detrás.
 
 ## ADR-118 · El commit vacío `[<Fase>] sin commits` solo se hace tras una sesión de fase que ha ido bien
 
@@ -1946,3 +1955,74 @@ commit vacío de una sesión que no llegó a trabajar como «la fase no tenía n
 otra fase, y cada vuelta sin cuota añadiría un commit vacío a `issue-N`.
 **Consecuencias:** una sesión fallida sin commits no deja rastro en `issue-N`: solo queda en la
 telemetría y en el log.
+
+## ADR-119 · En `fusionar`, «resuelto» lo decide `mergeInBox` con git después de `land`; `land` conserva su firma y lo propio de `fusionar` va por `turnCtx`
+
+**Contexto:** tras `fusionar` hay que saber si el conflicto está resuelto, y manda git, no la
+salida del agente (especificación §4.6, §6.2 paso 8). Arquitectura §6 pone esa decisión dentro de
+`land` («es donde se conoce lo traído»), pero `land` es común a todos los agentes, y lo que solo
+usa `fusionar` (el commit de la rama de desarrollo, `devSHA`, y los ficheros con bloques de un
+merge descartado, que lista la ronda `conflictos`) tendría que entrar y salir por algún sitio.
+Además, el HEAD del que parte `decidir-fase` cambia si `fusionar` ha preparado el sandbox y ha
+subido algo.
+**Decisión** ([`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go),
+[`session.go`](/software-factory/engine/internal/factory/session.go)):
+- `land` mantiene la firma de arquitectura §6. `devSHA` le entra por `turnCtx`, y los ficheros con
+  bloques del merge que descarta por `badMerge` le salen por `turnCtx.blocks`, que solo escribe
+  `land`.
+- «Resuelto» lo decide `mergeInBox` después de `land`: no quedaba `MERGE_HEAD` y `devSHA` está
+  dentro de lo subido. No hace falta saber `badMerge`: con el merge descartado, lo subido no
+  contiene `devSHA`.
+- Si git contradice a `fusionar`, va un WARN al log y el «por qué» de «conflicto sin resolver» en
+  el informe es lo que ha visto git (merge a medias, bloques en tales ficheros), no el `motivo`
+  del agente, que cree haberlo resuelto.
+- Los HEAD de la vuelta viajan como valores: `bringDevBranch` devuelve el HEAD en que deja el
+  sandbox (lo subido según el push, ADR-117), o `""` si no lo ha preparado, y solo entonces `work`
+  llama a `prepareBox`.
+
+**Alternativas descartadas:** decidir «resuelto» en `land`, como pone aún arquitectura §6: `land`
+tendría que devolver algo que solo usa `fusionar`. Devolver los ficheros con bloques en un tercer
+valor o en un struct de `land`: cambiaría arquitectura §6 y cargaría a `decidePhase`, `runPhase` y
+`respond` con un valor que no usan. Guardar el HEAD del sandbox en un campo de `turnCtx`: caduca en
+cuanto `decidePhase` sube algo, el mismo riesgo que evita ADR-117.
+**Consecuencias:** arquitectura §6 (`bringDevBranch` con conflicto) aún dice que «resuelto» lo
+decide `land`; manda el código. `turnCtx` es por vuelta, así que `devSHA` y `blocks` no pasan a la
+siguiente.
+
+## ADR-120 · En `fusionar`, `forbidden` y los bloques de conflicto miran solo los ficheros que no llegan tal cual de la rama de desarrollo
+
+**Contexto:** lo que trae `fusionar` cambia, desde el HEAD de antes de la sesión, todos los
+ficheros que llegan con el merge además de los que toca él. Entre los que llegan puede haber un
+cambio de la persona en `.claude/skills/do-proyecto/`, que está permitido (especificación §4.7), o
+un fichero con un bloque de conflicto a propósito (un ejemplo en la documentación). Especificación
+§4.6 pide buscar bloques en «los ficheros que cambia la sesión»; arquitectura §6 dice todo
+`ChangedFiles(before, traído)`.
+**Decisión:** `checkMerge`
+([`session.go`](/software-factory/engine/internal/factory/session.go)) se queda con los ficheros
+de `ChangedFiles(before, traído)` que tampoco están como en `devSHA`: esos son los que cambia la
+propia sesión. Solo a ellos se les aplica `forbidden` y solo en ellos se buscan bloques para
+`badMerge` (si `devSHA` ya está dentro de lo traído).
+**Alternativas descartadas:** mirar todo `ChangedFiles(before, traído)`, como pone arquitectura §6:
+un fichero con un bloque a propósito en la rama de desarrollo haría descartar todos los merges, y
+un cambio de la persona en `do-proyecto` contaría como prohibido. No se pierde nada al estrechar:
+un fichero con un conflicto sin resolver nunca está como en `devSHA`.
+**Consecuencias:** arquitectura §6 aún dice que se mira todo `ChangedFiles(before, traído)`; manda
+el código. `badMerge` solo se mira si `devSHA` está dentro de lo traído: un commit con marcas que no
+es un merge (un squash a mano) se sube y queda como «no resuelto». La comprobación de «Ya está
+resuelto» de la ronda `conflictos` mira `ChangedFiles(<SHA issue>, HEAD)` (especificación §6.7) y
+tiene el mismo falso positivo con un bloque a propósito que llega de la rama de desarrollo.
+
+## ADR-121 · En la entrada `desarrollo` de `fusionar`, `feat(#M):` vale con o sin espacio, y un issue M que GitHub no da se salta
+
+**Contexto:** la entrada `desarrollo` lleva los issues `feat(#M)` que trae la rama de desarrollo
+(especificación §4.5). Los commits que deja `do-git-issue-close` van sin espacio tras los dos
+puntos (`feat(#37):Vuelta…`). M puede ser un issue borrado o transferido, o un número que no es un
+issue, y GitHub da entonces un `*github.PermanentError`.
+**Decisión** (`featIssue` y `devIssue` en
+[`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go)): el asunto se reconoce
+con o sin espacio tras `feat(#M):`. Un M que GitHub no da se salta con un WARN en el log; los demás
+errores siguen la clase de siempre.
+**Alternativas descartadas:** exigir `feat(#M): ` con espacio: se perderían los issues de los
+cierres de la persona. Tratar el `*github.PermanentError` como algo del issue (un fallo de la
+vuelta): no es el issue de la vuelta, y cada vuelta que trajera ese commit fallaría.
+**Consecuencias:** a `fusionar` le puede faltar el contexto de un issue que ya no existe.

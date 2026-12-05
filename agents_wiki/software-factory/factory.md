@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr, recordTurn único que escribe la línea final), lo que la vuelta escribe en GitHub (todo comentario por publish después del push, deduplicación por texto normalizado con clockSkew menor que readDelay, todo movimiento por move, lo subido se toma del push y no de origin/issue-N, orden del paso 7, commits del más antiguo al más nuevo, commit vacío solo tras una sesión buena), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond, agentes por tipo con byKind, los push en writes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, y cómo se simula una respuesta perdida de git.
+description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr, recordTurn único que escribe la línea final), lo que la vuelta escribe en GitHub (todo comentario por publish después del push, deduplicación por texto normalizado con clockSkew menor que readDelay, todo movimiento por move, lo subido se toma del push y no de origin/issue-N, todo push a issue-N por pushIssue, Fetch tras un push desde el host, commits del más antiguo al más nuevo, commit vacío solo tras una sesión buena), el paso 8 (el merge en el host deja el clon en la rama de desarrollo, «resuelto» lo decide git después de land, turnCtx.blocks solo de land, los HEAD como valores, solo los ficheros propios de fusionar), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond, agentes por tipo con byKind, los push en writes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, cómo se simula una respuesta perdida de git y una ref de seguimiento vieja (staleTracking), y cómo se provoca un Merge del host que falla.
 ---
 
 # El arranque y el bucle de la fábrica (paquete factory)
@@ -14,6 +14,7 @@ código ([`startup.go`](/software-factory/engine/internal/factory/startup.go),
 [`loop.go`](/software-factory/engine/internal/factory/loop.go),
 [`retry.go`](/software-factory/engine/internal/factory/retry.go),
 [`turn.go`](/software-factory/engine/internal/factory/turn.go),
+[`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go),
 [`session.go`](/software-factory/engine/internal/factory/session.go),
 [`cleanup.go`](/software-factory/engine/internal/factory/cleanup.go),
 [`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go)…). Aquí va lo que no se
@@ -90,8 +91,15 @@ ve ahí.
   (ADR-117): la marca de la ronda usa el HEAD de los commits que da `land` (`head`), y el clon solo
   se lee después de un `Fetch`. Con la respuesta del push perdida, `origin/issue-N` del clon se
   queda viejo.
-- **El paso 7 va en este orden: `BranchExists` → `Push` (si falta) → `Fetch`** (ADR-117). El `Fetch`
-  va después del push y antes de leer la carpeta del issue y de preparar el sandbox.
+- **Todo push a `issue-N` pasa por `pushIssue`**, el del sandbox (`land`) y el del host: es el que
+  va dentro de `infra`, mira `RemoteSHA` antes de cada intento y convierte el rechazo en el
+  `*failure` «push rechazado» o «push rechazado por GitHub: …», sin forzar ni reintentar. Un
+  `f.repo.Push` suelto a `issue-N` tendría que repetir todo eso. Lo que añade `land` (devolver el
+  sandbox a `before` si se rechaza) va aparte, en `push`.
+- **Tras un push a `issue-N` desde el host, `Fetch` antes de leer el clon o preparar el sandbox**
+  (ADR-117): el paso 7 va en el orden `BranchExists` → `Push` (si falta) → `Fetch`, y el merge en el
+  host hace `Fetch` tras su push. Sin él, con la respuesta perdida, el sandbox saldría del
+  `origin/issue-N` de antes.
 - **En un comentario, los commits van del más antiguo al más nuevo** (`commentCommits`), como `git
   log --reverse` en bash y como en los goldens de `comment`; `land` los da del más nuevo al más
   antiguo, así que nunca se pasan tal cual a una plantilla.
@@ -120,6 +128,26 @@ ve ahí.
 - **El motivo de la vuelta y el resultado de la línea pueden no coincidir** (ADR-113): con rc 1 y
   JSON válido, el motivo es «rc 1» y la línea dice `success`; con la cuota, la línea dice
   `sin esquema`.
+
+## Reglas al tocar el paso 8 (traer la rama de desarrollo)
+
+- **El merge en el host deja el clon en la rama de desarrollo**: `SwitchDev` va en un `defer`
+  registrado justo después de `Detach`, así que tira el merge también si el push se rechaza. Si
+  `Merge` falla, se hace `MergeAbort` antes, y solo si hay `MERGE_HEAD` (sin él, `MergeAbort`
+  falla; con él, `SwitchDev` falla). Si la vuelta se para mientras el push o el `Fetch` esperan en
+  `infra`, el `SwitchDev` del `defer` no llega a lanzarse (el ctx está cancelado) y el clon se queda
+  con HEAD separado: lo arregla `cleanClone`, en `abandon` o al arrancar. Una salida nueva del merge
+  en el host no puede dejar el clon de otra forma que `cleanClone` no sepa arreglar.
+- **«Resuelto» lo decide git en `mergeInBox`, después de `land`** (ADR-119), no la salida de
+  `fusionar` ni `land`, aunque arquitectura §6 diga otra cosa.
+- **`turnCtx.blocks` solo lo escribe `land`**, y solo al descartar un merge por `badMerge`
+  (ADR-119). `turnCtx.devSHA` lo pone `mergeInBox` antes de la sesión; los dos son por vuelta.
+- **Los HEAD de la vuelta viajan como valores, no en `turnCtx`** (ADR-119): `bringDevBranch`
+  devuelve el HEAD del sandbox ya preparado (o `""`), como `decidePhase` devuelve `pushed`. Un HEAD
+  guardado en `turnCtx` caduca en cuanto se sube algo.
+- **En `fusionar`, `forbidden` y los bloques se miran solo en los ficheros que no están como en
+  `devSHA`** (ADR-120): lo que llega tal cual de la rama de desarrollo, también lo de `do-proyecto`,
+  no es de la sesión.
 
 ## Reglas al tocar el tablero y la elección
 
@@ -277,3 +305,13 @@ demás se prueban reales.
   con «fatal: the remote end hung up unexpectedly», que `git` clasifica como `*git.RemoteError`. Se
   monta abriendo el clon con `git.Open` sobre ese runner y se pone en `f.repo`. No se envuelve
   `git.Repo` fabricando el error: se saltaría la clasificación real, y git se prueba real.
+- **`lostPushAnswer` sola no deja vieja la ref de seguimiento**: el push real mueve
+  `origin/<rama>` del clon (ver [git.md](git.md#cómo-se-comporta-de-verdad-git)), y con la
+  respuesta perdida de verdad no se movería. Para probar lo que depende de eso (el `Fetch` tras un
+  push desde el host, ADR-117) se envuelve con `staleTracking` (en
+  [`devbranch_test.go`](/software-factory/engine/internal/factory/devbranch_test.go)), que devuelve
+  la ref a su valor de antes del push.
+- **Un `Merge` del host que falla aunque `MergeConflicts` lo daba por limpio** se provoca con un
+  hook `pre-merge-commit` que sale con 1 en el `.git/hooks` del clon del Engine: deja el merge a
+  medias con `MERGE_HEAD`, como un fallo real (ver [git.md](git.md#cómo-se-comporta-de-verdad-git)).
+  `MergeConflicts` no lo ve, porque `merge-tree` no lanza hooks.

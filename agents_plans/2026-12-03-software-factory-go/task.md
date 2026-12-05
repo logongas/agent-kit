@@ -88,7 +88,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 - [✓] [25 · Bucle Run, esperas y pasos 1-5 de la vuelta](task/task25.md)
 - [✓] [26 · runAgent y land](task/task26.md)
 - [✓] [27 · work (vuelta normal sin conflictos)](task/task27.md)
-- [ ] [28 · Traer la rama de desarrollo y fusionar](task/task28.md)
+- [✓] [28 · Traer la rama de desarrollo y fusionar](task/task28.md)
 - [ ] [29 · Terminado, red de seguridad y ronda cerrar](task/task29.md)
 - [ ] [30 · Vuelta de respuesta (dudas y cerrar)](task/task30.md)
 - [ ] [31 · Cierre y descarte](task/task31.md)

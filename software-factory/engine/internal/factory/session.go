@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -425,7 +426,8 @@ func isAnswer(kind agent.Kind) bool {
 
 // forbidden devuelve los ficheros de files que el agente kind no puede cambiar (especificación §4.7):
 // ninguno puede tocar do-proyecto; decidir-fase, solo <folder>/dudas.md; respuestas-*, solo lo de
-// <folder>/; fase y fusionar, el resto.
+// <folder>/; fase y fusionar, el resto. En fusionar, files son solo los que ha cambiado él y no
+// llegan con el merge (checkMerge).
 func forbidden(kind agent.Kind, folder string, files []string) []string {
 	var bad []string
 	for _, file := range files {
@@ -486,7 +488,8 @@ func landFailure(c landCheck, bad []string) *failure {
 // Cerrar con commits, que es sin esquema, o el push de issue-N rechazado, que también devuelve el
 // sandbox a before), o infraestructura, la parada o un error sin clase. El fallo o la cuota de la
 // propia sesión no: quien llama los mira en s después de land, que ya ha subido o descartado sus
-// commits. La línea de la sesión se escribe siempre, salvo con la parada.
+// commits. La línea de la sesión se escribe siempre, salvo con la parada. En fusionar, si descarta un
+// merge hecho con bloques de conflicto, deja esos ficheros en t.blocks para la ronda conflictos.
 func (f *factory) land(ctx context.Context, t *turnCtx, kind agent.Kind, before string, s sessionOutcome) ([]git.Commit, error) {
 	b, err := f.bring(ctx, t, kind, before)
 	if err != nil {
@@ -499,6 +502,9 @@ func (f *factory) land(ctx context.Context, t *turnCtx, kind agent.Kind, before 
 	b.check.failed = s.fail != nil || s.quota
 	b.check.answer = closesRound(kind, s.result)
 	writeSessionLine(t, s, b.check)
+	if b.check.badMerge {
+		t.blocks = b.blocks
+	}
 	if discardCommits(kind, b.check) {
 		if err := f.resetBox(ctx, t, before); err != nil {
 			return nil, err
@@ -531,6 +537,7 @@ type brought struct {
 	sha       string       // issue-N en el sandbox
 	commits   []git.Commit // before..sha, si desciende de before
 	forbidden []string     // los ficheros que el agente no podía tocar
+	blocks    []string     // en fusionar, los ficheros con bloques de conflicto del merge hecho
 }
 
 // bring comprueba que el sandbox está en issue-N y sin nada a medias y, si es así, trae su issue-N
@@ -577,9 +584,53 @@ func (f *factory) bring(ctx context.Context, t *turnCtx, kind agent.Kind, before
 	if err != nil {
 		return b, fmt.Errorf("leer los ficheros que cambian los commits del sandbox: %w", err)
 	}
-	b.forbidden = forbidden(kind, t.folder, files)
+	own := files
+	if kind == agent.Merge {
+		if own, b.blocks, err = f.checkMerge(ctx, t.devSHA, b.sha, files); err != nil {
+			return b, err
+		}
+		b.check.badMerge = len(b.blocks) > 0
+	}
+	b.forbidden = forbidden(kind, t.folder, own)
 	b.check.forbidden = len(b.forbidden) > 0
 	return b, nil
+}
+
+// checkMerge mira lo que ha traído fusionar, sha, con los ficheros files que cambia desde el HEAD de
+// antes de la sesión (especificación §4.6, §4.7). own son los de files que tampoco están como en
+// devSHA, el commit de la rama de desarrollo que se trae: los que cambia la propia sesión. Los demás
+// llegan tal cual con el merge, también los cambios de la persona en do-proyecto. blocks son los de
+// own con bloques de conflicto si devSHA ya está dentro de sha: el merge se ha hecho con ellos. Un
+// fichero con un conflicto sin resolver nunca está como en devSHA, y uno que llega tal cual de la
+// rama de desarrollo puede llevar un bloque a propósito (un ejemplo en la documentación).
+func (f *factory) checkMerge(ctx context.Context, devSHA, sha string, files []string) (own, blocks []string, err error) {
+	fromDev, err := f.repo.ChangedFiles(ctx, devSHA, sha)
+	if err != nil {
+		return nil, nil, fmt.Errorf("leer los ficheros que cambia fusionar respecto a la rama de desarrollo: %w", err)
+	}
+	for _, file := range files {
+		if slices.Contains(fromDev, file) {
+			own = append(own, file)
+		}
+	}
+	merged, err := f.repo.IsAncestor(ctx, devSHA, sha)
+	if err != nil {
+		return nil, nil, fmt.Errorf("mirar si fusionar ha traído la rama de desarrollo: %w", err)
+	}
+	if !merged || len(own) == 0 {
+		return own, nil, nil
+	}
+	markers, err := f.repo.ConflictMarkers(ctx, sha, own)
+	if err != nil {
+		return nil, nil, fmt.Errorf("buscar bloques de conflicto en lo traído de fusionar: %w", err)
+	}
+	for _, m := range markers {
+		// Cada uno es "fichero:línea".
+		if file := m[:strings.LastIndex(m, ":")]; !slices.Contains(blocks, file) {
+			blocks = append(blocks, file)
+		}
+	}
+	return own, blocks, nil
 }
 
 // gitState lee el estado de git del sandbox de la vuelta y dice si es válido: en issue-N y sin
@@ -647,13 +698,28 @@ func writeSessionLine(t *turnCtx, s sessionOutcome, c landCheck) {
 	}
 }
 
-// push sube sha a issue-N. Se puede repetir: si un intento anterior ya entró aunque diera error, el
-// remoto ya está en sha. Si GitHub lo rechaza (alguien ha subido a issue-N durante la vuelta, una
-// protección de rama o un hook), repetir no lo arregla y no se fuerza nada: el sandbox vuelve a
-// before y es un *failure (especificación §4.7 caso 5, decisión 45). La vuelta siguiente parte de
-// origin/issue-N.
+// push sube sha, traído del sandbox, a issue-N con pushIssue. Si GitHub lo rechaza, el sandbox vuelve
+// a before (especificación §4.7 caso 5). La vuelta siguiente parte de origin/issue-N.
 func (f *factory) push(ctx context.Context, t *turnCtx, before, sha string) error {
-	branch := issueBranch(t.issue.Number)
+	fail := f.pushIssue(ctx, t.issue.Number, sha)
+	if fail == nil || classify(fail) != classIssue {
+		return fail
+	}
+	if err := f.resetBox(ctx, t, before); err != nil {
+		// El error lleva los dos: errors.As da el motivo del push, y classify, la parada o
+		// errWouldWait del reset, que mandan sobre el fallo.
+		return errors.Join(fail, err)
+	}
+	return fail
+}
+
+// pushIssue sube sha a issue-n, del sandbox o del merge en el host. Se puede repetir: si un intento
+// anterior ya entró aunque diera error, el remoto ya está en sha. Si GitHub lo rechaza (alguien ha
+// subido a issue-N durante la vuelta, una protección de rama o un hook), repetir no lo arregla y no
+// se fuerza nada: es un *failure, «push rechazado» o «push rechazado por GitHub: <mensaje>»
+// (especificación §4.7 caso 5, decisión 45).
+func (f *factory) pushIssue(ctx context.Context, n int, sha string) error {
+	branch := issueBranch(n)
 	err := f.infra(ctx, "subir "+branch, func(ctx context.Context) error {
 		remote, err := f.repo.RemoteSHA(ctx, branch)
 		if err != nil || remote == sha {
@@ -664,17 +730,11 @@ func (f *factory) push(ctx context.Context, t *turnCtx, before, sha string) erro
 	if err == nil || classify(err) != classIssue {
 		return err
 	}
-	// El de *git.PushRefusedError ya es «push rechazado por GitHub: <mensaje>» (unrepeatable).
-	fail := asFailure(err)
 	if errors.Is(err, git.ErrRejected) {
-		fail = &failure{reason: "push rechazado"}
+		return &failure{reason: "push rechazado"}
 	}
-	if err := f.resetBox(ctx, t, before); err != nil {
-		// El error lleva los dos: errors.As da el motivo del push, y classify, la parada o
-		// errWouldWait del reset, que mandan sobre el fallo.
-		return errors.Join(fail, err)
-	}
-	return fail
+	// El de *git.PushRefusedError ya es «push rechazado por GitHub: <mensaje>» (unrepeatable).
+	return asFailure(err)
 }
 
 // resetBox deja el sandbox de la vuelta en issue-N, exactamente en sha, sin nada a medias ni

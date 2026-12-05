@@ -1190,15 +1190,20 @@ func newTestEnv(t *testing.T) *testEnv {
 // protección de rama de GitHub: un push del Engine da *git.PushRefusedError.
 func (e *testEnv) refusePushes(t *testing.T, msg string) {
 	t.Helper()
-	hook := filepath.Join(e.origin, "hooks", "pre-receive")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\ncat >&2 <<'EOF'\n"+msg+"\nEOF\nexit 1\n"), 0o600); err != nil {
+	writeHook(t, filepath.Join(e.origin, "hooks", "pre-receive"), "cat >&2 <<'EOF'\n"+msg+"\nEOF\nexit 1\n")
+}
+
+// writeHook escribe en path un hook de git, ejecutable, que hace script con sh.
+func writeHook(t *testing.T, path, script string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(hook)
+	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(hook, info.Mode()|0o100); err != nil {
+	if err := os.Chmod(path, info.Mode()|0o100); err != nil {
 		t.Fatal(err)
 	}
 }
