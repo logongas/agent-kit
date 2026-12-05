@@ -87,16 +87,24 @@ golangci-lint run
 grep -rnE 'issue_manager|gh |git push|agents\.config\.js|\.factory/|cerrar\.sh|verificar\.sh|agent/schemas' brain/java-angular/skills/do-factory-comun brain/java-angular/skills/do-factory-planes-desfasados
 ```
 
-- [ ] El `grep` no encuentra nada.
-- [ ] `contrato.md` dice cómo leer la entrada, dónde están los esquemas (`~/factory/esquemas/`), cómo compilar y probar con `do-proyecto`, que `.claude/skills/do-proyecto/` no se toca, que la wiki se lee y escribe con `k-wiki-*`, cómo dejar git al terminar y que se devuelve el resultado como salida estructurada, sin push.
-- [ ] `proyecto.sh` sin acción o con una desconocida sale con ≠ 0 y un mensaje de uso.
-- [ ] En el clon de prueba del banco, `sh .claude/skills/do-proyecto/proyecto.sh compilar` sale con 0 en el sandbox con la plantilla.
-- [ ] La prueba `skills` de planes desfasados pasa en el sandbox real.
-- [ ] Revisión: `formatos.md` no describe nada que haga ya el Engine.
+- [x] El `grep` no encuentra nada.
+- [x] `contrato.md` dice cómo leer la entrada, dónde están los esquemas (`~/factory/esquemas/`), cómo compilar y probar con `do-proyecto`, que `.claude/skills/do-proyecto/` no se toca, que la wiki se lee y escribe con `k-wiki-*`, cómo dejar git al terminar y que se devuelve el resultado como salida estructurada, sin push.
+- [x] `proyecto.sh` sin acción o con una desconocida sale con ≠ 0 y un mensaje de uso.
+- [x] En el clon de prueba del banco, `sh .claude/skills/do-proyecto/proyecto.sh compilar` sale con 0 en el sandbox con la plantilla.
+- [x] La prueba `skills` de planes desfasados pasa en el sandbox real.
+- [x] Revisión: `formatos.md` no describe nada que haga ya el Engine.
 
 ## Cambios respecto al plan
 
 - **Sin `salida` en la entrada** (de la tarea 07): la entrada ya no lleva el campo `salida` (la ruta para escribir el JSON si no hubiera salida estructurada): la tarea 07 comprobó que Claude Code da `structured_output`, y la persona decidió quitarlo (especificación §4.5).
+- **`k-wiki` en vez de `k-wiki-read` y `k-wiki-update`**: el Brain trae `k-wiki`, la copia de `skills/global/k-wiki`, que sustituyó a los dos (lo vigila `TestKWikiCopies`). `contrato.md` remite a `k-wiki`, con la carpeta del campo `wiki` de la entrada y no la de la configuración del proyecto.
+- **Formato de los casos del banco**: cada caso es `testdata/skills/<caso>/caso.json` (`skillCase` en `skills_test.go`):
+  - `base`: la rama o el commit de prueba-bucle-ralph del que sale `issue-N`; si no tiene `.claude/skills/do-proyecto/`, el banco le pone encima el de ejemplo del Brain en un commit del clon de prueba;
+  - sin Claude: `orden` (se lanza con `sh -c` en la raíz del clon del sandbox, con el Brain ya copiado en el home; tiene que salir con 0) y, si se quiere, `salida` (su stdout exacto). Usan `issue-1`;
+  - con Claude: una `entrada.json` al lado (de ella salen el tipo de agente, el issue, la vuelta, la carpeta, la rama, la wiki, los planes, los comentarios de la fábrica y, en `fusionar`, el commit de desarrollo), `resultado` (los campos que tiene que llevar la salida, con su valor; en un objeto, solo los que se ponen) y `commits` (el prefijo de los commits: al menos uno y todos con él; vacío, ninguno).
+- **Un segundo caso sin Claude, `do-proyecto-compilar`**: lanza `sh .claude/skills/do-proyecto/proyecto.sh compilar` en el sandbox con la plantilla real, así que esa casilla la comprueba el banco cada vez. En esta tarea no hay ningún caso con Claude: los añaden las tareas 35-37, cuando sus skills están adaptados.
+- **El banco no construye la plantilla ni reinicia el daemon de sbx**: la plantilla real (`software-factory-java-angular:<hash>`) es de todas las factorías de la máquina y la construye el Engine al arrancar; si no está en sbx, la prueba falla diciéndolo. Un reinicio del daemon pararía los sandboxes de toda la máquina.
+- **`go test` corta a los 10 minutos**: los dos casos de esta tarea tardan algo más de un minuto en total, pero una sesión de agente puede durar hasta su `timeout_s` de `brain.json` (hasta 7200 s una fase): los casos con Claude se lanzan con `-timeout` (por ejemplo `-timeout 3h`).
 
 ## Referencias
 

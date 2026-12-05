@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/logongas/agent-kit/software-factory/engine/internal/brain"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
 )
 
@@ -20,11 +21,10 @@ const templateMaxAge = 7 * 24 * time.Hour
 // (arquitectura, decisión 11). Si no se puede construir pero ya está, sigue con ella y lo apunta; si
 // no está, el error es de infraestructura.
 func (f *factory) ensureTemplate(ctx context.Context) error {
-	buildCtx, hash, err := f.brain.Template()
+	buildCtx, tag, err := template(f.brain)
 	if err != nil {
 		return err
 	}
-	tag := "software-factory-" + f.brain.Name() + ":" + hash
 	fresh, exists, err := f.templateFresh(ctx, tag)
 	if err != nil {
 		return err
@@ -39,6 +39,16 @@ func (f *factory) ensureTemplate(ctx context.Context) error {
 	}
 	f.boxes.SetTemplate(tag)
 	return nil
+}
+
+// template devuelve el contexto de construcción de la plantilla del Brain b y su etiqueta,
+// software-factory-<brain>:<hash>.
+func template(b brain.Brain) (buildCtx fs.FS, tag string, err error) {
+	buildCtx, hash, err := b.Template()
+	if err != nil {
+		return nil, "", err
+	}
+	return buildCtx, "software-factory-" + b.Name() + ":" + hash, nil
 }
 
 // templateFresh dice si la plantilla tag está en sbx (exists) y no tiene más de 7 días (fresh).

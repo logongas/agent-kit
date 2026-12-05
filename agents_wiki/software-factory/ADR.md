@@ -2521,3 +2521,105 @@ el issue se repetiría para siempre, contra especificación §6.2 paso 12 y §6.
   lleva la rama de desarrollo (ADR-132), aunque una ronda debería llevar un SHA de `issue-N`; si la
   ronda no llega a abrirse en esa vuelta, la línea `fallo` ya está y la vuelta siguiente lanza el
   agente: la abre la siguiente que falle o se caiga.
+
+## ADR-139 · El banco de pruebas de skills nunca construye la plantilla ni reinicia el daemon de sbx: si falta la plantilla, falla
+
+**Contexto:** el banco de pruebas de skills (`//go:build skills`,
+[`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go)) lanza los skills del
+Brain en un sandbox con la plantilla real, `software-factory-java-angular:<hash>`. Esa plantilla es
+de todas las factorías de la máquina, y el daemon de sbx también: reiniciarlo para todos los
+sandboxes de la máquina, también los de la persona.
+**Decisión:** `newSkillsBench` saca la etiqueta con `template(b)`, solo mira con `TemplateAge` que
+la plantilla está en sbx y, si no está, la prueba falla diciendo que la construye el Engine al
+arrancar. Los sandboxes del banco van envueltos en `noDaemonRestart`, cuyo `RestartDaemon` da error.
+**Alternativas descartadas:** llamar a `ensureTemplate`, que la construiría si falta o la rehará si
+tiene más de 7 días: tocaría la plantilla que están usando las factorías y añadiría minutos y más de
+3 GB de disco a una prueba. Dejar que `infra` reinicie el daemon si sbx lo pide: pararía todos los
+sandboxes de la máquina en mitad de sus sesiones.
+**Consecuencias:** antes de lanzar el banco hay que haber arrancado el Engine al menos una vez con
+el Brain de ahora (con un cambio en `plantilla/` cambia el hash y la etiqueta). Si en una sesión de
+un caso con Claude falla una orden de sbx con el daemon pidiendo reinicio, `infra` no lo reinicia
+y, como la factoría va con `--run-once`, la sesión acaba con error en vez de esperar.
+
+## ADR-140 · El banco coge el cerrojo compartido real del daemon de sbx, y las factorías de sus casos llevan sus cerrojos en una carpeta temporal
+
+**Contexto:** una factoría de la máquina que necesite reiniciar el daemon de sbx pide el cerrojo
+exclusivo de `/run/lock/software-factory-sbx-daemon.lock` (`restartDaemon` en
+[`startup.go`](/software-factory/engine/internal/factory/startup.go)), y solo lo consigue cuando
+ninguna vuelta tiene el compartido. Si el banco no lo cogiera, una factoría podría reiniciar el
+daemon en mitad de una sesión del banco.
+**Decisión:** `holdDaemonLock` hace `f := &factory{lockDir: lock.Dir}` y `f.takeShared`: el mismo
+fichero que `daemonLock()`, sin repetir el nombre. Lo coge antes de la primera orden de sbx y lo
+suelta con un `t.Cleanup` registrado antes del borrado del sandbox, así que (las limpiezas van en
+orden inverso) el sandbox se borra con el cerrojo todavía cogido. Las factorías de cada caso tienen
+`lockDir` en un `t.TempDir()`.
+**Alternativas descartadas:** el mismo `lock.Dir` también en las factorías de los casos: si `infra`
+fuera a reiniciar el daemon, `restartDaemon` pediría el exclusivo sobre el compartido que tiene el
+propio proceso y se quedaría esperando para siempre, antes de llegar a `noDaemonRestart` (ADR-139).
+No coger ningún cerrojo: el banco dura minutos u horas con un sandbox en marcha.
+**Consecuencias:** mientras corre el banco, una factoría que quiera reiniciar el daemon espera a que
+acabe. `lslocks` enseña el cerrojo `READ` del proceso `factory.test`.
+
+## ADR-141 · Las ramas de los casos del banco se crean en un bare temporal clonado del repositorio de prueba, con el `do-proyecto` del Brain en un commit encima de `base`
+
+**Contexto:** cada caso del banco necesita su `issue-N` en el «GitHub» del clon del Engine, a partir
+de una rama o un commit de prueba-bucle-ralph (`base`), y ese repositorio todavía puede no tener
+`.claude/skills/do-proyecto/`, que los skills necesitan para compilar y probar.
+**Decisión:** `newSkillsBench` clona el repositorio (GitHub o `SF_SKILLS_REPO`) con
+`clone --bare --no-hardlinks` a un `t.TempDir()`, que hace de GitHub, más un clon `work` desde el
+que se suben las ramas y el clon del Engine sobre la rama de desarrollo. `prepare` saca `base`, le
+pone encima en un commit el `do-proyecto` de ejemplo del Brain si no lo trae, y sube `issue-N`; la
+de un caso anterior se borra antes con `push --delete`, sin forzar.
+**Alternativas descartadas:** escribir las ramas en el repositorio de origen: el banco ensuciaría
+una copia que es de la persona. Crear ramas de prueba en GitHub: necesitaría token y red, dejaría
+restos si la prueba se corta y el sandbox no llega a GitHub de todos modos.
+**Consecuencias:** el repositorio de origen no se toca nunca. El commit del `do-proyecto` de ejemplo
+solo existe en el bare temporal. `--no-hardlinks` evita que el bare comparta objetos con una copia
+local de la persona.
+
+## ADR-142 · El banco usa un solo sandbox para todos los casos, preparado con la rama `issue-N` de cada uno
+
+**Contexto:** cada caso del banco necesita un sandbox de la plantilla real en su `issue-N`.
+**Decisión:** hay un solo sandbox, `sfit-skills-<hash>-issue-1` (`benchIssue`), que `prepare` deja en
+la rama de cada caso con `Prepare`, aunque el issue del caso no sea el 1. Se borra al empezar, si
+lo dejó una ejecución cortada, y al acabar con `t.Cleanup`.
+**Alternativas descartadas:** un sandbox por caso, con su número de issue: cada creación con la
+plantilla real cuesta unos 25 s, y habría más sandboxes que limpiar si la prueba se corta.
+**Consecuencias:** el nombre del sandbox no dice el issue del caso. `Prepare` deja el clon del
+sandbox en la `issue-N` del caso, pero lo que queda fuera del clon (el home) pasa de un caso al
+siguiente.
+
+## ADR-143 · Los casos con Claude del banco pasan por `runAgent` y `bring` de verdad, con un GitHub que solo da los comentarios
+
+**Contexto:** el banco tiene que probar los skills del Brain tal como los lanza la vuelta: con la
+entrada, los esquemas y el home que monta el Engine, y con las comprobaciones que hace al traer lo
+que deja la sesión.
+**Decisión:** `runSession` monta una factoría con `--run-once` y un `skillsGitHub` que solo
+implementa `Comments` (los de la entrada, con la marca de la fábrica), lanza `runAgent` con el tipo y
+la `entrada.json` del caso y después `bring`: comprueba `GitState`, que no se reescribe la historia,
+los ficheros prohibidos y, en `fusionar`, `badMerge` (antes hace `StartMerge` con
+`desarrollo.commit`, como `mergeInBox`). Además mira la salida contra `resultado`, el prefijo de los
+commits y, en `fase` y `fusionar`, que no queda nada sin commit.
+**Alternativas descartadas:** lanzar `claude` a mano con `Run`: no probaría la entrada ni los
+esquemas que monta el Engine, ni lo que `bring` rechaza.
+**Consecuencias:** si `runAgent` necesita otra llamada a GitHub, `skillsGitHub` entra en pánico (la
+interfaz embebida es nil) y hay que añadirla. Los casos con Claude gastan cuota.
+
+## ADR-144 · En el `do-proyecto` de ejemplo, el filtro de `test` va solo a `-Dtest` del servidor, y con filtro no se pasan los tests del cliente
+
+**Contexto:** `proyecto.sh test [filtro]` tiene que pasar, con filtro, solo los tests que casan. El
+proyecto de ejemplo tiene tests del servidor (JUnit, con Maven) y del cliente (`ng test`), con
+filtros de forma distinta. El único skill que filtra es el de la fase de crear tests, que filtra por
+clase JUnit.
+**Decisión:** con un filtro no vacío, `test` lanza solo `./mvnw test -Dtest=<filtro>`; sin filtro, o
+con uno vacío, el servidor y el cliente
+([`proyecto.sh`](/software-factory/brain/java-angular/proyecto/do-proyecto/proyecto.sh)). Un filtro
+que no casa con ningún test falla, y un `.spec.ts` no vale como filtro.
+**Alternativas descartadas:** repartir el filtro por la forma: un `*.spec.ts` a
+`npx ng test --include` y lo demás a `-Dtest`. Funcionaría (`--include` existe en el builder de
+karma, toma globs relativos a `cliente/` y falla si no casa ninguno), pero añade algo que no usa
+ningún skill y obliga al agente a conocer dos tipos de filtro y cómo escribir las rutas. Pasar el
+cliente entero también con filtro: no cumple «con filtro, solo los que casan».
+**Consecuencias:** los tests del cliente se prueban con `test` sin filtro o con `verificar`. Un
+proyecto que necesite filtrar los del cliente lo pone en su propio `proyecto.sh`: el `SKILL.md` de
+`do-proyecto` es de cada proyecto, y `contrato.md` remite a él para saber qué admite el filtro.

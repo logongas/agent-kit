@@ -63,6 +63,11 @@ SF_IT_SBX=1 go test -tags skills -run 'Skills/decidir' ./engine/internal/factory
 - [ ] El caso Humano solo toca `dudas.md`, con `forbidden` vacío, y deja el sandbox en `issue-N` sin operaciones a medias (`GitState`).
 - [ ] Revisión: las reglas de decisión son las de hoy, y el diff contra la copia de la tarea 08 solo cambia entrada, salida y referencias.
 
+## Cambios respecto al plan
+
+- **Casos del banco** (de la tarea 34): cada caso es una carpeta `engine/internal/factory/testdata/skills/<caso>/` con `caso.json` (`base`: la rama o el commit de prueba-bucle-ralph del que sale `issue-N`; `resultado`: los campos que tiene que llevar la salida, con su valor; `commits`: el prefijo de los commits, al menos uno y todos con él, o vacío si no tiene que dejar ninguno) y `entrada.json` (la entrada de la sesión: de ella salen también el issue, la vuelta, la carpeta, la rama, la wiki, los planes y los comentarios de la fábrica). El banco comprueba además que la salida pasa `agent.Decode`, que no hay ficheros prohibidos y que el sandbox queda en `issue-N` sin nada a medias. El nombre de la carpeta es el del subtest: para que case con el `-run` de abajo, empieza por `decidir`.
+- **Las órdenes del banco llevan `-timeout`** (de la tarea 34): `go test` corta a los 10 minutos y una sesión puede durar hasta su `timeout_s` de `brain.json`. Por ejemplo `SF_IT_SBX=1 SF_SKILLS_REPO=<copia local de prueba-bucle-ralph> go test -tags skills -timeout 3h -run 'Skills/decidir' ./engine/internal/factory/...`; sin `SF_SKILLS_REPO`, el banco clona prueba-bucle-ralph de GitHub. La plantilla real tiene que estar ya en sbx: el banco no la construye.
+
 ## Referencias
 
 - `../especificacion.md` §4.3 (`decidir-fase`), §4.5 (también los esquemas en `~/factory/esquemas/`), §4.6, §4.7.

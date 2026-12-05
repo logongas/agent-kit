@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar el paquete sandbox (--no-input en sbx, stdin solo en Copy y en el tar de docker build, límite corto salvo en Run y en docker build, ErrUnavailable en todo fallo salvo en Run, también de docker y del tar de la imagen, nunca un sandbox que no sea Ours, Prepare todo o nada, --skills off, Remove con el listado global, guiones de git sin forzar nada, plantilla, daemon y secretos), cómo se comportan de verdad sbx 0.55, Docker 29 y git dentro del sandbox (nombres, códigos de exec, SIGTERM, reglas de red y denegación de GitHub, clon de --clone, sandboxes parados, clon del host vuelto a clonar, aborts que fallan, template ls, secret ls, aviso del daemon, sandbox-kit-assembled, save y load, tiempos y tamaños de la plantilla real) y cómo se prueban con sbx y docker falsos y con integración.
+description: Qué hay que respetar al tocar el paquete sandbox (--no-input en sbx, stdin solo en Copy y en el tar de docker build, límite corto salvo en Run y en docker build, ErrUnavailable en todo fallo salvo en Run, también de docker y del tar de la imagen, nunca un sandbox que no sea Ours, Prepare todo o nada, --skills off, Remove con el listado global, guiones de git sin forzar nada, plantilla, daemon y secretos), cómo se comportan de verdad sbx 0.55, Docker 29 y git dentro del sandbox (nombres, códigos y stdout de exec, SIGTERM, reglas de red y denegación de GitHub, clon de --clone, sandboxes parados, clon del host vuelto a clonar, aborts que fallan, template ls, secret ls, aviso del daemon, sandbox-kit-assembled, save y load, tiempos y tamaños de la plantilla real) y cómo se prueban con sbx y docker falsos y con integración.
 ---
 
 # Los sandboxes del Engine (paquete sandbox)
@@ -125,6 +125,9 @@ Medido con las pruebas de integración y con órdenes a mano.
 - **Códigos de `exec`**: 124 es el `timeout` de dentro; 137, un `kill -9` dentro, también a través
   de `timeout` (no es un timeout); 127, que falta la orden; 125, que sbx no ha podido lanzarla (por
   ejemplo, «error: sandbox '<n>' not found»).
+- **`sbx exec` no mete nada suyo en stdout**: lo que sale por stdout es solo lo de la orden, así que
+  se puede comparar byte a byte (el banco de skills compara así la `salida` de un caso). Sus avisos
+  van a stderr.
 - **SIGTERM a `sbx exec` desde el host**: sbx sale con 1 («context canceled») y la orden **sigue
   viva dentro** hasta `sbx stop`. Por eso el límite va dentro con `timeout` y, tras pasar el del
   host, se para el sandbox. Ese caso no está probado con el `Run` real: habría que esperar el límite
@@ -224,6 +227,8 @@ Medido con sbx v0.55.0 y Docker 29.10.1, con las pruebas de integración y con l
 - **Tiempos**: 1 min 16 s en total; `docker build --pull --no-cache` unos 37 s,
   `docker image save` 27 s y `sbx template load` 12 s. `Prepare` con ella, unos 17 s.
 - **Tamaños**: 3,2 GB en Docker; en sbx, 3,3 GB al cargarla y 3,7 GB al crear el primer sandbox.
+- **`proyecto.sh compilar` del `do-proyecto` de ejemplo** (Maven, `npm ci` y `ng build`) tarda unos
+  35 s en un sandbox nuevo con ella.
 - **Versiones medidas dentro**: Google Chrome 158, openjdk 25 y claude 2.1.337, cuyo
   `claude -p --help` lista `--json-schema`.
 

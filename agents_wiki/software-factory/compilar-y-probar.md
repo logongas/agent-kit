@@ -1,5 +1,5 @@
 ---
-description: Cómo se compila, se lanza a mano y se prueba el módulo Go (códigos de salida, dónde va el log, el cerrojo, --brain, comprobar que el token no se filtra), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
+description: Cómo se compila, se lanza a mano y se prueba el módulo Go (códigos de salida, dónde va el log, el cerrojo, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
 ---
 
 # Compilar, lanzar, probar y pasar el linter en la Software Factory
@@ -112,6 +112,9 @@ Reglas al tocar el código:
   la persona no se tocan. `go test ./...` y `golangci-lint run` no las ven: el linter se pasa
   también con `golangci-lint run --build-tags integration`, y que compilan se comprueba con
   `go vet -tags integration ./...`. Qué necesitan, en [sandbox](sandbox.md#pruebas).
+- **El banco de pruebas de los skills del Brain lleva `//go:build skills`** y solo corre con
+  `SF_IT_SBX=1`: lanza los skills en un sandbox real. Cómo se lanza y qué necesita, en
+  [su apartado](#banco-de-pruebas-de-los-skills-tag-skills).
 - `go vet`, que también lanza `go test`, avisa de un verbo que no casa con el tipo (`%d` sobre un
   string) si el formato es un literal. Un test que pruebe varios verbos sobre el mismo valor los
   pone en una variable (`for _, verb := range []string{...}`).
@@ -129,6 +132,45 @@ Reglas al tocar el código:
   salida distinto de 0: un hijo al que no le llega la variable sale con 0 y daría un falso
   aprobado. Ejemplo en
   [`lock_test.go`](/software-factory/engine/internal/lock/lock_test.go).
+
+## Banco de pruebas de los skills (tag `skills`)
+
+[`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go) lanza cada caso de
+[`testdata/skills/`](/software-factory/engine/internal/factory/testdata/skills/) en un sandbox con la
+plantilla real del Brain, sobre un clon de prueba-bucle-ralph que hace de clon del Engine. Desde
+`/software-factory/`:
+
+```bash
+SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
+  go test -tags skills -timeout 3h -run Skills ./engine/internal/factory/...
+```
+
+- **`SF_SKILLS_REPO`** es opcional: una ruta o una URL de una copia de prueba-bucle-ralph. Sin él se
+  clona de GitHub. El repositorio se clona con `clone --bare --no-hardlinks` en un `t.TempDir()` y
+  no se escribe nunca en él (ADR-141 de [ADR.md](ADR.md)). Ese clon **solo copia las ramas locales**
+  de la copia, no sus `origin/*`: la `base` de un caso tiene que ser una rama local de la copia o un
+  commit.
+- **Siempre con `-timeout`**: `go test` corta a los 10 minutos sin pasar por `t.Cleanup`, y el
+  sandbox se quedaría hasta la vez siguiente. Una sesión de agente puede durar su `timeout_s` de
+  `brain.json` (hasta 7200 s una fase). Los casos sin Claude tardan en total menos de un minuto.
+- **Necesita la plantilla real ya cargada en sbx** (`software-factory-java-angular:<hash>`, con el
+  hash del Brain de ahora): la construye el Engine al arrancar. El banco no la construye ni reinicia
+  el daemon de sbx; si falta, falla diciéndolo (ADR-139).
+- **Solo crea un sandbox, `sfit-skills-<hash>-issue-1`**, para todos los casos (ADR-142). Lo borra al
+  empezar, si lo dejó una ejecución cortada, y al acabar. Al comprobar a mano qué ha quedado, se mira
+  solo lo que empieza por `sfit-`.
+- **Coge el cerrojo compartido real del daemon de sbx**
+  (`/run/lock/software-factory-sbx-daemon.lock`) durante toda la prueba: una factoría de la máquina
+  que quiera reiniciar el daemon espera a que acabe. Las factorías que monta para los casos llevan
+  sus cerrojos en un `t.TempDir()`, para que el proceso no se bloquee a sí mismo (ADR-140).
+- **Los casos con Claude gastan cuota**: son sesiones de agente de verdad, por `runAgent` y `bring`
+  (ADR-143). Los que llevan `orden` no lanzan Claude.
+- **El formato de un caso** es el `caso.json` de su carpeta, descrito en el comentario de
+  `skillCase` en [`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go); un
+  caso con Claude lleva además su `entrada.json` al lado. Cada caso es un subtest con el nombre de su
+  carpeta, así que se lanza uno solo con `-run Skills/<carpeta>`.
+- `go test ./...` y `golangci-lint run` no lo ven: que compila y pasa el linter se comprueba con
+  `go vet -tags skills ./...` y `golangci-lint run --build-tags skills`.
 
 ## Probar una regla de `depguard` sobre una biblioteca que no está en `go.mod`
 

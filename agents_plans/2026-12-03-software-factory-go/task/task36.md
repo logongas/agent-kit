@@ -77,6 +77,12 @@ SF_IT_SBX=1 go test -tags skills -run 'Skills/fase' ./engine/internal/factory/..
 - [ ] En los casos de implementando y creando tests, `compila.orden` y `tests.orden` son órdenes de `proyecto.sh`.
 - [ ] Revisión: el diff contra la copia de la tarea 08 solo toca entrada, compilar y probar, wiki y cierre.
 
+## Cambios respecto al plan
+
+- **`k-wiki` en vez de `k-wiki-read` / `k-wiki-update`** (de la tarea 34): el Brain trae `k-wiki`, que sustituyó a los dos; `do-factory-comun/contrato.md` ya remite a él, con la carpeta del campo `wiki` de la entrada.
+- **Casos del banco** (de la tarea 34): cada caso es una carpeta `engine/internal/factory/testdata/skills/<caso>/` con `caso.json` (`base`: la rama o el commit de prueba-bucle-ralph del que sale `issue-N`; `resultado`: los campos que tiene que llevar la salida, con su valor; `commits`: el prefijo de los commits, al menos uno y todos con él, o vacío si no tiene que dejar ninguno) y `entrada.json` (la entrada de la sesión: de ella salen también el issue, la vuelta, la carpeta, la rama, la wiki, los planes y los comentarios de la fábrica). El banco comprueba además (en fase y fusionar) que no queda nada sin commit, que la salida pasa `agent.Decode`, que no hay ficheros prohibidos y que el sandbox queda en `issue-N` sin nada a medias. El nombre de la carpeta es el del subtest: para que case con el `-run` de abajo, empieza por `fase`.
+- **Las órdenes del banco llevan `-timeout`** (de la tarea 34): `go test` corta a los 10 minutos y una sesión puede durar hasta su `timeout_s` de `brain.json`. Por ejemplo `SF_IT_SBX=1 SF_SKILLS_REPO=<copia local de prueba-bucle-ralph> go test -tags skills -timeout 3h -run 'Skills/fase' ./engine/internal/factory/...`; sin `SF_SKILLS_REPO`, el banco clona prueba-bucle-ralph de GitHub. La plantilla real tiene que estar ya en sbx: el banco no la construye.
+
 ## Referencias
 
 - `../especificacion.md` §4.3 (`fase`), §4.6 (`fase`), §4.7, §3 (`do-proyecto`), decisiones 42 y 43.

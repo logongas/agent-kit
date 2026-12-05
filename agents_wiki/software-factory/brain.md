@@ -1,5 +1,5 @@
 ---
-description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
+description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué es proyecto/ con el do-proyecto de ejemplo (embebido pero no copiado al sandbox, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
 ---
 
 # El Brain (paquete `brain`)
@@ -62,6 +62,77 @@ y descompone con NFKD (ADR-26). Lo que hay que saber al usarlo:
   `.gitkeep` (ADR-27). Quien copie los subagentes al sandbox la trata como opcional.
 - Un skill con `..` en su nombre no es una ruta válida de `fs.FS`: la carga falla en vez de mirar
   fuera de `skills/`. Por eso la ruta del `SKILL.md` no se forma con `path.Join`, que la limpiaría.
+
+## Lo común de los skills de la fábrica
+
+- **[`do-factory-comun`](/software-factory/brain/java-angular/skills/do-factory-comun/)** no lo
+  lanza la fábrica: es lo que comparten los skills `do-factory-*`, que remiten a él.
+  - `contrato.md`: cómo se lanza un skill (`/<skill> ~/factory/entrada.json`), los campos de la
+    entrada, qué se lee al empezar, cómo se compila y se prueba, las reglas de git y qué ficheros
+    puede cambiar cada tipo de agente, cómo se termina (commits y salida estructurada, sin push, sin
+    comentar ni crear issues) y dónde están los esquemas de la salida
+    (`~/factory/esquemas/<tipo>.v1.json`, los mismos que el Engine pasa con `--json-schema`; no se
+    copian ni se resumen).
+  - `formatos.md`: la entrada, la carpeta del issue, los planes, `progreso.md`, `cambios-plan.md`,
+    `dudas.md`, `notas.md`, los commits de la vuelta, los campos del informe y las rondas de Humano.
+    **No describe nada que haga el Engine** (dónde se trabaja en el host, la telemetría, el bloque de
+    «Cerrado», la publicación de los comentarios): lo poco que cuenta de la fábrica es para entender
+    lo que el agente lee, y tiene que cuadrar con las plantillas de
+    [`comment`](/software-factory/engine/internal/comment/) y los textos de los commits de la
+    fábrica (`[<Fase>] restos sin commit`, `[<Fase>] sin commits`). Si cambian, se cambia también
+    `formatos.md`.
+  - Los nombres de los campos de la entrada son los tags JSON de `agent.Input`
+    ([`input.go`](/software-factory/engine/internal/agent/input.go)): un campo nuevo en la entrada va
+    también a la tabla de `contrato.md`.
+- **La carpeta de la wiki es el campo `wiki` de la entrada**, y `contrato.md` lo dice por encima de
+  lo que diga `k-wiki`, que la busca en el `agents.config.json` del proyecto: un proyecto puede no
+  tenerlo (prueba-bucle-ralph tiene `agents.config.js`), y la que vale es la de la configuración de la
+  factoría.
+- **[`do-factory-planes-desfasados`](/software-factory/brain/java-angular/skills/do-factory-planes-desfasados/)**
+  dice qué planes de la carpeta de un issue están desfasados (su `revisado-contra` no es el último
+  commit de su source) con `planes-desfasados.sh`, sin que el agente lea los planes. Se lanza desde
+  la raíz del clon con la carpeta del issue y da una línea `al día` o `desfasado` por plan y al final
+  `desfasados: N`; sale con 0 aunque haya desfasados y con 2 si falta la carpeta. Solo usa bash, git,
+  awk y grep. Lo prueba el caso `planes-desfasados` del
+  [banco de skills](compilar-y-probar.md#banco-de-pruebas-de-los-skills-tag-skills), con la salida
+  exacta.
+
+## Los scripts de los skills se lanzan con su intérprete delante
+
+Un script de un skill se lanza siempre con su intérprete y la ruta: `bash <ruta>` los del Brain
+(`bash ~/.claude/skills/do-factory-planes-desfasados/planes-desfasados.sh <carpeta>`) y
+`sh .claude/skills/do-proyecto/proyecto.sh <acción>` el `do-proyecto`, aunque el tar del home les dé
+0755: así no dependen del bit de ejecución, que en `do-proyecto` es el que tenga el repositorio del
+proyecto. Los `SKILL.md` lo dicen así.
+
+## `proyecto/` y el `do-proyecto` de ejemplo
+
+[`brain/java-angular/proyecto/do-proyecto/`](/software-factory/brain/java-angular/proyecto/do-proyecto/)
+es el skill `do-proyecto` de ejemplo para un proyecto Java + Angular: `SKILL.md` y `proyecto.sh`, con
+las acciones `compilar`, `test [filtro]` y `verificar`. No es del Brain sino de cada proyecto, que lo
+tiene en su `.claude/skills/do-proyecto/`; los agentes no lo tocan nunca (`contrato.md`).
+
+- **Va embebido** (el `//go:embed all:brain` de
+  [`brains.go`](/software-factory/brains.go) lo coge todo), pero **no se copia al sandbox** ni lo mira
+  la carga: `WriteHomeTar` solo lleva `skills/` y `agents/`, `Load` solo mira `brain.json`,
+  `plantilla/Dockerfile` y los `SKILL.md` de `skills/`, y el hash de la plantilla solo cubre
+  `plantilla/`. Lo usa el banco de skills, que lo pone en un commit encima de la `base` de un caso
+  que no lo trae (ADR-141 de [ADR.md](ADR.md)).
+- **`proyecto.sh` es POSIX `sh`**: se lanza con `sh`, que puede ser dash, así que nada de bashismos.
+  `[ a -nt b ]` no es POSIX (shellcheck SC3013): para saber si un fichero es más nuevo que otro se
+  usa `find a -newer b`, como en `dependencias_cliente`, que solo hace `npm ci` si falta
+  `node_modules/.package-lock.json` o si `package-lock.json` es más nuevo. Se comprueba con
+  `bash -n`, `dash -n` y `shellcheck`.
+- **Códigos de salida**: 0 si va bien, el de la orden que falla, o 2 con el uso en stderr si falta la
+  acción, no la conoce o sobran argumentos.
+- **El filtro de `test` va solo a `-Dtest` del servidor** (ADR-144): con filtro no se pasan los tests
+  del cliente, y uno vacío vale lo mismo que no darlo. Lo descartado, en el ADR.
+- **`verificar`** lo lanza la red de seguridad en un sandbox limpio, no los agentes: hace `npm ci`
+  siempre y es la más lenta.
+- **El build del cliente necesita red**: descarga la hoja de Material Icons de
+  `fonts.googleapis.com`.
+- **`compilar` tarda unos 35 s** en un sandbox nuevo con la plantilla real (Maven, `npm ci` y
+  `ng build`). Lo comprueba cada vez el caso `do-proyecto-compilar` del banco.
 
 ## El tar del home del sandbox
 

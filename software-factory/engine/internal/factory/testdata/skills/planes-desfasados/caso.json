@@ -1,0 +1,5 @@
+{
+  "base": "d8e37031662ed4e5df5e37f9dd1fe898a06ab091",
+  "orden": "bash ~/.claude/skills/do-factory-planes-desfasados/planes-desfasados.sh agents_plans/22-refactorizar-la-parte-de-angular",
+  "salida": "desfasado   diseno.md (source spec.md: revisado-contra 6dfb88d, último commit 24dbd85)\ndesfasado   tareas.md (source diseno.md: revisado-contra 9e2f2de, último commit 24dbd85)\ndesfasados: 2\n"
+}

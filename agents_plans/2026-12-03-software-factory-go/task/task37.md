@@ -91,6 +91,12 @@ SF_IT_SBX=1 go test -tags skills -run 'Skills/(fusionar|respuestas)' ./engine/in
 - [ ] El caso de `fusionar` no toca `.claude/skills/do-proyecto/` y deja `GitState` válido.
 - [ ] Revisión: el formato de los comentarios devueltos (salvo con `Cerrar`, que va vacío) empieza por `### ` y no lleva marcas.
 
+## Cambios respecto al plan
+
+- **`fusionar` en el banco** (de la tarea 34): con una entrada de `fusionar`, el banco empieza antes el merge del commit `desarrollo.commit` con `StartMerge` del sandbox, como `mergeInBox`, así que ese commit tiene que estar en el repositorio de prueba. Después falla si queda el merge a medias o se ha hecho con bloques de conflicto. El conflicto lo pone el caso: `base` y `desarrollo.commit` tienen que chocar (ramas o commits preparados en prueba-bucle-ralph o en la copia de `SF_SKILLS_REPO`).
+- **Casos del banco** (de la tarea 34): cada caso es una carpeta `engine/internal/factory/testdata/skills/<caso>/` con `caso.json` (`base`: la rama o el commit de prueba-bucle-ralph del que sale `issue-N`; `resultado`: los campos que tiene que llevar la salida, con su valor; `commits`: el prefijo de los commits, al menos uno y todos con él, o vacío si no tiene que dejar ninguno) y `entrada.json` (la entrada de la sesión: de ella salen también el issue, la vuelta, la carpeta, la rama, la wiki, los planes y los comentarios de la fábrica). El banco comprueba además (en fusionar) que no queda nada sin commit, que la salida pasa `agent.Decode`, que no hay ficheros prohibidos y que el sandbox queda en `issue-N` sin nada a medias. El nombre de la carpeta es el del subtest: para que case con el `-run` de abajo, empieza por `fusionar` o por `respuestas`.
+- **Las órdenes del banco llevan `-timeout`** (de la tarea 34): `go test` corta a los 10 minutos y una sesión puede durar hasta su `timeout_s` de `brain.json`. Por ejemplo `SF_IT_SBX=1 SF_SKILLS_REPO=<copia local de prueba-bucle-ralph> go test -tags skills -timeout 3h -run 'Skills/(fusionar|respuestas)' ./engine/internal/factory/...`; sin `SF_SKILLS_REPO`, el banco clona prueba-bucle-ralph de GitHub. La plantilla real tiene que estar ya en sbx: el banco no la construye.
+
 ## Referencias
 
 - `../especificacion.md` §2.2 (comentarios de la cuenta del token), §4.3, §4.6 (`fusionar`, respuestas), §4.7 (casos 2 y 6), §6.3, §6.6 (tope), decisiones 12, 40, 48 y 50.

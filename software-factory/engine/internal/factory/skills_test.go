@@ -1,0 +1,420 @@
+//go:build skills
+
+package factory
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	softwarefactory "github.com/logongas/agent-kit/software-factory"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/brain"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
+)
+
+// El banco de pruebas de los skills del Brain lanza cada caso de testdata/skills/<caso>/ en un
+// sandbox de verdad, con la plantilla real del Brain, sobre un clon de prueba-bucle-ralph que hace de
+// clon del Engine:
+//
+//	SF_IT_SBX=1 go test -tags skills -timeout 3h -run Skills ./engine/internal/factory/...
+//
+// Con -timeout: go test corta a los 10 minutos sin pasar por t.Cleanup, y el sandbox se quedaría
+// hasta la vez siguiente; una sesión de agente puede durar su timeout_s de brain.json.
+// El repositorio se clona en t.TempDir() desde GitHub o desde SF_SKILLS_REPO (una ruta o una URL de
+// una copia de prueba-bucle-ralph) y no se escribe en él. El banco solo crea y borra su sandbox, con
+// el prefijo de skillsRepo («sfit-skills-<hash>-»), y nunca construye la plantilla ni reinicia el
+// daemon de sbx: la plantilla tiene que estar ya en sbx (la construye el Engine al arrancar).
+//
+// Un caso es una carpeta con caso.json (skillCase). Con orden, se lanza sin Claude; sin ella, es una
+// sesión de agente con la entrada.json de la carpeta, que se lanza con runAgent y gasta cuota.
+
+var skillsRepo = config.Repo{Owner: "sfit", Name: "skills"}
+
+const (
+	skillsSource = "https://github.com/logongas/prueba-bucle-ralph.git"
+	// skillsDev es la rama de desarrollo de prueba-bucle-ralph: la única rama local del clon.
+	skillsDev = "developer"
+	// skillsAccount es la cuenta del token: la de los comentarios de la fábrica de la entrada.
+	skillsAccount = "fabrica"
+	// benchIssue da el nombre del único sandbox del banco, que se prepara para cada caso con la rama
+	// issue-N de su issue, y el issue de los casos sin Claude, que no lo usan.
+	benchIssue = 1
+	// commandLimit es el límite de la orden de un caso sin Claude dentro del sandbox.
+	commandLimit = 30 * time.Minute
+	// sbxLimit es el de borrar el sandbox al acabar, que ya no tiene el contexto de la prueba.
+	sbxLimit = 5 * time.Minute
+)
+
+// skillCase es el caso.json de un caso del banco.
+type skillCase struct {
+	// Base es la rama o el commit del repositorio de prueba del que sale issue-N. Si no lleva
+	// .claude/skills/do-proyecto/, el banco le pone encima, en un commit, el do-proyecto de ejemplo
+	// del Brain.
+	Base string `json:"base"`
+	// Command, si está, se lanza sin Claude con sh -c en la raíz del clon del sandbox, con el Brain
+	// ya copiado en el home, y tiene que salir con 0. Output, si está, es su stdout exacto.
+	Command string  `json:"orden"`
+	Output  *string `json:"salida"`
+	// Result es lo que tiene que llevar la salida estructurada del agente: cada campo con su valor y,
+	// en un objeto, solo los campos que lleva Result.
+	Result json.RawMessage `json:"resultado"`
+	// Commits es el prefijo de los commits que deja el agente: al menos uno, y todos con él. Vacío,
+	// ninguno.
+	Commits string `json:"commits"`
+}
+
+func TestSkills(t *testing.T) {
+	if os.Getenv("SF_IT_SBX") != "1" {
+		t.Skip("sin SF_IT_SBX=1")
+	}
+	cases, err := os.ReadDir(filepath.Join("testdata", "skills"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bench := newSkillsBench(t)
+	for _, c := range cases {
+		t.Run(c.Name(), func(t *testing.T) {
+			bench.run(t, filepath.Join("testdata", "skills", c.Name()))
+		})
+	}
+}
+
+// skillsBench es lo que comparten los casos: el clon del Engine, el clon desde el que se suben las
+// ramas de los casos al bare que hace de GitHub, y el sandbox, que se prepara para cada caso.
+type skillsBench struct {
+	brain brain.Brain
+	boxes sandbox.Sandboxes
+	repo  git.Repo
+	dir   string // la carpeta de trabajo de la factoría
+	work  string
+	locks string // los cerrojos de las factorías de los casos (ver holdDaemonLock)
+	box   string
+}
+
+// noDaemonRestart son los sandboxes de verdad sin reiniciar el daemon de sbx: el reinicio pararía los
+// sandboxes de toda la máquina.
+type noDaemonRestart struct{ sandbox.Sandboxes }
+
+func (noDaemonRestart) RestartDaemon(context.Context) error {
+	return errors.New("el banco de skills no reinicia el daemon de sbx")
+}
+
+// newSkillsBench clona el repositorio de prueba en un bare que hace de GitHub, hace el clon del
+// Engine y deja listos los sandboxes con la plantilla real, borrando antes el sandbox del banco que
+// haya dejado una prueba cortada y registrando su borrado al acabar.
+func newSkillsBench(t *testing.T) *skillsBench {
+	t.Helper()
+	ctx := t.Context()
+	root := t.TempDir()
+	origin := filepath.Join(root, "origin.git")
+	s := &skillsBench{
+		brain: javaAngular(t),
+		dir:   filepath.Join(root, "factoria"),
+		work:  filepath.Join(root, "work"),
+		locks: t.TempDir(),
+		box:   sandbox.IssueName(sandbox.Prefix(skillsRepo), benchIssue),
+	}
+	setupGit(t, root, "clone", "-q", "--bare", "--no-hardlinks", cmp.Or(os.Getenv("SF_SKILLS_REPO"), skillsSource), origin)
+	setupGit(t, root, "clone", "-q", origin, s.work)
+	clone := filepath.Join(s.dir, "clon")
+	repo, err := git.Clone(ctx, proc.New(), origin, clone, skillsDev, "", config.Author{Name: "factory", Email: "factory@localhost"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.repo = repo
+	s.boxes = noDaemonRestart{sandbox.New(proc.New(), skillsRepo, clone, []string{"**"})}
+	s.holdDaemonLock(t)
+	_, tag, err := template(s.brain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists, err := s.boxes.TemplateAge(ctx, tag); err != nil || !exists {
+		t.Fatalf("la plantilla %s no está en sbx (error %v): la construye el Engine al arrancar", tag, err)
+	}
+	s.boxes.SetTemplate(tag)
+	if err := s.boxes.Remove(ctx, s.box); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// t.Context() ya está cancelado al limpiar.
+		ctx, cancel := context.WithTimeout(context.Background(), sbxLimit)
+		defer cancel()
+		if err := s.boxes.Remove(ctx, s.box); err != nil {
+			t.Errorf("borrar %s al acabar: %v", s.box, err)
+		}
+	})
+	return s
+}
+
+// holdDaemonLock coge, hasta que acaba la prueba, el cerrojo compartido del daemon de sbx de la
+// máquina, como una vuelta mientras usa sandboxes: así ninguna factoría lo reinicia en mitad del banco
+// (especificación §8.6). Se registra antes que el borrado del sandbox, así que se suelta después.
+// Las factorías de cada caso tienen sus cerrojos en s.locks y no en lock.Dir: si infra fuera a
+// reiniciar el daemon, su cerrojo exclusivo esperaría para siempre a este compartido.
+func (s *skillsBench) holdDaemonLock(t *testing.T) {
+	t.Helper()
+	f := &factory{lockDir: lock.Dir}
+	if err := f.takeShared(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := f.releaseShared(); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// factory devuelve una factoría con lo del banco y, de in, la rama de desarrollo, la wiki, los planes
+// y los comentarios de la fábrica. Con --run-once, un fallo de infraestructura acaba la sesión en vez
+// de esperar.
+func (s *skillsBench) factory(t *testing.T, in agent.Input) *factory {
+	t.Helper()
+	cfg := config.Config{Repo: skillsRepo, DevBranch: in.DevBranch, Wiki: in.Wiki, Plans: in.Plans, Dir: s.dir}
+	gh := &skillsGitHub{}
+	for _, c := range in.Comments {
+		gh.comments = append(gh.comments, github.Comment{Author: skillsAccount, Body: comment.Mark + "\n" + c.Body, Created: c.Date})
+	}
+	log := slog.New(slog.NewTextHandler(t.Output(), nil))
+	f := New(cfg, proc.New(), s.brain, gh, s.boxes, nil, log, Options{RunOnce: true}).(*factory)
+	f.repo, f.account, f.lockDir = s.repo, github.Account{Login: skillsAccount}, s.locks
+	return f
+}
+
+// skillsGitHub es el GitHub de las sesiones del banco: runAgent solo lee los comentarios del issue.
+type skillsGitHub struct {
+	github.Client
+	comments []github.Comment
+}
+
+func (g *skillsGitHub) Comments(context.Context, int) ([]github.Comment, error) {
+	return g.comments, nil
+}
+
+// run lanza el caso de la carpeta dir.
+func (s *skillsBench) run(t *testing.T, dir string) {
+	var c skillCase
+	readJSON(t, filepath.Join(dir, "caso.json"), &c)
+	if c.Command != "" {
+		s.runCommand(t, c)
+		return
+	}
+	var in agent.Input
+	readJSON(t, filepath.Join(dir, "entrada.json"), &in)
+	s.runSession(t, c, in)
+}
+
+// readJSON lee el fichero name en v, sin campos que v no conozca.
+func readJSON(t *testing.T, name string, v any) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Clean(name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+}
+
+// prepare sube al bare que hace de GitHub issue-n desde base, con el do-proyecto de ejemplo del Brain encima si base no
+// lo tiene, lo trae al clon del Engine y deja el sandbox en él. Devuelve el HEAD del sandbox.
+func (s *skillsBench) prepare(t *testing.T, base string, n int) string {
+	t.Helper()
+	ctx := t.Context()
+	branch := issueBranch(n)
+	setupGit(t, s.work, "fetch", "-q", "--prune", "origin")
+	rev := base
+	if _, err := runGit(ctx, s.work, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+base); err == nil {
+		rev = "origin/" + base
+	}
+	setupGit(t, s.work, "switch", "-q", "--detach", rev)
+	if _, err := os.Stat(filepath.Join(s.work, doProyecto)); errors.Is(err, fs.ErrNotExist) {
+		example, err := fs.Sub(softwarefactory.Brains, "brain/java-angular/proyecto/do-proyecto")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.CopyFS(filepath.Join(s.work, doProyecto), example); err != nil {
+			t.Fatal(err)
+		}
+		commit(t, s.work, "do-proyecto de ejemplo del Brain", nil)
+	}
+	// Sin forzar: la rama de un caso anterior se borra y se sube la nueva.
+	if _, err := runGit(ctx, s.work, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+branch); err == nil {
+		setupGit(t, s.work, "push", "-q", "origin", "--delete", branch)
+	}
+	setupGit(t, s.work, "push", "-q", "origin", "HEAD:refs/heads/"+branch)
+	if err := s.repo.Fetch(ctx, "origin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.boxes.Prepare(ctx, s.box, branch, "refs/remotes/origin/"+branch); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.boxes.Head(ctx, s.box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return before
+}
+
+// runCommand lanza el caso c, sin Claude, con el Brain en el home del sandbox. Una orden no deja
+// commits: el sandbox sigue en issue-N, en su HEAD de antes y sin nada a medias.
+func (s *skillsBench) runCommand(t *testing.T, c skillCase) {
+	ctx := t.Context()
+	before := s.prepare(t, c.Base, benchIssue)
+	var home bytes.Buffer
+	if err := s.brain.WriteHomeTar(&home, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.boxes.Copy(ctx, s.box, &home, homeDirs); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	exit, err := s.boxes.Run(ctx, s.box, commandLimit, &out, &errw, "sh", "-c", c.Command)
+	if err != nil || exit.Code != 0 || exit.TimedOut {
+		t.Fatalf("%s: %+v, %v\nsalida:\n%s\nerror:\n%s", c.Command, exit, err, out.String(), errw.String())
+	}
+	t.Logf("%s: %v", c.Command, exit.Elapsed)
+	if c.Output != nil && out.String() != *c.Output {
+		t.Errorf("%s da:\n%s\nquiere:\n%s", c.Command, out.String(), *c.Output)
+	}
+	head, err := s.boxes.Head(ctx, s.box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := s.boxes.GitState(ctx, s.box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head != before || state != (sandbox.GitState{Branch: issueBranch(benchIssue)}) {
+		t.Errorf("tras la orden, el sandbox está en %s con %+v; quiere %s en %s, sin nada a medias", head, state, before, issueBranch(benchIssue))
+	}
+}
+
+// runSession lanza con runAgent la sesión del agente de in.Kind con la entrada in y comprueba lo que
+// deja: la salida (que runAgent ya ha validado con agent.Decode) con lo que pide c, sus commits, que
+// no toca ningún fichero que no puede y que el sandbox queda en issue-N sin nada a medias.
+func (s *skillsBench) runSession(t *testing.T, c skillCase, in agent.Input) {
+	ctx := t.Context()
+	before := s.prepare(t, c.Base, in.Issue.Number)
+	f := s.factory(t, in)
+	tc := &turnCtx{
+		issue:  github.Issue{Number: in.Issue.Number, Title: in.Issue.Title, Body: in.Issue.Body, URL: in.Issue.URL},
+		box:    s.box,
+		number: in.Turn,
+		folder: in.Folder,
+		log:    f.log,
+	}
+	if in.Kind == agent.Merge {
+		// Como mergeInBox: fusionar empieza con el merge de la rama de desarrollo a medias.
+		if in.Dev == nil {
+			t.Fatal("la entrada de fusionar no lleva desarrollo")
+		}
+		tc.devSHA = in.Dev.Commit
+		if err := s.boxes.StartMerge(ctx, s.box, tc.devSHA); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o, err := f.runAgent(ctx, tc, in.Kind, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.fail != nil || o.quota {
+		t.Fatalf("la sesión ha fallado: %v (cuota agotada: %v)\n%s", o.fail, o.quota, o.session.Result)
+	}
+	if !containsJSON(t, o.result, c.Result) {
+		t.Errorf("la salida es %s; quiere que lleve %s", o.result, c.Result)
+	}
+	b, err := f.bring(ctx, tc, in.Kind, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch {
+	case b.check.badGitState:
+		t.Fatal("el sandbox no ha quedado en issue-N o tiene algo a medias")
+	case b.check.rewritten:
+		t.Fatal("la sesión ha reescrito la historia")
+	case b.check.badMerge:
+		t.Errorf("fusionar ha hecho el merge con bloques de conflicto en %v", b.blocks)
+	}
+	if len(b.forbidden) > 0 {
+		t.Errorf("la sesión toca ficheros que no puede: %v", b.forbidden)
+	}
+	if c.Commits != "" && len(b.commits) == 0 {
+		t.Errorf("la sesión no deja commits; quiere al menos uno %q", c.Commits)
+	}
+	for _, cm := range b.commits {
+		if c.Commits == "" || !strings.HasPrefix(cm.Subject, c.Commits) {
+			t.Errorf("commit %q; quiere %s", cm.Subject, cmp.Or(c.Commits, "ninguno"))
+		}
+	}
+	if in.Kind == agent.Phase || in.Kind == agent.Merge {
+		s.requireClean(t)
+	}
+}
+
+// requireClean comprueba que en el clon del sandbox no queda nada sin commit. Lo que deja así una
+// fase o fusionar lo sube el Engine en «restos sin commit», que el prefijo de los commits no
+// distingue; en decidir-fase y respuestas-* se tira, y no se mira.
+func (s *skillsBench) requireClean(t *testing.T) {
+	t.Helper()
+	var out, errw bytes.Buffer
+	exit, err := s.boxes.Run(t.Context(), s.box, time.Minute, &out, &errw, "git", "status", "--porcelain")
+	if err != nil || exit.Code != 0 {
+		t.Fatalf("git status: %+v, %v\n%s", exit, err, errw.String())
+	}
+	if out.Len() > 0 {
+		t.Errorf("la sesión deja cambios sin commit:\n%s", out.String())
+	}
+}
+
+// containsJSON dice si el JSON got lleva want (ver contains). Sin want, sí.
+func containsJSON(t *testing.T, got, want json.RawMessage) bool {
+	t.Helper()
+	if want == nil {
+		return true
+	}
+	var g, w any
+	if err := json.Unmarshal(got, &g); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(want, &w); err != nil {
+		t.Fatal(err)
+	}
+	return contains(g, w)
+}
+
+// contains dice si got lleva want: un objeto, con cada campo de want y lo que lleva; lo demás, igual.
+func contains(got, want any) bool {
+	w, ok := want.(map[string]any)
+	if !ok {
+		return reflect.DeepEqual(got, want)
+	}
+	g, ok := got.(map[string]any)
+	if !ok {
+		return false
+	}
+	for k, v := range w {
+		if !contains(g[k], v) {
+			return false
+		}
+	}
+	return true
+}
