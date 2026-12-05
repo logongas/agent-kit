@@ -35,20 +35,42 @@ func (f *factory) Start(ctx context.Context) error {
 	// Va aquí, con el daemon ya comprobado: una parada en la etiqueta o en la plantilla, que
 	// pueden tardar, perdería que hubo arreglo.
 	if f.fix.cause != nil {
-		if err := f.waitFor(ctx, waitOnError("borrar los sandboxes de la factoría", f.removeSandboxes)); err != nil {
+		if err := f.waitAtStart(ctx, "borrar los sandboxes de la factoría", f.removeSandboxes); err != nil {
 			return err
 		}
 	}
 	f.warn(ctx)
 	label := func(ctx context.Context) error { return f.gh.EnsureLabel(ctx, workingLabel, workingColor) }
-	if err := f.waitFor(ctx, waitOnError("preparar la etiqueta «"+workingLabel+"»", label)); err != nil {
+	if err := f.waitAtStart(ctx, "preparar la etiqueta «"+workingLabel+"»", label); err != nil {
 		return err
 	}
-	if err := f.waitFor(ctx, waitOnError("preparar la plantilla", f.ensureTemplate)); err != nil {
+	if err := f.waitAtStart(ctx, "preparar la plantilla", f.ensureTemplate); err != nil {
 		return err
 	}
 	f.log.Info("factoría lista", "tablero", f.board.Number)
 	return nil
+}
+
+// startupError es un error de Start que no está en la lista de la infraestructura (un
+// *github.PermanentError de la etiqueta, la plantilla del Brain, el cerrojo de la plantilla...) pero
+// espera como ella: al arrancar no hay issue al que culpar, y solo paran checkFatal y el git local
+// del clon (tarea 24).
+type startupError struct{ err error }
+
+func (e *startupError) Error() string { return e.err.Error() }
+
+func (e *startupError) Unwrap() error { return e.err }
+
+// waitAtStart es infra para los pasos de Start: lo que la vuelta tomaría por un error del issue
+// también espera.
+func (f *factory) waitAtStart(ctx context.Context, what string, op func(context.Context) error) error {
+	return f.infra(ctx, what, func(ctx context.Context) error {
+		err := op(ctx)
+		if err != nil && classify(err) == classIssue {
+			return &startupError{err}
+		}
+		return err
+	})
 }
 
 // waitError es algo que no cuadra todavía en el arranque y se arregla sin relanzar el Engine: se
@@ -85,17 +107,6 @@ func (f *factory) waitFor(ctx context.Context, check func(context.Context) error
 	}
 }
 
-// waitOnError hace de op, que habla con fuera, una comprobación de waitFor: mientras falle, se
-// espera.
-func waitOnError(what string, op func(context.Context) error) func(context.Context) error {
-	return func(ctx context.Context) error {
-		if err := op(ctx); err != nil {
-			return notYet("%s: %v", what, err)
-		}
-		return nil
-	}
-}
-
 // checkFatal hace las comprobaciones que paran el Engine (especificación §6.1, paso 3), salvo la del
 // Brain, que hace main. Con la cuenta del token completa persona y git_autor si no vienen.
 func (f *factory) checkFatal(ctx context.Context) error {
@@ -107,19 +118,24 @@ func (f *factory) checkFatal(ctx context.Context) error {
 			return fmt.Errorf("%s no está instalado: %w", name, err)
 		}
 	}
-	return f.waitFor(ctx, f.readAccount)
+	return f.readAccount(ctx)
 }
 
 // readAccount lee la cuenta del token y comprueba que es un token clásico con los scopes que hacen
-// falta (especificación §2.2, decisión 45). Si GitHub no responde, se espera.
+// falta (especificación §2.2, decisión 45). Si GitHub no responde, se espera; si dice que el token no
+// vale, se para.
 func (f *factory) readAccount(ctx context.Context) error {
-	account, err := f.gh.Account(ctx)
+	var account github.Account
+	err := f.infra(ctx, "leer la cuenta del token", func(ctx context.Context) error {
+		var err error
+		account, err = f.gh.Account(ctx)
+		if errors.Is(err, github.ErrUnauthorized) {
+			// En la vuelta un 401 se reintenta; al arrancar, es una comprobación que para.
+			return &fatalError{err}
+		}
+		return err
+	})
 	switch {
-	case ctx.Err() != nil:
-		return ctx.Err()
-	case errors.Is(err, github.ErrUnavailable) && !errors.Is(err, github.ErrUnauthorized),
-		errors.As(err, new(*github.RateLimitError)):
-		return notYet("%v", err)
 	case err != nil:
 		return fmt.Errorf("comprobar el token: %w", err)
 	case account.Scopes == nil:
@@ -191,7 +207,7 @@ func (f *factory) checkReady(ctx context.Context) error {
 // sbxNotReady dice qué falta en sbx: el daemon al día y el login de Claude.
 func (f *factory) sbxNotReady(ctx context.Context) string {
 	// Con el daemon pidiendo reinicio fallan todas las órdenes de sbx: va antes.
-	if err := f.restartDaemon(ctx); err != nil {
+	if _, err := f.restartDaemon(ctx); err != nil {
 		return "el daemon de sbx: " + err.Error()
 	}
 	secrets, err := f.boxes.Secrets(ctx)
@@ -221,27 +237,33 @@ func (f *factory) missingDoProyecto(ctx context.Context) ([]string, error) {
 }
 
 // restartDaemon reinicia el daemon de sbx si lo pide, con el cerrojo exclusivo del daemon
-// (especificación §8.6, arquitectura §8).
-func (f *factory) restartDaemon(ctx context.Context) (err error) {
+// (especificación §8.6, arquitectura §8), y dice si lo ha reiniciado.
+func (f *factory) restartDaemon(ctx context.Context) (restarted bool, err error) {
 	needs, err := f.boxes.DaemonNeedsRestart(ctx)
 	if err != nil || !needs {
-		return err
+		return false, err
 	}
-	l, err := lock.Exclusive(ctx, filepath.Join(f.lockDir, "software-factory-sbx-daemon.lock"))
+	l, err := lock.Exclusive(ctx, f.daemonLock())
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { err = errors.Join(err, l.Release()) }()
 	// Otra factoría puede haberlo reiniciado mientras se esperaba el cerrojo: dos reinicios
 	// seguidos pararían dos veces los sandboxes de todas.
 	if needs, err = f.boxes.DaemonNeedsRestart(ctx); err != nil || !needs {
-		return err
+		return false, err
 	}
 	if err := f.boxes.RestartDaemon(ctx); err != nil {
-		return err
+		return false, err
 	}
 	f.log.Info("daemon de sbx reiniciado")
-	return nil
+	return true, nil
+}
+
+// daemonLock es el fichero del cerrojo del daemon de sbx, que es de la máquina: compartido mientras
+// una vuelta usa sandboxes y exclusivo para reiniciarlo.
+func (f *factory) daemonLock() string {
+	return filepath.Join(f.lockDir, "software-factory-sbx-daemon.lock")
 }
 
 // warn apunta lo que conviene arreglar pero no impide trabajar (especificación §6.1, paso 6). El

@@ -101,6 +101,7 @@ golangci-lint run
 ## Cambios respecto al plan
 
 - **`ErrUnavailable` no es solo el 125** (de la tarea 21, por decisión de la persona): cualquier fallo de `Copy` y de los guiones de git dentro del sandbox, también los de `Prepare`, lo envuelve (salvo ctx cancelado); en `Run`, solo el 125 o un fallo del CLI. Todo error de `boxes` pasa por `boxes.Exists` (arquitectura §3.11 y §6).
+- **De la tarea 25**: un error del issue al poner la etiqueta (`AddLabel` con un `*failure`, p. ej. un 422) lo trata `turn.labeled` fuera de `work`: apunta «vuelta fallida» y escribe la línea final `fallo` con `t.end`. Al montar aquí el registro de la vuelta y la ronda `fallos`, ese camino tiene que pasar por lo mismo que los fallos de `work` y `respond`, para que cuente igual para `fallos_max`.
 
 ## Referencias
 

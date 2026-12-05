@@ -95,6 +95,10 @@ A mano:
 - **De la tarea 24**:
   - La carpeta temporal de `BuildTemplate` es `<carpeta_trabajo>`: un `SIGKILL` mientras se construye la plantilla deja allí un `plantilla-*.tar` que nadie borra. La limpieza al arrancar lo borra.
   - Si `Start` arregla el clon roto (vacía `<carpeta>/clon` y vuelve a clonar), borra con `Remove` todos los sandboxes de `Ours` justo después de `waitReady`, antes de la etiqueta y la plantilla (decisión de la persona en la tarea 24). La limpieza del punto 4 los encuentra ya borrados: no tiene caso especial por el arreglo. Hueco aceptado: si el proceso muere entre el reclonado y ese borrado, el arranque siguiente ve un clon sano y aplica la limpieza normal; `ResetTo` va por `sbx exec`, que vuelve a poner el remoto `sandbox-<n>`.
+- **De la tarea 25**:
+  - `abandon` ya tiene el límite de 2 min, deja el clon en la rama de desarrollo con `cleanClone` (`MergeAbort` de un merge a medias, `SwitchDev` y `ResetHard origin/<rama>`) y escribe `cortada` si la vuelta (`f.current`, un `*turnCtx`) sigue abierta. Falta el `Stop` del sandbox en curso.
+  - La etiqueta no la quita `abandon`: la quita el `defer` de la vuelta, que corre antes, en toda salida (también con la parada).
+  - Pasa aquí, ampliando «`--run-once` con una espera», la prueba de la tarea 25 de un error de GitHub con `RunOnce` dentro de `work` con la etiqueta ya puesta (p. ej. un `github.ErrUnavailable` en el `Comment` del fake): `errWouldWait`, la etiqueta quitada y la línea final `cortada`.
 
 ## Referencias
 

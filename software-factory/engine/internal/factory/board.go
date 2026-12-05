@@ -2,6 +2,8 @@ package factory
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/brain"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
@@ -67,7 +69,7 @@ func (f *factory) syncBoard(ctx context.Context, cards []github.Card, issues []g
 	for _, issue := range issues {
 		card, ok := byIssue[issue.Number]
 		if !ok {
-			item, err := f.gh.AddCard(ctx, f.board, issue.NodeID)
+			item, err := f.addCard(ctx, issue.NodeID)
 			if err != nil {
 				f.log.Warn("no se ha podido añadir la tarjeta de un issue", "issue", issue.Number, "err", err)
 				continue
@@ -75,7 +77,7 @@ func (f *factory) syncBoard(ctx context.Context, cards []github.Card, issues []g
 			card = github.Card{ItemID: item, Issue: issue.Number}
 		}
 		if card.Column == "" {
-			if err := f.gh.SetColumn(ctx, f.board, card.ItemID, colBacklog); err != nil {
+			if err := f.setColumn(ctx, card.ItemID, colBacklog); err != nil {
 				f.log.Warn("no se ha podido poner en Backlog una tarjeta sin columna", "issue", issue.Number, "err", err)
 				continue
 			}
@@ -95,4 +97,52 @@ func (f *factory) syncBoard(ctx context.Context, cards []github.Card, issues []g
 		}
 		f.log.Info("issue status puesto", "issue", issue.Number, "status", status)
 	}
+}
+
+// boardOp hace op con el tablero y, si ya no existe (*github.BoardGoneError: el proyecto, su campo
+// Status o una opción), lo prepara otra vez como al arrancar, se queda con el nuevo y repite op una
+// vez (especificación §6.9, arquitectura decisión 32). Si vuelve a fallar, el error, que dice qué
+// falta, es de infraestructura. Un id de una tarjeta o de un issue que ya no existen también es
+// *github.BoardGoneError: rehace el tablero sin necesidad y el segundo fallo es infraestructura.
+func (f *factory) boardOp(ctx context.Context, op func(context.Context, github.Board) error) error {
+	err := op(ctx, f.board)
+	if !errors.As(err, new(*github.BoardGoneError)) {
+		return err
+	}
+	f.log.Warn("el tablero ya no existe: se prepara otra vez", "err", err)
+	board, err := f.gh.EnsureBoard(ctx, columns(f.brain))
+	if err != nil {
+		return fmt.Errorf("preparar otra vez el tablero: %w", err)
+	}
+	f.board = board
+	return op(ctx, f.board)
+}
+
+// addCard añade al tablero el issue de node id nodeID por boardOp y devuelve el id de su tarjeta.
+func (f *factory) addCard(ctx context.Context, nodeID string) (string, error) {
+	var item string
+	err := f.boardOp(ctx, func(ctx context.Context, b github.Board) error {
+		var err error
+		item, err = f.gh.AddCard(ctx, b, nodeID)
+		return err
+	})
+	return item, err
+}
+
+// setColumn pone la tarjeta item en la columna column por boardOp.
+func (f *factory) setColumn(ctx context.Context, item, column string) error {
+	return f.boardOp(ctx, func(ctx context.Context, b github.Board) error {
+		return f.gh.SetColumn(ctx, b, item, column)
+	})
+}
+
+// cards lee las tarjetas del tablero por boardOp.
+func (f *factory) cards(ctx context.Context) ([]github.Card, error) {
+	var cards []github.Card
+	err := f.boardOp(ctx, func(ctx context.Context, b github.Board) error {
+		var err error
+		cards, err = f.gh.Cards(ctx, b)
+		return err
+	})
+	return cards, err
 }

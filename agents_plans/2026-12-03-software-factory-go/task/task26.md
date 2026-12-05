@@ -119,6 +119,7 @@ Con `fakeSandboxes` y git real:
 
 - **`ErrUnavailable` no es solo el 125** (de la tarea 21, por decisión de la persona): en `Copy`, `GitState`, `CommitLeftovers`, `ResetTo`, `MergeInProgress`, `AbortMerge`, `StartMerge` y `Head` cualquier fallo, también un código ≠0 de git dentro, envuelve `sandbox.ErrUnavailable` (salvo con ctx cancelado), y en `Prepare` los de sbx y de git (no la falta de plantilla ni un sandbox ajeno con su nombre), así que `land` y `runAgent` pasan **todo** error de `boxes` por `boxes.Exists`: sbx respondiendo es `*failure{"sandbox: <error>"}`, sin responder es infraestructura. `Run` no cambia: el código del agente vuelve en `Exit.Code` y solo el 125 o un fallo del CLI son `ErrUnavailable` (arquitectura §3.11 y §6).
 - **Sin `salida` en la entrada** (de la tarea 07): la entrada ya no lleva `Output` (`salida`, la ruta donde el agente escribiría el JSON si no hubiera salida estructurada): la tarea 07 comprobó que Claude Code da `structured_output`, y la persona decidió quitar el campo (especificación §4.5, arquitectura §3.6).
+- **De la tarea 25**: `classify` toma `sandbox.ErrUnavailable` siempre por infraestructura, así que la pregunta a `Exists` va dentro de la operación que se pasa a `infra`: si sbx responde, la operación devuelve ya el `*failure{"sandbox: ..."}`, que `infra` no repite. Si una orden de sbx falla, `infra` mira antes de esperar si el daemon pide reinicio y, si lo reinicia, repite sin esperar.
 
 ## Referencias
 

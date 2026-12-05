@@ -76,6 +76,24 @@ func TestStarted(t *testing.T) {
 	}
 }
 
+func TestEnded(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 30, 15, 987654321, time.FixedZone("CET", 3600))
+	got := Ended(12, 4, KindNormal, ResultFailed, "sin esquema", now)
+	want := Line{
+		Date:     now,
+		StartMs:  now.UnixMilli(),
+		Issue:    12,
+		Turn:     4,
+		Session:  SessionTurn,
+		TurnKind: KindNormal,
+		Result:   ResultFailed,
+		Reason:   "sin esquema",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Ended (-quiere +da):\n%s", diff)
+	}
+}
+
 func TestConsecutiveFailures(t *testing.T) {
 	for _, c := range failureCases() {
 		if diff := cmp.Diff(c.want, ConsecutiveFailures(c.lines)); diff != "" {

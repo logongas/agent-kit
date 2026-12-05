@@ -82,3 +82,11 @@ func Started(issue, turn int, kind string, now time.Time) Line {
 		Result:   ResultStarted,
 	}
 }
+
+// Ended es la línea final de una vuelta de tipo kind, con resultado result (ResultOK, ResultFailed
+// con su reason, ResultQuota o ResultCut). fecha e inicio_ms salen de now.
+func Ended(issue, turn int, kind, result, reason string, now time.Time) Line {
+	l := Started(issue, turn, kind, now)
+	l.Result, l.Reason = result, reason
+	return l
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -379,11 +380,16 @@ func countCalls(calls []string, method string) int {
 	return n
 }
 
+// infraWait es lo que apunta infra al esperar.
+const infraWait = "se espera por un fallo de infraestructura"
+
 // waitingStart es una prueba de Start que tiene que esperar: unready deja sin cuadrar lo que se
-// prueba, want es lo que dice el log de la espera y ready lo arregla.
+// prueba, want es lo que dice el log de la espera y ready lo arregla. Con infra, la espera es de
+// infraestructura; si no, una comprobación que espera.
 type waitingStart struct {
 	name    string
 	want    string
+	infra   bool
 	unready func(t *testing.T, e *startEnv)
 	ready   func(t *testing.T, e *startEnv)
 }
@@ -403,25 +409,62 @@ func devGoneBeforeTheFetch(t *testing.T, e *startEnv) {
 	setupGit(t, e.work, "push", "-q", "origin", "--delete", "develop")
 }
 
-// waitingStarts son las pruebas de lo que hace esperar al arranque.
-func waitingStarts() []waitingStart {
+// waits es lo que apunta en el log el arranque al ponerse a esperar.
+func (w waitingStart) waits() string {
+	if w.infra {
+		return infraWait
+	}
+	return "el arranque espera"
+}
+
+// infraStarts son las pruebas de lo que hace esperar al arranque dentro de infra.
+func infraStarts() []waitingStart {
 	return []waitingStart{
 		{
-			name: "GitHub no responde al leer la cuenta",
-			want: "GitHub no disponible",
+			name:  "GitHub no responde al leer la cuenta",
+			want:  "GitHub no disponible",
+			infra: true,
 			unready: func(_ *testing.T, e *startEnv) {
 				e.gh.errs["Account"] = []injected{{err: fmt.Errorf("leer la cuenta del token: %w: 502", github.ErrUnavailable)}}
 			},
 			ready: func(*testing.T, *startEnv) {}, // el error se gasta en el primer intento
 		},
 		{
-			name: "cupo de GitHub agotado al leer la cuenta",
-			want: "cupo de GitHub agotado",
+			name:  "cupo de GitHub agotado al leer la cuenta",
+			want:  "cupo de GitHub agotado",
+			infra: true,
 			unready: func(_ *testing.T, e *startEnv) {
 				e.gh.errs["Account"] = []injected{{err: &github.RateLimitError{Reset: time.Now().Add(time.Minute)}}}
 			},
 			ready: func(*testing.T, *startEnv) {},
 		},
+		{
+			// Al arrancar no hay issue al que culpar: un error que en la vuelta sería del issue espera.
+			name:  "error permanente de GitHub al preparar la etiqueta",
+			want:  "GitHub 422: Validation Failed",
+			infra: true,
+			unready: func(_ *testing.T, e *startEnv) {
+				e.gh.errs["EnsureLabel"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+			},
+			ready: func(*testing.T, *startEnv) {},
+		},
+		{
+			name:    "sin poder coger el cerrojo de la plantilla",
+			want:    "no-existe/software-factory-plantilla-",
+			infra:   true,
+			unready: func(_ *testing.T, e *startEnv) { e.locks = filepath.Join(e.locks, "no-existe") },
+			ready: func(t *testing.T, e *startEnv) {
+				if err := os.Mkdir(e.locks, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	}
+}
+
+// waitingStarts son las pruebas de lo que hace esperar al arranque.
+func waitingStarts() []waitingStart {
+	return append(infraStarts(), []waitingStart{
 		{
 			name: "sin la rama de desarrollo en GitHub",
 			want: "la rama de desarrollo develop no existe en GitHub",
@@ -450,11 +493,9 @@ func waitingStarts() []waitingStart {
 			ready:   pushDev,
 		},
 		{
-			name: "sin el login de Claude en sbx",
-			want: "secreto anthropic",
-			unready: func(_ *testing.T, e *startEnv) {
-				e.sbx.secrets = nil
-			},
+			name:    "sin el login de Claude en sbx",
+			want:    "secreto anthropic",
+			unready: func(_ *testing.T, e *startEnv) { e.sbx.secrets = nil },
 			ready: func(_ *testing.T, e *startEnv) {
 				e.sbx.mu.Lock()
 				defer e.sbx.mu.Unlock()
@@ -475,18 +516,16 @@ func waitingStarts() []waitingStart {
 			},
 		},
 		{
-			name: "con el tablero ambiguo",
-			want: "el tablero es ambiguo",
-			unready: func(_ *testing.T, e *startEnv) {
-				e.gh.ambiguous = true
-			},
+			name:    "con el tablero ambiguo",
+			want:    "el tablero es ambiguo",
+			unready: func(_ *testing.T, e *startEnv) { e.gh.ambiguous = true },
 			ready: func(_ *testing.T, e *startEnv) {
 				e.gh.mu.Lock()
 				defer e.gh.mu.Unlock()
 				e.gh.ambiguous = false
 			},
 		},
-	}
+	}...)
 }
 
 func TestStartWaitsUntilEverythingIsReady(t *testing.T) {
@@ -508,7 +547,7 @@ func TestStartWaitsUntilEverythingIsReady(t *testing.T) {
 					t.Fatalf("Start ha acabado sin esperar: %v", err)
 				default:
 				}
-				if logs := e.logs.String(); !strings.Contains(logs, "el arranque espera") || !strings.Contains(logs, tc.want) {
+				if logs := e.logs.String(); !strings.Contains(logs, tc.waits()) || !strings.Contains(logs, tc.want) {
 					t.Fatalf("el log no dice que espera por %q:\n%s", tc.want, logs)
 				}
 				tc.ready(t, e)

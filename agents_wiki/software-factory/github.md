@@ -38,7 +38,7 @@ Qué hace el paquete y en qué clases quedan sus errores está en arquitectura �
 - **Un 404 que no es error se mira con `isNotFound` antes de `classify`**: después ya es
   `*PermanentError`. Hoy son cuatro: `Permission` (`none`), `BranchExists` (`false`),
   `RemoveLabel` (el issue no tiene la etiqueta) y `EnsureLabel` (la etiqueta no existe y se crea).
-  Los dos primeros vienen de arquitectura §3.10; los otros dos, de la tarea 17.
+  Los dos primeros vienen de arquitectura §3.10; los otros dos, de lo medido contra GitHub.
 - **Un nombre que va en la ruta se escapa con `url.PathEscape`** si go-github no lo hace.
   `GetLabel`, `UpdateLabel` y `RemoveLabelForIssue` de go-github v93 meten el nombre de la
   etiqueta tal cual: con un `%` sale `invalid URL escape`, que `classify` toma por infraestructura
@@ -102,16 +102,21 @@ GitHub tarda en enseñar lo que se acaba de escribir: medido en la e2e, hasta 5 
 salen con el valor viejo). La prueba mira cada 2 s, así que son cotas por arriba.
 
 - **Nada del paquete da por hecho que una lectura ve la escritura de justo antes.** El paquete no
-  espera ni reintenta por esto: cómo lo trata `factory` se decide en las tareas 25 y 27.
-- Lo que puede pasar en `factory`: un `Cards` justo después de un `SetColumn` lee la columna vieja,
-  `OpenIssues` no ve un issue recién creado, y un `EnsureBoard` justo después de mover una tarjeta
-  puede no verla en su opción nueva y borrar esa opción si sobra (ADR-80).
+  espera ni reintenta por esto: lo trata `factory`.
+- **Entre vueltas, `Run` espera 20 s** tras una vuelta que ha trabajado (ADR-106 de
+  [ADR.md](ADR.md)), así que la vuelta siguiente lee el tablero, los issues y los comentarios con
+  las escrituras de la anterior ya a la vista. Si se baja de 5 s, vuelven los falsos (una tarjeta
+  recién pasada a Pendiente leída aún en Respondido da un «Respuesta no recogida»).
+- **Dentro de una vuelta nada espera**: lo que se lee justo después de escribir en la misma vuelta
+  puede salir viejo. En concreto, un `EnsureBoard` de `boardOp` justo después de mover una tarjeta
+  puede no verla en su opción nueva y borrar esa opción si sobra (ADR-80). Código nuevo de la vuelta
+  no decide nada con una lectura de lo que la misma vuelta acaba de escribir.
 - Una prueba contra GitHub que lea lo que acaba de escribir repite la lectura hasta verlo (ADR-82).
 
 ## Cómo se comportan de verdad las bibliotecas y la API
 
-Lo de GitHub se midió contra prueba-bucle-ralph: con lecturas en las tareas 17 y 18, y con
-escrituras en la e2e de la tarea 19 (2026-12-05), cada una en su «Resultado».
+Lo de GitHub se midió contra prueba-bucle-ralph: con lecturas, y con escrituras en la prueba e2e
+(2026-12-05).
 
 - **go-github v93**:
   - Sin `WithDisableRateLimitCheck`, tras una respuesta con `X-RateLimit-Remaining: 0` corta las
@@ -205,7 +210,7 @@ escrituras en la e2e de la tarea 19 (2026-12-05), cada una en su «Resultado».
 
 ## Sin comprobar
 
-- Repositorios y proyectos de **organización**: no había ninguna con la que probar (tarea 39).
+- Repositorios y proyectos de **organización**: no había ninguna con la que probar.
 
 ## Pruebas
 

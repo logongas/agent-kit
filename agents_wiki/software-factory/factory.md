@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo), al tocar el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y cómo son y se usan los fakes de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante.
+description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr) y el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante.
 ---
 
 # El arranque y el bucle de la fábrica (paquete factory)
@@ -11,6 +11,10 @@ código ([`startup.go`](/software-factory/engine/internal/factory/startup.go),
 [`clone.go`](/software-factory/engine/internal/factory/clone.go),
 [`board.go`](/software-factory/engine/internal/factory/board.go),
 [`pick.go`](/software-factory/engine/internal/factory/pick.go),
+[`loop.go`](/software-factory/engine/internal/factory/loop.go),
+[`retry.go`](/software-factory/engine/internal/factory/retry.go),
+[`turn.go`](/software-factory/engine/internal/factory/turn.go),
+[`cleanup.go`](/software-factory/engine/internal/factory/cleanup.go),
 [`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go)…). Aquí va lo que no se
 ve ahí.
 
@@ -33,6 +37,38 @@ ve ahí.
   construcción falla, el arranque espera.
 - **La carpeta temporal de `BuildTemplate` es la carpeta de trabajo**, no `/tmp`: el tar de la
   imagen ocupa más de 3 GB y `/tmp` puede ser tmpfs.
+- **Al arrancar, un error que en la vuelta sería del issue espera**: no hay issue al que culpar, y
+  solo paran `checkFatal` y el git local del clon (arquitectura §6 «Arranque», paso 5). Por eso un
+  paso nuevo de `Start` que hable con fuera va por `waitAtStart` y no por `infra` a secas: con
+  `infra`, un `*github.PermanentError` saldría como `*failure` y pararía el Engine. Espera con el
+  backoff de `infra` (1, 2, 5, 10 min), no cada `espera_min`.
+
+## Reglas al tocar el bucle y la vuelta
+
+- **La infraestructura es una lista cerrada** (`classify`, arquitectura §7, clase 2): un error que
+  se arregla repitiendo tiene que envolver uno de los de la lista. Si no, con el issue elegido es un
+  `*failure` del issue, y antes de elegir sube a `Run`, que espera con su backoff. No se añade a la
+  lista un error que solo sea «de fuera»: lo que no está en ella es del issue.
+- **Hay dos backoffs y no se mezclan** (ADR-109 de [ADR.md](ADR.md)): el de `infra` es local a cada
+  llamada; el campo `backoff` de `factory` es solo el de `Run` entre vueltas con error, y vuelve a 1
+  tras una vuelta buena. `infra` no usa el campo.
+- **El cerrojo compartido del daemon se suelta mientras se espera y antes de reiniciar el daemon**
+  (ADR-110): la vuelta lo tiene de principio a fin y `pause` lo suelta. `flock` va por descripción
+  de fichero abierta, así que el compartido propio bloquea el exclusivo propio: todo lo que coja el
+  exclusivo del daemon suelta antes el compartido. El reinicio sin esperar es una vez por llamada a
+  `infra`, también con `--run-once`. `abandon` corre cuando la vuelta ya lo ha soltado: si se le
+  añade algo que use sbx, no cuenta con él.
+- **La etiqueta la quita el `defer` de `labeled`** (ADR-108), registrado antes de `AddLabel`. `work`,
+  `respond` y `abandon` no la quitan.
+- **`closeCut` salta el issue con un `*failure`** y lo apunta como WARN (ADR-107); la
+  infraestructura, `errWouldWait` y la parada siguen subiendo. Es la única excepción a «antes de
+  elegir, un `*github.PermanentError` espera como infraestructura».
+- **Tras una vuelta trabajada, `Run` espera `readDelay`** (ADR-106). Cubre lo que lee la vuelta
+  siguiente, no lo que se lee dentro de la misma vuelta justo después de escribir (ver
+  [el retraso de las lecturas](github.md#retraso-de-las-lecturas-después-de-escribir)).
+- **`Run` mira la parada con `stopped(ctx)`, no con `ctx.Err()`**: con la parada devuelve nil a
+  propósito, y el linter `nilerr` lo marca si se ve tras `ctx.Err()`. No se pone `//nolint` (ver
+  [compilar y probar](compilar-y-probar.md)).
 
 ## Reglas al tocar el tablero y la elección
 
@@ -144,12 +180,32 @@ demás se prueban reales.
 - **El retraso de las lecturas de GitHub no se simula**: en el fake, una lectura ve lo que se
   acaba de escribir. Una prueba de `factory` no detecta código que dé por hecho que una lectura ve
   la escritura de justo antes; eso se razona con
-  [el retraso de las lecturas](github.md#retraso-de-las-lecturas-después-de-escribir).
+  [el retraso de las lecturas](github.md#retraso-de-las-lecturas-después-de-escribir). Las
+  pruebas de `Run` comprueban que espera `readDelay`, no que con él se lea lo escrito.
 - **Un helper o un campo nuevo se añade con la primera prueba que lo usa**: sin ella, el linter
-  `unused` falla (ADR-101). Por eso aún no hay helper para los comentarios de la persona.
+  `unused` falla (ADR-101).
 - **`sync.Mutex` no es reentrante**: los métodos y los helpers (`addIssue`, `putCard`,
   `removeByHand`) cogen `mu` solos, y las funciones internas que dicen «se llama con mu cogido» no
   lo cogen. Un helper que llame a un método del fake con `mu` cogido se queda bloqueado para
   siempre. Una prueba que toca los campos con el Engine en marcha en otra goroutine coge `mu`.
 - **Las variables de paquete de las pruebas** (`planningStatuses`, `testGitEnv`) no se modifican
   nunca.
+
+## Pruebas del arranque y del bucle
+
+- **Todo lo que espera se prueba dentro de `synctest.Test`**: las esperas de `Run` e `infra` son
+  minutos del reloj falso y la prueba acaba enseguida. Se comprueba cuánto ha esperado con
+  `time.Since` y en qué momento ha leído contando las llamadas al fake tras `synctest.Wait()`.
+- **`Run` en marcha va por `runInBackground`**, que devuelve la función que lo para y comprueba que
+  da nil. Con el Engine en marcha, las llamadas se cuentan con `ghCalls` y `sbxCalls`, que cogen el
+  mutex del fake.
+- **Las esperas se leen del log**: `waitsOf` e `infraWaits` dan, en orden, las que se han apuntado
+  con un mensaje. Una prueba que inyecta errores acaba con `requireSpent` (ADR-101).
+- **`startEnv`** (en [`startup_test.go`](/software-factory/engine/internal/factory/startup_test.go))
+  es el entorno de las pruebas de `Start` y `Run`; `started` da la factoría ya arrancada con las
+  llamadas y escrituras del arranque borradas, e `issueIn` abre un issue de la persona en una
+  columna. Su carpeta de cerrojos es un `t.TempDir()`: el exclusivo del daemon se prueba sin tocar
+  `/run/lock`.
+- **Sin costura en `work` y `respond`** (ADR-111): una prueba que necesita que fallen provoca el
+  error con los fakes (`errs["AddLabel"]` con `lost`, un error en `Cards`) o espera a que `work` lo
+  dé de verdad. No se añade un campo `func` a `factory` para cambiarlos.

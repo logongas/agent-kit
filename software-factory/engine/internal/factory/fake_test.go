@@ -123,6 +123,14 @@ func (f *fakeGitHub) putCard(n int, column string) {
 	f.cardOf(n).column = column
 }
 
+// addComment publica en el issue n un comentario de author con body, como en la web: no es una
+// escritura del Engine.
+func (f *fakeGitHub) addComment(n int, author, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.newComment(f.issues[n-1], author, body)
+}
+
 // cardOf devuelve la tarjeta del issue n y, si no tiene, se la añade sin columna.
 func (f *fakeGitHub) cardOf(n int) *fakeCard {
 	for _, c := range f.cards {

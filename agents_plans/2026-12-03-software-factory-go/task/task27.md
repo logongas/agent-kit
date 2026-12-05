@@ -110,7 +110,13 @@ Escenarios con fakes y git real:
 
 ## Cambios respecto al plan
 
-- **De la tarea 19**: «Mover» con una columna cuya opción de `Status` se ha borrado da (medido con un id de opción que no es del campo y con una opción borrada de verdad) un error GraphQL `VALIDATION`, que `github` da como `*github.BoardGoneError` (arquitectura §3.10, cambiado en la tarea 19 por decisión de la persona), así que `boardOp` rehace el tablero y repite. **Confirmado con la e2e de la tarea 19**: GitHub tarda en enseñar lo escrito (medido: hasta 3 s en `Cards` y hasta 5 s en `OpenIssues`). Riesgo: el `Cards` de la vuelta siguiente puede leer todavía la columna de antes del `SetColumn`. Cómo se resuelve se decide en esta tarea.
+- **De la tarea 19**: «Mover» con una columna cuya opción de `Status` se ha borrado da (medido con un id de opción que no es del campo y con una opción borrada de verdad) un error GraphQL `VALIDATION`, que `github` da como `*github.BoardGoneError` (arquitectura §3.10, cambiado en la tarea 19 por decisión de la persona), así que `boardOp` rehace el tablero y repite. **Confirmado con la e2e de la tarea 19**: GitHub tarda en enseñar lo escrito (medido: hasta 3 s en `Cards` y hasta 5 s en `OpenIssues`). Riesgo: el `Cards` de la vuelta siguiente puede leer todavía la columna de antes del `SetColumn`. *Resuelto en la tarea 25 por decisión de la persona*: `Run` espera `readDelay` (20 s) tras una vuelta que ha trabajado (ver «De la tarea 25»).
+- **De la tarea 25**:
+  - Pasan aquí, ampliando «Cuota agotada en el agente de fase», las pruebas de la tarea 25 que necesitan que `work` devuelva un error de verdad: con la cuota agotada, la etiqueta se quita, la línea final es `cuota` y no `cortada` (`abandon` no escribe nada con la vuelta ya cerrada), sin `RunOnce` `Run` espera con `backoff` y hace otra vuelta, y con `RunOnce` `Run` devuelve `errQuota` sin esperar.
+  - `turnCtx` no tiene aún `carpeta_issue`: se añade aquí, con `issueFolder`.
+  - Ya están `infra`, `classify`, `asFailure`, `failure`, `boardOp` (`f.addCard`, `f.setColumn`, `f.cards`), `turnCtx.end(result, reason)` (escribe la línea final y cierra la vuelta) y `telemetry.Ended`. `turn` pone la etiqueta (y escribe `fallo` si `AddLabel` da `*failure`) y la quita con un `defer`; `work` empieza en el paso 7.
+  - El retraso de las lecturas de GitHub entre vueltas (el `Cards` de la vuelta siguiente tras un `SetColumn`) está resuelto: `Run` espera `readDelay` (20 s) tras una vuelta que ha trabajado y acaba sin error (decisión de la persona en la tarea 25; especificación §6.2 «Entre vueltas», arquitectura §6).
+  - **Abierto para esta tarea**: la espera no cubre las lecturas dentro de la misma vuelta. Un `EnsureBoard` de `boardOp` (tablero desaparecido) justo después de un `SetColumn` de esta vuelta puede leer el tablero sin ese cambio. Hay que ver qué pasa en ese caso y decidir si hace falta algo.
 
 ## Referencias
 

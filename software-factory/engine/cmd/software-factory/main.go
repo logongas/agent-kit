@@ -150,7 +150,7 @@ func engine(ctx context.Context, opts options, cleared []string, lockDir string,
 		RunOnce: opts.runOnce,
 		Filter:  factory.ParseFilter(opts.issueFilter),
 	})
-	return start(ctx, f, log), ""
+	return serve(ctx, f, log), ""
 }
 
 // warnConfigMode avisa si el fichero de configuración, que lleva el token, no tiene permisos 600
@@ -178,15 +178,20 @@ func loadBrain(name, dir string) (brain.Brain, error) {
 	return brain.Load(sub)
 }
 
-// start arranca f y devuelve el código de salida: 0 si arranca o se para por una señal, 1 con un
-// error fatal o, con --run-once, si tendría que esperar.
-func start(ctx context.Context, f factory.Factory, log *slog.Logger) int {
+// serve arranca f, lanza su bucle y devuelve el código de salida: 0 si se para por una señal o, con
+// --run-once, tras una vuelta; 1 con un error fatal del arranque o, con --run-once, si tendría que
+// esperar o se ha acabado la cuota de Claude (especificación §2.1).
+func serve(ctx context.Context, f factory.Factory, log *slog.Logger) int {
 	if err := f.Start(ctx); err != nil {
 		if ctx.Err() != nil {
 			log.Info("parada durante el arranque")
 			return 0
 		}
 		log.Error("no se puede arrancar", "err", err)
+		return 1
+	}
+	if err := f.Run(ctx); err != nil {
+		log.Error("la vuelta no ha terminado", "err", err)
 		return 1
 	}
 	return 0

@@ -108,26 +108,26 @@ golangci-lint run
 
 Con fakes y `testing/synctest`:
 
-- [ ] Sin issues y `RunOnce` → una vuelta y nil, sin dormir.
-- [ ] Error de GitHub con `RunOnce` (en `Cards`, y en un `work` de prueba con la etiqueta ya puesta) → `Run` devuelve `errWouldWait` enseguida, sin esperar; en el segundo caso, con la etiqueta quitada y la línea final `cortada`. `main` saldría con 1.
-- [ ] `RunOnce` sin `do-proyecto` en la rama de desarrollo → `errWouldWait`; `main` saldría con 1.
-- [ ] `Run` llama a `abandon` con cualquier error de `turn` (`errWouldWait`, `errQuota`, error antes de elegir issue); con `errQuota` no escribe `cortada`.
-- [ ] Issue elegido → línea `iniciada` con su `vuelta` y su `tipo`, antes de `work`/`respond`.
-- [ ] Sin issues y sin `RunOnce` → duerme `espera_min` y vuelve a mirar.
-- [ ] `Cards` falla tres veces y sale a la cuarta → `infra` espera 1, 2 y 5 min y la vuelta sigue en la misma operación, sin empezar otra; el siguiente fallo vuelve a esperar 1.
-- [ ] `RateLimitError` con `Reset` dentro de 17 min → espera 17 min y 5 s.
-- [ ] `*github.PermanentError` con un issue ya elegido → `*failure`, sin esperar; `*git.PushRefusedError` → `*failure` con el mensaje.
-- [ ] `classify` y `asFailure`, con una tabla: un error sin clase es `*failure`; infraestructura, `errQuota`, `errWouldWait` y ctx pasan tal cual.
-- [ ] Tablero borrado con el Engine en marcha (`Cards` da `*github.BoardGoneError`) → `EnsureBoard` otra vez y `Cards` repetida una vez; si vuelve a fallar, espera de infraestructura con el motivo en el log.
-- [ ] Issue abierto en Hecho con «Cerrado» como último comentario de la fábrica → se cierra como completado; con «Cerrado sin fusionar» → *not planned*; con otro último comentario → no se toca.
-- [ ] `*github.PermanentError` en `Cards` (antes de elegir issue) → no culpa a ningún issue: `Run` espera con `backoff` y lo apunta en el log.
-- [ ] `syncBoard` con una escritura que falla → se apunta, sin esperar, y la vuelta sigue hasta `pick`.
-- [ ] Mientras `infra` espera, el cerrojo compartido del daemon está suelto (otro proceso puede cogerlo exclusivo).
-- [ ] Un `work` que devuelve `errQuota` → `Run` espera con `backoff` y hace otra vuelta; con `RunOnce`, devuelve el error sin esperar.
-- [ ] Sin `do-proyecto` → no se elige nada aunque haya candidatos.
-- [ ] Con un Pendiente → se pone la etiqueta, se llama a `work` y se quita la etiqueta al final, también si `work` devuelve error.
-- [ ] Con daemon que necesita reinicio → se reinicia con el cerrojo exclusivo (comprobado en un fichero de cerrojo de `t.TempDir()`).
-- [ ] `canWrite` se llama una vez por login y vuelta.
+- [x] Sin issues y `RunOnce` → una vuelta y nil, sin dormir.
+- [x] Error de GitHub con `RunOnce` (en `Cards`, y en un `work` de prueba con la etiqueta ya puesta) → `Run` devuelve `errWouldWait` enseguida, sin esperar; en el segundo caso, con la etiqueta quitada y la línea final `cortada`. `main` saldría con 1.
+- [x] `RunOnce` sin `do-proyecto` en la rama de desarrollo → `errWouldWait`; `main` saldría con 1.
+- [x] `Run` llama a `abandon` con cualquier error de `turn` (`errWouldWait`, `errQuota`, error antes de elegir issue); con `errQuota` no escribe `cortada`.
+- [x] Issue elegido → línea `iniciada` con su `vuelta` y su `tipo`, antes de `work`/`respond`.
+- [x] Sin issues y sin `RunOnce` → duerme `espera_min` y vuelve a mirar.
+- [x] `Cards` falla tres veces y sale a la cuarta → `infra` espera 1, 2 y 5 min y la vuelta sigue en la misma operación, sin empezar otra; el siguiente fallo vuelve a esperar 1.
+- [x] `RateLimitError` con `Reset` dentro de 17 min → espera 17 min y 5 s.
+- [x] `*github.PermanentError` con un issue ya elegido → `*failure`, sin esperar; `*git.PushRefusedError` → `*failure` con el mensaje.
+- [x] `classify` y `asFailure`, con una tabla: un error sin clase es `*failure`; infraestructura, `errQuota`, `errWouldWait` y ctx pasan tal cual.
+- [x] Tablero borrado con el Engine en marcha (`Cards` da `*github.BoardGoneError`) → `EnsureBoard` otra vez y `Cards` repetida una vez; si vuelve a fallar, espera de infraestructura con el motivo en el log.
+- [x] Issue abierto en Hecho con «Cerrado» como último comentario de la fábrica → se cierra como completado; con «Cerrado sin fusionar» → *not planned*; con otro último comentario → no se toca.
+- [x] `*github.PermanentError` en `Cards` (antes de elegir issue) → no culpa a ningún issue: `Run` espera con `backoff` y lo apunta en el log.
+- [x] `syncBoard` con una escritura que falla → se apunta, sin esperar, y la vuelta sigue hasta `pick`.
+- [x] Mientras `infra` espera, el cerrojo compartido del daemon está suelto (otro proceso puede cogerlo exclusivo).
+- [x] Un `work` que devuelve `errQuota` → `Run` espera con `backoff` y hace otra vuelta; con `RunOnce`, devuelve el error sin esperar.
+- [x] Sin `do-proyecto` → no se elige nada aunque haya candidatos.
+- [x] Con un Pendiente → se pone la etiqueta, se llama a `work` y se quita la etiqueta al final, también si `work` devuelve error.
+- [x] Con daemon que necesita reinicio → se reinicia con el cerrojo exclusivo (comprobado en un fichero de cerrojo de `t.TempDir()`).
+- [x] `canWrite` se llama una vez por login y vuelta.
 
 ## Cambios respecto al plan
 
@@ -145,6 +145,22 @@ Con fakes y `testing/synctest`:
   - Un id de opción de `Status` que no es del campo (lo que deja una opción borrada, comprobado también con una borrada de verdad) llega de GitHub como un error GraphQL `VALIDATION`, que `github` clasifica como 422 y, en el tablero, como `*github.BoardGoneError` (arquitectura §3.10, cambiado en la tarea 19 por decisión de la persona): `boardOp` sí rehace el tablero en ese caso.
   - Un `NOT_FOUND` de un issue o de una tarjeta que ya no existen en `AddCard` o `SetColumn` también es `*github.BoardGoneError`: `boardOp` rehace el tablero sin necesidad y repite con el mismo id, y el segundo fallo es infraestructura.
   - **Confirmado con la e2e de la tarea 19**: GitHub tarda en enseñar lo recién escrito (medido: hasta 5 s en `OpenIssues` y hasta 3 s en `Cards`). Riesgo: la lectura única del tablero de la vuelta (`Cards` + `OpenIssues`) puede no ver un `SetColumn` o un `AddCard` de la vuelta anterior, ni un issue recién creado, y el `EnsureBoard` de `boardOp` justo después de mover una tarjeta puede no ver que usa una opción sobrante y borrarla. Cómo se resuelve se decide en esta tarea.
+
+- **Hecho en la tarea 25** (decidido al implementarla; solo las dos últimas, por decisión de la persona, cambian `especificacion.md` y `arquitectura.md`):
+  - **Pruebas que necesitan que `work` falle** (decidido por el `decididor` por consenso): `work` y `respond` son métodos stub sin costura para las pruebas (un campo `work func(...)` en `factory` sería un mock parcial del propio objeto, contra arquitectura §5). Lo que se provoca con los fakes se prueba aquí: el error de GitHub con la etiqueta ya puesta, con `errs["AddLabel"]` con `lost` (la etiqueta se pone, la respuesta se pierde, `infra` da `errWouldWait`, el `defer` la quita y `abandon` escribe `cortada`); las ramas de `Run` con error, con un `*github.PermanentError` en `Cards`. Pasan a otras tareas, donde el error sale de verdad: «un `work` que devuelve `errQuota`» (backoff y otra vuelta; con `RunOnce`, `Run` lo devuelve sin esperar), «`abandon` no escribe `cortada` con `errQuota`» y «la etiqueta se quita también si `work` devuelve error» → tarea 27; lo mismo con `respond` → tarea 30; «error de GitHub con `RunOnce` dentro de `work`» → tarea 33.
+  - **La etiqueta la quita el `defer` de la vuelta, no `abandon`**: el `defer` se registra antes de `AddLabel` (si su respuesta se pierde, la etiqueta puede estar puesta) y la quita con `context.WithoutCancel` en toda salida, también con error o parada; `abandon` corre después, así que quitarla allí otra vez sería una llamada de más. La quita sin `infra` (con la parada no se puede esperar a GitHub): si falla se apunta, y la quita la vuelta siguiente del issue o la limpieza del arranque.
+  - **`abandon` usa `cleanClone`** (la limpieza del clon de `Start`) para el squash sin subir: hace también `MergeAbort` y `SwitchDev` de un merge en HEAD separado, que la tarea 33 pedía; con un límite de 2 min. No sube nada.
+  - **Un `*failure` al poner la etiqueta** (un `*github.PermanentError` de `AddLabel`) escribe la línea final `fallo` con su motivo y la vuelta acaba sin error: con el issue elegido, todo error es del issue (decisión 41).
+  - **`infra` lleva su propio `backoff` en cada llamada**; el campo `backoff` de `factory` es solo el de `Run` entre vueltas con error, y vuelve a 1 cuando una vuelta acaba bien. Si los compartieran, una operación que sale en una vuelta pondría a 1 la espera de la cuota, que dejaría de crecer.
+  - **Si falla una orden de sbx** (`sandbox.ErrUnavailable`), `infra` suelta el cerrojo compartido del daemon, mira `DaemonNeedsRestart` y, si lo reinicia (con el exclusivo, mirando otra vez con él), repite sin esperar, también con `--run-once`. Reinicia como mucho una vez por llamada a `infra`: si la orden sigue fallando tras reiniciar, espera como cualquier fallo de infraestructura (sin esto, un daemon que siempre dice que hay que reiniciarlo daría un bucle sin esperas). `restartDaemon` devuelve si ha reiniciado.
+  - **`infra` envuelve con la operación el error del issue** (`<operación>: <motivo>` en un `*failure`), para que el log y la línea `fallo` digan dónde falló.
+  - **`classify` toma `sandbox.ErrUnavailable` siempre por infraestructura**: con el issue elegido, quien usa el sandbox pregunta antes a `Exists` y, si sbx responde, ya devuelve `*failure` (tarea 26).
+  - **Las esperas del arranque pasan a `infra`, con lo que manda la tarea 24**: la etiqueta, la plantilla y el borrado de sandboxes tras el arreglo van por `waitAtStart`, que es `infra` tomando por infraestructura (`*startupError`) lo que la vuelta tomaría por un error del issue: un `*github.PermanentError` de `EnsureLabel`, un error sin clase de `removeSandboxes`, y en `ensureTemplate` los de `brain.Template()`, `lock.Exclusive` o la construcción sin plantilla anterior. Así siguen esperando (task24.md, «Esperas del arranque»: solo paran `checkFatal` y el git local del clon), ahora con `backoff` y no cada `espera_min`; con `--run-once`, `errWouldWait`. Se descartó dejarlos fatales, que cambiaba la tarea 24 sin decisión de la persona.
+  - **El 401 de `Account` al arrancar sigue parando** (especificación §6.1, paso 3): dentro de `infra` va como `fatalError`, que no deja ver el error de dentro. `fatalCloneError` pasa a llamarse `fatalError`.
+  - **`turnCtx` sin `carpeta_issue`**: ningún código de esta tarea la usa; la añade la tarea 27 con `issueFolder`.
+  - **`telemetry.Ended`** (nueva, junto a `Started`): la línea final de una vuelta.
+  - **Espera de 20 s entre vueltas** (*cambiado en la tarea 25 por decisión de la persona*, a propuesta del `decididor`): tras una vuelta que ha trabajado, `Run` espera `readDelay` (20 s) antes de la siguiente, por el retraso de las lecturas de GitHub (medido en la tarea 19). Con `--run-once` no espera y la parada corta la espera. Cambia el fragmento de `Run` de arquitectura §6 y añade «Entre vueltas» a especificación §6.2.
+  - **`closeCut` salta el issue con un error permanente** (*cambiado en la tarea 25 por decisión de la persona*): un `*failure` (un `*github.PermanentError`) al leer los comentarios o al cerrar un issue con el cierre cortado se apunta con un WARN (issue, operación y error) y ese issue se salta; la vuelta sigue con los demás hasta `pick`. Sin comentario ni telemetría. Los fallos de infraestructura siguen en `infra`. Antes paraba todas las vueltas. Anotado en especificación §6.2 paso 4 y arquitectura §6.
 
 ## Referencias
 

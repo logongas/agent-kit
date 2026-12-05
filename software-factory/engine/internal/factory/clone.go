@@ -22,53 +22,49 @@ type cloneFix struct {
 	pending bool
 }
 
-// fatalCloneError es un fallo del clon que volver a clonar no arregla: para el Engine.
-type fatalCloneError struct{ error }
+// fatalError es un fallo del arranque que ni esperar ni volver a clonar arreglan: para el Engine. No
+// deja ver el error de dentro, así que infra no lo repite aunque sea de infraestructura (un 401).
+type fatalError struct{ error }
 
 // cloneClass es lo que se hace con el error de un intento de preparar el clon.
 type cloneClass int
 
 const (
 	cloneReady   cloneClass = iota // el clon está listo
-	cloneStopped                   // la parada ha cortado las órdenes
-	cloneWait                      // git no llega a GitHub: se espera
+	cloneStopped                   // la parada ha cortado las órdenes, o con --run-once habría que esperar
 	cloneFatal                     // se para el Engine
 	cloneBroken                    // sin clase: el clon está roto y se arregla
 )
 
-// classifyClone clasifica el error de syncClone; stopping dice si ha llegado la parada.
+// classifyClone clasifica el error de syncClone tras infra, que ya ha esperado mientras git no
+// llegaba a GitHub; stopping dice si ha llegado la parada.
 func classifyClone(err error, stopping bool) cloneClass {
 	switch {
 	case err == nil:
 		return cloneReady
-	case stopping:
+	case stopping, errors.Is(err, errWouldWait):
 		return cloneStopped
-	case errors.As(err, new(*fatalCloneError)):
+	case errors.As(err, new(*fatalError)):
 		return cloneFatal
-	case errors.Is(err, git.ErrLimit), errors.As(err, new(*git.RemoteError)):
-		return cloneWait
 	default:
 		return cloneBroken
 	}
 }
 
 // prepareClone es el paso del clon (especificación §6.1, paso 4) como comprobación de waitFor: se
-// espera mientras la rama de desarrollo no exista en GitHub o git no llegue a GitHub. Un clon roto se
-// vacía y se vuelve a clonar, una vez por Start; lo que falle después es fatal.
+// espera mientras la rama de desarrollo no exista en GitHub, y con infra mientras git no llegue a
+// GitHub. Un clon roto se vacía y se vuelve a clonar, una vez por Start; lo que falle después es
+// fatal.
 func (f *factory) prepareClone(ctx context.Context) error {
 	if err := f.devOnGitHub(ctx); err != nil {
 		return err
 	}
 	for {
-		err := f.syncClone(ctx)
+		err := f.infra(ctx, "preparar el clon "+f.dirs.clone, f.syncClone)
 		switch classifyClone(err, ctx.Err() != nil) {
 		case cloneReady:
 			return nil
-		case cloneStopped:
-			return ctx.Err()
-		case cloneWait:
-			return notYet("preparar el clon %s: %v", f.dirs.clone, err)
-		case cloneFatal:
+		case cloneStopped, cloneFatal:
 			return err
 		}
 		// Si la rama se ha borrado en GitHub, el clon no tiene origin/<rama> sin estar roto.
@@ -158,7 +154,7 @@ func (f *factory) checkOrigin(ctx context.Context) error {
 	}
 	// f.url es la URL de la que se clona: cfg.Repo.URL() o, en las pruebas, el bare.
 	if u != f.url && !f.cfg.Repo.SameURL(u) {
-		return &fatalCloneError{fmt.Errorf("la carpeta de trabajo es de otro repositorio (origin %s, configurado %s): usa otra carpeta_trabajo o borra la vieja entera, clon/ e issues/", u, f.url)}
+		return &fatalError{fmt.Errorf("la carpeta de trabajo es de otro repositorio (origin %s, configurado %s): usa otra carpeta_trabajo o borra la vieja entera, clon/ e issues/", u, f.url)}
 	}
 	return nil
 }
@@ -175,7 +171,7 @@ func (f *factory) emptyClone() error {
 		err = emptyDir(clone)
 	}
 	if err != nil {
-		return &fatalCloneError{fmt.Errorf("el clon del Engine en %s no se puede usar ni rehacer: %w (antes: %w)", clone, err, f.fix.cause)}
+		return &fatalError{fmt.Errorf("el clon del Engine en %s no se puede usar ni rehacer: %w (antes: %w)", clone, err, f.fix.cause)}
 	}
 	return nil
 }
@@ -199,9 +195,9 @@ func emptyDir(dir string) error {
 
 // cleanClone deja el clon en la rama de desarrollo igual que origin/<rama>, sin cambios ni merges a
 // medias: con un solo Engine por repositorio, lo que haya es de una caída (especificación §6.1,
-// paso 4). Un merge a medias es de HEAD separado y se deshace antes de volver a la rama; un squash
-// sin subir se deshace con el reset. Si no se puede volver a la rama, el reset falla y su error
-// lleva el de la vuelta.
+// paso 4) o de una vuelta que se ha cortado (abandon). Un merge a medias es de HEAD separado y se
+// deshace antes de volver a la rama; un squash sin subir se deshace con el reset. Si no se puede
+// volver a la rama, el reset falla y su error lleva el de la vuelta.
 func (f *factory) cleanClone(ctx context.Context) error {
 	if f.repo.MergeInProgress() {
 		f.log.Warn("se deshace un merge a medias en el clon")

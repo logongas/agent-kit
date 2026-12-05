@@ -200,28 +200,38 @@ func TestEngineStopsIfAnotherFactoryHasTheRepo(t *testing.T) {
 	}
 }
 
-// startFunc es una factoría cuyo Start es la función.
-type startFunc func(context.Context) error
+// funcFactory es una factoría cuyo Start y Run son las funciones.
+type funcFactory struct{ start, run func(context.Context) error }
 
-func (s startFunc) Start(ctx context.Context) error { return s(ctx) }
+func (f funcFactory) Start(ctx context.Context) error { return f.start(ctx) }
 
-func TestStartExitCodes(t *testing.T) {
+func (f funcFactory) Run(ctx context.Context) error { return f.run(ctx) }
+
+func TestServeExitCodes(t *testing.T) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 	for _, tc := range []struct {
-		name string
-		ctx  context.Context
-		err  error
-		code int
+		name       string
+		ctx        context.Context
+		start, run error
+		code       int
 	}{
-		{"arranca", t.Context(), nil, 0},
-		{"error fatal o --run-once que tendría que esperar", t.Context(), errors.New("token no clásico"), 1},
-		{"parada por una señal", cancelled, context.Canceled, 0},
+		{"se para por una señal o acaba la vuelta de --run-once", t.Context(), nil, nil, 0},
+		{"error fatal del arranque o --run-once que tendría que esperar", t.Context(), errors.New("token no clásico"), nil, 1},
+		{"parada por una señal durante el arranque", cancelled, context.Canceled, nil, 0},
+		{"--run-once con una vuelta que tendría que esperar", t.Context(), nil, errors.New("con --run-once no se espera"), 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := startFunc(func(context.Context) error { return tc.err })
-			if code := start(tc.ctx, f, slog.New(slog.DiscardHandler)); code != tc.code {
+			ran := false
+			f := funcFactory{
+				start: func(context.Context) error { return tc.start },
+				run:   func(context.Context) error { ran = true; return tc.run },
+			}
+			if code := serve(tc.ctx, f, slog.New(slog.DiscardHandler)); code != tc.code {
 				t.Errorf("código %d, se esperaba %d", code, tc.code)
+			}
+			if want := tc.start == nil; ran != want {
+				t.Errorf("Run lanzado = %v, se esperaba %v", ran, want)
 			}
 		})
 	}

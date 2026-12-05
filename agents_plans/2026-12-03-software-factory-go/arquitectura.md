@@ -894,7 +894,7 @@ Reglas:
      - *Cambiado en la tarea 24 por decisión de la persona.*
   3. `waitReady`, un bucle cada `espera_min` hasta que todo cuadra: secreto `anthropic`, daemon, `origin/<rama>` y el skill `do-proyecto` (con `HasFile` en el clon ya traído) y un tablero sin ambigüedad (`EnsureBoard` devuelve `github.ErrAmbiguousBoard` si hay varios proyectos con el nombre del repositorio y ninguno o más de uno está enlazado; especificación 6.1.7). Con `--run-once` no espera: devuelve `errWouldWait` y `main` sale con 1.
   4. `warn`: secreto `github`; `persona` igual a la cuenta del token (las menciones no le notificarán). El aviso por `red` con GitHub o `**` queda solo para el caso de que la denegación por sandbox falle (especificación 8.2).
-  5. Tablero (el que ha dejado listo `waitReady`), etiqueta, plantilla (`ensureTemplate`) y limpieza de restos: **nunca sube nada de un sandbox**; los de issues en el bucle se devuelven a `origin/issue-N` con `ResetTo` y los demás se borran. Si el issue está en el bucle pero `origin/issue-N` ya no existe, su sandbox también se borra: el paso 7 de la vuelta crea la rama otra vez desde `origin/<rama>`.
+  5. Tablero (el que ha dejado listo `waitReady`), etiqueta, plantilla (`ensureTemplate`) y limpieza de restos. La etiqueta, la plantilla y el borrado de sandboxes tras el arreglo van dentro de `infra` (con `backoff`; con `--run-once`, `errWouldWait`), y cualquier error suyo espera, también el que en la vuelta sería del issue (un `*github.PermanentError`, la plantilla del Brain, el cerrojo de la plantilla): al arrancar solo paran `checkFatal` y el git local del clon (*cambiado en la tarea 25*: antes esperaban cada `espera_min`). **Nunca sube nada de un sandbox**; los de issues en el bucle se devuelven a `origin/issue-N` con `ResetTo` y los demás se borran. Si el issue está en el bucle pero `origin/issue-N` ya no existe, su sandbox también se borra: el paso 7 de la vuelta crea la rama otra vez desde `origin/<rama>`.
 
 **Vuelta (6.2)**, en `Run`:
 
@@ -902,8 +902,8 @@ Reglas:
 for ctx.Err() == nil {
     worked, err := f.turn(ctx)
     if err != nil || ctx.Err() != nil {
-        // Always: undo what the turn left half done and, if its "iniciada" line has no
-        // final line yet, write "cortada" (especificación 6.10).
+        // Siempre: deshacer lo que la vuelta dejó a medias y, si su línea «iniciada» aún no
+        // tiene línea final, escribir «cortada» (especificación 6.10).
         f.abandon(context.WithoutCancel(ctx))
     }
     switch {
@@ -918,12 +918,17 @@ for ctx.Err() == nil {
         f.backoff.wait(ctx, err)
         continue
     }
+    f.backoff = backoff{} // tras una vuelta buena, la espera por error vuelve a 1 min
     if f.opts.RunOnce { return nil }
-    if !worked { sleep(ctx, f.cfg.Wait) }
+    wait := readDelay // 20 s: GitHub tarda en dar en sus lecturas lo recién escrito (especificación 6.2, «Entre vueltas»)
+    if !worked { wait = f.cfg.Wait }
+    sleep(ctx, wait)
 }
 ```
 
-`turn` hace los pasos 1–5 (daemon con el cerrojo, `ensureTemplate` si la plantilla falta, ha cambiado o tiene más de 7 días —decisión 11; si no se puede construir y hay una anterior, sigue con ella—, `do-proyecto` (si falta, con `--run-once` devuelve `errWouldWait`), `Cards` una vez, sincronizar, limpiar sin subir nada, cerrar los issues abiertos en Hecho con «Cerrado» como último comentario de la fábrica, `pick`). **Sincronizar** (`syncBoard`) es la excepción a la decisión 13: no va dentro de `infra`; un fallo se apunta y la vuelta sigue (especificación 6.2.3), porque solo escribe un reflejo. Un `*github.PermanentError` en los pasos 1–5, antes de elegir issue, no tiene issue al que culpar: se trata como infraestructura (espera con `backoff`) y se apunta claro en el log. Con el issue elegido, `turn` escribe la línea `iniciada` (`telemetry.Started`) y marca la vuelta como abierta en `turnCtx`; pone la etiqueta (con un `defer` que la quita con `context.WithoutCancel`) y llama a `respond` (Respondido) o a `work` (en el bucle). `work` sigue los pasos 6–12 con un método por paso: la carpeta del issue (`issueFolder`) y el tope se calculan **dentro de `work` y de `respond`**, después del `Fetch` del paso 7, para que un `*failure` suyo (varias carpetas de planes, un `ls-tree` que falla) pase por la línea de vuelta y la cuenta de fallos.
+*Cambiado en la tarea 25 por decisión de la persona*: tras una vuelta que ha trabajado, `Run` espera `readDelay` (20 s) antes de la siguiente, para que no lea el tablero ni los comentarios de antes de las escrituras de la anterior; antes empezaba enseguida. La parada corta la espera, y con `--run-once` no se llega a ella.
+
+`turn` hace los pasos 1–5 (daemon con el cerrojo, `ensureTemplate` si la plantilla falta, ha cambiado o tiene más de 7 días —decisión 11; si no se puede construir y hay una anterior, sigue con ella—, `do-proyecto` (si falta, con `--run-once` devuelve `errWouldWait`), `Cards` una vez, sincronizar, limpiar sin subir nada, cerrar los issues abiertos en Hecho con «Cerrado» como último comentario de la fábrica —un `*failure` de uno de ellos se apunta y ese issue se salta; *cambiado en la tarea 25 por decisión de la persona*—, `pick`). **Sincronizar** (`syncBoard`) es la excepción a la decisión 13: no va dentro de `infra`; un fallo se apunta y la vuelta sigue (especificación 6.2.3), porque solo escribe un reflejo. Un `*github.PermanentError` en los pasos 1–5, antes de elegir issue, no tiene issue al que culpar: salvo al cerrar los cierres cortados, que sí tienen issue y lo saltan, se trata como infraestructura (espera con `backoff`) y se apunta claro en el log. Con el issue elegido, `turn` escribe la línea `iniciada` (`telemetry.Started`) y marca la vuelta como abierta en `turnCtx`; pone la etiqueta (con un `defer` que la quita con `context.WithoutCancel`) y llama a `respond` (Respondido) o a `work` (en el bucle). `work` sigue los pasos 6–12 con un método por paso: la carpeta del issue (`issueFolder`) y el tope se calculan **dentro de `work` y de `respond`**, después del `Fetch` del paso 7, para que un `*failure` suyo (varias carpetas de planes, un `ls-tree` que falla) pase por la línea de vuelta y la cuenta de fallos.
 
 **Con el issue elegido, todo error es del issue** (especificación 6.9, decisión 41): `work` y `respond` convierten con `asFailure` cualquier error que no sea de infraestructura conocida (`infra` solo devuelve cuando la operación sale, cuando el error no es de infraestructura, con `errWouldWait` o con ctx), `errQuota`, `errWouldWait` ni ctx en un `*failure{err.Error()}`. Así un `Merge` del host que falla aunque `MergeConflicts` dijo limpio, un error de `ls-tree` o un dato que no cuadra acaban en la línea `fallo` y, tras `fallos_max`, en la ronda `fallos`, en vez de subir a `Run` y repetir el mismo issue para siempre.
 
@@ -998,7 +1003,7 @@ Cuatro clases, sin sentinelas de más. Ante la duda se elige la que menos riesgo
    }
    func (e *failure) Error() string
    ```
-   Lo crean `runAgent`, `land` (también con el push de `issue-N` rechazado o rehusado y con un estado de git inválido), `issueFolder`, `closeIssue`, `bringDevBranch`, la creación o el uso del sandbox del issue o de la red de seguridad (con `Exists` respondiendo), `infra` cuando GitHub devuelve `*github.PermanentError` o git `*git.PushRefusedError`, y `asFailure` con **cualquier otro error sin clase** una vez elegido el issue (decisión 31 de este diseño). `work` y `respond` lo detectan con `errors.As` y hacen lo de 6.9: los commits ya los ha subido o descartado `land` según `discardCommits`; escriben la línea `vuelta` con `fallo` y `motivo` y, si hay `fallos_max` seguidos, abren la ronda. Después **devuelven nil**: para el bucle la vuelta ha terminado.
+   Lo crean `runAgent`, `land` (también con el push de `issue-N` rechazado o rehusado y con un estado de git inválido), `issueFolder`, `closeIssue`, `bringDevBranch`, la creación o el uso del sandbox del issue o de la red de seguridad (con `Exists` respondiendo), `infra` cuando GitHub devuelve `*github.PermanentError` o git `*git.PushRefusedError` (`closeCut` no lo convierte en fallo de vuelta: lo apunta y salta el issue; *cambiado en la tarea 25 por decisión de la persona*), y `asFailure` con **cualquier otro error sin clase** una vez elegido el issue (decisión 31 de este diseño). `work` y `respond` lo detectan con `errors.As` y hacen lo de 6.9: los commits ya los ha subido o descartado `land` según `discardCommits`; escriben la línea `vuelta` con `fallo` y `motivo` y, si hay `fallos_max` seguidos, abren la ronda. Después **devuelven nil**: para el bucle la vuelta ha terminado.
 2. **Infraestructura:** errores de GitHub que no son `PermanentError` (5xx, red, 401 con `ErrUnauthorized`, cupo; `*github.BoardGoneError` después del segundo intento de `boardOp`), `*git.RemoteError`, `sandbox.ErrUnavailable` con sbx sin responder (`Exists` falla) o de `BuildTemplate` (docker y el tar de la imagen, sin preguntar a `Exists`; precisado en la tarea 22), y los límites de las órdenes cortas. Es una lista cerrada: lo que no está aquí, con el issue elegido, es `*failure`. **No suben a `Run`**: cada operación que habla con fuera va envuelta en
    ```go
    // infra repeats op until it works, the context ends or the error is not infrastructure.

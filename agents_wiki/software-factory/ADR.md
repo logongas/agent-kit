@@ -1213,8 +1213,9 @@ quedaría sin columna. Comparar por el nombre de la columna: GitHub decide por i
 conserva.
 **Consecuencias:** comprobado contra GitHub que con el id se conservan la opción, su id y sus
 tarjetas. Un `EnsureBoard` justo después de mover una tarjeta puede no verla aún en su opción nueva
-(retraso de las lecturas, ver [github.md](github.md)) y borrar esa opción si sobra; cómo lo evita
-`factory` está aún sin decidir.
+(retraso de las lecturas, ver [github.md](github.md)) y borrar esa opción si sobra. Entre vueltas lo
+evita la espera de ADR-106; dentro de una misma vuelta, el `EnsureBoard` de `boardOp` justo después
+de un `SetColumn` sigue pudiendo hacerlo, y `factory` aún no lo evita.
 
 ## ADR-81 · `EnsureBoard` lee los proyectos con `fields(first: 100)`, y un proyecto sin `Status` o que desaparece es `*BoardGoneError`
 
@@ -1669,3 +1670,108 @@ y el arranque espera.
 esa plantilla es de otro Dockerfile, sin lo que ha cambiado en el Brain.
 **Consecuencias:** un cambio en la plantilla del Brain que no construye para la factoría hasta que
 se arregle; una plantilla que solo es vieja nunca la para.
+
+## ADR-106 · Tras una vuelta que ha trabajado, `Run` espera 20 s antes de la siguiente
+
+**Contexto:** GitHub tarda en enseñar lo recién escrito: hasta 5 s en `OpenIssues` y 3 s en
+`Cards` (ver [github.md](github.md#retraso-de-las-lecturas-después-de-escribir)). Cada vuelta lee
+el tablero, los issues y los comentarios al empezar y no recuerda nada de la anterior
+(especificación §6.2). Si empieza justo después, lee el estado de antes de las escrituras de la
+anterior: una tarjeta recién pasada de Respondido a Pendiente se lee aún en Respondido y se
+publica un «Respuesta no recogida» falso; también puede leer una fase en vez de Humano, un issue
+recién cerrado como abierto o comentarios viejos para `decidir-fase`.
+**Decisión:** después de una vuelta que ha trabajado un issue y ha acabado sin error, `Run` espera
+`readDelay` (20 s) antes de la siguiente
+([`loop.go`](/software-factory/engine/internal/factory/loop.go)). Sin issues duerme `espera_min`;
+tras un error, el backoff. Con `--run-once` no espera y la parada corta la espera. Está en
+especificación §6.2 «Entre vueltas» y en el fragmento de `Run` de arquitectura §6.
+**Alternativas descartadas:** no hacer nada: da los falsos de arriba. Leer hasta ver lo escrito:
+la vuelta siguiente no sabe qué escribió la anterior, porque el Engine no recuerda nada entre
+vueltas. Comprobar la telemetría del issue en `pick`: solo cubre la columna del issue trabajado,
+no los comentarios ni los demás issues. 30 s: la persona eligió 20 s, cuatro veces el retraso
+más largo medido.
+**Consecuencias:** cada vuelta trabajada cuesta 20 s más. La espera cubre lo que se lee en la
+vuelta siguiente, no lo que se lee dentro de la misma vuelta justo después de escribir (ver
+ADR-80).
+
+## ADR-107 · `closeCut` salta el issue en Hecho que GitHub no deja comprobar o cerrar, y lo apunta como WARN en el log
+
+**Contexto:** antes de elegir, cada vuelta cierra los issues abiertos en Hecho cuyo cierre se cortó
+(especificación §6.2, paso 4). Un error de GitHub que repetir no arregla (un 404 al leer sus
+comentarios, un 422 al cerrarlo) antes de elegir no tiene issue al que culpar y se espera como
+infraestructura: un solo issue así paraba todas las vueltas, una tras otra.
+**Decisión:** `closeCut` ([`cleanup.go`](/software-factory/engine/internal/factory/cleanup.go))
+apunta ese `*failure` como WARN en `engine.log`, con el issue, la operación y el error, salta el
+issue y sigue con los demás hasta `pick`. Sin comentario en el issue y sin línea de telemetría. Un
+fallo de infraestructura, `errWouldWait` y la parada siguen subiendo como siempre.
+**Alternativas descartadas:** parar la vuelta, como decía el plan: un issue roto deja la fábrica
+entera sin trabajar. Avisar con un comentario en el issue: es justo lo que GitHub está
+rechazando. Una línea en su telemetría: la telemetría es por vuelta con el issue elegido, y este
+no se elige.
+**Consecuencias:** la persona solo lo ve en el log, y el WARN sale en cada vuelta hasta que cierra
+el issue o le cambia la tarjeta a mano.
+
+## ADR-108 · La etiqueta «agente trabajando» la quita un `defer` de la vuelta, no `abandon`
+
+**Contexto:** la etiqueta se quita al acabar toda vuelta, también la que falla o se corta
+(especificación §6.2, paso 12). Arquitectura §7 y §8 ponen «quitar la etiqueta» dentro de
+`abandon`, pero `abandon` solo corre cuando la vuelta acaba con error o con la parada. Además, la
+respuesta de `AddLabel` se puede perder con la etiqueta ya puesta.
+**Decisión:** `labeled` ([`turn.go`](/software-factory/engine/internal/factory/turn.go)) registra,
+antes de `AddLabel`, un `defer` que la quita con `context.WithoutCancel` en toda salida, sin
+`infra`: con la parada no se puede esperar a GitHub. Si falla, se apunta como WARN y la quita la
+vuelta siguiente de ese issue. `abandon` no la toca.
+**Alternativas descartadas:** quitarla en `abandon`: haría falta el `defer` igual para las vueltas
+buenas, y sería una llamada de más. Registrar el `defer` después de un `AddLabel` que sale bien: con
+la respuesta perdida, la etiqueta se quedaría puesta. Quitarla dentro de `infra`: con la parada,
+el `ctx` ya no deja esperar.
+**Consecuencias:** quien añada salidas a `work` o `respond` no quita la etiqueta; lo que se añada a
+`abandon` no la toca.
+
+## ADR-109 · `infra` lleva su propio backoff en cada llamada, separado del de `Run`
+
+**Contexto:** hay dos esperas con la misma serie 1, 2, 5, 10 min (especificación §6.9): la de
+`infra` entre intentos de una operación, y la de `Run` entre vueltas que acaban con error
+(`errQuota` o un error antes de elegir). `factory` tiene un campo `backoff` (arquitectura §4).
+**Decisión:** cada llamada a `infra` empieza su backoff en 1 min
+([`retry.go`](/software-factory/engine/internal/factory/retry.go)). El campo `backoff` de `factory`
+es solo el de `Run`, y vuelve a 1 cuando una vuelta acaba bien
+([`loop.go`](/software-factory/engine/internal/factory/loop.go)).
+**Alternativas descartadas:** un solo backoff para los dos: si se pusiera a 1 al salir cualquier
+operación, con la cuota de Claude agotada cada vuelta lo pondría a 1 antes de llegar a la sesión, y
+la espera de la cuota no crecería nunca; si no se pusiera a 1, un fallo de red de hace horas haría
+esperar 10 min al siguiente.
+**Consecuencias:** la espera por cuota crece de vuelta en vuelta; la de infraestructura empieza en
+1 min en cada operación que falla, aunque otra de la misma vuelta ya haya esperado.
+
+## ADR-110 · Si falla una orden de sbx, `infra` reinicia el daemon sin esperar y una sola vez por operación, después de soltar su cerrojo compartido
+
+**Contexto:** una orden de sbx puede fallar porque el daemon pide reinicio (especificación §8.6).
+Reiniciarlo para los sandboxes de todas las factorías de la máquina. La vuelta tiene el cerrojo
+compartido del daemon, y `flock` es de la descripción de fichero abierta, no del proceso (ver
+[lock.md](lock.md)): el exclusivo que coge `restartDaemon` abre el fichero otra vez y espera al
+compartido de la propia factoría.
+**Decisión:** `pause` ([`retry.go`](/software-factory/engine/internal/factory/retry.go)) suelta
+primero el compartido. Si el error es `sandbox.ErrUnavailable` y el daemon se ha reiniciado (con el
+exclusivo, mirando otra vez si hace falta), repite la operación sin esperar, también con
+`--run-once`. Solo la primera vez en cada llamada a `infra`: si la orden vuelve a fallar, espera con
+el backoff como cualquier fallo de infraestructura. Antes de repetir vuelve a coger el compartido.
+**Alternativas descartadas:** esperar también tras reiniciar: el reinicio es el arreglo, y con
+`--run-once` daría `errWouldWait` por algo ya arreglado. Reiniciar cada vez que lo pida: un daemon
+que siempre pide reinicio daría un bucle de reinicios sin esperas que para los sandboxes de toda la
+máquina. Reiniciar con el compartido cogido: la factoría se bloquea a sí misma.
+**Consecuencias:** cualquier código de `factory` que coja el exclusivo del daemon tiene que haber
+soltado antes el compartido de la vuelta.
+
+## ADR-111 · `work` y `respond` no tienen costura para las pruebas
+
+**Contexto:** algunas ramas de `Run` y de la vuelta (un `work` que da `errQuota`, la etiqueta que
+se quita cuando `work` falla) necesitan que `work` o `respond` fallen, y mientras eran un esbozo no
+fallaban nunca.
+**Decisión:** son métodos de `factory` sin costura. Lo que se puede provocar con los fakes se prueba
+con ellos (un error inyectado en `AddLabel` o en `Cards`); el resto se prueba donde el error sale de
+verdad, con el `work` y el `respond` completos.
+**Alternativas descartadas:** un campo `work func(...)` en `factory` que las pruebas cambian: sería
+un mock parcial del propio objeto, y los únicos fakes de la arquitectura son los de GitHub y sbx.
+**Consecuencias:** una prueba de `factory` no cambia ningún método de `factory`: provoca los errores
+desde `fakeGitHub`, `fakeSandboxes`, git real o el agente falso.

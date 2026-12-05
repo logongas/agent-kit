@@ -50,9 +50,8 @@ func TestClassifyClone(t *testing.T) {
 		{"sin error", nil, false, cloneReady},
 		{"sin error y con la parada", nil, true, cloneReady},
 		{"con la parada", remote, true, cloneStopped},
-		{"*RemoteError", fmt.Errorf("envuelto: %w", remote), false, cloneWait},
-		{"ErrLimit", fmt.Errorf("git clone: %w de 10m", git.ErrLimit), false, cloneWait},
-		{"fatal", &fatalCloneError{errors.New("de otro repositorio")}, false, cloneFatal},
+		{"--run-once que tendría que esperar", fmt.Errorf("%w: preparar el clon: %w", errWouldWait, remote), false, cloneStopped},
+		{"fatal", &fatalError{errors.New("de otro repositorio")}, false, cloneFatal},
 		{"sin clase", errors.New("git status: exit status 128"), false, cloneBroken},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -364,7 +363,7 @@ func TestStartRepeatsTheFixWhileGitHubIsUnreachable(t *testing.T) {
 		go func() { done <- f.Start(ctx) }()
 
 		synctest.Wait()
-		if logs := e.logs.String(); !strings.Contains(logs, "el arranque espera") || !strings.Contains(logs, "unable to access") {
+		if logs := e.logs.String(); !strings.Contains(logs, infraWait) || !strings.Contains(logs, "unable to access") {
 			t.Fatalf("el log no dice que espera a GitHub:\n%s", logs)
 		}
 		leftover := filepath.Join(e.clone, "a-medias")
@@ -495,7 +494,7 @@ func TestStartWaitsToRemoveTheSandboxes(t *testing.T) {
 				go func() { done <- f.Start(ctx) }()
 
 				synctest.Wait()
-				if logs := e.logs.String(); !strings.Contains(logs, "el arranque espera") || !strings.Contains(logs, "borrar los sandboxes de la factoría: sbx no responde") {
+				if logs := e.logs.String(); !strings.Contains(logs, infraWait) || !strings.Contains(logs, `operación="borrar los sandboxes de la factoría" err="sbx no responde`) {
 					t.Fatalf("el log no dice que espera para borrar los sandboxes:\n%s", logs)
 				}
 				<-time.After(e.cfg.Wait)
