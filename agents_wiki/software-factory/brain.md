@@ -1,5 +1,5 @@
 ---
-description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué es proyecto/ con el do-proyecto de ejemplo (embebido pero no copiado al sandbox, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
+description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué lee y qué devuelve do-factory-siguiente-fase (la entrada, la salida estructurada, el caso Humano con dudas.md y commit sin push, los skills de fase de ~/.claude/skills/, cómo reconoce el merge de la rama de desarrollo), qué es proyecto/ con el do-proyecto de ejemplo (embebido pero no copiado al sandbox, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
 ---
 
 # El Brain (paquete `brain`)
@@ -97,6 +97,40 @@ y descompone con NFKD (ADR-26). Lo que hay que saber al usarlo:
   [banco de skills](compilar-y-probar.md#banco-de-pruebas-de-los-skills-tag-skills), con la salida
   exacta.
 
+## `do-factory-siguiente-fase`: el agente `decidir-fase`
+
+[`do-factory-siguiente-fase`](/software-factory/brain/java-angular/skills/do-factory-siguiente-fase/SKILL.md)
+decide la fase del issue al principio de cada vuelta, solo leyendo. Sus reglas de decisión son las
+de la versión en bash; lo que cambia es de dónde lee y qué devuelve.
+
+- **Todo lo del issue sale de `~/factory/entrada.json`**: `issue`, `comentarios` (solo los de la
+  fábrica), `estado`, `fases`, `carpeta_issue`, `rama`, `rama_issue`, `wiki` y `planes`. El sandbox
+  no llega a GitHub. El subagente refutador de «Antes de devolver Terminado» también lee el issue de
+  la entrada.
+- **Devuelve la salida estructurada** de
+  [`decidir-fase.v1.json`](/software-factory/engine/internal/agent/schemas/decidir-fase.v1.json):
+  `{version, fase, motivo, dudas}`, con el `motivo` en una línea y una sola unidad de trabajo, que se
+  le pasa tal cual al agente de la fase. No hay líneas `MOTIVO:` ni `FASE:`.
+- **En el caso Humano** (reglas 1 y 4; con la 3 las dudas ya están escritas) escribe
+  `<carpeta_issue>/dudas.md`, creando la carpeta si no existe, y hace un commit `[Humano] <motivo>`
+  solo con ese fichero, **sin push**: lo sube la fábrica después de comprobar que el commit no toca
+  nada más (`mayChange` de [`session.go`](/software-factory/engine/internal/factory/session.go) solo
+  deja `<carpeta>/dudas.md` a `decidir-fase`). Con `Humano`, por cualquiera de las tres reglas,
+  devuelve en `dudas` todas las abiertas de `dudas.md`, al menos una; sus opciones van sin «Otra» ni
+  «(recomendada)», que en `dudas.md` sí van (ADR-146 de [ADR.md](ADR.md)).
+- **Los skills de fase se leen de `~/.claude/skills/`**, y el `SKILL.md` lo dice expresamente:
+  prueba-bucle-ralph, y cualquier proyecto que venga de la versión en bash, trae en su
+  `.claude/skills/` los `do-factory-*` de bash con los mismos nombres. Lo mismo vale para el propio `/do-factory-siguiente-fase`: la especificación
+  dice que un skill personal gana a uno del proyecto con el mismo nombre, así que tendría que
+  lanzarse el del Brain, pero **no se ha comprobado en una sesión real**. El banco no deja verlo
+  (ver [compilar y probar](compilar-y-probar.md#banco-de-pruebas-de-los-skills-tag-skills)).
+- **El merge de la rama de desarrollo**, después del cual toca Depurando, se reconoce por
+  `Merge branch '<rama>' into issue-N` (el mensaje que pone la fábrica, en
+  [`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go)), por un commit
+  `[Fusionando] …` (`do-factory-fusionar`) o por un merge de la persona que trae `<rama>`. Si cambia
+  el mensaje de `devbranch.go`, se cambia también el skill.
+- Lo prueban los casos `decidir-*` del banco de skills, con Claude.
+
 ## Los scripts de los skills se lanzan con su intérprete delante
 
 Un script de un skill se lanza siempre con su intérprete y la ruta: `bash <ruta>` los del Brain
@@ -117,7 +151,7 @@ tiene en su `.claude/skills/do-proyecto/`; los agentes no lo tocan nunca (`contr
   la carga: `WriteHomeTar` solo lleva `skills/` y `agents/`, `Load` solo mira `brain.json`,
   `plantilla/Dockerfile` y los `SKILL.md` de `skills/`, y el hash de la plantilla solo cubre
   `plantilla/`. Lo usa el banco de skills, que lo pone en un commit encima de la `base` de un caso
-  que no lo trae (ADR-141 de [ADR.md](ADR.md)).
+  que no lo trae (ADR-141 de [ADR.md](ADR.md)), salvo si el caso lleva `sin_do_proyecto` (ADR-145).
 - **`proyecto.sh` es POSIX `sh`**: se lanza con `sh`, que puede ser dash, así que nada de bashismos.
   `[ a -nt b ]` no es POSIX (shellcheck SC3013): para saber si un fichero es más nuevo que otro se
   usa `find a -newer b`, como en `dependencias_cliente`, que solo hace `npm ci` si falta

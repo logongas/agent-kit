@@ -58,15 +58,17 @@ go test ./...
 SF_IT_SBX=1 go test -tags skills -run 'Skills/decidir' ./engine/internal/factory/...
 ```
 
-- [ ] El `grep` no encuentra nada, salvo la mención al skill `do-factory-planes-desfasados`.
-- [ ] Los tres casos pasan en sesión real: la salida pasa `agent.Decode` y la fase es la esperada.
-- [ ] El caso Humano solo toca `dudas.md`, con `forbidden` vacío, y deja el sandbox en `issue-N` sin operaciones a medias (`GitState`).
-- [ ] Revisión: las reglas de decisión son las de hoy, y el diff contra la copia de la tarea 08 solo cambia entrada, salida y referencias.
+- [x] El `grep` no encuentra nada, salvo la mención al skill `do-factory-planes-desfasados`.
+- [x] Los tres casos pasan en sesión real: la salida pasa `agent.Decode` y la fase es la esperada.
+- [x] El caso Humano solo toca `dudas.md`, con `forbidden` vacío, y deja el sandbox en `issue-N` sin operaciones a medias (`GitState`).
+- [x] Revisión: las reglas de decisión son las de hoy, y el diff contra la copia de la tarea 08 solo cambia entrada, salida y referencias.
 
 ## Cambios respecto al plan
 
 - **Casos del banco** (de la tarea 34): cada caso es una carpeta `engine/internal/factory/testdata/skills/<caso>/` con `caso.json` (`base`: la rama o el commit de prueba-bucle-ralph del que sale `issue-N`; `resultado`: los campos que tiene que llevar la salida, con su valor; `commits`: el prefijo de los commits, al menos uno y todos con él, o vacío si no tiene que dejar ninguno) y `entrada.json` (la entrada de la sesión: de ella salen también el issue, la vuelta, la carpeta, la rama, la wiki, los planes y los comentarios de la fábrica). El banco comprueba además que la salida pasa `agent.Decode`, que no hay ficheros prohibidos y que el sandbox queda en `issue-N` sin nada a medias. El nombre de la carpeta es el del subtest: para que case con el `-run` de abajo, empieza por `decidir`.
 - **Las órdenes del banco llevan `-timeout`** (de la tarea 34): `go test` corta a los 10 minutos y una sesión puede durar hasta su `timeout_s` de `brain.json`. Por ejemplo `SF_IT_SBX=1 SF_SKILLS_REPO=<copia local de prueba-bucle-ralph> go test -tags skills -timeout 3h -run 'Skills/decidir' ./engine/internal/factory/...`; sin `SF_SKILLS_REPO`, el banco clona prueba-bucle-ralph de GitHub. La plantilla real tiene que estar ya en sbx: el banco no la construye.
+- **`sin_do_proyecto` en `caso.json`** (de esta tarea): el banco pone encima de la `base` un commit sin prefijo con el `do-proyecto` de ejemplo, y las reglas de `decidir-fase` leen un commit sin prefijo posterior al último informe como código de la persona sin compilar ni probar; con él, la fase esperada de un caso con historia dejaba de ser segura. Con `"sin_do_proyecto": true` el banco sube la `base` tal cual: en producción `do-proyecto` llega con la rama de desarrollo, no en un commit suelto. Lo lleva el caso `decidir-creando-tests`; los otros dos no lo necesitan (deciden antes las reglas 1 y 5).
+- **Las opciones de las dudas, sin «Otra» ni «(recomendada)»** (de esta tarea): el Engine los pone al componer la ronda (`comment` `DoubtsRound`), así que en `dudas[].opciones` van solo las opciones reales, con `recomendada` en la recomendada. Lo dicen el skill, `formatos.md` y la `description` de `opciones` en `decidir-fase.v1.json`, y el banco lo comprueba en las salidas de `decidir-fase`.
 
 ## Referencias
 

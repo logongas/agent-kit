@@ -202,6 +202,9 @@ Un número no se reutiliza: si una tarea se quita, su número no vuelve a usarse
   en «(recomendada)», y las demás razonables (las que `do-factory-decidir` ha considerado y no ha
   podido descartar). La última es **siempre** «Otra: la escribo en un comentario `D-nn: ...`», con
   el número de la duda. Cada opción, en una línea y que se entienda sola.
+- En la salida de `decidir-fase` (`dudas[].opciones`) van las mismas opciones **sin «Otra» y sin
+  «(recomendada)» en el texto**: la recomendada lleva `"recomendada": true`, y la fábrica pone las
+  dos cosas al componer la ronda.
 - `Respuesta recomendada` sigue diciendo cuál y **por qué**; `Descartado`, lo que ya no es una
   opción.
 - **Al resolverla** (`do-factory-dudas`): `Estado: [x]`, la respuesta en `Respuesta:` y la casilla

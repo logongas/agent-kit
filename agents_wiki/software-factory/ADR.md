@@ -2568,8 +2568,9 @@ de una rama o un commit de prueba-bucle-ralph (`base`), y ese repositorio todav�
 **Decisión:** `newSkillsBench` clona el repositorio (GitHub o `SF_SKILLS_REPO`) con
 `clone --bare --no-hardlinks` a un `t.TempDir()`, que hace de GitHub, más un clon `work` desde el
 que se suben las ramas y el clon del Engine sobre la rama de desarrollo. `prepare` saca `base`, le
-pone encima en un commit el `do-proyecto` de ejemplo del Brain si no lo trae, y sube `issue-N`; la
-de un caso anterior se borra antes con `push --delete`, sin forzar.
+pone encima en un commit el `do-proyecto` de ejemplo del Brain si no lo trae y el caso no lleva
+`sin_do_proyecto` (ADR-145), y sube `issue-N`; la de un caso anterior se borra antes con
+`push --delete`, sin forzar.
 **Alternativas descartadas:** escribir las ramas en el repositorio de origen: el banco ensuciaría
 una copia que es de la persona. Crear ramas de prueba en GitHub: necesitaría token y red, dejaría
 restos si la prueba se corta y el sandbox no llega a GitHub de todos modos.
@@ -2599,11 +2600,13 @@ implementa `Comments` (los de la entrada, con la marca de la fábrica), lanza `r
 la `entrada.json` del caso y después `bring`: comprueba `GitState`, que no se reescribe la historia,
 los ficheros prohibidos y, en `fusionar`, `badMerge` (antes hace `StartMerge` con
 `desarrollo.commit`, como `mergeInBox`). Además mira la salida contra `resultado`, el prefijo de los
-commits y, en `fase` y `fusionar`, que no queda nada sin commit.
+commits, en `decidir-fase` las opciones de las dudas (`checkOptions`, ADR-146) y, en `fase` y
+`fusionar`, que no queda nada sin commit.
 **Alternativas descartadas:** lanzar `claude` a mano con `Run`: no probaría la entrada ni los
 esquemas que monta el Engine, ni lo que `bring` rechaza.
 **Consecuencias:** si `runAgent` necesita otra llamada a GitHub, `skillsGitHub` entra en pánico (la
-interfaz embebida es nil) y hay que añadirla. Los casos con Claude gastan cuota.
+interfaz embebida es nil) y hay que añadirla; para `decidir-fase` bastan los comentarios. Los casos
+con Claude gastan cuota.
 
 ## ADR-144 · En el `do-proyecto` de ejemplo, el filtro de `test` va solo a `-Dtest` del servidor, y con filtro no se pasan los tests del cliente
 
@@ -2623,3 +2626,49 @@ cliente entero también con filtro: no cumple «con filtro, solo los que casan»
 **Consecuencias:** los tests del cliente se prueban con `test` sin filtro o con `verificar`. Un
 proyecto que necesite filtrar los del cliente lo pone en su propio `proyecto.sh`: el `SKILL.md` de
 `do-proyecto` es de cada proyecto, y `contrato.md` remite a él para saber qué admite el filtro.
+
+## ADR-145 · Un caso del banco con `sin_do_proyecto` sube su `base` tal cual, sin el commit del `do-proyecto` de ejemplo
+
+**Contexto:** el banco pone encima de la `base` de un caso, en un commit sin prefijo, el
+`do-proyecto` de ejemplo del Brain si la base no lo trae (ADR-141). Las reglas de
+[`do-factory-siguiente-fase`](/software-factory/brain/java-angular/skills/do-factory-siguiente-fase/SKILL.md)
+leen un commit sin prefijo de fase posterior al último informe como código de la persona que nadie
+ha compilado ni probado. En un caso de `decidir-fase` con historia de vueltas, ese commit hace que
+la fase esperada deje de ser segura: podría salir Implementando o Depurando en vez de la que toca.
+En producción el `do-proyecto` llega con la rama de desarrollo, no como un commit suelto encima de
+`issue-N`.
+**Decisión:** `caso.json` admite `"sin_do_proyecto": true` (`NoDoProyecto` de `skillCase` en
+[`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go)): con él, `prepare` sube
+la `base` tal cual. Va en negativo para que los casos que no lo llevan sigan como estaban. Lo lleva
+`decidir-creando-tests`; `decidir-planeando` y `decidir-humano-sin-planes` no lo necesitan, porque
+en ellos deciden las reglas 1 y 5 del skill, que van antes que la de los informes que no cuadran.
+**Alternativas descartadas:** confiar en que el modelo no tenga en cuenta ese commit: las reglas
+admiten las dos lecturas. Precisar las reglas del skill para que lo ignore: cambiaría las reglas de
+decisión solo para que pase una prueba. Montar un caso que acabe en Depurando, donde ese commit no
+cambia lo esperado: las ramas de issue de prueba-bucle-ralph están fusionadas con squash, así que los
+SHA de los informes no existirían, y Depurando no sale sin tests.
+**Consecuencias:** con `sin_do_proyecto` y una `base` sin `do-proyecto`, la sesión no puede compilar
+ni probar: solo vale para agentes que no lo hacen. Un caso cuya entrada lleve un SHA que tenga que
+ser el HEAD de `issue-N` (el de una ronda) también lo necesita: con el commit encima, HEAD ya no es
+ese SHA.
+
+## ADR-146 · En la salida de `decidir-fase` las opciones de las dudas no llevan «Otra» ni «(recomendada)»: los pone el Engine
+
+**Contexto:** en `dudas.md` las opciones de una duda llevan la recomendada la primera, terminada en
+«(recomendada)», y la última es siempre «Otra: la escribo en un comentario `D-nn: ...`»
+(`formatos.md` de `do-factory-comun`). Con `Humano`, `decidir-fase` devuelve esas dudas en `dudas`, y
+el Engine compone con ellas la ronda: `options` de
+[`rounds.go`](/software-factory/engine/internal/comment/rounds.go) pone primero la recomendada y le
+añade « (recomendada)», y [`dudas.md.tmpl`](/software-factory/engine/internal/comment/templates/dudas.md.tmpl)
+añade siempre la casilla «Otra». Si el agente copia las opciones tal cual, salen dos veces.
+**Decisión:** en `dudas[].opciones` van solo las opciones reales; la recomendada se marca con
+`"recomendada": true`. En `dudas.md` siguen yendo «Otra» y «(recomendada)». Se dice en cuatro sitios:
+«El caso Humano» del skill, una viñeta de `formatos.md`, la `description` de `opciones` en
+[`decidir-fase.v1.json`](/software-factory/engine/internal/agent/schemas/decidir-fase.v1.json), que el
+modelo ve con `--json-schema`, y el banco, donde `checkOptions` falla si una opción empieza por
+«Otra:» o lleva «(recomendada)».
+**Alternativas descartadas:** que el Engine quite o deduplique lo que traiga el agente: cómo se
+compone la ronda es cosa del Engine (especificación §4.6, que dice que «Otra» la añade el Engine), y
+el agente solo da las opciones.
+**Consecuencias:** el Engine no se defiende: si el modelo no hace caso, la ronda las enseña dos
+veces. Lo único que lo vigila es el banco, y solo en los casos que acaban en `Humano`.

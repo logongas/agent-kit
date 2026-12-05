@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar los esquemas JSON de los agentes y sus structs (todo required, sin $schema ni allOf en la raíz, if con required, la plantilla de decidir-fase), cómo se comportan jsonschema/v6, --json-schema y la salida de claude -p (cuota agotada incluida) y cómo se sacan sus testdata.
+description: Qué hay que respetar al tocar los esquemas JSON de los agentes y sus structs (todo required, sin $schema ni allOf en la raíz, if con required, la plantilla de decidir-fase, las description como instrucciones al modelo con opciones sin «Otra» ni «(recomendada)»), cómo se comportan jsonschema/v6, --json-schema y la salida de claude -p (cuota agotada incluida) y cómo se sacan sus testdata.
 ---
 
 # El contrato con los agentes (paquete `agent`)
@@ -37,6 +37,11 @@ el contrato en sí son los esquemas de
   comprobación en Go sobre el comentario ya compuesto, en `respond` (ADR-42). No se quita esa
   comprobación porque el esquema «ya lo cubre», ni se meten en el esquema reglas sobre `<!--` o
   `\r`.
+- **Las `description` de los esquemas son instrucciones para el modelo**, que las ve con
+  `--json-schema` y en `~/factory/esquemas/`: dicen lo que el agente tiene que saber de un campo y no
+  sale de su tipo. La de `opciones` en `decidir-fase` dice que van sin «Otra» y sin «(recomendada)»
+  en el texto, porque los pone el Engine al componer la ronda (ADR-146). Si cambia lo que dice una,
+  se cambia también lo que dicen el skill y `formatos.md`.
 - **El `motivo` de `decidir-fase`** lo comprueba el esquema (`minLength: 1`) y Go solo mira que sea
   de una línea. Un motivo solo de espacios pasa (ADR-19).
 - **El error de validación no se reformatea**: se envuelve tal cual (ADR-17).

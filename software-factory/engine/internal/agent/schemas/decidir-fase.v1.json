@@ -23,6 +23,7 @@
           "pregunta": { "type": "string" },
           "contexto": { "type": "string" },
           "opciones": {
+            "description": "Las de Opciones de dudas.md, sin «Otra» y sin «(recomendada)» en el texto: el Engine los pone al componer la ronda.",
             "type": "array",
             "items": {
               "type": "object",

@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "tipo": "decidir-fase",
+  "issue": {
+    "repositorio": "logongas/prueba-bucle-ralph",
+    "numero": 22,
+    "titulo": "Refactorizar la parte de angular",
+    "cuerpo": "### Descripción\n\nRefactorizar el cliente para que siga la estructura de carpetas de clase: https://logongas.es/doku.php?id=clase:daw:diw:angular-estructura-carpetas\n\nY que tenga ya los diálogos como se explican en https://logongas.es/doku.php?id=clase:daw:diw:angular-dialogos, aunque todavía no los use ninguna página.\n\n### Planes\n\n- [ ] prd.md\n- [X] spec.md\n- [X] diseno.md\n- [X] tareas.md",
+    "url": "https://github.com/logongas/prueba-bucle-ralph/issues/22"
+  },
+  "comentarios": [
+    {
+      "fecha": "2026-12-01T21:40:05Z",
+      "texto": "### Fase: Planeando\n- **Antes**: Pendiente\n- **Motivo**: falta spec.md; después quedan diseno.md y tareas.md"
+    },
+    {
+      "fecha": "2026-12-01T21:52:40Z",
+      "texto": "### Informe de vuelta · Planeando\n\n- **Unidad de trabajo**: spec.md\n- **Hecho**: No se ha escrito spec.md: el issue remite a dos páginas de logongas.es que la red del sandbox bloquea (403). Lo intentado, en notas.md.\n- **Queda**: spec.md, diseno.md y tareas.md\n- **Compila**: no se ha probado\n- **Tests**: no se han ejecutado\n- **Ha surgido**: fallo de entorno: la red del sandbox bloquea logongas.es\n- **Commits**: c700999 [Planeando] spec.md: fallo de entorno, la red bloquea las páginas de logongas.es que enlaza el issue"
+    },
+    {
+      "fecha": "2026-12-01T23:32:10Z",
+      "texto": "### Informe de vuelta · Planeando\n\n- **Unidad de trabajo**: spec.md\n- **Hecho**: spec.md con los criterios ESC-01 a ESC-10 de la refactorización del cliente y los diálogos, a partir de las dos páginas de logongas.es.\n- **Queda**: diseno.md y tareas.md\n- **Compila**: no se ha probado\n- **Tests**: no se han ejecutado\n- **Ha surgido**: nada\n- **Commits**: 6dfb88d [Planeando] spec.md: criterios ESC-01 a ESC-10 de la refactorización del cliente Angular y los diálogos"
+    },
+    {
+      "fecha": "2026-12-01T23:40:20Z",
+      "texto": "### Informe de vuelta · Planeando\n\n- **Unidad de trabajo**: diseno.md\n- **Hecho**: diseno.md: Angular 21 con Material 21, estilos globales, árbol de src/app/, servicios de api/, páginas, rutas, diálogos y tests nuevos.\n- **Queda**: tareas.md\n- **Compila**: no se ha probado\n- **Tests**: no se han ejecutado\n- **Ha surgido**: nada\n- **Commits**: 9358641 [Planeando] diseno.md: Angular 21 con Material 21, estilos, árbol del cliente, api/ y diálogos"
+    },
+    {
+      "fecha": "2026-12-01T23:42:35Z",
+      "texto": "### Informe de vuelta · Planeando\n\n- **Unidad de trabajo**: tareas.md\n- **Hecho**: tareas.md con TAREA-01 a TAREA-07 y progreso.md con las siete sin hacer.\n- **Queda**: nada\n- **Compila**: no se ha probado\n- **Tests**: no se han ejecutado\n- **Ha surgido**: nada\n- **Commits**: 0fcc8bc [Planeando] tareas.md: TAREA-01 a TAREA-07 de la refactorización del cliente Angular, y progreso.md"
+    },
+    {
+      "fecha": "2026-12-01T23:43:00Z",
+      "texto": "### Fase: Implementando\n- **Antes**: Planeando\n- **Motivo**: TAREA-01 sin hacer; después quedan TAREA-02 a TAREA-07"
+    },
+    {
+      "fecha": "2026-12-01T23:54:40Z",
+      "texto": "### Informe de vuelta · Implementando\n\n- **Unidad de trabajo**: TAREA-01 · Subir el cliente a Angular 21\n- **Hecho**: Cliente en Angular 21 con ng update y sus migraciones (cliente/package.json y package-lock.json); ADR-01 en agents_wiki/cliente/ADR.md.\n- **Queda**: TAREA-02 a TAREA-07\n- **Compila**: sí — cd cliente && npm run build → bien\n- **Tests**: cd cliente && npx ng test --no-watch --browsers=ChromeHeadless → 47 de 47 SUCCESS\n- **Ha surgido**: nada\n- **Commits**: 18fe599 [Implementando] TAREA-01: cliente en Angular 21 con ng update, build y tests en verde"
+    },
+    {
+      "fecha": "2026-12-01T23:57:05Z",
+      "texto": "### Informe de vuelta · Implementando\n\n- **Unidad de trabajo**: TAREA-02 · Angular Material, estilos globales y fuente del icono\n- **Hecho**: Material y CDK 21, styles.scss con _dialog.scss, el tema azure-blue en angular.json y el link de Material Icons en index.html.\n- **Queda**: TAREA-03 a TAREA-07\n- **Compila**: sí — cd cliente && npm run build → bien\n- **Tests**: cd cliente && npx ng test --no-watch --browsers=ChromeHeadless → 47 de 47 SUCCESS\n- **Ha surgido**: nada\n- **Commits**: 680a3d8 [Implementando] TAREA-02: Angular Material 21, styles.scss con _dialog.scss, tema azure-blue y Material Icons"
+    },
+    {
+      "fecha": "2026-12-01T23:59:10Z",
+      "texto": "### Informe de vuelta · Implementando\n\n- **Unidad de trabajo**: TAREA-03 · Los servicios de api/\n- **Hecho**: api/api.ts, api/tareas/tarea.model.ts, api/tareas/tareas-api.ts y api/health/health-api.ts. Nadie los usa todavía; comprobados con tsc y un tsconfig temporal.\n- **Queda**: TAREA-04 a TAREA-07\n- **Compila**: sí — cd cliente && npm run build → bien\n- **Tests**: cd cliente && npx ng test --no-watch --browsers=ChromeHeadless → 47 de 47 SUCCESS\n- **Ha surgido**: nada\n- **Commits**: 9444c5f [Implementando] TAREA-03: servicios de api/ (TareasApi, HealthApi, Tarea, apiUrl y mensajesError)"
+    },
+    {
+      "fecha": "2026-12-02T00:00:50Z",
+      "texto": "### Informe de vuelta · Implementando\n\n- **Unidad de trabajo**: TAREA-04 · La lista hace sus llamadas con api/\n- **Hecho**: app.component.ts usa TareasApi y HealthApi en vez de HttpClient, y reexporta Tarea para app.component.spec.ts.\n- **Queda**: TAREA-05 a TAREA-07\n- **Compila**: sí — cd cliente && npm run build → bien\n- **Tests**: cd cliente && npx ng test --no-watch --browsers=ChromeHeadless → 47 de 47 SUCCESS\n- **Ha surgido**: nada\n- **Commits**: 171e43b [Implementando] TAREA-04: la lista de tareas hace sus llamadas con TareasApi y HealthApi"
+    },
+    {
+      "fecha": "2026-12-02T00:03:15Z",
+      "texto": "### Informe de vuelta · Implementando\n\n- **Unidad de trabajo**: TAREA-05 · Páginas, raíz y rutas en la estructura de carpetas de clase\n- **Hecho**: TareaListado en features/tarea/paginas/tarea-listado/, Inicio en shared/common/inicio/, Raiz en raiz.ts, tarea.routes.ts y app.routes.ts, movidos con git mv.\n- **Queda**: TAREA-06 y TAREA-07\n- **Compila**: sí — cd cliente && npm run build → bien\n- **Tests**: cd cliente && npx ng test --no-watch --browsers=ChromeHeadless → no compila: app.component.spec.ts, app.routes.spec.ts e inicio.component.spec.ts importan ./app.component e ./inicio.component, que ya no existen (los mueve Depurando)\n- **Ha surgido**: nada\n- **Commits**: d03b223 [Implementando] TAREA-05: páginas, raíz y rutas en la estructura de carpetas de clase (TareaListado, Inicio, Raiz, tareaRoutes)"
+    },
+    {
+      "fecha": "2026-12-02T00:05:10Z",
+      "texto": "### Informe de vuelta · Implementando\n\n- **Unidad de trabajo**: TAREA-06 · El marco de los diálogos: mlt-dialogo\n- **Hecho**: shared/ui/componentes/dialogo/dialogo.{ts,html,scss} copiados de la página de diálogos; nadie los importa. Comprobados con ngc y un tsconfig temporal.\n- **Queda**: TAREA-07\n- **Compila**: sí — cd cliente && npm run build → bien\n- **Tests**: no se han ejecutado\n- **Ha surgido**: nada\n- **Commits**: a8edcba [Implementando] TAREA-06: marco de los diálogos mlt-dialogo (Dialogo y ConfiguracionDialogo) copiado de la página de clase"
+    },
+    {
+      "fecha": "2026-12-02T00:07:02Z",
+      "texto": "### Informe de vuelta · Implementando\n\n- **Unidad de trabajo**: TAREA-07 · El diálogo de confirmación: DialogoConfirmar y su servicio\n- **Hecho**: shared/ui/dialogos/dialogo-confirmar/ con DialogoConfirmar y DialogoConfirmarService copiados de la página de diálogos; nadie los importa. Comprobados con ngc y un tsconfig temporal.\n- **Queda**: nada\n- **Compila**: sí — cd cliente && npm run build → bien\n- **Tests**: no se han ejecutado\n- **Ha surgido**: nada\n- **Commits**: 72b7810 [Implementando] TAREA-07: diálogo de confirmación DialogoConfirmar y DialogoConfirmarService copiados de la página de clase"
+    }
+  ],
+  "estado": "Implementando",
+  "fases": [
+    "Planeando",
+    "Implementando",
+    "Creando tests",
+    "Depurando"
+  ],
+  "carpeta_issue": "agents_plans/22-refactorizar-la-parte-de-angular",
+  "rama": "developer",
+  "rama_issue": "issue-22",
+  "wiki": "agents_wiki",
+  "planes": "agents_plans",
+  "vuelta": 14
+}

@@ -66,8 +66,12 @@ const (
 type skillCase struct {
 	// Base es la rama o el commit del repositorio de prueba del que sale issue-N. Si no lleva
 	// .claude/skills/do-proyecto/, el banco le pone encima, en un commit, el do-proyecto de ejemplo
-	// del Brain.
+	// del Brain, salvo con NoDoProyecto.
 	Base string `json:"base"`
+	// NoDoProyecto sube base tal cual, sin el commit del do-proyecto de ejemplo, para los agentes que
+	// no compilan: decidir-fase lo leería como un commit de la persona posterior al último informe,
+	// cuando en producción do-proyecto llega con la rama de desarrollo.
+	NoDoProyecto bool `json:"sin_do_proyecto"`
 	// Command, si está, se lanza sin Claude con sh -c en la raíz del clon del sandbox, con el Brain
 	// ya copiado en el home, y tiene que salir con 0. Output, si está, es su stdout exacto.
 	Command string  `json:"orden"`
@@ -234,19 +238,20 @@ func readJSON(t *testing.T, name string, v any) {
 	}
 }
 
-// prepare sube al bare que hace de GitHub issue-n desde base, con el do-proyecto de ejemplo del Brain encima si base no
-// lo tiene, lo trae al clon del Engine y deja el sandbox en él. Devuelve el HEAD del sandbox.
-func (s *skillsBench) prepare(t *testing.T, base string, n int) string {
+// prepare sube al bare que hace de GitHub issue-n desde la base de c, con el do-proyecto de ejemplo
+// del Brain encima si la base no lo tiene y c no lleva sin_do_proyecto, lo trae al clon del Engine y
+// deja el sandbox en él. Devuelve el HEAD del sandbox.
+func (s *skillsBench) prepare(t *testing.T, c skillCase, n int) string {
 	t.Helper()
 	ctx := t.Context()
 	branch := issueBranch(n)
 	setupGit(t, s.work, "fetch", "-q", "--prune", "origin")
-	rev := base
-	if _, err := runGit(ctx, s.work, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+base); err == nil {
-		rev = "origin/" + base
+	rev := c.Base
+	if _, err := runGit(ctx, s.work, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+c.Base); err == nil {
+		rev = "origin/" + c.Base
 	}
 	setupGit(t, s.work, "switch", "-q", "--detach", rev)
-	if _, err := os.Stat(filepath.Join(s.work, doProyecto)); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(s.work, doProyecto)); !c.NoDoProyecto && errors.Is(err, fs.ErrNotExist) {
 		example, err := fs.Sub(softwarefactory.Brains, "brain/java-angular/proyecto/do-proyecto")
 		if err != nil {
 			t.Fatal(err)
@@ -278,7 +283,7 @@ func (s *skillsBench) prepare(t *testing.T, base string, n int) string {
 // commits: el sandbox sigue en issue-N, en su HEAD de antes y sin nada a medias.
 func (s *skillsBench) runCommand(t *testing.T, c skillCase) {
 	ctx := t.Context()
-	before := s.prepare(t, c.Base, benchIssue)
+	before := s.prepare(t, c, benchIssue)
 	var home bytes.Buffer
 	if err := s.brain.WriteHomeTar(&home, nil); err != nil {
 		t.Fatal(err)
@@ -313,7 +318,7 @@ func (s *skillsBench) runCommand(t *testing.T, c skillCase) {
 // no toca ningún fichero que no puede y que el sandbox queda en issue-N sin nada a medias.
 func (s *skillsBench) runSession(t *testing.T, c skillCase, in agent.Input) {
 	ctx := t.Context()
-	before := s.prepare(t, c.Base, in.Issue.Number)
+	before := s.prepare(t, c, in.Issue.Number)
 	f := s.factory(t, in)
 	tc := &turnCtx{
 		issue:  github.Issue{Number: in.Issue.Number, Title: in.Issue.Title, Body: in.Issue.Body, URL: in.Issue.URL},
@@ -339,8 +344,12 @@ func (s *skillsBench) runSession(t *testing.T, c skillCase, in agent.Input) {
 	if o.fail != nil || o.quota {
 		t.Fatalf("la sesión ha fallado: %v (cuota agotada: %v)\n%s", o.fail, o.quota, o.session.Result)
 	}
+	t.Logf("salida: %s", o.result)
 	if !containsJSON(t, o.result, c.Result) {
 		t.Errorf("la salida es %s; quiere que lleve %s", o.result, c.Result)
+	}
+	if in.Kind == agent.DecidePhase {
+		s.checkOptions(t, o.result)
 	}
 	b, err := f.bring(ctx, tc, in.Kind, before)
 	if err != nil {
@@ -357,16 +366,40 @@ func (s *skillsBench) runSession(t *testing.T, c skillCase, in agent.Input) {
 	if len(b.forbidden) > 0 {
 		t.Errorf("la sesión toca ficheros que no puede: %v", b.forbidden)
 	}
-	if c.Commits != "" && len(b.commits) == 0 {
-		t.Errorf("la sesión no deja commits; quiere al menos uno %q", c.Commits)
-	}
-	for _, cm := range b.commits {
-		if c.Commits == "" || !strings.HasPrefix(cm.Subject, c.Commits) {
-			t.Errorf("commit %q; quiere %s", cm.Subject, cmp.Or(c.Commits, "ninguno"))
-		}
-	}
+	checkCommits(t, c.Commits, b.commits)
 	if in.Kind == agent.Phase || in.Kind == agent.Merge {
 		s.requireClean(t)
+	}
+}
+
+// checkCommits comprueba que commits son al menos uno y todos con el prefijo prefix o, si prefix
+// está vacío, que no hay ninguno.
+func checkCommits(t *testing.T, prefix string, commits []git.Commit) {
+	t.Helper()
+	if prefix != "" && len(commits) == 0 {
+		t.Errorf("la sesión no deja commits; quiere al menos uno %q", prefix)
+	}
+	for _, cm := range commits {
+		if prefix == "" || !strings.HasPrefix(cm.Subject, prefix) {
+			t.Errorf("commit %q; quiere %s", cm.Subject, cmp.Or(prefix, "ninguno"))
+		}
+	}
+}
+
+// checkOptions comprueba que las opciones de las dudas de la salida de decidir-fase no llevan «Otra»
+// ni «(recomendada)» en el texto: los pone el Engine al componer la ronda, y saldrían dos veces.
+func (s *skillsBench) checkOptions(t *testing.T, result json.RawMessage) {
+	t.Helper()
+	d, err := agent.Decode[agent.PhaseDecision](agent.DecidePhase, s.brain.Phases(), result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range d.Doubts {
+		for _, o := range q.Options {
+			if strings.HasPrefix(o.Text, "Otra:") || strings.Contains(o.Text, "(recomendada)") {
+				t.Errorf("%s: la opción %q lleva lo que pone el Engine en la ronda", q.ID, o.Text)
+			}
+		}
 	}
 }
 

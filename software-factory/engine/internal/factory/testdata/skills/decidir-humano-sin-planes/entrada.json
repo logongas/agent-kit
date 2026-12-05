@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "tipo": "decidir-fase",
+  "issue": {
+    "repositorio": "logongas/prueba-bucle-ralph",
+    "numero": 25,
+    "titulo": "Ordenar la lista de tareas",
+    "cuerpo": "### Descripción\n\nQue las tareas pendientes salgan antes que las completadas en la lista.\n\n### Planes\n\n- [ ] prd.md\n- [ ] spec.md\n- [ ] diseno.md\n- [ ] tareas.md",
+    "url": "https://github.com/logongas/prueba-bucle-ralph/issues/25"
+  },
+  "comentarios": [],
+  "estado": "Pendiente",
+  "fases": ["Planeando", "Implementando", "Creando tests", "Depurando"],
+  "carpeta_issue": "agents_plans/25-ordenar-la-lista-de-tareas",
+  "rama": "developer",
+  "rama_issue": "issue-25",
+  "wiki": "agents_wiki",
+  "planes": "agents_plans",
+  "vuelta": 1
+}

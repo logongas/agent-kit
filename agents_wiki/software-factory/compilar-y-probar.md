@@ -1,5 +1,5 @@
 ---
-description: Cómo se compila, se lanza a mano y se prueba el módulo Go (códigos de salida, dónde va el log, el cerrojo, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
+description: Cómo se compila, se lanza a mano y se prueba el módulo Go (códigos de salida, dónde va el log, el cerrojo, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills, sin_do_proyecto, checkOptions, la salida con -v, bases solo en ramas remotas de la copia y por qué no se ve qué SKILL.md usó Claude), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
 ---
 
 # Compilar, lanzar, probar y pasar el linter en la Software Factory
@@ -150,9 +150,15 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
   no se escribe nunca en él (ADR-141 de [ADR.md](ADR.md)). Ese clon **solo copia las ramas locales**
   de la copia, no sus `origin/*`: la `base` de un caso tiene que ser una rama local de la copia o un
   commit.
+- **Una `base` que es un commit alcanzable solo desde una rama remota de la copia** (la de
+  `decidir-creando-tests`, que en una copia local solo se alcanza desde `origin/issue-22`) funciona
+  con `SF_SKILLS_REPO` como ruta: un `clone` de una ruta local copia todos los objetos, no solo los
+  alcanzables desde sus ramas, y el clon `work` sale del bare igual. Sin `SF_SKILLS_REPO`, el clon de
+  GitHub trae lo alcanzable desde sus ramas, así que el caso depende de que la rama siga allí.
 - **Siempre con `-timeout`**: `go test` corta a los 10 minutos sin pasar por `t.Cleanup`, y el
   sandbox se quedaría hasta la vez siguiente. Una sesión de agente puede durar su `timeout_s` de
-  `brain.json` (hasta 7200 s una fase). Los casos sin Claude tardan en total menos de un minuto.
+  `brain.json` (hasta 7200 s una fase). Los casos sin Claude tardan en total menos de un minuto, y
+  los tres `decidir-*` (`-run Skills/decidir`), alrededor de un minuto, con sesiones de 10 a 25 s.
 - **Necesita la plantilla real ya cargada en sbx** (`software-factory-java-angular:<hash>`, con el
   hash del Brain de ahora): la construye el Engine al arrancar. El banco no la construye ni reinicia
   el daemon de sbx; si falta, falla diciéndolo (ADR-139).
@@ -165,9 +171,25 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
   sus cerrojos en un `t.TempDir()`, para que el proceso no se bloquee a sí mismo (ADR-140).
 - **Los casos con Claude gastan cuota**: son sesiones de agente de verdad, por `runAgent` y `bring`
   (ADR-143). Los que llevan `orden` no lanzan Claude.
+- **Con `-v` se ve la salida de cada sesión** (la línea `salida: …` de `t.Logf`) y el log de su
+  factoría; sin `-v`, solo si el caso falla.
+- **En los casos de `decidir-fase`, `checkOptions`** decodifica la salida y falla si una opción de
+  una duda empieza por «Otra:» o lleva «(recomendada)», que pone el Engine al componer la ronda
+  (ADR-146).
+- **No se puede ver qué `SKILL.md` usó Claude**: la carpeta de la factoría, con lo que deja la
+  sesión, está en un `t.TempDir()` y se borra al acabar el test, y el log solo dice
+  `skill=<nombre>`, sin ruta. Importa porque prueba-bucle-ralph trae en su `.claude/skills/` los
+  `do-factory-*` de la versión en bash con el mismo nombre que los del Brain (ver
+  [brain](brain.md#do-factory-siguiente-fase-el-agente-decidir-fase)). Para verlo, el banco tendría
+  que conservar esa carpeta o imprimir lo que va haciendo Claude.
 - **El formato de un caso** es el `caso.json` de su carpeta, descrito en el comentario de
   `skillCase` en [`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go); un
-  caso con Claude lleva además su `entrada.json` al lado. Cada caso es un subtest con el nombre de su
+  caso con Claude lleva además su `entrada.json` al lado.
+- **`"sin_do_proyecto": true`** en `caso.json` hace que la `base` se suba tal cual, sin el commit
+  del `do-proyecto` de ejemplo encima: `decidir-fase` leería ese commit como código de la persona sin
+  compilar ni probar y la fase esperada dejaría de ser segura (ADR-145). Es la excepción a lo que
+  dicen ADR-141 y [brain](brain.md#proyecto-y-el-do-proyecto-de-ejemplo), y solo vale para agentes
+  que no compilan. Cada caso es un subtest con el nombre de su
   carpeta, así que se lanza uno solo con `-run Skills/<carpeta>`.
 - `go test ./...` y `golangci-lint run` no lo ven: que compila y pasa el linter se comprueba con
   `go vet -tags skills ./...` y `golangci-lint run --build-tags skills`.
