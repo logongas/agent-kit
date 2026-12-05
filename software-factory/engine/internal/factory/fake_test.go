@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
@@ -319,7 +320,8 @@ func (f *fakeGitHub) Comment(_ context.Context, n int, body string) (string, err
 		return "", fmt.Errorf("comentar en el issue %d: %w", n, err)
 	}
 	c := f.newComment(i, f.account.Login, body)
-	title, _, _ := strings.Cut(body, "\n")
+	// La línea del título, sin las marcas.
+	title, _, _ := strings.Cut(comment.Strip(body), "\n")
 	f.writes = append(f.writes, fmt.Sprintf("comment #%d: %s", n, title))
 	return c.URL, inj.err
 }

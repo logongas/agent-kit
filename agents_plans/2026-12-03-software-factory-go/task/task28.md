@@ -79,6 +79,11 @@ Con fakes y git real (el «origin» bare recibe un commit en `<rama>` que choca 
 - [ ] La entrada de `fusionar` lleva el issue `feat(#M)` de un autor con permiso, y no el de uno sin permiso.
 - [ ] `fusionar` con timeout tras un commit → merge cancelado, commit subido sin informe, línea `fallo` y sin ronda.
 
+
+## Cambios respecto al plan
+
+- **De la tarea 27**: ya están `prepareBox` (Prepare dentro de `infra` con `boxErr` y el SHA de `origin/issue-N`), `commitLeftovers` (mira antes `gitState`), `gitState`, `move`, `publish`, `removeBox`, `head`, `commentCommits` y `sessionOutcome.err()`. `bringDevBranch` está en `devbranch.go` y hoy solo mira `IsAncestor` y devuelve `error`; aquí pasa a `(stop bool, err error)` y `work` lo llama ya entre la carpeta del issue y `prepareBox`. `prepareBox` no lleva la cuenta de «primera sesión de la vuelta»: si el conflicto ya ha preparado el sandbox, `work` no vuelve a llamarlo, y el `before` de `decidir-fase` es el HEAD que deja el `land` de `fusionar`.
+
 ## Referencias
 
 - `../especificacion.md` §6.2.8, §4.3 (`fusionar`), §4.5 (`desarrollo`), §4.6 (`fusionar`), §4.7 (casos 5 y 6, `do-proyecto`), §6.6 (ronda conflictos), §6.7 (bloque de conflicto), §6.9, decisiones 32, 41, 43 y 48.

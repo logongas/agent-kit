@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al leer marcas o títulos de los comentarios de la fábrica (línea entera, \r normalizados, marca estricta), al meter texto ajeno en una plantilla (Sanitize campo a campo, una línea o varias, vallas, límites) y al recortar a MaxLen, qué no está cubierto, y cómo se prueban las plantillas con sus goldens.
+description: Qué hay que respetar al leer marcas o títulos de los comentarios de la fábrica (línea entera, \r normalizados, marca estricta), al meter texto ajeno en una plantilla (Sanitize campo a campo, una línea o varias, vallas, límites) y al recortar a MaxLen, en qué orden llegan los commits, qué no está cubierto, y cómo se prueban las plantillas con sus goldens.
 ---
 
 # Los comentarios de la fábrica (paquete `comment`)
@@ -89,12 +89,13 @@ llama, y siempre con uno de los helpers de `texts.go` según dónde vaya, no con
   salido y una nota con el error (ADR-54); los goldens las ejecutan todas, así que no debería pasar.
 - **`- **Commits**:`** del informe y de `AnswerApplied` es el mismo `define` (`commits.md.tmpl`,
   ADR-52). Los SHA van sin comillas invertidas para que GitHub los enlace (especificación §4.6).
-- **`diff --stat` se recorta por líneas, no por ancho** (ADR-53). Al escribir `git.DiffStat`
-  (tarea 14) conviene seguir pasando `--stat=200`, que en bash era el ancho: sin él, git abrevia
-  con `...` las rutas largas.
+  Los commits llegan ya en el orden en que se enseñan, del más antiguo al más nuevo, como `git log
+  --reverse` en bash: el paquete no los ordena, y `land` los da al revés (ver [factory.md](factory.md)).
+- **`diff --stat` se recorta por líneas, no por ancho** (ADR-53): el ancho lo fija `git.DiffStat`
+  con `--stat=200`, como en bash, para que git no abrevie con `...` las rutas largas.
 - **Las líneas de «Falta algo en tu conflicto» son opcionales** (`ConflictFile.Lines`): arquitectura
   §3.9 dice que `git.ConflictMarkers` devuelve solo ficheros, pero el texto de §12 lleva «(líneas n,
-  m)». Si nadie las da, la plantilla no las pone. Lo tienen que resolver las tareas 15 y 32.
+  m)». Si nadie las da, la plantilla no las pone, y hoy `git.ConflictMarkers` solo da los ficheros.
 
 ## El recorte a `MaxLen`
 

@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+	"time"
 
+	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
@@ -81,6 +85,50 @@ func (f *factory) boxErr(ctx context.Context, name string, err error) error {
 		return err
 	}
 	return &failure{reason: "sandbox: " + err.Error()}
+}
+
+// publish publica body en el issue n dentro de infra (arquitectura §7, decisión 13): se repite hasta
+// que sale, y la vuelta sigue después. Se llama después de subir los commits que cita
+// (especificación §7) y nunca se guarda en disco. Antes de repetir mira si ya está: una respuesta
+// perdida tras crearlo no lo duplica.
+func (f *factory) publish(ctx context.Context, n int, body string) error {
+	since := time.Now().Add(-clockSkew)
+	tried := false
+	return f.infra(ctx, fmt.Sprintf("comentar en el issue %d", n), func(ctx context.Context) error {
+		if tried {
+			done, err := f.published(ctx, n, body, since)
+			if err != nil || done {
+				return err
+			}
+		}
+		tried = true
+		_, err := f.gh.Comment(ctx, n, body)
+		return err
+	})
+}
+
+// clockSkew es el margen con el que publish compara la fecha de GitHub de un comentario con el reloj
+// de la máquina, que puede ir algo por delante; GitHub además la da en segundos. Es menos que
+// readDelay: un comentario igual de una vuelta anterior queda siempre fuera.
+const clockSkew = 10 * time.Second
+
+// published dice si en el issue n hay un comentario de la fábrica body creado desde since. Compara
+// los textos con los saltos de línea como \n y sin lo que sobra al final, por si GitHub los guarda
+// con \r\n o recorta el final.
+func (f *factory) published(ctx context.Context, n int, body string, since time.Time) (bool, error) {
+	comments, err := f.gh.Comments(ctx, n)
+	if err != nil {
+		return false, err
+	}
+	body = normalized(body)
+	return slices.ContainsFunc(comments, func(c github.Comment) bool {
+		return normalized(c.Body) == body && comment.IsFactory(c.Body, c.Author, f.account.Login) && !c.Created.Before(since)
+	}), nil
+}
+
+// normalized es text con los saltos de línea como \n y sin espacios ni saltos al final.
+func normalized(text string) string {
+	return strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), " \t\n")
 }
 
 // unrepeatable da el *failure de un error de GitHub que repetir no arregla (especificación §6.9,

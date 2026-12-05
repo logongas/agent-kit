@@ -1212,10 +1212,12 @@ opciones y todas las tarjetas perderían la columna. Filtrar las tarjetas por re
 quedaría sin columna. Comparar por el nombre de la columna: GitHub decide por id qué opción se
 conserva.
 **Consecuencias:** comprobado contra GitHub que con el id se conservan la opción, su id y sus
-tarjetas. Un `EnsureBoard` justo después de mover una tarjeta puede no verla aún en su opción nueva
-(retraso de las lecturas, ver [github.md](github.md)) y borrar esa opción si sobra. Entre vueltas lo
-evita la espera de ADR-106; dentro de una misma vuelta, el `EnsureBoard` de `boardOp` justo después
-de un `SetColumn` sigue pudiendo hacerlo, y `factory` aún no lo evita.
+tarjetas. Las tarjetas leídas solo deciden qué opción **que sobra** se borra, y el Engine solo
+mueve tarjetas a columnas de `columns(brain)`, que nunca sobran: un `EnsureBoard` que lee las
+tarjetas sin ver aún un `SetColumn` del Engine (retraso de las lecturas, ver
+[github.md](github.md#retraso-de-las-lecturas-después-de-escribir)) no puede borrar la opción a la
+que la ha movido. Como mucho conserva una opción vieja de la que la tarjeta acaba de salir, y la
+borra un arranque posterior.
 
 ## ADR-81 · `EnsureBoard` lee los proyectos con `fields(first: 100)`, y un proyecto sin `Status` o que desaparece es `*BoardGoneError`
 
@@ -1692,7 +1694,7 @@ no los comentarios ni los demás issues. 30 s: la persona eligió 20 s, cuatro v
 más largo medido.
 **Consecuencias:** cada vuelta trabajada cuesta 20 s más. La espera cubre lo que se lee en la
 vuelta siguiente, no lo que se lee dentro de la misma vuelta justo después de escribir (ver
-ADR-80).
+[github.md](github.md#retraso-de-las-lecturas-después-de-escribir)).
 
 ## ADR-107 · `closeCut` salta el issue en Hecho que GitHub no deja comprobar o cerrar, y lo apunta como WARN en el log
 
@@ -1714,9 +1716,8 @@ el issue o le cambia la tarjeta a mano.
 ## ADR-108 · La etiqueta «agente trabajando» la quita un `defer` de la vuelta, no `abandon`
 
 **Contexto:** la etiqueta se quita al acabar toda vuelta, también la que falla o se corta
-(especificación §6.2, paso 12). Arquitectura §7 y §8 ponen «quitar la etiqueta» dentro de
-`abandon`, pero `abandon` solo corre cuando la vuelta acaba con error o con la parada. Además, la
-respuesta de `AddLabel` se puede perder con la etiqueta ya puesta.
+(especificación §6.2, paso 12). `abandon` solo corre cuando la vuelta acaba con error o con la
+parada, y la respuesta de `AddLabel` se puede perder con la etiqueta ya puesta.
 **Decisión:** `labeled` ([`turn.go`](/software-factory/engine/internal/factory/turn.go)) registra,
 antes de `AddLabel`, un `defer` que la quita con `context.WithoutCancel` en toda salida, sin
 `infra`: con la parada no se puede esperar a GitHub. Si falla, se apunta como WARN y la quita la
@@ -1859,3 +1860,89 @@ cambie el resultado de la línea: habría dos sitios que lo deciden.
 **Consecuencias:** quien llama mira `s.fail` y `s.quota` después de `land`, aunque `land` dé nil.
 Con la parada, la sesión no deja línea, como en bash. Si no se ha podido traer, un `Cerrar` con
 commits no sale como `sin esquema`: no se sabe si los tenía.
+
+## ADR-115 · Si `SetColumn` falla, `move` vacía la tarjeta de la vuelta y el intento siguiente la pide a `AddCard`
+
+**Contexto:** la vuelta mueve la tarjeta con el item que leyó al elegir el issue. Si la persona
+borra el proyecto durante la vuelta, `boardOp` rehace el tablero con `EnsureBoard`, que crea uno
+nuevo sin tarjetas (especificación §6.9): el item leído es del proyecto viejo, `SetColumn` vuelve a
+dar `*github.BoardGoneError` y mover a una fase esperaría para siempre. Lo que lee `EnsureBoard` con
+retraso no es el problema: no puede borrar una columna a la que ha movido el Engine (ADR-80).
+**Decisión:** `move` ([`board.go`](/software-factory/engine/internal/factory/board.go)) vacía
+`t.item` cada vez que `SetColumn` falla, y el intento siguiente, ya con el tablero que da
+`boardOp`, pide la tarjeta a `AddCard`, que no la duplica si ya está. Todo movimiento de la tarjeta
+del issue en la vuelta pasa por `move`.
+**Alternativas descartadas:** llamar siempre a `AddCard` antes de `SetColumn`: una mutación más en
+cada movimiento para un caso raro. Comparar el id del proyecto del tablero con el de cuando se leyó
+el item: no ve un tablero rehecho entre `Cards` y `syncBoard`, y en ese caso esperaría para siempre.
+**Consecuencias:** un `SetColumn` que falla por otra cosa cuesta un `AddCard` de más al repetir.
+Riesgo conocido, sin medir: si en una misma vuelta hay dos `EnsureBoard` por `BoardGone` con pocos
+segundos entre ellos y la segunda lectura no ve aún la opción de `Status` que creó la primera, la
+crearía otra vez con otro id y la tarjeta recién movida se quedaría sin columna. Hacen falta dos
+borrados seguidos y no está medido que las opciones de un campo tarden en verse.
+
+## ADR-116 · `publish` solo busca el duplicado al repetir: un comentario de la fábrica con el mismo texto normalizado, creado desde el principio de la operación menos 10 s
+
+**Contexto:** todo comentario va dentro de `infra` y se repite hasta que sale (arquitectura §7,
+decisión 13). Si GitHub lo crea y la respuesta se pierde, repetir lo duplicaría. GitHub da la fecha
+de un comentario en segundos y con su reloj, que no es el de la máquina; un comentario puede repetir
+a propósito el texto de uno anterior (el mismo `### Fase` en dos vueltas).
+**Decisión** ([`retry.go`](/software-factory/engine/internal/factory/retry.go)):
+- El primer intento publica sin mirar. Antes de cada repetición, `published` busca un comentario
+  de la fábrica (`comment.IsFactory`) con el mismo texto creado desde el principio de la operación
+  adelantado `clockSkew` (10 s).
+- Los textos se comparan normalizados: `\r\n` como `\n` y sin espacios ni saltos al final, por si
+  GitHub los guarda así.
+- `clockSkew` es menor que `readDelay` (ADR-106): un comentario igual de una vuelta anterior queda
+  siempre fuera.
+
+**Alternativas descartadas:** comparar con la fecha truncada a segundos y sin margen: duplica si el
+reloj de la máquina va por delante del de GitHub. Mirar si el último comentario de la fábrica es
+igual: se tragaría un comentario repetido a propósito. Leer los comentarios antes del primer
+intento y buscar después uno nuevo: una lectura más por cada comentario, para un caso raro. Comparar
+el texto exacto: si GitHub cambia los finales de línea o recorta el final, no reconocería el suyo y
+lo duplicaría.
+**Consecuencias:** el retraso de las lecturas no molesta, porque `infra` espera al menos 1 min antes
+de repetir. Puede duplicar si el reloj de la máquina va más de unos 10 s por delante del de GitHub.
+No está comprobado contra GitHub qué hace con los finales de línea y los blancos del final: la
+normalización cubre lo que se supone, no lo medido. Si se sube `clockSkew` o se baja `readDelay`,
+`clockSkew` tiene que seguir siendo menor.
+
+## ADR-117 · Lo subido a `issue-N` se toma de lo que dice el push, no de `origin/issue-N` del clon: el paso 7 trae el clon después del push y la marca de la ronda usa el HEAD que da `land`
+
+**Contexto:** si la respuesta de un `git push` se pierde, el push ha llegado a GitHub pero git no
+mueve `origin/issue-N` en el clon del Engine. `infra` lo repite, el reintento ve la rama ya subida y
+no sube nada, y `origin/issue-N` sigue viejo hasta el siguiente `Fetch`. El paso 7 crea `issue-N`
+desde `origin/<rama>` si no existe y la deja traída antes de leer la carpeta del issue y de
+preparar el sandbox (especificación §6.2); la ronda `dudas` lleva en su marca el SHA de `issue-N`
+ya subido (especificación §6.6).
+**Decisión:**
+- El paso 7 es `BranchExists` → `Push` (si falta) → `Fetch`, todo dentro de `infra`
+  ([`turn.go`](/software-factory/engine/internal/factory/turn.go), `ensureIssueBranch`), con un
+  solo `Fetch` y después del push. `origin/<rama>` ya está traída por el `Fetch` del paso 2.
+- La marca de la ronda `dudas` lleva el HEAD que sale de los commits que devuelve `land` (o el de
+  antes de la sesión si no hay ninguno), nunca `origin/issue-N` del clon.
+
+**Alternativas descartadas:** `Fetch` antes de crear la rama, como decía el plan: tras el push haría
+falta un segundo `Fetch` o la carpeta y el sandbox verían un `origin/issue-N` viejo o inexistente.
+Leer la marca de `origin/issue-N` del clon: con la respuesta del push perdida llevaría un SHA de
+antes de los commits de `decidir-fase`.
+**Consecuencias:** si alguien crea `issue-N` con otra historia entre `BranchExists` y `Push`, el
+push da un error que envuelve `git.ErrRejected`, sin clase, que es un fallo de la vuelta; la
+vuelta siguiente ve la rama y sigue.
+
+## ADR-118 · El commit vacío `[<Fase>] sin commits` solo se hace tras una sesión de fase que ha ido bien
+
+**Contexto:** tras la sesión del agente de fase, lo que deja sin commit va a `[<Fase>] restos sin
+commit` y, si no ha dejado ningún commit, se hace uno vacío para que `decidir-fase` vea que la fase
+ha pasado sin cambios (especificación §6.2, paso 11). Con un fallo o con la cuota los commits se
+suben igual, sin informe (especificación §6.9).
+**Decisión** (de la persona): el commit vacío solo va si la sesión ha ido bien; tras un fallo
+(timeout, rc, sin JSON, sin esquema) o con la cuota agotada, `commitLeftovers`
+([`turn.go`](/software-factory/engine/internal/factory/turn.go)) no lo hace. Los restos sin commit
+se guardan en todos los casos. Está en especificación §6.2 paso 11 y §6.9.
+**Alternativas descartadas:** hacerlo siempre que no haya commits: `decidir-fase` podría leer el
+commit vacío de una sesión que no llegó a trabajar como «la fase no tenía nada que hacer» y pasar a
+otra fase, y cada vuelta sin cuota añadiría un commit vacío a `issue-N`.
+**Consecuencias:** una sesión fallida sin commits no deja rastro en `issue-N`: solo queda en la
+telemetría y en el log.

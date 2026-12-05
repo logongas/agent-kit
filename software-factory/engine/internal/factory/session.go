@@ -52,6 +52,9 @@ const (
 	phaseError   = "Error"
 )
 
+// phaseFinished es la fase que da decidir-fase cuando el issue está terminado (especificación §6.4).
+const phaseFinished = "Terminado"
+
 // Los resultados de respuestas-* que cierran la ronda o la dejan en Humano: con commits son fallo
 // de esquema (especificación §4.6).
 const (
@@ -77,6 +80,19 @@ type sessionOutcome struct {
 	fail    *failure        // timeout, rc, sin JSON, sin esquema...; nil si fue bien
 	quota   bool            // cuota agotada (arquitectura §7, clase 3)
 	line    telemetry.Line  // la línea de la sesión, que escribe land
+}
+
+// err es cómo acaba la vuelta por la sesión: errQuota con la cuota agotada, su *failure si ha
+// fallado y nil si ha ido bien. Quien llama lo mira después de land, que ya ha subido o descartado
+// sus commits.
+func (s sessionOutcome) err() error {
+	switch {
+	case s.quota:
+		return errQuota
+	case s.fail != nil:
+		return s.fail
+	}
+	return nil
 }
 
 // runAgent lanza el agente kind del Brain en el sandbox de la vuelta con la entrada in, en la que
@@ -522,15 +538,11 @@ type brought struct {
 func (f *factory) bring(ctx context.Context, t *turnCtx, kind agent.Kind, before string) (brought, error) {
 	var b brought
 	branch := issueBranch(t.issue.Number)
-	var state sandbox.GitState
-	if err := f.infra(ctx, "mirar el estado de git del sandbox", func(ctx context.Context) error {
-		var err error
-		state, err = f.boxes.GitState(ctx, t.box)
-		return f.boxErr(ctx, t.box, err)
-	}); err != nil {
+	state, ok, err := f.gitState(ctx, t)
+	if err != nil {
 		return b, err
 	}
-	if state.Branch != branch || state.InProgress != "" {
+	if !ok {
 		t.log.Warn("el sandbox ha quedado con un estado de git inválido", "rama", state.Branch, "a medias", state.InProgress)
 		b.check.badGitState = true
 		return b, nil
@@ -568,6 +580,56 @@ func (f *factory) bring(ctx context.Context, t *turnCtx, kind agent.Kind, before
 	b.forbidden = forbidden(kind, t.folder, files)
 	b.check.forbidden = len(b.forbidden) > 0
 	return b, nil
+}
+
+// gitState lee el estado de git del sandbox de la vuelta y dice si es válido: en issue-N y sin
+// ninguna operación de git a medias (especificación §4.7).
+func (f *factory) gitState(ctx context.Context, t *turnCtx) (state sandbox.GitState, ok bool, err error) {
+	err = f.infra(ctx, "mirar el estado de git del sandbox", func(ctx context.Context) error {
+		var err error
+		state, err = f.boxes.GitState(ctx, t.box)
+		return f.boxErr(ctx, t.box, err)
+	})
+	return state, err == nil && state.Branch == issueBranch(t.issue.Number) && state.InProgress == "", err
+}
+
+// head es el HEAD de issue-N tras subir commits, los que ha devuelto land (del más nuevo al más
+// viejo) sobre before.
+func head(commits []git.Commit, before string) string {
+	if len(commits) == 0 {
+		return before
+	}
+	return commits[0].SHA
+}
+
+// commentCommits son los commits de land (del más nuevo al más viejo) como los enseña un
+// comentario: del más viejo al más nuevo, como git log --reverse en la versión en bash.
+func commentCommits(commits []git.Commit) []comment.Commit {
+	out := make([]comment.Commit, len(commits))
+	for i, c := range commits {
+		out[len(commits)-1-i] = comment.Commit{SHA: c.SHA, Subject: c.Subject}
+	}
+	return out
+}
+
+// issueFolder es la carpeta_issue del issue n de título title (especificación §4.5): de entre
+// existing, las carpetas de plans en issue-N, la que se llama <n>-algo; si no hay ninguna,
+// <plans>/<n>-<Slug(title)>. Con más de una, el Engine no elige: es un fallo de la vuelta.
+func issueFolder(plans string, n int, title string, existing []string) (string, error) {
+	prefix := path.Join(plans, strconv.Itoa(n)) + "-"
+	var found []string
+	for _, dir := range existing {
+		if strings.HasPrefix(dir, prefix) {
+			found = append(found, dir)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return prefix + brain.Slug(title), nil
+	case 1:
+		return found[0], nil
+	}
+	return "", &failure{reason: "varias carpetas de planes"}
 }
 
 // writeSessionLine escribe la línea de la sesión s (especificación §9.3). Su resultado es el que dio

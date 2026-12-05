@@ -47,7 +47,8 @@ func (e *startEnv) telemetryOf(n int) telemetry.Log {
 	return telemetry.Open(filepath.Join(e.cfg.Dir, "issues", strconv.Itoa(n), "telemetria.jsonl"))
 }
 
-// turns da «vuelta resultado tipo» de cada línea de telemetría del issue n.
+// turns da «vuelta resultado tipo» de cada línea de vuelta de la telemetría del issue n, sin las de
+// las sesiones.
 func (e *startEnv) turns(t *testing.T, n int) []string {
 	t.Helper()
 	lines, err := e.telemetryOf(n).Lines()
@@ -56,7 +57,9 @@ func (e *startEnv) turns(t *testing.T, n int) []string {
 	}
 	var out []string
 	for _, l := range lines {
-		out = append(out, fmt.Sprintf("%d %s %s", l.Turn, l.Result, l.TurnKind))
+		if l.Session == telemetry.SessionTurn {
+			out = append(out, fmt.Sprintf("%d %s %s", l.Turn, l.Result, l.TurnKind))
+		}
 	}
 	return out
 }
@@ -163,6 +166,7 @@ func TestRunWaitsForGitHubAfterAWorkedTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
 		e.issueIn(colPending)
+		e.workingAgents(t)
 		f := e.started(t, Options{})
 		stop := runInBackground(t, f)
 		for _, step := range []struct {
@@ -271,6 +275,7 @@ func TestRunWaitsOnAnErrorBeforeThePick(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
 		n := e.issueIn(colPending)
+		e.workingAgents(t)
 		f := e.started(t, Options{})
 		notFound := fmt.Errorf("leer las tarjetas: %w", &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"})
 		e.gh.errs["Cards"] = []injected{{}, {err: notFound}, {err: notFound}}
@@ -331,18 +336,20 @@ func TestRunOnceReturnsAnErrorBeforeThePick(t *testing.T) {
 	})
 }
 
-// La vuelta escribe su línea iniciada, con su número y su tipo, antes de work o respond, que por
-// ahora solo escriben la final; la etiqueta se pone y se quita.
+// La vuelta escribe su línea iniciada, con su número y su tipo, antes de work o respond, y la final
+// después; la etiqueta se pone y se quita.
 func TestTurnStartsWithItsLine(t *testing.T) {
 	for _, tc := range []struct {
 		column, kind, status string
+		work                 []string // las escrituras de work o respond
 	}{
-		{colPending, telemetry.KindNormal, "Todo"},
-		{colAnswered, telemetry.KindAnswer, "In progress"},
+		{colPending, telemetry.KindNormal, "Todo", workWrites(1)},
+		{colAnswered, telemetry.KindAnswer, "In progress", nil},
 	} {
 		t.Run(tc.column, func(t *testing.T) {
 			e := newStartEnv(t)
 			n := e.issueIn(tc.column)
+			e.workingAgents(t)
 			if err := os.MkdirAll(filepath.Join(e.cfg.Dir, "issues", strconv.Itoa(n)), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -363,7 +370,7 @@ func TestTurnStartsWithItsLine(t *testing.T) {
 			if got := e.turns(t, n); !slices.Equal(got, want) {
 				t.Errorf("telemetría = %q, se esperaba %q", got, want)
 			}
-			writes := []string{"status #1 " + tc.status, "label #1 +" + workingLabel, "label #1 -" + workingLabel}
+			writes := slices.Concat([]string{"status #1 " + tc.status, "label #1 +" + workingLabel}, tc.work, []string{"label #1 -" + workingLabel})
 			if !slices.Equal(e.gh.writes, writes) {
 				t.Errorf("escrituras = %q, se esperaban %q", e.gh.writes, writes)
 			}
@@ -599,6 +606,7 @@ func TestTurnSkipsACutClosingThatCannotBeDone(t *testing.T) {
 			e.gh.addComment(e.issueIn(colDone), "fabrica", factoryComment("### Cerrado"))
 		}
 		picked := e.issueIn(colPending)
+		e.workingAgents(t)
 		f := e.started(t, Options{RunOnce: true})
 		e.gh.errs["Comments"] = []injected{{err: &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"}}}
 		e.gh.errs["Close"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
@@ -607,7 +615,7 @@ func TestTurnSkipsACutClosingThatCannotBeDone(t *testing.T) {
 			t.Fatalf("Run = %v tras %s; se esperaba nil enseguida", err, time.Since(begin))
 		}
 		requireSpent(t, e)
-		want := []string{"status #4 Todo", "close #3 completed", "label #4 +" + workingLabel, "label #4 -" + workingLabel}
+		want := slices.Concat([]string{"status #4 Todo", "close #3 completed", "label #4 +" + workingLabel}, workWrites(4), []string{"label #4 -" + workingLabel})
 		if !slices.Equal(e.gh.writes, want) {
 			t.Errorf("escrituras = %q, se esperaban %q", e.gh.writes, want)
 		}
@@ -656,6 +664,7 @@ func TestTurnGoesOnWhenSyncingTheBoardFails(t *testing.T) {
 		e := newStartEnv(t)
 		e.gh.addIssue(github.Issue{Author: "persona", Title: "sin tarjeta"})
 		n := e.issueIn(colPending)
+		e.workingAgents(t)
 		f := e.started(t, Options{RunOnce: true})
 		e.gh.errs["AddCard"] = []injected{{err: unavailable("añadir la tarjeta")}}
 		begin := time.Now()
@@ -675,6 +684,7 @@ func TestTurnAsksForEachPermissionOnce(t *testing.T) {
 	e := newStartEnv(t)
 	e.issueIn(colPending)
 	e.issueIn(colPending)
+	e.workingAgents(t)
 	other := e.gh.addIssue(github.Issue{Author: "otra", Title: "sin permiso"})
 	e.gh.putCard(other, colPending)
 	f := e.started(t, Options{RunOnce: true})

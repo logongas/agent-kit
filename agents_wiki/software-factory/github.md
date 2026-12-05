@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al añadir llamadas a GitHub (GraphQL por client.query y client.mutate, tipos de $input, etiquetas de shurcooL, graphQLInt, errores por classify, 404 que no son error, ErrUnavailable, sin estado de cupo, el token solo en el transporte y su host, plazo por petición, nombres escapados en la ruta, nada de GetBranch) y al tocar EnsureBoard, el retraso de las lecturas tras escribir, cómo se comportan de verdad go-github v93, githubv4 y la API (bloqueos, issue status, permisos, errores GraphQL con 200, VALIDATION, mutaciones del tablero, cupo), y cómo se prueba con httptest, respuestas grabadas y la prueba e2e contra GitHub.
+description: Qué hay que respetar al añadir llamadas a GitHub (GraphQL por client.query y client.mutate, tipos de $input, etiquetas de shurcooL, graphQLInt, errores por classify, 404 que no son error, ErrUnavailable, sin estado de cupo, el token solo en el transporte y su host, plazo por petición, nombres escapados en la ruta, nada de GetBranch) y al tocar EnsureBoard, el retraso de las lecturas tras escribir (entre vueltas y dentro de una vuelta, con los casos vistos y el riesgo de dos EnsureBoard seguidos), cómo se comportan de verdad go-github v93, githubv4 y la API (bloqueos, issue status, permisos, errores GraphQL con 200, VALIDATION, mutaciones del tablero, cupo), y cómo se prueba con httptest, respuestas grabadas y la prueba e2e contra GitHub.
 ---
 
 # El cliente de GitHub (paquete github)
@@ -108,9 +108,20 @@ salen con el valor viejo). La prueba mira cada 2 s, así que son cotas por arrib
   las escrituras de la anterior ya a la vista. Si se baja de 5 s, vuelven los falsos (una tarjeta
   recién pasada a Pendiente leída aún en Respondido da un «Respuesta no recogida»).
 - **Dentro de una vuelta nada espera**: lo que se lee justo después de escribir en la misma vuelta
-  puede salir viejo. En concreto, un `EnsureBoard` de `boardOp` justo después de mover una tarjeta
-  puede no verla en su opción nueva y borrar esa opción si sobra (ADR-80). Código nuevo de la vuelta
-  no decide nada con una lectura de lo que la misma vuelta acaba de escribir.
+  puede salir viejo. Código nuevo de la vuelta no decide nada con una lectura de lo que la misma
+  vuelta acaba de escribir. Los casos que hay están vistos:
+  - Un `EnsureBoard` de `boardOp` justo después de un `SetColumn` puede leer la tarjeta en su
+    columna de antes, pero no puede borrar la opción a la que la ha movido el Engine: solo borra
+    opciones que sobran, y el Engine solo mueve a columnas de `columns(brain)` (ADR-80).
+  - Si la persona borra el proyecto, el `EnsureBoard` de `boardOp` crea uno sin tarjetas y el item
+    leído al elegir ya no vale: `move` pide otra vez la tarjeta a `AddCard` (ADR-115).
+  - Riesgo conocido, sin medir: dos `EnsureBoard` por `BoardGone` seguidos en la misma vuelta, si
+    la segunda lectura no ve la opción de `Status` que creó la primera, la crearían otra vez con otro
+    id y la tarjeta recién movida perdería la columna (ADR-115).
+  - El `entrada.json` del agente de fase lee los comentarios segundos después de publicar `### Fase`
+    y puede no traerlo: no importa, porque el agente recibe la fase y el motivo en la entrada.
+  - `publish` lee los comentarios para no duplicar solo al repetir, y antes de repetir `infra` ya ha
+    esperado al menos 1 min (ADR-116).
 - Una prueba contra GitHub que lea lo que acaba de escribir repite la lectura hasta verlo (ADR-82).
 
 ## Cómo se comportan de verdad las bibliotecas y la API

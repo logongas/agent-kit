@@ -116,6 +116,7 @@ Escrito en la tarea 12, a raíz de su verificación (decidido por el `decididor`
 - Se compone con `nil` porque los commits van detrás del texto (especificación §4.6); una prueba de la tarea 13 fija que `AnswerApplied` da el mismo título con y sin commits. Con `Humano` no hace falta: su `pattern` ancla la línea entera.
 - Descartado: solo el esquema con reglas sobre `<!--` y `\r` (metería en `agent` el funcionamiento de `Sanitize` y `fit`); un título propio del Engine delante del texto del agente (cambia especificación §4.6 y decisión 40); otra marca para `Closing`/`KeepsRound` (cambia arquitectura §3.8); hacerlo en `discardCommits` (es pura sobre booleanos, decisión 19); que `AnswerApplied` neutralice los títulos (no conoce el `resultado` y no distinguiría el `### Falta algo en tu respuesta` legítimo de `Humano`).
 - **De la tarea 25**: pasa aquí, ampliando «Cuota agotada en `respuestas-dudas`», la prueba de la tarea 25 con `respond` que devuelve `errQuota`: la etiqueta se quita, la línea final es `cuota` y no `cortada`, sin `RunOnce` `Run` espera con `backoff` y con `RunOnce` devuelve `errQuota` sin esperar.
+- **De la tarea 27**: `respond` no escribe la línea final: devuelve cómo acaba la vuelta (nil, un `*failure`, `errQuota`...) y la escribe `recordTurn`, desde `labeled`, tras pasarla por `asFailure`. Las vueltas `respuesta`/`bien` («Respuesta no recogida», «Falta algo...») devuelven nil. Ya están `issueFolder`/`findFolder` (este lee `origin/issue-N`), `publish`, `move`, `removeBox`, `commentCommits` y `sessionOutcome.err()`.
 
 ## Referencias
 

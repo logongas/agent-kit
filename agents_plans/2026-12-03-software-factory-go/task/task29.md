@@ -80,6 +80,11 @@ Con fakes:
 
 A mano (opcional, si ya existe la plantilla de la tarea 22): `safetyNet` sobre un clon de prueba-bucle-ralph con un `do-proyecto` mínimo que hace `exit 0` y otro que hace `exit 1`.
 
+
+## Cambios respecto al plan
+
+- **De la tarea 27**: en `work`, el caso `Terminado` está en el `switch` de después del comentario `### Fase`, con un `TODO` que hoy devuelve nil (línea `bien`). Los comentarios van con `f.publish`, mover con `f.move` y borrar el sandbox del issue con `f.removeBox`.
+
 ## Referencias
 
 - `../especificacion.md` §6.4, §8.7, §9.3, §3 (`verificar` con `sh`), §7 (texto saneado), decisión 44.

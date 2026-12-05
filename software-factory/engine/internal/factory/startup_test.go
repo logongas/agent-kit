@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
@@ -87,7 +88,11 @@ func newStartEnv(t *testing.T) *startEnv {
 func (e *startEnv) factory(t *testing.T, opts Options, missing string) *factory {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(e.logs, nil))
-	f := New(e.cfg, lookPath{Runner: proc.New(), missing: missing}, javaAngular(t), e.gh, e.sbx, nil, log, opts).(*factory)
+	texts, err := comment.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := New(e.cfg, lookPath{Runner: proc.New(), missing: missing}, javaAngular(t), e.gh, e.sbx, texts, log, opts).(*factory)
 	f.url, f.kvm, f.lockDir = e.origin, e.kvm, e.locks
 	return f
 }

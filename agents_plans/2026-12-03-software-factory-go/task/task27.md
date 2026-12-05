@@ -75,7 +75,7 @@ golangci-lint run
 
 Escenarios con fakes y git real:
 
-- [ ] **Vuelta de fase feliz**:
+- [x] **Vuelta de fase feliz**:
   - Pendiente;
   - `decidir-fase` devuelve Implementando;
   - el agente de fase hace un commit y devuelve el informe.
@@ -85,28 +85,28 @@ Escenarios con fakes y git real:
     - commit en `origin/issue-N` **antes** del comentario del informe;
     - informe con el SHA corto sin comillas invertidas;
     - etiqueta quitada.
-- [ ] Agente de fase que no hace commits → commit vacío `[Implementando] sin commits` subido.
-- [ ] Agente que deja cambios sin commit → `[Implementando] restos sin commit`.
-- [ ] **Humano con dudas**:
+- [x] Agente de fase que no hace commits → commit vacío `[Implementando] sin commits` subido.
+- [x] Agente que deja cambios sin commit → `[Implementando] restos sin commit`.
+- [x] **Humano con dudas**:
   - `decidir-fase` hace el commit `[Humano] ...` en `dudas.md` y devuelve dos dudas;
   - ronda `dudas` con la marca del SHA subido;
   - tarjeta en Humano;
   - sandbox borrado.
-- [ ] Issue sin rama `issue-N` → se crea desde `origin/<rama>` antes de la carpeta del issue y del sandbox.
-- [ ] `issueFolder`, con una tabla: ninguna carpeta (sale la del título con slug), una (se usa) y dos (`*failure`).
-- [ ] Dos carpetas `<planes>/<N>-*` en `issue-N` → línea `fallo` «varias carpetas de planes», sin sandbox ni agente.
-- [ ] Error sin clase con el issue elegido (un `ls-tree` que falla en `issueFolder`) → línea `fallo` con su texto y `work` devuelve nil: no sube a `Run`.
-- [ ] Sandbox con estado sucio al empezar (cambios sin commit, rebase a medias, otra rama sacada, `origin/issue-N` rehecha por la persona) → `Prepare` lo deja en `origin/issue-N` y la vuelta sigue.
-- [ ] Cambios sin commit de `decidir-fase` → no suben con los `restos sin commit` de la fase.
-- [ ] Comentario que falla dos veces y va a la tercera → se publica tras esperar 1 y 2 min (`synctest`), y la vuelta sigue.
-- [ ] Comentario que se crea pero cuya respuesta se pierde → no sale duplicado.
-- [ ] Hay una línea `vuelta` `iniciada` y otra final con `tipo: normal` y `bien` en la telemetría.
-- [ ] `decidir-fase` que falla tras un commit → no se sube, línea `fallo` con el motivo, `work` devuelve nil.
-- [ ] Agente de fase con timeout y un commit → el commit se sube, sin informe, y línea `fallo`.
-- [ ] Cuota agotada en el agente de fase → commits subidos sin informe, línea `cuota` y `errQuota`.
-- [ ] `decidir-fase` devuelve `Error` → línea `fallo` con «Error: <motivo>» y sin comentario `### Fase`.
-- [ ] `Prepare` falla con sbx vivo (`Exists` responde) → línea `fallo` con «sandbox: ...»; con sbx caído → `infra` espera y repite.
-- [ ] 422 al comentar → `*failure`, sin esperar para siempre.
+- [x] Issue sin rama `issue-N` → se crea desde `origin/<rama>` antes de la carpeta del issue y del sandbox.
+- [x] `issueFolder`, con una tabla: ninguna carpeta (sale la del título con slug), una (se usa) y dos (`*failure`).
+- [x] Dos carpetas `<planes>/<N>-*` en `issue-N` → línea `fallo` «varias carpetas de planes», sin sandbox ni agente.
+- [x] Error sin clase con el issue elegido (un `ls-tree` que falla en `issueFolder`) → línea `fallo` con su texto y `work` devuelve nil: no sube a `Run`.
+- [x] Sandbox con estado sucio al empezar (cambios sin commit, rebase a medias, otra rama sacada, `origin/issue-N` rehecha por la persona) → `Prepare` lo deja en `origin/issue-N` y la vuelta sigue.
+- [x] Cambios sin commit de `decidir-fase` → no suben con los `restos sin commit` de la fase.
+- [x] Comentario que falla dos veces y va a la tercera → se publica tras esperar 1 y 2 min (`synctest`), y la vuelta sigue.
+- [x] Comentario que se crea pero cuya respuesta se pierde → no sale duplicado.
+- [x] Hay una línea `vuelta` `iniciada` y otra final con `tipo: normal` y `bien` en la telemetría.
+- [x] `decidir-fase` que falla tras un commit → no se sube, línea `fallo` con el motivo, `work` devuelve nil.
+- [x] Agente de fase con timeout y un commit → el commit se sube, sin informe, y línea `fallo`.
+- [x] Cuota agotada en el agente de fase → commits subidos sin informe, línea `cuota` y `errQuota`.
+- [x] `decidir-fase` devuelve `Error` → línea `fallo` con «Error: <motivo>» y sin comentario `### Fase`.
+- [x] `Prepare` falla con sbx vivo (`Exists` responde) → línea `fallo` con «sandbox: ...»; con sbx caído → `infra` espera y repite.
+- [x] 422 al comentar → `*failure`, sin esperar para siempre.
 
 ## Cambios respecto al plan
 
@@ -117,6 +117,15 @@ Escenarios con fakes y git real:
   - Ya están `infra`, `classify`, `asFailure`, `failure`, `boardOp` (`f.addCard`, `f.setColumn`, `f.cards`), `turnCtx.end(result, reason)` (escribe la línea final y cierra la vuelta) y `telemetry.Ended`. `turn` pone la etiqueta (y escribe `fallo` si `AddLabel` da `*failure`) y la quita con un `defer`; `work` empieza en el paso 7.
   - El retraso de las lecturas de GitHub entre vueltas (el `Cards` de la vuelta siguiente tras un `SetColumn`) está resuelto: `Run` espera `readDelay` (20 s) tras una vuelta que ha trabajado y acaba sin error (decisión de la persona en la tarea 25; especificación §6.2 «Entre vueltas», arquitectura §6).
   - **Abierto para esta tarea**: la espera no cubre las lecturas dentro de la misma vuelta. Un `EnsureBoard` de `boardOp` (tablero desaparecido) justo después de un `SetColumn` de esta vuelta puede leer el tablero sin ese cambio. Hay que ver qué pasa en ese caso y decidir si hace falta algo.
+- **En esta tarea**:
+  - **El `EnsureBoard` dentro de la vuelta no necesita nada más**. Lo único que decide `EnsureBoard` con las tarjetas que lee es qué opción de `Status` que sobra (que no está en `columns(brain)`) puede borrar sin dejar una tarjeta sin columna (ADR-80). El Engine solo mueve tarjetas a columnas de `columns(brain)`, que nunca sobran, así que una lectura vieja tras su propio `SetColumn` no puede borrar la opción a la que la ha movido: como mucho conserva una opción vieja de la que la tarjeta acaba de salir, que se borra en un arranque posterior. Lo que sí hacía falta, y se ha hecho: si el proyecto se ha borrado, el `EnsureBoard` de `boardOp` crea uno nuevo sin tarjetas y el item leído al elegir ya no existe; `move` vacía `t.item` cuando `SetColumn` falla y el intento siguiente pide la tarjeta a `AddCard` (idempotente) en el tablero nuevo. Sin eso, mover a una fase esperaría para siempre.
+  - **Paso 7 en este orden: `BranchExists` → `Push` (si falta) → `Fetch`**, con un solo `Fetch` después del push y no antes: si la respuesta del push se pierde, git no mueve `origin/issue-N` en el clon; con el `Fetch` detrás, la carpeta del issue y el sandbox siempre lo ven. `origin/<rama>` ya lo ha traído el paso 2.
+  - **La línea final la escribe un solo sitio, `recordTurn` (`failures.go`)**, llamado desde `labeled` con el error de `AddLabel`, `work` o `respond` pasado por `asFailure`; `work` y `respond` solo devuelven cómo acaba la vuelta. Así el fallo de la etiqueta (nota de la tarea 25 en la 32) ya pasa por lo mismo que los de `work` y `respond`.
+  - **El informe enseña los commits del más viejo al más nuevo** (`commentCommits`), como `git log --reverse` en bash; `land` los da del más nuevo al más viejo. La marca de la ronda `dudas` lleva el HEAD que devuelve `land` (o el de antes de la sesión si no hay commits), no `origin/issue-N` del clon, que no se mueve si la respuesta del push se pierde.
+  - **`publish` busca el duplicado por el texto normalizado (ver más abajo) entre los comentarios de la fábrica creados desde el principio de la operación**, con ese principio adelantado 10 s (`clockSkew`): la fecha es la de GitHub, en segundos, y el reloj de la máquina puede ir algo por delante. 10 s es menos que `readDelay`, así que un comentario igual de una vuelta anterior queda fuera. Antes de repetir siempre ha esperado al menos 1 min (`infra`), más que el retraso de las lecturas.
+  - **El commit vacío `[<Fase>] sin commits` solo tras una sesión de fase que ha ido bien** (*cambiado en la tarea 27 por decisión de la persona*; especificación §6.2 paso 11 y §6.9): si ha fallado (timeout, rc, sin JSON, sin esquema) o se ha quedado sin cuota, `commitLeftovers` pasa `emptyMsg` vacío; los `restos sin commit` se guardan igual en todos los casos. La sesión fallida ya queda en la telemetría, y un commit vacío por vuelta fallida solo ensuciaría `issue-N`.
+  - **`publish` compara los textos normalizados**: `\r\n` como `\n` y sin espacios ni saltos al final, por si GitHub guarda el texto con CRLF o recorta el final; si no, no reconocería su comentario y lo duplicaría.
+  - **`arquitectura.md` puesta al día** (decisión de la persona): §6 y §7 dicen que la línea final la escribe solo `recordTurn` desde `labeled`, que la etiqueta la quita el `defer` de la vuelta y no `abandon` (§7 y §8, de la tarea 25), cómo deduplica `publish`, y el fragmento de `infra` está en español.
 
 ## Referencias
 

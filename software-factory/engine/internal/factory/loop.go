@@ -110,7 +110,7 @@ func (d dirs) create() error {
 }
 
 // readDelay es lo que espera Run tras una vuelta que ha trabajado, antes de la siguiente: GitHub
-// tarda unos segundos en dar en sus lecturas lo que se acaba de escribir (medido en la tarea 19: hasta
+// tarda unos segundos en dar en sus lecturas lo que se acaba de escribir (medido contra GitHub: hasta
 // 5 s en los issues y 3 s en el tablero), y la vuelta siguiente leería el tablero y los comentarios de
 // antes de las escrituras de esta.
 const readDelay = 20 * time.Second

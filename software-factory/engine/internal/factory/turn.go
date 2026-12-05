@@ -2,7 +2,7 @@ package factory
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
@@ -22,6 +24,9 @@ type turnCtx struct {
 	issue  github.Issue
 	box    string // el sandbox del issue
 	column string // la columna de la tarjeta al elegirlo: la fase anterior
+	// item es la tarjeta del issue en el tablero. move la vacía cuando falla, porque puede ser de un
+	// tablero que boardOp acaba de rehacer, y la pide otra vez a AddCard.
+	item   string
 	kind   string // telemetry.KindNormal o telemetry.KindAnswer
 	number int    // el número de la vuelta
 	folder string // carpeta_issue: la carpeta de planes del issue, que calculan work y respond
@@ -203,6 +208,7 @@ func (f *factory) startTurn(c choice, perms map[string]bool) (*turnCtx, error) {
 		issue:  c.issue,
 		box:    sandbox.IssueName(sandbox.Prefix(f.cfg.Repo), n),
 		column: c.card.Column,
+		item:   c.card.ItemID,
 		kind:   telemetry.KindNormal,
 		log:    f.log.With("issue", n),
 		tel:    telemetry.Open(filepath.Join(dir, "telemetria.jsonl")),
@@ -226,7 +232,8 @@ func (f *factory) startTurn(c choice, perms map[string]bool) (*turnCtx, error) {
 }
 
 // labeled pone la etiqueta «agente trabajando» al issue de la vuelta, la trabaja (respond si está en
-// Respondido, work si no) y quita la etiqueta al acabar, también si falla o se corta.
+// Respondido, work si no), escribe la línea final con recordTurn y quita la etiqueta al acabar,
+// también si falla o se corta.
 func (f *factory) labeled(ctx context.Context, t *turnCtx) error {
 	n := t.issue.Number
 	// Antes de ponerla: si la respuesta de AddLabel se pierde, la etiqueta puede estar puesta.
@@ -239,27 +246,209 @@ func (f *factory) labeled(ctx context.Context, t *turnCtx) error {
 	err := asFailure(f.infra(ctx, "poner la etiqueta", func(ctx context.Context) error {
 		return f.gh.AddLabel(ctx, n, workingLabel)
 	}))
-	if fail, ok := errors.AsType[*failure](err); ok {
-		t.log.Warn("vuelta fallida", "motivo", fail.reason)
-		return t.end(telemetry.ResultFailed, fail.reason)
+	if err == nil {
+		if t.kind == telemetry.KindAnswer {
+			err = asFailure(f.respond(ctx, t))
+		} else {
+			err = asFailure(f.work(ctx, t))
+		}
 	}
+	return recordTurn(t, err)
+}
+
+// work es la vuelta normal de un issue en el bucle (especificación §6.2, pasos 7-11), con el orden de
+// efectos traer → comprobar → subir → comentar → mover. Devuelve cómo acaba, y la línea final la
+// escribe recordTurn.
+func (f *factory) work(ctx context.Context, t *turnCtx) error {
+	if err := f.ensureIssueBranch(ctx, t); err != nil {
+		return err
+	}
+	if err := f.findFolder(ctx, t); err != nil {
+		return err
+	}
+	// TODO: tope de vueltas (especificación §6.8): si toca, ronda del tope y fin de la vuelta.
+	if err := f.bringDevBranch(ctx, t); err != nil {
+		return err
+	}
+	before, err := f.prepareBox(ctx, t)
 	if err != nil {
 		return err
 	}
-	if t.kind == telemetry.KindAnswer {
-		return f.respond(ctx, t)
+	d, pushed, err := f.decidePhase(ctx, t, before)
+	if err != nil {
+		return err
 	}
-	return f.work(ctx, t)
+	if d.Phase == phaseError {
+		// Es un fallo de la vuelta, y un fallo no se comenta (especificación §6.9).
+		return &failure{reason: "Error: " + d.Reason}
+	}
+	change := f.texts.PhaseChange(comment.PhaseChangeData{Phase: d.Phase, Before: t.column, Reason: d.Reason})
+	if err := f.publish(ctx, t.issue.Number, change); err != nil {
+		return err
+	}
+	switch d.Phase {
+	case colHuman:
+		return f.askDoubts(ctx, t, d.Doubts, pushed)
+	case phaseFinished:
+		// TODO: red de seguridad y ronda cerrar (especificación §6.4).
+		return nil
+	}
+	return f.runPhase(ctx, t, d, pushed)
 }
 
-// work es la vuelta normal de un issue en el bucle (especificación §6.2, pasos 7-12). Por ahora solo
-// escribe la línea final.
-func (f *factory) work(_ context.Context, t *turnCtx) error {
-	return t.end(telemetry.ResultOK, "")
+// ensureIssueBranch deja issue-N en GitHub y traída al clon (especificación §6.2, paso 7): si no
+// existe, la crea desde origin/<rama>. Va antes que todo lo que puede fallar en el issue, para que
+// una ronda, también la de fallos, tenga siempre un SHA de issue-N subido para su marca
+// (especificación §6.6). El Fetch va después del push: si su respuesta se pierde, git no mueve
+// origin/issue-N en el clon, y el intento siguiente ya ve la rama y no sube nada.
+func (f *factory) ensureIssueBranch(ctx context.Context, t *turnCtx) error {
+	branch := issueBranch(t.issue.Number)
+	err := f.infra(ctx, "crear "+branch, func(ctx context.Context) error {
+		exists, err := f.gh.BranchExists(ctx, branch)
+		if err != nil || exists {
+			return err
+		}
+		if err := f.repo.Push(ctx, "origin/"+f.cfg.DevBranch, branch); err != nil {
+			return err
+		}
+		t.log.Info("rama del issue creada", "rama", branch, "desde", "origin/"+f.cfg.DevBranch)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return f.infra(ctx, "traer el clon", func(ctx context.Context) error { return f.repo.Fetch(ctx, "origin") })
 }
 
-// respond es la vuelta de respuesta de un issue en Respondido (especificación §6.3). Por ahora solo
-// escribe la línea final.
-func (f *factory) respond(_ context.Context, t *turnCtx) error {
-	return t.end(telemetry.ResultOK, "")
+// findFolder pone en t la carpeta_issue, la de planes del issue en origin/issue-N (especificación
+// §4.5).
+func (f *factory) findFolder(ctx context.Context, t *turnCtx) error {
+	rev := "origin/" + issueBranch(t.issue.Number)
+	dirs, err := f.repo.Dirs(ctx, rev, f.cfg.Plans)
+	if err != nil {
+		return fmt.Errorf("leer las carpetas de planes de %s: %w", rev, err)
+	}
+	t.folder, err = issueFolder(f.cfg.Plans, t.issue.Number, t.issue.Title, dirs)
+	return err
+}
+
+// prepareBox deja el sandbox de la vuelta listo para su primera sesión, exactamente en
+// origin/issue-N sea cual sea su estado (especificación §6.2 paso 9, decisión 42), y devuelve ese
+// SHA, el de antes de la sesión.
+func (f *factory) prepareBox(ctx context.Context, t *turnCtx) (string, error) {
+	branch := issueBranch(t.issue.Number)
+	ref := "refs/remotes/origin/" + branch
+	err := f.infra(ctx, "preparar el sandbox", func(ctx context.Context) error {
+		return f.boxErr(ctx, t.box, f.boxes.Prepare(ctx, t.box, branch, ref))
+	})
+	if err != nil {
+		return "", err
+	}
+	sha, err := f.repo.RevParse(ctx, ref)
+	if err != nil {
+		return "", fmt.Errorf("leer origin/%s: %w", branch, err)
+	}
+	return sha, nil
+}
+
+// decidePhase lanza decidir-fase en el sandbox, que está en before, y trae y sube sus commits
+// (especificación §6.2, paso 9). Devuelve su decisión y el HEAD de issue-N ya subido.
+func (f *factory) decidePhase(ctx context.Context, t *turnCtx, before string) (agent.PhaseDecision, string, error) {
+	var d agent.PhaseDecision
+	s, err := f.runAgent(ctx, t, agent.DecidePhase, agent.Input{State: t.column, Phases: f.brain.Phases()})
+	if err != nil {
+		return d, "", err
+	}
+	commits, err := f.land(ctx, t, agent.DecidePhase, before, s)
+	if err != nil {
+		return d, "", err
+	}
+	if err := s.err(); err != nil {
+		return d, "", err
+	}
+	if err := json.Unmarshal(s.result, &d); err != nil {
+		return d, "", fmt.Errorf("leer la salida de decidir-fase: %w", err)
+	}
+	return d, head(commits, before), nil
+}
+
+// askDoubts abre la ronda dudas con doubts y la marca del HEAD head de issue-N, ya subido, mueve el
+// issue a Humano y borra su sandbox (especificación §6.6).
+func (f *factory) askDoubts(ctx context.Context, t *turnCtx, doubts []agent.Doubt, head string) error {
+	n := t.issue.Number
+	round := f.texts.DoubtsRound(comment.DoubtsData{
+		Marker: comment.Marker{Kind: comment.RoundDoubts, Issue: n, SHA: head},
+		Person: f.cfg.Person,
+		Doubts: doubts,
+	})
+	if err := f.publish(ctx, n, round); err != nil {
+		return err
+	}
+	if err := f.move(ctx, t, colHuman); err != nil {
+		return err
+	}
+	return f.removeBox(ctx, t)
+}
+
+// runPhase lleva el issue a la fase de d, si no está ya, y lanza su agente en el sandbox, que está
+// en before (especificación §6.2, paso 11). Después guarda en commits lo que haya dejado, sube los
+// commits y, si la sesión ha ido bien, publica el informe de vuelta con ellos. Si ha fallado o se ha
+// quedado sin cuota, los commits se suben igual, sin informe (especificación §6.9).
+func (f *factory) runPhase(ctx context.Context, t *turnCtx, d agent.PhaseDecision, before string) error {
+	if d.Phase != t.column {
+		if err := f.move(ctx, t, d.Phase); err != nil {
+			return err
+		}
+	}
+	s, err := f.runAgent(ctx, t, agent.Phase, agent.Input{Phase: d.Phase, Reason: d.Reason})
+	if err != nil {
+		return err
+	}
+	if err := f.commitLeftovers(ctx, t, d.Phase, before, s); err != nil {
+		return err
+	}
+	commits, err := f.land(ctx, t, agent.Phase, before, s)
+	if err != nil {
+		return err
+	}
+	if err := s.err(); err != nil {
+		return err
+	}
+	var r agent.Report
+	if err := json.Unmarshal(s.result, &r); err != nil {
+		return fmt.Errorf("leer la salida del agente de %s: %w", d.Phase, err)
+	}
+	return f.publish(ctx, t.issue.Number, f.texts.TurnReport(d.Phase, r, commentCommits(commits)))
+}
+
+// commitLeftovers hace en el sandbox, tras la sesión s del agente de la fase phase, el commit de lo
+// que ha dejado sin commit y, si ha ido bien sin hacer ninguno desde before, uno vacío, para que
+// decidir-fase lo note (especificación §6.2, paso 11). Tras un fallo o la cuota no hay commit vacío:
+// la sesión ya queda en la telemetría. Con el estado de git inválido no hace nada: lo da land
+// (arquitectura §6).
+func (f *factory) commitLeftovers(ctx context.Context, t *turnCtx, phase, before string, s sessionOutcome) error {
+	if _, ok, err := f.gitState(ctx, t); err != nil || !ok {
+		return err
+	}
+	empty := ""
+	if s.err() == nil {
+		empty = "[" + phase + "] sin commits"
+	}
+	return f.infra(ctx, "guardar los restos de la sesión", func(ctx context.Context) error {
+		err := f.boxes.CommitLeftovers(ctx, t.box, "["+phase+"] restos sin commit", empty, before)
+		return f.boxErr(ctx, t.box, err)
+	})
+}
+
+// removeBox borra el sandbox de la vuelta.
+func (f *factory) removeBox(ctx context.Context, t *turnCtx) error {
+	return f.infra(ctx, "borrar el sandbox", func(ctx context.Context) error {
+		return f.boxErr(ctx, t.box, f.boxes.Remove(ctx, t.box))
+	})
+}
+
+// respond es la vuelta de respuesta de un issue en Respondido (especificación §6.3). Por ahora no
+// hace nada: la vuelta acaba bien.
+func (f *factory) respond(context.Context, *turnCtx) error {
+	return nil
 }

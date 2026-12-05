@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, y cómo se simula una respuesta perdida de git.
+description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr, recordTurn único que escribe la línea final), lo que la vuelta escribe en GitHub (todo comentario por publish después del push, deduplicación por texto normalizado con clockSkew menor que readDelay, todo movimiento por move, lo subido se toma del push y no de origin/issue-N, orden del paso 7, commits del más antiguo al más nuevo, commit vacío solo tras una sesión buena), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond, agentes por tipo con byKind, los push en writes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, y cómo se simula una respuesta perdida de git.
 ---
 
 # El arranque y el bucle de la fábrica (paquete factory)
@@ -61,6 +61,10 @@ ve ahí.
   añade algo que use sbx, no cuenta con él.
 - **La etiqueta la quita el `defer` de `labeled`** (ADR-108), registrado antes de `AddLabel`. `work`,
   `respond` y `abandon` no la quitan.
+- **La línea final de la vuelta la escribe solo `recordTurn`, desde `labeled`** (arquitectura §7 y
+  decisión 36): `work` y `respond` solo devuelven cómo acaba la vuelta (nil, un `*failure`,
+  `errQuota`…) y nunca llaman a `t.end`. Una salida nueva de `work` o `respond` devuelve su error;
+  `abandon` sigue escribiendo `cortada` con la parada o `errWouldWait`.
 - **`closeCut` salta el issue con un `*failure`** y lo apunta como WARN (ADR-107); la
   infraestructura, `errWouldWait` y la parada siguen subiendo. Es la única excepción a «antes de
   elegir, un `*github.PermanentError` espera como infraestructura».
@@ -70,6 +74,30 @@ ve ahí.
 - **`Run` mira la parada con `stopped(ctx)`, no con `ctx.Err()`**: con la parada devuelve nil a
   propósito, y el linter `nilerr` lo marca si se ve tras `ctx.Err()`. No se pone `//nolint` (ver
   [compilar y probar](compilar-y-probar.md)).
+
+## Reglas al tocar lo que la vuelta escribe en GitHub
+
+- **Todo comentario pasa por `publish`** (ADR-116 de [ADR.md](ADR.md)), y siempre después del push
+  de los commits que cita (especificación §7). Nunca `f.gh.Comment` suelto: repetirlo sin
+  `published` duplicaría el comentario tras una respuesta perdida.
+- **La deduplicación de `publish` compara el texto normalizado y usa el margen `clockSkew`**, que
+  tiene que seguir siendo menor que `readDelay` (ADR-116): si no, un `### Fase` igual de la vuelta
+  anterior contaría como ya publicado y se perdería.
+- **Todo movimiento de la tarjeta del issue pasa por `move`** (ADR-115): solo él pide otra vez la
+  tarjeta a `AddCard` si el tablero se ha rehecho durante la vuelta. Un `SetColumn` suelto con
+  `t.item` esperaría para siempre con el proyecto borrado.
+- **Lo subido a `issue-N` se toma de lo que devuelve el push, nunca de `origin/issue-N` del clon**
+  (ADR-117): la marca de la ronda usa el HEAD de los commits que da `land` (`head`), y el clon solo
+  se lee después de un `Fetch`. Con la respuesta del push perdida, `origin/issue-N` del clon se
+  queda viejo.
+- **El paso 7 va en este orden: `BranchExists` → `Push` (si falta) → `Fetch`** (ADR-117). El `Fetch`
+  va después del push y antes de leer la carpeta del issue y de preparar el sandbox.
+- **En un comentario, los commits van del más antiguo al más nuevo** (`commentCommits`), como `git
+  log --reverse` en bash y como en los goldens de `comment`; `land` los da del más nuevo al más
+  antiguo, así que nunca se pasan tal cual a una plantilla.
+- **`CommitLeftovers` solo se llama con el estado de git comprobado** (especificación §4.7): con un
+  estado inválido no se hace nada y lo da `land`. El commit vacío solo va tras una sesión de fase
+  que ha ido bien (ADR-118).
 
 ## Reglas al tocar las sesiones (`runAgent` y `land`)
 
@@ -121,7 +149,8 @@ demás se prueban reales.
   GitHub; `writes`, solo las escrituras del Engine en los issues y sus tarjetas, una línea corta
   por escritura. Para comprobar el orden de los efectos se compara `writes` entera. Una escritura
   que no cambia nada no se apunta, como en GitHub: `RemoveLabel` sin la etiqueta, `SetIssueStatus`
-  con el mismo status o a un issue cerrado.
+  con el mismo status o a un issue cerrado. Un comentario se apunta por su título, sin las marcas
+  (`### Fase: …`).
 - **Errores inyectados por campos** (ADR-101): `errs[método]` es una cola; cada llamada a ese
   método saca la primera entrada.
   - `injected{err: e}`: la llamada falla sin hacer nada.
@@ -233,6 +262,14 @@ demás se prueban reales.
 - **Sin costura en `work` y `respond`** (ADR-111): una prueba que necesita que fallen provoca el
   error con los fakes (`errs["AddLabel"]` con `lost`, un error en `Cards`) o espera a que `work` lo
   dé de verdad. No se añade un campo `func` a `factory` para cambiarlos.
+- **Una prueba cuya vuelta llega a `work` necesita agentes**: el `agent` del fake sirve a todas las
+  sesiones de la vuelta, así que se le da uno por tipo con `byKind` (en
+  [`turn_test.go`](/software-factory/engine/internal/factory/turn_test.go)), que mira el tipo en el
+  `entrada.json` copiado al home. `workingAgents` deja una vuelta normal que va bien. Una sesión de
+  un tipo que la prueba no espera es un error de la prueba.
+- **El orden subir → comentar se comprueba en `writes`**: el clon del Engine se abre sobre un
+  `proc.Runner` que lanza el git real y apunta en `writes` cada `git push` que sale bien
+  (`pushesInWrites`), así los push y los comentarios quedan en la misma lista.
 - **Una respuesta perdida de git se simula con un `proc.Runner` que lanza la orden real** y después
   falsea su resultado (`lostPushAnswer` en
   [`session_test.go`](/software-factory/engine/internal/factory/session_test.go), como

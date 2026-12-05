@@ -146,3 +146,43 @@ func (f *factory) cards(ctx context.Context) ([]github.Card, error) {
 	})
 	return cards, err
 }
+
+// move pone la tarjeta del issue de la vuelta en la columna col y, después, su issue status
+// (especificación §5), cada cosa dentro de infra. El tablero manda: si el issue status no se puede
+// poner, se apunta y se sigue.
+func (f *factory) move(ctx context.Context, t *turnCtx, col string) error {
+	err := f.infra(ctx, "mover el issue a "+col, func(ctx context.Context) error {
+		return f.boardOp(ctx, func(ctx context.Context, b github.Board) error {
+			if t.item == "" {
+				item, err := f.gh.AddCard(ctx, b, t.issue.NodeID)
+				if err != nil {
+					return err
+				}
+				t.item = item
+			}
+			if err := f.gh.SetColumn(ctx, b, t.item, col); err != nil {
+				// Si boardOp ha rehecho el tablero porque el proyecto ya no existía, la tarjeta era
+				// del viejo: el intento siguiente la pide a AddCard, que no la duplica.
+				t.item = ""
+				return err
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return err
+	}
+	t.log.Info("issue movido", "columna", col)
+	status, ok := statusFor(col)
+	if !ok {
+		return nil
+	}
+	err = f.infra(ctx, "poner el issue status "+status, func(ctx context.Context) error {
+		return f.gh.SetIssueStatus(ctx, t.issue.Number, status)
+	})
+	if err != nil && classify(err) == classIssue {
+		t.log.Warn("no se ha podido poner el issue status", "status", status, "err", err)
+		return nil
+	}
+	return err
+}
