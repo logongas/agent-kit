@@ -213,6 +213,67 @@ func TestDetachAndSwitchDev(t *testing.T) {
 	requireOnlyDev(t, dir)
 }
 
+func TestBrokenCloneDoesNotReachTheRepoAbove(t *testing.T) {
+	// La carpeta de trabajo dentro de otro repositorio, y en ella un clon con el .git roto.
+	above := t.TempDir()
+	setupGit(t, above, "init", "-q", "-b", dev)
+	commit(t, above, "de arriba", nil)
+	dir := filepath.Join(above, "factoria", "clon")
+	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r := Open(proc.New(), dir, dev, fakeToken, author)
+	if sha, err := r.RevParse(t.Context(), "HEAD"); err == nil {
+		t.Errorf("RevParse(HEAD) en un clon roto = %s: ha ido al repositorio de arriba", sha)
+	}
+	if onDev, err := r.OnDev(t.Context()); err == nil {
+		t.Errorf("OnDev en un clon roto = %v sin error: ha ido al repositorio de arriba", onDev)
+	}
+}
+
+func TestOriginURL(t *testing.T) {
+	origin, _ := newOrigin(t)
+	r, dir := cloneOrigin(t, origin)
+	if got, err := r.OriginURL(t.Context()); err != nil || got != origin {
+		t.Errorf("OriginURL = %q, %v; se esperaba %q", got, err, origin)
+	}
+	setupGit(t, dir, "remote", "remove", "origin")
+	if got, err := r.OriginURL(t.Context()); err == nil || !strings.Contains(err.Error(), "el clon no tiene remoto origin") {
+		t.Errorf("OriginURL sin origin = %q, %v; se esperaba un error que lo diga", got, err)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.OriginURL(t.Context()); err == nil || strings.Contains(err.Error(), "no tiene remoto origin") {
+		t.Errorf("OriginURL sin repositorio = %q, %v; se esperaba otro error", got, err)
+	}
+}
+
+func TestOnDev(t *testing.T) {
+	ctx := t.Context()
+	origin, _ := newOrigin(t)
+	r, dir := cloneOrigin(t, origin)
+	requireOnDev := func(want bool) {
+		t.Helper()
+		if got, err := r.OnDev(ctx); err != nil || got != want {
+			t.Errorf("OnDev = %v, %v; se esperaba %v", got, err, want)
+		}
+	}
+
+	requireOnDev(true)
+	if err := r.Detach(ctx, "origin/issue-3"); err != nil {
+		t.Fatal(err)
+	}
+	requireOnDev(false)
+	// Una rama local que no es la de desarrollo, como la dejaría la persona a mano.
+	setupGit(t, dir, "switch", "-q", "-c", "otra")
+	requireOnDev(false)
+	if err := r.SwitchDev(ctx); err != nil {
+		t.Fatal(err)
+	}
+	requireOnDev(true)
+}
+
 // requireDetachedAt falla si HEAD no está separado en sha.
 func requireDetachedAt(t *testing.T, dir, sha string) {
 	t.Helper()

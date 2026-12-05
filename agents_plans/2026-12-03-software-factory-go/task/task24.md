@@ -89,25 +89,28 @@ go build ./engine/cmd/software-factory
 
 Con fakes:
 
-- [ ] `factory.go` solo tiene la interfaz `Factory`; `main` monta todo a mano y ningún paquete usa un tipo concreto de otro.
-- [ ] Scopes sin `project` o sin `workflow` → error fatal; sin cabecera → fatal con «token no clásico».
-- [ ] Sin `persona` en la configuración, `cfg.Person` es el login de la cuenta y el log avisa de que las menciones no le notificarán; con otra persona, sin aviso.
-- [ ] El primer `Start` clona con la rama de desarrollo (es la única rama local, aunque la rama por defecto del bare sea otra); el segundo hace `Open` + `Fetch`.
-- [ ] Los commits del Engine llevan el autor por defecto (nombre de la cuenta y correo `noreply`) si no hay `git_autor`.
-- [ ] Sin `<rama>` en el «origin» bare, `Start` espera; tras crearla, clona y sigue.
-- [ ] Sin `anthropic` en los secretos, `Start` espera (se ve en el log) y sigue en cuanto aparece (`synctest`).
-- [ ] Sin `do-proyecto` en `origin/<rama>`, espera; tras un push al «origin» bare que lo añade, sigue (el `Fetch` de cada intento lo trae).
-- [ ] Clon con un squash sin subir, con un merge a medias y con HEAD separado → queda en `<rama>` igual que `origin/<rama>`.
-- [ ] Daemon: si `DaemonNeedsRestart` da true y, ya con el exclusivo, false, no se llama a `RestartDaemon`.
-- [ ] Tablero ambiguo → espera sin salir.
-- [ ] Con `RunOnce` y sin `anthropic` → `Start` devuelve `errWouldWait` enseguida, sin esperar. Lo mismo con el tablero ambiguo y con un fallo de red al clonar.
-- [ ] La plantilla se construye si falta o tiene más de 7 días, y no si existe y es reciente (mirado otra vez con el cerrojo cogido); si la construcción falla y hay una anterior, `Start` sigue con ella.
+- [x] `factory.go` solo tiene la interfaz `Factory`; `main` monta todo a mano y ningún paquete usa un tipo concreto de otro.
+- [x] Scopes sin `project` o sin `workflow` → error fatal; sin cabecera → fatal con «token no clásico».
+- [x] Sin `persona` en la configuración, `cfg.Person` es el login de la cuenta y el log avisa de que las menciones no le notificarán; con otra persona, sin aviso.
+- [x] El primer `Start` clona con la rama de desarrollo (es la única rama local, aunque la rama por defecto del bare sea otra); el segundo hace `Open` + `Fetch`.
+- [x] Los commits del Engine llevan el autor por defecto (nombre de la cuenta y correo `noreply`) si no hay `git_autor`.
+- [x] Sin `<rama>` en el «origin» bare, `Start` espera; tras crearla, clona y sigue.
+- [x] Sin `anthropic` en los secretos, `Start` espera (se ve en el log) y sigue en cuanto aparece (`synctest`).
+- [x] Sin `do-proyecto` en `origin/<rama>`, espera; tras un push al «origin» bare que lo añade, sigue (el `Fetch` de cada intento lo trae).
+- [x] Clon con un squash sin subir, con un merge a medias y con HEAD separado → queda en `<rama>` igual que `origin/<rama>`.
+- [x] Daemon: si `DaemonNeedsRestart` da true y, ya con el exclusivo, false, no se llama a `RestartDaemon`.
+- [x] Tablero ambiguo → espera sin salir.
+- [x] Con `RunOnce` y sin `anthropic` → `Start` devuelve `errWouldWait` enseguida, sin esperar. Lo mismo con el tablero ambiguo y con un fallo de red al clonar.
+- [x] La plantilla se construye si falta o tiene más de 7 días, y no si existe y es reciente (mirado otra vez con el cerrojo cogido); si la construcción falla y hay una anterior, `Start` sigue con ella.
 
 A mano:
 
-- [ ] Dos `software-factory --config F` a la vez: el segundo sale con 1 y «cerrojo ocupado». El cerrojo es `/run/lock/software-factory-<dueño>-<repo>-<6 hex>.lock`.
-- [ ] Con `--brain` apuntando a un Brain inválido (sin `plantilla/Dockerfile`), sale con 1 y el motivo.
-- [ ] Contra prueba-bucle-ralph, el arranque termina, aparece el clon en `<carpeta>/clon` sin el token en `.git/config` y el log está en `<carpeta>/logs/engine.log` con el token tachado. Hasta la tarea 38, el arranque espera por la falta de `do-proyecto`; se puede comprobar con `--brain` y un repositorio que ya lo tenga, o comprobar solo que espera con el mensaje claro.
+- [x] Dos `software-factory --config F` a la vez: el segundo sale con 1 y «cerrojo ocupado». El cerrojo es `/run/lock/software-factory-<dueño>-<repo>-<6 hex>.lock`.
+- [x] Con `--brain` apuntando a un Brain inválido (sin `plantilla/Dockerfile`), sale con 1 y el motivo.
+- [x] Contra prueba-bucle-ralph, el arranque termina, aparece el clon en `<carpeta>/clon` sin el token en `.git/config` y el log está en `<carpeta>/logs/engine.log` con el token tachado. Hasta la tarea 38, el arranque espera por la falta de `do-proyecto`; se puede comprobar con `--brain` y un repositorio que ya lo tenga, o comprobar solo que espera con el mensaje claro.
+
+- [x] **A comprobar con sbx real** (decisión de la persona en esta tarea): un sandbox creado con `--clone` sobre el clon del Engine, parado y en marcha; vaciar y volver a clonar el clon; `boxes.Remove` (y `Stop`) salen sin error aunque el remoto `sandbox-<n>` ya no esté en el `.git/config` nuevo. Si fallaran, `Start` esperaría para siempre tras el arreglo. El `fakeSandboxes` da por hecho que no fallan.
+  Medido en la tarea 24: Stop y Remove salen sin error con el clon vaciado y vuelto a clonar, con sandboxes en marcha y parados; al parar un sandbox, sbx quita su remoto sandbox-<n> del .git/config.
 
 ## Cambios respecto al plan
 
@@ -115,6 +118,19 @@ A mano:
 - **Variables de git heredadas** (de la tarea 14): lo primero de `main`, antes de lanzar nada, es `git.ClearInheritedRepo()`; si da error, sale con 1. Los nombres que quita se guardan y se apuntan en el log en cuanto existe (`logging.New` va después de `config.Load` y del cerrojo), **solo los nombres** (un `GIT_CONFIG_PARAMETERS` heredado puede llevar un token). Sin eso, `Repo` se niega a lanzar git. Se comprueba a mano: lanzado con `GIT_DIR=/tmp/x/.git`, el log nombra `GIT_DIR` sin su valor y el clon funciona.
 
 - **De la tarea 19**: `EnsureBoard` adopta un proyecto que se llame como el repositorio aunque esté cerrado (decisión de la persona). Sus errores, además de las tres clases: `github.ErrAmbiguousBoard` (va a `waitReady`) y `*github.BoardGoneError` si el proyecto no tiene campo `Status`, desaparece mientras se prepara o GitHub rechaza una de sus escrituras con un 404 o un 422 (`NOT_FOUND`, `UNPROCESSABLE`, `VALIDATION`).
+
+- **Clon roto o de otro repositorio** (decisión de la persona en esta tarea; especificación §6.1 paso 4 y §6.9, arquitectura §3.1, §3.9, §6 «Arranque» y §7):
+  - Con el clon ya existente, antes del `Fetch`, `OriginURL` se compara con `cfg.Repo.SameURL`: otro repositorio es **fatal sin arreglo y sin tocar nada**. Métodos nuevos: `git.Repo.OriginURL`, `config.Repo.URL()` y `config.Repo.SameURL()`.
+  - Un error de git **local** sin clase (no `*git.RemoteError`, `git.ErrLimit` ni ctx) de `Open`/`OriginURL` (sin `origin`), `Clone`, `MergeAbort` o `ResetHard`, o `origin/<rama>` que no llega al clon aunque la rama exista en GitHub, lleva al **arreglo**, una vez por `Start`: antes se mira otra vez `BranchExists` (si la rama no existe, se espera); WARN; si `clon` es un enlace o un fichero, fatal sin tocar nada; se vacía `<carpeta>/clon` por dentro (`ReadDir` + `RemoveAll` de cada entrada, para que la carpeta que montan los sandboxes siga siendo la misma) y se clona en la misma carpeta. Un `*git.RemoteError` o `git.ErrLimit` del reclonado espera; un error sin clase, o no poder vaciarla, es fatal con los dos errores.
+  - También llevan al arreglo, por la misma regla («al abrirlo o limpiarlo»), los errores sin clase de `Fetch`, `OnDev`, `IsAncestor` y `RevParse`; la segunda mirada a `BranchExists` evita tomar por clon roto un error del remoto sin clase (un repositorio o una rama que no se encuentran). Si la rama no existe en GitHub, se espera también después del arreglo. El enlace o el fichero en `clon` se mira solo en el camino del arreglo: un `clon` que es un enlace a un clon sano se usa.
+  - El error de `SwitchDev` no decide: se apunta en el WARN y sigue `ResetHard`, que arregla lo que deja el propio Engine (un squash con conflicto sin `MERGE_HEAD`, la rama de desarrollo reescrita con HEAD separado).
+  - Tras el arreglo se borran (`Remove`) todos los sandboxes de la factoría (`Ours`): su workspace era ese clon, y sbx tenía sus remotos `sandbox-<n>` en el `.git/config` vaciado. Se vuelven a crear cuando hacen falta. Sin arreglo, la limpieza no cambia. Se hace en `Start` justo después de `waitReady` (el daemon ya está comprobado) y antes de la etiqueta y la plantilla, que pueden tardar y en las que una parada perdería el dato; el campo `fix` de `factory` dice que hubo arreglo, y es el mismo que impide repetirlo. Un fallo de `Ours` o `Remove` es infraestructura y espera; con `--run-once`, `errWouldWait`.
+- **`Factory` solo con `Start`**: `Run` entra en `factory.go` con su implementación en la tarea 25. Un `Run` vacío aquí sería código muerto: `main` aún no lo llama.
+- **Esperas del arranque**: la espera mínima cada `espera_min` (`waitFor`), sin `backoff`; cada intento repite el paso del clon (`BranchExists`, `Open`+`Fetch` o `Clone`, `origin/<rama>` en el clon, limpieza) y las comprobaciones, y el log junta en una línea todo lo que falta. Al arrancar solo son fatales `checkFatal` (con `Account`: un 401 o un `*github.PermanentError` son «token inválido», especificación §6.1.3) y el error de git local del clon; cualquier otro error (etiqueta, plantilla, `EnsureBoard` que no es ambigüedad, `Account` sin red o sin cupo) espera.
+- **Plantilla anterior** (especificación §8.9): es la misma etiqueta `software-factory-<brain>:<hash>` ya cargada pero con más de 7 días; `sandbox.Sandboxes` no lista las de otro hash. Si cambia el hash y la construcción falla, se espera como infraestructura. La carpeta temporal de `BuildTemplate` es `<carpeta_trabajo>` (el tar ocupa GB y `/tmp` puede ser tmpfs).
+- **Permisos del clon** (paso 1, `<carpeta>/{clon,logs,issues}` en 0700): `git clone` crearía `clon` con la umask (el clon real quedó en 0775), así que `Start` crea la carpeta con 0700 antes de clonar; el arreglo la vacía sin volver a crearla, así que se queda como estaba. Una carpeta `clon` que ya existe con otros permisos (sana, o la que vacía el arreglo) no se toca, igual que la raíz, `logs` e `issues` (`MkdirAll` no cambia los permisos de lo que existe): la raíz en 0700 ya la deja solo para la persona, un `chmod` de un `clon` que sea un enlace cambiaría su destino, y `gosec` (G302) no admite un `os.Chmod` con 0700. Un clon de antes en 0775, como el de prueba-bucle-ralph, se corrige a mano (`chmod 700`) o borrándolo. `dirs.create` no crea `clon`, porque que exista es lo que dice que ya hay un clon.
+- **`git.Repo.OnDev`** (método nuevo): la limpieza del clon necesita saber si HEAD está separado, y el paquete no lo ofrecía. `requireDev` lo usa.
+- **`GIT_CEILING_DIRECTORIES`** en el entorno de cada orden git de `Repo` (la carpeta que contiene el clon): con un `.git` roto en `<carpeta>/clon`, git buscaba un repositorio hacia arriba y, si la carpeta de trabajo estaba dentro de otro repositorio, `Fetch` o `ResetHard` habrían ido contra ese.
 
 ## Referencias
 

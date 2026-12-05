@@ -22,7 +22,7 @@ que sea distinta de la línea `go`.
 
 ## ADR-02 · El Dockerfile del Brain es el de bash con los comentarios que ya no eran ciertos corregidos
 
-**Contexto:** la tarea 01 pide copiar el Dockerfile de la versión en bash conservando sus
+**Contexto:** el plan pide copiar el Dockerfile de la versión en bash conservando sus
 comentarios, pero dos ya no eran ciertos en Go: decía ser la plantilla «para este proyecto» y que
 `construir.sh` la construye sin caché.
 **Decisión:** se copia con esas dos líneas reescritas: es la plantilla del sandbox del Brain
@@ -77,8 +77,8 @@ sale con el código (`/software-factory/engine/cmd/software-factory/main.go`). L
 `run`.
 **Alternativas descartadas:** `_, _ = fmt.Fprint…` (manejo de errores de relleno); escribir en
 `os.Stderr` dentro de `run` (no se puede probar).
-**Consecuencias:** es provisional: cuando `main` monte el Engine (tarea 24) puede cambiar la forma de
-`run`.
+**Consecuencias:** `main` escribe también el error de `git.ClearInheritedRepo`, que va antes de
+`run`. Lo que falla con el log ya abierto va al log, no al mensaje.
 
 ## ADR-07 · `config.Secret` se oculta también con `Format` y `MarshalText`
 
@@ -114,7 +114,7 @@ SIGPIPE.
 (`/software-factory/engine/internal/logging/logging.go`). Tomada por consenso en un debate.
 **Alternativas descartadas:** el fichero primero, que parece lo natural: protege del caso raro y
 pierde la línea en la consola en el probable. Un writer propio que escriba en los dos aunque falle
-uno: la tarea pide `io.MultiWriter` y sería una capa más para un caso raro.
+uno: el plan pide `io.MultiWriter` y sería una capa más para un caso raro.
 **Consecuencias:** si falla `stdout`, el fichero pierde esa línea. El orden parece estar al revés
 al leerlo, pero no se cambia.
 
@@ -165,7 +165,7 @@ cada `Write` y el fichero no recibe líneas), borrar la carpeta de logs (se recu
 
 ## ADR-12 · Los ficheros de cerrojo se crean con modo 0600: un solo usuario por máquina
 
-**Contexto:** `lock` abre el fichero de cerrojo con `O_CREAT` en `/run/lock` y la tarea dejaba
+**Contexto:** `lock` abre el fichero de cerrojo con `O_CREAT` en `/run/lock` y el plan dejaba
 elegir 0644 o 0600. En la máquina `/proc/sys/fs/protected_regular` vale 2 y `/run/lock` es
 `drwxrwxrwt` (sticky y escribible por todos): un `O_CREAT` sobre un fichero que ya existe y es de
 otro usuario falla con `EACCES` aunque sus permisos dejen leerlo.
@@ -198,7 +198,7 @@ contexto sin cancelar (`context.WithoutCancel`), como hace la limpieza con `proc
 **Contexto:** los esquemas de `respuestas-dudas` y `respuestas-cerrar` son el mismo salvo el
 `title`.
 **Decisión:** dos ficheros, `respuestas-dudas.v1.json` y `respuestas-cerrar.v1.json`
-(`/software-factory/engine/internal/agent/schemas/`), como dicen la tarea y arquitectura §3.6
+(`/software-factory/engine/internal/agent/schemas/`), como dice arquitectura §3.6
 (`<tipo>.v1.json`). `Schema` lee el fichero por el nombre del tipo sin casos especiales, la versión
 va por fichero y cada uno se copia suelto al sandbox para `--json-schema`.
 **Alternativas descartadas:** un fichero compartido con un alias en `Schema`: ahorra unas 30 líneas
@@ -266,13 +266,13 @@ lo que dice `resultado`. Anclar el `not` de `Pendiente` a la línea: bastaría c
 lo pasa y se publica como `### Cerrado`. La que decide es la comprobación en Go de ADR-42; el `not`
 sirve para que el modelo se corrija dentro de la sesión. Un título nuevo que lea el Engine se añade
 a `KeepsRound` o `Closing` y también a este `not`. El regex con alternancias anidadas no se ha
-probado con `--json-schema` real (lo cubrirá el banco de pruebas de skills, tarea 34).
+probado con `--json-schema` real (lo cubrirá el banco de pruebas de skills).
 
 ## ADR-19 · El `motivo` no vacío de `decidir-fase` lo comprueba el esquema, no Go
 
 **Contexto:** arquitectura §3.6 pone «`motivo` no vacío y de una sola línea» en Go dentro de
-`Decode`; la tarea 06 pone el «no vacío» en el esquema (`minLength: 1`).
-**Decisión:** se sigue a la tarea: `minLength: 1` en `decidir-fase.v1.json`, y Go solo comprueba
+`Decode`; el plan pone el «no vacío» en el esquema (`minLength: 1`).
+**Decisión:** se sigue al plan: `minLength: 1` en `decidir-fase.v1.json`, y Go solo comprueba
 que sea de una línea. Así el agente ve la regla en el esquema que lee.
 **Alternativas descartadas:** las dos reglas en Go, como dice la arquitectura: el agente no vería
 en el esquema que el motivo no puede ir vacío.
@@ -281,7 +281,7 @@ vacío» va en Go, vale esta decisión.
 
 ## ADR-20 · La cuota agotada se reconoce por `api_error` y, solo si falta, por el texto de `result`
 
-**Contexto:** arquitectura «Contexto / Claude Code» deja a la tarea 07 cómo sale la cuota agotada.
+**Contexto:** arquitectura «Contexto / Claude Code» no dice cómo sale la cuota agotada.
 No se pudo provocar; según Claude Code 2.1.336 el objeto `result` lleva `is_error` true,
 `api_error_status` 429, `api_error` `usage_limit_reached` y `result` `You've hit your <límite> ·
 resets <hora>` ([agent](agent.md)). `api_error` es un campo `@internal` de Claude Code.
@@ -369,7 +369,7 @@ acentos. NFD separa la letra de su acento (ñ = n + virgulilla), pero deja tal c
 compatibilidad (º, ligaduras como ﬁ, superíndices), que el `iconv //TRANSLIT` de bash sí convertía.
 **Decisión:** `Slug` usa `norm.NFKD` y se salta las marcas (`unicode.Mn`): º da `o` y ﬁ da `fi`.
 **Alternativas descartadas:** NFD: más lejos de lo que hacía bash. Una tabla de transliteración
-para las letras que no se descomponen: código de más para casos raros, y la tarea manda usar
+para las letras que no se descomponen: código de más para casos raros, y el plan manda usar
 `norm`.
 **Consecuencias:** las letras que no se descomponen (ß, æ, ø, œ, ł) cuentan como separador:
 «Straße» da `stra-e`, cuando bash daba `strasse`.
@@ -406,7 +406,7 @@ en orden» (arquitectura §3.5, decisión 12), sin decir cómo se juntan.
 `ruta\0longitud\0` y el contenido; la etiqueta usa los 12 primeros hexadecimales
 (`/software-factory/engine/internal/brain/template.go`). Los permisos no entran.
 **Alternativas descartadas:** solo `ruta\0contenido`: es ambiguo, porque un fichero `a` con
-`"xb\0y"` daría los mismos bytes que `a` = `"x"` y `b` = `"y"`. Meter los permisos: la tarea dice
+`"xb\0y"` daría los mismos bytes que `a` = `"x"` y `b` = `"y"`. Meter los permisos: el plan dice
 «rutas y contenidos», y con el Brain embebido todos son 0444.
 **Consecuencias:** con un `--brain` local, un `chmod +x` en `plantilla/` cambia lo que copia el
 `COPY` del Dockerfile sin cambiar la etiqueta, así que no se reconstruye la imagen. Con el Brain
@@ -520,7 +520,7 @@ como mucho una línea cortada al final, que `Lines` salta (ADR-35).
 
 ## ADR-38 · `ClosedBlock` da lo que daría `telemetria.sh` sobre el jsonl que escribiría `Append`
 
-**Contexto:** el bloque de «Cerrado» tiene que ser idéntico al de la versión en bash (tarea 11),
+**Contexto:** el bloque de «Cerrado» tiene que ser idéntico al de la versión en bash,
 pero `ClosedBlock` recibe `[]Line`, no el jsonl: los campos vacíos, las fechas y el orden de las
 claves de `modelos` ya no se distinguen como en el fichero de bash.
 **Decisión:** la referencia es la salida de `telemetria.sh` sobre el jsonl que escribiría `Append`
@@ -560,7 +560,7 @@ fichero sin sesiones el programa jq saca las tablas vacías con «**0 sesiones**
 **Decisión:** sin sesiones tras quitar las líneas de vuelta, `ClosedBlock` da la marca y
 `_(No hay telemetría de este issue.)_`, como sin líneas.
 **Alternativas descartadas:** copiar el «0 sesiones» de bash: con líneas de vuelta saldría otra
-cosa que sin ellas, y la tarea pide que las líneas de vuelta no cambien el bloque.
+cosa que sin ellas, y el plan pide que las líneas de vuelta no cambien el bloque.
 **Consecuencias:** las líneas de vuelta nunca cambian el bloque.
 
 ## ADR-41 · Un JSON que no se puede codificar deja el aviso de bash, no un error
@@ -584,13 +584,13 @@ seguiría abierta y se aplicaría otra vez. El esquema no basta (ADR-18): valida
 que borra `<!--` y `\r` sin poner nada en su lugar, así que `### Cerr<!--ado` o `### Falta algo en
 tu<!-- respuesta` pasan cualquier `not` y se publican como `### Cerrado` o `### Falta algo en tu
 respuesta`.
-**Decisión:** decide Go, sobre los mismos bytes que se publican. En `respond` (tarea 30), tras
+**Decisión:** decide Go, sobre los mismos bytes que se publican. En `respond`, tras
 `Decode[Answer]` y antes de `land`, si el resultado es `Pendiente` se compone
 `texts.AnswerApplied(comentario, nil)`; si da `KeepsRound` o `Closing` (`closed` o `unmerged`), es
 un fallo `sin esquema`: `respond` lo marca en el mismo dato del que `land` saca el fallo de esquema
 y sigue por `land`, que descarta los commits y escribe la línea de sesión. Se compone con `nil`
 porque los commits van detrás del texto (especificación §4.6): `AnswerApplied` tiene que dar el
-mismo título con y sin commits (lo fija una prueba de la tarea 13). Precedente: arquitectura
+mismo título con y sin commits (lo fija una prueba de `comment`). Precedente: arquitectura
 decisión 30 (solo `land` decide el resultado de la sesión). Decidido por consenso en un debate.
 **Alternativas descartadas:** solo el esquema, con reglas sobre `<!--` y `\r`: metería en `agent`
 cómo funcionan `Sanitize` y el recorte de `comment`. Un título propio del Engine delante del texto
@@ -648,7 +648,7 @@ de otra forma tiene que normalizar `\r` igual que `splitLines`.
 
 ## ADR-46 · `ParseMarker` es estricta con el formato que escribe `Marker.String`
 
-**Contexto:** la tarea pide tipo conocido, N positivo, SHA de 40 hexadecimales y `DevSHA` solo en
+**Contexto:** el plan pide tipo conocido, N positivo, SHA de 40 hexadecimales y `DevSHA` solo en
 `conflictos`, pero no si se aceptan variantes que `String` nunca escribe.
 **Decisión:** solo vale lo que escribiría `String`: N sin signo ni ceros a la izquierda, SHA en
 hexadecimal minúscula, y la línea tiene que empezar por la marca (con espacios delante no es
@@ -657,11 +657,11 @@ marca). Una marca inválida devuelve el `Marker` vacío. Los cuerpos con `\r\n` 
 **Alternativas descartadas:** aceptar las variantes (`+3`, `007`, SHA en mayúsculas): ninguna sale
 del Engine, así que solo podrían venir de alguien que edita a mano el comentario.
 **Consecuencias:** una marca retocada a mano queda `found` y no `valid`: la «marca de la última ronda
-mal formada» de la tarea 30.
+mal formada» de `respond`.
 
 ## ADR-47 · `Sanitize` va campo a campo, y entre dos campos ajenos va texto del Engine
 
-**Contexto:** las plantillas de la tarea 13 sanean cada campo que no escribe el Engine por
+**Contexto:** las plantillas de `comment` sanean cada campo que no escribe el Engine por
 separado. Dos campos saneados pegados (uno acaba en `<!` y el siguiente empieza por `--`) vuelven a
 formar `<!--`.
 **Decisión:** regla de las plantillas: entre dos campos que no escribe el Engine va siempre texto
@@ -794,8 +794,8 @@ fiable. Un `Clone` o `Fetch` colgado da `ErrLimit`; uno que falla al momento por
 `*RemoteError`, y `classify` toma los dos como infraestructura.
 **Alternativas descartadas:** meterlo en `*RemoteError`: este es solo red o autenticación
 (especificación §6.9, arquitectura §3.9), y un merge local colgado no es red. Un tipo
-`*LimitError`: no lleva ningún dato que no esté en el texto. Un error tipado en `proc`: ya lo
-descartaba la tarea 04.
+`*LimitError`: no lleva ningún dato que no esté en el texto. Un error tipado en `proc`: se
+descartó al hacer `proc`.
 **Consecuencias:** se prueba con la función pura `cmdError` y el `proc.Result` del límite, sin
 fakes de `proc` (la arquitectura los rechaza) ni esperar los 5 minutos. En el clon del arranque,
 `*git.RemoteError` o `git.ErrLimit` es infraestructura (espera y reintenta).
@@ -805,7 +805,7 @@ fakes de `proc` (la arquitectura los rechaza) ni esperar los 5 minutos. En el cl
 **Contexto:** el Engine corre con el usuario de la persona. Su `~/.gitconfig` (en esta máquina,
 `credential.helper=store`) o un `GIT_ASKPASS` heredado harían que, si GitHub rechaza el token, git
 subiera con las credenciales de la persona; sus ganchos, `gpgsign`, `autocrlf` o `insteadOf`
-cambiarían lo que hace git. La tarea decía «no se toca la configuración global»: ni se escribe ni
+cambiarían lo que hace git. La arquitectura dice «no se toca la configuración global»: ni se escribe ni
 se lee.
 **Decisión:** cada orden lleva `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`,
 `GIT_CONFIG_PARAMETERS=` y `GIT_ASKPASS=` vacías, `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C` (los errores
@@ -828,7 +828,7 @@ lanzado desde un gancho de git, un `rebase -x` o a mano), las órdenes van a ese
 al clon. Pasó de verdad: un `go test` con `GIT_DIR` apuntando a agent-kit le escribió commits y le
 vació el índice.
 **Decisión:** `git.ClearInheritedRepo()` las quita con `os.Unsetenv` y devuelve sus nombres; la
-llaman `main`, lo primero (tarea 24), y el `TestMain` de cada paquete que pruebe con git real. `repo.exec` da
+llaman `main`, lo primero, y el `TestMain` de cada paquete que pruebe con git real. `repo.exec` da
 un error sin clase con el nombre de la variable (nunca el valor) si alguna sigue puesta. Una
 prueba compara la lista con la de `git rev-parse --local-env-vars`.
 **Alternativas descartadas:** un campo `Unset` en `proc.Cmd`: cambia `proc` y no cubre `sbx` ni los
@@ -853,7 +853,7 @@ vería que uno sale de su sitio.
 
 **Contexto:** `SwitchDev` vuelve a la rama de desarrollo tirando lo que quede en HEAD separado.
 **Decisión:** no comprueba antes que el árbol esté limpio; `git switch` falla solo si lo que hay
-choca. Un merge a medias se deshace antes con `MergeAbort` (tarea 15).
+choca. Un merge a medias se deshace antes con `MergeAbort`.
 **Alternativas descartadas:** exigir un árbol limpio: un HEAD separado sucio se quedaría sin salida,
 porque `SwitchDev` es justo la forma de salir de él.
 **Consecuencias:** quien deja un merge a medias tiene que llamar a `MergeAbort` antes de `SwitchDev`.
@@ -875,7 +875,7 @@ esté en la lista sale como error sin clase.
 
 ## ADR-61 · `ConflictMarkers` lee con `ls-tree` y `cat-file blob`, no con `git show rev:fichero`
 
-**Contexto:** la tarea decía leer cada fichero con `git show rev:fichero`. Los ficheros llegan de
+**Contexto:** el plan decía leer cada fichero con `git show rev:fichero`. Los ficheros llegan de
 `ChangedFiles`, así que pueden estar borrados en `rev`, y uno puede ser una carpeta. `git show`
 sale con 128 tanto en esos casos como cuando `rev` no existe, y solo se separarían por el texto.
 **Decisión:** un `git ls-tree -r -z <rev> -- <ficheros>` da el objeto de los que son ficheros en
@@ -965,7 +965,7 @@ apunta ahí una copia de la respuesta y de su cuerpo, sin interpretarla. Con ell
   [arquitectura §3.10](/agents_plans/2026-12-03-software-factory-go/arquitectura.md);
 - con error, los datos parciales de la respuesta no se usan.
 
-Las mutaciones (tarea 18) van por un `client.mutate` igual.
+Las mutaciones van por un `client.mutate` igual.
 **Alternativas descartadas:** un `graphQLTransport` que convierta los errores, en una capa aparte
 o dentro de `rateTransport`: rompe el contrato de `http.RoundTripper` (no interpretar la
 respuesta) más allá de la única excepción, el cupo. Mirar solo el primer error: un `RATE_LIMITED`
@@ -1012,7 +1012,7 @@ la parada. En `factory.infra`: mide la operación entera, con todas sus páginas
 `Transport.ResponseHeaderTimeout`: no cubre la lectura del cuerpo.
 **Consecuencias:** el error de `http.Client.Timeout` cumple
 `errors.Is(err, context.DeadlineExceeded)`, así que por el error no se distingue de una parada:
-quien tenga que saber si es la parada mira su propio `ctx.Err()` (tarea 25). Es infraestructura
+quien tenga que saber si es la parada mira su propio `ctx.Err()`. Es infraestructura
 (ADR-69).
 
 ## ADR-69 · Los errores de infraestructura de GitHub llevan el centinela `github.ErrUnavailable`, sin ser una clase nueva
@@ -1095,7 +1095,7 @@ comentario puede llegar nulo o sin login. Con la cadena vacía, el autor acabar�
 **Alternativas descartadas:** dejar la cadena vacía y que cada uso la trate: es fácil olvidarlo, y
 `Permission("")` pide una ruta que no es la de ninguna cuenta.
 **Consecuencias:** `ghost` nunca tiene permiso de escritura: `Permission("ghost")` da `read` en un
-repositorio público (medido en la tarea 17, ver [github.md](github.md)), y quien decide por el
+repositorio público (medido, ver [github.md](github.md)), y quien decide por el
 permiso lo trata como a cualquier cuenta sin `write`.
 
 ## ADR-75 · `Cards` pide también `field(name: "Status")`, y un id que no es `StatusFieldID` es `*BoardGoneError`
@@ -1128,7 +1128,7 @@ tablero roto.
 sigue sin esa columna, y el segundo fallo pasa a infraestructura, que se reintenta para siempre.
 Un error sin clase: el contrato de `Client` deja todo error en una de sus tres clases
 (arquitectura §7).
-**Consecuencias:** en «Mover» (tarea 27), `SetColumn` y `SetIssueStatus` van dentro de `infra`, y
+**Consecuencias:** en «Mover», `SetColumn` y `SetIssueStatus` van dentro de `infra`, y
 ahí un `*PermanentError` acaba en `*failure`. Un fallo de `SetIssueStatus` se apunta y se sigue,
 no se devuelve: el tablero manda.
 
@@ -1187,7 +1187,7 @@ respuesta y se volviera a intentar, quedarían dos proyectos enlazados y el tabl
 para siempre; creándolo sin enlazar, el que se enlaza es el que se usa. Descartar los proyectos
 cerrados: con el tablero cerrado por la persona, el Engine crearía otro con el mismo nombre.
 **Consecuencias:** una consulta por cada 100 proyectos de la cuenta. Un tablero cerrado sigue
-siendo el tablero de la fábrica. No está probado con organizaciones (tarea 39).
+siendo el tablero de la fábrica. No está probado con organizaciones.
 
 ## ADR-80 · `EnsureBoard` manda las opciones de `Status` con su id y mira las que están en uso por `optionId` en todas las tarjetas
 
@@ -1214,7 +1214,7 @@ conserva.
 **Consecuencias:** comprobado contra GitHub que con el id se conservan la opción, su id y sus
 tarjetas. Un `EnsureBoard` justo después de mover una tarjeta puede no verla aún en su opción nueva
 (retraso de las lecturas, ver [github.md](github.md)) y borrar esa opción si sobra; cómo lo evita
-`factory` se decide en las tareas 25 y 27.
+`factory` está aún sin decidir.
 
 ## ADR-81 · `EnsureBoard` lee los proyectos con `fields(first: 100)`, y un proyecto sin `Status` o que desaparece es `*BoardGoneError`
 
@@ -1607,3 +1607,65 @@ mismo proyecto: no hace falta para probar cómo se rehace el tablero.
 **Consecuencias:** las pruebas que rehacen el tablero tienen que contar con que las tarjetas
 desaparecen y hay que volver a añadirlas. Un campo Status rehecho por separado no se puede probar
 con el fake.
+
+## ADR-103 · Todo error de git sin clase al preparar el clon del arranque es un clon roto, salvo el de `SwitchDev`, y antes de arreglarlo se mira otra vez la rama en GitHub
+
+**Contexto:** arquitectura §6 «Arranque» y §7 (clase 4) dicen que un error de git local sin clase
+al abrir, clonar o limpiar el clon del Engine se arregla una vez vaciando la carpeta y volviendo a
+clonar, y nombran `Open`/`OriginURL`, `Clone`, `MergeAbort` y `ResetHard`. Pero con un clon roto
+puede fallar cualquier orden del paso del clon (`Fetch`, `OnDev`, `IsAncestor`, `RevParse`), y git
+da también errores sin clase que no son del clon: un `fetch` de una rama que ya no existe en el
+remoto (ver [git.md](git.md#errores)).
+**Decisión:** `classifyClone`
+([`clone.go`](/software-factory/engine/internal/factory/clone.go)) no mira de qué orden viene el
+error: todo lo que no es `*git.RemoteError`, `git.ErrLimit`, la parada o un fallo que el arreglo no
+arregla (un `origin` de otro repositorio, no poder vaciar la carpeta) es un clon roto. Antes de
+arreglarlo se vuelve a mirar `BranchExists`: si la rama de desarrollo ya no existe en GitHub, se
+espera, también después del arreglo. El fallo de `SwitchDev` no decide: se sigue con
+`ResetHard origin/<rama>`, y solo si este falla su error lleva también el de `SwitchDev`.
+**Alternativas descartadas:** una lista cerrada de órdenes que llevan al arreglo: un `Fetch` o un
+`RevParse` sobre un clon roto sería fatal sin intentar arreglarlo, y cada orden nueva obligaría a
+decidir. Tomar por clon roto el fallo de `SwitchDev`: falla en estados que deja el propio Engine (un
+squash con conflicto, que no deja `MERGE_HEAD`; la rama de desarrollo reescrita en GitHub con el
+clon en HEAD separado) y que `ResetHard` arregla, así que se volvería a clonar sin necesidad.
+Arreglar sin volver a mirar la rama: una rama borrada en GitHub justo después de la primera mirada
+deja el clon sin `origin/<rama>`, se tomaría por clon roto y el segundo intento sería fatal.
+**Consecuencias:** una orden nueva en el paso del clon que falle por algo del remoto tiene que dar
+`*git.RemoteError` o `git.ErrLimit`; si no, se toma por clon roto, y la segunda vez en el mismo
+`Start` es fatal con los dos errores.
+
+## ADR-104 · La carpeta del clon se crea con 0700 justo antes de clonar, y no se corrigen los permisos de las que ya existen
+
+**Contexto:** las carpetas de la carpeta de trabajo son solo para la persona (0700, arquitectura
+§11). `git clone` crea la carpeta de destino con la umask: el clon real quedó en 0775.
+`os.MkdirAll` no cambia los permisos de una carpeta que ya existe.
+**Decisión:** antes de `git.Clone`, `Start` crea `clon` con `os.Mkdir(…, 0o700)` (`git clone`
+funciona en una carpeta vacía que ya existe), en
+[`clone.go`](/software-factory/engine/internal/factory/clone.go). `dirs.create` crea la raíz,
+`logs` e `issues`, pero no `clon`: que `clon` exista es lo que dice que ya hay un clon. Una carpeta
+que ya existe (la raíz, `logs`, `issues`, un `clon` sano o el que vacía el arreglo) se queda con
+los permisos que tenga.
+**Alternativas descartadas:** un `os.Chmod(clon, 0o700)` en cada arranque: si `clon` es un enlace
+(se usa si apunta a un clon sano) cambiaría los permisos de su destino, y `gosec` G302 rechaza un
+`os.Chmod` con 0700, sin poder usar `//nolint` (ver [compilar y probar](compilar-y-probar.md)).
+Crear `clon` en `dirs.create`: el arranque encontraría una carpeta vacía, la tomaría por un clon y
+acabaría en el arreglo en cada primer arranque.
+**Consecuencias:** lo que protege los ficheros es la raíz en 0700; un `clon` con más permisos dentro
+de ella no los deja ver a otros. Un clon hecho antes con la umask (0775) se corrige a mano con
+`chmod 700` o borrándolo.
+
+## ADR-105 · La «plantilla anterior» es la misma etiqueta con más de 7 días: si cambia el hash y no se puede construir, se espera
+
+**Contexto:** especificación §8.9: si la construcción de la plantilla falla y hay una anterior, se
+sigue con ella. La etiqueta es `software-factory-<brain>:<hash>`, y el hash cambia con el
+Dockerfile y su contexto.
+**Decisión:** `ensureTemplate`
+([`template.go`](/software-factory/engine/internal/factory/template.go)) solo sigue con la
+plantilla que hay si es la misma etiqueta y lo que falla es reconstruirla por vieja. Si ha cambiado
+el hash, no hay plantilla con la etiqueta nueva: un fallo de la construcción es de infraestructura
+y el arranque espera.
+**Alternativas descartadas:** seguir con la plantilla de otro hash del mismo Brain:
+`sandbox.Sandboxes` solo pregunta por una etiqueta (`TemplateAge`) y no lista las de un Brain, y
+esa plantilla es de otro Dockerfile, sin lo que ha cambiado en el Brain.
+**Consecuencias:** un cambio en la plantilla del Brain que no construye para la factoría hasta que
+se arregle; una plantilla que solo es vieja nunca la para.

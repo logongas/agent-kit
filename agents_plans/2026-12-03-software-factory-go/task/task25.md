@@ -131,6 +131,9 @@ Con fakes y `testing/synctest`:
 
 ## Cambios respecto al plan
 
+- **De la tarea 24**:
+  - `Factory` (`factory.go`) solo tiene `Start`: esta tarea le añade `Run`, con su implementación, y `main` lo llama tras `Start`.
+  - El arranque espera con `waitFor` (cada `espera_min`, sin `backoff`; también con `*github.RateLimitError`). Aquí pasan a `infra` las esperas de infraestructura del arranque: el clon (`*git.RemoteError`, `git.ErrLimit`), `Account` sin red o sin cupo (hasta `Reset` con `*github.RateLimitError`), la etiqueta y la plantilla. Las comprobaciones que esperan (`anthropic`, daemon, `origin/<rama>`, `do-proyecto`, tablero ambiguo) siguen cada `espera_min`.
 - **Los límites de las órdenes cortas** (de la tarea 04): `proc.Run` da un error sin tipo cuando vence un límite (con `Result.LimitHit`), y `classify` no ve el `Result`. Los paquetes de borde lo convierten en un error que entra en la lista cerrada: `sandbox.ErrUnavailable` para las órdenes `sbx` (tarea 20), el que elija `git` (tarea 14) y el de `docker build` (tarea 22). `classify` reconoce esos, no el error de `proc`.
   - **Elegido en la tarea 14**: `git.ErrLimit` (centinela, con `errors.Is`), para cualquier orden git, también las que hablan con el remoto. No es `*git.RemoteError`, que sigue siendo solo red o autenticación: `classify` reconoce los dos como infraestructura.
   - **Elegido en la tarea 22** (por decisión de la persona): docker no tiene error propio. Todo fallo de `BuildTemplate` (`docker build`, también su límite de 60 min, `docker image save`, `sbx template load` y el tar de la imagen en la carpeta temporal) envuelve `sandbox.ErrUnavailable`, cuyo texto pasa a «sbx, docker o una orden del Engine en el sandbox ha fallado» (arquitectura §3.11). `BuildTemplate` se llama sin issue elegido, así que su `ErrUnavailable` es infraestructura sin preguntar a `Exists`. Solo un fallo al montar el contexto desde el `fs.FS` del Brain sale sin él.

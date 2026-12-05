@@ -1,14 +1,12 @@
 ---
-description: Qué hay que respetar al lanzar git desde el Engine o sus pruebas (nunca con variables GIT_* que elijan repositorio, TestMain con ClearInheritedRepo, sin la configuración de la persona, LC_ALL=C, nada se fuerza), cómo deshacer un merge o un squash a medias y añadir los extra, cómo se clasifican sus errores (ErrLimit, RemoteError, ErrRejected, PushRefusedError) y cómo se comporta de verdad git en lo que condiciona el código.
+description: Qué hay que respetar al lanzar git desde el Engine o sus pruebas (nunca con variables GIT_* que elijan repositorio, TestMain con ClearInheritedRepo, sin la configuración de la persona, LC_ALL=C, nada se fuerza), cómo deshacer un merge o un squash a medias y añadir los extra, cómo se clasifican sus errores (ErrLimit, RemoteError, ErrRejected, PushRefusedError, el error sin clase que es un clon roto), el techo del repositorio, en qué estados falla SwitchDev y cómo se comporta de verdad git en lo que condiciona el código (.git roto, config --local, clone en una carpeta vacía).
 ---
 
 # El git del Engine (paquete git)
 
 Qué hace el paquete y por qué (token en el entorno, sin reescribir la historia, la rama de
-desarrollo como única rama local) está en arquitectura §3.9, en
-[`doc.go`](/software-factory/engine/internal/git/doc.go) y en «Cambios respecto al plan» de
-[task14.md](/agents_plans/2026-12-03-software-factory-go/task/task14.md). Aquí va lo que no se ve
-ahí.
+desarrollo como única rama local, el techo del repositorio) está en arquitectura §3.9 y en
+[`doc.go`](/software-factory/engine/internal/git/doc.go). Aquí va lo que no se ve ahí.
 
 ## Nunca con variables `GIT_*` que elijan el repositorio
 
@@ -49,6 +47,10 @@ del clon y ese entorno (ADR-56):
   pide 2.38 por `merge-tree --write-tree`.
 - Los helpers de las pruebas (`setupGit`) usan el mismo `environment`: así la configuración de
   quien lanza las pruebas no cambia lo que preparan.
+- **El techo** (`GIT_CEILING_DIRECTORIES`, la carpeta que contiene el clon) no va en
+  `environment` sino al crear el `Repo` (`Open` y `Clone`), porque depende del clon: una orden sobre el clon que no
+  vaya por `Repo` no lo lleva, y con un `.git` roto iría contra el repositorio de más arriba (ver
+  [Cómo se comporta de verdad git](#cómo-se-comporta-de-verdad-git)).
 
 ## Nada se fuerza
 
@@ -66,6 +68,11 @@ vigila una prueba (ver [Pruebas](#pruebas)), no el linter. Al tocar o añadir un
   `MergeAbort` antes de `SwitchDev` (ADR-59). Un `SquashCommit` que falla después del
   `merge --squash` (un conflicto, un extra que no se puede escribir) deja el índice y el árbol a
   medias **sin** `MERGE_HEAD`: `MergeAbort` falla, y se deshace con `ResetHard`.
+- **`SwitchDev` falla en estados que deja el propio Engine**: con ese squash a medias en la rama de
+  desarrollo, y con HEAD separado cuando la rama de desarrollo local ya no es antecesora de
+  `origin/<rama>` (reescrita en GitHub), porque el `merge --ff-only` no puede avanzar. Por eso su
+  error no se toma por un clon roto: `ResetHard origin/<rama>` deja bien los dos (ADR-103 de
+  [ADR.md](ADR.md)).
 - «Nada que fusionar» (`ErrEmptySquash`) se mira justo después del `merge --squash` y antes de
   escribir los extra: los extra solos nunca hacen un commit, y con ese error no queda nada que
   deshacer.
@@ -105,11 +112,21 @@ vigila una prueba (ver [Pruebas](#pruebas)), no el linter. Al tocar o añadir un
 - `DeleteRemoteBranch` es idempotente porque reconoce `remote ref does not exist` en stderr.
 - **`LC_ALL=C` es obligatoria**: con `LANG=es_ES` git escribe los errores en español y la
   clasificación por texto falla.
-- Sin decidir: qué hacer con un error local de git sin clase durante el clon o la limpieza del
-  arranque (arquitectura §7, clase 4, no lo dice).
+- **Un error sin clase al abrir, traer o limpiar el clon en el arranque es un clon roto**:
+  `factory` vacía la carpeta y vuelve a clonar una vez, y la segunda es fatal (arquitectura §7,
+  clase 4; ADR-103). Por eso, en las órdenes que hablan con el remoto, un fallo que no es del clon
+  tiene que salir como `*RemoteError` o `ErrLimit`. `OriginURL` sin `origin` da un error sin clase
+  a propósito: un clon sin `origin` se arregla volviendo a clonar.
 
 ## Cómo se comporta de verdad git
 
+- Con un `.git` roto o vacío en la carpeta, git no da «no es un repositorio»: busca uno hacia
+  arriba y, si la carpeta está dentro de otro repositorio, la orden va contra ese. Lo corta
+  `GIT_CEILING_DIRECTORIES` con la carpeta de encima.
+- `git config --local --get <clave>` sale con 1 si falta la clave y con 128 si no está en un
+  repositorio: solo el 1 es «no está».
+- `git clone` funciona en una carpeta que ya existe si está vacía; con algo dentro falla. Por eso el
+  arreglo del clon la vacía por dentro y clona en ella.
 - `~/.config/git/ignore` y `~/.config/git/attributes` se leen **aunque** `GIT_CONFIG_GLOBAL=/dev/null`:
   son el valor por defecto de `core.excludesFile` y `core.attributesFile`, por eso se apagan aparte.
 - `git add` de una ruta ignorada (por el `.gitignore` del proyecto o por `core.excludesFile`) sale

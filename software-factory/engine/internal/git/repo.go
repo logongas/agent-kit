@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -31,23 +32,31 @@ var _ Repo = (*repo)(nil)
 // Commit es un commit de Log.
 type Commit struct{ SHA, Subject string }
 
-// Open devuelve el Repo del clon que ya hay en dir. dev es la rama de desarrollo ("rama"): la
-// única rama local del clon.
+// Open devuelve el Repo del clon que ya hay en dir, una ruta absoluta. dev es la rama de desarrollo
+// ("rama"): la única rama local del clon.
 func Open(run proc.Runner, dir, dev string, token config.Secret, author config.Author) Repo {
-	return &repo{run: run, dir: dir, dev: dev, env: environment(token, author)}
+	return newRepo(run, dir, dev, token, author)
 }
 
-// Clone clona url en dir dejando dev como única rama local (las demás quedan como origin/*) y
-// devuelve su Repo. La URL queda tal cual como la de origin: no puede llevar credenciales. Un
-// fallo de red o de autenticación es *RemoteError.
+// Clone clona url en dir, una ruta absoluta, dejando dev como única rama local (las demás quedan
+// como origin/*) y devuelve su Repo. La URL queda tal cual como la de origin: no puede llevar
+// credenciales. Un fallo de red o de autenticación es *RemoteError.
 func Clone(ctx context.Context, run proc.Runner, url, dir, dev string, token config.Secret, author config.Author) (Repo, error) {
-	r := &repo{run: run, dir: dir, dev: dev, env: environment(token, author)}
+	r := newRepo(run, dir, dev, token, author)
 	// Sin --single-branch: el refspec de origin sigue trayendo todas las ramas, y la rama por
 	// defecto de GitHub no queda como rama local.
 	if _, err := r.exec(ctx, "", true, "clone", "--branch", dev, "--", url, dir); err != nil {
 		return nil, err
 	}
 	return r, nil
+}
+
+func newRepo(run proc.Runner, dir, dev string, token config.Secret, author config.Author) *repo {
+	// Con el techo en la carpeta de dir, git no sale del clon a buscar un repositorio: con un .git
+	// roto (sin HEAD, a medio borrar) seguiría subiendo, y si la carpeta de trabajo está dentro de
+	// otro repositorio, las órdenes irían a ese.
+	env := append(environment(token, author), "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
+	return &repo{run: run, dir: dir, dev: dev, env: env}
 }
 
 // environment es el entorno de cada orden:
@@ -125,6 +134,18 @@ func (r *repo) Fetch(ctx context.Context, remote string, refspecs ...string) err
 	return err
 }
 
+func (r *repo) OriginURL(ctx context.Context) (string, error) {
+	// Con --local, fuera de un repositorio da 128 y no 1: el 1 es solo la clave que no está.
+	out, err := r.git(ctx, "config", "--local", "--get", "remote.origin.url")
+	if isExit1(err) {
+		return "", fmt.Errorf("el clon no tiene remoto origin: %w", err)
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 func (r *repo) RevParse(ctx context.Context, rev string) (string, error) {
 	out, err := r.git(ctx, "rev-parse", "--verify", rev+"^{commit}")
 	if err != nil {
@@ -162,14 +183,22 @@ func (r *repo) ResetHard(ctx context.Context, rev string) error {
 	return err
 }
 
-// requireDev da un error que empieza por what si HEAD no está en la rama de desarrollo.
-func (r *repo) requireDev(ctx context.Context, what string) error {
+func (r *repo) OnDev(ctx context.Context) (bool, error) {
 	// Con HEAD separado, symbolic-ref sale con 1.
 	out, err := r.git(ctx, "symbolic-ref", "--quiet", "HEAD")
 	if err != nil && !isExit1(err) {
+		return false, err
+	}
+	return strings.TrimSpace(string(out)) == "refs/heads/"+r.dev, nil
+}
+
+// requireDev da un error que empieza por what si HEAD no está en la rama de desarrollo.
+func (r *repo) requireDev(ctx context.Context, what string) error {
+	onDev, err := r.OnDev(ctx)
+	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(string(out)) != "refs/heads/"+r.dev {
+	if !onDev {
 		return fmt.Errorf("%s: HEAD no está en la rama %s", what, r.dev)
 	}
 	return nil

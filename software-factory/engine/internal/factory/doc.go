@@ -1,6 +1,7 @@
 // Package factory es el bucle del Engine: arranca la factoría y, vuelta a vuelta, elige un issue
-// del tablero y lo lleva por las fases del Brain con agentes en sandboxes (especificación §6). Usa
-// github.Client y sandbox.Sandboxes por las interfaces de esos paquetes, sin interfaces propias.
+// del tablero y lo lleva por las fases del Brain con agentes en sandboxes (especificación §6). main
+// la usa por Factory, y ella usa github.Client y sandbox.Sandboxes por las interfaces de esos
+// paquetes.
 //
 // Lo que no se ve en el código:
 //

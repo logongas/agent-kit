@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar el paquete sandbox (--no-input en sbx, stdin solo en Copy y en el tar de docker build, límite corto salvo en Run y en docker build, ErrUnavailable en todo fallo salvo en Run, también de docker y del tar de la imagen, nunca un sandbox que no sea Ours, Prepare todo o nada, --skills off, Remove con el listado global, guiones de git sin forzar nada, plantilla, daemon y secretos), cómo se comportan de verdad sbx 0.55, Docker 29 y git dentro del sandbox (nombres, códigos de exec, SIGTERM, reglas de red y denegación de GitHub, clon de --clone, sandboxes parados, aborts que fallan, template ls, secret ls, aviso del daemon, sandbox-kit-assembled, save y load, tiempos y tamaños de la plantilla real) y cómo se prueban con sbx y docker falsos y con integración.
+description: Qué hay que respetar al tocar el paquete sandbox (--no-input en sbx, stdin solo en Copy y en el tar de docker build, límite corto salvo en Run y en docker build, ErrUnavailable en todo fallo salvo en Run, también de docker y del tar de la imagen, nunca un sandbox que no sea Ours, Prepare todo o nada, --skills off, Remove con el listado global, guiones de git sin forzar nada, plantilla, daemon y secretos), cómo se comportan de verdad sbx 0.55, Docker 29 y git dentro del sandbox (nombres, códigos de exec, SIGTERM, reglas de red y denegación de GitHub, clon de --clone, sandboxes parados, clon del host vuelto a clonar, aborts que fallan, template ls, secret ls, aviso del daemon, sandbox-kit-assembled, save y load, tiempos y tamaños de la plantilla real) y cómo se prueban con sbx y docker falsos y con integración.
 ---
 
 # Los sandboxes del Engine (paquete sandbox)
@@ -163,7 +163,12 @@ Medido con las pruebas de integración y con órdenes a mano.
   - el `~/.gitconfig` de dentro ya trae `safe.directory`, un `excludesFile` (que ignora `.sbx`) y
     un `includeIf`. El Engine le añade su identidad con `git config --global`.
 - **Remoto `sandbox-<n>` del clon del host**: `sbx stop` lo quita («is restored when the sandbox
-  next starts») y `sbx exec` lo vuelve a poner; por eso existe `Wake`.
+  next starts») y `sbx exec` lo vuelve a poner; por eso existe `Wake`. Los de los sandboxes en
+  marcha siguen en el `.git/config`.
+- **Clon del host vaciado y vuelto a clonar en la misma carpeta** (el arreglo del clon roto del
+  arranque): el `.git/config` nuevo solo tiene `origin`, pero `Ours` sigue encontrando los sandboxes
+  por la ruta del workspace, en marcha o parados, y `Stop` y `Remove` salen sin error con los dos:
+  no lanzan git, solo `sbx ls`, `stop`, `policy` y `rm`.
 - **`rm` de un sandbox creado con `--clone`** avisa de que las ramas traídas se copian en
   `refs/sandboxes/<n>/*`. El Engine trae con `--refmap=` (ver [git](git.md)).
 - **`create … claude`** avisa de que «claude now ships as a kit» (el kit usa

@@ -1,15 +1,38 @@
 ---
-description: Qué hay que respetar al tocar el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y cómo son y se usan los fakes de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante.
+description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo), al tocar el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y cómo son y se usan los fakes de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante.
 ---
 
-# El bucle de la fábrica (paquete factory)
+# El arranque y el bucle de la fábrica (paquete factory)
 
 Qué hace el paquete, sus ficheros y los escenarios que se prueban están en arquitectura §3.12, §4,
-§6 y §13; las columnas, sus colores y sus issue status, en especificación §5. Lo de cada función
-está en los comentarios de [`board.go`](/software-factory/engine/internal/factory/board.go),
-[`pick.go`](/software-factory/engine/internal/factory/pick.go) y
-[`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go). Aquí va lo que no se ve
-ahí.
+§6 y §13; el arranque, en especificación §6.1 y arquitectura §6 «Arranque»; las columnas, sus
+colores y sus issue status, en especificación §5. Lo de cada función está en los comentarios del
+código ([`startup.go`](/software-factory/engine/internal/factory/startup.go),
+[`clone.go`](/software-factory/engine/internal/factory/clone.go),
+[`board.go`](/software-factory/engine/internal/factory/board.go),
+[`pick.go`](/software-factory/engine/internal/factory/pick.go),
+[`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go)…). Aquí va lo que no se
+ve ahí.
+
+## Reglas al tocar el arranque
+
+- **Todo error de git sin clase al preparar el clon es un clon roto**, venga de la orden que venga,
+  salvo el de `SwitchDev` (ADR-103 de [ADR.md](ADR.md)). Una orden nueva en ese paso que falle por
+  algo del remoto tiene que dar `*git.RemoteError` o `git.ErrLimit`: si no, se vuelve a clonar sin
+  motivo y la segunda vez es fatal.
+- **El arreglo vacía `clon` por dentro y nunca la borra**: los sandboxes de la factoría tienen esa
+  carpeta como workspace (arquitectura §6 «Arranque»).
+- **Permisos del clon** (ADR-104): `clon` se crea con 0700 justo antes de clonar y no en
+  `dirs.create`, y no se le hace `chmod` si ya existe. Un clon de antes con 0775 se corrige a mano
+  (`chmod 700`) o borrándolo.
+- **Tras el arreglo, `Start` borra los sandboxes de la factoría** con `Ours` y `Remove`, que, como
+  `Stop`, no lanzan git: funcionan aunque su remoto `sandbox-<n>` ya no esté en el `.git/config`
+  del clon nuevo (medido, ver [sandbox.md](sandbox.md#cómo-se-comporta-de-verdad-sbx-v0550)). Si una
+  versión de sbx los hiciera fallar en ese caso, `Start` esperaría para siempre tras el arreglo.
+- **La plantilla anterior es la misma etiqueta, vieja** (ADR-105): si cambia el hash y la
+  construcción falla, el arranque espera.
+- **La carpeta temporal de `BuildTemplate` es la carpeta de trabajo**, no `/tmp`: el tar de la
+  imagen ocupa más de 3 GB y `/tmp` puede ser tmpfs.
 
 ## Reglas al tocar el tablero y la elección
 
@@ -74,7 +97,8 @@ demás se prueban reales.
   el remoto `sandbox-<nombre>` del clon del Engine, así que `git.FetchSandbox` es el real.
 - **En marcha o parado, como sbx**: lo arranca cualquier orden que se lanza dentro (`Prepare`,
   `Copy`, `Run`, los métodos de git y `Wake`), y lo paran `Stop`, `RestartDaemon` y un `Run` que
-  acaba con `TimedOut`. Parado, su remoto no está en el clon del Engine.
+  acaba con `TimedOut`. Parado, su remoto no está en el clon del Engine, y `Stop` y `Remove` no
+  fallan si el remoto ya no está, como sbx real (ver [sandbox.md](sandbox.md)).
 - **El «agente» es el campo `agent`** (`agentFunc`). Recibe el clon, donde hace sus commits
   (`agentCommit`), y `home`, donde lee lo que ha copiado `Copy` (`entrada.json`, los esquemas).
   Escribe la salida de claude con `claudeOutput` y devuelve el `sandbox.Exit`. Corre sin el mutex

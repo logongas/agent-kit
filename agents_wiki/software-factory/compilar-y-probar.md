@@ -1,8 +1,8 @@
 ---
-description: Cómo se compila y se prueba el módulo Go, qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
+description: Cómo se compila, se lanza a mano y se prueba el módulo Go (códigos de salida, dónde va el log, el cerrojo, --brain, comprobar que el token no se filtra), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
 ---
 
-# Compilar, probar y pasar el linter en la Software Factory
+# Compilar, lanzar, probar y pasar el linter en la Software Factory
 
 Las órdenes están en [`/software-factory/README.md`](/software-factory/README.md) y se lanzan desde
 `/software-factory/` después de `source ~/.profile` (ver [entorno](entorno.md)). La configuración
@@ -17,6 +17,33 @@ arquitectura §14.
   `go mod tidy` la borra y escrita a mano `go build` pide pasar `go mod tidy` (ADR-01 de
   [ADR.md](ADR.md)).
 
+## Lanzar el Engine a mano
+
+- `go build -o <binario> ./engine/cmd/software-factory` y `<binario> --config <factoría>.json`. Las
+  opciones están en `usage`, en
+  [`main.go`](/software-factory/engine/cmd/software-factory/main.go).
+- **Códigos de salida**: 2 si las opciones están mal; 1 si no puede arrancar (configuración, cerrojo
+  ocupado, Brain inválido, una comprobación que para) o, con `--run-once`, si tendría que esperar;
+  0 si se para con una señal.
+- **Dónde mirar**: lo que falla antes de abrir el log (la configuración, el cerrojo) sale solo por
+  stderr; desde ahí, todo va a stdout y a `<carpeta_trabajo>/logs/engine.log`. Un segundo Engine
+  del mismo repositorio sale con 1 sin escribir en el log.
+- **El cerrojo** es `/run/lock/software-factory-<dueño>-<repo>-<6 hex>.lock`; `lslocks` dice qué
+  proceso lo tiene. El fichero se queda al acabar, y es lo normal (ver [lock](lock.md)).
+- **Parar**: SIGTERM o Ctrl-C. Durante el arranque escribe «parada durante el arranque» y sale
+  con 0.
+- **Un repositorio sin el skill `do-proyecto`** en la rama de desarrollo deja el arranque esperando
+  cada `espera_min`, con el motivo en el log, después de clonar: sirve para ver el clon y el log sin
+  que el Engine coja issues.
+- **`--brain <carpeta>`** carga el Brain de esa carpeta en vez del embebido: con una copia de
+  `brain/java-angular` sin algo que pide (`plantilla/Dockerfile`, `brain.json`) se ve el «Brain
+  inválido».
+- **Que el token no se filtra** (en `clon/.git/config`, el log o la salida) se mira con un script
+  que lo lee del JSON de la factoría y solo cuenta apariciones, sin escribirlo nunca: un `grep` con
+  el token en la orden lo deja en el historial y en `ps`.
+- **Con un token inventado** el Engine sale con 1 al comprobarlo (401), antes de clonar y después
+  del cerrojo y del Brain: vale para probar esos dos pasos sin tocar el clon de una factoría.
+
 ## Linter
 
 `golangci-lint run` comprueba también el formato (`gofumpt` y `goimports`); `golangci-lint fmt`
@@ -25,7 +52,7 @@ lo arregla y `golangci-lint fmt --diff` enseña qué cambiaría.
 Reglas al tocar el código:
 
 - Un aviso del linter se arregla en el código: nada de `//nolint` ni de cambiar `.golangci.yml`
-  para que pase, salvo que lo pida una tarea o la arquitectura.
+  para que pase, salvo que lo pida el plan o la arquitectura.
 - Las reglas de `depguard` (`$all`) miran también los `_test.go`: un test que lance un proceso lo
   hace con `proc`, no con `os/exec`.
 - Una interfaz de más de 10 métodos solo vale en `git/git.go`, `github/github.go`,

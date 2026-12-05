@@ -526,8 +526,9 @@ type fakeBox struct {
 // agente en Exit.Code y ErrUnavailable solo si el sandbox no existe; Prepare es todo o nada y acaba
 // en ResetTo; los nombres son los de sandbox.IssueName y sandbox.VerifyName con sandbox.Prefix del
 // repositorio. Además, y no por el contrato, Prepare rehúsa sin ErrUnavailable un nombre que no es
-// de la factoría. Las pruebas preparan el estado con sus campos, con mu cogido si el Engine está en
-// marcha en otra goroutine.
+// de la factoría. Ours, como el real, solo da los del prefijo de la factoría: un sandbox de otra
+// factoría de la máquina se pone a mano en boxes. Las pruebas preparan el estado con sus campos, con
+// mu cogido si el Engine está en marcha en otra goroutine.
 type fakeSandboxes struct {
 	mu        sync.Mutex
 	prefix    string
@@ -622,7 +623,10 @@ func (s *fakeSandboxes) stop(ctx context.Context, name string, box *fakeBox) err
 	if !box.running {
 		return nil
 	}
-	if _, err := runGit(ctx, s.workspace, "remote", "remove", "sandbox-"+name); err != nil {
+	// Tras el arreglo del clon del Engine, el remoto ya no está (git da 2): sbx para igual. Es una
+	// suposición, sin medir con sbx real.
+	_, err := runGit(ctx, s.workspace, "remote", "remove", "sandbox-"+name)
+	if e, ok := errors.AsType[*proc.ExitError](err); err != nil && (!ok || e.Code != 2) {
 		return boxError(ctx, "parar "+name, err)
 	}
 	box.running = false
@@ -688,6 +692,9 @@ func (s *fakeSandboxes) Ours(context.Context) ([]sandbox.Info, error) {
 	}
 	infos := make([]sandbox.Info, 0, len(s.boxes))
 	for name, box := range s.boxes {
+		if !strings.HasPrefix(name, s.prefix) {
+			continue // de otra factoría de la máquina
+		}
 		infos = append(infos, sandbox.Info{Name: name, Workspaces: []string{s.workspace}, Running: box.running})
 	}
 	slices.SortFunc(infos, func(a, b sandbox.Info) int { return strings.Compare(a.Name, b.Name) })

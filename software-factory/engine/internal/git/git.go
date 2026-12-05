@@ -13,6 +13,9 @@ type Repo interface {
 	// Fetch trae de remote (un nombre de remoto o una URL) los refspecs dados, o los del remoto si
 	// no se da ninguno, con --prune. Un fallo de red o de autenticación es *RemoteError.
 	Fetch(ctx context.Context, remote string, refspecs ...string) error
+	// OriginURL devuelve la URL del remoto origin del clon. Sin origin, o con el clon roto, da error
+	// (sin origin, uno que lo dice).
+	OriginURL(ctx context.Context) (string, error)
 	// RevParse devuelve el SHA del commit al que apunta rev. Un rev que no existe es error.
 	RevParse(ctx context.Context, rev string) (string, error)
 	// IsAncestor dice si el commit a está en la historia de b (también si son el mismo). Un rev que
@@ -24,6 +27,8 @@ type Repo interface {
 	SwitchDev(ctx context.Context) error
 	// Detach deja HEAD separado en rev, sin crear ninguna rama local.
 	Detach(ctx context.Context, rev string) error
+	// OnDev dice si HEAD está en la rama de desarrollo; con HEAD separado (o en otra rama), false.
+	OnDev(ctx context.Context) (bool, error)
 	// ResetHard deja la rama de desarrollo, el índice y el árbol en rev. Si HEAD no está en la rama
 	// de desarrollo, devuelve un error sin tocar nada.
 	ResetHard(ctx context.Context, rev string) error

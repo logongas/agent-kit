@@ -84,7 +84,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 **El bucle (`factory`)**
 
 - [✓] [23 · factory: fakes, tablero y elegir](task/task23.md)
-- [ ] [24 · factory.Start y cableado de main](task/task24.md)
+- [✓] [24 · factory.Start y cableado de main](task/task24.md)
 - [ ] [25 · Bucle Run, esperas y pasos 1-5 de la vuelta](task/task25.md)
 - [ ] [26 · runAgent y land](task/task26.md)
 - [ ] [27 · work (vuelta normal sin conflictos)](task/task27.md)

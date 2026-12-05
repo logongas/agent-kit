@@ -90,6 +90,12 @@ A mano:
   - `origin/issue-N` no tiene nada de la vuelta cortada;
   - `issues/<N>/telemetria.jsonl` acaba en una línea `vuelta` `cortada`.
 
+## Cambios respecto al plan
+
+- **De la tarea 24**:
+  - La carpeta temporal de `BuildTemplate` es `<carpeta_trabajo>`: un `SIGKILL` mientras se construye la plantilla deja allí un `plantilla-*.tar` que nadie borra. La limpieza al arrancar lo borra.
+  - Si `Start` arregla el clon roto (vacía `<carpeta>/clon` y vuelve a clonar), borra con `Remove` todos los sandboxes de `Ours` justo después de `waitReady`, antes de la etiqueta y la plantilla (decisión de la persona en la tarea 24). La limpieza del punto 4 los encuentra ya borrados: no tiene caso especial por el arreglo. Hueco aceptado: si el proceso muere entre el reclonado y ese borrado, el arranque siguiente ve un clon sano y aplica la limpieza normal; `ResetTo` va por `sbx exec`, que vuelve a poner el remoto `sandbox-<n>`.
+
 ## Referencias
 
 - `../especificacion.md` §2.1 (`--run-once`), §4.7 (caso 4), §6.1 paso 10, §6.2 pasos 4 y 12, §6.10, §8.8, §9.3, decisiones 23, 42 y 49.
