@@ -26,8 +26,8 @@ de una aplicación con front en Angular y back en Java:
 ```
 <wiki>/
 ├─ index.md                  ← entrada: resumen del proyecto y todas las páginas
-├─ glosario.md               ← las palabras del proyecto
 ├─ dominio/                  ← intención: qué hace la aplicación y para quién
+│  ├─ glosario.md            ← las palabras del dominio
 │  ├─ usuarios.md            ← roles y qué puede hacer cada uno
 │  ├─ cliente.md             ← un concepto del dominio por página
 │  ├─ factura.md
@@ -45,6 +45,7 @@ de una aplicación con front en Angular y back en Java:
 │  ├─ ADR.md
 │  ├─ arquitectura.md
 │  ├─ diseno-grafico.md
+│  ├─ glosario.md            ← las palabras propias del front: qué es un «diálogo»
 │  ├─ componente/            ← un tema: demasiado para una sola página
 │  │  ├─ TEMA.md
 │  │  ├─ templates/
@@ -55,6 +56,7 @@ de una aplicación con front en Angular y back en Java:
 └─ back/
    ├─ ADR.md
    ├─ arquitectura.md
+   ├─ glosario.md            ← las palabras propias del back: qué es un «módulo»
    ├─ seguridad.md
    ├─ repository/
    │  ├─ TEMA.md
@@ -78,7 +80,7 @@ de una aplicación con front en Angular y back en Java:
 | Nombre | Qué es |
 |--------|--------|
 | `index.md` | La entrada de la wiki. Solo en la raíz (ver [Índice](#índice)) |
-| `glosario.md` | Las palabras del proyecto. Solo uno, en la raíz (ver [Glosario](#glosario)) |
+| `glosario.md` | Las palabras propias de lo que hay en su carpeta. Como mucho uno por carpeta (ver [Glosario](#glosario)) |
 | `ADR.md` | Las decisiones de lo que hay en su carpeta. Como mucho uno por carpeta (ver [Decisiones](#decisiones)) |
 | `TEMA.md` | La entrada de un tema (ver [Temas](#temas)) |
 | Cualquier otro | Una página sobre un concepto, con su nombre en minúsculas y `-` entre palabras (`arquitectura.md`, `cuenta-bancaria.md`) |
@@ -101,7 +103,12 @@ y un `TEMA.md` que las presenta (ver [Temas](#temas)).
   tema, si lo tiene), para no repetir algo ya descartado.
 - En un tema se entra siempre por su `TEMA.md`: sus páginas no se entienden sin él. Si tiene
   plantillas, ejemplos o scripts, se usan.
-- Ante un término que no se entiende, y al poner nombres en el código, se mira `glosario.md`.
+- Ante un término que no se entiende, y al poner nombres en el código, se mira el `glosario.md`
+  de su carpeta y el de `dominio/`:
+
+  ```bash
+  find <wiki> -name glosario.md
+  ```
 - Cada página, salvo `index.md`, empieza con un frontmatter que solo tiene su `description`. Con
   `grep` se ven todas sin abrirlas, también las de dentro de los temas, que no están en el índice:
 
@@ -147,7 +154,9 @@ Antes de tocar un fichero se decide todo, en este orden:
    página, o una página ha crecido demasiado, se decide aquí convertirlo en tema.
 2. **El nombre de cada fichero** (ver [Ficheros](#ficheros)).
 3. **La carpeta de cada fichero** (ver [Carpetas](#carpetas)). Una decisión va en el `ADR.md` de
-   la carpeta de lo que decide, o en el de su tema si es de un tema.
+   la carpeta de lo que decide, o en el de su tema si es de un tema. Un término va en el
+   `glosario.md` de la carpeta de lo que nombra: en `dominio/` si es del negocio, en la de su
+   parte si es un término técnico propio de ella.
 4. **El contenido de cada fichero**, siguiendo su formato. Al terminar se actualiza `index.md`.
 
 ### Reglas al escribir
@@ -192,16 +201,31 @@ description: Una frase que dice qué contiene la página
 
 ## Glosario
 
-`<wiki>/glosario.md` lleva el frontmatter de cualquier página y después un término por línea, en
-orden alfabético:
+Puede haber un `glosario.md` en cada carpeta, con las palabras propias de lo que hay en ella. Lo
+normal es uno en `dominio/`, porque las palabras nuevas suelen ser las del negocio; pero una parte
+puede tener el suyo para sus términos técnicos propios: en `front/`, qué es un «diálogo»; en
+`back/`, qué se llama «módulo» en este proyecto.
+
+Lleva el frontmatter de cualquier página, su título y después **un término por línea**, en orden
+alfabético:
 
 ```markdown
-- **Cliente**: persona o empresa a la que se le emiten facturas.
+---
+description: Las palabras de la facturación y qué significan
+---
+
+# Glosario
+
+- **Factura emitida**: la que ya tiene número. No se modifica ni se borra; se corrige con una rectificativa.
+- **Rectificativa**: factura que corrige una emitida. Lleva su propia serie y cita la factura que corrige.
+- **Serie**: secuencia de numeración de un tipo de factura (`F` para las normales, `R` para las rectificativas). El número es correlativo por serie y año.
 ```
 
-- Solo entran las palabras con un sentido propio en el proyecto, no las de uso general.
-- El código y lo que se escriba usan esos términos, con ese sentido, y no sinónimos. Si el código
-  y el glosario no coinciden, se dice al usuario en vez de cambiar uno de los dos sin más.
+- **Solo las palabras con un sentido propio en el proyecto**: «rectificativa», o lo que el front
+  llama «diálogo» y el back «módulo», sí; «endpoint» o «DTO», no.
+- **El código y lo que se escriba usan esos términos, con ese sentido, y no sinónimos**: si el
+  glosario dice «rectificativa», la clase es `FacturaRectificativa`, no `FacturaCorreccion`. Si el
+  código y el glosario no coinciden, se le dice al usuario en vez de cambiar uno de los dos sin más.
 
 ## Temas
 
@@ -273,10 +297,9 @@ línea, con su `description`. De cada tema, solo su `TEMA.md` (ver [Temas](#tema
 
 Resumen del proyecto.
 
-- [Glosario](glosario.md) — description del glosario
-
 ## Dominio
 
+- [Glosario](dominio/glosario.md) — description del glosario
 - [Factura](dominio/factura.md) — description de la página
 
 ## Front
