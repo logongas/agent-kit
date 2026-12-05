@@ -242,31 +242,44 @@ func (f *factory) launch(ctx context.Context, t *turnCtx, spec brain.Spec, schem
 		"claude", "-p", "/" + spec.Skill + " ~/" + inputPath, "--model", spec.Model,
 		"--dangerously-skip-permissions", "--output-format", "json", "--json-schema", string(schema),
 	}
-	err = f.infra(ctx, "lanzar el agente "+spec.Skill, func(ctx context.Context) error {
-		// infra solo repite si sbx no ha podido lanzar la orden: lo escrito no es de la sesión.
+	exit, err = f.runInBox(ctx, t, t.box, "lanzar el agente "+spec.Skill, spec.Timeout, out, errw, args...)
+	if err != nil {
+		return exit, nil, err
+	}
+	if stdout, err = readBack(out); err != nil {
+		return exit, nil, fmt.Errorf("leer la salida de la sesión: %w", err)
+	}
+	return exit, stdout, nil
+}
+
+// runInBox lanza args en el sandbox box con el límite limit, con su salida en out y errw (pueden ser
+// el mismo fichero: exec no escribe a la vez en el mismo writer), dentro de infra con la operación
+// what. infra solo repite si sbx no ha podido lanzar la orden, así que cada intento empieza con los
+// ficheros vacíos: lo escrito no es de la orden. Si la orden ha acabado por el límite aunque no se
+// haya podido parar el sandbox, no es error: repetirla sería lanzarla entera otra vez.
+func (f *factory) runInBox(ctx context.Context, t *turnCtx, box, what string, limit time.Duration, out, errw *os.File, args ...string) (sandbox.Exit, error) {
+	var exit sandbox.Exit
+	err := f.infra(ctx, what, func(ctx context.Context) error {
 		if err := rewind(out, errw); err != nil {
 			return err
 		}
 		var err error
-		exit, err = f.boxes.Run(ctx, t.box, spec.Timeout, out, errw, args...)
+		exit, err = f.boxes.Run(ctx, box, limit, out, errw, args...)
 		if err != nil && exit.TimedOut {
-			// La sesión ha acabado por el límite aunque no se haya podido parar el sandbox: repetirla
-			// sería lanzar otra sesión entera.
-			t.log.Warn("no se ha podido parar el sandbox tras pasar el límite", "err", err)
+			t.log.Warn("no se ha podido parar el sandbox tras pasar el límite", "sandbox", box, "err", err)
 			return nil
 		}
-		return f.boxErr(ctx, t.box, err)
+		return f.boxErr(ctx, box, err)
 	})
-	if err != nil {
-		return exit, nil, err
+	return exit, err
+}
+
+// readBack lee file entero, desde el principio.
+func readBack(file *os.File) ([]byte, error) {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, err
 	}
-	if _, err := out.Seek(0, io.SeekStart); err != nil {
-		return exit, nil, fmt.Errorf("leer la salida de la sesión: %w", err)
-	}
-	if stdout, err = io.ReadAll(out); err != nil {
-		return exit, nil, fmt.Errorf("leer la salida de la sesión: %w", err)
-	}
-	return exit, stdout, nil
+	return io.ReadAll(file)
 }
 
 // create crea el fichero name, o lo vacía, solo para la persona, para escribir y leer.
@@ -369,7 +382,7 @@ func sessionLine(t *turnCtx, name, phase string, start time.Time, exit sandbox.E
 		Turn:       t.number,
 		Phase:      phase,
 		Session:    name,
-		Where:      "sandbox",
+		Where:      telemetry.WhereSandbox,
 		RC:         new(exit.Code),
 		DurationMs: exit.Elapsed.Milliseconds(),
 	}
@@ -653,8 +666,9 @@ func head(commits []git.Commit, before string) string {
 	return commits[0].SHA
 }
 
-// commentCommits son los commits de land (del más nuevo al más viejo) como los enseña un
-// comentario: del más viejo al más nuevo, como git log --reverse en la versión en bash.
+// commentCommits son los commits como los da git log (del más nuevo al más viejo), de land o de Log,
+// como los enseña un comentario: del más viejo al más nuevo, como git log --reverse en la versión en
+// bash.
 func commentCommits(commits []git.Commit) []comment.Commit {
 	out := make([]comment.Commit, len(commits))
 	for i, c := range commits {

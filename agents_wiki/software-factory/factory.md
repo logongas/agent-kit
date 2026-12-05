@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr, recordTurn único que escribe la línea final), lo que la vuelta escribe en GitHub (todo comentario por publish después del push, deduplicación por texto normalizado con clockSkew menor que readDelay, todo movimiento por move, lo subido se toma del push y no de origin/issue-N, todo push a issue-N por pushIssue, Fetch tras un push desde el host, commits del más antiguo al más nuevo, commit vacío solo tras una sesión buena), el paso 8 (el merge en el host deja el clon en la rama de desarrollo, «resuelto» lo decide git después de land, turnCtx.blocks solo de land, los HEAD como valores, solo los ficheros propios de fusionar), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond, agentes por tipo con byKind, los push en writes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, cómo se simula una respuesta perdida de git y una ref de seguimiento vieja (staleTracking), y cómo se provoca un Merge del host que falla.
+description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr, recordTurn único que escribe la línea final), lo que la vuelta escribe en GitHub (todo comentario por publish después del push, deduplicación por texto normalizado con clockSkew menor que readDelay, todo movimiento por move, lo subido se toma del push y no de origin/issue-N, todo push a issue-N por pushIssue, Fetch tras un push desde el host, commits del más antiguo al más nuevo, commit vacío solo tras una sesión buena), el paso 8 (el merge en el host deja el clon en la rama de desarrollo, «resuelto» lo decide git después de land, turnCtx.blocks solo de land, los HEAD como valores, solo los ficheros propios de fusionar), Terminado y la red de seguridad (fetchOrigin antes y el SHA verificado en la marca de cerrar, el sandbox de la red borrado por un defer fuera de infra, Exists sin boxErr, la línea de la red solo de safetyNet), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, runInBox único que lanza Run, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond, agentes por tipo con byKind y la red con withNet, los push en writes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, cómo se simula una respuesta perdida de git y una ref de seguimiento vieja (staleTracking), y cómo se provoca un Merge del host que falla.
 ---
 
 # El arranque y el bucle de la fábrica (paquete factory)
@@ -16,6 +16,7 @@ código ([`startup.go`](/software-factory/engine/internal/factory/startup.go),
 [`turn.go`](/software-factory/engine/internal/factory/turn.go),
 [`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go),
 [`session.go`](/software-factory/engine/internal/factory/session.go),
+[`finish.go`](/software-factory/engine/internal/factory/finish.go),
 [`cleanup.go`](/software-factory/engine/internal/factory/cleanup.go),
 [`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go)…). Aquí va lo que no se
 ve ahí.
@@ -88,9 +89,10 @@ ve ahí.
   tarjeta a `AddCard` si el tablero se ha rehecho durante la vuelta. Un `SetColumn` suelto con
   `t.item` esperaría para siempre con el proyecto borrado.
 - **Lo subido a `issue-N` se toma de lo que devuelve el push, nunca de `origin/issue-N` del clon**
-  (ADR-117): la marca de la ronda usa el HEAD de los commits que da `land` (`head`), y el clon solo
-  se lee después de un `Fetch`. Con la respuesta del push perdida, `origin/issue-N` del clon se
-  queda viejo.
+  (ADR-117): la marca de la ronda `dudas` usa el HEAD de los commits que da `land` (`head`), y el
+  clon solo se lee después de un `Fetch`. Con la respuesta del push perdida, `origin/issue-N` del
+  clon se queda viejo. La de `cerrar` lleva el SHA verificado por la red (ver
+  [Terminado y la red de seguridad](#reglas-al-tocar-terminado-y-la-red-de-seguridad)).
 - **Todo push a `issue-N` pasa por `pushIssue`**, el del sandbox (`land`) y el del host: es el que
   va dentro de `infra`, mira `RemoteSHA` antes de cada intento y convierte el rechazo en el
   `*failure` «push rechazado» o «push rechazado por GitHub: …», sin forzar ni reintentar. Un
@@ -112,7 +114,13 @@ ve ahí.
 - **Todo error de `f.boxes` con el issue elegido pasa por `boxErr`, dentro de la operación que se
   pasa a `infra`** (ADR-112 de [ADR.md](ADR.md)): `f.infra(ctx, …, func(ctx) error { return
   f.boxErr(ctx, name, f.boxes.X(…)) })`. Fuera de `infra`, un sandbox borrado a mano se esperaría
-  para siempre; sin `boxErr`, un `ErrUnavailable` sería infraestructura aunque sbx responda.
+  para siempre; sin `boxErr`, un `ErrUnavailable` sería infraestructura aunque sbx responda. La
+  única excepción es el borrado del sandbox de la red de seguridad al acabar (ADR-122).
+- **`runInBox` es el único que lanza una orden con `f.boxes.Run`**, para las sesiones y para la
+  red: deja los ficheros de salida vacíos en cada intento de `infra` (lo escrito en un intento que
+  sbx no pudo lanzar no es de la orden) y trata como bueno el límite pasado aunque no se haya
+  podido parar el sandbox, porque repetir sería lanzar la orden entera otra vez. Un `Run` suelto
+  tendría que repetir las dos cosas y `boxErr`.
 - **`land` es el único que escribe la línea de la sesión** y decide su resultado (arquitectura
   decisión 30). `runAgent` solo la prepara en el `sessionOutcome`, y su campo `line` no se toca en
   ningún otro sitio. Si `runAgent` da error, la sesión no tiene línea.
@@ -148,6 +156,25 @@ ve ahí.
 - **En `fusionar`, `forbidden` y los bloques se miran solo en los ficheros que no están como en
   `devSHA`** (ADR-120): lo que llega tal cual de la rama de desarrollo, también lo de `do-proyecto`,
   no es de la sesión.
+
+## Reglas al tocar Terminado y la red de seguridad
+
+- **Antes de la red sobre `issue-N` va `fetchOrigin`, y se verifica la ref `origin/issue-N` leída
+  justo después, sin otro `Fetch` en medio** (ADR-123): la Verificación y la marca de `cerrar`
+  llevan ese SHA, y los commits y el diff de la ronda salen de él, no de `origin/issue-N` releído
+  ni del HEAD de `land`. La red sobre la rama de desarrollo con el squash local va sobre
+  `refs/heads/<rama>` y no necesita `Fetch`.
+- **El sandbox de la red lo borra el `defer` de `safetyNet`, fuera de `infra` y sin `boxErr`**
+  (ADR-122), registrado antes de prepararlo: así también se borra el de un `Prepare` fallido o
+  repetido. Es la única excepción a ADR-112. Si falla queda un WARN y el sandbox se queda hasta la
+  siguiente red de esa rama, que lo ve con `Exists` y lo borra antes de preparar; la limpieza de
+  cada vuelta no lo mira. Ese `Remove` puede correr sin el cerrojo compartido del daemon si `pause`
+  ya lo había soltado (ADR-110): no se le añade nada que cuente con él.
+- **Al preparar la red, el error de `Exists` va tal cual, sin `boxErr`**: es la misma pregunta que
+  haría `boxErr`, y si falla, sbx no responde (infraestructura).
+- **La línea de telemetría de la red la escribe solo `safetyNet`**, no `land`, y si falla `Append`
+  queda un WARN, como la de una sesión. Su fase y su duración siguen a bash (ver
+  [telemetry.md](telemetry.md)).
 
 ## Reglas al tocar el tablero y la elección
 
@@ -295,6 +322,11 @@ demás se prueban reales.
   [`turn_test.go`](/software-factory/engine/internal/factory/turn_test.go)), que mira el tipo en el
   `entrada.json` copiado al home. `workingAgents` deja una vuelta normal que va bien. Una sesión de
   un tipo que la prueba no espera es un error de la prueba.
+- **La red de seguridad no lleva `entrada.json`**, así que `byKind` no la reconoce: una vuelta que
+  llega a la red reparte con `withNet` (en
+  [`finish_test.go`](/software-factory/engine/internal/factory/finish_test.go)), que mira el
+  nombre del sandbox con `sandbox.ParseName` y da al de verificación el «agente» de la red
+  (`netDoing`, que comprueba además la orden).
 - **El orden subir → comentar se comprueba en `writes`**: el clon del Engine se abre sobre un
   `proc.Runner` que lanza el git real y apunta en `writes` cada `git push` que sale bien
   (`pushesInWrites`), así los push y los comentarios quedan en la misma lista.

@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al escribir líneas de telemetria.jsonl (la de sesión, con el resultado de §9.3 y los tokens de usage), tocar sus cuentas (constantes de vuelta, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
+description: Qué hay que respetar al escribir líneas de telemetria.jsonl (la de sesión, con el resultado de §9.3 y los tokens de usage; la de la red de seguridad, con su fase y su duración como bash), tocar sus cuentas (constantes, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
 ---
 
 # La telemetría de un issue (paquete `telemetry`)
@@ -13,9 +13,10 @@ que no se ve en el código.
 
 - **Los nombres de los campos son los de `formatos.md`**, no los orientativos de arquitectura §3.7.
   Un `telemetria.jsonl` de la versión en bash tiene que leerse y volver a escribirse igual.
-- **Los valores de las líneas de vuelta se escriben con las constantes de `line.go`**
-  (`ResultOK`, `KindAnswer`, `ReasonCut`…), nunca con literales en `factory`: una errata rompería
-  el tope o los fallos sin que nada avise (ADR-32 de [ADR.md](ADR.md)).
+- **Los valores de las líneas se escriben con las constantes de `line.go`** (`ResultOK`,
+  `KindAnswer`, `ReasonCut`, `SessionSafetyNet`, `WhereVerify`…), nunca con literales en
+  `factory`: en las de vuelta, una errata rompería el tope o los fallos sin que nada avise (ADR-32
+  de [ADR.md](ADR.md)); en las de sesión y de red, las tablas de «Cerrado».
 - **`fecha` se pone sin recortar**: `Append` la deja en segundos para todas las líneas, e
   `inicio_ms` lleva los milisegundos de la misma lectura del reloj (ADR-33). Con una hora en UTC sale
   `Z` y no `+00:00`.
@@ -33,6 +34,13 @@ que no se ve en el código.
   `usage`, como bash, no la suma de `modelos` (ADR-113). Una sesión con la cuota agotada queda en
   `sin esquema`, y con rc 1 y JSON válido, en `success`: el código va en `rc`, y el motivo «rc N»,
   en la línea de vuelta.
+- **La línea de la red de seguridad** la monta y la escribe solo `safetyNet` (ver
+  [factory.md](factory.md)), con los valores y la fase de bash: `Terminado` en la vuelta normal y
+  `Respondido` en la de respuesta, que es donde va la red del cierre. Su `duracion_ms` es, como en
+  bash, lo que ha esperado la vuelta: desde antes de preparar el sandbox hasta que acaba la orden,
+  con las esperas de `infra` incluidas (con sbx caído sale inflada en las tablas de «Cerrado»). Las
+  de sesión, en cambio, usan solo lo que ha durado la orden (`exit.Elapsed`); con eso la red daría
+  menos tiempo que bash en las tablas.
 
 ## Qué se salta al leer
 

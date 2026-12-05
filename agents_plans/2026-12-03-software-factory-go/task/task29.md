@@ -61,22 +61,22 @@ golangci-lint run
 
 Con fakes:
 
-- [ ] Terminado + red bien:
+- [x] Terminado + red bien:
   - comentario Verificación «bien»;
   - ronda `cerrar` con la marca del SHA de `issue-N`, el enlace de comparación, la lista de commits y el diff;
   - Humano;
   - los dos sandboxes borrados.
-- [ ] Terminado + red mal:
+- [x] Terminado + red mal:
   - Verificación «falla» con las últimas 40 líneas;
   - la tarjeta no cambia de columna;
   - sin ronda;
   - la línea de la red dice `mal` y la línea `vuelta` dice `bien` (no cuenta como fallo).
-- [ ] `Prepare` de la red que falla con `Exists` respondiendo → `*failure` «sandbox: ...» y línea `fallo`; con sbx sin responder → espera de infraestructura y se reintenta.
-- [ ] Un sandbox de verificación viejo con el mismo nombre se borra antes de crear el nuevo.
-- [ ] `safetyNet(<rama>, "refs/heads/<rama>")` sobre un commit local de la rama de desarrollo que no está en GitHub → el sandbox lo trae y lo verifica (lo usa el cierre de la tarea 31).
-- [ ] La orden lanzada es `sh .claude/skills/do-proyecto/proyecto.sh verificar`.
-- [ ] Una salida de `proyecto.sh` con `<!-- factory:humano:... -->` no sale así en `### Verificación`.
-- [ ] `verificar.log` está en `issues/<N>/`.
+- [x] `Prepare` de la red que falla con `Exists` respondiendo → `*failure` «sandbox: ...» y línea `fallo`; con sbx sin responder → espera de infraestructura y se reintenta.
+- [x] Un sandbox de verificación viejo con el mismo nombre se borra antes de crear el nuevo.
+- [x] `safetyNet(<rama>, "refs/heads/<rama>")` sobre un commit local de la rama de desarrollo que no está en GitHub → el sandbox lo trae y lo verifica (lo usa el cierre de la tarea 31).
+- [x] La orden lanzada es `sh .claude/skills/do-proyecto/proyecto.sh verificar`.
+- [x] Una salida de `proyecto.sh` con `<!-- factory:humano:... -->` no sale así en `### Verificación`.
+- [x] `verificar.log` está en `issues/<N>/`.
 
 A mano (opcional, si ya existe la plantilla de la tarea 22): `safetyNet` sobre un clon de prueba-bucle-ralph con un `do-proyecto` mínimo que hace `exit 0` y otro que hace `exit 1`.
 

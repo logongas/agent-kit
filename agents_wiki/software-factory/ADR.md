@@ -1789,7 +1789,9 @@ ni el nombre del sandbox, y se usa también antes de elegir el issue. Además `P
 se pasa a `infra`, con **todo** error de `f.boxes`, no solo con `ErrUnavailable`. Si sbx responde,
 exista el sandbox o no, la operación devuelve ya el `*failure` «sandbox: <error>», que `infra` no
 repite y la vuelta siguiente arregla con `Prepare`; si `Exists` también falla, devuelve el error tal
-cual e `infra` espera o reinicia el daemon (ADR-110). Con la parada no pregunta.
+cual e `infra` espera o reinicia el daemon (ADR-110). Con la parada no pregunta. La única excepción
+es el borrado del sandbox de la red de seguridad al acabar, que va en un `defer` fuera de `infra` y
+sin `boxErr` (ADR-122).
 **Alternativas descartadas:** preguntar a `Exists` fuera de `infra`, con lo que devuelve: `infra`
 ya habría esperado y repetido con su backoff una orden sobre un sandbox borrado a mano, que no
 vuelve nunca. Preguntar en `classify`: dejaría de ser pura y no tiene el nombre del sandbox. Pasar
@@ -1908,7 +1910,7 @@ No está comprobado contra GitHub qué hace con los finales de línea y los blan
 normalización cubre lo que se supone, no lo medido. Si se sube `clockSkew` o se baja `readDelay`,
 `clockSkew` tiene que seguir siendo menor.
 
-## ADR-117 · Lo subido a `issue-N` se toma de lo que dice el push, no de `origin/issue-N` del clon: tras un push desde el host se trae el clon y la marca de la ronda usa el HEAD que da `land`
+## ADR-117 · Lo subido a `issue-N` se toma de lo que dice el push, no de `origin/issue-N` del clon: tras un push desde el host se trae el clon y la marca de la ronda `dudas` usa el HEAD que da `land`
 
 **Contexto:** si la respuesta de un `git push` se pierde, el push ha llegado a GitHub pero git no
 mueve `origin/issue-N` en el clon del Engine. `infra` lo repite, el reintento ve la rama ya subida y
@@ -1927,7 +1929,9 @@ paso 8. La ronda `dudas` lleva en su marca el SHA de `issue-N` ya subido (especi
     [`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go)) hace `Fetch` después
     del push de `issue-N`.
 - La marca de la ronda `dudas` lleva el HEAD que sale de los commits que devuelve `land` (o el de
-  antes de la sesión si no hay ninguno), nunca `origin/issue-N` del clon.
+  antes de la sesión si no hay ninguno), nunca `origin/issue-N` del clon. La de `cerrar` lleva el
+  SHA que ha pasado la red de seguridad, leído de `origin/issue-N` justo después de un `Fetch`
+  (ADR-123).
 
 **Alternativas descartadas:** `Fetch` antes de crear la rama: tras el push haría
 falta un segundo `Fetch` o la carpeta y el sandbox verían un `origin/issue-N` viejo o inexistente.
@@ -2026,3 +2030,44 @@ errores siguen la clase de siempre.
 cierres de la persona. Tratar el `*github.PermanentError` como algo del issue (un fallo de la
 vuelta): no es el issue de la vuelta, y cada vuelta que trajera ese commit fallaría.
 **Consecuencias:** a `fusionar` le puede faltar el contexto de un issue que ya no existe.
+
+## ADR-122 · El sandbox de la red de seguridad lo borra un `defer` fuera de `infra` y sin `boxErr`; si se queda, lo borra la siguiente red de esa rama
+
+**Contexto:** el sandbox de la red de seguridad se borra siempre al acabar (especificación §8.7),
+también si la preparación falla, si la orden falla o si llega la parada. Todo error de `f.boxes`
+con el issue elegido va por `boxErr` dentro de `infra` (ADR-112), pero con la parada no se puede
+esperar, y un error que solo se va a apuntar no necesita clase.
+**Decisión:** `safetyNet` ([`finish.go`](/software-factory/engine/internal/factory/finish.go))
+registra, antes de preparar el sandbox, un `defer` que lo borra con `context.WithoutCancel`, fuera
+de `infra` y sin `boxErr`. Si falla, solo se apunta un WARN. La preparación de la red mira antes
+con `Exists` si queda uno con ese nombre y lo borra (este sí, por `boxErr` dentro de `infra`).
+Es el mismo razonamiento que la etiqueta (ADR-108).
+**Alternativas descartadas:** borrarlo dentro de `infra`: con la parada el `ctx` no deja esperar, y
+sin ella una red que acaba con sbx caído esperaría solo para borrar algo que no sirve. Borrarlo solo
+al final, sin `defer`: se quedaría con la parada y con cada salida con error. Pasar el error por
+`boxErr`: clasificaría un error que solo se apunta.
+**Consecuencias:** es la única excepción a ADR-112. Un sandbox de red que no se ha podido borrar
+(sbx caído) se queda hasta la siguiente red de la misma rama: la de la rama de desarrollo, en el
+siguiente cierre; la de un issue que no vuelve a Terminado, hasta la limpieza del arranque
+(especificación §6.1); la limpieza de cada vuelta solo mira los sandboxes de issues. Con
+`--run-once` o con la parada durante una espera de `infra`, `pause` ya ha soltado el cerrojo
+compartido del daemon (ADR-110) y ese `Remove` lanza sbx sin él: como mucho falla y deja el WARN.
+
+## ADR-123 · La red de seguridad de Terminado verifica `origin/issue-N` justo después de un `Fetch`, y la Verificación y la marca de `cerrar` llevan ese SHA
+
+**Contexto:** al llegar a Terminado, `land` acaba de subir `issue-N` desde el host, y con la
+respuesta del push perdida `origin/issue-N` del clon se queda viejo (ADR-117). El sandbox de la red
+sale de una ref del clon, y la ronda `cerrar` propone fusionar un SHA concreto (especificación §6.4
+y §6.6).
+**Decisión:** `terminated` ([`finish.go`](/software-factory/engine/internal/factory/finish.go))
+hace `fetchOrigin`, lee el SHA de `refs/remotes/origin/issue-N` y pasa esa misma ref a la red, sin
+otro `Fetch` en medio. La Verificación y la marca de la ronda `cerrar` llevan ese SHA, y los commits
+y el diff de la ronda se sacan de él.
+**Alternativas descartadas:** verificar el HEAD que devuelve `land` (`pushed`): `Prepare` parte de
+una ref del clon, y la especificación dice `origin/issue-N`. Preparar la red sin `Fetch`: con la
+respuesta perdida verificaría y propondría un SHA de antes de los commits de `decidir-fase`.
+**Consecuencias:** si la persona sube a `issue-N` durante la vuelta, se verifican y se proponen
+para cerrar commits que `decidir-fase` no ha visto. Es coherente, porque lo que se propone es
+justo lo verificado, y la validez de `cerrar` (el SHA o un descendiente) se cumple igual. La red
+sobre la rama de desarrollo con el squash local (`refs/heads/<rama>`) no necesita `Fetch`: esa ref
+no viene de GitHub.

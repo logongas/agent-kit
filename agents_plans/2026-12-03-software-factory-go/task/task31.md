@@ -105,6 +105,7 @@ Con fakes y git real:
 ## Cambios respecto al plan
 
 - **De la tarea 28**: en `devbranch.go`, `mergeOnHost` ya hace el merge de la rama de desarrollo en el host (`Detach`, `Merge`, push y `SwitchDev` en un `defer`, `MergeAbort` si el merge falla, y `Fetch` tras el push por ADR-117), y `pushIssue` (en `session.go`) sube un SHA a `issue-N` mirando antes `RemoteSHA`. Ojo: los dos convierten `ErrRejected` en `*failure{"push rechazado"}`, y el paso 1 del cierre necesita distinguirlo para otro intento: al reutilizarlos, que el rechazo se pueda reconocer (por ejemplo, que `pushIssue` envuelva `git.ErrRejected` en el `*failure`) en vez de duplicar el merge.
+- **De la tarea 29**: `safetyNet(ctx, t, branch, ref)` está en `finish.go` con la firma del plan; ya borra su sandbox (con `defer`), escribe `verificar.log` y su línea de telemetría (fase `Respondido` en una vuelta de respuesta) y sigue la regla de `boxErr`. El comentario del paso 3 es `Verification` con `Branch: <rama>` y `Squash: true`. Para traer el clon dentro de `infra` está `f.fetchOrigin`. Con `refs/heads/<rama>` no hace falta `Fetch` antes de la red (el squash es local), pero cualquier lectura de `origin/issue-N` tras un push desde el host sí lo necesita (ADR-117), como hace `terminated`.
 
 ## Referencias
 

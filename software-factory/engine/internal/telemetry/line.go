@@ -3,7 +3,7 @@ package telemetry
 import "time"
 
 // Los valores de las líneas de vuelta (sesion "vuelta"), con las que se cuentan el tope y los
-// fallos.
+// fallos. ResultOK es también el «bien» de la línea de una red de seguridad.
 const (
 	SessionTurn = "vuelta"
 
@@ -19,6 +19,16 @@ const (
 	// ReasonCut es el motivo de una vuelta que dejó su línea iniciada sin final (el Engine se
 	// cayó a mitad).
 	ReasonCut = "vuelta cortada"
+)
+
+// Los valores de las líneas de las sesiones de agente y de la red de seguridad.
+const (
+	SessionSafetyNet = "red de seguridad"
+
+	WhereSandbox = "sandbox"   // una sesión de agente
+	WhereVerify  = "verificar" // una red de seguridad
+
+	ResultBad = "mal" // la red de seguridad no ha pasado
 )
 
 // Line es una línea de telemetria.jsonl: una sesión de agente, una red de seguridad o el

@@ -121,7 +121,7 @@ func (f *factory) releaseShared() error {
 // (especificación §6.2, paso 2). Si no lo tiene, no se coge ningún issue: con --run-once,
 // errWouldWait.
 func (f *factory) projectReady(ctx context.Context) (bool, error) {
-	if err := f.infra(ctx, "traer el clon", func(ctx context.Context) error { return f.repo.Fetch(ctx, "origin") }); err != nil {
+	if err := f.fetchOrigin(ctx); err != nil {
 		return false, err
 	}
 	missing, err := f.missingDoProyecto(ctx)
@@ -298,8 +298,7 @@ func (f *factory) work(ctx context.Context, t *turnCtx) error {
 	case colHuman:
 		return f.askDoubts(ctx, t, d.Doubts, pushed)
 	case phaseFinished:
-		// TODO: red de seguridad y ronda cerrar (especificación §6.4).
-		return nil
+		return f.terminated(ctx, t)
 	}
 	return f.runPhase(ctx, t, d, pushed)
 }
@@ -325,6 +324,11 @@ func (f *factory) ensureIssueBranch(ctx context.Context, t *turnCtx) error {
 	if err != nil {
 		return err
 	}
+	return f.fetchOrigin(ctx)
+}
+
+// fetchOrigin trae al clon lo que hay en GitHub, dentro de infra.
+func (f *factory) fetchOrigin(ctx context.Context) error {
 	return f.infra(ctx, "traer el clon", func(ctx context.Context) error { return f.repo.Fetch(ctx, "origin") })
 }
 

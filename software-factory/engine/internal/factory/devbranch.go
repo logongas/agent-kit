@@ -76,7 +76,7 @@ func (f *factory) mergeOnHost(ctx context.Context, t *turnCtx) (err error) {
 	t.log.Info("rama de desarrollo fusionada en el host", "rama", branch, "commit", sha)
 	// Si la respuesta del push se ha perdido, origin/issue-N del clon se ha quedado atrás, y de ahí
 	// sale el sandbox (ADR-117).
-	return f.infra(ctx, "traer el clon", func(ctx context.Context) error { return f.repo.Fetch(ctx, "origin") })
+	return f.fetchOrigin(ctx)
 }
 
 // mergeInBox prepara el sandbox de la vuelta, empieza en él el merge de la rama de desarrollo, que se
