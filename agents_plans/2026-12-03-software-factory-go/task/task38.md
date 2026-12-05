@@ -56,6 +56,10 @@ grep -n 'workflow' README.md
 - [ ] El README pide el scope `workflow` y avisa de `persona`.
 - [ ] Revisión: el README permite instalar y lanzar una factoría sin leer los planes.
 
+## Cambios respecto al plan
+
+- **Tablero** (tarea 19, decisión de la persona): el README dice que, al preparar el tablero, la persona apaga a mano en la web la sincronización automática del proyecto con el issue status (la API de GitHub no deja tocarla; especificación §6.1.7).
+
 ## Referencias
 
 - `../especificacion.md` §2 (§2.1 `--run-once`, §2.2 token y `persona`), §3, §4.1, §6.10, §8.9, §9.1, §11, decisiones 28, 36, 39, 43, 45 y 50.

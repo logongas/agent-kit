@@ -83,6 +83,10 @@ Reglas al tocar el código:
   `GIT_INDEX_FILE`, `GIT_WORK_TREE`…): las pruebas que lanzan git real escribirían en ese
   repositorio. Un paquete que pruebe con git real lleva un `TestMain` con
   `git.ClearInheritedRepo()`. Qué pasó y cómo se arregla, en [git](git.md).
+- **Las pruebas contra GitHub real llevan `//go:build e2e`**: `go test ./...` y `golangci-lint run`
+  no las ven. Se comprueba que compilan con `go vet -tags e2e ./...` y
+  `golangci-lint run --build-tags e2e`, y solo las lanza la persona, porque escriben en GitHub. Cómo
+  se lanzan y qué dejan, en [el cliente de GitHub](github.md#prueba-contra-github-e2e).
 - `go vet`, que también lanza `go test`, avisa de un verbo que no casa con el tipo (`%d` sobre un
   string) si el formato es un literal. Un test que pruebe varios verbos sobre el mismo valor los
   pone en una variable (`for _, verb := range []string{...}`).

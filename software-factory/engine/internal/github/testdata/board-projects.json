@@ -1,0 +1,23 @@
+{
+  "data": {
+    "repository": {
+      "id": "R_kgDOV_lSNA",
+      "owner": {
+        "id": "U_duena",
+        "projectsV2": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "MQ"
+          },
+          "nodes": [
+            {
+              "id": "PVT_tablero",
+              "number": 2,
+              "title": "repo"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

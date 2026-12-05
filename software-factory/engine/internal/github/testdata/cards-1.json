@@ -3,7 +3,7 @@
     "repositoryOwner": {
       "projectV2": {
         "field": {
-          "id": "PVTSSF_lAHOABgKys4BtptQzhryJqw"
+          "id": "PVTSSF_status"
         },
         "items": {
           "pageInfo": {
@@ -12,9 +12,10 @@
           },
           "nodes": [
             {
-              "id": "PVTI_lAHOABgKys4BtptQzhN38h8",
+              "id": "PVTI_tablero_hN38h8",
               "fieldValueByName": {
-                "name": "Hecho"
+                "name": "Hecho",
+                "optionId": "f1a06756"
               },
               "content": {
                 "number": 23,
@@ -28,9 +29,10 @@
               }
             },
             {
-              "id": "PVTI_lAHOABgKys4BtptQzhNkA5k",
+              "id": "PVTI_tablero_hNkA5k",
               "fieldValueByName": {
-                "name": "Hecho"
+                "name": "Hecho",
+                "optionId": "f1a06756"
               },
               "content": {
                 "number": 22,

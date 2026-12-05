@@ -114,6 +114,8 @@ A mano:
 - **El límite de las órdenes git** (de la tarea 14): una orden git que pasa su límite (5 min) da un error que envuelve `git.ErrLimit`, no `*git.RemoteError`, también en `Clone` y `Fetch` (un clon colgado). En el paso 2, `*git.RemoteError` **o** `git.ErrLimit` es infraestructura: espera y reintenta; con `--run-once`, `errWouldWait`.
 - **Variables de git heredadas** (de la tarea 14): lo primero de `main`, antes de lanzar nada, es `git.ClearInheritedRepo()`; si da error, sale con 1. Los nombres que quita se guardan y se apuntan en el log en cuanto existe (`logging.New` va después de `config.Load` y del cerrojo), **solo los nombres** (un `GIT_CONFIG_PARAMETERS` heredado puede llevar un token). Sin eso, `Repo` se niega a lanzar git. Se comprueba a mano: lanzado con `GIT_DIR=/tmp/x/.git`, el log nombra `GIT_DIR` sin su valor y el clon funciona.
 
+- **De la tarea 19**: `EnsureBoard` adopta un proyecto que se llame como el repositorio aunque esté cerrado (decisión de la persona). Sus errores, además de las tres clases: `github.ErrAmbiguousBoard` (va a `waitReady`) y `*github.BoardGoneError` si el proyecto no tiene campo `Status`, desaparece mientras se prepara o GitHub rechaza una de sus escrituras con un 404 o un 422 (`NOT_FOUND`, `UNPROCESSABLE`, `VALIDATION`).
+
 ## Referencias
 
 - `../especificacion.md` §6.1, §2.1, §2.2, §3, §6.9 (lo que termina el proceso), §8.6, §8.9, decisiones 15, 45 y 50.

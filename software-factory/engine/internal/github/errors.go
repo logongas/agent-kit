@@ -39,6 +39,11 @@ func (e *BoardGoneError) Error() string { return "el tablero ya no existe: " + e
 // los reintenta.
 var ErrUnavailable = errors.New("GitHub no disponible")
 
+// ErrAmbiguousBoard es que varios proyectos de la cuenta dueña se llaman como el repositorio y no
+// hay uno solo enlazado a él: EnsureBoard no sabe cuál es el tablero. factory lo apunta y espera a
+// que la persona lo arregle (arquitectura §6, waitReady).
+var ErrAmbiguousBoard = errors.New("tablero ambiguo")
+
 // ErrUnauthorized es un 401: infraestructura (se reintenta), pero el log dice que el token no es
 // válido.
 var ErrUnauthorized = errors.New("token no válido")
@@ -57,6 +62,10 @@ func graphQLStatus(typ string) (status int, ok bool) {
 	case "FORBIDDEN":
 		return http.StatusForbidden, true
 	case "UNPROCESSABLE":
+		return http.StatusUnprocessableEntity, true
+	// Lo da updateProjectV2ItemFieldValue con un id de opción de Status que no es del campo o que se ha
+	// borrado (medido en la tarea 19).
+	case "VALIDATION":
 		return http.StatusUnprocessableEntity, true
 	}
 	return 0, false

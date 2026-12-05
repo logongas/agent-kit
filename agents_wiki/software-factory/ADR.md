@@ -956,7 +956,10 @@ con `-run` solo se miran las órdenes de las pruebas lanzadas. No ve un `--refma
 **Contexto:** arquitectura §3.10 pide clasificar los errores GraphQL igual que los de REST: por el
 código HTTP si no es 200 y por el `type` de cada error si llega con 200. githubv4
 (shurcooL/graphql) no deja ver ninguna de las dos cosas: con un no 200 da un error de texto sin
-tipo, y con 200 solo decodifica `message` y `locations`.
+tipo, y con 200 solo decodifica `message` y `locations`. Además, GitHub no siempre usa
+`UNPROCESSABLE` para lo que REST daría como 422: un id de opción de `Status` que no es del campo
+(una opción ajena o una borrada de verdad) llega con 200 y `type: VALIDATION` (medido, ver
+[github.md](github.md#cómo-se-comportan-de-verdad-las-bibliotecas-y-la-api)).
 **Decisión:** `client.query` mete en el ctx un hueco (como hace `httptrace`) y `rateTransport`
 apunta ahí una copia de la respuesta y de su cuerpo, sin interpretarla. Con ella, `query` decide:
 - si no es 200, la pasa por `gogithub.CheckResponse`, que da los mismos tipos que REST y así
@@ -964,8 +967,9 @@ apunta ahí una copia de la respuesta y de su cuerpo, sin interpretarla. Con ell
 - si es 200 con `errors`, un `RATE_LIMITED` en **cualquier** posición manda sobre el primer error
   (si hay que esperar, da igual qué más haya fallado); si no, se clasifica el primero por su
   `type`, y un `type` permanente lleva el código HTTP equivalente (`NOT_FOUND` 404, `FORBIDDEN`
-  403, `UNPROCESSABLE` 422), para que el «del tablero» de `classify` (decisión 32) valga igual
-  para REST y GraphQL;
+  403, `UNPROCESSABLE` y `VALIDATION` 422), para que el «del tablero» de `classify` (decisión 32)
+  valga igual para REST y GraphQL. `VALIDATION` como 422 lo decidió la persona y está en
+  [arquitectura §3.10](/agents_plans/2026-12-03-software-factory-go/arquitectura.md);
 - con error, los datos parciales de la respuesta no se usan.
 
 Las mutaciones (tarea 18) van por un `client.mutate` igual.
@@ -973,10 +977,15 @@ Las mutaciones (tarea 18) van por un `client.mutate` igual.
 o dentro de `rateTransport`: rompe el contrato de `http.RoundTripper` (no interpretar la
 respuesta) más allá de la única excepción, el cupo. Mirar solo el primer error: un `RATE_LIMITED`
 detrás de otro error se tomaría por un fallo del issue o por infraestructura y no se esperaría
-hasta `Reset`. Usar los datos parciales: quien llama no sabría qué parte vale.
+hasta `Reset`. Usar los datos parciales: quien llama no sabría qué parte vale. Dejar `VALIDATION`
+como infraestructura: `SetColumn` con una opción borrada se reintentaría para siempre y `boardOp`
+no rehará el tablero.
 **Consecuencias:** ninguna llamada GraphQL usa `c.gql` directamente. Un 200 sin `errors` que no
 se puede decodificar (una struct de consulta mal escrita) queda como infraestructura y se
-reintentaría para siempre: las consultas se prueban con respuestas reales.
+reintentaría para siempre: las consultas se prueban con respuestas reales. Con `board`, cualquier
+`NOT_FOUND` es `*BoardGoneError`, también el de un id que no es del tablero (el `issueNodeID` de
+`AddCard` de un issue que no existe, el item de `SetColumn` que la persona ha quitado): `boardOp`
+rehace el tablero sin necesidad y repite con el mismo id (medido).
 
 ## ADR-67 · go-github va sin su comprobación de cupo, y un límite que no dice hasta cuándo esperar es infraestructura
 
@@ -994,8 +1003,9 @@ infraestructura, nunca `*PermanentError`.
 contra lo que dice §3.10, y su error no lleva el `Reset` del paquete. Tomar el límite secundario
 como `*PermanentError`: repetir sí lo arregla, y contaría como fallo del issue.
 **Consecuencias:** un límite sin hora de espera se reintenta con la espera de infraestructura de
-`infra` (1, 2, 5, 10… min). Nunca se usa la consulta `rateLimit`; el cupo se mide a mano con
-`GET /rate_limit`, que no lo gasta.
+`infra` (1, 2, 5, 10… min). Nunca se usa la consulta `rateLimit`. Lo que gasta una llamada se mide
+con `X-RateLimit-Remaining` de las propias respuestas: `GET /rate_limit` no lo gasta, pero tampoco
+refleja el gasto al momento (arquitectura §3.10, línea «Cupo»).
 
 ## ADR-68 · Cada petición a GitHub tiene un plazo de 60 s, en el `http.Client`
 
@@ -1110,9 +1120,9 @@ da `NOT_FOUND` y `classify` lo hace `*BoardGoneError`. Si existe pero su id no e
 mismo que la consulta sin el campo.
 **Alternativas descartadas:** dejar la consulta de §3.10 tal cual, solo con `fieldValueByName`: no
 ve un campo `Status` desaparecido y lo deja todo en Backlog.
-**Consecuencias:** el `StatusFieldID` que devuelva `EnsureBoard` (tarea 19) tiene que ser el id del
-campo que lee `Cards`; si no, cada `Cards` da `*BoardGoneError` y `boardOp` rehace el tablero en
-cada vuelta.
+**Consecuencias:** el `StatusFieldID` que devuelve `EnsureBoard` tiene que ser el id del campo que
+lee `Cards`; si no, cada `Cards` da `*BoardGoneError` y `boardOp` rehace el tablero en cada vuelta.
+`EnsureBoard` lo saca del campo de selección única que se llama `Status` (ADR-81).
 
 ## ADR-76 · Una columna o un issue status que no existen son `*PermanentError` 422 sin llamar a GitHub, no `*BoardGoneError`
 
@@ -1131,18 +1141,20 @@ no se devuelve: el tablero manda.
 
 ## ADR-77 · Las listas GraphQL paginan con un bucle en cada método, sin genérico, y `Editors` da cada cuenta una vez
 
-**Contexto:** `Cards` y `Editors` leen listas GraphQL paginadas con `pageInfo` y el cursor en
-`after`. Las listas REST tienen un genérico, `allPages` (ADR-72). `userContentEdits` da una entrada
-por edición, así que la misma cuenta sale tantas veces como haya editado; bash lo arreglaba con
-`sort -u`.
-**Decisión:** cada método lleva su propio bucle de paginación; solo comparten `pageInfo`.
+**Contexto:** hay tres listas GraphQL paginadas con `pageInfo` y el cursor en `after`: los items
+del tablero (`boardItems`, que usan `Cards` y `EnsureBoard`), los editores de un comentario
+(`Editors`) y los proyectos de la cuenta (`EnsureBoard`, ADR-79). Las listas REST tienen un
+genérico, `allPages` (ADR-72). `userContentEdits` da una entrada por edición, así que la misma
+cuenta sale tantas veces como haya editado; bash lo arreglaba con `sort -u`.
+**Decisión:** cada lista lleva su propio bucle de paginación; solo comparten `pageInfo`. Una lista
+que necesitan dos métodos se lee con una sola función (`boardItems`), no con un bucle en cada uno.
 `Editors` quita los repetidos mientras pagina y deja las cuentas en el orden en que aparecen.
-**Alternativas descartadas:** un genérico de paginación GraphQL como `allPages`: con dos consultas
-de forma distinta (la lista está a distinta profundidad en cada struct) cuesta más que los dos
-bucles. Devolver las cuentas repetidas y que las quite quien las usa, como hacía bash: es fácil
+**Alternativas descartadas:** un genérico de paginación GraphQL como `allPages`: las tres consultas
+tienen la lista a distinta profundidad en su struct y solo comparten el cursor y `pageInfo`; el
+genérico costaría unas 15 líneas y ahorraría unas 9. Devolver las cuentas repetidas y que las quite quien las usa, como hacía bash: es fácil
 olvidarlo.
-**Consecuencias:** si una consulta paginada más (la del tablero de la tarea 19, por ejemplo) se
-suma a estas dos, conviene sacar el genérico entonces.
+**Consecuencias:** una lista GraphQL nueva lleva su bucle. El genérico solo compensa si llegan
+varias más de forma parecida.
 
 ## ADR-78 · `Cards` compara el repositorio de cada tarjeta sin distinguir mayúsculas
 
@@ -1156,3 +1168,108 @@ que puede ponerlas de otra forma; GitHub no distingue mayúsculas en los nombres
 vacío.
 **Consecuencias:** ninguna más: dos repositorios que solo se distinguen en mayúsculas no pueden
 existir en GitHub.
+
+## ADR-79 · `EnsureBoard` busca el tablero recorriendo todos los proyectos de la cuenta, lo crea sin enlazar y adopta los cerrados
+
+**Contexto:** especificación §6.1.7 pide, entre los proyectos de la cuenta dueña, el que se llama
+como el repositorio; si hay varios, el enlazado; si no hay ninguno, crearlo; todo idempotente.
+GraphQL ofrece `projectsV2(query:)`, pero es una búsqueda: casa trozos del título (`bucl` encuentra
+`prueba-bucle-ralph`), no distingue mayúsculas y acepta `is:open` e `is:closed`. GitHub tarda unos
+segundos en enseñar lo que se acaba de escribir (ver [github.md](github.md)). `createProjectV2`
+admite un `repositoryId` para crearlo ya enlazado. La especificación no dice qué hacer con un
+proyecto cerrado.
+**Decisión:**
+- Se recorren todos los proyectos de la cuenta, paginados, y se comparan por el título entero sin
+  distinguir mayúsculas (como ADR-78).
+- Si solo uno se llama así, es el tablero, esté enlazado o no (si no, se enlaza). Si hay varios, el
+  único enlazado al repositorio; con ninguno o más de uno enlazado, `ErrAmbiguousBoard` sin
+  escribir nada, y `factory` espera (arquitectura §6, `waitReady`).
+- Se crea con `createProjectV2` **sin** `repositoryId` y se enlaza aparte con
+  `linkProjectV2ToRepository`.
+- Un proyecto cerrado se adopta igual que uno abierto (decisión de la persona).
+
+**Alternativas descartadas:** `projectsV2(query:)`: devuelve proyectos con otro nombre, y si aún no
+viera uno recién creado, `EnsureBoard` crearía otro. Crear con `repositoryId`: si se perdiera la
+respuesta y se volviera a intentar, quedarían dos proyectos enlazados y el tablero sería ambiguo
+para siempre; creándolo sin enlazar, el que se enlaza es el que se usa. Descartar los proyectos
+cerrados: con el tablero cerrado por la persona, el Engine crearía otro con el mismo nombre.
+**Consecuencias:** una consulta por cada 100 proyectos de la cuenta. Un tablero cerrado sigue
+siendo el tablero de la fábrica. No está probado con organizaciones (tarea 39).
+
+## ADR-80 · `EnsureBoard` manda las opciones de `Status` con su id y mira las que están en uso por `optionId` en todas las tarjetas
+
+**Contexto:** `updateProjectV2Field` reemplaza la lista entera de opciones de `Status`: conserva
+(con su id y sus tarjetas) las que van con su `id`, crea las que van sin él y borra las que no van;
+una tarjeta con una opción borrada se queda sin columna. El esquema de GitHub admite el `id` en
+cada opción, pero `ProjectV2SingleSelectFieldOptionInput` de githubv4 no lo tiene, y githubv4
+tampoco trae `CreateProjectV2ViewInput`. Especificación §6.1.7: las columnas que sobran se borran
+solo si ninguna tarjeta las usa; si alguna la usa, se quedan al final.
+**Decisión:**
+- El paquete declara `UpdateProjectV2FieldInput` (con opciones que llevan `id`) y
+  `CreateProjectV2ViewInput`, exportadas y con el nombre del tipo GraphQL, como
+  `SetIssueStatusInput`.
+- Las opciones en uso se miran por el `optionId` de **todas** las tarjetas del proyecto: de este
+  repositorio, de otros y las que no son issues. Las tarjetas solo se leen si sobra alguna opción,
+  con el mismo recorrido de `Cards` (`boardItems`, ADR-77).
+- `updateProjectV2Field` solo se llama si la lista cambia.
+
+**Alternativas descartadas:** la entrada de githubv4: sin ids, GitHub crearía de nuevo todas las
+opciones y todas las tarjetas perderían la columna. Filtrar las tarjetas por repositorio, como
+`Cards`: una opción que solo usa una tarjeta de otro repositorio se borraría y esa tarjeta se
+quedaría sin columna. Comparar por el nombre de la columna: GitHub decide por id qué opción se
+conserva.
+**Consecuencias:** comprobado contra GitHub que con el id se conservan la opción, su id y sus
+tarjetas. Un `EnsureBoard` justo después de mover una tarjeta puede no verla aún en su opción nueva
+(retraso de las lecturas, ver [github.md](github.md)) y borrar esa opción si sobra; cómo lo evita
+`factory` se decide en las tareas 25 y 27.
+
+## ADR-81 · `EnsureBoard` lee los proyectos con `fields(first: 100)`, y un proyecto sin `Status` o que desaparece es `*BoardGoneError`
+
+**Contexto:** `boardOp` llama a `EnsureBoard` cuando el tablero se ha roto (arquitectura §6.9), y
+un tablero roto no es culpa del issue (decisión 32). Para desempatar, los proyectos que se llaman
+como el repositorio se leen a la vez con `nodes(ids:)`. Pedido con `field(name: "Status")`, un
+proyecto sin ese campo da `NOT_FOUND` en toda la consulta. Un proyecto borrado entre la búsqueda y
+`nodes(ids:)` llega como `null`, sin error.
+**Decisión:**
+- Los proyectos se leen con `fields(first: 100)` y se toma el campo de selección única que se llama
+  `Status`; su id es el `StatusFieldID`, el mismo que comprueba `Cards` (ADR-75).
+- Buscar y crear el proyecto van sin `board`. Leer los elegidos y todo lo que se hace sobre el
+  tablero (enlazar, columnas, tarjetas, vista) va con `board`.
+- Un proyecto sin campo `Status`, o elegidos que llegan todos como `null`, dan `*BoardGoneError`.
+
+**Alternativas descartadas:** `field(name: "Status")`: un proyecto sin el campo tumbaría la lectura
+de los demás al desempatar. `*PermanentError` para un proyecto sin `Status`: con el issue elegido
+acabaría como fallo del issue. Buscar con `board`: un `NOT_FOUND` ahí es del repositorio o de la
+cuenta, y rehacer el tablero no lo arregla.
+**Consecuencias:** `fields(first: 100)` basta sin paginar: un proyecto tiene como mucho 50 campos.
+Si el proyecto sigue sin `Status` en el segundo intento de `boardOp`, es infraestructura y el log
+dice «campo Status».
+
+## ADR-82 · La prueba e2e escribe solo en issues propios y en un proyecto de usar y tirar, y espera a ver lo escrito
+
+**Contexto:** el paquete se prueba contra GitHub de verdad en prueba-bucle-ralph, y hace falta
+escribir. El tablero de ese repositorio es el de la fábrica de bash y ya está completo:
+`EnsureBoard` no manda nada sobre él, y probar en él una opción borrada o un cambio de fases lo
+estropearía. GitHub tarda segundos en enseñar lo escrito.
+**Decisión:**
+- La prueba crea sus propios issues, `[e2e:github] <RUN> …`, y al acabar los deja cerrados como
+  not planned y con la tarjeta en Hecho, como la P0 de
+  [goal.md](/agents_plans/2026-12-03-software-factory-go/goal.md). En el tablero real no pone
+  tarjetas en Pendiente, en una fase ni en Respondido, y no borra opciones.
+- Las escrituras de `EnsureBoard` (crear, enlazar, columnas, quitar fases con una tarjeta en una,
+  vista) y los casos que rompen algo (opción borrada de verdad, item borrado) van en un proyecto de
+  usar y tirar, `[e2e:github] <RUN>`, que se borra al acabar.
+- Se comprueba por `Client`; la API directa solo prepara los datos.
+- Toda lectura justo después de una escritura repite cada 2 s, hasta 30 s, y apunta cuánto tardó.
+- El cupo de `Cards` se mide con `X-RateLimit-Remaining` de sus respuestas.
+- Si un issue recién creado ya tiene tarjeta, para: hay un Engine o la fábrica de bash en marcha,
+  o el workflow Auto-add del proyecto está activo.
+
+**Alternativas descartadas:** usar issues que ya existen: el repositorio no tiene abiertos, y
+podría estar usándolos la fábrica. Forzar las escrituras de `EnsureBoard` sobre el tablero real:
+habría que estropearlo antes. Un programa de prueba sin commitear: no se podría repetir igual. Leer
+una sola vez después de escribir: falla por el retraso de GitHub, aunque todo esté bien.
+**Consecuencias:** cada ejecución deja en el tablero real dos tarjetas más en Hecho y dos issues
+cerrados. Si se corta a mano, los issues los recoge la P0 por el prefijo `[e2e:`, pero el proyecto
+`[e2e:github]` hay que borrarlo a mano. Cómo se lanza, en
+[github.md](github.md#prueba-contra-github-e2e).

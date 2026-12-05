@@ -153,6 +153,7 @@ func classCases() []classCase {
 		{"GraphQL NOT_FOUND", "GraphQL", false, gqlErr("NOT_FOUND"), "permanente 404: algo de NOT_FOUND"},
 		{"GraphQL FORBIDDEN", "GraphQL", false, gqlErr("FORBIDDEN"), "permanente 403: algo de FORBIDDEN"},
 		{"GraphQL UNPROCESSABLE", "GraphQL", false, gqlErr("UNPROCESSABLE"), "permanente 422: algo de UNPROCESSABLE"},
+		{"GraphQL VALIDATION", "GraphQL", false, gqlErr("VALIDATION"), "permanente 422: algo de VALIDATION"},
 		{"GraphQL otro type", "GraphQL", false, gqlErr("INTERNAL"), "infraestructura"},
 		{"GraphQL sin type", "GraphQL", false, respond(http.StatusOK, nil, `{"errors": [{"message": "Something went wrong"}]}`), "infraestructura"},
 		{"GraphQL RATE_LIMITED", "GraphQL", false, respond(http.StatusOK, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1900000000"}, `{"errors": [{"type": "RATE_LIMITED", "message": "API rate limit exceeded"}]}`), "cupo"},
@@ -161,6 +162,7 @@ func classCases() []classCase {
 		{"GraphQL RATE_LIMITED segundo", "GraphQL", false, respond(http.StatusOK, map[string]string{"Retry-After": "60"}, `{"errors": [{"type": "NOT_FOUND", "message": "x"}, {"type": "RATE_LIMITED", "message": "y"}]}`), "cupo"},
 		{"tablero NOT_FOUND", "GraphQL", true, gqlErr("NOT_FOUND"), "tablero: algo de NOT_FOUND"},
 		{"tablero UNPROCESSABLE", "GraphQL", true, gqlErr("UNPROCESSABLE"), "tablero: algo de UNPROCESSABLE"},
+		{"tablero VALIDATION", "GraphQL", true, gqlErr("VALIDATION"), "tablero: algo de VALIDATION"},
 		{"tablero 422 HTTP", "GraphQL", true, respond(422, nil, `{"message": "opción desconocida"}`), "tablero: opción desconocida"},
 		{"tablero FORBIDDEN", "GraphQL", true, gqlErr("FORBIDDEN"), "permanente 403: algo de FORBIDDEN"},
 	}

@@ -108,6 +108,10 @@ Escenarios con fakes y git real:
 - [ ] `Prepare` falla con sbx vivo (`Exists` responde) → línea `fallo` con «sandbox: ...»; con sbx caído → `infra` espera y repite.
 - [ ] 422 al comentar → `*failure`, sin esperar para siempre.
 
+## Cambios respecto al plan
+
+- **De la tarea 19**: «Mover» con una columna cuya opción de `Status` se ha borrado da (medido con un id de opción que no es del campo y con una opción borrada de verdad) un error GraphQL `VALIDATION`, que `github` da como `*github.BoardGoneError` (arquitectura §3.10, cambiado en la tarea 19 por decisión de la persona), así que `boardOp` rehace el tablero y repite. **Confirmado con la e2e de la tarea 19**: GitHub tarda en enseñar lo escrito (medido: hasta 3 s en `Cards` y hasta 5 s en `OpenIssues`). Riesgo: el `Cards` de la vuelta siguiente puede leer todavía la columna de antes del `SetColumn`. Cómo se resuelve se decide en esta tarea.
+
 ## Referencias
 
 - `../especificacion.md` §4.5 (`carpeta_issue`), §6.2 pasos 7-12, §4.6 (informe), §4.7, §6.6 (ronda dudas), §6.9, §7 (después del push), decisiones 41 y 42.

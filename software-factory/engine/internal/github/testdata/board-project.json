@@ -1,0 +1,105 @@
+{
+  "data": {
+    "nodes": [
+      {
+        "id": "PVT_tablero",
+        "number": 2,
+        "repositories": {
+          "nodes": [
+            {
+              "id": "R_kgDOV_lSNA"
+            }
+          ]
+        },
+        "fields": {
+          "nodes": [
+            {},
+            {},
+            {
+              "id": "PVTSSF_status",
+              "name": "Status",
+              "options": [
+                {
+                  "id": "929c0a5f",
+                  "name": "Backlog",
+                  "color": "GRAY",
+                  "description": ""
+                },
+                {
+                  "id": "b5044dd5",
+                  "name": "Pendiente",
+                  "color": "GRAY",
+                  "description": ""
+                },
+                {
+                  "id": "985cdb11",
+                  "name": "Planeando",
+                  "color": "BLUE",
+                  "description": ""
+                },
+                {
+                  "id": "47b4aed1",
+                  "name": "Implementando",
+                  "color": "YELLOW",
+                  "description": ""
+                },
+                {
+                  "id": "b5d8bb27",
+                  "name": "Creando tests",
+                  "color": "ORANGE",
+                  "description": ""
+                },
+                {
+                  "id": "90aab817",
+                  "name": "Depurando",
+                  "color": "PURPLE",
+                  "description": ""
+                },
+                {
+                  "id": "f1a06756",
+                  "name": "Hecho",
+                  "color": "GREEN",
+                  "description": ""
+                },
+                {
+                  "id": "2d7b135f",
+                  "name": "Humano",
+                  "color": "RED",
+                  "description": ""
+                },
+                {
+                  "id": "93cfeeab",
+                  "name": "Respondido",
+                  "color": "PINK",
+                  "description": ""
+                }
+              ]
+            },
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {}
+          ]
+        },
+        "views": {
+          "nodes": [
+            {
+              "name": "View 1",
+              "layout": "TABLE_LAYOUT"
+            },
+            {
+              "name": "Kanban",
+              "layout": "BOARD_LAYOUT"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

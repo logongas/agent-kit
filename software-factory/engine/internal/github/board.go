@@ -28,16 +28,58 @@ type Card struct {
 }
 
 func (c *client) Cards(ctx context.Context, b Board) ([]Card, error) {
-	number, err := graphQLInt(b.Number)
+	items, err := c.boardItems(ctx, b.Number, b.StatusFieldID)
 	if err != nil {
 		return nil, fmt.Errorf("leer las tarjetas del tablero %d: %w", b.Number, err)
 	}
+	var cards []Card
+	for _, item := range items {
+		// Un item que no es un issue (pull request, borrador) llega sin repositorio.
+		issue := item.Content.Issue
+		if !strings.EqualFold(issue.Repository.NameWithOwner, c.repo.String()) {
+			continue
+		}
+		cards = append(cards, Card{
+			ItemID:      item.ID,
+			Issue:       issue.Number,
+			Column:      item.FieldValueByName.ProjectV2ItemFieldSingleSelectValue.Name,
+			IssueStatus: issue.Status.Name,
+			Closed:      issue.State == githubv4.IssueStateClosed,
+		})
+	}
+	return cards, nil
+}
+
+// boardItem es un item del tablero tal como lo lee la consulta de tarjetas de bajo coste
+// (arquitectura §3.10): de cualquier repositorio, y también los que no son issues.
+type boardItem struct {
+	ID               string
+	FieldValueByName struct {
+		ProjectV2ItemFieldSingleSelectValue struct{ Name, OptionID string } `graphql:"... on ProjectV2ItemFieldSingleSelectValue"`
+	} `graphql:"fieldValueByName(name: \"Status\")"`
+	Content struct {
+		Issue struct {
+			Number     int
+			State      githubv4.IssueState
+			Status     struct{ Name string }
+			Repository struct{ NameWithOwner string }
+		} `graphql:"... on Issue"`
+	}
+}
+
+// boardItems devuelve todos los items del tablero number, con una consulta por cada 100. Si su
+// campo Status ya no es statusFieldID, *BoardGoneError.
+func (c *client) boardItems(ctx context.Context, number int, statusFieldID string) ([]boardItem, error) {
+	n, err := graphQLInt(number)
+	if err != nil {
+		return nil, err
+	}
 	vars := map[string]any{
 		"owner":  githubv4.String(c.repo.Owner),
-		"number": number,
+		"number": n,
 		"cursor": (*githubv4.String)(nil),
 	}
-	var cards []Card
+	var items []boardItem
 	for {
 		// field(name: "Status") está para que un campo Status borrado dé NOT_FOUND: fieldValueByName
 		// con un campo que no existe da null sin error.
@@ -50,50 +92,24 @@ func (c *client) Cards(ctx context.Context, b Board) ([]Card, error) {
 						} `graphql:"field(name: \"Status\")"`
 						Items struct {
 							PageInfo pageInfo
-							Nodes    []struct {
-								ID               string
-								FieldValueByName struct {
-									ProjectV2ItemFieldSingleSelectValue struct{ Name string } `graphql:"... on ProjectV2ItemFieldSingleSelectValue"`
-								} `graphql:"fieldValueByName(name: \"Status\")"`
-								Content struct {
-									Issue struct {
-										Number     int
-										State      githubv4.IssueState
-										Status     struct{ Name string }
-										Repository struct{ NameWithOwner string }
-									} `graphql:"... on Issue"`
-								}
-							}
+							Nodes    []boardItem
 						} `graphql:"items(first: 100, after: $cursor)"`
 					} `graphql:"projectV2(number: $number)"`
 				} `graphql:"... on ProjectV2Owner"`
 			} `graphql:"repositoryOwner(login: $owner)"`
 		}
 		if err := c.query(ctx, true, &q, vars); err != nil {
-			return nil, fmt.Errorf("leer las tarjetas del tablero %d: %w", b.Number, err)
+			return nil, err
 		}
 		project := q.RepositoryOwner.ProjectV2Owner.ProjectV2
 		// Un id distinto es un campo Status vuelto a crear, o que ya no es de selección única: las
 		// escrituras con StatusFieldID fallarían.
-		if project.Field.ProjectV2SingleSelectField.ID != b.StatusFieldID {
-			return nil, fmt.Errorf("leer las tarjetas del tablero %d: %w", b.Number, &BoardGoneError{Msg: "campo Status"})
+		if project.Field.ProjectV2SingleSelectField.ID != statusFieldID {
+			return nil, &BoardGoneError{Msg: "campo Status"}
 		}
-		for _, item := range project.Items.Nodes {
-			// Un item que no es un issue (pull request, borrador) llega sin repositorio.
-			issue := item.Content.Issue
-			if !strings.EqualFold(issue.Repository.NameWithOwner, c.repo.String()) {
-				continue
-			}
-			cards = append(cards, Card{
-				ItemID:      item.ID,
-				Issue:       issue.Number,
-				Column:      item.FieldValueByName.ProjectV2ItemFieldSingleSelectValue.Name,
-				IssueStatus: issue.Status.Name,
-				Closed:      issue.State == githubv4.IssueStateClosed,
-			})
-		}
+		items = append(items, project.Items.Nodes...)
 		if !project.Items.PageInfo.HasNextPage {
-			return cards, nil
+			return items, nil
 		}
 		vars["cursor"] = new(project.Items.PageInfo.EndCursor)
 	}
