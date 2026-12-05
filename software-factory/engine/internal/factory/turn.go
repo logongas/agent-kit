@@ -64,7 +64,6 @@ func (t *turnCtx) end(result, reason string) error {
 // iniciada, la etiqueta y work o respond. worked dice si ha elegido un issue. Tiene el cerrojo
 // compartido del daemon de sbx de principio a fin, salvo mientras infra espera.
 func (f *factory) turn(ctx context.Context) (worked bool, err error) {
-	f.current = nil
 	if err := f.holdDaemon(ctx); err != nil {
 		return false, err
 	}
@@ -88,7 +87,13 @@ func (f *factory) turn(ctx context.Context) (worked bool, err error) {
 	if err != nil {
 		return true, err
 	}
-	return true, f.labeled(ctx, t)
+	if err := f.labeled(ctx, t); err != nil {
+		return true, err
+	}
+	// La vuelta ha terminado: una parada durante la espera de Run no tiene sandbox que parar. Con
+	// error, la vacía abandon.
+	f.current = nil
+	return true, nil
 }
 
 // holdDaemon deja el daemon de sbx listo para la vuelta (especificación §8.6): sin ninguna orden de
@@ -143,9 +148,10 @@ func (f *factory) projectReady(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// choose lee el tablero y los issues abiertos una sola vez, sincroniza el tablero, cierra los
-// cierres cortados y elige el issue de la vuelta (especificación §6.2, pasos 3-5). Sin candidatos,
-// el choice vacío. perms es la caché de permisos de la vuelta.
+// choose lee el tablero y los issues abiertos una sola vez, sincroniza el tablero, borra los
+// sandboxes de los issues fuera del bucle, cierra los cierres cortados y elige el issue de la vuelta
+// (especificación §6.2, pasos 3-5). Sin candidatos, el choice vacío. perms es la caché de permisos de
+// la vuelta.
 func (f *factory) choose(ctx context.Context) (c choice, perms map[string]bool, err error) {
 	var cards []github.Card
 	if err := f.infra(ctx, "leer el tablero", func(ctx context.Context) error {
@@ -164,6 +170,9 @@ func (f *factory) choose(ctx context.Context) (c choice, perms map[string]bool, 
 		return choice{}, nil, err
 	}
 	f.syncBoard(ctx, cards, issues)
+	if err := f.removeOutOfLoop(ctx, cards); err != nil {
+		return choice{}, nil, err
+	}
 	if err := f.closeCut(ctx, cards); err != nil {
 		return choice{}, nil, err
 	}
@@ -245,8 +254,8 @@ func (f *factory) startTurn(c choice, perms map[string]bool) (*turnCtx, error) {
 }
 
 // labeled pone la etiqueta «agente trabajando» al issue de la vuelta, la trabaja (respond si está en
-// Respondido, work si no), escribe la línea final con recordTurn y quita la etiqueta al acabar,
-// también si falla o se corta.
+// Respondido, work si no; ninguno si afterCut da el fallo que abre la ronda fallos), escribe la línea
+// final con recordTurn y quita la etiqueta al acabar, también si falla o se corta.
 func (f *factory) labeled(ctx context.Context, t *turnCtx) error {
 	n := t.issue.Number
 	// Antes de ponerla: si la respuesta de AddLabel se pierde, la etiqueta puede estar puesta.
@@ -259,6 +268,9 @@ func (f *factory) labeled(ctx context.Context, t *turnCtx) error {
 	err := asFailure(f.infra(ctx, "poner la etiqueta", func(ctx context.Context) error {
 		return f.gh.AddLabel(ctx, n, workingLabel)
 	}))
+	if err == nil {
+		err = asFailure(f.afterCut(t))
+	}
 	if err == nil {
 		if t.kind == telemetry.KindAnswer {
 			err = asFailure(f.respond(ctx, t))

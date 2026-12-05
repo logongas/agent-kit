@@ -60,17 +60,17 @@ golangci-lint run
 
 Con fakes:
 
-- [ ] **Parada a mitad de agente**:
+- [x] **Parada a mitad de agente**:
   - cancelar `ctx` mientras el «agente» del fake está corriendo;
   - `Stop` del sandbox llamado, etiqueta quitada, `Run` devuelve nil;
   - aunque el «agente» ya haya hecho commits, `origin/issue-N` no cambia;
   - no se publica nada más y la línea final de la vuelta es `cortada`.
-- [ ] **Parada a mitad de un cierre**, con el squash hecho y sin subir: `<rama>` local = `origin/<rama>`.
-- [ ] **Parada con un merge en HEAD separado** (traer la rama de desarrollo): `MergeAbort`, `SwitchDev` y el clon en la rama de desarrollo.
-- [ ] **`--run-once` con una espera** (`errWouldWait`): la misma limpieza que la parada, línea final `cortada`, y `Run` devuelve el error (`main` sale con 1).
-- [ ] Las vueltas `cortada` no cuentan para el tope ni para los fallos.
-- [ ] **Vuelta cortada por una caída**: una `iniciada` sin final (se simula escribiéndola y relanzando el Engine) → la vuelta siguiente la cuenta como fallo «vuelta cortada»; con `fallos_max` caídas seguidas, ronda `fallos`.
-- [ ] **Limpieza al arrancar**:
+- [x] **Parada a mitad de un cierre**, con el squash hecho y sin subir: `<rama>` local = `origin/<rama>`.
+- [x] **Parada con un merge en HEAD separado** (traer la rama de desarrollo): `MergeAbort`, `SwitchDev` y el clon en la rama de desarrollo.
+- [x] **`--run-once` con una espera** (`errWouldWait`): la misma limpieza que la parada, línea final `cortada`, y `Run` devuelve el error (`main` sale con 1).
+- [x] Las vueltas `cortada` no cuentan para el tope ni para los fallos.
+- [x] **Vuelta cortada por una caída**: una `iniciada` sin final (se simula escribiéndola y relanzando el Engine) → la vuelta siguiente la cuenta como fallo «vuelta cortada»; con `fallos_max` caídas seguidas, ronda `fallos`.
+- [x] **Limpieza al arrancar**:
   - tres sandboxes (issue en el bucle con commits sin subir, cambios sin commit y un rebase a medias, issue en Humano con commits sin subir, verificación vieja) más uno de otra factoría;
   - el primero se conserva y queda en `issue-N` en `origin/issue-N`, sin sus commits ni sus cambios ni el rebase; un fichero ignorado por git dentro del clon (`target/`) ya no está;
   - se borran el segundo y el tercero;
@@ -78,7 +78,7 @@ Con fakes:
   - `origin/issue-N` de los dos issues no ha cambiado: no se ha subido nada;
   - la etiqueta se quita de todos los issues, también los cerrados;
   - un sandbox de un issue en el bucle cuya `origin/issue-N` ya no existe se borra.
-- [ ] **Limpieza en la vuelta**: un sandbox de un issue que la persona ha pasado a Backlog se borra sin subir nada.
+- [x] **Limpieza en la vuelta**: un sandbox de un issue que la persona ha pasado a Backlog se borra sin subir nada.
 
 A mano:
 
@@ -90,6 +90,8 @@ A mano:
   - `origin/issue-N` no tiene nada de la vuelta cortada;
   - `issues/<N>/telemetria.jsonl` acaba en una línea `vuelta` `cortada`.
 
+Pendiente: se comprueba en los escenarios de goal.md.
+
 ## Cambios respecto al plan
 
 - **De la tarea 24**:
@@ -99,6 +101,19 @@ A mano:
   - `abandon` ya tiene el límite de 2 min, deja el clon en la rama de desarrollo con `cleanClone` (`MergeAbort` de un merge a medias, `SwitchDev` y `ResetHard origin/<rama>`) y escribe `cortada` si la vuelta (`f.current`, un `*turnCtx`) sigue abierta. Falta el `Stop` del sandbox en curso.
   - La etiqueta no la quita `abandon`: la quita el `defer` de la vuelta, que corre antes, en toda salida (también con la parada).
   - Pasa aquí, ampliando «`--run-once` con una espera», la prueba de la tarea 25 de un error de GitHub con `RunOnce` dentro de `work` con la etiqueta ya puesta (p. ej. un `github.ErrUnavailable` en el `Comment` del fake): `errWouldWait`, la etiqueta quitada y la línea final `cortada`.
+- **Precisado en la tarea 33** (decidido por el `decididor`; la especificación no cambia, pero sí el texto del punto 4, que dice «con `ResetTo`»; arquitectura §6 «Arranque» paso 5 ya está corregido):
+  - El sandbox de un issue en el bucle se devuelve a `origin/issue-N` con `Prepare(name, "issue-N", "refs/remotes/origin/issue-N")`, no con `ResetTo(name, "issue-N", <SHA>)`. `ResetTo` no trae nada al sandbox: si la persona ha subido a `issue-N` con el Engine parado, el sandbox no tiene ese SHA, `ResetTo` falla con `ErrUnavailable` y `Start` esperaría para siempre. `Prepare` trae la ref del clon del Engine y acaba en el mismo `ResetTo`. Por eso la limpieza va después de `ensureTemplate`: si el sandbox desaparece entre `Ours` y `Prepare`, `Prepare` lo crea entero, sin error.
+  - «Sin `origin/issue-N`» se mira en el clon recién traído con `git.Repo.HasCommit("refs/remotes/origin/issue-N")` (salida 1 = no existe; cualquier otro error es del clon y espera), que es la fuente de la que trae `Prepare`. `HasCommit` acepta ahora un SHA o una ref.
+  - Cada `Prepare` o `Remove` de un sandbox de la limpieza (al arrancar y en cada vuelta) pasa por `boxErr` dentro de la operación de `waitAtStart`/`infra`: con sbx vivo, el sandbox se deja como está con un WARN y la limpieza sigue con los demás, sin telemetría (como `closeCut`, ADR-107); con sbx caído, espera (con `--run-once`, `errWouldWait`). Un sandbox sucio nunca llega a una sesión: su vuelta pasa antes por `Prepare`.
+  - Los `plantilla-*.tar` se borran al principio de `Start`, antes de construir la plantilla: con el disco lleno la construcción fallaría y el arranque esperaría para siempre. Un fallo al borrarlos es un WARN. El patrón es la constante `sandbox.TemplateTar`, que usa también `BuildTemplate`.
+  - `abandon` deja primero el clon (`cleanClone`) y después hace el `Stop` del sandbox en curso, sin el cerrojo del daemon, fuera de `infra` y sin `boxErr` (un fallo es un WARN). Va en ese orden porque comparten los 2 min: con sbx colgado, el `Stop` se los comería, y con `errQuota` `Run` sigue sin pasar por `Start`, así que el clon tiene que quedar limpio. Para el sandbox siempre que haya vuelta en curso, también con `errQuota` y `errWouldWait`. Una vuelta que acaba bien deja de estar en curso (`turn` vacía `f.current` al terminar; con error lo vacía `abandon`): si la vuelta siguiente falla antes de elegir issue, la limpieza no para el sandbox ocioso de la anterior.
+  - Un issue está «en el bucle» si su tarjeta no está cerrada y su columna es Pendiente o una fase (`inLoop`); todo lo demás (también sin tarjeta, sin columna o en una columna que ya no es fase) está fuera.
+- **Corregido en la tarea 33 para cumplir la especificación** (decisión de la persona; §6.2 paso 12, §6.9 y decisión 49 mandan sobre la frase «sin código nuevo en `factory`» de esta tarea). Una vuelta que tumba el Engine cada vez no llegaba nunca a la ronda `fallos`: la ronda solo la abre `recordTurn` tras una línea `fallo`, y las vueltas cortadas nunca pasan por él. Ahora, decidido por el `decididor` por consenso:
+  - `labeled`, después de `startTurn` y de `AddLabel` y antes de `work`/`respond` (y así antes de `resumeCut` y de `topeRound`), llama a `afterCut` (`failures.go`). Si `ConsecutiveFailures` llega a `fallos_max` **y el último de esos fallos es una vuelta cortada**, devuelve `*failure{reasonAfterCut}` («no se lanza el agente: la vuelta anterior se cortó con fallos_max fallos seguidos») y no lanza nada. `recordTurn` hace lo de siempre: línea `fallo` y después `failuresRound` → `openRound`, con las filas de los fallos más la de esta vuelta, sin sesión.
+  - No se abre dos veces: después de cualquier ronda `fallos` el último fallo es una línea `fallo`. La vuelta que aplica «Reintentar» o una tarjeta movida a mano a Pendiente no la vuelven a abrir; solo un fallo nuevo, como con `recordTurn`. El motivo es distinto de `vuelta cortada`, para que la vuelta siguiente no vea otra cortada al final.
+  - No choca con ADR-131: la línea es `fallo` y no `bien`, así que `closedLater` sigue viendo el cierre cortado y el tope no se pone a cero. La ronda `fallos` encima del corte no lo tapa (`scanRounds`), y con «Reintentar» la vuelta siguiente lo termina con `resumeCut`.
+  - Descartados: abrir la ronda antes de escribir la línea, con filas solo de las cortadas (va contra ADR-132, y una caída entre la publicación y la línea la publicaría dos veces); `bien` en las vueltas `normal` (inconsistente, y pondría a cero la cuenta y el tope); mirar en GitHub si ya hay una ronda posterior (otra lectura, relojes, y los fallos se cuentan con la telemetría); disparar solo con la cuenta (reabriría la ronda en la vuelta que aplica «Reintentar»).
+  - Huecos aceptados: una ronda abierta así para vueltas de respuesta cortadas no dice «Tus respuestas a … no se han aplicado» (`t.roundURL` solo lo pone `respond`, ADR-133). Sin `issue-N`, la marca lleva la rama de desarrollo (como `failuresRound`). Si la ronda no se puede abrir en esa vuelta (error del issue, parada o `errWouldWait` dentro de `failuresRound`, o una caída entre la línea y la ronda), la línea `fallo` ya está escrita y la vuelta siguiente lanza el agente: la ronda la abre la siguiente que falle o se caiga, como en ADR-132.
 
 ## Referencias
 

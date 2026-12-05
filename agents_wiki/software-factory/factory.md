@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr, recordTurn único que escribe la línea final y después abre la ronda fallos con ERROR y nil si no puede y la marca de RemoteSHA, el tope entre findFolder y bringDevBranch), lo que la vuelta escribe en GitHub (todo comentario por publish después del push, deduplicación por texto normalizado con clockSkew menor que readDelay, todo movimiento por move, lo subido se toma del push y no de origin/issue-N, todo push a issue-N por pushIssue, Fetch tras un push desde el host, commits del más antiguo al más nuevo, commit vacío solo tras una sesión buena), el paso 8 (el merge en el host deja el clon en la rama de desarrollo, «resuelto» lo decide git después de land, turnCtx.blocks solo de land, los HEAD como valores, solo los ficheros propios de fusionar), Terminado y la red de seguridad (fetchOrigin antes y el SHA verificado en la marca de cerrar, el sandbox de la red borrado por un defer fuera de infra, Exists sin boxErr, la línea de la red solo de safetyNet), la vuelta de respuesta (BranchExists antes del Fetch y nunca un error del clon por «no existe», HasCommit antes de IsAncestor, el título de Pendiente en Go, el sandbox solo con Pendiente y dropBox con error, sin compensar tras subir o publicar, toda ronda por openRound, roundURL puesto por respond y vaciado con el primer efecto en GitHub, checkConflict sin otro Fetch, casillas con Checked), el cierre y el descarte (el orden de efectos con Close lo último, todo lo de después del push repetible, otro intento solo con ErrRejected o errDevMoved y el clon limpio por joinCleanup, pushIssue frente a pushBranch, la rama de desarrollo dentro de issue-N tras el merge, quién borra el sandbox con Cerrar o Descartar, la fusión comparada por el squash y no por la rama de desarrollo, la que no cuadra acaba en bien, el corte mirado en resumeCut antes de todo y por debajo de las rondas fallos, closedLater antes de pushedClose), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, runInBox único que lanza Run, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, el *failure de land gana a la cuota, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond, agentes por tipo con byKind y la red con withNet, la cuenta del token sin permiso en el fake, las órdenes git apuntadas con gitArgs, los push en writes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, cómo se simula una respuesta perdida de git y una ref de seguimiento vieja (staleTracking), cómo se provoca un Merge del host que falla, cómo se provocan las carreras con un gancho antes de cada orden git del clon y una limpieza que falla con index.lock, cómo se prueba el orden de efectos del cierre y que no hay otro intento, y cómo se prueban los fallos y el tope (un Engine nuevo por vuelta, las vueltas de antes escritas en la telemetría, las casillas marcadas como en la web, una ronda fallos encima de un corte).
+description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, tar de la plantilla borrados al principio, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera salvo dos WARN, la limpieza del final con Prepare y HasCommit, cleanedBox), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, abandon con el clon antes del Stop sin cerrojo, f.current vaciado al acabar, inLoop y los sandboxes fuera del bucle, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr, afterCut tras fallos_max fallos con una caída al final, recordTurn único que escribe la línea final y después abre la ronda fallos con ERROR y nil si no puede y la marca de RemoteSHA, el tope entre findFolder y bringDevBranch), lo que la vuelta escribe en GitHub (todo comentario por publish después del push, deduplicación por texto normalizado con clockSkew menor que readDelay, todo movimiento por move, lo subido se toma del push y no de origin/issue-N, todo push a issue-N por pushIssue, Fetch tras un push desde el host, commits del más antiguo al más nuevo, commit vacío solo tras una sesión buena), el paso 8 (el merge en el host deja el clon en la rama de desarrollo, sin MERGE_HEAD si se mata en el hook, «resuelto» lo decide git después de land, turnCtx.blocks solo de land, los HEAD como valores, solo los ficheros propios de fusionar), Terminado y la red de seguridad (fetchOrigin antes y el SHA verificado en la marca de cerrar, el sandbox de la red borrado por un defer fuera de infra, Exists sin boxErr, la línea de la red solo de safetyNet), la vuelta de respuesta (BranchExists antes del Fetch y nunca un error del clon por «no existe», HasCommit antes de IsAncestor, el título de Pendiente en Go, el sandbox solo con Pendiente y dropBox con error, sin compensar tras subir o publicar, toda ronda por openRound, roundURL puesto por respond y vaciado con el primer efecto en GitHub, checkConflict sin otro Fetch, casillas con Checked), el cierre y el descarte (el orden de efectos con Close lo último, todo lo de después del push repetible, otro intento solo con ErrRejected o errDevMoved y el clon limpio por joinCleanup, pushIssue frente a pushBranch, la rama de desarrollo dentro de issue-N tras el merge, quién borra el sandbox con Cerrar o Descartar, la fusión comparada por el squash y no por la rama de desarrollo, la que no cuadra acaba en bien, el corte mirado en resumeCut antes de todo y por debajo de las rondas fallos, closedLater antes de pushedClose), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, runInBox único que lanza Run, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, el *failure de land gana a la cuota, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond, agentes por tipo con byKind y la red con withNet, la cuenta del token sin permiso en el fake, las órdenes git apuntadas con gitArgs, los push en writes), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, cómo se simula una respuesta perdida de git y una ref de seguimiento vieja (staleTracking), cómo se provoca un Merge del host que falla, cómo se provocan las carreras con un gancho antes de cada orden git del clon y una limpieza que falla con index.lock, cómo se provoca la parada (cancel desde el agente falso, desde hookGit o con una fifo en pre-merge-commit) y se montan los restos de una caída, cómo se prueba el orden de efectos del cierre y que no hay otro intento, y cómo se prueban los fallos y el tope (un Engine nuevo por vuelta, las vueltas de antes escritas en la telemetría, las casillas marcadas como en la web, una ronda fallos encima de un corte).
 ---
 
 # El arranque y el bucle de la fábrica (paquete factory)
@@ -41,11 +41,31 @@ ve ahí.
   construcción falla, el arranque espera.
 - **La carpeta temporal de `BuildTemplate` es la carpeta de trabajo**, no `/tmp`: el tar de la
   imagen ocupa más de 3 GB y `/tmp` puede ser tmpfs.
+- **Los tar de una construcción cortada se borran al principio de `Start`** (`removeTemplateTars`,
+  ADR-137 de [ADR.md](ADR.md)), antes de `checkFatal` y de construir la plantilla, y no con la
+  limpieza del final: con el disco lleno, la construcción esperaría para siempre antes de llegar a
+  ella. El patrón es `sandbox.TemplateTar`, el mismo de `BuildTemplate`; no se copia en `factory`.
 - **Al arrancar, un error que en la vuelta sería del issue espera**: no hay issue al que culpar, y
-  solo paran `checkFatal` y el git local del clon (arquitectura §6 «Arranque», paso 5). Por eso un
-  paso nuevo de `Start` que hable con fuera va por `waitAtStart` y no por `infra` a secas: con
-  `infra`, un `*github.PermanentError` saldría como `*failure` y pararía el Engine. Espera con el
-  backoff de `infra` (1, 2, 5, 10 min), no cada `espera_min`.
+  solo paran `checkFatal` y el git local del clon al prepararlo (arquitectura §6 «Arranque», paso
+  5). Por eso un paso nuevo de `Start` que hable con fuera va por `waitAtStart` y no por `infra` a
+  secas: con `infra`, un `*github.PermanentError` saldría como `*failure` y pararía el Engine.
+  Espera con el backoff de `infra` (1, 2, 5, 10 min), no cada `espera_min`. Hay dos excepciones, que
+  solo dejan un WARN y siguen: un sandbox que la limpieza no puede devolver ni borrar con sbx vivo (ADR-135) y los
+  tar de la plantilla que no se pueden borrar (ADR-137). Un error de git del clon en la limpieza (el
+  `HasCommit` de abajo) no para: espera, como cualquier otro paso de `waitAtStart`.
+- **La limpieza del arranque va al final de `Start`, después de `ensureTemplate`** (`cleanAtStart`):
+  quita la etiqueta de todos los issues y deja los sandboxes de `Ours` sin nada de la vuelta
+  cortada, sin subir nada (especificación §4.7, caso 4). El de un issue en el bucle (`inLoop`) con
+  `origin/issue-N` se devuelve a ella con `Prepare(name, issue-N, refs/remotes/origin/issue-N)`,
+  nunca con un `ResetTo` a secas, que no trae el commit que la persona haya subido con el Engine
+  parado y esperaría para siempre (ADR-134). Si existe `origin/issue-N` lo dice `HasCommit` en el
+  clon recién traído, que es de donde trae `Prepare`: no se pregunta a GitHub. Los demás (fuera del
+  bucle, sin `issue-N` o de verificación) se borran, y los que `ParseName` no reconoce no se tocan.
+  Cada intento de `waitAtStart` lee otra vez el tablero y los sandboxes.
+- **Todo `Prepare` o `Remove` de la limpieza va por `cleanedBox`, dentro de la operación de
+  `waitAtStart` o de `infra`** (ADR-135): con sbx vivo, el sandbox se queda como está con un WARN;
+  con sbx caído, se espera. Fuera de la operación, la orden con sbx caído no se repetiría con el
+  backoff de `infra`.
 
 ## Reglas al tocar el bucle y la vuelta
 
@@ -64,10 +84,27 @@ ve ahí.
   añade algo que use sbx, no cuenta con él.
 - **La etiqueta la quita el `defer` de `labeled`** (ADR-108), registrado antes de `AddLabel`. `work`,
   `respond` y `abandon` no la quitan.
+- **`abandon` va en el orden `cleanClone` → `Stop` del sandbox en curso → `cortada`** (ADR-136): los
+  tres comparten los 2 minutos de `abandonLimit`, y con sbx colgado el `Stop` se los comería; con
+  `errQuota`, `Run` sigue sin pasar por `Start` y el clon tiene que quedar limpio. El `Stop` va
+  siempre que haya vuelta en curso (también con `errQuota` y `errWouldWait`), sin el cerrojo del
+  daemon, fuera de `infra` y sin `boxErr`: un fallo es un WARN. Lo que se le añada a `abandon` no
+  sube nada de un sandbox: lo que quede lo tira el `Prepare` de la vuelta siguiente o la limpieza
+  del arranque.
+- **`f.current` es la vuelta en curso y se vacía en cuanto acaba**: `turn` lo vacía cuando `labeled`
+  acaba sin error, y `abandon` cuando acaba con error. Si una vuelta buena lo dejara puesto, una
+  parada en la espera de `Run` o una vuelta siguiente que falla antes de elegir pararían el sandbox
+  ocioso de la anterior. Una salida nueva de `turn` sin error tiene que vaciarlo.
 - **La línea final de la vuelta la escribe solo `recordTurn`, desde `labeled`** (arquitectura §7 y
   decisión 36): `work` y `respond` solo devuelven cómo acaba la vuelta (nil, un `*failure`,
   `errQuota`…) y nunca llaman a `t.end`. Una salida nueva de `work` o `respond` devuelve su error;
   `abandon` sigue escribiendo `cortada` con la parada o `errWouldWait`.
+- **Tras `fallos_max` fallos con el último una caída, `afterCut` da el fallo de la vuelta sin lanzar
+  nada** (ADR-138): una vuelta cortada nunca llega a `recordTurn`, que es el único que abre la ronda
+  `fallos`. Va en `labeled` después de `AddLabel` y antes de `work` y `respond`, así que también
+  antes de `resumeCut` y del tope; solo salta si el último fallo tiene el motivo
+  `telemetry.ReasonCut`, y su motivo (`reasonAfterCut`) es otro, para que la vuelta siguiente no
+  vuelva a abrir la ronda. Si se cambia uno de los dos motivos, la ronda se abriría en cada vuelta.
 - **`recordTurn` escribe primero la línea `fallo` y después abre la ronda `fallos`** (ADR-132): la
   cuenta sale de la telemetría, con la línea de esta vuelta. Un error del issue al abrirla se apunta
   como ERROR y la vuelta devuelve nil; solo suben la parada y `errWouldWait`, y con ellas `abandon`
@@ -78,9 +115,17 @@ ve ahí.
   antes de traer la rama de desarrollo y de preparar el sandbox, que la vuelta que abre la ronda no
   necesita. Puede leer el SHA del clon porque entre ese `Fetch` y la ronda no se sube nada (a
   diferencia de la ronda `fallos`, ADR-132).
+- **Cada vuelta borra, sin subir nada, los sandboxes de los issues fuera del bucle**
+  (`removeOutOfLoop` en `choose`, después de `syncBoard` y antes de `closeCut`, con la misma lectura
+  del tablero). «En el bucle» lo decide solo `inLoop`, también en el arranque: tarjeta no cerrada en
+  Pendiente o en una fase; todo lo demás (sin tarjeta, sin columna, en una columna que ya no es fase,
+  Humano, Respondido, Hecho) está fuera. Respondido puede estar fuera porque la vuelta de respuesta
+  prepara su sandbox con `Prepare`. Los sandboxes de verificación no se miran: los borra la red
+  siguiente de su rama o el arranque (ADR-122).
 - **`closeCut` salta el issue con un `*failure`** y lo apunta como WARN (ADR-107); la
-  infraestructura, `errWouldWait` y la parada siguen subiendo. Es la única excepción a «antes de
-  elegir, un `*github.PermanentError` espera como infraestructura».
+  infraestructura, `errWouldWait` y la parada siguen subiendo. Igual hace `cleanedBox` con un
+  sandbox que no se deja borrar (ADR-135). Son las únicas excepciones a «antes de elegir, un error
+  del issue espera como infraestructura».
 - **Tras una vuelta trabajada, `Run` espera `readDelay`** (ADR-106). Cubre lo que lee la vuelta
   siguiente, no lo que se lee dentro de la misma vuelta justo después de escribir (ver
   [el retraso de las lecturas](github.md#retraso-de-las-lecturas-después-de-escribir)).
@@ -130,8 +175,9 @@ ve ahí.
 - **Todo error de `f.boxes` con el issue elegido pasa por `boxErr`, dentro de la operación que se
   pasa a `infra`** (ADR-112 de [ADR.md](ADR.md)): `f.infra(ctx, …, func(ctx) error { return
   f.boxErr(ctx, name, f.boxes.X(…)) })`. Fuera de `infra`, un sandbox borrado a mano se esperaría
-  para siempre; sin `boxErr`, un `ErrUnavailable` sería infraestructura aunque sbx responda. La
-  única excepción es el borrado del sandbox de la red de seguridad al acabar (ADR-122).
+  para siempre; sin `boxErr`, un `ErrUnavailable` sería infraestructura aunque sbx responda. Las
+  únicas excepciones son el borrado del sandbox de la red de seguridad al acabar (ADR-122) y el
+  `Stop` de `abandon` (ADR-136), cuyos errores solo se apuntan.
 - **`runInBox` es el único que lanza una orden con `f.boxes.Run`**, para las sesiones y para la
   red: deja los ficheros de salida vacíos en cada intento de `infra` (lo escrito en un intento que
   sbx no pudo lanzar no es de la orden) y trata como bueno el límite pasado aunque no se haya
@@ -163,8 +209,11 @@ ve ahí.
   `Merge` falla, se hace `MergeAbort` antes, y solo si hay `MERGE_HEAD` (sin él, `MergeAbort`
   falla; con él, `SwitchDev` falla). Si la vuelta se para mientras el push o el `Fetch` esperan en
   `infra`, el `SwitchDev` del `defer` no llega a lanzarse (el ctx está cancelado) y el clon se queda
-  con HEAD separado: lo arregla `cleanClone`, en `abandon` o al arrancar. Una salida nueva del merge
-  en el host no puede dejar el clon de otra forma que `cleanClone` no sepa arreglar.
+  con HEAD separado: lo arregla `cleanClone`, en `abandon` o al arrancar. Si la parada mata `git
+  merge` durante el hook `pre-merge-commit`, no queda `MERGE_HEAD` (ver
+  [git.md](git.md#cómo-se-comporta-de-verdad-git)): `cleanClone` no llama a `MergeAbort` y lo
+  deshacen `SwitchDev` y `ResetHard`. Una salida nueva del merge en el host no puede dejar el clon
+  de otra forma que `cleanClone` no sepa arreglar.
 - **«Resuelto» lo decide git en `mergeInBox`, después de `land`** (ADR-119), no la salida de
   `fusionar` ni `land`, aunque arquitectura §6 diga otra cosa.
 - **`turnCtx.blocks` solo lo escribe `land`**, y solo al descartar un merge por `badMerge`
@@ -185,7 +234,7 @@ ve ahí.
   `refs/heads/<rama>` y no necesita `Fetch`.
 - **El sandbox de la red lo borra el `defer` de `safetyNet`, fuera de `infra` y sin `boxErr`**
   (ADR-122), registrado antes de prepararlo: así también se borra el de un `Prepare` fallido o
-  repetido. Es la única excepción a ADR-112. Si falla queda un WARN y el sandbox se queda hasta la
+  repetido. Es una excepción a ADR-112, como el `Stop` de `abandon` (ADR-136). Si falla queda un WARN y el sandbox se queda hasta la
   siguiente red de esa rama, que lo ve con `Exists` y lo borra antes de preparar; la limpieza de
   cada vuelta no lo mira. Ese `Remove` puede correr sin el cerrojo compartido del daemon si `pause`
   ya lo había soltado (ADR-110): no se le añade nada que cuente con él.
@@ -527,6 +576,28 @@ demás se prueban reales.
   corta el cierre (`Comment` o `SetColumn`) un 422 por cada vuelta que tiene que fallar y un
   `injected{}` (la llamada sale bien) en la que abre cada ronda, en el orden en que llegan las
   llamadas.
+- **La parada se provoca cancelando el `ctx` de `Run` desde dentro de la vuelta**, en el punto
+  justo, y `Run` tiene que devolver nil (en
+  [`cleanup_test.go`](/software-factory/engine/internal/factory/cleanup_test.go)):
+  - a mitad de una sesión, desde el «agente» del fake: hace sus commits, llama a `cancel()`, espera
+    a `<-ctx.Done()` y devuelve el código 143;
+  - antes de una orden git del clon, desde `hookGit` (por ejemplo, justo antes del push de la rama de
+    desarrollo, con el squash ya hecho);
+  - a mitad del merge en el host, con un hook `pre-merge-commit` que escribe en una fifo
+    (`syscall.Mkfifo`) y se queda esperando (`exec sleep 60`); una goroutine se bloquea leyendo la
+    fifo y cancela cuando el hook escribe, así que `proc` mata git dentro del hook
+    (`stopDuringTheMerge`). El `t.Cleanup` abre la fifo para escribir sin bloquear, para despertar la
+    goroutine si el hook no llega a correr.
+
+  `requireStopped` comprueba lo que deja una parada limpia: un `Stop` del sandbox del issue, la
+  etiqueta quitada y la línea final `cortada`.
+- **Los restos de una caída se montan a mano antes de `Start`**: `leftBox` deja en el fake un
+  sandbox como lo dejó una vuelta de antes, `leaveACutTurn` le pone commits sin subir, un rebase a
+  medias, cambios sin commit y una compilación ignorada en `target/`, y `boxDir` da su clon. Una
+  vuelta cortada por una caída es una `iniciada` sin final en la telemetría (`writeTurn`) y un Engine
+  nuevo. `withSandboxes` (en `clone_test.go`) pone el sandbox en marcha en un issue en el bucle con
+  su `issue-N`: si no, la limpieza del arranque lo borraría y las pruebas del arreglo del clon
+  pasarían sin él.
 - **Un `Merge` del host que falla aunque `MergeConflicts` lo daba por limpio** se provoca con un
   hook `pre-merge-commit` que sale con 1 en el `.git/hooks` del clon del Engine: deja el merge a
   medias con `MERGE_HEAD`, como un fallo real (ver [git.md](git.md#cómo-se-comporta-de-verdad-git)).

@@ -94,7 +94,10 @@ Están en [`template.go`](/software-factory/engine/internal/sandbox/template.go)
 
 - **`BuildTemplate` pasa la imagen a sbx con `docker image save` y `sbx template load`**, porque
   sbx no ve las imágenes del Docker del host. El tar de la imagen va en `tmpDir` y se borra
-  siempre, también si algo falla.
+  siempre, también si algo falla. Su nombre sale del patrón `TemplateTar` (`plantilla-*.tar`), que
+  se exporta porque un proceso muerto a mitad lo deja ahí: quien elige `tmpDir` lo usa para borrar
+  esos restos (ADR-137 de [ADR.md](ADR.md)). Si se cambia el nombre del tar, se cambia la
+  constante, no se escribe el patrón en otro sitio.
 - **El tar del contexto conserva los modos del `fs.FS`**: con `embed` son 0444, así que un script
   de `plantilla/` se copia en el `Dockerfile` con `COPY --chmod` (ADR-94).
 - **La plantilla se busca en `sbx template ls --json` con su nombre normalizado como Docker**

@@ -15,6 +15,11 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
 )
 
+// TemplateTar es el patrón (de filepath.Glob y os.CreateTemp) del nombre del tar de la imagen que
+// BuildTemplate deja en tmpDir mientras construye la plantilla. Un proceso muerto a mitad lo deja
+// ahí: quien elige tmpDir lo busca con él para borrarlo.
+const TemplateTar = "plantilla-*.tar"
+
 func (s *sandboxes) TemplateAge(ctx context.Context, tag string) (time.Duration, bool, error) {
 	data, err := s.sbx(ctx, "template", "ls", "--json")
 	if err != nil {
@@ -61,7 +66,7 @@ func contextTar(fsys fs.FS) (*bytes.Buffer, error) {
 // al acabar. Los fallos del tar son de la máquina (disco lleno, tmpDir que no existe): envuelven
 // ErrUnavailable como el resto de la construcción (especificación §8.9).
 func (s *sandboxes) load(ctx context.Context, tag, tmpDir string) (err error) {
-	f, err := os.CreateTemp(tmpDir, "plantilla-*.tar")
+	f, err := os.CreateTemp(tmpDir, TemplateTar)
 	if err != nil {
 		return fmt.Errorf("crear el tar de la imagen: %w: %w", ErrUnavailable, err)
 	}

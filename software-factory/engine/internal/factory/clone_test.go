@@ -386,13 +386,17 @@ func TestStartRepeatsTheFixWhileGitHubIsUnreachable(t *testing.T) {
 }
 
 // withSandboxes pone en e dos sandboxes de la factoría, uno en marcha y otro parado, y uno de otra
-// factoría de la máquina, y devuelve el nombre de este último.
+// factoría de la máquina, y devuelve el nombre de este último. El que está en marcha es de un issue
+// en el bucle, con su issue-N en GitHub: sin el arreglo del clon, la limpieza del arranque lo
+// conserva.
 func withSandboxes(t *testing.T, e *startEnv) string {
 	t.Helper()
 	prefix := sandbox.Prefix(e.cfg.Repo)
 	e.sbx.SetTemplate("software-factory-java-angular:0123456789ab")
-	running, stopped := sandbox.IssueName(prefix, 3), sandbox.VerifyName(prefix, "issue-4")
-	for _, p := range []struct{ name, branch string }{{running, "issue-3"}, {stopped, "issue-4"}} {
+	n := e.issueIn(colPending)
+	e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "en el issue", map[string]string{"issue.md": "issue\n"})
+	running, stopped := sandbox.IssueName(prefix, n), sandbox.VerifyName(prefix, "issue-4")
+	for _, p := range []struct{ name, branch string }{{running, issueBranch(n)}, {stopped, "issue-4"}} {
 		if err := e.sbx.Prepare(t.Context(), p.name, p.branch, "refs/remotes/origin/develop"); err != nil {
 			t.Fatal(err)
 		}
@@ -427,7 +431,7 @@ func TestStartRemovesTheSandboxesOnlyAfterTheFix(t *testing.T) {
 		want   int
 	}{
 		{"con arreglo", true, 0},
-		{"sin arreglo", false, 2},
+		{"sin arreglo", false, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newStartEnv(t)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
 )
 
 // La etiqueta de los issues en los que trabaja un agente (especificación §6.1, paso 8).
@@ -21,11 +23,12 @@ const (
 	workingColor = "D93F0B"
 )
 
-// Start sigue la especificación §6.1, pasos 3-9 (arquitectura §6, «Arranque»).
+// Start sigue la especificación §6.1, pasos 3-10 (arquitectura §6, «Arranque»).
 func (f *factory) Start(ctx context.Context) error {
 	if err := f.dirs.create(); err != nil {
 		return err
 	}
+	f.removeTemplateTars()
 	if err := f.checkFatal(ctx); err != nil {
 		return err
 	}
@@ -47,14 +50,42 @@ func (f *factory) Start(ctx context.Context) error {
 	if err := f.waitAtStart(ctx, "preparar la plantilla", f.ensureTemplate); err != nil {
 		return err
 	}
+	if err := f.cleanAtStart(ctx); err != nil {
+		return err
+	}
 	f.log.Info("factoría lista", "tablero", f.board.Number)
 	return nil
+}
+
+// removeTemplateTars borra los tar de la imagen que una construcción de la plantilla cortada por un
+// SIGKILL ha dejado en la carpeta de trabajo, que es la carpeta temporal de BuildTemplate. Va antes
+// de construir otra: cada uno ocupa más de 3 GB, y con el disco lleno la construcción fallaría y el
+// arranque esperaría para siempre. Un fallo se apunta y se sigue: solo ocupa disco. Se compara cada
+// nombre, y no un Glob con la carpeta delante, que podría llevar caracteres de patrón.
+func (f *factory) removeTemplateTars() {
+	entries, err := os.ReadDir(f.dirs.root)
+	if err != nil {
+		f.log.Warn("no se han podido buscar los tar de la plantilla", "carpeta", f.dirs.root, "err", err)
+		return
+	}
+	for _, e := range entries {
+		// Match solo falla con un patrón mal formado, y TemplateTar no lo es.
+		if ok, _ := filepath.Match(sandbox.TemplateTar, e.Name()); !ok || e.IsDir() {
+			continue
+		}
+		tar := filepath.Join(f.dirs.root, e.Name())
+		if err := os.Remove(tar); err != nil {
+			f.log.Warn("no se ha podido borrar un tar de la plantilla", "fichero", tar, "err", err)
+			continue
+		}
+		f.log.Info("borrado un tar de la plantilla de una construcción cortada", "fichero", tar)
+	}
 }
 
 // startupError es un error de Start que no está en la lista de la infraestructura (un
 // *github.PermanentError de la etiqueta, la plantilla del Brain, el cerrojo de la plantilla...) pero
 // espera como ella: al arrancar no hay issue al que culpar, y solo paran checkFatal y el git local
-// del clon (tarea 24).
+// del clon.
 type startupError struct{ err error }
 
 func (e *startupError) Error() string { return e.err.Error() }

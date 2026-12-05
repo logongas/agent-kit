@@ -90,9 +90,9 @@ type Sandboxes interface {
 	// --no-cache es la de la construcción.
 	TemplateAge(ctx context.Context, tag string) (time.Duration, bool, error)
 	// BuildTemplate construye con docker la imagen tag, sin caché y con la base al día, con buildCtx
-	// (solo plantilla/ del Brain) como contexto, y la carga en sbx. El tar de la imagen va en tmpDir
-	// y se borra al acabar; sus fallos, de la máquina, envuelven ErrUnavailable. Montar el contexto
-	// desde buildCtx no: su fallo es del Brain. Se llama sin issue elegido: su ErrUnavailable es
-	// infraestructura, sin preguntar a Exists.
+	// (solo plantilla/ del Brain) como contexto, y la carga en sbx. El tar de la imagen va en tmpDir,
+	// con un nombre de TemplateTar, y se borra al acabar; sus fallos, de la máquina, envuelven
+	// ErrUnavailable. Montar el contexto desde buildCtx no: su fallo es del Brain. Se llama sin issue
+	// elegido: su ErrUnavailable es infraestructura, sin preguntar a Exists.
 	BuildTemplate(ctx context.Context, tag string, buildCtx fs.FS, tmpDir string) error
 }

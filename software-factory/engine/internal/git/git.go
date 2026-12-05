@@ -21,9 +21,10 @@ type Repo interface {
 	// IsAncestor dice si el commit a está en la historia de b (también si son el mismo). Un rev que
 	// no existe es error.
 	IsAncestor(ctx context.Context, a, b string) (bool, error)
-	// HasCommit dice si el clon tiene el commit sha. Que no lo tenga no es error: tras un Fetch, un
-	// commit que el clon no tiene no está en la historia de ninguna rama de origin.
-	HasCommit(ctx context.Context, sha string) (bool, error)
+	// HasCommit dice si el clon tiene el commit rev, un SHA o una ref. Que no lo tenga no es error:
+	// tras un Fetch, un commit que el clon no tiene no está en la historia de ninguna rama de origin, y
+	// una ref que no tiene es una rama que no existe.
+	HasCommit(ctx context.Context, rev string) (bool, error)
 	// SwitchDev vuelve a la rama de desarrollo, dejando atrás los commits que hubiera en HEAD
 	// separado, y la avanza a origin/<rama> solo si es de avance rápido; si no lo es, error. Los
 	// cambios sin commit irían con ella: un merge a medias se deshace antes (MergeAbort).

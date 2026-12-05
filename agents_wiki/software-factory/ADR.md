@@ -1789,9 +1789,11 @@ ni el nombre del sandbox, y se usa también antes de elegir el issue. Además `P
 se pasa a `infra`, con **todo** error de `f.boxes`, no solo con `ErrUnavailable`. Si sbx responde,
 exista el sandbox o no, la operación devuelve ya el `*failure` «sandbox: <error>», que `infra` no
 repite y la vuelta siguiente arregla con `Prepare`; si `Exists` también falla, devuelve el error tal
-cual e `infra` espera o reinicia el daemon (ADR-110). Con la parada no pregunta. La única excepción
-es el borrado del sandbox de la red de seguridad al acabar, que va en un `defer` fuera de `infra` y
-sin `boxErr` (ADR-122).
+cual e `infra` espera o reinicia el daemon (ADR-110). Con la parada no pregunta. Hay dos
+excepciones, órdenes cuyo error solo se apunta y que van fuera de `infra` y sin `boxErr`: el borrado
+del sandbox de la red de seguridad al acabar, en un `defer` (ADR-122), y el `Stop` del sandbox de la
+vuelta en curso en `abandon` (ADR-136). La limpieza de sandboxes antes de elegir issue también pasa
+por `boxErr` dentro de la operación, pero un `*failure` suyo se apunta y no para nada (ADR-135).
 **Alternativas descartadas:** preguntar a `Exists` fuera de `infra`, con lo que devuelve: `infra`
 ya habría esperado y repetido con su backoff una orden sobre un sandbox borrado a mano, que no
 vuelve nunca. Preguntar en `classify`: dejaría de ser pura y no tiene el nombre del sandbox. Pasar
@@ -2052,8 +2054,8 @@ Es el mismo razonamiento que la etiqueta (ADR-108).
 sin ella una red que acaba con sbx caído esperaría solo para borrar algo que no sirve. Borrarlo solo
 al final, sin `defer`: se quedaría con la parada y con cada salida con error. Pasar el error por
 `boxErr`: clasificaría un error que solo se apunta.
-**Consecuencias:** es la única excepción a ADR-112. Un sandbox de red que no se ha podido borrar
-(sbx caído) se queda hasta la siguiente red de la misma rama: la de la rama de desarrollo, en el
+**Consecuencias:** es una excepción a ADR-112, como el `Stop` de `abandon` (ADR-136). Un sandbox
+de red que no se ha podido borrar (sbx caído) se queda hasta la siguiente red de la misma rama: la de la rama de desarrollo, en el
 siguiente cierre; la de un issue que no vuelve a Terminado, hasta la limpieza del arranque
 (especificación §6.1); la limpieza de cada vuelta solo mira los sandboxes de issues. Con
 `--run-once` o con la parada durante una espera de `infra`, `pause` ya ha soltado el cerrojo
@@ -2377,3 +2379,145 @@ aplica un agente (`dudas` y `cerrar`): una respuesta a `conflictos` o `fallos` q
 la frase.
 **Consecuencias:** un efecto nuevo en GitHub al aplicar una respuesta tiene que vaciarlo. Si falla
 «Reintentar», la ronda nueva dice que no se han aplicado las respuestas a la ronda `fallos` anterior.
+
+## ADR-134 · La limpieza del arranque devuelve el sandbox de un issue en el bucle con `Prepare` desde `origin/issue-N` del clon, y si esa rama existe lo dice `HasCommit` en el clon
+
+**Contexto:** al arrancar, el sandbox de un issue en el bucle se conserva (sus cachés valen) pero
+sin nada de la vuelta cortada, y sin subir nada (especificación §4.7, caso 4, y §6.1). `ResetTo`
+deja el clon del sandbox en un commit, pero no trae nada: si la persona ha subido a `issue-N` con el
+Engine parado, el sandbox no tiene ese commit, `ResetTo` falla con `ErrUnavailable` y `Start`
+esperaría para siempre. Si `origin/issue-N` ya no existe, el sandbox se borra (la vuelta crea la
+rama otra vez desde la rama de desarrollo), y hay que distinguir «no existe» de un error.
+**Decisión** (`cleanSandboxes` en
+[`cleanup.go`](/software-factory/engine/internal/factory/cleanup.go)):
+- El sandbox se devuelve con `Prepare(name, issue-N, refs/remotes/origin/issue-N)`, que trae la ref
+  del clon del Engine (`/run/sandbox/source`) y acaba en el mismo `ResetTo`.
+- Si existe `origin/issue-N` se mira con `git.Repo.HasCommit` sobre la ref, en el clon recién traído
+  por `waitReady`, que es justo de donde trae `Prepare`. La salida 1 de `rev-parse --verify` es
+  «no existe» y el sandbox se borra; cualquier otro error es del clon y no se toma por «no existe»:
+  sube y el arranque espera (`waitAtStart`).
+- La limpieza va al final de `Start`, después de `ensureTemplate`: si un sandbox desaparece entre
+  `Ours` y `Prepare`, `Prepare` lo crea entero con la plantilla, sin error.
+
+**Alternativas descartadas:**
+- `ResetTo` con el SHA de `origin/issue-N`: el caso de arriba espera para siempre.
+- `ResetTo` y, si falla, `Remove`: borra el sandbox y sus cachés en un caso frecuente (la persona
+  sube con el Engine parado).
+- Preguntar a GitHub con `BranchExists` o `RemoteSHA`: deja una carrera con el clon, que es de donde
+  trae `Prepare` (la rama puede existir en GitHub y no en el clon, o al revés), y es una llamada más
+  por sandbox.
+
+**Consecuencias:** `HasCommit` acepta un SHA o una ref. El `Prepare` del arranque corre, como el
+resto de `Start`, sin el cerrojo compartido del daemon. Un sandbox que `Prepare` no puede devolver
+con sbx vivo se deja como está (ADR-135).
+
+## ADR-135 · Un sandbox que la limpieza no puede devolver ni borrar con sbx vivo se deja como está con un WARN, al arrancar y en cada vuelta
+
+**Contexto:** la limpieza de sandboxes del arranque y la de cada vuelta (borrar los de los issues
+fuera del bucle) van antes de elegir issue. Un error que repetir no arregla (sbx responde, pero un
+sandbox concreto no se deja devolver ni borrar) no tiene issue al que culpar: al arrancar todo error
+espera, y antes de elegir se espera como infraestructura. Un solo sandbox así pararía el arranque o
+todas las vueltas, como pasaba con `closeCut` (ADR-107).
+**Decisión:** cada `Prepare` o `Remove` de la limpieza pasa por `cleanedBox`
+([`cleanup.go`](/software-factory/engine/internal/factory/cleanup.go)), dentro de la operación de
+`waitAtStart` o de `infra`. `cleanedBox` lo pasa por `boxErr` (ADR-112): si da un `*failure` (sbx
+responde), apunta un WARN con el sandbox, la operación y el error, devuelve nil y la limpieza sigue
+con los demás; sin comentario y sin línea de telemetría. Si sbx no responde, devuelve el error y se
+espera (con `--run-once`, `errWouldWait`). Es la misma regla que ADR-107, aplicada a los sandboxes.
+**Alternativas descartadas:** meter el paso entero en `waitAtStart` o `infra` sin más: un sandbox
+roto pararía el arranque o todas las vueltas. Llamar a `boxErr` fuera de la operación: el `*failure`
+no se repetiría y, al arrancar, esperaría como cualquier error del arranque.
+**Consecuencias:** el sandbox sucio nunca llega a una sesión: la vuelta de su issue lo pasa antes por
+`Prepare`, la limpieza de la vuelta siguiente vuelve a intentar borrar el de un issue fuera del bucle
+y la red de seguridad borra el suyo antes de usarlo. La persona solo lo ve en el log, con un WARN en
+cada intento.
+
+## ADR-136 · `abandon` deja primero el clon y después para el sandbox de la vuelta en curso, sin el cerrojo del daemon, fuera de `infra` y sin `boxErr`
+
+**Contexto:** con la parada, `proc` mata `sbx exec`, pero lo que corre dentro del sandbox sigue
+(ver [sandbox.md](sandbox.md)). `abandon` tiene 2 minutos para todo: el clon (`cleanClone`), parar el
+sandbox y la línea `cortada`. Con `errQuota`, `Run` sigue con la vuelta siguiente sin pasar por
+`Start`, así que el clon tiene que quedar limpio. Cuando corre `abandon`, la vuelta ya ha soltado el
+cerrojo compartido del daemon.
+**Decisión** (`abandon` en [`cleanup.go`](/software-factory/engine/internal/factory/cleanup.go)):
+- El orden es `cleanClone` → `f.boxes.Stop` del sandbox de la vuelta en curso (`f.current`) → la
+  línea `cortada` si la vuelta está abierta.
+- El `Stop` va siempre que haya vuelta en curso: con la parada, con `errQuota`, con `errWouldWait` y
+  con cualquier error de la vuelta.
+- Va sin coger el cerrojo del daemon, fuera de `infra` y sin `boxErr`: si falla, un WARN y nada más.
+- `turn` vacía `f.current` cuando la vuelta acaba sin error, y `abandon` cuando acaba con error: una
+  vuelta que acaba bien ya no está en curso.
+
+**Alternativas descartadas:**
+- El `Stop` primero: con sbx colgado se comería los 2 minutos y el clon se quedaría sin limpiar.
+- Coger el cerrojo compartido: si otra factoría está reiniciando el daemon, esperaría a que acabe, y
+  ese reinicio ya para el sandbox.
+- Dentro de `infra` o con `boxErr`: con la parada no se puede esperar, y un error que solo se apunta
+  no necesita clase (como ADR-122).
+- Parar solo con la señal: con `errWouldWait` el Engine sale y lo de dentro seguiría en marcha.
+- Vaciar `f.current` solo al empezar la vuelta: si la siguiente falla antes de elegir issue,
+  `abandon` pararía el sandbox ocioso de la anterior.
+
+**Consecuencias:** es otra excepción a ADR-112, además del borrado del sandbox de la red (ADR-122).
+`abandon` no sube nada de un sandbox: lo que quede lo tira el `Prepare` de la vuelta siguiente o la
+limpieza del arranque (ADR-134).
+
+## ADR-137 · Los `plantilla-*.tar` de una construcción cortada se borran al principio de `Start`, con el patrón que exporta `sandbox`
+
+**Contexto:** `BuildTemplate` deja el tar de la imagen (más de 3 GB) en la carpeta de trabajo
+mientras construye la plantilla y lo borra al acabar, pero un SIGKILL o una caída a mitad lo deja
+ahí. Con el disco lleno, la construcción siguiente falla y el arranque espera para siempre.
+**Decisión:** `removeTemplateTars`
+([`startup.go`](/software-factory/engine/internal/factory/startup.go)) corre al principio de
+`Start`, justo después de crear las carpetas y antes de `checkFatal`. Recorre la carpeta con
+`os.ReadDir` y compara cada nombre con `filepath.Match(sandbox.TemplateTar, …)`, la misma constante
+que usa `os.CreateTemp` en `BuildTemplate`
+([`template.go`](/software-factory/engine/internal/sandbox/template.go)). Un fallo al leer o al
+borrar es un WARN y el arranque sigue.
+**Alternativas descartadas:** borrarlos con la limpieza, al final de `Start`: con el disco lleno la
+construcción de la plantilla esperaría antes de llegar a ella. Copiar el patrón en `factory`: se
+desincronizaría del de `BuildTemplate`. `filepath.Glob` con la carpeta delante: una ruta con `[` o
+`*` sería un patrón.
+**Consecuencias:** es una excepción a «al arrancar todo error espera»: solo ocupa disco. Como va
+antes de `checkFatal`, una segunda factoría mal configurada con la misma carpeta de trabajo borraría
+el tar que la otra está construyendo; lo peor es que la otra vuelve a construir la plantilla.
+
+## ADR-138 · Tras `fallos_max` fallos seguidos con el último una vuelta cortada por una caída, la vuelta no lanza nada y su fallo abre la ronda `fallos`
+
+**Contexto:** una vuelta que tumba el Engine cada vez deja una `iniciada` sin final, que
+`telemetry.ConsecutiveFailures` cuenta como fallo «vuelta cortada». Pero la ronda `fallos` solo la
+abre `recordTurn` tras escribir una línea `fallo` (ADR-132), y una vuelta cortada nunca pasa por él:
+el issue se repetiría para siempre, contra especificación §6.2 paso 12 y §6.9.
+**Decisión** (`afterCut` y `reasonAfterCut` en
+[`failures.go`](/software-factory/engine/internal/factory/failures.go), llamada en `labeled` de
+[`turn.go`](/software-factory/engine/internal/factory/turn.go)):
+- `labeled`, después de `AddLabel` y antes de `work` o `respond` (así también antes de `resumeCut` y
+  del tope), llama a `afterCut`.
+- Si la cuenta de fallos seguidos llega a `fallos_max` **y el último es una vuelta cortada**
+  (`telemetry.ReasonCut`), devuelve el `*failure` «no se lanza el agente: la vuelta anterior se
+  cortó con fallos_max fallos seguidos» y la vuelta no lanza nada.
+- `recordTurn` hace lo de siempre: la línea `fallo` y después la ronda `fallos` por `openRound`, con
+  una fila por fallo, también la de esta vuelta, sin salida de sesión.
+- El motivo es distinto de `ReasonCut`: si no, la vuelta siguiente vería otra cortada al final y
+  volvería a abrir la ronda.
+
+**Alternativas descartadas:**
+- Abrir la ronda antes de escribir la línea, con filas solo de las cortadas: va contra ADR-132, y una
+  caída entre la publicación y la línea la publicaría dos veces.
+- Escribir `bien` en las vueltas normales para cortar la cuenta: incoherente, y pondría a cero la
+  cuenta de fallos y el tope.
+- Mirar en GitHub si ya hay una ronda posterior a las caídas: otra lectura, depende de los relojes, y
+  los fallos se cuentan con la telemetría.
+- Disparar solo con la cuenta: reabriría la ronda en la vuelta que aplica «Reintentar».
+
+**Consecuencias:**
+- No se abre dos veces: tras cualquier ronda `fallos`, el último fallo es una línea `fallo`. La
+  vuelta que aplica «Reintentar» o una tarjeta movida a mano a Pendiente lanzan el agente; solo un
+  fallo nuevo vuelve a abrir la ronda.
+- No choca con ADR-131: la línea es `fallo` y no `bien`, así que `closedLater` sigue viendo un
+  cierre cortado y el tope no vuelve a cero; con «Reintentar», `resumeCut` lo termina.
+- Huecos aceptados: la ronda abierta así para vueltas de respuesta cortadas no dice «Tus respuestas
+  a … no se han aplicado» (`roundURL` solo lo pone `respond`, ADR-133); sin `issue-N`, la marca
+  lleva la rama de desarrollo (ADR-132), aunque una ronda debería llevar un SHA de `issue-N`; si la
+  ronda no llega a abrirse en esa vuelta, la línea `fallo` ya está y la vuelta siguiente lanza el
+  agente: la abre la siguiente que falle o se caiga.

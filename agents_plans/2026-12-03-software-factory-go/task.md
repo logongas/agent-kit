@@ -93,7 +93,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 - [✓] [30 · Vuelta de respuesta (dudas y cerrar)](task/task30.md)
 - [✓] [31 · Cierre y descarte](task/task31.md)
 - [✓] [32 · Conflicto respondido, tope y fallos](task/task32.md)
-- [ ] [33 · Parada por señal y limpieza](task/task33.md)
+- [✓] [33 · Parada por señal y limpieza](task/task33.md)
 
 **Brain `java-angular`**
 

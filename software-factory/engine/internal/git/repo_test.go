@@ -373,6 +373,11 @@ func TestHasCommit(t *testing.T) {
 	if ok, err := r.HasCommit(ctx, setupGit(t, work, "rev-parse", "HEAD")); err != nil || ok {
 		t.Errorf("HasCommit de un commit que el clon no tiene = %v, %v; se esperaba false sin error", ok, err)
 	}
+	for ref, want := range map[string]bool{"refs/remotes/origin/" + dev: true, "refs/remotes/origin/issue-9": false} {
+		if ok, err := r.HasCommit(ctx, ref); err != nil || ok != want {
+			t.Errorf("HasCommit de %s = %v, %v; se esperaba %v sin error", ref, ok, err, want)
+		}
+	}
 }
 
 // historyRepo clona un origin con una issue-5 que tiene, sobre develop, dos commits: uno que crea dos

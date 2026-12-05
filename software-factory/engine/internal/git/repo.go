@@ -162,8 +162,8 @@ func (r *repo) IsAncestor(ctx context.Context, a, b string) (bool, error) {
 	return err == nil, err
 }
 
-func (r *repo) HasCommit(ctx context.Context, sha string) (bool, error) {
-	_, err := r.git(ctx, "rev-parse", "--verify", "--quiet", sha+"^{commit}")
+func (r *repo) HasCommit(ctx context.Context, rev string) (bool, error) {
+	_, err := r.git(ctx, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
 	if isExit1(err) {
 		return false, nil
 	}

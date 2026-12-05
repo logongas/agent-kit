@@ -68,6 +68,31 @@ func (f *factory) recordTurn(ctx context.Context, t *turnCtx, err error) error {
 	return err
 }
 
+// reasonAfterCut es el motivo del fallo de la vuelta que no lanza nada porque la anterior se cortó
+// por una caída con fallos_max fallos seguidos (afterCut). Distinto de telemetry.ReasonCut: si no, la
+// vuelta siguiente vería otra vez una cortada al final y volvería a abrir la ronda.
+const reasonAfterCut = "no se lanza el agente: la vuelta anterior se cortó con fallos_max fallos seguidos"
+
+// afterCut da el fallo de la vuelta t si el issue lleva fallos_max fallos seguidos y el último es una
+// vuelta cortada por una caída (especificación §6.2 paso 12, decisión 49): esa vuelta nunca llegó a
+// recordTurn, que es quien abre la ronda fallos, y una vuelta que tumba el Engine cada vez se
+// repetiría para siempre. Con el fallo, recordTurn escribe la línea y abre la ronda sin agente. Tras
+// cualquier ronda fallos el último fallo es una línea fallo, así que la vuelta que aplica la
+// respuesta no la vuelve a abrir. Va antes que respond, también antes que resumeCut, por si lo que
+// tumba el Engine es terminar un cierre cortado; la línea es fallo y no bien, así que closedLater
+// sigue viendo el cierre como cortado.
+func (f *factory) afterCut(t *turnCtx) error {
+	lines, err := t.tel.Lines()
+	if err != nil {
+		return err
+	}
+	failures := telemetry.ConsecutiveFailures(lines)
+	if len(failures) < f.cfg.MaxFailures || failures[len(failures)-1].Reason != telemetry.ReasonCut {
+		return nil
+	}
+	return &failure{reason: reasonAfterCut}
+}
+
 // failuresRound abre la ronda fallos si el issue de la vuelta t, que acaba de escribir su línea
 // fallo, lleva fallos_max fallos seguidos según su telemetría (especificación §6.9): una fila por
 // fallo, lo último de la salida de la última sesión de esas vueltas y, si la vuelta aplicaba una
