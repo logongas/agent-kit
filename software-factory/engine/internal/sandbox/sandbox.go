@@ -3,19 +3,21 @@ package sandbox
 import (
 	"context"
 	"io"
+	"io/fs"
 	"time"
 )
 
 // Sandboxes son los sandboxes de sbx de esta factoría: los que llevan su prefijo y tienen como
 // workspace el clon del Engine. Lo usan main y factory.
 //
-// Todas las órdenes van con --no-input y sin terminal. Cualquier fallo de una orden, salvo la que
-// lanza Run: no poder lanzar sbx, un código distinto de 0 (de sbx o de lo que el Engine lanza
-// dentro del sandbox: Copy y los guiones de git), pasar el límite de una orden corta o una salida
-// que no se entiende, da un error que envuelve ErrUnavailable, y factory pregunta a Exists si es
-// infraestructura o un fallo del issue. Si se ha cancelado ctx, el error envuelve el de ctx y no
-// ErrUnavailable, porque es una parada y no infraestructura. Run es distinto: el código de su orden
-// es el de la orden (ver Run).
+// Ninguna orden lleva la terminal y las de sbx van con --no-input. Cualquier fallo de una orden,
+// salvo la que lanza Run: no poder lanzar sbx o docker, un código distinto de 0 (de sbx, de docker
+// en BuildTemplate o de lo que el Engine lanza dentro del sandbox: Copy y los guiones de git),
+// pasar el límite de la orden o una salida que no se entiende, da un error que envuelve
+// ErrUnavailable. En los métodos que trabajan sobre un sandbox, factory pregunta entonces a Exists
+// si es infraestructura o un fallo del issue. Si se ha cancelado ctx, el error envuelve el de ctx y
+// no ErrUnavailable, porque es una parada y no infraestructura. Run es distinto: el código de su
+// orden es el de la orden (ver Run).
 type Sandboxes interface {
 	// SetTemplate fija la plantilla con la que Prepare crea los sandboxes.
 	SetTemplate(tag string)
@@ -73,4 +75,24 @@ type Sandboxes interface {
 	// Remove quita las reglas de red añadidas al sandbox name y después lo borra. Si no existe, no
 	// es error: se quitan igual sus reglas.
 	Remove(ctx context.Context, name string) error
+	// DaemonNeedsRestart dice si el daemon de sbx pide reiniciarse: tras actualizar sbx, todas las
+	// órdenes fallan pidiéndolo. Si sbx falla por otra cosa, ErrUnavailable.
+	DaemonNeedsRestart(ctx context.Context) (bool, error)
+	// RestartDaemon reinicia el daemon de sbx. Para los sandboxes de todas las factorías de la
+	// máquina: quien lo llama tiene el cerrojo exclusivo del daemon, que sandbox no coge.
+	RestartDaemon(ctx context.Context) error
+	// Secrets devuelve los nombres de los secretos globales de sbx (anthropic es el login de
+	// Claude). Solo los globales: uno de ámbito sandbox no sirve a los sandboxes nuevos de la
+	// factoría ni lo pone el proxy en todos.
+	Secrets(ctx context.Context) ([]string, error)
+	// TemplateAge dice cuánto hace que se creó la imagen de la plantilla tag cargada en sbx y si
+	// está. Que no esté no es error. Es la fecha de creación de la imagen, que con docker build
+	// --no-cache es la de la construcción.
+	TemplateAge(ctx context.Context, tag string) (time.Duration, bool, error)
+	// BuildTemplate construye con docker la imagen tag, sin caché y con la base al día, con buildCtx
+	// (solo plantilla/ del Brain) como contexto, y la carga en sbx. El tar de la imagen va en tmpDir
+	// y se borra al acabar; sus fallos, de la máquina, envuelven ErrUnavailable. Montar el contexto
+	// desde buildCtx no: su fallo es del Brain. Se llama sin issue elegido: su ErrUnavailable es
+	// infraestructura, sin preguntar a Exists.
+	BuildTemplate(ctx context.Context, tag string, buildCtx fs.FS, tmpDir string) error
 }

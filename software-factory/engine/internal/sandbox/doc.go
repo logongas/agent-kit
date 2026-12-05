@@ -1,5 +1,5 @@
-// Package sandbox maneja los sandboxes de sbx (Docker Sandboxes) de la factoría con el CLI de sbx,
-// lanzado con proc.
+// Package sandbox maneja los sandboxes de sbx (Docker Sandboxes) de la factoría y su plantilla con
+// los CLI de sbx y de docker, lanzados con proc.
 //
 // Lo aprendido de sbx, que no se ve en el código:
 //
@@ -29,4 +29,8 @@
 //   - Con --clone, el clon del sandbox está en la misma ruta que el workspace del host, sobre la
 //     rama sacada en el host, y su origin es /run/sandbox/source (el clon del Engine, de solo
 //     lectura), no GitHub: sus refs origin/* son las ramas locales del clon del Engine.
+//   - sbx no ve las imágenes del Docker del host: la plantilla se pasa con docker image save y sbx
+//     template load. sbx guarda el nombre normalizado de Docker (factory-x:v1 sale como repository
+//     docker.io/library/factory-x y tag v1), y el created_at de sbx template ls --json es el de la
+//     imagen, no el de la carga: una plantilla cargada hoy desde una imagen vieja sale vieja.
 package sandbox

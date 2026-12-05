@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 )
@@ -114,5 +115,88 @@ func TestNetworkRules(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Errorf("networkRules de un sandbox sin reglas = %v, quiere ninguna", got)
+	}
+}
+
+// testdata/sbx-secret-ls.json tiene la forma de la salida de sbx secret ls -g --json de sbx 0.55,
+// con anthropic y otro servicio inventado.
+func TestParseSecrets(t *testing.T) {
+	got, err := parseSecrets(readTestdata(t, "sbx-secret-ls.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]string{"anthropic", "ejemplo-servicio"}, got); diff != "" {
+		t.Errorf("parseSecrets (-quiere +hay):\n%s", diff)
+	}
+	if _, err := parseSecrets([]byte(`{"secrets": [`)); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("parseSecrets de un JSON roto: %v, quiere ErrUnavailable", err)
+	}
+}
+
+// testdata/sbx-template-ls.json tiene la forma de la salida de sbx template ls --json de sbx 0.55:
+// la primera plantilla tiene un created_at ilegible, y hay dos etiquetas del mismo repositorio con
+// fechas distintas.
+func TestTemplateCreated(t *testing.T) {
+	data := readTestdata(t, "sbx-template-ls.json")
+	for _, c := range []struct {
+		tag  string
+		want string // la fecha, o "" si no está
+	}{
+		{"software-factory-ejemplo:0123456789ab", "2026-11-30T09:57:26Z"},
+		{"docker.io/library/software-factory-ejemplo:0123456789ab", "2026-11-30T09:57:26Z"},
+		{"software-factory-ejemplo:89abcdef0123", "2026-11-20T08:00:00Z"},
+		{"docker/sandbox-templates:claude-code", "2026-11-15T12:30:00Z"},
+		{"software-factory-ejemplo:ffffffffffff", ""},
+		{"software-factory-ejemplo", ""},
+		{"no-existe:0123456789ab", ""},
+	} {
+		got, ok, err := templateCreated(data, c.tag)
+		if err != nil {
+			t.Errorf("templateCreated(%s): %v", c.tag, err)
+			continue
+		}
+		if c.want == "" {
+			if ok {
+				t.Errorf("templateCreated(%s) = %v, true; quiere que no esté", c.tag, got)
+			}
+			continue
+		}
+		want, err := time.Parse(time.RFC3339, c.want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok || !got.Equal(want) {
+			t.Errorf("templateCreated(%s) = %v, %v; quiere %v, true", c.tag, got, ok, want)
+		}
+	}
+}
+
+func TestTemplateCreatedBroken(t *testing.T) {
+	if _, ok, err := templateCreated(readTestdata(t, "sbx-template-ls.json"), "software-factory-roto:1"); !errors.Is(err, ErrUnavailable) || ok {
+		t.Errorf("templateCreated con created_at ilegible = %v, %v; quiere ErrUnavailable", ok, err)
+	}
+	if _, _, err := templateCreated([]byte(`[{"repository": `), "a:b"); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("templateCreated de un JSON roto: %v, quiere ErrUnavailable", err)
+	}
+	if _, ok, err := templateCreated([]byte("[]"), "a:b"); err != nil || ok {
+		t.Errorf("templateCreated de [] = %v, %v; quiere que no esté, sin error", ok, err)
+	}
+}
+
+func TestImageRef(t *testing.T) {
+	for _, c := range []struct{ ref, repo, tag string }{
+		{"factoria-x:v1", "docker.io/library/factoria-x", "v1"},
+		{"factoria-x", "docker.io/library/factoria-x", "latest"},
+		{"usuario/imagen:v2", "docker.io/usuario/imagen", "v2"},
+		{"usuario/imagen", "docker.io/usuario/imagen", "latest"},
+		{"registro.ejemplo.com/equipo/imagen:v3", "registro.ejemplo.com/equipo/imagen", "v3"},
+		{"docker.io/library/factoria-x:v1", "docker.io/library/factoria-x", "v1"},
+		{"localhost:5000/x:y", "localhost:5000/x", "y"},
+		{"localhost:5000/x", "localhost:5000/x", "latest"},
+		{"localhost/x:y", "localhost/x", "y"},
+	} {
+		if repo, tag := imageRef(c.ref); repo != c.repo || tag != c.tag {
+			t.Errorf("imageRef(%s) = %s, %s; quiere %s, %s", c.ref, repo, tag, c.repo, c.tag)
+		}
 	}
 }

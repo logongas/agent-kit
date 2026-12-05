@@ -1437,3 +1437,94 @@ globales que dejan pasar GitHub.
 **Consecuencias:** un sandbox nuevo nunca se queda a medias, y uno existente a medias queda
 completo. Quitar un host de `red` no se lo quita a los sandboxes que ya existen. Cuando el sandbox
 ya existe, `Prepare` lanza dos `sbx ls` seguidos (`Exists` y `Ours`).
+
+## ADR-92 · `Secrets` solo da los secretos globales de sbx
+
+**Contexto:** el Engine mira los secretos de sbx al arrancar: que esté `anthropic` (el login de
+Claude) y que no haya `github` (especificación §6.1.5, §6.1.6 y §8.9). Un secreto de ámbito
+sandbox no da el login a los sandboxes nuevos de la factoría ni lo pone el proxy en todos.
+**Decisión:** `Secrets` lanza `sbx secret ls -g --json` y devuelve solo los `name` de `secrets`
+([`daemon.go`](/software-factory/engine/internal/sandbox/daemon.go),
+[`parse.go`](/software-factory/engine/internal/sandbox/parse.go)). El campo `secret` no se lee.
+**Alternativas descartadas:** listar sin filtro: un `anthropic` de un solo sandbox daría un falso
+«hay login», y un `github` de un solo sandbox, un aviso falso.
+**Consecuencias:** un secreto de ámbito sandbox no cuenta para el Engine, ni para bien ni para mal.
+
+## ADR-93 · Los fallos de docker y del tar de la imagen envuelven `ErrUnavailable`
+
+**Contexto:** `BuildTemplate` lanza `docker build`, `docker image save` y `sbx template load`, y
+deja la imagen en un tar en `tmpDir`. `ErrUnavailable` era solo de sbx y de las órdenes del Engine
+en el sandbox, y docker se lanza en el host. Se llama sin issue elegido, así que no hay issue al
+que echarle la culpa.
+**Decisión:** por decisión de la persona, `ErrUnavailable` cubre también docker, con el texto
+«sbx, docker o una orden del Engine en el sandbox ha fallado» (arquitectura §3.11 y §7):
+- un fallo de docker, también su límite vencido (`LimitHit`), pasa por `cliError`
+  ([`errors.go`](/software-factory/engine/internal/sandbox/errors.go));
+- crear, cerrar y borrar el tar de la imagen son fallos de la máquina (disco lleno, `tmpDir` que no
+  existe) y también lo envuelven ([`template.go`](/software-factory/engine/internal/sandbox/template.go));
+- solo el fallo al montar el contexto desde el `fs.FS` sale sin él: es del Brain.
+
+**Alternativas descartadas:** un centinela nuevo para docker: la arquitectura pide «sin sentinelas
+de más» (§7), y para `factory` es la misma clase de error.
+**Consecuencias:** un error de `BuildTemplate` con `ErrUnavailable` es infraestructura sin
+preguntar a `Exists`; en los métodos que trabajan sobre un sandbox se sigue preguntando
+(ADR-88).
+
+## ADR-94 · El tar del contexto de `docker build` conserva los modos del `fs.FS`
+
+**Contexto:** `BuildTemplate` monta el contexto en memoria con `tar.Writer.AddFS` desde la carpeta
+`plantilla/` del Brain. Con `embed`, todos los ficheros tienen 0444, así que un script copiado tal
+cual no se puede ejecutar.
+**Decisión:** el tar lleva los modos que da el `fs.FS`; un script de `plantilla/` se copia en el
+`Dockerfile` con `COPY --chmod`.
+**Alternativas descartadas:** normalizar los modos al montar el tar, por ejemplo por el nombre
+como el tar del home: los permisos no entran en el hash de la plantilla (ADR-29) y ADR-31 es solo
+para el tar del home. Con `COPY --chmod`, los permisos están escritos en el `Dockerfile`, cuyo
+contenido sí entra en el hash.
+**Consecuencias:** quien escribe el `Dockerfile` de un Brain decide los permisos con `COPY --chmod`.
+Con un `--brain` local, los modos de los ficheros sí llegan al tar, pero un `chmod` sin
+`COPY --chmod` no cambia la etiqueta (ADR-29).
+
+## ADR-95 · `DaemonNeedsRestart` mira el aviso en stdout y stderr solo si la orden falla
+
+**Contexto:** tras actualizar sbx, con `--no-input`, toda orden falla pidiendo reiniciar el daemon.
+`sbx version` no consulta el daemon, y no se sabe si el aviso sale por stdout o por stderr: no se ha
+podido capturar sin actualizar sbx.
+**Decisión:** `DaemonNeedsRestart` lanza `sbx ls --json` y, solo si falla, sin límite vencido y con
+el `ctx` vivo, busca «needs to restart» o «sbx daemon restart», sin distinguir mayúsculas, en las
+dos salidas, como la versión en bash con `2>&1`
+([`daemon.go`](/software-factory/engine/internal/sandbox/daemon.go)). Si falla por otra cosa,
+`ErrUnavailable`.
+**Alternativas descartadas:** buscar el texto siempre, también con la orden bien: arriesga
+reinicios que no hacen falta, y un reinicio para los sandboxes de todas las factorías de la
+máquina.
+**Consecuencias:** si una versión nueva de sbx cambia el texto, el aviso sale como `ErrUnavailable`
+y no como reinicio. `testdata/sbx-daemon-restart.stderr` está reconstruido con los textos del
+binario de sbx 0.55.
+
+## ADR-96 · `imageRef` normaliza el nombre de la plantilla como Docker
+
+**Contexto:** `sbx template ls --json` guarda el nombre normalizado de Docker (`x:v1` sale como
+`docker.io/library/x` y `v1`), y `TemplateAge` tiene que encontrar la plantilla por su etiqueta.
+**Decisión:** `imageRef` ([`parse.go`](/software-factory/engine/internal/sandbox/parse.go)) separa
+repositorio y etiqueta (sin etiqueta, `latest`) y completa el repositorio como Docker: sin `/`,
+`docker.io/library/`; con un primer tramo sin `.` ni `:` y que no es `localhost`, `docker.io/`; si
+no, tal cual. Se compara `repository` y `tag` exactos.
+**Alternativas descartadas:** comparar por sufijo, como la versión en bash: confundiría
+`x/foo:t` con `foo:t`.
+**Consecuencias:** si sbx cambiara cómo guarda los nombres, `TemplateAge` diría que la plantilla no
+está y se volvería a construir.
+
+## ADR-97 · `docker image save` y `sbx template load` llevan el límite corto; `docker build`, 60 min
+
+**Contexto:** las órdenes cortas tienen 5 min y `docker build`, 60 min (arquitectura §8). Faltaba
+saber si `save` y `load` de una imagen de varios GB caben en 5 min. Con la plantilla real (3,2 GB),
+`docker build --pull --no-cache` tardó unos 37 s, `docker image save` 27 s y `sbx template load`
+12 s.
+**Decisión:** `save` y `load` van con `cmdLimit` (5 min), y `docker build` con `buildLimit`
+(60 min), en [`sandboxes.go`](/software-factory/engine/internal/sandbox/sandboxes.go).
+**Alternativas descartadas:** un límite propio para `save` y `load`: el corto les deja un margen de
+más de 4 veces. El límite corto para `docker build`: sin caché baja la base y todo lo que instala
+la plantilla, y depende de la red.
+**Consecuencias:** si la plantilla crece mucho o el disco es lento, `save` o `load` pueden pasar
+de 5 min y dar `ErrUnavailable`; entonces necesitarían su propio límite.

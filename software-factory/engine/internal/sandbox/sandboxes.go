@@ -13,15 +13,17 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
 )
 
-// Límites (arquitectura §8). Todas las órdenes salvo Run (las de sbx, Copy y los guiones de git)
-// tienen el de todas las órdenes cortas, en el host: si vence, lo de dentro puede seguir vivo, pero
-// esas órdenes no esperan nada de fuera. En Run el límite va dentro del sandbox (ver doc.go); el
-// del host, con margen, es por si sbx se cuelga.
+// Límites (arquitectura §8). Todas las órdenes salvo Run y docker build (las de sbx, Copy, los
+// guiones de git y docker image save) tienen el de todas las órdenes cortas, en el host: si vence,
+// lo de dentro puede seguir vivo, pero esas órdenes no esperan nada de fuera. En Run el límite va
+// dentro del sandbox (ver doc.go); el del host, con margen, es por si sbx se cuelga. docker build
+// tiene 60 min.
 const (
-	cmdLimit  = 5 * time.Minute
-	cmdGrace  = 10 * time.Second
-	runMargin = 300 * time.Second
-	runGrace  = 60 * time.Second
+	cmdLimit   = 5 * time.Minute
+	cmdGrace   = 10 * time.Second
+	runMargin  = 300 * time.Second
+	runGrace   = 60 * time.Second
+	buildLimit = 60 * time.Minute
 )
 
 type sandboxes struct {
@@ -139,7 +141,8 @@ func (s *sandboxes) Remove(ctx context.Context, name string) error {
 
 // sbx lanza la orden corta sbx args y devuelve su salida.
 func (s *sandboxes) sbx(ctx context.Context, args ...string) ([]byte, error) {
-	return s.short(ctx, "sbx "+strings.Join(args, " "), nil, args...)
+	res, err := s.short(ctx, "sbx "+strings.Join(args, " "), nil, args...)
+	return res.Stdout, err
 }
 
 // exec lanza en el sandbox name, con sbx exec y stdin como entrada, una orden corta del Engine
@@ -147,12 +150,13 @@ func (s *sandboxes) sbx(ctx context.Context, args ...string) ([]byte, error) {
 // envuelve ErrUnavailable: sbx sale con 1 por errores suyos, así que el código no dice de quién es
 // el fallo y factory lo pregunta a Exists.
 func (s *sandboxes) exec(ctx context.Context, name string, stdin io.Reader, args ...string) ([]byte, error) {
-	return s.short(ctx, "sbx exec "+name, stdin, append([]string{"exec"}, args...)...)
+	res, err := s.short(ctx, "sbx exec "+name, stdin, append([]string{"exec"}, args...)...)
+	return res.Stdout, err
 }
 
-// short lanza sbx args con el límite de las órdenes cortas y devuelve su salida. cmd nombra la
-// orden en el error.
-func (s *sandboxes) short(ctx context.Context, cmd string, stdin io.Reader, args ...string) ([]byte, error) {
+// short lanza sbx args con el límite de las órdenes cortas y devuelve su Result, que proc rellena
+// también si la orden falla. cmd nombra la orden en el error.
+func (s *sandboxes) short(ctx context.Context, cmd string, stdin io.Reader, args ...string) (proc.Result, error) {
 	res, err := s.run.Run(ctx, proc.Cmd{
 		Name:  "sbx",
 		Args:  append([]string{"--no-input"}, args...),
@@ -161,7 +165,7 @@ func (s *sandboxes) short(ctx context.Context, cmd string, stdin io.Reader, args
 		Grace: cmdGrace,
 	})
 	if err != nil {
-		return nil, cliError(ctx, cmd, err)
+		return res, cliError(ctx, cmd, err)
 	}
-	return res.Stdout, nil
+	return res, nil
 }

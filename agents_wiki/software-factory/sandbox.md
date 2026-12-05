@@ -1,34 +1,49 @@
 ---
-description: Qué hay que respetar al tocar el paquete sandbox (--no-input, stdin solo en Copy, límite corto, ErrUnavailable en todo fallo salvo en Run, nunca un sandbox que no sea Ours, Prepare todo o nada, --skills off, Remove con el listado global, guiones de git sin forzar nada), cómo se comportan de verdad sbx 0.55 y git dentro del sandbox (nombres, códigos de exec, SIGTERM, reglas de red y denegación de GitHub, clon de --clone, sandboxes parados, aborts que fallan) y cómo se lanzan sus pruebas de integración.
+description: Qué hay que respetar al tocar el paquete sandbox (--no-input en sbx, stdin solo en Copy y en el tar de docker build, límite corto salvo en Run y en docker build, ErrUnavailable en todo fallo salvo en Run, también de docker y del tar de la imagen, nunca un sandbox que no sea Ours, Prepare todo o nada, --skills off, Remove con el listado global, guiones de git sin forzar nada, plantilla, daemon y secretos), cómo se comportan de verdad sbx 0.55, Docker 29 y git dentro del sandbox (nombres, códigos de exec, SIGTERM, reglas de red y denegación de GitHub, clon de --clone, sandboxes parados, aborts que fallan, template ls, secret ls, aviso del daemon, sandbox-kit-assembled, save y load, tiempos y tamaños de la plantilla real) y cómo se prueban con sbx y docker falsos y con integración.
 ---
 
 # Los sandboxes del Engine (paquete sandbox)
 
-Qué hace el paquete y por qué (envoltorio fino de sbx con `proc`, `TimedOut`, `ErrUnavailable` y
-`Exists`, nombres y prefijo, `Prepare`, `Copy` y los guiones de git) está en arquitectura §3.11 y
-§10, en especificación §8 y en [`doc.go`](/software-factory/engine/internal/sandbox/doc.go). Aquí
-va lo que no se ve ahí. Cómo se preparan los secretos de sbx en la máquina, en
-[entorno](entorno.md).
+Qué hace el paquete y por qué (envoltorio fino de sbx y de docker con `proc`, `TimedOut`,
+`ErrUnavailable` y `Exists`, nombres y prefijo, `Prepare`, `Copy`, los guiones de git y
+`BuildTemplate`) está en arquitectura §3.11 y §10, en especificación §8 y en
+[`doc.go`](/software-factory/engine/internal/sandbox/doc.go). Aquí va lo que no se ve ahí. Cómo se
+preparan los secretos de sbx en la máquina, en [entorno](entorno.md).
 
 ## Reglas al tocar el código
 
-- **Toda orden lleva `--no-input`, stdin `nil` y un límite corto** (`cmdLimit`, en `short` de
+- **Ninguna orden lleva la terminal, toda orden de sbx lleva `--no-input` y, salvo tres, stdin
+  `nil` y un límite corto** (`cmdLimit`, en `short` de
   [`sandboxes.go`](/software-factory/engine/internal/sandbox/sandboxes.go)). Las excepciones:
-  `Copy`, que pasa el tar por stdin con `sbx exec -i`, y `Run`, que lleva su propio límite. Tras
-  una actualización sbx pregunta si reinicia su daemon y, sin `--no-input`, se queda esperando; con
-  `--no-input`, una orden que necesita respuesta falla en vez de preguntar. Por eso lo que pida
-  confirmación lleva su `--force` (`policy rm`, `rm`).
+  - `Copy` pasa el tar por stdin con `sbx exec -i`;
+  - `docker build` de `BuildTemplate` recibe por stdin el tar del contexto, montado en memoria
+    desde el `fs.FS` y sin goroutine, y tiene un límite de 60 min (`buildLimit`). Un `Read` de la
+    entrada que se bloquee cuelga `proc` aunque venza el límite (ver [proc](proc.md)), y las
+    goroutines solo están en `proc`: por eso ni carpeta temporal ni `io.Pipe`;
+  - `Run` lleva su propio límite.
+
+  Tras una actualización sbx pregunta si reinicia su daemon y, sin `--no-input`, se queda
+  esperando; con `--no-input`, una orden que necesita respuesta falla en vez de preguntar. Por eso
+  lo que pida confirmación lleva su `--force` (`policy rm`, `rm`; en las pruebas, `template rm`). **Docker no tiene
+  `--no-input`**: sus órdenes (`build`, `image save`) no llevan la terminal como entrada. Los
+  límites, en ADR-97 de [ADR.md](ADR.md).
 - **Todo fallo envuelve `ErrUnavailable`**, salvo con el `ctx` cancelado, que es una parada del
   Engine y sale sin él (`cliError` en
   [`errors.go`](/software-factory/engine/internal/sandbox/errors.go)). Entran los fallos del CLI de
-  sbx, un JSON que no se puede leer y **cualquier código distinto de 0 de `Copy` y de los guiones
-  de git**, también una salida de `GitState` que no se entiende (ADR-88 de [ADR.md](ADR.md)).
-  Así `factory` pregunta siempre a `Exists` si es infraestructura o un fallo del issue.
+  sbx **y de docker**, también su límite vencido, un JSON que no se puede leer, **cualquier código
+  distinto de 0 de `Copy` y de los guiones de git**, también una salida de `GitState` que no se
+  entiende (ADR-88), y **los fallos del tar de la imagen** en `BuildTemplate` (crearlo, cerrarlo y
+  borrarlo, ADR-93). Qué cubre y su texto los decidió la persona (arquitectura §3.11 y §7). En los
+  métodos que trabajan sobre un sandbox, `factory` pregunta a `Exists` si es infraestructura o un
+  fallo del issue.
   - **`Run` queda fuera**: el código de la orden de dentro vuelve en `Exit.Code`, sin error; solo
     el 125 o no poder lanzar sbx dan `ErrUnavailable` (arquitectura §3.11 y §6).
   - **`Prepare` falla sin `ErrUnavailable`** si no hay plantilla (`SetTemplate`) o si el sandbox
     con su nombre es de otro clon. Quien lo llama pasa igualmente todo error de `Prepare` por
     `Exists`.
+  - **`BuildTemplate` es infraestructura sin preguntar a `Exists`**: se llama sin issue elegido.
+    Solo el fallo al montar el contexto desde el `fs.FS` sale sin `ErrUnavailable`, porque es del
+    Brain y no de la máquina.
 - **Nunca se toca un sandbox que no sea de la factoría** (`Ours`: prefijo y primer workspace igual
   al clon, especificación §8.1). En la máquina puede haber sandboxes de la persona. `Prepare` lo
   comprueba antes de tocar uno que ya existe.
@@ -69,6 +84,31 @@ que `gitScript` lanza en la raíz del clon del sandbox.
 - Los commits que hace el Engine dentro (restos y merge) van con `--no-verify` (ADR-89).
 - Un merge con conflicto sale con 1 y deja `MERGE_HEAD`: `StartMerge` no lo toma como error. Sin
   `MERGE_HEAD`, sí.
+
+### Al tocar la plantilla, el daemon y los secretos
+
+Están en [`template.go`](/software-factory/engine/internal/sandbox/template.go),
+[`daemon.go`](/software-factory/engine/internal/sandbox/daemon.go) y
+[`parse.go`](/software-factory/engine/internal/sandbox/parse.go).
+
+- **`BuildTemplate` pasa la imagen a sbx con `docker image save` y `sbx template load`**, porque
+  sbx no ve las imágenes del Docker del host. El tar de la imagen va en `tmpDir` y se borra
+  siempre, también si algo falla.
+- **El tar del contexto conserva los modos del `fs.FS`**: con `embed` son 0444, así que un script
+  de `plantilla/` se copia en el `Dockerfile` con `COPY --chmod` (ADR-94).
+- **La plantilla se busca en `sbx template ls --json` con su nombre normalizado como Docker**
+  (`imageRef`: `x:v1` es `docker.io/library/x` y `v1`; sin etiqueta, `latest`), nunca por sufijo
+  (ADR-96).
+- **`TemplateAge` da la edad de la imagen, no la de la carga**: una imagen vieja cargada hoy sale
+  vieja. Con `docker build --no-cache`, que es como la construye `BuildTemplate`, es la de la
+  construcción. Un `created_at` del futuro (reloj desfasado) da 0.
+- **`DaemonNeedsRestart` lanza `sbx ls --json`** y solo si falla, sin límite vencido y con el `ctx`
+  vivo, busca el aviso de reinicio en stdout y en stderr (ADR-95).
+- **`RestartDaemon` para los sandboxes de todas las factorías de la máquina**: quien lo llama
+  tiene el cerrojo exclusivo del daemon, que `sandbox` no coge. El daemon que arranca sbx sale del
+  grupo de procesos de la orden, así que sobrevive al SIGKILL de `proc` (ver
+  [proc](proc.md#cómo-se-comporta-de-verdad)).
+- **`Secrets` solo da los secretos globales** (`sbx secret ls -g`, ADR-92) y solo lee su `name`.
 
 ## Cómo se comporta de verdad sbx (v0.55.0)
 
@@ -131,6 +171,53 @@ Medido con las pruebas de integración y con órdenes a mano.
   tarda unos 8 s. El sandbox lleva la regla de red del kit, que desaparece sola con `sbx rm`.
 - Cómo se comporta sbx cuando `proc` mata el grupo, en [proc](proc.md#cómo-se-comporta-de-verdad).
 
+## Cómo se comportan de verdad la plantilla, el daemon y los secretos (sbx 0.55 y Docker 29)
+
+Medido con sbx v0.55.0 y Docker 29.10.1, con las pruebas de integración y con la plantilla real.
+
+- **sbx no ve las imágenes del Docker del host**: hay que hacer `docker image save` y
+  `sbx template load`.
+- **`sbx template ls --json`**: un array de objetos con `id`, `repository`, `tag`, `digest`,
+  `flavor`, `created_at` (RFC 3339, UTC) y `size`. Hay un ejemplo en
+  [`testdata/sbx-template-ls.json`](/software-factory/engine/internal/sandbox/testdata/sbx-template-ls.json),
+  con nombres inventados.
+  - El nombre se guarda normalizado: `x:v1` sale con `repository` `docker.io/library/x` y `tag`
+    `v1`.
+  - `created_at` es la fecha de creación de la imagen, no la de la carga.
+  - El `id` de la imagen en sbx no es el de Docker.
+- **`sbx template inspect`** solo funciona con `--cloud`: no sirve para las plantillas locales.
+- **`sbx template rm`** pide confirmación: sin terminal va con `-f` (`--force`).
+- **`sandbox-kit-assembled`**: al crear el primer sandbox con una plantilla, sbx le añade el kit de
+  claude y deja una segunda etiqueta `docker.io/library/sandbox-kit-assembled:<hex>` sobre la misma
+  imagen (mismo `id` y mismo `created_at`). sbx solo guarda la última: las anteriores desaparecen
+  sin que nadie las borre. No hay que tocarlas.
+- **`docker build --pull`** trae la base de Docker Hub si hay una más nueva y entonces mueve la
+  etiqueta local de Docker (`docker/sandbox-templates:claude-code`). La plantilla de sbx con ese
+  nombre no cambia.
+- **`sbx secret ls -g --json`**: un objeto con `secrets` (cada uno con `scope`, `type`, `name` y
+  `secret`), `custom_secrets`, `env_only_count` y `shadowed_services`. El campo `secret` es un
+  estado (`(oauth configured)`), no la clave, y no se lee. Ejemplo en
+  [`testdata/sbx-secret-ls.json`](/software-factory/engine/internal/sandbox/testdata/sbx-secret-ls.json).
+- **`sbx version`** solo da la versión del cliente y no consulta el daemon: por eso
+  `DaemonNeedsRestart` usa `sbx ls --json`.
+- **El aviso de reinicio del daemon no se ha podido capturar** (haría falta actualizar sbx), y no
+  se sabe si sale por stdout o por stderr.
+  [`testdata/sbx-daemon-restart.stderr`](/software-factory/engine/internal/sandbox/testdata/sbx-daemon-restart.stderr)
+  está reconstruido con los textos del binario de sbx 0.55 («… has been updated and needs to
+  restart …», «daemon restart declined by user», «…; run sbx daemon restart»).
+- **Dentro de un sandbox de la plantilla real**, `java -version` escribe antes en stderr «Picked up
+  JAVA_TOOL_OPTIONS: -Dhttp.proxyHost=gateway.docker.internal …»: Java va por el proxy de sbx.
+
+### La plantilla real
+
+`software-factory-java-angular:<hash>`, construida con `BuildTemplate` desde el Brain:
+
+- **Tiempos**: 1 min 16 s en total; `docker build --pull --no-cache` unos 37 s,
+  `docker image save` 27 s y `sbx template load` 12 s. `Prepare` con ella, unos 17 s.
+- **Tamaños**: 3,2 GB en Docker; en sbx, 3,3 GB al cargarla y 3,7 GB al crear el primer sandbox.
+- **Versiones medidas dentro**: Google Chrome 158, openjdk 25 y claude 2.1.337, cuyo
+  `claude -p --help` lista `--json-schema`.
+
 ## Cómo se comporta git dentro del sandbox (2.53)
 
 Lo que hace que `ResetTo` y `AbortMerge` sean como son (ADR-90):
@@ -147,9 +234,17 @@ Lo que hace que `ResetTo` y `AbortMerge` sean como son (ADR-90):
 
 ## Pruebas
 
-- Las unitarias trabajan sobre salidas grabadas de `sbx ls --json` y `sbx policy ls --json`
-  ([`testdata/`](/software-factory/engine/internal/sandbox/testdata/)) y sobre las funciones puras
-  de nombres, errores y el texto de los guiones: no lanzan sbx.
+- Las unitarias trabajan sobre salidas grabadas de sbx (`ls`, `policy ls`, `template ls`,
+  `secret ls` y el aviso de reinicio, en
+  [`testdata/`](/software-factory/engine/internal/sandbox/testdata/)) y sobre las funciones puras
+  de nombres, errores y el texto de los guiones: no lanzan el sbx de verdad.
+- **La plantilla, el daemon y los secretos se prueban con un sbx y un docker falsos**:
+  [`fakebin_test.go`](/software-factory/engine/internal/sandbox/fakebin_test.go) pone un guion con
+  esos nombres por delante en el `PATH` y los lanza con el `proc` real, porque la arquitectura no
+  admite fakes de `proc`. El guion apunta las órdenes que recibe, guarda la entrada si el último
+  argumento es `-` y responde con la salida y el código que le pida la prueba.
+- **`RestartDaemon` nunca se prueba de verdad**: pararía los sandboxes de toda la máquina, también
+  los de la persona. Solo tiene la prueba con el sbx falso, y `TestDaemonIT` solo lee.
 - **Las de integración lanzan sbx de verdad** y llevan `//go:build integration` y `SF_IT_SBX=1`.
   Desde `/software-factory/`:
 
@@ -157,12 +252,17 @@ Lo que hace que `ResetTo` y `AbortMerge` sean como son (ADR-90):
   SF_IT_SBX=1 go test -tags integration ./engine/internal/sandbox/...
   ```
 
-  Tardan unos 122 s (la mayor parte, `TestPrepareIT`) y necesitan el daemon de sbx en marcha y la
-  imagen `docker/sandbox-templates:claude-code` ya bajada (crean con `--pull never`).
+  Tardan unos 165 s (la mayor parte, `TestPrepareIT`, y unos 42 s `TestTemplateIT`) y necesitan
+  el daemon de sbx en marcha, docker y la imagen `docker/sandbox-templates:claude-code` ya bajada
+  (crean con `--pull never`). `TestSecretsIT` espera el secreto global `anthropic`.
 - Solo crean sandboxes con el prefijo de prueba (`sfit-t20-<hash>-`), y cada uno registra su
   borrado al crearlo (`removeAtEnd`), así que al acabar no queda ninguno, tampoco sus reglas. **No
   hay que tocar los sandboxes de la persona** ni otras reglas de red: al comprobar a mano qué ha
   quedado, se mira solo lo que empieza por `sfit-`.
+- **La plantilla de prueba se borra al acabar**: `TestTemplateIT` construye una mínima con el
+  prefijo `sfit-t22-plantilla:` y registra antes de construirla (`removeTemplateAtEnd`) su borrado
+  de sbx (`template rm --force`) y de Docker, que comprueba que ya no está. Las demás plantillas e
+  imágenes no se tocan.
 - **Git en el host**: los repositorios de prueba (un bare que hace de GitHub, un clon auxiliar que
   sube a él y el clon del Engine) van en `t.TempDir()`, con `GIT_CONFIG_GLOBAL=/dev/null` y
   `GIT_CONFIG_NOSYSTEM=1` para no leer la configuración de la persona

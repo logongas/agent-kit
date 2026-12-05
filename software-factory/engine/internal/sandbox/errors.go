@@ -8,14 +8,15 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
 )
 
-// ErrUnavailable es que ha fallado sbx o una orden del Engine dentro del sandbox: un fallo del CLI,
-// el 125 de la orden de Run o cualquier código distinto de 0 de Copy y de los guiones de git.
-// factory lo reconoce con errors.Is y pregunta a Exists si es infraestructura o un fallo del issue
-// (arquitectura §3.11 y §7).
-var ErrUnavailable = errors.New("sbx o una orden del Engine en el sandbox ha fallado")
+// ErrUnavailable es que ha fallado sbx, docker o una orden del Engine dentro del sandbox: un fallo
+// del CLI de sbx o de docker (también su límite) o una salida suya que no se entiende, el 125 de la
+// orden de Run, cualquier código distinto de 0 de Copy y de los guiones de git, y en BuildTemplate
+// el tar de la imagen. factory lo reconoce con errors.Is y, en lo que trabaja sobre un sandbox,
+// pregunta a Exists si es infraestructura o un fallo del issue (arquitectura §3.11 y §7).
+var ErrUnavailable = errors.New("sbx, docker o una orden del Engine en el sandbox ha fallado")
 
-// cliError da contexto al error de la orden sbx cmd. Con ctx cancelado es una parada, no
-// infraestructura: sale sin ErrUnavailable.
+// cliError da contexto al error de la orden cmd, de sbx o de docker. Con ctx cancelado es una
+// parada, no infraestructura: sale sin ErrUnavailable.
 func cliError(ctx context.Context, cmd string, err error) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("%s: %w", cmd, err)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Info es un sandbox de sbx ls.
@@ -78,4 +79,65 @@ func networkRules(data []byte, name string) ([]rule, error) {
 		}
 	}
 	return rules, nil
+}
+
+// parseSecrets lee la salida de sbx secret ls -g --json y devuelve los nombres de los secretos de
+// servicio. El JSON trae también el campo secret, con el valor o su estado, y no se lee.
+func parseSecrets(data []byte) ([]string, error) {
+	var listed struct {
+		Secrets []struct {
+			Name string `json:"name"`
+		} `json:"secrets"`
+	}
+	if err := json.Unmarshal(data, &listed); err != nil {
+		return nil, fmt.Errorf("leer sbx secret ls --json: %w: %w", ErrUnavailable, err)
+	}
+	names := make([]string, 0, len(listed.Secrets))
+	for _, secret := range listed.Secrets {
+		names = append(names, secret.Name)
+	}
+	return names, nil
+}
+
+// templateCreated devuelve, de la salida de sbx template ls --json, la fecha de creación de la
+// imagen de la plantilla tag y si está. created_at solo se lee en la que se busca.
+func templateCreated(data []byte, tag string) (time.Time, bool, error) {
+	var listed []struct {
+		Repository string `json:"repository"`
+		Tag        string `json:"tag"`
+		CreatedAt  string `json:"created_at"`
+	}
+	if err := json.Unmarshal(data, &listed); err != nil {
+		return time.Time{}, false, fmt.Errorf("leer sbx template ls --json: %w: %w", ErrUnavailable, err)
+	}
+	repo, version := imageRef(tag)
+	for _, l := range listed {
+		if l.Repository != repo || l.Tag != version {
+			continue
+		}
+		created, err := time.Parse(time.RFC3339, l.CreatedAt)
+		if err != nil {
+			return time.Time{}, false, fmt.Errorf("leer la fecha de la plantilla %s en sbx template ls --json: %w: %w", tag, ErrUnavailable, err)
+		}
+		return created, true, nil
+	}
+	return time.Time{}, false, nil
+}
+
+// imageRef separa ref en repositorio y etiqueta con la forma completa que guarda sbx, la que
+// normaliza Docker: factory-x:v1 es docker.io/library/factory-x y v1; sin etiqueta, latest.
+func imageRef(ref string) (repo, tag string) {
+	repo, tag = ref, "latest"
+	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		repo, tag = ref[:i], ref[i+1:]
+	}
+	first, _, found := strings.Cut(repo, "/")
+	switch {
+	case !found:
+		return "docker.io/library/" + repo, tag
+	case strings.ContainsAny(first, ".:") || first == "localhost":
+		return repo, tag
+	default:
+		return "docker.io/" + repo, tag
+	}
 }
