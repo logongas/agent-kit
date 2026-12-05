@@ -596,7 +596,7 @@ Los formatos que no cambian están hoy en `formatos.md` («Los comentarios de Hu
 - Dueño y repositorio se sanean: minúsculas, y lo que no sea `[a-z0-9-]` pasa a `-`. Al sanear, dos repositorios distintos pueden dar el mismo nombre (`a-b/c` y `a/b-c` dan `a-b-c`; `my.repo` y `my-repo`, igual), así que el prefijo lleva **siempre** 6 hexadecimales del SHA-256 de `dueño/repo`: `<dueño>-<repo>-<hash>-`. El cerrojo de la factoría usa el mismo nombre (6.1, paso 2).
 - Del issue: `<dueño>-<repo>-<hash>-issue-N`, único en la máquina.
 - Red de seguridad: `<dueño>-<repo>-<hash>-verificar-<rama saneada>`.
-- *A comprobar al implementar*: el límite de longitud de los nombres de sbx. Si un nombre lo pasa, se recorta la parte `<dueño>-<repo>` (el hash se queda, así que sigue siendo único).
+- Límite de longitud de los nombres de sbx: 63 caracteres (medido con sbx 0.55). La parte `<dueño>-<repo>` se recorta **siempre** a 30 caracteres, una sola vez en el prefijo (el hash se queda, así que sigue siendo único), para que todos los sandboxes de una factoría tengan el mismo prefijo y quepan `issue-` y cualquier número; en el de verificación, si aun así pasa de 63, se corta el final de la rama. *Cambiado en la tarea 20 por decisión de la persona*: antes se recortaba solo si un nombre pasaba del límite.
 - sbx no tiene etiquetas: un sandbox es de una factoría si su nombre lleva su prefijo **y** su workspace es el clon de esa factoría. Los demás no se tocan nunca.
 
 #### 8.2 Creación
@@ -648,7 +648,7 @@ Cuando sbx se actualiza, su daemon sigue con la versión vieja y **todas** las �
 
 - El sandbox del issue vive mientras el issue está **en el bucle** (se conserva entre vueltas, con sus dependencias de Maven y npm ya descargadas). Se borra al abrir una ronda (Humano), al cerrar o descartar, y en la limpieza. Para una vuelta de respuesta se crea uno nuevo y se borra después si el resultado no es `Pendiente` o si la sesión falla.
 - Cada vuelta sube lo que vale de su sandbox antes de acabar, así que fuera de una vuelta un sandbox no tiene nada pendiente: lo que haya sin subir es de una vuelta cortada y **nunca se sube** (4.7, caso 4). Por eso cada vuelta empieza dejando el sandbox en `origin/issue-N` (8.4).
-- Borrar un sandbox: **primero sus reglas de red** (sbx las guarda aunque el sandbox ya no exista; se quitan una a una por id, sin pregunta de confirmación) y después `sbx rm`, también sin confirmación.
+- Borrar un sandbox: **primero sus reglas de red** (se quitan una a una por id, sin pregunta de confirmación; con sbx 0.55 `sbx rm` ya las borra y no se pueden añadir a un sandbox que no existe, pero versiones anteriores las guardaban aunque el sandbox ya no existiera, así que el Engine las quita igual por si vuelve a pasar. *Corregido en la tarea 20 por decisión de la persona*, con lo medido) y después `sbx rm`, también sin confirmación.
 
 #### 8.9 Plantilla
 

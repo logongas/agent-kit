@@ -1,0 +1,23 @@
+// Package sandbox maneja los sandboxes de sbx (Docker Sandboxes) de la factoría con el CLI de sbx,
+// lanzado con proc.
+//
+// Lo aprendido de sbx, que no se ve en el código:
+//
+//   - El límite de una orden va dentro del sandbox (timeout): matar sbx exec en el host no mata lo
+//     de dentro. Medido: con SIGTERM a sbx exec, sbx sale con 1 («context canceled») y la orden
+//     sigue viva dentro. Por eso pasar el límite del host es timeout con cualquier código, y tras
+//     un timeout se para el sandbox.
+//   - 124 es el timeout de dentro; 137, un SIGKILL dentro (también a través de timeout), que no es
+//     timeout. 125 es que sbx no ha podido lanzar la orden (p. ej. el sandbox no existe); 127, que
+//     falta la orden.
+//   - Nunca la terminal como entrada y siempre --no-input: tras una actualización, sbx pregunta si
+//     reinicia su daemon y se queda esperando la respuesta (en un grupo de fondo, parado por
+//     SIGTTIN).
+//   - El remoto sandbox-<n> del clon solo existe con el sandbox en marcha: sbx lo quita al pararlo
+//     y lo repone al arrancarlo (Wake).
+//   - Reglas de red: en sbx 0.55, sbx rm borra las reglas --sandbox del sandbox y no se puede
+//     añadir una a un sandbox que no existe, pero la versión en bash las vio sobrevivir al sandbox
+//     con un sbx anterior. Por eso Remove las quita antes una a una por id, desde el listado
+//     global: policy ls <n>, stop y rm fallan con 1 si el sandbox no existe. policy rm --sandbox
+//     <n> no mira si existe: busca la regla en las de <n>.
+package sandbox

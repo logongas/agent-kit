@@ -79,6 +79,12 @@ Reglas al tocar el código:
   no las ven. Se comprueba que compilan con `go vet -tags e2e ./...` y
   `golangci-lint run --build-tags e2e`, y solo las lanza la persona, porque escriben en GitHub. Cómo
   se lanzan y qué dejan, en [el cliente de GitHub](github.md#prueba-contra-github-e2e).
+- **Las pruebas contra sbx real llevan `//go:build integration`** y solo corren con
+  `SF_IT_SBX=1`: `SF_IT_SBX=1 go test -tags integration ./engine/internal/sandbox/...` (unos 26 s).
+  Solo crean sandboxes con el prefijo de prueba (`sfit-`) y los borran al acabar; los sandboxes de
+  la persona no se tocan. `go test ./...` y `golangci-lint run` no las ven: el linter se pasa
+  también con `golangci-lint run --build-tags integration`, y que compilan se comprueba con
+  `go vet -tags integration ./...`. Qué necesitan, en [sandbox](sandbox.md#pruebas).
 - `go vet`, que también lanza `go test`, avisa de un verbo que no casa con el tipo (`%d` sobre un
   string) si el formato es un literal. Un test que pruebe varios verbos sobre el mismo valor los
   pone en una variable (`for _, verb := range []string{...}`).

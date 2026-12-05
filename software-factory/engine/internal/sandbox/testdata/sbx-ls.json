@@ -1,0 +1,67 @@
+[
+  {
+    "name": "ejemplo-proyecto-0a1b2c-issue-3",
+    "id": "5f0c1d2e3a4b",
+    "agent": "claude",
+    "status": "running",
+    "last_used_at": "2026-12-04T10:15:00Z",
+    "mounts": [
+      "/srv/otra-factoria/clon:/run/sandbox/source:ro",
+      "/srv/otra-factoria/clon:/srv/otra-factoria/clon"
+    ],
+    "workspaces": ["/srv/otra-factoria/clon"],
+    "created_at": "2026-12-04T09:00:00Z"
+  },
+  {
+    "name": "otro-repo-9f8e7d-issue-1",
+    "id": "6a1b2c3d4e5f",
+    "agent": "claude",
+    "status": "running",
+    "last_used_at": "2026-12-04T10:20:00Z",
+    "mounts": [
+      "/srv/factoria/clon:/run/sandbox/source:ro",
+      "/srv/factoria/clon:/srv/factoria/clon"
+    ],
+    "workspaces": ["/srv/factoria/clon"],
+    "created_at": "2026-12-04T09:05:00Z"
+  },
+  {
+    "name": "ejemplo-proyecto-0a1b2c-issue-1",
+    "id": "7b2c3d4e5f6a",
+    "agent": "claude",
+    "status": "running",
+    "last_used_at": "2026-12-04T10:25:00Z",
+    "mounts": [
+      "/srv/factoria/clon:/run/sandbox/source:ro",
+      "/srv/factoria/clon:/srv/factoria/clon"
+    ],
+    "workspaces": ["/srv/factoria/clon"],
+    "created_at": "2026-12-04T09:10:00Z"
+  },
+  {
+    "name": "ejemplo-proyecto-0a1b2c-verificar-main",
+    "id": "8c3d4e5f6a7b",
+    "agent": "claude",
+    "status": "stopped",
+    "last_used_at": "2026-12-04T08:00:00Z",
+    "mounts": [
+      "/srv/factoria/clon/:/run/sandbox/source:ro",
+      "/srv/factoria/clon/:/srv/factoria/clon"
+    ],
+    "workspaces": ["/srv/factoria/clon/"],
+    "created_at": "2026-12-03T18:00:00Z"
+  },
+  {
+    "name": "claude-ejemplo",
+    "id": "9d4e5f6a7b8c",
+    "agent": "claude",
+    "status": "running",
+    "last_used_at": "2026-12-04T11:00:00Z",
+    "mounts": [
+      "/srv/proyectos/ejemplo:/run/sandbox/source:ro",
+      "/srv/proyectos/ejemplo:/srv/proyectos/ejemplo"
+    ],
+    "workspaces": ["/srv/proyectos/ejemplo"],
+    "created_at": "2026-12-01T12:00:00Z"
+  }
+]

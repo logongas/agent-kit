@@ -37,7 +37,7 @@ En `cleanup.go`:
 3. **Vuelta cortada por una caída** (especificación §6.2 paso 12, §9.3, decisión 49): no hay código nuevo en `factory`. La `iniciada` sin final la cuenta `telemetry.ConsecutiveFailures` como `fallo` «vuelta cortada» (tarea 10). Aquí se prueba de punta a punta.
 4. **Limpieza al arrancar** (especificación §6.1 paso 10; arquitectura §6 «Arranque» paso 5), al final de `Start`. **Nunca se sube nada de un sandbox** y la telemetría no se toca:
    - `RemoveLabelEverywhere("agente trabajando")`.
-   - Para cada sandbox de `boxes.Ours()`:
+   - Para cada sandbox de `boxes.Ours()`, clasificado con `sandbox.ParseName(sandbox.Prefix(cfg.Repo), name)` (tarea 20; si da `ok` false, se deja como está):
      - de issue en el bucle (abierto y en Pendiente o en una fase): se conserva y se devuelve a `origin/issue-N` con `boxes.ResetTo(name, "issue-N", <SHA de origin/issue-N>)` (cancela operaciones a medias, `reset --hard` y `clean -dx`; también lo que ignora git dentro del clon; las cachés de fuera se quedan);
      - de issue en el bucle **sin `origin/issue-N`** (la rama ya no existe): `Remove`; el paso 7 de la vuelta crea la rama otra vez desde `origin/<rama>`;
      - de issue fuera del bucle (cerrado, Backlog, Humano, Respondido o Hecho): `Remove` con sus reglas de red;

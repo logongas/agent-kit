@@ -32,6 +32,7 @@ Tareas 08, 15, 19 y 22 (los tipos de `brain`, `git`, `github` y `sandbox`).
      - cada sandbox es un repositorio git local añadido como remoto `sandbox-<n>` del clon del Engine, así que `git.FetchSandbox` es real;
      - `Run` llama a una función de la prueba (el «agente») que hace commits en ese repositorio y devuelve un stdout de claude con `structured_output`;
      - `Prepare`, `ResetTo`, `GitState`, `CommitLeftovers`, `StartMerge`, `MergeInProgress` y `AbortMerge` son git real sobre ese repositorio, con las mismas reglas que `sandbox.Sandboxes` (tarea 21: `Prepare` siempre acaba en `ResetTo`; `emptyMsg` "" sin commit vacío);
+     - los nombres salen de `sandbox.Prefix(cfg.Repo)`, `sandbox.IssueName` y `sandbox.VerifyName` (tarea 20), y no de un formato propio;
      - `Exists` dice si el sandbox existe; un sandbox que **desaparece** (borrado a mano) hace que sus órdenes den `sandbox.ErrUnavailable` y `Exists` false;
      - registra llamadas e inyecta fallos (`ErrUnavailable`, `TimedOut`, `Prepare` que falla con `Exists` respondiendo o con `Exists` en error, un agente que deja un rebase a medias u otra rama sacada, salida con la cuota de Claude agotada).
    - Un *helper* que monta un «origin» bare, el clon del Engine (`git.Clone` con la rama de desarrollo, tarea 14) y la configuración en `t.TempDir()`. Puede poner un hook `pre-receive` en el bare para que un push dé `*git.PushRefusedError` (git real, sin fake).

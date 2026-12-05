@@ -1,5 +1,5 @@
 ---
-description: Cómo cargar Go y golangci-lint en la shell, cómo se comporta sbx con los secretos al prepararlo o limpiarlo sin terminal y qué deja un sandbox de usar y tirar de claude.
+description: Cómo cargar Go y golangci-lint en la shell, cómo se comporta sbx con los secretos al prepararlo o limpiarlo sin terminal y qué hay que respetar con un sandbox de usar y tirar para pruebas a mano.
 ---
 
 # Entorno de la máquina para la Software Factory
@@ -32,7 +32,9 @@ dice `command not found`, falta esto. No se instala nada.
 
 ## Sandboxes de usar y tirar para pruebas a mano
 
-- `sbx create … claude <carpeta>` avisa de que «claude now ships as a kit» y usa
-  `docker.io/sbx/claude:latest`. El sandbox lleva una regla de red del kit que no se puede editar y
-  que desaparece sola con `sbx rm`: al limpiar no hay que borrar reglas de red a mano.
+- Se crean con un nombre que no pueda chocar con los de la persona ni con los de una factoría, y al
+  acabar se borran con `sbx --no-input rm --force <n>`. Los demás sandboxes de la máquina no se
+  tocan.
+- Qué hace sbx al crearlos y borrarlos (el aviso del kit de claude, su regla de red, que `sbx rm`
+  ya quita) y el resto de lo medido, en [sandbox](sandbox.md#cómo-se-comporta-de-verdad-sbx-v0550).
 - Cómo se sacan con ellos salidas de `claude -p` para las pruebas, en [agent](agent.md).

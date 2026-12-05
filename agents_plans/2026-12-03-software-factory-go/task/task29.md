@@ -23,7 +23,7 @@ Tarea 27.
 En `finish.go`:
 
 1. **`safetyNet(ctx, t, branch, ref string) (ok bool, out string, err error)`** (especificación §8.7):
-   - Nombre `VerifyName(prefix, branch)`. Si existe uno de una verificación cortada (`Exists`), se borra.
+   - Nombre `VerifyName(prefix, branch)`, con `prefix = sandbox.Prefix(cfg.Repo)` (tarea 20). Si existe uno de una verificación cortada (`Exists`), se borra.
    - `Prepare(name, branch, ref)`: un sandbox **nuevo**, con plantilla, identidad y red, y el clon en `ref` con `ResetTo` (arquitectura §3.11). La rama viene del clon del Engine, aunque no esté en GitHub:
      - para el issue, `Prepare(name, "issue-N", "refs/remotes/origin/issue-N")`: la rama no existe en el sandbox y `ResetTo` la crea (`switch -c`);
      - para el cierre (tarea 31), `Prepare(name, <rama>, "refs/heads/<rama>")`: la rama de desarrollo **ya existe** en el sandbox (su clon parte de la rama activa del clon del Engine), así que `ResetTo` hace `switch` y la deja en el squash sin subir.

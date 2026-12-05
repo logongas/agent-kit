@@ -1266,3 +1266,68 @@ una sola vez después de escribir: falla por el retraso de GitHub, aunque todo e
 cerrados. Si se corta a mano, los issues los recoge la P0 por el prefijo `[e2e:`, pero el proyecto
 `[e2e:github]` hay que borrarlo a mano. Cómo se lanza, en
 [github.md](github.md#prueba-contra-github-e2e).
+
+## ADR-83 · El prefijo de los sandboxes sale de la función pura `sandbox.Prefix`, que recorta siempre, y `ParseName` es su inversa
+
+**Contexto:** `factory` necesita el prefijo de la factoría para llamar a `IssueName` y
+`VerifyName`, la limpieza al arrancar tiene que saber de qué es cada sandbox de `Ours`, y el fake de
+`Sandboxes` de las pruebas de `factory` tiene que dar los mismos nombres. sbx no acepta más de 63
+caracteres, y `<dueño>-<repo>` puede ser largo.
+**Decisión:**
+- `Prefix(repo config.Repo)` es una función pura exportada, que usa también `New`. Recorta
+  **siempre** `<dueño>-<repo>` a 30 caracteres, una sola vez, y deja el hash (especificación §8.1,
+  arquitectura §3.11): el prefijo mide como mucho 38 y quedan 25 para `issue-` y los 19 dígitos de
+  un int64.
+- `VerifyName` corta además el final de la rama si el nombre pasa de 63, y quita siempre los `-`
+  finales, que sbx no acepta.
+- `ParseName(prefix, name)` es la inversa, con comprobación de ida y vuelta. La limpieza y el fake
+  usan estas funciones y no conocen la forma de los nombres.
+
+**Alternativas descartadas:** un método `Prefix()` en `Sandboxes`: sería un getter de un dato de
+configuración dentro de una interfaz de borde, y el fake podría inventarse otro prefijo. Recortar
+cada nombre por separado solo si pasa del límite, y reconocerlos por `-<hash>-`: los sandboxes de una
+factoría tendrían prefijos distintos y tres funciones conocerían la forma interna del prefijo. Un
+hash de la rama en el nombre de verificación: no hace falta, porque que dos ramas den el mismo
+nombre no estorba (ver Consecuencias).
+**Consecuencias:** dos ramas pueden dar el mismo sandbox de verificación; no estorba, porque una
+factoría verifica una rama cada vez y tira el sandbox si ya existe. `ParseName` no devuelve la
+rama, que puede estar cortada. Un nombre con el prefijo que no sale de `IssueName` ni de
+`VerifyName` da `ok` false y la limpieza lo deja como está.
+
+## ADR-84 · `Remove` busca las reglas en el listado global y `Stop` de un sandbox que no existe da `nil`
+
+**Contexto:** `sbx policy ls <n>`, `sbx stop` y `sbx rm` fallan con rc 1 si el sandbox no existe,
+igual que si falla sbx (medido con sbx 0.55). `Remove` tiene que quitar las reglas de red de un
+sandbox aunque ya no exista (especificación §8.8), y la limpieza y los errores pueden llamar a
+`Stop` o a `Remove` sobre un sandbox que alguien ha borrado a mano.
+**Decisión:**
+- `Remove` lee `sbx policy ls --json` global y quita, una a una por id con `--force`, las reglas con
+  `applies_to` `sandbox:<n>`, de red y `editable` (las del kit no lo son). Después lanza
+  `sbx rm --force` solo si el sandbox existe según `sbx ls`.
+- `Stop` mira antes `Exists` y, si no existe, devuelve `nil` sin lanzar `sbx stop`, como la versión
+  en bash.
+
+**Alternativas descartadas:** `sbx policy ls <n> --json`: falla si el sandbox no existe y entonces
+sus reglas no se quitarían.
+**Consecuencias:** `Remove` es idempotente (un segundo `Remove` da `nil`) y cada `Stop` y `Remove`
+lanza un `sbx ls` más. Un fallo de sbx sigue siendo error con `ErrUnavailable`.
+
+## ADR-85 · `sandbox` tiene su propia copia del saneado de nombres, sin exportarlo de `config`
+
+**Contexto:** `VerifyName` sanea la rama con las mismas reglas (`[a-z0-9-]`, minúsculas) que
+`config.Repo.Slug` usa para dueño y repositorio.
+**Decisión:** `sanitize` está duplicado en
+[`names.go`](/software-factory/engine/internal/sandbox/names.go).
+**Alternativas descartadas:** exportarlo de `config`: amplía una API que arquitectura §3.1 deja
+cerrada, y son las reglas de nombres de sbx, que son de `sandbox`.
+**Consecuencias:** si cambian las reglas de nombres de sbx, hay que cambiar las dos copias.
+
+## ADR-86 · El límite de dentro de `Run` se redondea hacia arriba a segundos, como mínimo 1, y el del host es ese más 300 s
+
+**Contexto:** `Run` pasa el límite, en segundos enteros, a `timeout <s>` dentro del sandbox, y
+`timeout 0` no pone límite. El del host es `límite + 300 s` (arquitectura §3.11).
+**Decisión:** `<s>` es el límite redondeado hacia arriba a segundos, como mínimo 1, y el límite del
+host es `<s>` más 300 s.
+**Alternativas descartadas:** truncar: un límite de menos de un segundo daría `timeout 0`, sin
+límite.
+**Consecuencias:** una orden puede durar dentro hasta casi un segundo más de lo pedido.
