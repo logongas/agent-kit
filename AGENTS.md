@@ -76,4 +76,4 @@ El instalador propone como valores por defecto la plataforma que dice la URL de 
 
 ## Wiki y planes
 
-La wiki es una carpeta normal de Markdown que empieza vacía: no hay plantilla. Cómo se lee y cómo se escribe lo dicen los skills globales `k-wiki-read` y `k-wiki-update`, y su descripción dice cuándo se usan, así que el `AGENTS.md` del proyecto no tiene que decir nada de la wiki. Los planes los escriben y aplican `do-plan` y `do-plan-aplicar`. En los dos, una ruta con `/` inicial parte de la raíz del repositorio.
+La wiki es una carpeta normal de Markdown que empieza vacía: no hay plantilla. Cómo se lee y cómo se escribe lo dice el skill global `k-wiki`, y su descripción dice cuándo se usan, así que el `AGENTS.md` del proyecto no tiene que decir nada de la wiki. Los planes los escriben y aplican `do-plan` y `do-plan-aplicar`. En los dos, una ruta con `/` inicial parte de la raíz del repositorio.
