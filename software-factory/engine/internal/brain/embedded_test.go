@@ -35,10 +35,10 @@ func TestEmbeddedJavaAngular(t *testing.T) {
 	}
 }
 
-// Los k-wiki-* del Brain son una copia de los de agent-kit (arquitectura decisión 2): en el sandbox
+// El k-wiki del Brain es una copia del de agent-kit (arquitectura decisión 2): en el sandbox
 // no hay agent-kit.
 func TestKWikiCopies(t *testing.T) {
-	for _, skill := range []string{"k-wiki-read", "k-wiki-update"} {
+	for _, skill := range []string{"k-wiki"} {
 		// La ruta es relativa a esta carpeta: ../skills/global desde la raíz del módulo.
 		orig := "../../../../skills/global/" + skill
 		if _, err := os.Stat(orig); errors.Is(err, fs.ErrNotExist) {
@@ -95,8 +95,7 @@ func TestEmbeddedHomeTar(t *testing.T) {
 	}
 	for _, name := range []string{
 		".claude/skills/do-factory-siguiente-fase/SKILL.md",
-		".claude/skills/k-wiki-read/SKILL.md",
-		".claude/skills/k-wiki-update/SKILL.md",
+		".claude/skills/k-wiki/SKILL.md",
 		"factory/",
 		"factory/esquemas/",
 		"factory/entrada.json",

@@ -1,5 +1,5 @@
 ---
-description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki-* o la carpeta agents/, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
+description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
 ---
 
 # El Brain (paquete `brain`)
@@ -52,9 +52,9 @@ y descompone con NFKD (ADR-26). Lo que hay que saber al usarlo:
 
 ## Skills del Brain
 
-- `k-wiki-read` y `k-wiki-update` de `brain/java-angular/skills/` son **copias exactas** de
-  [`/skills/global/`](/skills/global/): en el sandbox no hay agent-kit (arquitectura decisión 2). Al
-  cambiar un `skills/global/k-wiki-*` hay que volver a copiarlo al Brain. Lo vigila
+- `k-wiki` de `brain/java-angular/skills/` es una **copia exacta** de
+  [`/skills/global/k-wiki/`](/skills/global/k-wiki/): en el sandbox no hay agent-kit (arquitectura decisión 2). Al
+  cambiar `skills/global/k-wiki` hay que volver a copiarlo al Brain. Lo vigila
   `TestKWikiCopies` ([`embedded_test.go`](/software-factory/engine/internal/brain/embedded_test.go)),
   no el linter, y la prueba se salta si no encuentra los originales (el módulo copiado fuera de
   agent-kit).
