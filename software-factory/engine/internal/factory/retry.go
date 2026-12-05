@@ -32,8 +32,8 @@ func classify(err error) errClass {
 		errors.As(err, new(*github.BoardGoneError)), // boardOp ya ha rehecho el tablero una vez
 		errors.As(err, new(*git.RemoteError)),
 		errors.Is(err, git.ErrLimit),
-		// Con el issue elegido, quien usa el sandbox ha preguntado antes a Exists: si sbx responde,
-		// ya es un *failure.
+		// Con el issue elegido, quien usa el sandbox ha preguntado antes a Exists (boxErr): si sbx
+		// responde, ya es un *failure.
 		errors.Is(err, sandbox.ErrUnavailable),
 		errors.As(err, new(*startupError)):
 		return classInfra
@@ -65,6 +65,22 @@ func (f *factory) infra(ctx context.Context, what string, op func(context.Contex
 			return err
 		}
 	}
+}
+
+// boxErr es lo que hace factory con err, el error de una orden de f.boxes sobre el sandbox name
+// (arquitectura §3.11, decisión 9). Si sbx responde a Exists, exista el sandbox o no (alguien lo ha
+// borrado a mano, o no se puede usar), es un fallo del issue, *failure «sandbox: <err>», que infra
+// no repite y la vuelta siguiente arregla con Prepare. Si Exists también falla, sbx no responde: es
+// err, que infra toma por infraestructura y repite. Va dentro de la operación que se pasa a infra,
+// porque classify toma sandbox.ErrUnavailable siempre por infraestructura. Con la parada no pregunta.
+func (f *factory) boxErr(ctx context.Context, name string, err error) error {
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	if _, existsErr := f.boxes.Exists(ctx, name); existsErr != nil {
+		return err
+	}
+	return &failure{reason: "sandbox: " + err.Error()}
 }
 
 // unrepeatable da el *failure de un error de GitHub que repetir no arregla (especificación §6.9,

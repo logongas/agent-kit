@@ -224,7 +224,7 @@ func (f *factory) sbxNotReady(ctx context.Context) string {
 // origin/<rama>. Si origin/<rama> no está en el clon, error.
 func (f *factory) missingDoProyecto(ctx context.Context) ([]string, error) {
 	var missing []string
-	for _, path := range []string{".claude/skills/do-proyecto/SKILL.md", ".claude/skills/do-proyecto/proyecto.sh"} {
+	for _, path := range []string{doProyecto + "SKILL.md", doProyecto + "proyecto.sh"} {
 		ok, err := f.repo.HasFile(ctx, "origin/"+f.cfg.DevBranch, path)
 		if err != nil {
 			return nil, err

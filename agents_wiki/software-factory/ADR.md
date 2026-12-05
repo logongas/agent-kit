@@ -1775,3 +1775,87 @@ verdad, con el `work` y el `respond` completos.
 un mock parcial del propio objeto, y los únicos fakes de la arquitectura son los de GitHub y sbx.
 **Consecuencias:** una prueba de `factory` no cambia ningún método de `factory`: provoca los errores
 desde `fakeGitHub`, `fakeSandboxes`, git real o el agente falso.
+
+## ADR-112 · Todo error de `f.boxes` con el issue elegido pasa por `boxErr` dentro de la operación que se pasa a `infra`
+
+**Contexto:** un fallo al usar el sandbox del issue se clasifica en el momento con `Exists`: si sbx
+responde es del issue, si no es infraestructura (arquitectura decisión 9). `classify` toma
+`sandbox.ErrUnavailable` siempre por infraestructura: es una función pura sobre el error, sin `ctx`
+ni el nombre del sandbox, y se usa también antes de elegir el issue. Además `Prepare` falla sin
+`ErrUnavailable` en dos casos que no son de sbx (ADR-88).
+**Decisión:** la pregunta a `Exists` la hace `boxErr`
+([`retry.go`](/software-factory/engine/internal/factory/retry.go)) **dentro** de la operación que
+se pasa a `infra`, con **todo** error de `f.boxes`, no solo con `ErrUnavailable`. Si sbx responde,
+exista el sandbox o no, la operación devuelve ya el `*failure` «sandbox: <error>», que `infra` no
+repite y la vuelta siguiente arregla con `Prepare`; si `Exists` también falla, devuelve el error tal
+cual e `infra` espera o reinicia el daemon (ADR-110). Con la parada no pregunta.
+**Alternativas descartadas:** preguntar a `Exists` fuera de `infra`, con lo que devuelve: `infra`
+ya habría esperado y repetido con su backoff una orden sobre un sandbox borrado a mano, que no
+vuelve nunca. Preguntar en `classify`: dejaría de ser pura y no tiene el nombre del sandbox. Pasar
+por `Exists` solo `ErrUnavailable`: quien llama tendría que saber qué errores de `Prepare` lo
+llevan y cuáles no.
+**Consecuencias:** cada fallo de una orden de sbx cuesta un `sbx ls` más. Un sandbox borrado a mano
+durante la vuelta es un fallo del issue y cuenta para `fallos_max`.
+
+## ADR-113 · La línea de una sesión lleva el resultado de especificación §9.3 y los tokens de `usage`, como en bash; el motivo del fallo va aparte
+
+**Contexto:** especificación §9.3 da el orden del `resultado` de la línea de una sesión (`timeout`,
+`sin JSON`, el `subtype`, `sin esquema`, `success`) y pide «tokens de todos los modelos», pero no
+fija qué resultado lleva una sesión con la cuota agotada, ni qué pasa si claude sale con un código
+distinto de 0 y una salida válida; arquitectura §7 pone «rc 1» como motivo del fallo. La salida de
+cuota trae `subtype` `success`, `is_error` true y ningún `structured_output`, y `modelUsage` cuenta
+también lo que gastan los subagentes y no cuadra con `usage` (ver [agent.md](agent.md)). La
+versión en bash saca `resultado` del JSON con el `rc` aparte, y los `tokens` de `usage`; no trata
+la cuota.
+**Decisión** (del orquestador, porque la especificación no lo fijaba), en
+[`session.go`](/software-factory/engine/internal/factory/session.go):
+- El `resultado` de la línea es el orden de §9.3 tal cual, sin mirar el código salvo el 124. Una
+  sesión con cuota queda en `sin esquema`, con `error` true: la línea de sesión no tiene un
+  resultado propio para la cuota, que se ve en la línea de vuelta (`cuota`).
+- El motivo del `*failure` de la sesión es `timeout`; si no, con un código distinto de 0, «rc N»
+  aunque la salida diga otra cosa; si no, el resultado de la línea. Una sesión con rc 1 y JSON
+  válido deja la línea en `success` (y `error` false si `is_error` es false) y el motivo en «rc 1».
+- `sin JSON` es la sesión vacía, sin objeto de resultado, no un error de lectura aparte.
+- `tokens` son los de `usage`; `modelos` va aparte, modelo a modelo, desde `modelUsage`.
+
+**Alternativas descartadas:** sumar `modelUsage` en `tokens`: los jsonl de bash no tienen esa suma
+(el bloque de «Cerrado» se prueba contra ellos) y se perdería `razonamiento`, que solo está en
+`usage`. Que el motivo siga a la línea: se perdería el «rc N» que pide arquitectura §7, o la línea
+dejaría de decir lo que dio claude. Un resultado `cuota` en la línea de sesión: §9.3 no lo tiene y
+las tablas de bash no lo conocen. Pasar a la clasificación el error de lectura de la salida: la
+sesión vacía ya dice que no hubo objeto de resultado.
+**Consecuencias:** el motivo de la vuelta y el resultado de la línea pueden no coincidir. En las
+tablas de «Cerrado», una sesión con cuota sale como `sin esquema`. Un `subtype` con otro tipo, que
+queda vacío (ADR-22), cuenta como `sin JSON`.
+
+## ADR-114 · `land` escribe siempre la línea de la sesión y devuelve los commits subidos también con error
+
+**Contexto:** `land` es el único camino de un commit del sandbox a GitHub y el que escribe la línea
+de la sesión (arquitectura decisiones 19 y 30). Arquitectura §6 dice que devuelve los commits
+nuevos, pero no qué pasa si falla después de subirlos, si no puede traer la rama del sandbox, o si
+tras un push rechazado tampoco puede devolver el sandbox a `before`.
+**Decisión** ([`session.go`](/software-factory/engine/internal/factory/session.go)):
+- La línea se escribe siempre, salvo con la parada: también si no se ha podido traer la rama
+  (sandbox borrado, error de git), con lo que dio la sesión. Si `Append` falla, WARN y se sigue.
+- Devuelve los commits que ha subido también con error: falla después de subir si no puede
+  devolver el sandbox al HEAD traído en `decidir-fase` y `respuestas-*`.
+- Su error es un `*failure` propio (estado de git inválido, historia reescrita, ficheros
+  prohibidos, `Humano` o `Cerrar` con commits, push rechazado), infraestructura, la parada o un
+  error sin clase. El fallo o la cuota de la sesión no vuelven como error: están en el
+  `sessionOutcome`.
+- Si un push rechazado no puede devolver el sandbox a `before`, devuelve `errors.Join` de los dos:
+  `errors.As` da el motivo del push y `classify`, la clase del reset (la parada y `errWouldWait`
+  mandan sobre el fallo).
+- Quien llama marca una salida que ha pasado el esquema pero no vale (ADR-42) poniendo en el
+  `sessionOutcome` `fail = &failure{reason: resultNoSchema}` y `result = nil` antes de `land`; nunca
+  toca la línea.
+
+**Alternativas descartadas:** devolver `nil, err` con error: se perdería que los commits ya están
+en GitHub. Devolver el error de `Append`, como hace la línea de vuelta: pararía `land` con los
+commits sin subir ni descartar, por una línea que solo sirve para las tablas de «Cerrado». No
+escribir la línea si no se puede traer: §9.3 la pide también para las sesiones que fallan.
+Devolver solo el error del reset tras el push rechazado: se perdería el motivo. Que quien llama
+cambie el resultado de la línea: habría dos sitios que lo deciden.
+**Consecuencias:** quien llama mira `s.fail` y `s.quota` después de `land`, aunque `land` dé nil.
+Con la parada, la sesión no deja línea, como en bash. Si no se ha podido traer, un `Cerrar` con
+commits no sale como `sin esquema`: no se sabe si los tenía.

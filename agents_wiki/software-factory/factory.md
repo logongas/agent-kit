@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr) y el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante.
+description: Qué hay que respetar al tocar el arranque (qué error es un clon roto, permisos del clon, plantilla anterior y su carpeta temporal, sandboxes borrados tras el arreglo, al arrancar lo del issue también espera), el bucle y la vuelta (infraestructura como lista cerrada, dos backoffs, el cerrojo del daemon suelto al esperar y al reiniciar, la etiqueta en el defer, cierres cortados que se saltan, espera entre vueltas, stopped por nilerr), el tablero y la elección del issue (tarjeta sin columna, statusFor solo con columnas conocidas, ParseFilter) y las sesiones (todo error de f.boxes por boxErr dentro de infra, land único que escribe la línea de sesión, cómo se marca «sin esquema», qué devuelve land con error, motivo y resultado que no coinciden), y cómo son y se usan los fakes y los helpers de las pruebas de factory (fakeGitHub en memoria con las escrituras en orden y los errores inyectados por campos, el tablero borrado, fakeSandboxes sobre git real, newTestEnv y refusePushes, Run con synctest, sin costura en work y respond), qué contrato tienen que seguir, qué no simulan y cómo se coge su mutex, que no es reentrante, y cómo se simula una respuesta perdida de git.
 ---
 
 # El arranque y el bucle de la fábrica (paquete factory)
@@ -14,6 +14,7 @@ código ([`startup.go`](/software-factory/engine/internal/factory/startup.go),
 [`loop.go`](/software-factory/engine/internal/factory/loop.go),
 [`retry.go`](/software-factory/engine/internal/factory/retry.go),
 [`turn.go`](/software-factory/engine/internal/factory/turn.go),
+[`session.go`](/software-factory/engine/internal/factory/session.go),
 [`cleanup.go`](/software-factory/engine/internal/factory/cleanup.go),
 [`fake_test.go`](/software-factory/engine/internal/factory/fake_test.go)…). Aquí va lo que no se
 ve ahí.
@@ -69,6 +70,28 @@ ve ahí.
 - **`Run` mira la parada con `stopped(ctx)`, no con `ctx.Err()`**: con la parada devuelve nil a
   propósito, y el linter `nilerr` lo marca si se ve tras `ctx.Err()`. No se pone `//nolint` (ver
   [compilar y probar](compilar-y-probar.md)).
+
+## Reglas al tocar las sesiones (`runAgent` y `land`)
+
+- **Todo error de `f.boxes` con el issue elegido pasa por `boxErr`, dentro de la operación que se
+  pasa a `infra`** (ADR-112 de [ADR.md](ADR.md)): `f.infra(ctx, …, func(ctx) error { return
+  f.boxErr(ctx, name, f.boxes.X(…)) })`. Fuera de `infra`, un sandbox borrado a mano se esperaría
+  para siempre; sin `boxErr`, un `ErrUnavailable` sería infraestructura aunque sbx responda.
+- **`land` es el único que escribe la línea de la sesión** y decide su resultado (arquitectura
+  decisión 30). `runAgent` solo la prepara en el `sessionOutcome`, y su campo `line` no se toca en
+  ningún otro sitio. Si `runAgent` da error, la sesión no tiene línea.
+- **Quien llama marca una salida «sin esquema»** (la que pasa el esquema pero no vale, ADR-42)
+  poniendo `fail = &failure{reason: resultNoSchema}` y `result = nil` en el `sessionOutcome` antes
+  de `land`. Es la única forma: `land` lo ve, escribe la línea con `sin esquema` y descarta los
+  commits de `decidir-fase` y `respuestas-*` (ADR-114).
+- **Qué devuelve `land` con error** (ADR-114): los commits que ha subido, también con error. El
+  error es un `*failure` de `land`, infraestructura, la parada o un error sin clase; el fallo o la
+  cuota de la sesión no vuelven como error, así que quien llama mira `s.fail` y `s.quota` después
+  de `land` aunque dé nil. Un push rechazado que tampoco puede devolver el sandbox a `before` da
+  los dos errores juntos: el motivo se saca con `errors.As` y la clase, con `classify`.
+- **El motivo de la vuelta y el resultado de la línea pueden no coincidir** (ADR-113): con rc 1 y
+  JSON válido, el motivo es «rc 1» y la línea dice `success`; con la cuota, la línea dice
+  `sin esquema`.
 
 ## Reglas al tocar el tablero y la elección
 
@@ -191,7 +214,7 @@ demás se prueban reales.
 - **Las variables de paquete de las pruebas** (`planningStatuses`, `testGitEnv`) no se modifican
   nunca.
 
-## Pruebas del arranque y del bucle
+## Pruebas del arranque, del bucle y de las sesiones
 
 - **Todo lo que espera se prueba dentro de `synctest.Test`**: las esperas de `Run` e `infra` son
   minutos del reloj falso y la prueba acaba enseguida. Se comprueba cuánto ha esperado con
@@ -200,7 +223,8 @@ demás se prueban reales.
   da nil. Con el Engine en marcha, las llamadas se cuentan con `ghCalls` y `sbxCalls`, que cogen el
   mutex del fake.
 - **Las esperas se leen del log**: `waitsOf` e `infraWaits` dan, en orden, las que se han apuntado
-  con un mensaje. Una prueba que inyecta errores acaba con `requireSpent` (ADR-101).
+  con un mensaje. Una prueba que inyecta errores acaba con `requireSpent` (ADR-101), que mira las
+  colas de `fakeGitHub` y de `fakeSandboxes`.
 - **`startEnv`** (en [`startup_test.go`](/software-factory/engine/internal/factory/startup_test.go))
   es el entorno de las pruebas de `Start` y `Run`; `started` da la factoría ya arrancada con las
   llamadas y escrituras del arranque borradas, e `issueIn` abre un issue de la persona en una
@@ -209,3 +233,10 @@ demás se prueban reales.
 - **Sin costura en `work` y `respond`** (ADR-111): una prueba que necesita que fallen provoca el
   error con los fakes (`errs["AddLabel"]` con `lost`, un error en `Cards`) o espera a que `work` lo
   dé de verdad. No se añade un campo `func` a `factory` para cambiarlos.
+- **Una respuesta perdida de git se simula con un `proc.Runner` que lanza la orden real** y después
+  falsea su resultado (`lostPushAnswer` en
+  [`session_test.go`](/software-factory/engine/internal/factory/session_test.go), como
+  `deleteOnFetch` en `clone_test.go`): el `git push` llega al remoto y el envoltorio devuelve un 128
+  con «fatal: the remote end hung up unexpectedly», que `git` clasifica como `*git.RemoteError`. Se
+  monta abriendo el clon con `git.Open` sobre ese runner y se pone en `f.repo`. No se envuelve
+  `git.Repo` fabricando el error: se saltaría la clasificación real, y git se prueba real.

@@ -96,10 +96,17 @@ func runInBackground(t *testing.T, f *factory) (stop func()) {
 func requireSpent(t *testing.T, e *startEnv) {
 	t.Helper()
 	e.gh.mu.Lock()
-	defer e.gh.mu.Unlock()
 	for method, queue := range e.gh.errs {
 		if len(queue) > 0 {
-			t.Errorf("quedan %d errores sin gastar en %s", len(queue), method)
+			t.Errorf("quedan %d errores sin gastar en %s de GitHub", len(queue), method)
+		}
+	}
+	e.gh.mu.Unlock()
+	e.sbx.mu.Lock()
+	defer e.sbx.mu.Unlock()
+	for method, queue := range e.sbx.errs {
+		if len(queue) > 0 {
+			t.Errorf("quedan %d errores sin gastar en %s de sbx", len(queue), method)
 		}
 	}
 }

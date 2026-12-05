@@ -94,26 +94,26 @@ golangci-lint run
 
 Con `fakeSandboxes` y git real:
 
-- [ ] Un agente que hace dos commits y devuelve un JSON válido: los commits están en `origin/issue-N`, la sesión y la entrada están guardadas y hay una línea de telemetría `success`, escrita por `land`.
-- [ ] El tar copiado lleva `factory/entrada.json` y `factory/esquemas/<tipo>.v1.json` de los cinco tipos, con las fases del Brain en el de `decidir-fase`.
-- [ ] La entrada guardada solo tiene los comentarios de la fábrica, sin marcas. Un comentario ajeno, o uno de la cuenta del token sin marca, no entra.
-- [ ] `sessionResult`, con una tabla del orden de prioridad.
-- [ ] Timeout, rc 1, salida sin JSON y JSON que no cumple el esquema dan `*failure` con el motivo y una línea de telemetría.
-- [ ] Cuota agotada → sesión marcada como cuota, no `*failure` ni espera de infraestructura.
-- [ ] Sandbox borrado a mano (125 con `Exists` respondiendo) → `*failure` «sandbox: ...»; con sbx caído (`Exists` falla) → infraestructura, se espera y se repite.
-- [ ] `forbidden`, con una tabla por tipo de agente, también con `.claude/skills/do-proyecto/proyecto.sh` en cada tipo.
-- [ ] `discardCommits`, con una tabla de los casos 1-3, 6 y 7 de especificación §4.7 por tipo de agente (también con cuota).
-- [ ] `decidir-fase` que toca `src/x.java` → los commits no se suben, el sandbox vuelve a `before` y es `*failure` con «ficheros prohibidos».
-- [ ] Agente de `fase` que cambia `.claude/skills/do-proyecto/proyecto.sh` → prohibido y descartado.
-- [ ] Historia reescrita en un agente de `fase` → no se sube nada y es `*failure`.
-- [ ] Sesión que deja un rebase a medias u otra rama sacada → `*failure{"estado de git inválido"}`, nada subido y el sandbox en `issue-N` en `before`.
-- [ ] Fallo de `decidir-fase` con un commit → se descarta; fallo de `fase` con commits → se suben.
-- [ ] `decidir-fase` con un commit y cambios sin commit → el commit se sube y el sandbox queda limpio en el HEAD traído.
-- [ ] Respuesta `Cerrar` de `respuestas-*` con un commit → descartado y la línea de la sesión dice `sin esquema`.
-- [ ] **Push de `issue-N` rechazado** (otro clon sube a `origin/issue-N` durante la sesión) → `*failure{"push rechazado"}`, el sandbox vuelve a `before`, `origin/issue-N` queda como lo dejó el otro y la vuelta siguiente parte de ahí sin fallar.
-- [ ] Push rehusado por un hook `pre-receive` del bare → `*failure` «push rechazado por GitHub: <mensaje>», sin reintentar, y el sandbox en `before`.
-- [ ] Push cuya respuesta se pierde (el remoto sí lo recibió) → al reintentar, `RemoteSHA` ya cuadra y no se sube otra vez.
-- [ ] El token no aparece en ningún fichero de `sesiones/` ni de `issues/`.
+- [x] Un agente que hace dos commits y devuelve un JSON válido: los commits están en `origin/issue-N`, la sesión y la entrada están guardadas y hay una línea de telemetría `success`, escrita por `land`.
+- [x] El tar copiado lleva `factory/entrada.json` y `factory/esquemas/<tipo>.v1.json` de los cinco tipos, con las fases del Brain en el de `decidir-fase`.
+- [x] La entrada guardada solo tiene los comentarios de la fábrica, sin marcas. Un comentario ajeno, o uno de la cuenta del token sin marca, no entra.
+- [x] `sessionResult`, con una tabla del orden de prioridad.
+- [x] Timeout, rc 1, salida sin JSON y JSON que no cumple el esquema dan `*failure` con el motivo y una línea de telemetría.
+- [x] Cuota agotada → sesión marcada como cuota, no `*failure` ni espera de infraestructura.
+- [x] Sandbox borrado a mano (125 con `Exists` respondiendo) → `*failure` «sandbox: ...»; con sbx caído (`Exists` falla) → infraestructura, se espera y se repite.
+- [x] `forbidden`, con una tabla por tipo de agente, también con `.claude/skills/do-proyecto/proyecto.sh` en cada tipo.
+- [x] `discardCommits`, con una tabla de los casos 1-3, 6 y 7 de especificación §4.7 por tipo de agente (también con cuota).
+- [x] `decidir-fase` que toca `src/x.java` → los commits no se suben, el sandbox vuelve a `before` y es `*failure` con «ficheros prohibidos».
+- [x] Agente de `fase` que cambia `.claude/skills/do-proyecto/proyecto.sh` → prohibido y descartado.
+- [x] Historia reescrita en un agente de `fase` → no se sube nada y es `*failure`.
+- [x] Sesión que deja un rebase a medias u otra rama sacada → `*failure{"estado de git inválido"}`, nada subido y el sandbox en `issue-N` en `before`.
+- [x] Fallo de `decidir-fase` con un commit → se descarta; fallo de `fase` con commits → se suben.
+- [x] `decidir-fase` con un commit y cambios sin commit → el commit se sube y el sandbox queda limpio en el HEAD traído.
+- [x] Respuesta `Cerrar` de `respuestas-*` con un commit → descartado y la línea de la sesión dice `sin esquema`.
+- [x] **Push de `issue-N` rechazado** (otro clon sube a `origin/issue-N` durante la sesión) → `*failure{"push rechazado"}`, el sandbox vuelve a `before`, `origin/issue-N` queda como lo dejó el otro y la vuelta siguiente parte de ahí sin fallar.
+- [x] Push rehusado por un hook `pre-receive` del bare → `*failure` «push rechazado por GitHub: <mensaje>», sin reintentar, y el sandbox en `before`.
+- [x] Push cuya respuesta se pierde (el remoto sí lo recibió) → al reintentar, `RemoteSHA` ya cuadra y no se sube otra vez.
+- [x] El token no aparece en ningún fichero de `sesiones/` ni de `issues/`.
 
 ## Cambios respecto al plan
 

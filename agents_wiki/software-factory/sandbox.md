@@ -35,7 +35,8 @@ preparan los secretos de sbx en la máquina, en [entorno](entorno.md).
   entiende (ADR-88), y **los fallos del tar de la imagen** en `BuildTemplate` (crearlo, cerrarlo y
   borrarlo, ADR-93). Qué cubre y su texto los decidió la persona (arquitectura §3.11 y §7). En los
   métodos que trabajan sobre un sandbox, `factory` pregunta a `Exists` si es infraestructura o un
-  fallo del issue.
+  fallo del issue, con `boxErr` dentro de la operación de `infra` (ADR-112; ver
+  [factory.md](factory.md)).
   - **`Run` queda fuera**: el código de la orden de dentro vuelve en `Exit.Code`, sin error; solo
     el 125 o no poder lanzar sbx dan `ErrUnavailable` (arquitectura §3.11 y §6).
   - **`Prepare` falla sin `ErrUnavailable`** si no hay plantilla (`SetTemplate`) o si el sandbox

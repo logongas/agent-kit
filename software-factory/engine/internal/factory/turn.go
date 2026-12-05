@@ -24,6 +24,7 @@ type turnCtx struct {
 	column string // la columna de la tarjeta al elegirlo: la fase anterior
 	kind   string // telemetry.KindNormal o telemetry.KindAnswer
 	number int    // el número de la vuelta
+	folder string // carpeta_issue: la carpeta de planes del issue, que calculan work y respond
 	// open dice que su línea iniciada aún no tiene final: la escriben work y respond o, si la
 	// vuelta se corta, abandon.
 	open  bool

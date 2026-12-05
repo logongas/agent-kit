@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al escribir líneas de telemetria.jsonl, tocar sus cuentas (constantes de vuelta, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
+description: Qué hay que respetar al escribir líneas de telemetria.jsonl (la de sesión, con el resultado de §9.3 y los tokens de usage), tocar sus cuentas (constantes de vuelta, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
 ---
 
 # La telemetría de un issue (paquete `telemetry`)
@@ -28,6 +28,11 @@ que no se ve en el código.
   con `motivo: "vuelta cortada"`. Dan lo mismo con la vuelta en curso abierta o ya cerrada
   (ADR-36).
 - **Las cuentas siguen el orden del fichero**, nunca `inicio_ms`: el reloj puede ir hacia atrás.
+- **La línea de una sesión** la monta y la escribe `factory` (solo `land`, ver
+  [factory.md](factory.md)), con el `resultado` de especificación §9.3 tal cual y los `tokens` de
+  `usage`, como bash, no la suma de `modelos` (ADR-113). Una sesión con la cuota agotada queda en
+  `sin esquema`, y con rc 1 y JSON válido, en `success`: el código va en `rc`, y el motivo «rc N»,
+  en la línea de vuelta.
 
 ## Qué se salta al leer
 

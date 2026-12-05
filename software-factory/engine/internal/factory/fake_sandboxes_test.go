@@ -29,11 +29,15 @@ func preparedSandbox(t *testing.T, env *testEnv) (*fakeSandboxes, string) {
 	return sbx, name
 }
 
-// agentCommit hace como el agente, en el clon dir del sandbox, un commit msg que crea file, y
-// devuelve su SHA.
+// agentCommit hace como el agente, en el clon dir del sandbox, un commit msg que crea o cambia file
+// (con sus carpetas), y devuelve su SHA.
 func agentCommit(ctx context.Context, t *testing.T, dir, msg, file string) string {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, file), []byte(msg+"\n"), 0o600); err != nil {
+	p := filepath.Join(dir, file)
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(msg+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", msg}} {
