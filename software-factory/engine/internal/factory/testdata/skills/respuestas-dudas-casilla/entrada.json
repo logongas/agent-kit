@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "tipo": "respuestas-dudas",
+  "issue": {
+    "repositorio": "logongas/prueba-bucle-ralph",
+    "numero": 12,
+    "titulo": "Contador de tareas pendientes",
+    "cuerpo": "Encima de la lista, un texto que diga cuántas tareas quedan por completar.\n\n## Qué se quiere\n\n- **Cliente**: un contador de tareas pendientes (las no completadas) encima de la lista, que se actualiza al crear, completar o borrar una tarea, sin recargar la página.\n- **Servidor**: nada cambia.\n- **El texto exacto cuando no queda ninguna tarea pendiente lo decide la persona.**\n\n## Planes\n\n- `tareas.md`\n\n## Fuera de alcance\n\n- Filtrar la lista por estado.\n",
+    "url": "https://github.com/logongas/prueba-bucle-ralph/issues/12"
+  },
+  "comentarios": [
+    {
+      "fecha": "2026-11-30T09:30:29Z",
+      "texto": "### Fase: Planeando\n- **Antes**: Pendiente\n- **Motivo**: falta `tareas.md` (el único plan que pide el issue); escribirlo partiendo de que el contador «N/M tareas» ya existe por el issue #10 (`app.component.html:8`), y apuntar en `dudas.md` el texto exacto cuando no quede ninguna tarea pendiente, que decide la persona"
+    },
+    {
+      "fecha": "2026-11-30T09:31:26Z",
+      "texto": "### Informe de vuelta · Planeando\n\n- **Unidad de trabajo**: tareas.md (nuevo)\n- **Hecho**: escrito `tareas.md` con una tarea (TAREA-01: comprobar el contador «N/M tareas» que ya existe por el issue #10 y cubrir con test el caso «todas completadas»), sin tocar código de producción. Creados `progreso.md` y `notas.md`. El texto sin tareas pendientes queda en `dudas.md` (D-01), con opciones.\n- **Queda**: nada de planes; falta responder D-01, y después una tarea para aplicar el texto.\n- **Compila**: no se ha probado\n- **Tests**: no se han ejecutado\n- **Ha surgido**: dudas (D-01 en dudas.md)\n- **Commits**: 5fb4411 [Planeando] tareas.md (nuevo): comprobar el contador existente y duda del texto sin pendientes"
+    },
+    {
+      "fecha": "2026-11-30T09:32:42Z",
+      "texto": "### Fase: Humano\n- **Antes**: Planeando\n- **Motivo**: D-01 de dudas.md sigue sin resolver (qué texto muestra el contador cuando no queda ninguna tarea pendiente) y la decide la persona; hay que abrir la ronda de dudas y esperar su respuesta."
+    },
+    {
+      "fecha": "2026-11-30T09:32:44Z",
+      "texto": "### Dudas: falta tu respuesta\n@logongas, hay dudas que solo puedes responder tú.\n\n**Cómo responder** (desde GitHub):\n1. Marca **una casilla por pregunta** en este comentario.\n2. Si eliges «Otra», escribe un comentario tuyo con una línea `D-nn: ...` por duda.\n3. Cuando acabes, **mueve la tarjeta a Respondido**.\n\n#### D-01 · ¿Qué texto muestra el contador cuando no queda ninguna tarea pendiente?\n\nel contador existente muestra «N/M tareas» (N pendientes, M total). Con tareas pero todas completadas sale «0/M tareas». El issue dice que el texto exacto en ese caso lo decide la persona. Con la lista vacía se muestra «No hay tareas» y no aplica.\n\n- [x] «¡Todo hecho!» — sustituye al contador cuando hay tareas y todas están completadas (recomendada)\n- [ ] «0/M tareas» — se deja como está, sin texto especial\n- [ ] «No queda ninguna tarea pendiente» — frase explícita en lugar del contador\n- [ ] Otra: la escribo en un comentario `D-01: ...`\n\n- **Respuesta recomendada**: «¡Todo hecho!», porque es corto y distingue el caso de «0/M tareas», aunque la elección es de gusto.\n- **Descartado**: nada.\n- **Abierto**: el texto exacto, que decide la persona según el issue."
+    }
+  ],
+  "carpeta_issue": "agents_plans/12-contador-de-tareas-pendientes",
+  "rama": "developer",
+  "rama_issue": "issue-12",
+  "wiki": "agents_wiki",
+  "planes": "agents_plans",
+  "persona": "logongas",
+  "ronda": {
+    "tipo": "dudas",
+    "sha": "5fb4411c352ee215c111c1aaa24f3eaba14c88f2",
+    "url": "https://github.com/logongas/prueba-bucle-ralph/issues/12#issuecomment-7274353849",
+    "texto": "### Dudas: falta tu respuesta\n@logongas, hay dudas que solo puedes responder tú.\n\n**Cómo responder** (desde GitHub):\n1. Marca **una casilla por pregunta** en este comentario.\n2. Si eliges «Otra», escribe un comentario tuyo con una línea `D-nn: ...` por duda.\n3. Cuando acabes, **mueve la tarjeta a Respondido**.\n\n#### D-01 · ¿Qué texto muestra el contador cuando no queda ninguna tarea pendiente?\n\nel contador existente muestra «N/M tareas» (N pendientes, M total). Con tareas pero todas completadas sale «0/M tareas». El issue dice que el texto exacto en ese caso lo decide la persona. Con la lista vacía se muestra «No hay tareas» y no aplica.\n\n- [x] «¡Todo hecho!» — sustituye al contador cuando hay tareas y todas están completadas (recomendada)\n- [ ] «0/M tareas» — se deja como está, sin texto especial\n- [ ] «No queda ninguna tarea pendiente» — frase explícita en lugar del contador\n- [ ] Otra: la escribo en un comentario `D-01: ...`\n\n- **Respuesta recomendada**: «¡Todo hecho!», porque es corto y distingue el caso de «0/M tareas», aunque la elección es de gusto.\n- **Descartado**: nada.\n- **Abierto**: el texto exacto, que decide la persona según el issue.",
+    "posteriores": []
+  },
+  "vuelta": 4
+}

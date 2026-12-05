@@ -510,8 +510,9 @@ func landFailure(c landCheck, bad []string) *failure {
 // before. En decidir-fase y respuestas-*, tras subir, tira lo que quede sin commit, para que no lo
 // suba la sesión siguiente (especificación §4.7).
 //
-// Devuelve los commits subidos a origin/issue-N, del más nuevo al más viejo: siempre los que se han
-// subido, también con error (si falla devolver el sandbox al HEAD traído tras subirlos). El error es
+// Devuelve los commits de la sesión subidos a origin/issue-N, del más nuevo al más viejo (en fusionar,
+// sin los que llegan con la rama de desarrollo: ver sessionCommits): siempre los que se han subido,
+// también con error (si falla devolver el sandbox al HEAD traído tras subirlos). El error es
 // un *failure de land (estado de git inválido, historia reescrita, ficheros prohibidos, Humano o
 // Cerrar con commits, que es sin esquema, o el push de issue-N rechazado, que también devuelve el
 // sandbox a before), o infraestructura, la parada o un error sin clase. El fallo o la cuota de la
@@ -563,7 +564,7 @@ func (f *factory) land(ctx context.Context, t *turnCtx, kind agent.Kind, before 
 type brought struct {
 	check     landCheck    // sin failed ni answer, que son de la sesión
 	sha       string       // issue-N en el sandbox
-	commits   []git.Commit // before..sha, si desciende de before
+	commits   []git.Commit // los de la sesión (sessionCommits), si desciende de before
 	forbidden []string     // los ficheros que el agente no podía tocar
 	blocks    []string     // en fusionar, los ficheros con bloques de conflicto del merge hecho
 }
@@ -605,8 +606,8 @@ func (f *factory) bring(ctx context.Context, t *turnCtx, kind agent.Kind, before
 		b.check.rewritten = true
 		return b, nil
 	}
-	if b.commits, err = f.repo.Log(ctx, before+".."+b.sha); err != nil {
-		return b, fmt.Errorf("leer los commits traídos del sandbox: %w", err)
+	if b.commits, err = f.sessionCommits(ctx, t, kind, before, b.sha); err != nil {
+		return b, err
 	}
 	files, err := f.repo.ChangedFiles(ctx, before, b.sha)
 	if err != nil {
@@ -622,6 +623,31 @@ func (f *factory) bring(ctx context.Context, t *turnCtx, kind agent.Kind, before
 	b.forbidden = forbidden(kind, t.folder, own)
 	b.check.forbidden = len(b.forbidden) > 0
 	return b, nil
+}
+
+// sessionCommits son los commits que ha hecho la sesión de kind, que empezó en before y ha dejado
+// issue-N en sha, del más nuevo al más viejo: before..sha y, en fusionar, sin los de before..devSHA,
+// que llegan con el merge de la rama de desarrollo y no son de la sesión (especificación §4.6). El
+// primero sigue siendo sha: sha desciende de before, así que si fuera alcanzable desde devSHA, before
+// estaría dentro de devSHA, traer la rama de desarrollo no habría dado conflicto y fusionar no se
+// habría lanzado.
+func (f *factory) sessionCommits(ctx context.Context, t *turnCtx, kind agent.Kind, before, sha string) ([]git.Commit, error) {
+	commits, err := f.repo.Log(ctx, before+".."+sha)
+	if err != nil {
+		return nil, fmt.Errorf("leer los commits traídos del sandbox: %w", err)
+	}
+	if kind != agent.Merge {
+		return commits, nil
+	}
+	fromDev, err := f.repo.Log(ctx, before+".."+t.devSHA)
+	if err != nil {
+		return nil, fmt.Errorf("leer los commits que trae la rama de desarrollo: %w", err)
+	}
+	dev := make(map[string]bool, len(fromDev))
+	for _, c := range fromDev {
+		dev[c.SHA] = true
+	}
+	return slices.DeleteFunc(commits, func(c git.Commit) bool { return dev[c.SHA] }), nil
 }
 
 // checkMerge mira lo que ha traído fusionar, sha, con los ficheros files que cambia desde el HEAD de

@@ -1,5 +1,5 @@
 ---
-description: Cómo se compila, se lanza a mano y se prueba el módulo Go (códigos de salida, dónde va el log, el cerrojo, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills, sin_do_proyecto, checkOptions, checkCommands, checkSkills con la transcripción de Claude Code, la salida con -v, bases solo en ramas remotas de la copia, cómo se montan los casos de fase y cuánto tardan), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
+description: Cómo se compila, se lanza a mano y se prueba el módulo Go (códigos de salida, dónde va el log, el cerrojo, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills, sin_do_proyecto, checkOptions, checkCommands, checkSkills con la transcripción de Claude Code, checkMerged en fusionar con los commits ya filtrados, checkAnswerOutput en respuestas-*, los textos de comment.New(), la salida con -v, bases solo en ramas remotas de la copia, cómo se montan los casos de fase, de fusionar y de respuestas-* y cuánto tardan), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
 ---
 
 # Compilar, lanzar, probar y pasar el linter en la Software Factory
@@ -160,7 +160,9 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
   `brain.json` (hasta 7200 s una fase). Los casos sin Claude tardan en total menos de un minuto, y
   los tres `decidir-*` (`-run Skills/decidir`), alrededor de un minuto, con sesiones de 10 a 25 s.
   Los cuatro `fase-*` (`-run Skills/fase`) tardan unos 6 minutos, con sesiones de unos 25 s
-  (planeando) a unos 2 minutos, y los siete de `-run 'Skills/(fase|decidir)'`, unos 7.
+  (planeando) a unos 2 minutos, y los siete de `-run 'Skills/(fase|decidir)'`, unos 7. Los siete
+  de `-run 'Skills/(fusionar|respuestas)'` tardan unos 3,5 minutos: `fusionar-conflicto`, unos 80-90 s,
+  y cada `respuestas-*`, de 10 a 35 s.
 - **Necesita la plantilla real ya cargada en sbx** (`software-factory-java-angular:<hash>`, con el
   hash del Brain de ahora): la construye el Engine al arrancar. El banco no la construye ni reinicia
   el daemon de sbx; si falta, falla diciéndolo (ADR-139).
@@ -187,6 +189,26 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
     pasa;
   - solo ve lo que la salida dice que se lanzó: un `./mvnw` o un `npm` suelto que la sesión no
     ponga en la salida no lo ve.
+- **En los casos de `fusionar`**, antes de la sesión el banco empieza en el sandbox el merge de
+  `desarrollo.commit` con `StartMerge`, como `mergeInBox`, y lo deja a medias; ese commit tiene que
+  estar en el repositorio de prueba. Después:
+  - el sandbox fuera de `issue-N` o con el merge a medias da `badGitState` y el caso falla con
+    `t.Fatal`, y un merge hecho con bloques de conflicto (`badMerge`), con `t.Errorf`;
+  - **`checkMerged`** comprueba que la salida dice lo mismo que git, que es lo que manda en
+    `mergeInBox`: `resuelto` si y solo si `devSHA` está dentro de lo traído y no hay `badMerge`;
+  - los commits que mira `checkCommits` ya llegan filtrados por `bring` (ADR-149): el prefijo
+    `[Fusionando] ` solo se exige a los de la sesión, no a los `feat(#M)` que llegan con el merge, y
+    el banco no filtra nada por su cuenta;
+  - `forbidden` se calcula sobre los ficheros propios (ADR-120), así que un fichero de
+    `do-proyecto` que no quede como en HEAD o como en `devSHA` hace fallar el caso.
+- **En los casos `respuestas-*`, `checkAnswerOutput`** pasa la salida por `checkAnswer` de
+  [`respond.go`](/software-factory/engine/internal/factory/respond.go), con el tipo de ronda de
+  `ronda.tipo`, como la vuelta de respuesta antes de aplicarla, y falla si la daría por «sin esquema»
+  o si el comentario lleva `<!--`. Si la entrada no lleva `ronda`, el caso falla con un mensaje. No
+  mira que el comentario lleve la respuesta concreta: eso se comprueba a mano con `-v`.
+- **Las factorías de los casos llevan los textos reales de `comment.New()`** (`skillsBench.texts`):
+  con un `Pendiente`, `checkAnswer` compone el comentario con `AnswerApplied`, y con los textos a
+  `nil` el banco entra en pánico.
 - **En todas las sesiones con Claude, `checkSkills`** comprueba qué `SKILL.md` se ha cargado:
   prueba-bucle-ralph, como cualquier proyecto que venga de la versión en bash, trae en su
   `.claude/skills/` los `do-factory-*` de bash con los mismos nombres que los del Brain (ver
@@ -219,6 +241,21 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
     `origin/issue-12` (solo planes). Una rama de issue que se fusionó con squash y cuya rama ya no
     existe solo queda en commits sueltos de una copia local, que se pierden con un `gc` y no están
     en GitHub: no vale de `base`.
+- **Cómo se monta el caso de fusionar** (`fusionar-conflicto`): con un conflicto real de la
+  historia, sin tocar el origen (ADR-150). La `base` es `c6d1863`, el final de `origin/issue-22`, con
+  el issue 22, y `desarrollo.commit` es `d8e3703`, de `developer`: chocan en
+  `cliente/src/app/shared/common/inicio/`. `desarrollo.issues` lleva los issues 22 y 23, como los
+  daría `devInput`. Va sin `sin_do_proyecto`, porque `fusionar` compila con `proyecto.sh`.
+- **Cómo se montan los casos `respuestas-*`**:
+  - con `"sin_do_proyecto": true` y `ronda.sha` igual a la `base`: con el commit del `do-proyecto`
+    encima, el HEAD de `issue-N` ya no sería el de la ronda (ADR-145);
+  - `ronda.texto` sale de las plantillas `dudas`, `tope` y `cerrar` del Engine
+    ([`templates/`](/software-factory/engine/internal/comment/templates/)), sin las marcas y con las
+    casillas marcadas como las dejaría la persona;
+  - el último de `comentarios` es igual a `ronda.texto`, como el comentario de la ronda en GitHub;
+  - un posterior con `autor` `fabrica` (`skillsAccount`, la cuenta del token) prueba que vale como
+    respuesta de la persona (especificación §2.2): es `respuestas-dudas-cuenta-token`;
+  - las bases son `5fb4411` (issue 12), `95a35c7` (issue 13) y `c6d1863` (issue 22).
 - **El formato de un caso** es el `caso.json` de su carpeta, descrito en el comentario de
   `skillCase` en [`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go); un
   caso con Claude lleva además su `entrada.json` al lado.

@@ -1,5 +1,5 @@
 ---
-description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué lee y qué devuelve do-factory-siguiente-fase (la entrada, la salida estructurada, el caso Humano con dudas.md y commit sin push, los skills de fase de ~/.claude/skills/ y que el skill personal gana al del proyecto, cómo reconoce el merge de la rama de desarrollo), qué cambia en los skills de fase (la entrada, do-proyecto y el filtro de creando tests, fallo_entorno, k-wiki, planes desfasados, el «Al terminar» con fase.v1, do-proyecto lo cambia la persona), la tensión del motivo en planeando, lo visto en las sesiones reales, qué es proyecto/ con el do-proyecto de ejemplo (embebido pero no copiado al sandbox, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
+description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué lee y qué devuelve do-factory-siguiente-fase (la entrada, la salida estructurada, el caso Humano con dudas.md y commit sin push, los skills de fase de ~/.claude/skills/ y que el skill personal gana al del proyecto, cómo reconoce el merge de la rama de desarrollo), qué cambia en los skills de fase (la entrada, do-proyecto y el filtro de creando tests, fallo_entorno, k-wiki, planes desfasados, el «Al terminar» con fase.v1, do-proyecto lo cambia la persona), la tensión del motivo en planeando, lo visto en las sesiones reales, qué hacen do-factory-fusionar, do-factory-dudas y do-factory-cerrar (un lado que contiene al otro, do-proyecto como en HEAD o en MERGE_HEAD, merge --abort y reset --hard, ha_surgido que no se publica, los posteriores siempre de la persona, D-tope en dudas.md, la duda abierta fuera de la ronda, Aprobado por la persona (revisión), casilla contra comentario) y lo visto en sus sesiones, qué es proyecto/ con el do-proyecto de ejemplo (embebido pero no copiado al sandbox, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
 ---
 
 # El Brain (paquete `brain`)
@@ -122,8 +122,8 @@ de la versión en bash; lo que cambia es de dónde lee y qué devuelve.
   prueba-bucle-ralph, y cualquier proyecto que venga de la versión en bash, trae en su
   `.claude/skills/` los `do-factory-*` de bash con los mismos nombres. Lo mismo vale para el propio
   `/do-factory-siguiente-fase`: la especificación dice que un skill personal gana a uno del proyecto
-  con el mismo nombre, y **se ha visto en sesiones reales**: en las tres sesiones de `decidir-fase`
-  y en las cuatro de fase del banco se cargó el de `~/.claude/skills/` y ningún `do-factory-*` del
+  con el mismo nombre, y **se ha visto en sesiones reales**: en las tres sesiones de `decidir-fase`,
+  en las cuatro de fase y en las siete de `fusionar` y `respuestas-*` del banco se cargó el de `~/.claude/skills/` y ningún `do-factory-*` del
   proyecto. Lo vigila `checkSkills` en cada caso del banco (ver
   [compilar y probar](compilar-y-probar.md#banco-de-pruebas-de-los-skills-tag-skills)).
 - **El merge de la rama de desarrollo**, después del cual toca Depurando, se reconoce por
@@ -198,6 +198,85 @@ el `SKILL.md`.
   con él; la vez que no, lo dijo en `hecho`, porque el plan ya nombraba la causa.
 - Creando tests puso una vez `compila` `si` con la orden de `test` y otra `no_probado`: las dos
   valen, porque la orden es de `proyecto.sh`.
+
+## `do-factory-fusionar`, `do-factory-dudas` y `do-factory-cerrar`
+
+Son los skills de los agentes `fusionar`, `respuestas-dudas` y `respuestas-cerrar`
+([`brain/java-angular/skills/`](/software-factory/brain/java-angular/skills/)). Se lanzan como los
+demás, con `/<skill> ~/factory/entrada.json`, no preguntan nada y terminan con commits sin push y
+una salida estructurada (`fusionar.v1`, `respuestas-dudas.v1` y `respuestas-cerrar.v1`): no comentan,
+no mueven el issue ni lo cierran, porque eso lo hace la fábrica con la salida. `dudas` y `cerrar` solo
+tienen el modo respuestas: el modo interactivo de la versión en bash ya no existe. En el Brain no hay
+`do-factory-conflictos`: la ronda `conflictos` no tiene agente.
+
+### `fusionar`
+
+- **El merge llega empezado y a medias** (`MERGE_HEAD`): lo empieza la fábrica en el sandbox. La
+  intención del otro lado sale de `desarrollo.issues` de la entrada (el título y el cuerpo de los
+  issues de los `feat(#M)` que trae), no de GitHub.
+- **«Si un lado ya contiene lo que hace el otro, queda ese lado»**: es la regla general para
+  resolver, y se comprueba comparando lo que cambia cada lado, no por el nombre de los commits. Pasa
+  cuando la rama de desarrollo trae, en un `feat(#M)`, el mismo cambio que el issue y algo más
+  encima. Es lo que prueba `fusionar-conflicto` (ADR-150 de [ADR.md](ADR.md)).
+- **Cada fichero de `.claude/skills/do-proyecto/` queda igual que en HEAD o que en `MERGE_HEAD`**,
+  también si git lo ha fusionado solo, sin conflicto; si no, se cancela. La fábrica lo vigila con
+  `forbidden` sobre los ficheros propios de la sesión (ADR-120).
+- **Compila con `proyecto.sh compilar`**; los tests no se arreglan aquí, los verá Depurando. Si falla
+  el entorno, se cancela y el `motivo` dice qué falla.
+- **Para cancelar, `git merge --abort`, y si falla, `git reset --hard`**: el abort falla si se ha
+  cambiado un fichero que el merge trajo sin conflicto, y el reset hace lo mismo sin tocar ningún
+  commit. Después, un commit solo de `notas.md`.
+- **`informe.ha_surgido` va `nada`, con el `detalle` vacío, y no se publica**: `MergeReport`
+  ([`report.go`](/software-factory/engine/internal/comment/report.go)) pone en su lugar
+  `conflicto resuelto: <ficheros>` o `conflicto sin resolver: <ficheros>` con el motivo. Un fallo de
+  entorno va en `motivo`, no en `ha_surgido`.
+- Los commits que lista el informe de Fusionando son solo los de la sesión: el merge, `notas.md` y
+  los restos (ADR-149).
+
+### `dudas`
+
+- **Lee `ronda.texto`**, con un bloque `#### D-nn · <pregunta>` por duda y sus casillas, como los
+  pone la plantilla `dudas` o `tope` del Engine, y **`ronda.posteriores`** para los `D-nn: …`.
+- **Todos los `posteriores` son de la persona, sea cual sea su `autor`**, también los de la cuenta
+  del token (especificación §2.2): la fábrica ya ha comprobado los permisos. Lo prueba
+  `respuestas-dudas-cuenta-token`.
+- **Devuelve `Pendiente`, `Humano` o `Cerrar`**: `Pendiente` con un commit `[Humano] Dudas
+  resueltas: …` y un comentario `### Dudas resueltas` que acaba en `- **Desde**: <url>` (los commits
+  los añade la fábrica); `Humano`, sin commits, con un comentario que empieza por `### Falta algo en tu
+  respuesta`, el título que deja abierta la misma ronda; `Cerrar`, sin commits y con el comentario
+  vacío.
+- **Una duda abierta de `dudas.md` que no está en la ronda no se toca**: sigue abierta, y la fábrica
+  la preguntará en otra ronda. En la versión en bash daba «Falta algo».
+- **La ronda del tope** tiene solo `D-tope`, que no está en `dudas.md`. «Seguir otras N vueltas» y
+  «Otra» se apuntan al final de `dudas.md` como una duda ya resuelta,
+  `## D-tope · vuelta <n> · ¿Qué hace la fábrica con este issue?`, con `Estado: [x]` (la vuelta la
+  distingue de la de otro tope anterior). Ese formato no lo recoge «dudas.md» de `formatos.md`, que
+  solo describe las `D-nn`; como queda resuelta, no cuenta como abierta. «Cambiar el plan» va a
+  `cambios-plan.md` con `· Prueba: D-tope`, y «Cerrarlo sin fusionar» devuelve `Cerrar`.
+
+### `cerrar`
+
+- **«Acepto cerrar»** devuelve `Cerrar`, sin commits y con el comentario vacío: lo pone el cierre.
+- **«Que la fábrica siga»** apunta lo que pide la persona en `cambios-plan.md` si cambia un plan, o
+  en `notas.md` si es del código, con un commit `[Humano] Revisión: …`, y devuelve `Pendiente` con
+  `### Revisión: la fábrica sigue`. Un cambio de `prd.md` lleva `· Aprobado por la persona
+  (revisión)`, que `do-factory-fase-planeando` acepta como el `(D-nn)` de `dudas` (ADR-151).
+- **La casilla y el comentario pueden contradecirse**: «Acepto cerrar» marcado con un comentario en
+  `posteriores` que pide cambios da `Humano`, igual que ninguna casilla, las dos, o «Que la fábrica
+  siga» sin ningún comentario que diga qué quiere.
+
+### Lo observado en las sesiones de `fusionar` y `respuestas-*`
+
+Como en las de fase, comportamiento observado en el banco, no reglas:
+
+- **`fusionar` resolvió sin cargar `do-factory-decidir`**, aunque el skill manda cada duda sobre qué
+  tiene que quedar a él. Se quedó con el lado de desarrollo en los tres ficheros y compiló con
+  `proyecto.sh`.
+- **`respuestas-dudas-casilla` apuntó además un C-01 en `cambios-plan.md`**, como se hizo en la
+  historia real de ese issue.
+- `respuestas-dudas-cuenta-token` apuntó la respuesta escrita con la cuenta del token.
+- `respuestas-cerrar-sigue` lo apuntó como un C-02 en `cambios-plan.md`: el banco no dice si era
+  mejor `cambios-plan.md` o `notas.md`.
 
 ## Los scripts de los skills se lanzan con su intérprete delante
 

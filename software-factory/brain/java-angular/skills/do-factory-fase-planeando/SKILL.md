@@ -63,7 +63,7 @@ Cada plan parte del anterior de la lista y del cuerpo del issue. Lo que ya dice 
 - **Corregir un plan no tira el código**: `diseno.md` y `tareas.md` dicen cómo debe quedar y se sigue desde lo que hay.
 - Un plan desfasado se repasa contra su source: se cambia lo que ya no cuadra. **Siempre** se actualiza `revisado-contra`, aunque no cambie nada más.
 - Al aplicar un cambio, se marca `[x]` en `cambios-plan.md` con `· Aplicado`.
-- **`prd.md` solo se cambia si lo ha aprobado la persona**: un cambio que lo pide sin `Aprobado por la persona (D-nn)` no se aplica; se pasa a `dudas.md` y se deja `[ ]`.
+- **`prd.md` solo se cambia si lo ha aprobado la persona**: un cambio que lo pide sin `Aprobado por la persona (D-nn)` o `Aprobado por la persona (revisión)` no se aplica; se pasa a `dudas.md` y se deja `[ ]`.
 - **Al quitar una tarea no se renumeran las demás**: su número queda sin usar (`TAREA-01`, `TAREA-02`, `TAREA-04`...), porque los informes, los commits y `progreso.md` citan las tareas por su número. Una tarea nueva lleva el número siguiente al más alto que haya existido.
 - **Al cambiar `tareas.md`**: en `progreso.md`, las tareas nuevas o cambiadas quedan `[ ]` (se añade su línea o se desmarca), y las que se quitan se borran de la lista. Si no existía `progreso.md`, se crea con todas las tareas en `[ ]`.
 

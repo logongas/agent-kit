@@ -1,97 +1,103 @@
 ---
 name: do-factory-dudas
 model: opus
-description: Fase Humano de la fábrica. Resuelve las dudas sin resolver de dudas.md de un issue, apunta las respuestas, hace su commit en la rama del issue y devuelve el issue al bucle (columna Pendiente). Lo lanza la persona en el host, preguntándole una a una; o el bucle, con --respuestas, con lo que la persona ha respondido desde GitHub.
-argument-hint: "<carpeta-del-issue> | --respuestas <fichero>"
+description: Aplica, sin preguntar, lo que la persona ha respondido desde GitHub a una ronda de dudas de la fábrica (también la del tope de vueltas) - apunta las respuestas en dudas.md o cambios-plan.md con un commit [Humano] Dudas resueltas, o dice qué falta en la respuesta, o pide cerrar el issue sin fusionar, y termina con el resultado y el comentario como salida estructurada, sin push. Lo lanza la fábrica como agente respuestas-dudas dentro del sandbox, cuando la persona mueve el issue a Respondido.
+argument-hint: "~/factory/entrada.json"
 disable-model-invocation: true
 ---
 
-# /do-factory-dudas <carpeta> | --respuestas <fichero>
+# /do-factory-dudas ~/factory/entrada.json
 
-El bucle pasa un issue a **Humano** cuando hace falta una respuesta que solo puede dar una persona, y lo comenta en el issue con las dudas como casillas (la ronda) y la orden para lanzar este skill. La persona responde de una de dos formas:
+Es el agente `respuestas-dudas` del contrato de los skills de la fábrica (`~/.claude/skills/do-factory-comun/contrato.md`): qué leer al empezar, qué se puede tocar en git y qué se hace al terminar. Los formatos están en `formatos.md`, en la misma carpeta, sobre todo «dudas.md», «cambios-plan.md» y «Las rondas de Humano».
 
-- **Con Claude**: `/do-factory-dudas <carpeta>`, en el worktree del issue. Aquí sí hay alguien delante: se le pregunta (modo interactivo).
-- **Desde GitHub**: marca las casillas del comentario de la ronda, escribe sus comentarios `D-nn: ...` y mueve la tarjeta a Respondido. El bucle junta lo respondido en un fichero y lanza `/do-factory-dudas --respuestas <fichero>` en el worktree del issue. No hay nadie delante: **no se pregunta nada** (modo respuestas).
+La fábrica pasa un issue a **Humano** cuando hace falta una respuesta que solo puede dar una persona, y abre una **ronda**: un comentario con las dudas como casillas. La persona marca las casillas, escribe sus comentarios `D-nn: ...` y mueve la tarjeta a Respondido. Entonces la fábrica lanza este skill. No hay nadie delante: **no se pregunta nada**. Solo se aplican las respuestas: mover el issue, comentar y cerrarlo lo hace la fábrica con la salida.
 
-Los dos modos acaban igual (puntos 4 y 5). Los formatos están en `factory/formatos.md`, sobre todo «dudas.md», «Los comentarios de Humano» y «Responder desde GitHub». `N` es el número del issue, sacado del nombre de la carpeta.
+Además de lo que lee todo agente (`contrato.md`, «Al empezar, leer»), de la entrada, `~/factory/entrada.json`, usas:
 
-Todo lo del issue en GitHub (leer, comentar, su estado, abrir una ronda) se hace con `factory/lib/issue_manager.sh`, con las órdenes sueltas y tal cual: los comentarios se escriben en un fichero de `.factory/issue-N/` del worktree (está en `.gitignore`) y se publican con `factory/lib/issue_manager.sh comentar N --fichero <fichero>`, que les pone la marca de la fábrica. Donde un texto lleva `@<persona>`, la cuenta sale de `factory/lib/issue_manager.sh persona`.
+- `carpeta_issue` (`<carpeta>` en lo que sigue): solo se puede tocar lo que hay dentro;
+- `persona`: la cuenta a la que se menciona en el comentario (`@<persona>`);
+- `ronda`:
+  - `url`: el enlace al comentario de la ronda;
+  - `texto`: el comentario de la ronda tal como está ahora, con las casillas que ha marcado la persona;
+  - `posteriores`: los comentarios de la persona después de la ronda, del más antiguo al más reciente, con su `fecha`, su `autor` y su `texto`.
 
-## 1. Preparar
+La fábrica ya ha comprobado la ronda (sigue abierta, la rama no ha cambiado, las ediciones y los comentarios son de cuentas con permiso). **Todos los `posteriores` son de la persona**, sea cual sea su `autor`: también los de la cuenta de la fábrica, que la persona puede usar para escribir.
 
-- Se trabaja en el **worktree del issue**, `../<repositorio>-wt-issue-N`, al lado de la carpeta principal, que no sale nunca de la rama de desarrollo.
-- Leer el issue (`factory/lib/issue_manager.sh leer N`), los comentarios de la fábrica (`factory/lib/issue_manager.sh comentarios N`), los planes, `notas.md`, `cambios-plan.md` y `dudas.md`.
+## 1. Leer lo respondido
 
-**Modo interactivo:**
+En `ronda.texto`, cada duda es un bloque `#### D-nn · <pregunta>` con sus casillas debajo, hasta el bloque siguiente. Una ronda normal tiene las dudas abiertas de `dudas.md`; la del **tope de vueltas** (`### Tope de vueltas`) tiene solo la duda fija `D-tope`, que no está en `dudas.md` (ver 4).
 
-- Si no se está en el worktree, decirlo y proponer abrir Claude allí (`cd ../<repositorio>-wt-issue-N`); si no existe, crearlo desde la carpeta principal con `git worktree add ../<repositorio>-wt-issue-N issue-N`. Antes, `git merge --ff-only origin/issue-N`.
-- Comprobar que el bucle no está en este issue: no hay un agente trabajando en él (`factory/lib/issue_manager.sh trabajando N --ver` sale con 1) y su estado es **Humano** (`factory/lib/issue_manager.sh estado N`). **Si no es Humano, decirlo y no seguir**: en Respondido, el bucle ya va a recoger lo respondido desde GitHub; en otro estado, el issue está en el bucle.
+Por cada duda de la ronda:
 
-**Modo respuestas:**
-
-**Permisos**: esta sesión corre con una lista cerrada (`aplicar_respuestas` en `factory/factory.sh`) y lo que no está en ella se deniega. Leer con Read, Grep y Glob; crear y cambiar ficheros con Edit y Write, nunca con `sed`, `cat >` ni redirecciones; en Bash, **una sola orden por llamada**, tal cual la da este skill (`git ...`, `factory/lib/issue_manager.sh ...`, `factory/cerrar.sh ...`): sin `;`, `&&`, `|`, `cd`, bucles ni `$(...)`, y el mensaje del commit con `-m`.
-
-- Leer el fichero entero. Su cabecera da el `tipo` (tiene que ser `dudas`), el `issue`, la `carpeta`, el `sha` y la `url` del comentario de la ronda. El bucle ya ha comprobado la ronda (el SHA es HEAD, las ediciones son de cuentas con permiso), y en el fichero solo están los comentarios de cuentas con permiso de escritura.
-- Si el tipo no es `dudas` o se está en otra rama que `issue-N`, no tocar nada y terminar sin la línea `HUMANO:` (el bucle se para).
-
-## 2. Modo interactivo: preguntar
-
-Por cada duda con `Estado: [ ]`, en orden:
-
-1. Contar en dos o tres líneas el contexto, lo descartado y por qué no se pudo decidir.
-2. Preguntar con `AskUserQuestion`, con sus `Opciones` (la recomendada la primera, marcada «(Recomendado)»; «Otra» la pone sola `AskUserQuestion`). Si la duda no tiene `Opciones`, la respuesta recomendada como primera opción y las alternativas razonables. Si la respuesta es abierta, preguntar en texto diciendo qué respondería yo y por qué.
-3. Si la respuesta abre dudas nuevas, preguntarlas también.
-4. Apuntar la respuesta (punto 4).
-5. Si la duda pide un arreglo que no es una respuesta (por ejemplo, un conflicto al traer la rama de desarrollo, o una fusión que falló), ayudar a la persona a hacerlo en esta sesión y apuntar en `Respuesta:` qué se hizo.
-
-No se pregunta lo que se puede comprobar leyendo: eso se mira.
-
-## 3. Modo respuestas: leer el fichero
-
-En el «Comentario de la ronda» del fichero, cada duda es un bloque `## D-nn · <pregunta>` con sus casillas en `Opciones`. Por cada duda con `Estado: [ ]` en `dudas.md`:
-
-- **La casilla marcada** (`[x]`): tiene que haber **exactamente una**.
-- **El comentario `D-nn:`**: una línea que empieza por `D-nn:` en los «Comentarios posteriores». Si hay varias de la misma duda, vale la del comentario más reciente.
-  - Si está marcada «Otra», la respuesta es el texto del comentario, y es obligatorio.
+- **La casilla marcada** (`- [x]` o `- [X]`): tiene que haber **exactamente una**.
+- **El comentario `D-nn:`**: una línea de un comentario de `posteriores` que empieza por `D-nn:`. Si hay varias de la misma duda, vale la del comentario más reciente.
+  - Si está marcada «Otra» (o, en el tope, «Cambiar el plan»), la respuesta es el texto del comentario, y es obligatorio.
   - Si está marcada otra opción y además hay comentario, el comentario es un matiz de la respuesta: se apunta con ella.
 
-**Falta algo** si alguna duda abierta tiene cero casillas o más de una, si tiene «Otra» sin su comentario `D-nn:`, si no aparece en el comentario de la ronda, o si el comentario de una respuesta no se entiende o contradice la opción marcada. Entonces **no se apunta nada**: ni `dudas.md`, ni commit. Se comenta solo lo que falta, con el formato «Falta algo en tu respuesta» de `factory/formatos.md` (una línea por duda, y el enlace al comentario de la ronda), se pasa el issue a Humano (`factory/lib/issue_manager.sh mover N Humano`) y se termina con la línea `HUMANO: Humano`. Las dudas que están bien no se repiten.
+Una duda abierta de `dudas.md` que no está en la ronda no se toca: sigue abierta, y la fábrica la preguntará en otra ronda.
 
-Si no falta nada, se apunta cada respuesta (punto 4).
+## 2. ¿Falta algo?
 
-## 4. Apuntar una respuesta
+**Falta algo** si alguna duda de la ronda tiene cero casillas o más de una, si tiene «Otra» (o «Cambiar el plan») sin su comentario `D-nn:`, o si el comentario de una respuesta no se entiende o contradice la opción marcada.
 
-1. En `dudas.md`: la respuesta en `Respuesta:`, la casilla elegida marcada en `Opciones` (`[x]`; «Otra» si no es ninguna de las opciones) y `Estado: [x]`. En el modo respuestas, `Respuesta:` dice también de dónde viene: `(desde GitHub, <login>)`.
-2. Si la respuesta cambia un plan, apuntarlo en `cambios-plan.md` como un cambio `[ ]`, con `· Prueba: D-nn` y, si es `prd.md`, con `· Aprobado por la persona (D-nn)`. Los planes no se cambian aquí: los cambia `do-factory-fase-planeando` en la vuelta siguiente.
-3. Si la respuesta es **cerrar el issue sin fusionar** (una de las opciones del tope de vueltas), se apunta como las demás y el issue se cierra en el punto 5.
+Entonces **no se apunta nada**: ni `dudas.md`, ni commit. El resultado es `Humano`, con un comentario que dice solo lo que falta (las dudas que están bien no se repiten) y que empieza **exactamente** por el título `### Falta algo en tu respuesta`:
 
-## 5. Devolver el issue al bucle
+```markdown
+### Falta algo en tu respuesta
+@<persona>, en <url de la ronda>:
+- D-02: no hay ninguna casilla marcada.
+- D-03: has marcado «Otra», pero no hay ningún comentario `D-03: ...`.
 
-Cuando no quede ninguna duda `[ ]`:
+Corrígelo allí y vuelve a mover la tarjeta a **Respondido**.
+```
 
-1. **Un commit propio** en la rama `issue-N`, con lo que se haya tocado (`dudas.md`, `cambios-plan.md`...):
-   ```bash
-   git add <carpeta>
-   git commit -m "[Humano] Dudas resueltas: <resumen en una línea>"
-   git push origin issue-N
-   ```
-   El commit es lo que le dice a `do-factory-siguiente-fase` que las respuestas son de la persona; el push, para que se vea en GitHub.
-2. **Pasar el issue a Pendiente**: `factory/lib/issue_manager.sh mover N Pendiente`. Así el bucle vuelve a cogerlo.
-3. **Comentarlo en el issue**, después del push. El cuerpo, en `.factory/issue-N/dudas-resueltas.md` del worktree, y `factory/lib/issue_manager.sh comentar N --fichero .factory/issue-N/dudas-resueltas.md`:
-   ```markdown
-   ### Dudas resueltas
-   - D-01 · <pregunta> → <respuesta>
-   - ...
-   - **Commit**: a1b2c3d [Humano] Dudas resueltas: ...
-   ```
-   El SHA, sin comillas invertidas, para que GitHub lo enlace. En el modo respuestas, se añade la línea `- **Desde**: <url del comentario de la ronda>`.
-4. El worktree se queda: el bucle también trabaja en él. Solo tiene que quedar sin cambios sin commit.
-5. En el modo respuestas, la última línea de la salida es `HUMANO: Pendiente`.
+Ese título es el que deja abierta la misma ronda: la persona corrige ahí sus casillas, sin perder lo marcado.
 
-**Si alguna respuesta es cerrar sin fusionar**, después del comentario (y sin pasar el issue a Pendiente):
+## 3. Apuntar las respuestas
 
-- En el modo interactivo, confirmarlo antes con `AskUserQuestion` («cerrar sin fusionar no se deshace fácilmente»).
-- Lanzar `factory/cerrar.sh N --descartar`, que cierra el issue como «not planned», lo pasa a Hecho y borra el worktree, la rama local y el sandbox. La rama remota se conserva. Es lo último que se hace: después, el worktree ya no existe. Por eso Bash puede decir `Exit code 1` con `pwd: ... getcwd ...` aunque el script haya ido bien: lo que vale es su última línea, `Issue N cerrado sin fusionar; ...`.
-- En el modo respuestas, la última línea es `HUMANO: Cerrado`. Si `cerrar.sh` falla, comentar el motivo, pasar el issue a Humano (`factory/lib/issue_manager.sh mover N Humano`) y terminar con `HUMANO: Humano`.
+Si no falta nada, por cada duda de la ronda:
 
-Si la persona para a medias (modo interactivo), se hace el commit de lo resuelto, pero el issue se queda en Humano y se dice qué dudas quedan.
+1. En `<carpeta>/dudas.md`: la respuesta en `Respuesta:`, la casilla elegida marcada en `Opciones` (`[x]`; «Otra» si no es ninguna de las opciones) y `Estado: [x]`. `Respuesta:` dice también de dónde viene: `(desde GitHub, <persona>)`.
+2. Si la respuesta cambia un plan, se apunta también en `<carpeta>/cambios-plan.md` como un cambio `[ ]`, con `· Prueba: D-nn` y `· Lo apuntó la persona` y, si es de `prd.md`, con `· Aprobado por la persona (D-nn)`. Los planes no se cambian aquí: los cambia `do-factory-fase-planeando` en una vuelta siguiente.
+
+Después, **un solo commit** con lo que se haya tocado, todo dentro de `<carpeta>`, en la rama del issue y **sin push** (los commits los sube la fábrica):
+
+```bash
+git add <carpeta>
+git commit -m "[Humano] Dudas resueltas: <resumen en una línea>"
+```
+
+El commit es lo que le dice a `do-factory-siguiente-fase` que las respuestas son de la persona.
+
+El resultado es `Pendiente`: el issue vuelve al bucle. El comentario empieza por `### Dudas resueltas` (**nunca** por `### Falta algo en tu respuesta`, que dejaría la ronda abierta):
+
+```markdown
+### Dudas resueltas
+- D-01 · <pregunta> → <respuesta>
+- D-02 · <pregunta> → <respuesta>
+- **Desde**: <url de la ronda>
+```
+
+Los commits no se ponen: la fábrica los añade al publicarlo, después de subirlos.
+
+## 4. La ronda del tope de vueltas
+
+La fábrica la abre cuando lleva muchas vueltas en el issue sin terminarlo. Tiene una sola duda, `D-tope · ¿Qué hace la fábrica con este issue?`, que solo está en el comentario de la ronda, con cuatro casillas. Se lee como las demás (1 y 2) y, según la casilla:
+
+- **«Seguir otras N vueltas»** u **«Otra»**: se apunta al final de `<carpeta>/dudas.md` como una duda ya resuelta, `## D-tope · vuelta <vuelta> · ¿Qué hace la fábrica con este issue?` (`Estado: [x]`, con sus opciones, la elegida marcada y su `Respuesta:`; la vuelta la distingue de la de otro tope anterior). Después, el commit y el comentario de 3. Resultado `Pendiente`.
+- **«Cambiar el plan»**: el cambio que pide el comentario `D-tope:` va a `<carpeta>/cambios-plan.md`, como en 3.2, con `· Prueba: D-tope`. Después, el commit y el comentario de 3. Resultado `Pendiente`.
+- **«Cerrarlo sin fusionar»**: resultado `Cerrar`, **sin commits** y con el **comentario vacío**: el cierre lo hace la fábrica, que conserva la rama del issue en GitHub.
+
+## 5. Al terminar (obligatorio)
+
+- **Solo se toca `<carpeta>`**: un commit que cambie cualquier otro fichero hace que la fábrica descarte todos.
+- Con `Humano` o `Cerrar`, **ningún commit**: si los hay, la fábrica los descarta y la respuesta no se aplica. Lo que quede sin commit se tira al acabar la sesión.
+- La sesión termina en la rama del issue, sin nada a medias y **sin push**.
+
+La salida estructurada, con el esquema `~/factory/esquemas/respuestas-dudas.v1.json`:
+
+- `version`: `1`.
+- `resultado`: `Pendiente`, `Humano` o `Cerrar`.
+- `comentario`: el de 3 con `Pendiente`, el de 2 con `Humano` y vacío con `Cerrar`. Va sin marcas (`<!--`): la fábrica lo publica tal cual en el issue.
+
+No se comenta en el issue ni se mueve: lo hace la fábrica con esta salida.

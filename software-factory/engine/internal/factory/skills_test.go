@@ -106,6 +106,7 @@ func TestSkills(t *testing.T) {
 // ramas de los casos al bare que hace de GitHub, y el sandbox, que se prepara para cada caso.
 type skillsBench struct {
 	brain brain.Brain
+	texts comment.Texts // con ellos compone checkAnswerOutput el comentario de respuestas-*, como la vuelta
 	boxes sandbox.Sandboxes
 	repo  git.Repo
 	dir   string // la carpeta de trabajo de la factoría
@@ -145,6 +146,9 @@ func newSkillsBench(t *testing.T) *skillsBench {
 		t.Fatal(err)
 	}
 	s.repo = repo
+	if s.texts, err = comment.New(); err != nil {
+		t.Fatal(err)
+	}
 	s.boxes = noDaemonRestart{sandbox.New(proc.New(), skillsRepo, clone, []string{"**"})}
 	s.holdDaemonLock(t)
 	_, tag, err := template(s.brain)
@@ -198,7 +202,7 @@ func (s *skillsBench) factory(t *testing.T, in agent.Input) *factory {
 		gh.comments = append(gh.comments, github.Comment{Author: skillsAccount, Body: comment.Mark + "\n" + c.Body, Created: c.Date})
 	}
 	log := slog.New(slog.NewTextHandler(t.Output(), nil))
-	f := New(cfg, proc.New(), s.brain, gh, s.boxes, nil, log, Options{RunOnce: true}).(*factory)
+	f := New(cfg, proc.New(), s.brain, gh, s.boxes, s.texts, log, Options{RunOnce: true}).(*factory)
 	f.repo, f.account, f.lockDir = s.repo, github.Account{Login: skillsAccount}, s.locks
 	return f
 }
@@ -318,7 +322,7 @@ func (s *skillsBench) runCommand(t *testing.T, c skillCase) {
 // runSession lanza con runAgent la sesión del agente de in.Kind con la entrada in y comprueba lo que
 // deja: la salida (que runAgent ya ha validado con agent.Decode) con lo que pide c, que el skill es el
 // del Brain, sus commits, que no toca ningún fichero que no puede y que el sandbox queda en issue-N
-// sin nada a medias.
+// sin nada a medias. En fusionar, además, que la salida dice lo mismo que git.
 func (s *skillsBench) runSession(t *testing.T, c skillCase, in agent.Input) {
 	ctx := t.Context()
 	before := s.prepare(t, c, in.Issue.Number)
@@ -357,6 +361,11 @@ func (s *skillsBench) runSession(t *testing.T, c skillCase, in agent.Input) {
 		s.checkOptions(t, o.result)
 	case agent.Phase:
 		s.checkCommands(t, o.result)
+	case agent.AnswersDoubts, agent.AnswersClose:
+		if in.Round == nil {
+			t.Fatalf("la entrada de %s no lleva ronda", in.Kind)
+		}
+		checkAnswerOutput(t, f, &o, comment.RoundKind(in.Round.Kind))
 	}
 	b, err := f.bring(ctx, tc, in.Kind, before)
 	if err != nil {
@@ -373,9 +382,44 @@ func (s *skillsBench) runSession(t *testing.T, c skillCase, in agent.Input) {
 	if len(b.forbidden) > 0 {
 		t.Errorf("la sesión toca ficheros que no puede: %v", b.forbidden)
 	}
+	if in.Kind == agent.Merge {
+		s.checkMerged(t, tc.devSHA, b, o.result)
+	}
 	checkCommits(t, c.Commits, b.commits)
 	if in.Kind == agent.Phase || in.Kind == agent.Merge {
 		s.requireClean(t)
+	}
+}
+
+// checkMerged comprueba que lo que dice la salida de fusionar, result, es lo que dice git, que es lo
+// que manda en mergeInBox: resuelto si el commit de la rama de desarrollo, devSHA, está dentro de lo
+// traído, b, sin bloques de conflicto.
+func (s *skillsBench) checkMerged(t *testing.T, devSHA string, b brought, result json.RawMessage) {
+	t.Helper()
+	r, err := agent.Decode[agent.MergeResult](agent.Merge, s.brain.Phases(), result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged, err := s.repo.IsAncestor(t.Context(), devSHA, b.sha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (r.Result == mergeResolved) != (merged && !b.check.badMerge) {
+		t.Errorf("fusionar dice %s y, según git, resuelto es %v", r.Result, merged && !b.check.badMerge)
+	}
+}
+
+// checkAnswerOutput comprueba la salida de una sesión de respuestas-* a una ronda kind como la
+// comprueba la vuelta de respuesta antes de aplicarla, y que su comentario no lleva marcas.
+func checkAnswerOutput(t *testing.T, f *factory, o *sessionOutcome, kind comment.RoundKind) {
+	t.Helper()
+	result := o.result
+	a, act := f.checkAnswer(o, kind)
+	if act == nextNoSchema {
+		t.Errorf("la vuelta de respuesta no aplicaría la salida %s a una ronda %s", result, kind)
+	}
+	if strings.Contains(a.Comment, "<!--") {
+		t.Errorf("el comentario lleva marcas: %q", a.Comment)
 	}
 }
 

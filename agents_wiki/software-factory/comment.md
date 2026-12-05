@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al leer marcas, títulos o casillas de los comentarios de la fábrica (línea entera, \r normalizados, marca estricta, casillas fuera de los bloques de código y de una valla sin cerrar), al meter texto ajeno en una plantilla (Sanitize campo a campo, una línea o varias, vallas, límites) y al recortar a MaxLen, en qué orden llegan los commits, qué no está cubierto, y cómo se prueban las plantillas con sus goldens.
+description: Qué hay que respetar al leer marcas, títulos o casillas de los comentarios de la fábrica (línea entera, \r normalizados, marca estricta, casillas fuera de los bloques de código y de una valla sin cerrar), al meter texto ajeno en una plantilla (Sanitize campo a campo, una línea o varias, vallas, límites, el punto final que quita la ronda del tope al motivo) y al recortar a MaxLen, en qué orden llegan los commits, qué no está cubierto, y cómo se prueban las plantillas con sus goldens.
 ---
 
 # Los comentarios de la fábrica (paquete `comment`)
@@ -73,6 +73,15 @@ llama, y siempre con uno de los helpers de `texts.go` según dónde vaya, no con
   línea, `textMax` (10 000) en los de varias líneas fuera de valla (en la ronda `dudas` se reparten
   entre las dudas) y `MaxLen` dentro de una valla, porque esos los acorta `fit`. Un campo nuevo
   fuera de valla con `MaxLen` empujaría las casillas más allá del corte final.
+- **Si la plantilla cierra con su «.» la frase de un campo ajeno, el método le quita el suyo**: la
+  ronda del tope (`tope.md.tmpl`) pone «.» detrás del motivo del último `### Fase`, así que
+  `TopeRound` ([`rounds.go`](/software-factory/engine/internal/comment/rounds.go)) quita, después de
+  `line`, los blancos del final (`unicode.IsSpace`) y un solo punto final; un motivo que acaba en
+  «...» sigue saliendo con «...», y los que acaban en «?», «!» o «…» se dejan como están. Lo prueba
+  `TestTopeReasonSinglePeriod`. Ninguna otra plantilla pone «.» detrás de texto ajeno: sus demás
+  «.» van detrás de SHA, URL, rutas o ramas, y el motivo de `no-recogida` lo escribe siempre el Engine
+  (`roundProblem` de [`respond.go`](/software-factory/engine/internal/factory/respond.go)), sin punto
+  final. Una plantilla nueva que cierre así un campo ajeno hace lo mismo que `TopeRound`.
 
 ### Lo que no está cubierto
 

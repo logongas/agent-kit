@@ -174,8 +174,9 @@ Un número no se reutiliza: si una tarea se quita, su número no vuelve a usarse
 - Lo escribe cualquier fase que vea que un plan está mal. Solo lo marca `[x]`
   `do-factory-fase-planeando`, al aplicarlo.
 - Un cambio de `prd.md` solo lo puede pedir la persona: si otra fase lo necesita, va a `dudas.md`.
-  `do-factory-dudas` lo pasa aquí con `· Aprobado por la persona (D-nn)`, y solo así lo aplica
-  `do-factory-fase-planeando`.
+  `do-factory-dudas` lo pasa aquí con `· Aprobado por la persona (D-nn)`, y `do-factory-cerrar`, lo
+  que pide la persona al revisar el issue, con `· Aprobado por la persona (revisión)`. Solo así lo
+  aplica `do-factory-fase-planeando`.
 
 ## dudas.md
 

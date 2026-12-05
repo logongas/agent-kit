@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "tipo": "respuestas-dudas",
+  "issue": {
+    "repositorio": "logongas/prueba-bucle-ralph",
+    "numero": 13,
+    "titulo": "Pie de página",
+    "cuerpo": "En el pie de la página, un texto fijo con el nombre de la aplicación.\n\n## Qué se quiere\n\n- **Cliente**: un pie de página con un texto fijo, debajo de la lista.\n- **Servidor**: nada cambia.\n- **El texto exacto del pie lo decide la persona.**\n\n## Planes\n\n- `tareas.md`\n\n## Fuera de alcance\n\n- Enlaces o iconos en el pie.\n",
+    "url": "https://github.com/logongas/prueba-bucle-ralph/issues/13"
+  },
+  "comentarios": [
+    {
+      "fecha": "2026-11-30T09:37:25Z",
+      "texto": "### Fase: Planeando\n- **Antes**: Pendiente\n- **Motivo**: falta `tareas.md`, el único plan que pide el issue; escribirlo para el pie de página fijo en el cliente, sin cambios en el servidor. El texto exacto del pie lo decide la persona, así que va a `dudas.md` si no se puede resolver."
+    },
+    {
+      "fecha": "2026-11-30T09:38:20Z",
+      "texto": "### Informe de vuelta · Planeando\n\n- **Unidad de trabajo**: tareas.md (nuevo)\n- **Hecho**: `tareas.md` con una tarea (TAREA-01: `<footer>` al final de `app.component.html`, fuera del `@if/@else`, sin tocar el servidor). Creados `progreso.md`, `notas.md` y `dudas.md`.\n- **Queda**: nada de planes; TAREA-01 espera a que la persona fije el texto del pie.\n- **Compila**: no se ha probado\n- **Tests**: no se han ejecutado\n- **Ha surgido**: dudas (D-01 en dudas.md: texto exacto del pie, decidido por la persona según el issue)\n- **Commits**: 95a35c7 [Planeando] tareas.md (nuevo): pie de página fijo en el cliente"
+    },
+    {
+      "fecha": "2026-11-30T09:39:15Z",
+      "texto": "### Fase: Humano\n- **Antes**: Planeando\n- **Motivo**: D-01 en dudas.md sigue sin resolver: la persona tiene que fijar el texto exacto del pie de página antes de implementar TAREA-01."
+    },
+    {
+      "fecha": "2026-11-30T09:39:17Z",
+      "texto": "### Dudas: falta tu respuesta\n@logongas, hay dudas que solo puedes responder tú.\n\n**Cómo responder** (desde GitHub):\n1. Marca **una casilla por pregunta** en este comentario.\n2. Si eliges «Otra», escribe un comentario tuyo con una línea `D-nn: ...` por duda.\n3. Cuando acabes, **mueve la tarjeta a Respondido**.\n\n#### D-01 · ¿Qué texto lleva el pie de página?\n\nel issue dice que el pie lleva «un texto fijo con el nombre de la aplicación» y que el texto exacto lo decide la persona. Fase Planeando, `tareas.md` TAREA-01. La wiki llama a la aplicación «Lista de tareas».\n\n- [ ] `Lista de tareas` (recomendada)\n- [ ] `Lista de tareas · banco de pruebas de la fábrica`\n- [x] Otra: la escribo en un comentario `D-01: ...`\n\n- **Respuesta recomendada**: `Lista de tareas`, porque es el nombre que usa la wiki y el issue pide solo el nombre.\n- **Descartado**: nada.\n- **Abierto**: el texto exacto lo decide la persona por mandato del issue."
+    }
+  ],
+  "carpeta_issue": "agents_plans/13-pie-de-pagina",
+  "rama": "developer",
+  "rama_issue": "issue-13",
+  "wiki": "agents_wiki",
+  "planes": "agents_plans",
+  "persona": "logongas",
+  "ronda": {
+    "tipo": "dudas",
+    "sha": "95a35c712976f175fbc4e8e84fbc5c12cc6fdffb",
+    "url": "https://github.com/logongas/prueba-bucle-ralph/issues/13#issuecomment-7274503999",
+    "texto": "### Dudas: falta tu respuesta\n@logongas, hay dudas que solo puedes responder tú.\n\n**Cómo responder** (desde GitHub):\n1. Marca **una casilla por pregunta** en este comentario.\n2. Si eliges «Otra», escribe un comentario tuyo con una línea `D-nn: ...` por duda.\n3. Cuando acabes, **mueve la tarjeta a Respondido**.\n\n#### D-01 · ¿Qué texto lleva el pie de página?\n\nel issue dice que el pie lleva «un texto fijo con el nombre de la aplicación» y que el texto exacto lo decide la persona. Fase Planeando, `tareas.md` TAREA-01. La wiki llama a la aplicación «Lista de tareas».\n\n- [ ] `Lista de tareas` (recomendada)\n- [ ] `Lista de tareas · banco de pruebas de la fábrica`\n- [x] Otra: la escribo en un comentario `D-01: ...`\n\n- **Respuesta recomendada**: `Lista de tareas`, porque es el nombre que usa la wiki y el issue pide solo el nombre.\n- **Descartado**: nada.\n- **Abierto**: el texto exacto lo decide la persona por mandato del issue.",
+    "posteriores": [
+      {
+        "fecha": "2026-11-30T09:39:41Z",
+        "autor": "fabrica",
+        "texto": "D-01: «Lista de tareas · Fábrica de prueba»"
+      }
+    ]
+  },
+  "vuelta": 4
+}

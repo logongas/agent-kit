@@ -100,7 +100,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 - [✓] [34 · Skill común, planes desfasados, `do-proyecto` de ejemplo y banco de pruebas de skills](task/task34.md)
 - [✓] [35 · siguiente-fase y decidir](task/task35.md)
 - [✓] [36 · Los cuatro skills de fase](task/task36.md)
-- [ ] [37 · fusionar, dudas y cerrar](task/task37.md)
+- [✓] [37 · fusionar, dudas y cerrar](task/task37.md)
 
 **Cierre**
 

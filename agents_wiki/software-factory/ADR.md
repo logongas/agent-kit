@@ -1833,7 +1833,7 @@ sesión vacía ya dice que no hubo objeto de resultado.
 tablas de «Cerrado», una sesión con cuota sale como `sin esquema`. Un `subtype` con otro tipo, que
 queda vacío (ADR-22), cuenta como `sin JSON`.
 
-## ADR-114 · `land` escribe siempre la línea de la sesión y devuelve los commits subidos también con error
+## ADR-114 · `land` escribe siempre la línea de la sesión y devuelve los commits de la sesión que ha subido también con error
 
 **Contexto:** `land` es el único camino de un commit del sandbox a GitHub y el que escribe la línea
 de la sesión (arquitectura decisiones 19 y 30). Arquitectura §6 dice que devuelve los commits
@@ -1842,8 +1842,10 @@ tras un push rechazado tampoco puede devolver el sandbox a `before`.
 **Decisión** ([`session.go`](/software-factory/engine/internal/factory/session.go)):
 - La línea se escribe siempre, salvo con la parada: también si no se ha podido traer la rama
   (sandbox borrado, error de git), con lo que dio la sesión. Si `Append` falla, WARN y se sigue.
-- Devuelve los commits que ha subido también con error: falla después de subir si no puede
-  devolver el sandbox al HEAD traído en `decidir-fase` y `respuestas-*`.
+- Devuelve los commits de la sesión que ha subido, también con error: falla después de subir si no
+  puede devolver el sandbox al HEAD traído en `decidir-fase` y `respuestas-*`. En `fusionar` son
+  solo los de la sesión, sin los que llegan con la rama de desarrollo (ADR-149), aunque a
+  `origin/issue-N` lleguen también esos.
 - Su error es un `*failure` propio (estado de git inválido, historia reescrita, ficheros
   prohibidos, `Humano` o `Cerrar` con commits, push rechazado), infraestructura, la parada o un
   error sin clase. El fallo o la cuota de la sesión no vuelven como error: están en el
@@ -2721,3 +2723,72 @@ solo queda en commits sueltos de una copia local (su rama se fusionó con squash
 base, y la entrada de un caso de fase puede no ser la que daría `decidir-fase` en ese punto. Las
 bases que sirven están en `origin/issue-22`, `origin/issue-13` y `origin/issue-12` (ver
 [compilar y probar](compilar-y-probar.md#banco-de-pruebas-de-los-skills-tag-skills)).
+
+## ADR-149 · En `fusionar`, `bring` y `land` devuelven solo los commits de la sesión: el filtro va en `bring`, con dos `Log` y la resta en Go
+
+**Contexto:** `bring` daba `Log(before..sha)`. Tras `fusionar`, con el merge hecho, eso incluye
+todos los commits de la rama de desarrollo que no estaban en `issue-N`: en el caso del banco,
+`feat(#22)`, `feat(#23)` y el commit que hay entre ellos. El informe de Fusionando los listaba en
+`- **Commits**:` como si fueran de la sesión, y las líneas «commits subidos» y «commits de la sesión
+descartados» del log de `land` los contaban. Arquitectura §6 dice que `land` «devuelve los commits
+para el comentario», y ADR-120 ya trata como propio de `fusionar` solo lo que no llega tal cual de
+la rama de desarrollo, con `ownFiles` calculado en `bring`.
+**Decisión** (`sessionCommits` de
+[`session.go`](/software-factory/engine/internal/factory/session.go)): `bring` llama a
+`sessionCommits`, que da `before..sha` y, solo con `agent.Merge`, le quita los SHA de
+`Log(before..t.devSHA)`, los que llegan con el merge. Con los demás agentes es `before..sha` tal
+cual. El primero de la lista es `sha`, así que `head(commits, before)` de `mergeInBox`
+vale (ver [factory.md](factory.md#reglas-al-tocar-el-paso-8-traer-la-rama-de-desarrollo)).
+**Alternativas descartadas:**
+- Filtrar solo en `mergeInBox`, al componer el informe: `land` seguiría devolviendo, y su log
+  contando, commits que no son de la sesión.
+- `git log --first-parent`: escondería los commits de la sesión que estén en ramas laterales.
+- `IsAncestor` de cada commit contra `devSHA`: una orden git por commit.
+- Un método nuevo en `git.Repo`: la interfaz tiene 24 métodos, a uno del tope de 25 de
+  `interfacebloat` para las interfaces de borde (ADR-03).
+- `Log` variádico (`Log(ctx, revs ...string)`, con `before..sha ^devSHA`), que hace la exclusión en
+  una sola orden git y daría los mismos commits: cambia la firma de `Log` que fija arquitectura
+  §3.9, y no se ha cambiado arquitectura para esto. Si se cambia, se puede pasar a él sin cambiar
+  lo que devuelve `bring`.
+- Comprobar con un error que el primero de la lista es `sha`: protege de un estado que el flujo no
+  puede producir (si `sha` fuera alcanzable desde `devSHA`, no habría habido conflicto).
+**Consecuencias:** en `fusionar`, `bring` lanza dos `git log`. `hasCommits` es
+`sha != before`, y el push, `discardCommits` y `landFailure` no usan la lista: el filtro no
+cambia lo que se sube ni lo que se descarta, solo lo que se enseña y se cuenta. El banco de skills recibe los
+commits ya filtrados y no filtra nada por su cuenta.
+
+## ADR-150 · El caso de `fusionar` del banco usa un conflicto real de la historia de prueba-bucle-ralph, `c6d1863` contra `d8e3703`
+
+**Contexto:** con una entrada de `fusionar`, el banco empieza en el sandbox, como `mergeInBox`, el
+merge de `desarrollo.commit` con `StartMerge`, así que la `base` del caso y ese commit tienen que
+chocar. El banco no escribe nunca en el repositorio de prueba (ADR-141), y la entrada lleva los
+comentarios reales de la fábrica en el issue.
+**Decisión:** `fusionar-conflicto` sale de `c6d1863`, el final de `origin/issue-22`, con el issue 22,
+y trae `d8e3703`, un commit de la rama `developer` de prueba-bucle-ralph. El merge choca en
+`cliente/src/app/shared/common/inicio/` (`inicio.html`, `inicio.spec.ts` e `inicio.ts`: add/add,
+rename/delete y contenido). `developer` ya trae `feat(#22)`, cuyo `cliente/` es idéntico al de
+`c6d1863`, más `feat(#23)`, así que lo correcto es quedarse con el lado de desarrollo; el caso pide
+`resuelto` y commits `[Fusionando] `. `desarrollo.issues` lleva los issues 22 y 23, como los daría
+`devInput`.
+**Alternativas descartadas:** fabricar el conflicto en el bare o en el origen: no hacía falta, porque
+la historia ya tiene uno. Un commit sintético: no cuadraría con los comentarios reales de la
+entrada, como en ADR-148.
+**Consecuencias:** el caso prueba la regla «si un lado ya contiene lo que hace el otro, queda ese
+lado» de `do-factory-fusionar`, no la mezcla de dos intenciones compatibles. Depende de que
+`c6d1863` siga alcanzable: está en `origin/issue-22`, una rama remota de una copia local (ver
+[compilar y probar](compilar-y-probar.md#banco-de-pruebas-de-los-skills-tag-skills)).
+
+## ADR-151 · Un cambio de `prd.md` que pide la persona al revisar el cierre lleva `· Aprobado por la persona (revisión)`, y planeando lo aplica
+
+**Contexto:** `prd.md` solo lo puede cambiar la persona: `do-factory-fase-planeando` solo aplicaba un
+cambio de `prd.md` de `cambios-plan.md` si llevaba `· Aprobado por la persona (D-nn)`, que pone
+`do-factory-dudas`; si no, lo pasaba a `dudas.md`. En la versión en bash, `do-factory-cerrar`
+apuntaba lo que pedía la persona en la revisión con `· Aprobado por la persona`, sin `(D-nn)`, así
+que un cambio de `prd.md` pedido al revisar el cierre no se aplicaba nunca.
+**Decisión:** `do-factory-cerrar` lo apunta con `· Aprobado por la persona (revisión)` (y `· Prueba:
+revisión de la persona (<url de la ronda>)`), y `formatos.md` de `do-factory-comun` y
+`do-factory-fase-planeando` aceptan las dos formas.
+**Alternativas descartadas:** ponerle un `D-nn`: no hay ninguna duda de `dudas.md` con ese número.
+Mandarlo a `dudas.md`: preguntaría otra vez lo que la persona ya ha decidido en la revisión.
+**Consecuencias:** la especificación no fija el texto de la aprobación. Una forma nueva de aprobar
+un cambio de `prd.md` se añade a la vez en `formatos.md` y en planeando.

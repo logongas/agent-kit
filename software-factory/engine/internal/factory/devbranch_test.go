@@ -281,6 +281,10 @@ func TestBringDevBranchResolvedByFusionar(t *testing.T) {
 	if !strings.Contains(report, "- **Ha surgido**: conflicto resuelto: README.md") || !strings.Contains(report, merged[:7]) {
 		t.Errorf("informe de Fusionando:\n%s", report)
 	}
+	// Los commits del informe son los de la sesión: el merge, no el que llega con él de desarrollo.
+	if want := "- **Commits**: " + merged[:7] + " Merge commit '" + dev + "' into issue-1"; !strings.HasSuffix(report, "\n"+want) {
+		t.Errorf("el informe de Fusionando no acaba en %q:\n%s", want, report)
+	}
 	if prepares := countCalls(e.sbx.calls, "Prepare"); prepares != 1 {
 		t.Errorf("%d Prepare; se esperaba uno, antes de fusionar", prepares)
 	}

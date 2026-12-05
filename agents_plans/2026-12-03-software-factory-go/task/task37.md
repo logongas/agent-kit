@@ -84,12 +84,12 @@ go test ./...
 SF_IT_SBX=1 go test -tags skills -run 'Skills/(fusionar|respuestas)' ./engine/internal/factory/...
 ```
 
-- [ ] El `grep` no encuentra nada, y no existe `do-factory-conflictos`.
-- [ ] Todos los casos pasan en sesión real: salida válida, el resultado esperado y `forbidden` vacío.
-- [ ] Ningún caso `Humano` ni `Cerrar` deja commits, y los `Cerrar` llevan el comentario vacío.
-- [ ] Los `Humano` empiezan por `### Falta algo en tu respuesta` y los `Pendiente` no.
-- [ ] El caso de `fusionar` no toca `.claude/skills/do-proyecto/` y deja `GitState` válido.
-- [ ] Revisión: el formato de los comentarios devueltos (salvo con `Cerrar`, que va vacío) empieza por `### ` y no lleva marcas.
+- [x] El `grep` no encuentra nada, y no existe `do-factory-conflictos`.
+- [x] Todos los casos pasan en sesión real: salida válida, el resultado esperado y `forbidden` vacío.
+- [x] Ningún caso `Humano` ni `Cerrar` deja commits, y los `Cerrar` llevan el comentario vacío.
+- [x] Los `Humano` empiezan por `### Falta algo en tu respuesta` y los `Pendiente` no.
+- [x] El caso de `fusionar` no toca `.claude/skills/do-proyecto/` y deja `GitState` válido.
+- [x] Revisión: el formato de los comentarios devueltos (salvo con `Cerrar`, que va vacío) empieza por `### ` y no lleva marcas.
 
 ## Cambios respecto al plan
 

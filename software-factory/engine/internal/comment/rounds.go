@@ -2,7 +2,9 @@ package comment
 
 import (
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
 )
@@ -137,7 +139,8 @@ func options(opts []agent.Option) []string {
 }
 
 func (x *texts) TopeRound(d TopeData) string {
-	d.Phase, d.Reason = line(d.Phase), line(d.Reason)
+	// La plantilla cierra la frase del motivo con su punto: el que traiga el motivo sobraría.
+	d.Phase, d.Reason = line(d.Phase), strings.TrimSuffix(strings.TrimRightFunc(line(d.Reason), unicode.IsSpace), ".")
 	return Round(d.Marker, "Tope de vueltas", d.Person, x.render("tope", d))
 }
 

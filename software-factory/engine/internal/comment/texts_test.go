@@ -242,6 +242,16 @@ func failuresGolden(answerURL string) func(Texts) string {
 	}
 }
 
+// Un motivo que acaba en punto no deja dos en la ronda del tope, que cierra la frase con el suyo.
+func TestTopeReasonSinglePeriod(t *testing.T) {
+	x := newTexts(t)
+	want := topeGolden(x)
+	got := x.TopeRound(TopeData{Marker: marker(RoundDoubts), Person: "logongas", Turns: 30, Phase: "Depurando", Reason: "SaludApiTest.devuelveOk sigue fallando. "})
+	if got != want {
+		t.Errorf("con el motivo acabado en punto sale\n%s\n---- y quiere\n%s", got, want)
+	}
+}
+
 func TestAnswerAppliedSameTitle(t *testing.T) {
 	x := newTexts(t)
 	text := "### Dudas resueltas\n- D-01 · ¿Cliente aparte? → Sí"
