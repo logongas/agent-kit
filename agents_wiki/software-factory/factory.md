@@ -97,6 +97,11 @@ ve ahí.
   daemon, fuera de `infra` y sin `boxErr`: un fallo es un WARN. Lo que se le añada a `abandon` no
   sube nada de un sandbox: lo que quede lo tira el `Prepare` de la vuelta siguiente o la limpieza
   del arranque.
+- **Un segundo Ctrl-C no acorta la parada**: el `signal.NotifyContext` de `run`, en
+  [`main.go`](/software-factory/engine/cmd/software-factory/main.go), sigue cogiendo SIGINT y SIGTERM
+  hasta que `run` vuelve (su `stop` va en un `defer`), así que la segunda señal no hace nada. Solo un
+  `kill -9` corta los 2 minutos de `abandonLimit`, y cuenta como caída: la vuelta a medias es un
+  fallo del issue. El [README del Engine](/software-factory/README.md#parar) lo dice así.
 - **`f.current` es la vuelta en curso y se vacía en cuanto acaba**: `turn` lo vacía cuando `labeled`
   acaba sin error, y `abandon` cuando acaba con error. Si una vuelta buena lo dejara puesto, una
   parada en la espera de `Run` o una vuelta siguiente que falla antes de elegir pararían el sandbox

@@ -4,8 +4,8 @@ description: Qué hay que respetar al tocar los esquemas JSON de los agentes y s
 
 # El contrato con los agentes (paquete `agent`)
 
-Qué recibe y qué devuelve cada tipo de agente está en especificación §4.3-4.6 y arquitectura §3.6;
-el contrato en sí son los esquemas de
+Qué recibe cada tipo de agente está en
+[`input.go`](/software-factory/engine/internal/agent/input.go), y qué devuelve, en los esquemas de
 [`/software-factory/engine/internal/agent/schemas/`](/software-factory/engine/internal/agent/schemas/)
 (ver `doc.go`). Aquí va lo que no se ve ahí.
 
@@ -84,11 +84,14 @@ Code»). Reglas para quien toque un esquema:
   reintenta hasta cumplir (un `Humano` con `dudas: []` se rechaza con `'/dudas: must NOT have fewer
   than 1 items'` y el modelo añade una duda). Un `required` que se le pide omitir lo rellena (con
   `"-"`, por ejemplo): por eso vale ADR-16.
-- Sin comprobar: el `not` de `Pendiente` con alternancias anidadas
-  (`^### (Respuesta no recogida|Falta algo en tu (respuesta|conflicto)|Cerrado)`) no se ha pasado a
-  un `--json-schema` real; lo cubrirá el banco de pruebas de skills (tarea 34).
-- Falta comprobar en la tarea 22 que el Claude Code de la plantilla del Brain lista `--json-schema`
-  en `claude -p --help` (la plantilla hace `claude update` en cada construcción).
+- Sin comprobar aparte: que Claude Code aplica el `not` de `Pendiente` con alternancias anidadas
+  (`^### (Respuesta no recogida|Falta algo en tu (respuesta|conflicto)|Cerrado)`). Las sesiones de
+  `respuestas-*` del banco de pruebas de skills (tag `skills`, ver
+  [compilar y probar](compilar-y-probar.md)) llevan ese esquema, pero ningún caso se ha hecho para
+  ver que lo rechaza.
+- El Claude Code de la plantilla del Brain lista `--json-schema` en `claude -p --help` (medido con
+  la 2.1.337). La plantilla hace `claude update` en cada construcción, así que una versión nueva
+  podría cambiarlo.
 
 ## La salida de `claude -p --output-format json`
 
@@ -125,7 +128,7 @@ marcado `@internal` en Claude Code, que dice que un valor desconocido se trate c
 go test ./engine/internal/agent/...
 ```
 
-Cada tipo tiene un ejemplo válido en `testdata/<tipo>.valid.json` (los de especificación §4.6) que
+Cada tipo tiene un ejemplo válido en `testdata/<tipo>.valid.json` que
 pasa el esquema, se decodifica al struct y, codificado otra vez, sale igual: es lo que comprueba que
 esquema y struct no se separan. Al cambiar un esquema o un struct se cambia también su ejemplo.
 

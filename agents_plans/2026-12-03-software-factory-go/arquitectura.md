@@ -102,8 +102,7 @@ software-factory/
 │       │   ├── do-factory-dudas/           solo modo respuestas
 │       │   ├── do-factory-cerrar/          solo modo respuestas
 │       │   ├── do-factory-planes-desfasados/  SKILL.md y planes-desfasados.sh
-│       │   ├── k-wiki-read/                copia de agent-kit/skills/global (decisión 2)
-│       │   └── k-wiki-update/
+│       │   └── k-wiki/                     copia de agent-kit/skills/global (decisión 2)
 │       ├── agents/                 se copian a ~/.claude/agents/ (subagentes, si los hay)
 │       └── proyecto/               documentación para el proyecto; no se copia al sandbox
 │           ├── README.md           el skill do-proyecto y la plantilla de issue (opcional)
@@ -335,7 +334,7 @@ func Slug(s string) string                                  // sin acentos, min�
 - `WriteHomeTar` escribe un tar con `.claude/skills/...`, `.claude/agents/...` y los extra (`factory/entrada.json` y `factory/esquemas/<tipo>.v1.json` de todos los tipos, sacados de `agent.Schema`). Pone 0755 a los `.sh` (embed los da como 0444) y 0644 al resto.
 - El contexto de construcción de la imagen es solo `plantilla/` (decisión 12): cambiar un skill no reconstruye la imagen, porque los skills se copian en cada sesión. El hash es SHA-256 de las rutas y contenidos de `plantilla/` en orden. Los primeros 12 hexadecimales dan la etiqueta `software-factory-<brain>:<hash>`.
 - `Slug` usa `golang.org/x/text/unicode/norm` (descomponer y quitar marcas), de modo que «Creando tests» da `creando-tests`. La misma función sirve para la carpeta del issue (`carpeta_issue`).
-- `k-wiki-read` y `k-wiki-update` van **copiados** en `skills/` del Brain (decisión 2). Una prueba compara la copia con `agent-kit/skills/global/` y falla si se separan (se salta si los originales no están).
+- `k-wiki` va **copiado** en `skills/` del Brain (decisión 2). Una prueba (`TestKWikiCopies`) compara cada fichero de la copia, por ruta y contenido, con `agent-kit/skills/global/k-wiki/` y falla si se separan (se salta si el original no está). *Cambiado en la tarea 38 por decisión de la persona*: antes eran dos skills, `k-wiki-read` y `k-wiki-update`.
 
 #### 3.6 `agent`
 
@@ -1366,7 +1365,7 @@ Los textos que no cambian (`### Fase`, «Informe de vuelta», `### Verificación
 **De este diseño**, tomadas por el usuario (los números se citan en el Cuerpo):
 
 1. **`go.mod` en `software-factory/`** y un único `brains.go` en la raíz con `//go:embed all:brain`. `go build` y `go install` funcionan solos, sin copias que se desfasen; las rutas de la especificación se respetan y un Brain nuevo es solo una carpeta.
-2. **`k-wiki-read` y `k-wiki-update` copiados en el Brain**, con una prueba que falla si la copia se separa de `agent-kit/skills/global/`. El binario sigue siendo autosuficiente.
+2. **`k-wiki` copiado en el Brain**, con una prueba que falla si la copia se separa de `agent-kit/skills/global/k-wiki/`. El binario sigue siendo autosuficiente. *Cambiado en la tarea 38 por decisión de la persona*: antes eran dos skills, `k-wiki-read` y `k-wiki-update`.
 3. **Identificadores Go en inglés** con un glosario en el README; comentarios, log y textos en español; nombres JSON en español (son el contrato).
 4. **Funciones por paso, no máquina de estados explícita**, con las decisiones aisladas en funciones puras probadas con tablas. Lo importante es el orden de los efectos, que una tabla escondería.
 5. **Validación con `santhosh-tekuri/jsonschema/v6`** y esquemas escritos a mano; el de `decidir-fase` se genera con el `enum` de las fases del Brain. Engine y Claude validan con el mismo esquema.

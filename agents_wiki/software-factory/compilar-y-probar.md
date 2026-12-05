@@ -1,5 +1,5 @@
 ---
-description: Cómo se compila, se lanza a mano y se prueba el módulo Go (códigos de salida, dónde va el log, el cerrojo, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills, sin_do_proyecto, checkOptions, checkCommands, checkSkills con la transcripción de Claude Code, checkMerged en fusionar con los commits ya filtrados, checkAnswerOutput en respuestas-*, los textos de comment.New(), la salida con -v, bases solo en ramas remotas de la copia, cómo se montan los casos de fase, de fusionar y de respuestas-* y cuánto tardan), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
+description: Cómo se compila, se lanza a mano y se prueba el módulo Go (el uso, en el README del Engine; aquí, el cerrojo, la parada con un segundo Ctrl-C, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills, sin_do_proyecto, checkOptions, checkCommands, checkSkills con la transcripción de Claude Code, checkMerged en fusionar con los commits ya filtrados, checkAnswerOutput en respuestas-*, los textos de comment.New(), la salida con -v, bases solo en ramas remotas de la copia, cómo se montan los casos de fase, de fusionar y de respuestas-* y cuánto tardan), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
 ---
 
 # Compilar, lanzar, probar y pasar el linter en la Software Factory
@@ -19,19 +19,17 @@ arquitectura §14.
 
 ## Lanzar el Engine a mano
 
+Cómo se lanza una factoría (opciones, códigos de salida, dónde va el log, qué hace al arrancar y
+cómo se para) está en el [README del Engine](/software-factory/README.md#lanzar-una-factoría), que
+es la guía de uso; aquí no se repite. Lo que sirve además al desarrollar:
+
 - `go build -o <binario> ./engine/cmd/software-factory` y `<binario> --config <factoría>.json`. Las
   opciones están en `usage`, en
   [`main.go`](/software-factory/engine/cmd/software-factory/main.go).
-- **Códigos de salida**: 2 si las opciones están mal; 1 si no puede arrancar (configuración, cerrojo
-  ocupado, Brain inválido, una comprobación que para) o, con `--run-once`, si tendría que esperar;
-  0 si se para con una señal.
-- **Dónde mirar**: lo que falla antes de abrir el log (la configuración, el cerrojo) sale solo por
-  stderr; desde ahí, todo va a stdout y a `<carpeta_trabajo>/logs/engine.log`. Un segundo Engine
-  del mismo repositorio sale con 1 sin escribir en el log.
 - **El cerrojo** es `/run/lock/software-factory-<dueño>-<repo>-<6 hex>.lock`; `lslocks` dice qué
   proceso lo tiene. El fichero se queda al acabar, y es lo normal (ver [lock](lock.md)).
-- **Parar**: SIGTERM o Ctrl-C. Durante el arranque escribe «parada durante el arranque» y sale
-  con 0.
+- **Parar**: durante el arranque escribe «parada durante el arranque» y sale con 0. Un segundo
+  Ctrl-C no acorta la parada; solo `kill -9`, que cuenta como caída (ver [factory](factory.md)).
 - **Un repositorio sin el skill `do-proyecto`** en la rama de desarrollo deja el arranque esperando
   cada `espera_min`, con el motivo en el log, después de clonar: sirve para ver el clon y el log sin
   que el Engine coja issues.
@@ -107,7 +105,8 @@ Reglas al tocar el código:
   `golangci-lint run --build-tags e2e`, y solo las lanza la persona, porque escriben en GitHub. Cómo
   se lanzan y qué dejan, en [el cliente de GitHub](github.md#prueba-contra-github-e2e).
 - **Las pruebas contra sbx real llevan `//go:build integration`** y solo corren con
-  `SF_IT_SBX=1`: `SF_IT_SBX=1 go test -tags integration ./engine/internal/sandbox/...` (unos 26 s).
+  `SF_IT_SBX=1`: `SF_IT_SBX=1 go test -tags integration ./engine/internal/sandbox/...` (unos
+  165 s el paquete entero; qué test se lleva el tiempo, en [sandbox](sandbox.md#pruebas)).
   Solo crean sandboxes con el prefijo de prueba (`sfit-`) y los borran al acabar; los sandboxes de
   la persona no se tocan. `go test ./...` y `golangci-lint run` no las ven: el linter se pasa
   también con `golangci-lint run --build-tags integration`, y que compilan se comprueba con

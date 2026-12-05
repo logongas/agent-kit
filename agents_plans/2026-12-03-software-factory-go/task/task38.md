@@ -53,12 +53,15 @@ go test ./...
 grep -n 'workflow' README.md
 ```
 
-- [ ] El README pide el scope `workflow` y avisa de `persona`.
-- [ ] Revisión: el README permite instalar y lanzar una factoría sin leer los planes.
+- [x] El README pide el scope `workflow` y avisa de `persona`.
+- [x] Revisión: el README permite instalar y lanzar una factoría sin leer los planes.
 
 ## Cambios respecto al plan
 
 - **Tablero** (tarea 19, decisión de la persona): el README dice que, al preparar el tablero, la persona apaga a mano en la web la sincronización automática del proyecto con el issue status (la API de GitHub no deja tocarla; especificación §6.1.7).
+
+- **`--run-once` con la cuota de Claude agotada** (revisión del código): la línea final no es `cortada` sino `cuota`, que tampoco cuenta. `recordTurn` la escribe antes de `abandon`, que solo escribe `cortada` si la vuelta no tiene final. Los commits de una sesión de fase o de fusionar se suben como en el modo normal (especificación §6.9). El texto de «Qué hay que hacer» simplificaba; el README describe el código.
+- **`k-wiki`** (decisión de la persona): `arquitectura.md` (§2, §3.5 y decisión 2) y la decisión 9 de `task.md` dicen ahora `k-wiki`, el skill único que copia el Brain, en vez de `k-wiki-read` y `k-wiki-update`.
 
 ## Referencias
 

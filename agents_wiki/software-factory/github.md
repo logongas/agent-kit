@@ -72,7 +72,10 @@ Qué hace el paquete y en qué clases quedan sus errores está en arquitectura �
 
 ## Reglas al tocar `EnsureBoard`
 
-Los pasos están en especificación §6.1.7; por qué se hacen así, en ADR-79 a ADR-81.
+Qué hace con el tablero lo cuenta el [README del Engine](/software-factory/README.md#qué-hace-al-arrancar)
+(paso 4) y cómo, `EnsureBoard` en
+[`ensureboard.go`](/software-factory/engine/internal/github/ensureboard.go); por qué se hace así,
+ADR-79 a ADR-81.
 
 - **El tablero se busca recorriendo todos los proyectos de la cuenta**, nunca con
   `projectsV2(query:)`, que es una búsqueda por trozos del título y puede no ver un proyecto recién
@@ -195,7 +198,8 @@ Lo de GitHub se midió contra prueba-bucle-ralph: con lecturas, y con escrituras
     `UpdateProjectV2Input` solo admite `title`, `shortDescription`, `readme`, `closed` y `public`;
     los workflows del proyecto se leen (`name`, `enabled`) pero solo se pueden borrar, y ninguno es
     esa sincronización. `EnsureBoard` no la toca: la apaga la persona a mano en la web al preparar
-    el tablero (decisión de la persona, especificación §6.1.7; va en el README del Engine).
+    el tablero (decisión de la persona; lo dice el
+    [README del Engine](/software-factory/README.md#qué-hace-al-arrancar)).
   - **Cupo**: `Cards` gastó 3 puntos de GraphQL con 22 tarjetas en una página, según
     `X-RateLimit-Remaining`. `GET /rate_limit`, antes y después, dio el mismo número: no refleja el
     gasto al momento.
@@ -272,9 +276,9 @@ comentario y en ADR-82.
 - **Al acabar** deja los dos issues `[e2e:github] <RUN> …` cerrados como not planned, con su
   tarjeta en Hecho, y borra el proyecto de usar y tirar `[e2e:github] <RUN>`. El tablero real queda
   igual, con dos tarjetas más en Hecho. Conviene comprobarlo después con lecturas.
-- **Si se corta a mano** (Ctrl-C) antes de la limpieza: los issues abiertos los recoge la P0 de
-  [goal.md](/agents_plans/2026-12-03-software-factory-go/goal.md) por el prefijo `[e2e:`, pero el
-  proyecto `[e2e:github] <RUN>` hay que borrarlo a mano.
+- **Si se corta a mano** (Ctrl-C) antes de la limpieza, la prueba no recoge lo suyo: antes de
+  volver a lanzarla hay que cerrar como not planned los issues `[e2e:` que queden abiertos, con su
+  tarjeta en Hecho, y borrar a mano el proyecto `[e2e:github] <RUN>`.
 - **En la salida**, las líneas «…: se ve tras Ns» dan el retraso de cada lectura, y la de `Cards`,
   los puntos gastados. «no se ve tras 30s» es un fallo de verdad.
 - Para ver que compila sin lanzarla: `go vet -tags e2e ./engine/internal/github/...` y

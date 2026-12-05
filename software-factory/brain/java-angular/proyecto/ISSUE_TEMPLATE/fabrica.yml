@@ -1,0 +1,20 @@
+name: Trabajo para la fábrica
+description: Algo que tiene que construir la fábrica de software.
+body:
+  - type: textarea
+    id: descripcion
+    attributes:
+      label: Descripción
+      description: Qué se quiere y por qué.
+    validations:
+      required: true
+  - type: checkboxes
+    id: planes
+    attributes:
+      label: Planes
+      description: Los planes que necesita el issue. Se escriben en este orden.
+      options:
+        - label: prd.md
+        - label: spec.md
+        - label: diseno.md
+        - label: tareas.md

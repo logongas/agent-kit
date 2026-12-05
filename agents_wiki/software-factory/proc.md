@@ -4,11 +4,10 @@ description: Qué tiene que respetar quien lanza una orden con proc (entrada, da
 
 # Lanzar órdenes del host con proc
 
-Qué hace `proc` y por qué (grupo de procesos, SIGTERM y SIGKILL al grupo, `WaitDelay`, el error
-de límite) está en arquitectura §3.3, en «Cambios respecto al plan» de
-[task04.md](/agents_plans/2026-12-03-software-factory-go/task/task04.md) y en
-[`/software-factory/engine/internal/proc/`](/software-factory/engine/internal/proc/). Aquí va lo que
-no se ve ahí.
+Qué hace `proc` y por qué (grupo de procesos, SIGTERM y SIGKILL al grupo, `WaitDelay`, `/dev/null`
+como entrada) está en los comentarios de
+[`/software-factory/engine/internal/proc/`](/software-factory/engine/internal/proc/), sobre todo en
+`doc.go`. Aquí va lo que no se ve ahí: lo que hay que respetar, lo descartado y lo medido.
 
 ## Reglas para quien lanza una orden
 
@@ -27,13 +26,19 @@ no se ve ahí.
   no deba llegar a la orden se quita del proceso al arrancar (como las variables `GIT_*` de
   [git](git.md)).
 - **`ExitError` recorta stderr por líneas (20), no por bytes**: una línea puede ser enorme. Quien
-  lo publique en GitHub lo recorta antes (especificación §7).
+  lo publique en GitHub lo recorta antes.
 - **Lo que se acepta**: si `Limit` vence mientras se espera a las tuberías de una orden que ya
   acabó, sale el error de límite; y una orden que acaba bien dejando un hijo con las tuberías
   abiertas tarda hasta `max(Grace, 1 s)` en volver, y ese hijo muere.
 
 ## Lo que no se cambia
 
+- **El límite vencido es siempre error**, con `Result` y `LimitHit`, como un `ctx` cancelado. Se
+  descartó dejarlo solo en `LimitHit` con `err == nil` cuando la orden sale con 0 tras SIGTERM
+  (sbx lo hace): sería un éxito falso para quien se olvide de mirar `LimitHit`. También se
+  descartó `*ExitError` con código distinto de 0 y error de límite con 0: la clase del error
+  dependería de cómo reacciona cada programa a SIGTERM. No envuelve `context.DeadlineExceeded`,
+  que es del `ctx` de quien llama, ni es un tipo nuevo.
 - **`WaitDelay` no se fija a 1 s**: es `max(Grace, 1 s)` para que un hijo que limpia tras SIGTERM,
   con el padre ya muerto, tenga `Grace` entero y su salida llegue.
 - **No se mata al grupo solo al ver `exec.ErrWaitDelay`**: con un código distinto de 0, exec lo

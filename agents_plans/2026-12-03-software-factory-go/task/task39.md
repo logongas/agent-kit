@@ -72,6 +72,11 @@ SF_E2E_CONFIG=~/factorias/prueba-bucle-ralph.json go test -tags e2e ./...
 
 _(Se rellena al hacer la tarea.)_
 
+## Cambios respecto al plan
+
+- **README del Engine** (tarea 38): «Cómo se prueba» solo trae la e2e del paquete `github`. Hay que añadir la e2e del Engine, con su orden y su `SF_E2E_CONFIG`.
+- **Login de Claude en sbx** (tarea 38): hay que probar la orden que da el README del Engine, `mkdir -p /tmp/sbx-login && cd /tmp/sbx-login; sbx run claude --name sf-login --rm`, y después `/login` y salir. La orden no se ha lanzado nunca. Va con la plantilla por defecto de sbx porque el arranque espera al login antes de construir la de la fábrica. Hay que comprobar que `sbx secret ls -g` enseña `anthropic`, y corregir el README si la orden no funciona.
+
 ## Referencias
 
 - `../especificacion.md` §2.2 (token y `persona`), §6 entero, §8, §9.

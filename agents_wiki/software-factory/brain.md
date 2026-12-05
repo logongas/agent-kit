@@ -1,5 +1,5 @@
 ---
-description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué lee y qué devuelve do-factory-siguiente-fase (la entrada, la salida estructurada, el caso Humano con dudas.md y commit sin push, los skills de fase de ~/.claude/skills/ y que el skill personal gana al del proyecto, cómo reconoce el merge de la rama de desarrollo), qué cambia en los skills de fase (la entrada, do-proyecto y el filtro de creando tests, fallo_entorno, k-wiki, planes desfasados, el «Al terminar» con fase.v1, do-proyecto lo cambia la persona), la tensión del motivo en planeando, lo visto en las sesiones reales, qué hacen do-factory-fusionar, do-factory-dudas y do-factory-cerrar (un lado que contiene al otro, do-proyecto como en HEAD o en MERGE_HEAD, merge --abort y reset --hard, ha_surgido que no se publica, los posteriores siempre de la persona, D-tope en dudas.md, la duda abierta fuera de la ronda, Aprobado por la persona (revisión), casilla contra comentario) y lo visto en sus sesiones, qué es proyecto/ con el do-proyecto de ejemplo (embebido pero no copiado al sandbox, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
+description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué lee y qué devuelve do-factory-siguiente-fase (la entrada, la salida estructurada, el caso Humano con dudas.md y commit sin push, los skills de fase de ~/.claude/skills/ y que el skill personal gana al del proyecto, cómo reconoce el merge de la rama de desarrollo), qué cambia en los skills de fase (la entrada, do-proyecto y el filtro de creando tests, fallo_entorno, k-wiki, planes desfasados, el «Al terminar» con fase.v1, do-proyecto lo cambia la persona), la tensión del motivo en planeando, lo visto en las sesiones reales, qué hacen do-factory-fusionar, do-factory-dudas y do-factory-cerrar (un lado que contiene al otro, do-proyecto como en HEAD o en MERGE_HEAD, merge --abort y reset --hard, ha_surgido que no se publica, los posteriores siempre de la persona, D-tope en dudas.md, la duda abierta fuera de la ronda, Aprobado por la persona (revisión), casilla contra comentario) y lo visto en sus sesiones, qué es proyecto/ (el README para los proyectos, la plantilla de issue opcional y el do-proyecto de ejemplo; embebido pero no copiado al sandbox ni en el hash de la plantilla, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
 ---
 
 # El Brain (paquete `brain`)
@@ -288,17 +288,35 @@ proyecto. Los `SKILL.md` lo dicen así.
 
 ## `proyecto/` y el `do-proyecto` de ejemplo
 
-[`brain/java-angular/proyecto/do-proyecto/`](/software-factory/brain/java-angular/proyecto/do-proyecto/)
-es el skill `do-proyecto` de ejemplo para un proyecto Java + Angular: `SKILL.md` y `proyecto.sh`, con
-las acciones `compilar`, `test [filtro]` y `verificar`. No es del Brain sino de cada proyecto, que lo
-tiene en su `.claude/skills/do-proyecto/`; los agentes no lo tocan nunca (`contrato.md`).
+[`brain/java-angular/proyecto/`](/software-factory/brain/java-angular/proyecto/) es lo que el Brain
+da a los proyectos, no a los sandboxes. Tiene tres cosas:
 
-- **Va embebido** (el `//go:embed all:brain` de
-  [`brains.go`](/software-factory/brains.go) lo coge todo), pero **no se copia al sandbox** ni lo mira
-  la carga: `WriteHomeTar` solo lleva `skills/` y `agents/`, `Load` solo mira `brain.json`,
-  `plantilla/Dockerfile` y los `SKILL.md` de `skills/`, y el hash de la plantilla solo cubre
-  `plantilla/`. Lo usa el banco de skills, que lo pone en un commit encima de la `base` de un caso
-  que no lo trae (ADR-141 de [ADR.md](ADR.md)), salvo si el caso lleva `sin_do_proyecto` (ADR-145).
+- [`README.md`](/software-factory/brain/java-angular/proyecto/README.md): la documentación para los
+  proyectos. Qué tiene que tener un repositorio para usar la fábrica (el skill `do-proyecto`, su
+  interfaz y quién puede cambiarlo) y la plantilla de issue. Es lo que se le da a quien prepara un
+  proyecto; la wiki no lo repite.
+- [`ISSUE_TEMPLATE/fabrica.yml`](/software-factory/brain/java-angular/proyecto/ISSUE_TEMPLATE/fabrica.yml):
+  la plantilla de issue «Trabajo para la fábrica», que el proyecto copia a su
+  `.github/ISSUE_TEMPLATE/`. Es **opcional**: es de GitHub, no de la fábrica, que solo lee la
+  sección `Planes` del cuerpo del issue.
+- [`do-proyecto/`](/software-factory/brain/java-angular/proyecto/do-proyecto/): el skill
+  `do-proyecto` de ejemplo para un proyecto Java + Angular, `SKILL.md` y `proyecto.sh`, con las
+  acciones `compilar`, `test [filtro]` y `verificar`. No es del Brain sino de cada proyecto, que lo
+  tiene en su `.claude/skills/do-proyecto/`; los agentes no lo tocan nunca (`contrato.md`).
+
+Reglas:
+
+- **Todo `proyecto/` va embebido** (el `//go:embed all:brain` de
+  [`brains.go`](/software-factory/brains.go) lo coge todo), pero **no se copia al sandbox, no lo mira
+  la carga y no entra en el hash de la plantilla**: `WriteHomeTar` solo lleva `skills/` y `agents/`
+  ([`hometar.go`](/software-factory/engine/internal/brain/hometar.go)), `Load` solo mira
+  `brain.json`, `plantilla/Dockerfile` y los `SKILL.md` de `skills/`, y el hash de la plantilla
+  solo cubre `plantilla/` (`Template` en
+  [`brain.go`](/software-factory/engine/internal/brain/brain.go)). Así, cambiar el README, la
+  plantilla de issue o el ejemplo no reconstruye la plantilla del sandbox.
+- **El `do-proyecto` de ejemplo lo usa el banco de skills**, que lo pone en un commit encima de la
+  `base` de un caso que no lo trae (ADR-141 de [ADR.md](ADR.md)), salvo si el caso lleva
+  `sin_do_proyecto` (ADR-145).
 - **`proyecto.sh` es POSIX `sh`**: se lanza con `sh`, que puede ser dash, así que nada de bashismos.
   `[ a -nt b ]` no es POSIX (shellcheck SC3013): para saber si un fichero es más nuevo que otro se
   usa `find a -newer b`, como en `dependencias_cliente`, que solo hace `npm ci` si falta
@@ -337,5 +355,5 @@ tiene en su `.claude/skills/do-proyecto/`; los agentes no lo tocan nunca (`contr
 `Template` hace el hash de `plantilla/` con la ruta, la longitud y el contenido de cada fichero
 (ADR-29). **No incluye los permisos**: con un `--brain` local, un `chmod +x` en `plantilla/`
 cambia lo que copia el `COPY` del Dockerfile pero no la etiqueta, y la imagen no se reconstruye
-sola. Con el Brain embebido no pasa (embed da 0444 a todo). Cambiar un skill no cambia el hash
-(arquitectura decisión 12).
+sola. Con el Brain embebido no pasa (embed da 0444 a todo). Cambiar un skill no cambia el hash:
+los skills van en el tar del home, no en la plantilla.

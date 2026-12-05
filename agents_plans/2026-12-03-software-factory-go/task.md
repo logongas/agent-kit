@@ -104,7 +104,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 
 **Cierre**
 
-- [ ] [38 · Documentación para el proyecto y README del Engine](task/task38.md)
+- [✓] [38 · Documentación para el proyecto y README del Engine](task/task38.md)
 - [ ] [39 · Prueba de punta a punta en prueba-bucle-ralph](task/task39.md)
 
 ### Puntos «a comprobar al implementar» y dónde se comprueban
@@ -131,7 +131,7 @@ Tomadas por el usuario en esta sesión:
 6. **Repositorio de pruebas**: `logongas/prueba-bucle-ralph` para las pruebas contra GitHub y el e2e.
 7. **Orden del Brain**: los skills se adaptan después del Engine y antes del e2e.
 8. **Skills de partida**: en la tarea 08 se copian los de bash tal cual (sin `do-factory-conflictos`). Las tareas 34-37 los adaptan, para que el diff muestre qué cambia.
-9. **Wiki en los skills**: los skills adaptados pasan a usar `k-wiki-read` / `k-wiki-update` (copiados en el Brain), en vez de las páginas `wiki-read.md` y `wiki-update.md` del proyecto.
+9. **Wiki en los skills**: los skills adaptados pasan a usar `k-wiki` (copiado en el Brain), en vez de las páginas `wiki-read.md` y `wiki-update.md` del proyecto. *Cambiado en la tarea 38 por decisión de la persona*: antes eran dos skills, `k-wiki-read` y `k-wiki-update`.
 10. **Prueba de un skill**: revisión (un `grep` de lo que desaparece) y una sesión real en sandbox, con una prueba Go `//go:build skills` (`SF_IT_SBX=1`) que usa `runAgent` con una `entrada.json` de `testdata` y valida la salida con `agent.Decode`. Se monta en la tarea 34, junto con el `do-proyecto` de ejemplo, que el banco copia al clon de prueba: así las tareas 35-37 no dependen de la 38 ni de la 39.
 11. **Un commit por tarea**, con `/do-git-commit`, y la casilla marcada aquí.
 12. **Formato de cada tarea**: cabecera YAML, Objetivo, Depende de, Qué hay que hacer, Fuera de esta tarea, Cómo se prueba que está hecha (órdenes, criterios con casilla y comprobaciones a mano), Referencias y Al terminar. «Resultado» solo en las que tienen algo que comprobar a mano.

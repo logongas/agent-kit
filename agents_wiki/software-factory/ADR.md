@@ -4,9 +4,8 @@ description: Por qué la Software Factory en Go es como es y qué se descartó, 
 
 # Decisiones de la Software Factory
 
-Decisiones tomadas al construir la Software Factory (`/software-factory/`) que no están ya en
-`especificacion.md` ni en `arquitectura.md`. Cada una lleva un número `ADR-NN` correlativo que no se
-reutiliza.
+Decisiones tomadas al construir la Software Factory (`/software-factory/`): por qué es así y qué se
+descartó. Cada una lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 ## ADR-01 · `go.mod` fija solo la línea `go`, sin `toolchain`
 
@@ -165,8 +164,8 @@ cada `Write` y el fichero no recibe líneas), borrar la carpeta de logs (se recu
 
 ## ADR-12 · Los ficheros de cerrojo se crean con modo 0600: un solo usuario por máquina
 
-**Contexto:** `lock` abre el fichero de cerrojo con `O_CREAT` en `/run/lock` y el plan dejaba
-elegir 0644 o 0600. En la máquina `/proc/sys/fs/protected_regular` vale 2 y `/run/lock` es
+**Contexto:** `lock` abre el fichero de cerrojo con `O_CREAT` en `/run/lock`, y el modo podía ser
+0644 o 0600. En la máquina `/proc/sys/fs/protected_regular` vale 2 y `/run/lock` es
 `drwxrwxrwt` (sticky y escribible por todos): un `O_CREAT` sobre un fichero que ya existe y es de
 otro usuario falla con `EACCES` aunque sus permisos dejen leerlo.
 **Decisión:** el fichero se crea con 0600
@@ -325,7 +324,7 @@ quedar `nil`, así que en la telemetría sale `0` y no `null`, y no se nota que 
 
 **Contexto:** arquitectura §3.5 dice qué valida `Load`, pero no qué hacer con lo que sobra en
 `brain.json`: campos que no conoce, un tipo de agente de más (el `conflictos` de la versión en bash,
-que desaparece por la decisión 12 de la especificación) o `{fase}` en un agente al que no se llama
+que en Go no existe) o `{fase}` en un agente al que no se llama
 con fase.
 **Decisión:** la carga falla con un campo desconocido (`DisallowUnknownFields`), con contenido
 después del objeto, con `nombre` vacío, con un tipo de agente que no es de los cinco y con `{fase}`
@@ -811,8 +810,7 @@ se lee.
 `GIT_CONFIG_PARAMETERS=` y `GIT_ASKPASS=` vacías, `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C` (los errores
 se clasifican por el texto de git) y `GIT_CONFIG_COUNT=3`: la cabecera del token,
 `core.excludesFile=/dev/null` y `core.attributesFile=/dev/null` (`~/.config/git/ignore` y
-`attributes` se leen aunque se aísle la configuración). Amplía la decisión 18 de arquitectura,
-que dice `GIT_CONFIG_COUNT=1` y git ≥ 2.31: ahora son 3 y git ≥ 2.32, por `GIT_CONFIG_GLOBAL`.
+`attributes` se leen aunque se aísle la configuración). `GIT_CONFIG_GLOBAL` pide git ≥ 2.32.
 **Alternativas descartadas:** neutralizar solo `credential.helper`: es una lista negra que no
 acaba (ganchos, firma, `insteadOf`, `askPass`…).
 **Consecuencias:** una opción de git que haga falta va en el entorno de la orden o con `-c`, nunca
@@ -875,7 +873,7 @@ esté en la lista sale como error sin clase.
 
 ## ADR-61 · `ConflictMarkers` lee con `ls-tree` y `cat-file blob`, no con `git show rev:fichero`
 
-**Contexto:** el plan decía leer cada fichero con `git show rev:fichero`. Los ficheros llegan de
+**Contexto:** lo directo es leer cada fichero con `git show rev:fichero`. Los ficheros llegan de
 `ChangedFiles`, así que pueden estar borrados en `rev`, y uno puede ser una carpeta. `git show`
 sale con 128 tanto en esos casos como cuando `rev` no existe, y solo se separarían por el texto.
 **Decisión:** un `git ls-tree -r -z <rev> -- <ficheros>` da el objeto de los que son ficheros en
@@ -961,8 +959,9 @@ apunta ahí una copia de la respuesta y de su cuerpo, sin interpretarla. Con ell
   (si hay que esperar, da igual qué más haya fallado); si no, se clasifica el primero por su
   `type`, y un `type` permanente lleva el código HTTP equivalente (`NOT_FOUND` 404, `FORBIDDEN`
   403, `UNPROCESSABLE` y `VALIDATION` 422), para que el «del tablero» de `classify` (decisión 32)
-  valga igual para REST y GraphQL. `VALIDATION` como 422 lo decidió la persona y está en
-  [arquitectura §3.10](/agents_plans/2026-12-03-software-factory-go/arquitectura.md);
+  valga igual para REST y GraphQL. `VALIDATION` como 422 lo decidió la persona: GitHub lo da en `updateProjectV2ItemFieldValue` con un
+  id de opción de `Status` que no es del campo, que es lo que deja una opción borrada, y como
+  infraestructura se reintentaría para siempre sin rehacer el tablero;
 - con error, los datos parciales de la respuesta no se usan.
 
 Las mutaciones van por un `client.mutate` igual.
@@ -1027,7 +1026,7 @@ hasta cuándo esperar. No lo llevan `*RateLimitError`, `*PermanentError`, `*Boar
 ctx cancelado, que sale tal cual. `factory` lo reconoce con `errors.Is`. Es lo mismo que
 `sandbox.ErrUnavailable` y `git.ErrLimit` (ADR-55): **no añade ninguna clase** a §7, solo hace
 reconocible una entrada que ya está en su lista («errores de GitHub que no son
-`PermanentError`»). Por eso no se cambia `arquitectura.md`.
+`PermanentError`»).
 **Alternativas descartadas:** que `factory` mire tipos de la red y de go-github: tendría que
 conocer go-github, que solo puede importar `github` (depguard). Tomar como infraestructura todo
 error sin clase: rompe la lista cerrada de §7.
@@ -1249,8 +1248,7 @@ escribir. El tablero de ese repositorio es el de la fábrica de bash y ya está 
 estropearía. GitHub tarda segundos en enseñar lo escrito.
 **Decisión:**
 - La prueba crea sus propios issues, `[e2e:github] <RUN> …`, y al acabar los deja cerrados como
-  not planned y con la tarjeta en Hecho, como la P0 de
-  [goal.md](/agents_plans/2026-12-03-software-factory-go/goal.md). En el tablero real no pone
+  not planned y con la tarjeta en Hecho. En el tablero real no pone
   tarjetas en Pendiente, en una fase ni en Respondido, y no borra opciones.
 - Las escrituras de `EnsureBoard` (crear, enlazar, columnas, quitar fases con una tarjeta en una,
   vista) y los casos que rompen algo (opción borrada de verdad, item borrado) van en un proyecto de
@@ -1266,8 +1264,8 @@ podría estar usándolos la fábrica. Forzar las escrituras de `EnsureBoard` sob
 habría que estropearlo antes. Un programa de prueba sin commitear: no se podría repetir igual. Leer
 una sola vez después de escribir: falla por el retraso de GitHub, aunque todo esté bien.
 **Consecuencias:** cada ejecución deja en el tablero real dos tarjetas más en Hecho y dos issues
-cerrados. Si se corta a mano, los issues los recoge la P0 por el prefijo `[e2e:`, pero el proyecto
-`[e2e:github]` hay que borrarlo a mano. Cómo se lanza, en
+cerrados. Si se corta a mano, los issues `[e2e:` que queden abiertos y el proyecto
+`[e2e:github]` hay que cerrarlos y borrarlo a mano. Cómo se lanza, en
 [github.md](github.md#prueba-contra-github-e2e).
 
 ## ADR-83 · El prefijo de los sandboxes sale de la función pura `sandbox.Prefix`, que recorta siempre, y `ParseName` es su inversa
