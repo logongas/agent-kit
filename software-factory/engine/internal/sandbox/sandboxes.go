@@ -13,9 +13,10 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
 )
 
-// Límites (arquitectura §8). Las órdenes cortas de sbx (ls, stop, rm, policy) tienen el de todas
-// las órdenes cortas. En Run el límite va dentro del sandbox (ver doc.go); el del host, con margen,
-// es por si sbx se cuelga.
+// Límites (arquitectura §8). Todas las órdenes salvo Run (las de sbx, Copy y los guiones de git)
+// tienen el de todas las órdenes cortas, en el host: si vence, lo de dentro puede seguir vivo, pero
+// esas órdenes no esperan nada de fuera. En Run el límite va dentro del sandbox (ver doc.go); el
+// del host, con margen, es por si sbx se cuelga.
 const (
 	cmdLimit  = 5 * time.Minute
 	cmdGrace  = 10 * time.Second
@@ -28,6 +29,7 @@ type sandboxes struct {
 	prefix    string
 	workspace string // el clon del Engine
 	hosts     []string
+	template  string
 }
 
 var _ Sandboxes = (*sandboxes)(nil)
@@ -87,6 +89,14 @@ func (s *sandboxes) Run(ctx context.Context, name string, limit time.Duration, o
 	return exit, nil
 }
 
+// copyScript vacía las carpetas de "$@" del home y extrae en él el tar de la entrada.
+const copyScript = `cd ~ && rm -rf "$@" && tar -xf -`
+
+func (s *sandboxes) Copy(ctx context.Context, name string, tar io.Reader, clean []string) error {
+	_, err := s.exec(ctx, name, tar, append([]string{"-i", name, "sh", "-c", copyScript, "sh"}, clean...)...)
+	return err
+}
+
 func (s *sandboxes) Wake(ctx context.Context, name string) error {
 	_, err := s.sbx(ctx, "exec", name, "true")
 	return err
@@ -109,13 +119,13 @@ func (s *sandboxes) Remove(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	ids, err := networkRules(data, name)
+	rules, err := networkRules(data, name)
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
+	for _, r := range rules {
 		// --force solo quita la pregunta de confirmación de sbx; sin él, con --no-input, falla.
-		if _, err := s.sbx(ctx, "policy", "rm", "network", "--force", "--sandbox", name, "--id", id); err != nil {
+		if _, err := s.sbx(ctx, "policy", "rm", "network", "--force", "--sandbox", name, "--id", r.ID); err != nil {
 			return err
 		}
 	}
@@ -129,14 +139,29 @@ func (s *sandboxes) Remove(ctx context.Context, name string) error {
 
 // sbx lanza la orden corta sbx args y devuelve su salida.
 func (s *sandboxes) sbx(ctx context.Context, args ...string) ([]byte, error) {
+	return s.short(ctx, "sbx "+strings.Join(args, " "), nil, args...)
+}
+
+// exec lanza en el sandbox name, con sbx exec y stdin como entrada, una orden corta del Engine
+// (sbx exec args) y devuelve su salida. Un código distinto de 0 de la orden de dentro también
+// envuelve ErrUnavailable: sbx sale con 1 por errores suyos, así que el código no dice de quién es
+// el fallo y factory lo pregunta a Exists.
+func (s *sandboxes) exec(ctx context.Context, name string, stdin io.Reader, args ...string) ([]byte, error) {
+	return s.short(ctx, "sbx exec "+name, stdin, append([]string{"exec"}, args...)...)
+}
+
+// short lanza sbx args con el límite de las órdenes cortas y devuelve su salida. cmd nombra la
+// orden en el error.
+func (s *sandboxes) short(ctx context.Context, cmd string, stdin io.Reader, args ...string) ([]byte, error) {
 	res, err := s.run.Run(ctx, proc.Cmd{
 		Name:  "sbx",
 		Args:  append([]string{"--no-input"}, args...),
+		Stdin: stdin,
 		Limit: cmdLimit,
 		Grace: cmdGrace,
 	})
 	if err != nil {
-		return nil, cliError(ctx, "sbx "+strings.Join(args, " "), err)
+		return nil, cliError(ctx, cmd, err)
 	}
 	return res.Stdout, nil
 }

@@ -8,10 +8,11 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
 )
 
-// ErrUnavailable es que sbx no ha podido hacer lo que se le pedía: el 125 de una orden dentro del
-// sandbox o un fallo del CLI. factory lo reconoce con errors.Is y pregunta a Exists si es
-// infraestructura o un fallo del issue (arquitectura §3.11 y §7).
-var ErrUnavailable = errors.New("sbx no ha podido lanzar la orden")
+// ErrUnavailable es que ha fallado sbx o una orden del Engine dentro del sandbox: un fallo del CLI,
+// el 125 de la orden de Run o cualquier código distinto de 0 de Copy y de los guiones de git.
+// factory lo reconoce con errors.Is y pregunta a Exists si es infraestructura o un fallo del issue
+// (arquitectura §3.11 y §7).
+var ErrUnavailable = errors.New("sbx o una orden del Engine en el sandbox ha fallado")
 
 // cliError da contexto al error de la orden sbx cmd. Con ctx cancelado es una parada, no
 // infraestructura: sale sin ErrUnavailable.

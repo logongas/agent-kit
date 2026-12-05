@@ -55,7 +55,7 @@ Tareas 07, 10 y 25.
    - **Línea de telemetría** de la sesión (también si falla), construida desde `agent.Session`: `sesion` = tipo de agente o skill de la fase, `donde` = `sandbox`. `runAgent` solo la prepara en `sessionOutcome.line`: **la escribe `land`**, cuando ya sabe si hay commits (arquitectura §11, decisión 30 del diseño).
    - Resultado (arquitectura §7):
      - cuota agotada (`QuotaExhausted`) → la sesión acaba y se marca como cuota (clase 3, no es infraestructura ni `*failure`); `land` trata sus commits como los de un fallo y `work`/`respond` devuelven después `errQuota`;
-     - `ErrUnavailable` (código 125: sbx no ha podido lanzar la orden) → `boxes.Exists` (decisión 9): si sbx responde, exista el sandbox o no, es `*failure{"sandbox: <error>"}`; si no responde, es infraestructura y `infra` repite la orden;
+     - `ErrUnavailable` (en `Run`, el 125: sbx no ha podido lanzar la orden; en las demás órdenes de `boxes`, cualquier fallo, también un guion de git que falla dentro) → `boxes.Exists` (decisión 9): si sbx responde, exista el sandbox o no, es `*failure{"sandbox: <error>"}`; si no responde, es infraestructura y `infra` repite la orden;
      - timeout, rc ≠ 0, sin JSON y sin esquema → `*failure{reason}` en `sessionOutcome`.
 2. **`land`** (arquitectura §6):
    ```go
@@ -117,6 +117,7 @@ Con `fakeSandboxes` y git real:
 
 ## Cambios respecto al plan
 
+- **`ErrUnavailable` no es solo el 125** (de la tarea 21, por decisión de la persona): en `Copy`, `GitState`, `CommitLeftovers`, `ResetTo`, `MergeInProgress`, `AbortMerge`, `StartMerge` y `Head` cualquier fallo, también un código ≠0 de git dentro, envuelve `sandbox.ErrUnavailable` (salvo con ctx cancelado), y en `Prepare` los de sbx y de git (no la falta de plantilla ni un sandbox ajeno con su nombre), así que `land` y `runAgent` pasan **todo** error de `boxes` por `boxes.Exists`: sbx respondiendo es `*failure{"sandbox: <error>"}`, sin responder es infraestructura. `Run` no cambia: el código del agente vuelve en `Exit.Code` y solo el 125 o un fallo del CLI son `ErrUnavailable` (arquitectura §3.11 y §6).
 - **Sin `salida` en la entrada** (de la tarea 07): la entrada ya no lleva `Output` (`salida`, la ruta donde el agente escribiría el JSON si no hubiera salida estructurada): la tarea 07 comprobó que Claude Code da `structured_output`, y la persona decidió quitar el campo (especificación §4.5, arquitectura §3.6).
 
 ## Referencias

@@ -100,7 +100,11 @@ func TestNetworkRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff([]string{"rule-allow-1", "rule-deny-1"}, got); diff != "" {
+	want := []rule{
+		{ID: "rule-allow-1", Decision: "allow", Resources: []string{"example.com"}},
+		{ID: "rule-deny-1", Decision: "deny", Resources: []string{"example.net"}},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("networkRules (-quiere +hay):\n%s", diff)
 	}
 

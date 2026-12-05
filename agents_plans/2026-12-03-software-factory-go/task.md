@@ -78,7 +78,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 - [✓] [18 · Paquete github (GraphQL)](task/task18.md)
 - [✓] [19 · Paquete github (EnsureBoard) y prueba real](task/task19.md)
 - [✓] [20 · Paquete sandbox (nombres, ejecución y borrado)](task/task20.md)
-- [ ] [21 · Paquete sandbox (preparar, copiar y git dentro)](task/task21.md)
+- [✓] [21 · Paquete sandbox (preparar, copiar y git dentro)](task/task21.md)
 - [ ] [22 · Paquete sandbox (daemon, secretos y plantilla)](task/task22.md)
 
 **El bucle (`factory`)**

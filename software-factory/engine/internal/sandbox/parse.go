@@ -48,25 +48,34 @@ func ours(data []byte, prefix, workspace string) ([]Info, error) {
 	return found, nil
 }
 
-// networkRules devuelve, de la salida de sbx policy ls --json, los ids de las reglas de red
-// añadidas al sandbox name. Las que no son editables son del kit de sbx y no se tocan.
-func networkRules(data []byte, name string) ([]string, error) {
+// rule es una regla de red añadida a un sandbox.
+type rule struct {
+	ID        string
+	Decision  string   // allow o deny
+	Resources []string // sbx los guarda en minúsculas
+}
+
+// networkRules devuelve, de la salida de sbx policy ls --json (la global o la de name), las reglas
+// de red añadidas al sandbox name. Las que no son editables son del kit de sbx y no se tocan.
+func networkRules(data []byte, name string) ([]rule, error) {
 	var policy struct {
 		Rules []struct {
-			ID           string `json:"id"`
-			AppliesTo    string `json:"applies_to"`
-			ResourceType string `json:"resource_type"`
-			Editable     bool   `json:"editable"`
+			ID           string   `json:"id"`
+			AppliesTo    string   `json:"applies_to"`
+			ResourceType string   `json:"resource_type"`
+			Decision     string   `json:"decision"`
+			Resources    []string `json:"resources"`
+			Editable     bool     `json:"editable"`
 		} `json:"rules"`
 	}
 	if err := json.Unmarshal(data, &policy); err != nil {
 		return nil, fmt.Errorf("leer sbx policy ls --json: %w: %w", ErrUnavailable, err)
 	}
-	var ids []string
+	var rules []rule
 	for _, r := range policy.Rules {
 		if r.AppliesTo == "sandbox:"+name && r.ResourceType == "network" && r.Editable {
-			ids = append(ids, r.ID)
+			rules = append(rules, rule{ID: r.ID, Decision: r.Decision, Resources: r.Resources})
 		}
 	}
-	return ids, nil
+	return rules, nil
 }

@@ -1331,3 +1331,109 @@ host es `<s>` más 300 s.
 **Alternativas descartadas:** truncar: un límite de menos de un segundo daría `timeout 0`, sin
 límite.
 **Consecuencias:** una orden puede durar dentro hasta casi un segundo más de lo pedido.
+
+## ADR-87 · El sandbox se crea con `--skills off`
+
+**Contexto:** sin la opción `--skills` (por defecto `readonly`), sbx 0.55 monta en
+`/home/agent/.claude/skills` un almacén de skills compartido de solo lectura, con los skills de la
+persona: `touch` da «Read-only file system» y `rm -rf` da «busy». `Copy` tiene que vaciar esa
+carpeta y poner en ella los skills del Brain (especificación §8.3), y los de la persona ganarían por
+nombre a los del Brain.
+**Decisión:** `create` lleva `--skills off` (especificación §8.2, `create` en
+[`prepare.go`](/software-factory/engine/internal/sandbox/prepare.go)).
+**Alternativas descartadas:**
+- `--skills readwrite`: el `rm -rf` de `Copy` borraría el almacén de la persona.
+- `CLAUDE_CONFIG_DIR` para que Claude Code busque los skills en otra carpeta: no está medido y el
+  almacén seguiría montado y visible.
+- Cambiar `skills.defaultMode` de sbx: toca la configuración de la máquina de la persona.
+
+**Consecuencias:** dentro del sandbox solo están los skills que copia el Engine. Un sandbox creado a
+mano sin la opción no sirve para probar `Copy`.
+
+## ADR-88 · Todo fallo de `Copy` y de los guiones de git envuelve `ErrUnavailable`; en `Run`, solo el 125 o no poder lanzar sbx
+
+**Contexto:** `factory` reconoce `ErrUnavailable` y pregunta a `Exists` si es infraestructura o un
+fallo del issue (arquitectura §3.11 y §6). sbx también sale con 1 por errores suyos, así que el
+código de un `sbx exec` no dice si ha fallado sbx o la orden de dentro. En `Run`, en cambio, la
+orden de dentro es la del agente o la de `verificar`, y su código es un dato.
+**Decisión:**
+- Cualquier código distinto de 0 de `Copy` y de los guiones de git (`Head`, `GitState`,
+  `CommitLeftovers`, `ResetTo`, `StartMerge`, `MergeInProgress`, `AbortMerge` y la parte de git de
+  `Prepare`), y una salida de `GitState` que no se entiende, envuelven `ErrUnavailable`, como los
+  fallos del CLI. Todos pasan por `short` y `cliError`
+  ([`sandboxes.go`](/software-factory/engine/internal/sandbox/sandboxes.go),
+  [`errors.go`](/software-factory/engine/internal/sandbox/errors.go)).
+- `Run` queda fuera: el código de dentro vuelve en `Exit.Code` sin error, y solo el 125 o no poder
+  lanzar sbx dan `ErrUnavailable`.
+- Con el `ctx` cancelado, ninguno lleva `ErrUnavailable`: es una parada del Engine.
+
+**Alternativas descartadas:**
+- Que un código distinto de 0 de un guion sea un error sin `ErrUnavailable`, tomado como fallo del
+  issue: un fallo de sbx con 1 se tomaría por culpa del issue.
+- En `Run`, tratar el 1 como `ErrUnavailable`: el agente o `verificar` saliendo con 1 serían
+  infraestructura. El 1 que da sbx al recibir SIGTERM nunca llega a `Exit.Code`, porque antes se
+  miran `LimitHit` y el `ctx` cancelado.
+- En `Run`, devolver a la vez `Exit` y un error: quien llama tendría que mirar los dos.
+
+**Consecuencias:** tras un error de `Copy` o de un guion, `factory` siempre pregunta a `Exists`:
+si sbx responde, es un fallo del issue. `Prepare` falla sin `ErrUnavailable` en dos casos que no son
+de sbx (no hay plantilla, o el sandbox con su nombre es de otro clon), y quien lo llama pasa
+igualmente todo error suyo por `Exists`.
+
+## ADR-89 · Los commits que hace el Engine dentro del sandbox van con `--no-verify`
+
+**Contexto:** el Engine hace commits mecánicos dentro del sandbox: los restos que deja una sesión
+(`CommitLeftovers`) y el merge de la rama de desarrollo (`StartMerge`). Un hook del proyecto
+(husky, por ejemplo) puede fallar o necesitar cosas que no están instaladas.
+**Decisión:** `git commit --no-verify` y `git merge --no-verify` en
+[`clone.go`](/software-factory/engine/internal/sandbox/clone.go) (arquitectura §3.11).
+**Alternativas descartadas:** dejar que pasen los hooks: un hook roto se convertiría en un fallo
+del issue en un commit que no ha escrito nadie.
+**Consecuencias:** lo que comprobaría el hook lo comprueba después `decidir-fase`.
+
+## ADR-90 · `ResetTo` y `AbortMerge` abortan sin atascarse: `reset --hard` si `merge --abort` falla, y `cherry-pick --quit`
+
+**Contexto:** medido con git 2.53 dentro del sandbox: `merge --abort` y `cherry-pick --abort` salen
+con 128 si se ha cambiado un fichero que el merge trajo sin conflicto; `reset --hard` no quita
+`.git/sequencer` (una secuencia de cherry-pick o un revert) y con ella `switch` se niega;
+`rebase --abort` falla con un `git am` a medias. Los guiones van con `set -e`.
+**Decisión:** en [`clone.go`](/software-factory/engine/internal/sandbox/clone.go):
+- `ResetTo` hace `rebase --abort || am --abort`, `merge --abort || true` y
+  `cherry-pick --abort || cherry-pick --quit`, y después `reset --hard`, `clean -dx` y `switch`.
+- `AbortMerge` hace `merge --abort || reset --hard`.
+- `GitState` cuenta `rebase-apply` (también de `am`) como `rebase`, y `REVERT_HEAD` y `sequencer`
+  como `cherry-pick`.
+
+**Alternativas descartadas:** parar el guion en el primer `--abort` que falla: el sandbox quedaría
+atascado en cada vuelta sin culpa del issue.
+**Consecuencias:** los cambios que se hicieron sobre un merge a medias se descartan, igual que
+cuando la fusión no está resuelta. Tras `ResetTo` el clon queda en el commit pedido, sin nada a
+medias; lo prueba `TestPrepareIT` con un rebase, un merge, un cherry-pick, una secuencia de
+cherry-pick y un `git am` a medias.
+
+## ADR-91 · `Prepare` es todo o nada, solo añade las reglas de red que faltan y nunca permite los hosts de GitHub
+
+**Contexto:** `Prepare` crea el sandbox o retoma uno que ya existe (por ejemplo, uno que una caída
+dejó a medias) y le pone red, denegaciones de GitHub e identidad (especificación §8.2). Medido con
+sbx 0.55: un `allow` del mismo recurso que un `deny` del mismo sandbox falla con rc 1, un host
+inválido falla con rc 1 al momento, una regla repetida da «Already covered» sin duplicarse, sbx
+guarda los hosts en minúsculas, y la denegación por sandbox gana al `allow **` y a los `allow`
+globales que dejan pasar GitHub.
+**Decisión:** en [`prepare.go`](/software-factory/engine/internal/sandbox/prepare.go):
+- Si falla después de crear el sandbox, lo borra con `Remove` (también sus reglas) y devuelve los
+  dos errores juntos. Uno que ya existía no se borra.
+- Si el sandbox ya existe y no está en `Ours`, falla sin tocarlo.
+- Lee las reglas con `sbx policy ls <n> --json` y añade solo los `allow` y los `deny` que faltan,
+  comparando en minúsculas.
+- Los hosts de GitHub (`githubHosts`) se saltan aunque estén en `red`, `**` incluido, y siempre se
+  deniegan.
+
+**Alternativas descartadas:**
+- Permitir GitHub si `red` lo pide: sbx rechaza el `allow` porque ya hay un `deny`, y el agente
+  podría leer el issue sin filtrar.
+- Avisar al arrancar cuando `red` incluye GitHub o `**` (la alternativa de especificación §8.2):
+  no hace falta, porque la denegación funciona.
+
+**Consecuencias:** un sandbox nuevo nunca se queda a medias, y uno existente a medias queda
+completo. Quitar un host de `red` no se lo quita a los sandboxes que ya existen. Cuando el sandbox
+ya existe, `Prepare` lanza dos `sbx ls` seguidos (`Exists` y `Ours`).

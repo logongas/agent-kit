@@ -53,9 +53,19 @@ func sbxIT(ctx context.Context, args ...string) ([]byte, error) {
 	return res.Stdout, err
 }
 
-// create crea el sandbox name sobre ws y registra antes su borrado, que corre aunque falle la
-// prueba y comprueba que ya no está. Devuelve el error de sbx create.
+// create crea el sandbox name sobre ws y registra antes su borrado (removeAtEnd). Devuelve el
+// error de sbx create.
 func create(t *testing.T, s Sandboxes, name, ws string) error {
+	t.Helper()
+	removeAtEnd(t, s, name)
+	_, err := sbxIT(t.Context(), "create", "--name", name, "-t", itTemplate, "--pull", "never",
+		"--no-progress", "claude", ws)
+	return err
+}
+
+// removeAtEnd registra el borrado del sandbox name, que corre aunque falle la prueba y comprueba
+// que ya no está. Se llama antes de crearlo, y solo con nombres del prefijo de prueba.
+func removeAtEnd(t *testing.T, s Sandboxes, name string) {
 	t.Helper()
 	prefix := Prefix(itRepo)
 	if !strings.HasPrefix(name, prefix) {
@@ -73,9 +83,6 @@ func create(t *testing.T, s Sandboxes, name, ws string) error {
 			t.Errorf("%s tras borrarlo al acabar: existe %v, error %v", name, exists, err)
 		}
 	})
-	_, err := sbxIT(t.Context(), "create", "--name", name, "-t", itTemplate, "--pull", "never",
-		"--no-progress", "claude", ws)
-	return err
 }
 
 // running dice si el sandbox name de la factoría de s está en marcha según Ours.
@@ -230,6 +237,9 @@ func TestMissingIT(t *testing.T) {
 	}
 	if err := s.Stop(ctx, name); err != nil {
 		t.Errorf("Stop: %v", err)
+	}
+	if _, err := s.GitState(ctx, name); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("GitState = %v; quiere ErrUnavailable", err)
 	}
 }
 

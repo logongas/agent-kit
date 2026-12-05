@@ -92,6 +92,7 @@ golangci-lint run
 
 ## Cambios respecto al plan
 
+- **Errores de `fakeSandboxes`** (de la tarea 21, por decisión de la persona): como `sandbox.Sandboxes`, cualquier fallo de `Copy` y de los métodos de git dentro, también los de `Prepare`, (también git real que falla en el repositorio del sandbox) envuelve `sandbox.ErrUnavailable`; `Run` devuelve el código del «agente» en `Exit.Code` y solo da `ErrUnavailable` si el sandbox no existe.
 - **Variables de git heredadas** (de la tarea 14): las pruebas de `factory` usan git real, así que el paquete lleva un `TestMain` que llama a `git.ClearInheritedRepo()` y, si da error, lo escribe en `os.Stderr` y sale con 1 sin `m.Run` (como `engine/internal/git/main_test.go`). Sin él, un `go test` lanzado desde un gancho de git escribiría en ese repositorio, y `Repo` se niega a lanzar git.
 
 ## Referencias

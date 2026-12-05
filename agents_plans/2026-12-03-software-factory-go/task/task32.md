@@ -58,7 +58,7 @@ Tareas 28, 30 y 31.
      - «Cerrarlo sin fusionar» → `discard`;
      - ninguna o las dos → `MissingAnswer` y Humano con la misma ronda; la línea `vuelta` es `respuesta`/`bien`, como en «Respuesta no recogida» (pone el tope a cero, pero el issue solo vuelve al bucle si la persona lo mueve).
    - **Sandbox del issue o de la red que no se crea o ha desaparecido** (arquitectura decisión 9, sin nada en memoria):
-     - si `Prepare` falla o una orden da `ErrUnavailable` (125), `boxes.Exists`;
+     - si `Prepare` falla o una orden da `ErrUnavailable` (en `Run`, el 125; en las demás órdenes de `boxes`, cualquier fallo: ver «Cambios respecto al plan»), `boxes.Exists`;
      - si sbx responde (exista el sandbox o no), es `*failure{"sandbox: <error>"}` del issue (cuenta para `fallos_max`);
      - si no, es infraestructura y se reintenta con `infra`.
 6. Conectar todo en `respond` (`conflictos`, `fallos`) y en `work` (tope, `Error` de `decidir-fase` como `*failure{"Error: <motivo>"}`).
@@ -97,6 +97,10 @@ golangci-lint run
 - [ ] Sandbox que no se crea con sbx vivo (`Exists` responde) → fallo del issue y, tras `fallos_max`, ronda `fallos`; con sbx caído → infraestructura, se espera y no cuenta.
 - [ ] Cuota agotada → línea `vuelta` `cuota`, no cuenta ni corta la cuenta de fallos.
 - [ ] `decidir-fase` → `Error` cuenta como fallo.
+
+## Cambios respecto al plan
+
+- **`ErrUnavailable` no es solo el 125** (de la tarea 21, por decisión de la persona): cualquier fallo de `Copy` y de los guiones de git dentro del sandbox, también los de `Prepare`, lo envuelve (salvo ctx cancelado); en `Run`, solo el 125 o un fallo del CLI. Todo error de `boxes` pasa por `boxes.Exists` (arquitectura §3.11 y §6).
 
 ## Referencias
 

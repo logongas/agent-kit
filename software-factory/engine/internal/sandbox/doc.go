@@ -20,4 +20,13 @@
 //     con un sbx anterior. Por eso Remove las quita antes una a una por id, desde el listado
 //     global: policy ls <n>, stop y rm fallan con 1 si el sandbox no existe. policy rm --sandbox
 //     <n> no mira si existe: busca la regla en las de <n>.
+//   - Una denegación de red por sandbox gana a un allow de «**» del mismo sandbox y a los allow
+//     globales de sbx (que dejan pasar GitHub): el proxy responde 403 «Blocked by local rule». Un
+//     allow del mismo recurso que un deny del mismo sandbox falla con 1; uno repetido sale con 0
+//     («Already covered») sin duplicar la regla. sbx guarda los hosts en minúsculas.
+//   - Sin --skills off, sbx monta en ~/.claude/skills un almacén de skills compartido de solo
+//     lectura, que no se puede vaciar ni escribir.
+//   - Con --clone, el clon del sandbox está en la misma ruta que el workspace del host, sobre la
+//     rama sacada en el host, y su origin es /run/sandbox/source (el clon del Engine, de solo
+//     lectura), no GitHub: sus refs origin/* son las ramas locales del clon del Engine.
 package sandbox
