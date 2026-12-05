@@ -71,11 +71,11 @@ go test ./...
 SF_IT_SBX=1 go test -tags skills -run 'Skills/fase' ./engine/internal/factory/...
 ```
 
-- [ ] El `grep` no encuentra nada.
-- [ ] Los cuatro casos pasan en sesión real: la salida pasa `agent.Decode`, hay al menos un commit con el prefijo de la fase y nada sin commit.
-- [ ] Ningún caso toca `.claude/skills/do-proyecto/` (`forbidden` vacío) y todos dejan `GitState` válido.
-- [ ] En los casos de implementando y creando tests, `compila.orden` y `tests.orden` son órdenes de `proyecto.sh`.
-- [ ] Revisión: el diff contra la copia de la tarea 08 solo toca entrada, compilar y probar, wiki y cierre.
+- [x] El `grep` no encuentra nada.
+- [x] Los cuatro casos pasan en sesión real: la salida pasa `agent.Decode`, hay al menos un commit con el prefijo de la fase y nada sin commit.
+- [x] Ningún caso toca `.claude/skills/do-proyecto/` (`forbidden` vacío) y todos dejan `GitState` válido.
+- [x] En los casos de implementando y creando tests, `compila.orden` y `tests.orden` son órdenes de `proyecto.sh`.
+- [x] Revisión: el diff contra la copia de la tarea 08 solo toca entrada, compilar y probar, wiki y cierre.
 
 ## Cambios respecto al plan
 
@@ -83,6 +83,8 @@ SF_IT_SBX=1 go test -tags skills -run 'Skills/fase' ./engine/internal/factory/..
 - **Casos del banco** (de la tarea 34): cada caso es una carpeta `engine/internal/factory/testdata/skills/<caso>/` con `caso.json` (`base`: la rama o el commit de prueba-bucle-ralph del que sale `issue-N`; `resultado`: los campos que tiene que llevar la salida, con su valor; `commits`: el prefijo de los commits, al menos uno y todos con él, o vacío si no tiene que dejar ninguno) y `entrada.json` (la entrada de la sesión: de ella salen también el issue, la vuelta, la carpeta, la rama, la wiki, los planes y los comentarios de la fábrica). El banco comprueba además (en fase y fusionar) que no queda nada sin commit, que la salida pasa `agent.Decode`, que no hay ficheros prohibidos y que el sandbox queda en `issue-N` sin nada a medias. El nombre de la carpeta es el del subtest: para que case con el `-run` de abajo, empieza por `fase`.
 - **Las órdenes del banco llevan `-timeout`** (de la tarea 34): `go test` corta a los 10 minutos y una sesión puede durar hasta su `timeout_s` de `brain.json`. Por ejemplo `SF_IT_SBX=1 SF_SKILLS_REPO=<copia local de prueba-bucle-ralph> go test -tags skills -timeout 3h -run 'Skills/fase' ./engine/internal/factory/...`; sin `SF_SKILLS_REPO`, el banco clona prueba-bucle-ralph de GitHub. La plantilla real tiene que estar ya en sbx: el banco no la construye.
 - **`sin_do_proyecto` en `caso.json`** (de la tarea 35): sube la `base` tal cual, sin el commit del `do-proyecto` de ejemplo. Es para agentes que no compilan; las fases compilan y prueban con `do-proyecto`, así que sus casos no lo llevan.
+- **Los casos salen de la historia real alcanzable de prueba-bucle-ralph** (de esta tarea): la del issue 23 solo queda en commits sueltos de una copia local (su rama se fusionó con squash), así que no sirve de `base`. `fase-planeando` aplica C-01 del issue 13 (`origin/issue-13`, un cambio de plan pequeño en vez de un plan nuevo); `fase-implementando` hace TAREA-04 del issue 22 (`9444c5f`); `fase-creando-tests` escribe `tareas-api.spec.ts` del issue 22 en `171e43b`, donde la suite entera pasa (en `72b7810`, la de `decidir-creando-tests`, tres `.spec.ts` viejos no compilan y `proyecto.sh test` sin filtro, el único que pasa los tests del cliente, fallaría entero; ahí `decidir-fase` elegiría Implementando, pero la base de un caso de fase solo tiene que hacer ciertos su «Cuándo toca» y su motivo); y `fase-depurando` arregla la rotura real de `eebd4b1`: tres tests que dejó desfasados un cambio pedido por el plan, en vez de un test roto a propósito.
+- **El banco comprueba qué `SKILL.md` se carga y con qué se compila** (de esta tarea): `checkSkills` lee la transcripción de Claude Code en el sandbox y falla si el skill no es el del Brain; `checkCommands`, si una fase compila o prueba sin `proyecto.sh`.
 
 ## Referencias
 

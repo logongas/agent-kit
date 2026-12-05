@@ -2599,9 +2599,10 @@ que deja la sesión.
 implementa `Comments` (los de la entrada, con la marca de la fábrica), lanza `runAgent` con el tipo y
 la `entrada.json` del caso y después `bring`: comprueba `GitState`, que no se reescribe la historia,
 los ficheros prohibidos y, en `fusionar`, `badMerge` (antes hace `StartMerge` con
-`desarrollo.commit`, como `mergeInBox`). Además mira la salida contra `resultado`, el prefijo de los
-commits, en `decidir-fase` las opciones de las dudas (`checkOptions`, ADR-146) y, en `fase` y
-`fusionar`, que no queda nada sin commit.
+`desarrollo.commit`, como `mergeInBox`). Además mira la salida contra `resultado`, que el skill
+cargado es el del Brain (`checkSkills`, ADR-147), el prefijo de los commits, en `decidir-fase` las
+opciones de las dudas (`checkOptions`, ADR-146), en `fase` que compila y prueba con `proyecto.sh`
+(`checkCommands`) y, en `fase` y `fusionar`, que no queda nada sin commit.
 **Alternativas descartadas:** lanzar `claude` a mano con `Run`: no probaría la entrada ni los
 esquemas que monta el Engine, ni lo que `bring` rechaza.
 **Consecuencias:** si `runAgent` necesita otra llamada a GitHub, `skillsGitHub` entra en pánico (la
@@ -2672,3 +2673,51 @@ compone la ronda es cosa del Engine (especificación §4.6, que dice que «Otra�
 el agente solo da las opciones.
 **Consecuencias:** el Engine no se defiende: si el modelo no hace caso, la ronda las enseña dos
 veces. Lo único que lo vigila es el banco, y solo en los casos que acaban en `Humano`.
+
+## ADR-147 · El banco ve qué `SKILL.md` ha cargado cada sesión leyendo en el sandbox la transcripción de Claude Code
+
+**Contexto:** prueba-bucle-ralph, y cualquier proyecto que venga de la versión en bash, trae en su
+`.claude/skills/` los `do-factory-*` de bash con los mismos nombres que los del Brain. La
+especificación dice que gana el skill personal (`~/.claude/skills/`), pero el banco no podía verlo:
+la carpeta de la factoría de cada caso está en un `t.TempDir()` que se borra al acabar, el log solo
+dice `skill=<nombre>` y la salida de `claude -p --output-format json` no dice qué se cargó.
+**Decisión:** `checkSkills`
+([`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go)) lanza en el sandbox el
+guion `skillDirs`, que saca de `~/.claude/projects/*/<session_id>.jsonl` las líneas
+`Base directory for this skill: <carpeta>`, y falla si el skill del agente no es
+`$HOME/.claude/skills/<skill>` o si algún `do-factory-*` cargado no está ahí. Vale para todas las
+sesiones con Claude, también las de `decidir-fase`, y con `-v` enseña los skills cargados.
+**Alternativas descartadas:** conservar la carpeta de la factoría del caso en vez de borrarla:
+dejaría restos de cada ejecución para mirarlos a mano, y la transcripción ya está en el sandbox, que
+el banco tiene mientras corre el caso. Pasar el Engine a `--output-format stream-json` para ver lo
+que va haciendo Claude: cambiaría cómo lanza y lee las sesiones el Engine
+([agent](agent.md)) solo para una prueba.
+**Consecuencias:** no toca el Engine, pero depende de un formato no documentado de Claude Code: si
+cambia la carpeta o el nombre de la transcripción, o el texto de esa línea, la lista sale vacía y
+fallan todos los casos con Claude. Los skills que cargan los subagentes van en otra transcripción y
+no se miran. Solo comprueba de dónde viene cada skill, no que la sesión cargue todos los que pide su
+`SKILL.md`.
+
+## ADR-148 · La base de un caso de fase del banco es un punto real de prueba-bucle-ralph donde se cumple lo que pide la fase, aunque `decidir-fase` no eligiera ahí esa fase
+
+**Contexto:** un caso `fase-*` del banco necesita una `base` de prueba-bucle-ralph y los comentarios
+de la fábrica hasta ella. Para `fase-creando-tests`, lo natural era la base de
+`decidir-creando-tests` (`72b7810`), pero ahí tres `.spec.ts` viejos no compilan, y `proyecto.sh test`
+sin filtro, el único que pasa los tests del cliente (ADR-144), fallaría entero; además el agente
+podría ponerse a arreglar esos specs, que no son de su unidad, y el resultado no sería estable.
+**Decisión:** la base de un caso de fase solo tiene que hacer ciertos el «Cuándo toca» de la fase y
+su motivo, y dejar la suite como pide el caso: no tiene que ser un punto en el que `decidir-fase`
+elegiría esa fase. `fase-creando-tests` sale de `171e43b`, donde la suite entera pasa (ahí
+`decidir-fase` elegiría Implementando). Las bases son commits alcanzables de las ramas de issue de
+GitHub, y los comentarios de la entrada son los reales hasta la base, con un último `### Fase:` cuyo
+motivo no lleva órdenes de bash. `fase-depurando` arregla una rotura real de la historia (`eebd4b1`:
+tres tests que dejó desfasados un cambio pedido por el plan).
+**Alternativas descartadas:** la base del caso de `decidir-fase` equivalente: con la suite rota, el
+caso no prueba la fase sino lo que haga el agente con fallos ajenos. Una rotura hecha a propósito
+para depurando: no cuadraría con los comentarios reales de la entrada. La historia de un issue que
+solo queda en commits sueltos de una copia local (su rama se fusionó con squash): se pierde con un
+`gc` y no está en GitHub.
+**Consecuencias:** un caso de fase y el de `decidir-fase` de la misma fase no tienen por qué compartir
+base, y la entrada de un caso de fase puede no ser la que daría `decidir-fase` en ese punto. Las
+bases que sirven están en `origin/issue-22`, `origin/issue-13` y `origin/issue-12` (ver
+[compilar y probar](compilar-y-probar.md#banco-de-pruebas-de-los-skills-tag-skills)).

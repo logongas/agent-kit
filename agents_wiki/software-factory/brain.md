@@ -1,5 +1,5 @@
 ---
-description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué lee y qué devuelve do-factory-siguiente-fase (la entrada, la salida estructurada, el caso Humano con dudas.md y commit sin push, los skills de fase de ~/.claude/skills/, cómo reconoce el merge de la rama de desarrollo), qué es proyecto/ con el do-proyecto de ejemplo (embebido pero no copiado al sandbox, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
+description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué lee y qué devuelve do-factory-siguiente-fase (la entrada, la salida estructurada, el caso Humano con dudas.md y commit sin push, los skills de fase de ~/.claude/skills/ y que el skill personal gana al del proyecto, cómo reconoce el merge de la rama de desarrollo), qué cambia en los skills de fase (la entrada, do-proyecto y el filtro de creando tests, fallo_entorno, k-wiki, planes desfasados, el «Al terminar» con fase.v1, do-proyecto lo cambia la persona), la tensión del motivo en planeando, lo visto en las sesiones reales, qué es proyecto/ con el do-proyecto de ejemplo (embebido pero no copiado al sandbox, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
 ---
 
 # El Brain (paquete `brain`)
@@ -120,16 +120,84 @@ de la versión en bash; lo que cambia es de dónde lee y qué devuelve.
   «(recomendada)», que en `dudas.md` sí van (ADR-146 de [ADR.md](ADR.md)).
 - **Los skills de fase se leen de `~/.claude/skills/`**, y el `SKILL.md` lo dice expresamente:
   prueba-bucle-ralph, y cualquier proyecto que venga de la versión en bash, trae en su
-  `.claude/skills/` los `do-factory-*` de bash con los mismos nombres. Lo mismo vale para el propio `/do-factory-siguiente-fase`: la especificación
-  dice que un skill personal gana a uno del proyecto con el mismo nombre, así que tendría que
-  lanzarse el del Brain, pero **no se ha comprobado en una sesión real**. El banco no deja verlo
-  (ver [compilar y probar](compilar-y-probar.md#banco-de-pruebas-de-los-skills-tag-skills)).
+  `.claude/skills/` los `do-factory-*` de bash con los mismos nombres. Lo mismo vale para el propio
+  `/do-factory-siguiente-fase`: la especificación dice que un skill personal gana a uno del proyecto
+  con el mismo nombre, y **se ha visto en sesiones reales**: en las tres sesiones de `decidir-fase`
+  y en las cuatro de fase del banco se cargó el de `~/.claude/skills/` y ningún `do-factory-*` del
+  proyecto. Lo vigila `checkSkills` en cada caso del banco (ver
+  [compilar y probar](compilar-y-probar.md#banco-de-pruebas-de-los-skills-tag-skills)).
 - **El merge de la rama de desarrollo**, después del cual toca Depurando, se reconoce por
   `Merge branch '<rama>' into issue-N` (el mensaje que pone la fábrica, en
   [`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go)), por un commit
   `[Fusionando] …` (`do-factory-fusionar`) o por un merge de la persona que trae `<rama>`. Si cambia
   el mensaje de `devbranch.go`, se cambia también el skill.
 - Lo prueban los casos `decidir-*` del banco de skills, con Claude.
+
+## Los skills de fase (`do-factory-fase-*`)
+
+Los cuatro skills del agente `fase`
+([`brain/java-angular/skills/`](/software-factory/brain/java-angular/skills/)
+`do-factory-fase-planeando`, `-implementando`, `-creando-tests` y `-depurando`) trabajan como los de
+la versión en bash: «Cuándo toca», qué unidad se elige y cómo se hace son los mismos. Lo que cambia
+es de dónde leen, cómo compilan y prueban, cómo escriben la wiki y cómo terminan.
+
+- **La entrada**: se lanzan con `/do-factory-fase-<slug> ~/factory/entrada.json` y, además de lo
+  que lee todo agente, usan `fase`, `motivo` y `carpeta_issue`. El `motivo` es el de `decidir-fase`
+  tal cual y pide **una sola unidad** de trabajo: se hace esa y se termina (`contrato.md`, «En los
+  skills de fase»).
+- **Compilan y prueban con `do-proyecto`**, siempre con
+  `sh .claude/skills/do-proyecto/proyecto.sh <acción>`:
+  - implementando compila (`compilar`) y puede lanzar los tests que ya existen, sin arreglarlos;
+  - creando tests lanza `test <Clase>`; si el filtro del `do-proyecto` no puede filtrar esa clase
+    (en el de ejemplo, una clase de tests del cliente: el filtro solo va a `-Dtest`, ADR-144 de
+    [ADR.md](ADR.md)), lanza `test` sin filtro, que pasa todos, y el informe da lo que ha dado la
+    clase y el total;
+  - depurando lanza `compilar` y `test` sin filtro, y arregla el código o los tests, nunca
+    `proyecto.sh`;
+  - planeando no compila: `compila` y `tests` van `no_probado` y `no_ejecutados`, salvo que haya
+    ejecutado algo.
+- **`do-proyecto` no lo cambia ningún agente**: si una unidad pide cambiarlo (otra orden de compilar,
+  otro filtro), se dice en `notas.md` y en `hecho`, y lo cambia la persona.
+- **`fallo_entorno`**: si compilar o probar falla por el entorno y no por el código, la fase termina
+  con `ha_surgido.tipo` `fallo_entorno` y en `detalle` qué falla.
+- **La wiki se escribe con `k-wiki`**, en la carpeta `wiki` de la entrada: implementando como último
+  paso de cada unidad (con las candidatas a ADR de los planes) y depurando si el arreglo cambia algo
+  que la wiki cuenta. **Planeando no toca la wiki**: el plan dice en «Documentación» qué páginas
+  cambiarán.
+- **Planes desfasados**: planeando los mira con `do-factory-planes-desfasados`, en «Cuándo toca» y en
+  «Terminada cuando» (`desfasados: 0`).
+- **«Al terminar»**, obligatorio aunque no se haya podido hacer nada y en este orden: una entrada al
+  final de `<carpeta>/notas.md`; un commit `[<Fase>] <unidad>: <resumen>` de todo lo que quede,
+  **sin push**, con la sesión acabada en la rama del issue, sin nada a medias y sin reescribir la
+  historia; y la salida estructurada con
+  [`fase.v1.json`](/software-factory/engine/internal/agent/schemas/fase.v1.json) (`version`,
+  `unidad`, `hecho`, `queda`, `compila`, `tests` y `ha_surgido`). Lo no ejecutado va como
+  `no_probado` o `no_ejecutados`, con la orden y el resultado vacíos; los commits no van en la
+  salida. No se comenta en el issue: el informe lo compone y lo publica la fábrica.
+- Los prueban los casos `fase-*` del
+  [banco de skills](compilar-y-probar.md#banco-de-pruebas-de-los-skills-tag-skills), con Claude.
+
+### Planeando: el motivo frente a su lista
+
+En planeando hay una tensión que viene de la versión en bash y no se ha resuelto: su «Qué plan toca»
+da una lista (primer cambio `[ ]` de `cambios-plan.md`, primer plan desfasado, primer plan que
+falta) y dice «si el `motivo` apunta a otro, manda esta lista», mientras que `contrato.md` dice «el
+motivo manda». Si `decidir-fase` elige un plan que no es el primero de la lista, el modelo puede
+seguir cualquiera de las dos; el skill pide que lo diga en el informe.
+
+### Lo visto en las sesiones reales
+
+Comportamiento observado en las sesiones del banco, no reglas: ninguna de estas cosas hace fallar un
+caso, porque `checkSkills` solo mira de dónde viene cada skill, no que se carguen todos los que pide
+el `SKILL.md`.
+
+- **Implementando escribió en la wiki del proyecto sin cargar `k-wiki`**, aunque el skill dice que
+  se escribe con él.
+- **Planeando no cargó `do-factory-planes-desfasados`** y aun así contestó `desfasados: 0`.
+- **Depurando lanzó `do-factory-decidir` una vez sí y otra no**, aunque el skill pide buscar la causa
+  con él; la vez que no, lo dijo en `hecho`, porque el plan ya nombraba la causa.
+- Creando tests puso una vez `compila` `si` con la orden de `test` y otra `no_probado`: las dos
+  valen, porque la orden es de `proyecto.sh`.
 
 ## Los scripts de los skills se lanzan con su intérprete delante
 

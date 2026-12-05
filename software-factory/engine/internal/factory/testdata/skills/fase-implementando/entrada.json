@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "tipo": "fase",
+  "issue": {
+    "repositorio": "logongas/prueba-bucle-ralph",
+    "numero": 22,
+    "titulo": "refactorizar la parte de angular",
+    "cuerpo": "### Descripción\n\nrefactorizar la parte de angular siguiente esta estructura de carpetas y añadiendo los modales para su futuro uso\n\nhttps://logongas.es/doku.php?id=clase:daw:diw:angular-estructura-carpetas\nhttps://logongas.es/doku.php?id=clase:daw:diw:angular-dialogos\n\n### Planes\n\n- [ ] prd.md\n- [x] spec.md\n- [x] diseno.md\n- [x] tareas.md",
+    "url": "https://github.com/logongas/prueba-bucle-ralph/issues/22"
+  },
+  "comentarios": [
+    {
+      "fecha": "2026-12-01T21:51:18Z",
+      "texto": "### Fase: Planeando\n- **Antes**: Pendiente\n- **Motivo**: falta spec.md, el primer plan marcado en el issue (prd.md no está marcado): escribir los criterios de aceptación ESC-nn de la refactorización de Angular a la estructura de carpetas del enlace y de los modales para uso futuro. Después quedan diseno.md y tareas.md."
+    },
+    {
+      "fecha": "2026-12-01T21:52:30Z",
+      "texto": "### Informe de vuelta · Planeando\n\n- **Unidad de trabajo**: spec.md (nuevo)\n- **Hecho**: no se ha escrito spec.md. El issue remite a dos páginas para definir la estructura de carpetas y los modales (https://logongas.es/doku.php?id=clase:daw:diw:angular-estructura-carpetas y https://logongas.es/doku.php?id=clase:daw:diw:angular-dialogos), y el cortafuegos del sandbox las bloquea (curl → 403 «Approval required for logongas.es:443»; WebFetch → 403). Sin ellas, los criterios de aceptación serían inventados. Lo investigado del cliente actual está en notas.md.\n- **Queda**: spec.md, diseno.md y tareas.md, cuando el sandbox pueda leer logongas.es. En el host: `sbx policy approval ls` y aprobar la petición del sandbox `issue-22` a `logongas.es`, o `sbx policy allow network --sandbox issue-22 logongas.es`.\n- **Compila**: no se ha probado\n- **Tests**: no se han ejecutado\n- **Ha surgido**: fallo de entorno: sin acceso a logongas.es, que tiene la estructura de carpetas y los modales que pide el issue\n- **Commits**: c700999 [Planeando] spec.md: fallo de entorno, la red bloquea las páginas de logongas.es que enlaza el issue"
+    },
+    {
+      "fecha": "2026-12-01T23:28:10Z",
+      "texto": "### Fase: Planeando\n- **Antes**: Planeando\n- **Motivo**: falta spec.md, el primer plan marcado: leer las dos páginas de logongas.es que enlaza el issue (estructura de carpetas de Angular y diálogos, ya con la red abierta por factory.red) y escribir los criterios ESC-nn de la refactorización, manteniendo lo que ya comprueban los tests (rutas `/`, `/tareas`, `**`; inicio; lista de tareas). Si logongas.es sigue sin ser accesible, informar de nuevo como fallo de entorno. Después quedan diseno.md y tareas.md."
+    },
+    {
+      "fecha": "2026-12-01T23:32:06Z",
+      "texto": "### Informe de vuelta · Planeando\n\n- **Unidad de trabajo**: spec.md (nuevo)\n- **Hecho**: logongas.es ya es accesible: las dos páginas del issue se leyeron. Se ha escrito `agents_plans/22-refactorizar-la-parte-de-angular/spec.md` con ESC-01 a ESC-10:\n  - ESC-01 a ESC-04: no cambian las rutas `/`, `/tareas` y `**`, el inicio, la lista ni las llamadas al servidor.\n  - ESC-05 y ESC-06: `api/` por controller, `features/tarea/paginas`, `shared/ui`, nombres sin `.component` y selectores.\n  - ESC-07 y ESC-08: el marco `mlt-dialogo` y `DialogoConfirmar` con su servicio.\n  - ESC-09: ninguna página usa los diálogos.\n  - ESC-10: build y tests en verde, con los tests movidos.\n\n  Dos decisiones con do-factory-decidir:\n  - Solo `DialogoConfirmar`, no `DialogoMensaje`.\n  - Los tests existentes los mueve y ajusta Depurando, sin debilitarlos.\n- **Queda**: diseno.md y tareas.md. diseno.md tiene que resolver que la página de diálogos usa Angular Material con la sintaxis de la v20, y el cliente está en Angular 19 sin Material ni SASS.\n- **Compila**: no se ha probado\n- **Tests**: no se han ejecutado\n- **Ha surgido**: nada\n- **Commits**: 6dfb88d [Planeando] spec.md: criterios ESC-01 a ESC-10 de la refactorización del cliente Angular y los diálogos"
+    },
+    {
+      "fecha": "2026-12-01T23:32:45Z",
+      "texto": "### Fase: Planeando\n- **Antes**: Planeando\n- **Motivo**: falta diseno.md, el siguiente plan marcado tras spec.md (ESC-01 a ESC-10): escribirlo con la estructura de carpetas y los diálogos (`mlt-dialogo`, `DialogoConfirmar` y su servicio), y resolver que la página de diálogos usa Angular Material con la sintaxis de la v20 mientras el cliente está en Angular 19 sin Material ni SASS. Después queda tareas.md."
+    },
+    {
+      "fecha": "2026-12-01T23:40:09Z",
+      "texto": "### Informe de vuelta · Planeando\n\n- **Unidad de trabajo**: diseno.md (nuevo)\n- **Hecho**: se ha escrito `agents_plans/22-refactorizar-la-parte-de-angular/diseno.md`. Contiene:\n  - La subida con `ng update` de 19 a 20 y de 20 a 21, más Material y CDK 21 instalados sin `ng add`.\n  - Los estilos: `styles.css` pasa a `styles.scss`, con `@use` de `_dialog.scss`, y el tema precompilado `azure-blue.css` va en angular.json.\n  - El `<link>` a Material Icons en index.html.\n  - El árbol de `src/app/`: `api/` con `TareasApi`, `HealthApi` y `Tarea`, `TareaListado`, `Inicio` en `shared/common/inicio/`, `Raiz` y `tareaRoutes`.\n  - Los diálogos copiados tal cual de la página, con el flujo de `DialogoConfirmarService.open()`.\n  - Los tests nuevos y adónde mueve Depurando los que ya existen.\n\n  Hay cuatro decisiones de do-factory-decidir. Se resuelve así la incompatibilidad de partida: Material 19 no tiene `matIconButton` ni `matButton`, y Angular 22 pide Node ≥22.22.3, cuando el sandbox tiene 22.22.1.\n- **Queda**: tareas.md (y progreso.md).\n- **Compila**: no se ha probado\n- **Tests**: no se han ejecutado\n- **Ha surgido**: nada\n- **Commits**: 9358641 [Planeando] diseno.md: Angular 21 con Material 21, estilos, árbol del cliente, api/ y diálogos"
+    },
+    {
+      "fecha": "2026-12-01T23:40:48Z",
+      "texto": "### Fase: Planeando\n- **Antes**: Planeando\n- **Motivo**: falta tareas.md, el último plan marcado; descomponer diseno.md (Angular 21 con Material 21, estilos, árbol de `src/app/` con `api/`, `mlt-dialogo` y `DialogoConfirmar`, y los tests movidos) en tareas TAREA-nn con su línea `Tests:`, y crear progreso.md con una unidad por tarea."
+    },
+    {
+      "fecha": "2026-12-01T23:42:24Z",
+      "texto": "### Informe de vuelta · Planeando\n\n- **Unidad de trabajo**: tareas.md (nuevo)\n- **Hecho**: se han escrito `agents_plans/22-refactorizar-la-parte-de-angular/tareas.md` y `progreso.md`, que tiene las siete tareas en `[ ]`. Las tareas son:\n  - TAREA-01, subir a Angular 21 (`Tests: no`).\n  - TAREA-02, Material 21, `styles.scss` con `_dialog.scss`, el tema `azure-blue.css` y el `<link>` a Material Icons (`Tests: no`).\n  - TAREA-03, `api/` con `TareasApi` y `HealthApi` (`Tests: unitarios`).\n  - TAREA-04, la lista usa `api/` sin moverse (`Tests: no`; la cubre `app.component.spec.ts`).\n  - TAREA-05, mover y renombrar páginas, raíz y rutas (`Tests: no`; los tests de siempre los mueve Depurando).\n  - TAREA-06, `mlt-dialogo` (`Tests: unitarios`).\n  - TAREA-07, `DialogoConfirmar` y su servicio (`Tests: unitarios`).\n\n  Una decisión de orden: las llamadas a `api/` (04) van antes del movimiento (05), para que los tests de siempre comprueben que las peticiones no cambian.\n- **Queda**: nada de Planeando: están spec.md, diseno.md y tareas.md, y `planes-desfasados.sh` da `desfasados: 0`. Sigue Implementando con TAREA-01.\n- **Compila**: no se ha probado\n- **Tests**: no se han ejecutado\n- **Ha surgido**: nada\n- **Commits**: 0fcc8bc [Planeando] tareas.md: TAREA-01 a TAREA-07 de la refactorización del cliente Angular, y progreso.md"
+    },
+    {
+      "fecha": "2026-12-01T23:43:08Z",
+      "texto": "### Fase: Implementando\n- **Antes**: Planeando\n- **Motivo**: TAREA-01 sin hacer: subir el cliente Angular de 19 a 21 con `ng update` (19→20 y 20→21) según diseno.md, y comprobar que compila; después quedan TAREA-02 a TAREA-07."
+    },
+    {
+      "fecha": "2026-12-01T23:52:21Z",
+      "texto": "### Fase: Implementando\n- **Antes**: Implementando\n- **Motivo**: TAREA-01 a medias: el commit 93867bd solo subió el cliente a Angular 20 (^20.3.35) y no hay informe que diga si compila ni si pasan los tests. Hacer el paso 20→21 con `npx ng update @angular/core@21 @angular/cli@21` según diseno.md, comprobar `cd cliente && npm run build` y `npx ng test --no-watch --browsers=ChromeHeadless`, y marcar TAREA-01 en progreso.md. Después quedan TAREA-02 a TAREA-07."
+    },
+    {
+      "fecha": "2026-12-01T23:54:29Z",
+      "texto": "### Informe de vuelta · Implementando\n\n- **Unidad de trabajo**: TAREA-01 · Subir el cliente a Angular 21\n- **Hecho**: el cliente queda en Angular 21: `@angular/core` 21.2.26, `@angular/cli` y `@angular-devkit/build-angular` 21.2.31, TypeScript 5.9.3. `cliente/package.json` y `cliente/package-lock.json` están regenerados.\n  - Las migraciones obligatorias de `@angular/core` y `@angular/cli` (20→21) se han relanzado con `--migrate-only` y no cambian nada. No se ha aplicado ninguna opcional: `app.config.ts` sigue con `provideZoneChangeDetection` y `angular.json` con los builders de build-angular, también el de Karma.\n  - Wiki: `agents_wiki/cliente/ADR.md` nuevo, con ADR-01 (Angular 21). En `comun/desarrollo.md`, la versión de Node que hace falta. En `index.md`, la sección «Cliente».\n- **Queda**: TAREA-02 a TAREA-07.\n- **Compila**: sí — `cd cliente && npm run build` → Application bundle generation complete (main 263.95 kB)\n- **Tests**: `cd cliente && npx ng test --no-watch --browsers=ChromeHeadless` → 47 de 47 SUCCESS\n- **Ha surgido**: nada. En el sandbox, `npx ng update` intenta usar el CLI `latest` (22), que pide Node ≥22.22.3. Con `NG_DISABLE_VERSION_CHECK=1` usa el CLI local. Está apuntado en notas.md.\n- **Commits**: 18fe599 [Implementando] TAREA-01: cliente en Angular 21 con ng update, build y tests en verde"
+    },
+    {
+      "fecha": "2026-12-01T23:55:08Z",
+      "texto": "### Fase: Implementando\n- **Antes**: Implementando\n- **Motivo**: TAREA-02 sin hacer: instalar `@angular/material@21` y `@angular/cdk@21` (sin `ng add`), pasar `styles.css` a `styles.scss` con el `@use` de `_dialog.scss`, poner el tema `azure-blue.css` en `angular.json` y el `<link>` a Material Icons en `index.html`, y comprobar `cd cliente && npm run build`; después quedan TAREA-03 a TAREA-07."
+    },
+    {
+      "fecha": "2026-12-01T23:56:58Z",
+      "texto": "### Informe de vuelta · Implementando\n\n- **Unidad de trabajo**: TAREA-02 · Angular Material, estilos globales y fuente del icono\n- **Hecho**: `@angular/material` y `@angular/cdk` 21.2.14 instalados con `npm install` (sin `ng add`). `cliente/src/styles.css` pasa a `styles.scss` con solo el `@use` de `src/styles/s02_vendor/material/_dialog.scss` (copiado tal cual de la página de diálogos). `angular.json` (build y test) carga `azure-blue.css` y `src/styles.scss`, e `index.html` el `<link>` a Material Icons. Wiki: ADR-02 y ADR-03 en `cliente/ADR.md`, página nueva `cliente/arquitectura.md`, nota de red en `comun/desarrollo.md` e `index.md`.\n- **Queda**: TAREA-03 a TAREA-07.\n- **Compila**: sí — `cd cliente && npm run build` → Application bundle generation complete (styles 7,05 kB, con el override del diálogo y la hoja de Material Icons incrustada)\n- **Tests**: `cd cliente && npx ng test --no-watch --browsers=ChromeHeadless` → 47 pasan, 0 fallan\n- **Ha surgido**: nada\n- **Commits**: 680a3d8 [Implementando] TAREA-02: Angular Material 21, styles.scss con _dialog.scss, tema azure-blue y Material Icons"
+    },
+    {
+      "fecha": "2026-12-01T23:57:38Z",
+      "texto": "### Fase: Implementando\n- **Antes**: Implementando\n- **Motivo**: TAREA-03 sin hacer: crear `api/` con `TareasApi` y `HealthApi` (más el modelo `Tarea`) según diseno.md y sus tests unitarios `api/tareas/tareas-api.spec.ts` y `api/health/health-api.spec.ts` (método, URL y cuerpo de cada petición, ESC-04), comprobar `cd cliente && npm run build` y marcarla en progreso.md; después quedan TAREA-04 a TAREA-07."
+    },
+    {
+      "fecha": "2026-12-01T23:59:00Z",
+      "texto": "### Informe de vuelta · Implementando\n\n- **Unidad de trabajo**: TAREA-03 · Los servicios de `api/`\n- **Hecho**: creados `cliente/src/app/api/api.ts` (`API_BASE_URL`, `apiUrl()`, `mensajesError()`), `api/tareas/tarea.model.ts` (`Tarea`), `api/tareas/tareas-api.ts` (`TareasApi`: `listar`, `crear`, `cambiarCompletada`, `borrar`) y `api/health/health-api.ts` (`HealthApi.estado`), con las mismas URLs, métodos y cuerpos que hoy. Todavía no los usa nadie: `app.component.ts` no se ha tocado. Wiki: sección de `api/` en `cliente/arquitectura.md` y su `description` en `index.md`.\n- **Queda**: TAREA-04 a TAREA-07. Los tests `api/tareas/tareas-api.spec.ts` y `api/health/health-api.spec.ts` no se han escrito aquí: son de Creando tests (`Tests: unitarios` en TAREA-03).\n- **Compila**: sí — `cd cliente && npm run build` → Application bundle generation complete (main 263.95 kB). Como la build no compila `api/` (nadie lo importa), además `npx tsc -p` con un tsconfig temporal que extiende `tsconfig.json` e incluye `src/app/api/**/*.ts` → sin errores.\n- **Tests**: `cd cliente && npx ng test --no-watch --browsers=ChromeHeadless` → 47 pasan, 0 fallan\n- **Ha surgido**: nada\n- **Commits**: 9444c5f [Implementando] TAREA-03: servicios de api/ (TareasApi, HealthApi, Tarea, apiUrl y mensajesError)"
+    },
+    {
+      "fecha": "2026-12-01T23:59:39Z",
+      "texto": "### Fase: Implementando\n- **Antes**: Implementando\n- **Motivo**: TAREA-04 sin hacer: que la lista de tareas (`app.component.ts`) haga sus llamadas al servidor con `TareasApi` y `HealthApi` de `api/`, sin cambiar métodos, URLs ni cuerpos de las peticiones (ESC-04), según diseno.md, comprobar que compila y marcarla en progreso.md; después quedan TAREA-05 a TAREA-07."
+    }
+  ],
+  "fase": "Implementando",
+  "motivo": "TAREA-04 sin hacer: que la lista de tareas (`app.component.ts`) haga sus llamadas al servidor con `TareasApi` y `HealthApi` de `api/`, sin cambiar métodos, URLs ni cuerpos de las peticiones (ESC-04), según diseno.md, comprobar que compila y marcarla en progreso.md; después quedan TAREA-05 a TAREA-07.",
+  "carpeta_issue": "agents_plans/22-refactorizar-la-parte-de-angular",
+  "rama": "developer",
+  "rama_issue": "issue-22",
+  "wiki": "agents_wiki",
+  "planes": "agents_plans",
+  "vuelta": 9
+}

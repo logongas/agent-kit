@@ -1,5 +1,5 @@
 ---
-description: Cómo se compila, se lanza a mano y se prueba el módulo Go (códigos de salida, dónde va el log, el cerrojo, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills, sin_do_proyecto, checkOptions, la salida con -v, bases solo en ramas remotas de la copia y por qué no se ve qué SKILL.md usó Claude), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
+description: Cómo se compila, se lanza a mano y se prueba el módulo Go (códigos de salida, dónde va el log, el cerrojo, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills, sin_do_proyecto, checkOptions, checkCommands, checkSkills con la transcripción de Claude Code, la salida con -v, bases solo en ramas remotas de la copia, cómo se montan los casos de fase y cuánto tardan), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
 ---
 
 # Compilar, lanzar, probar y pasar el linter en la Software Factory
@@ -159,6 +159,8 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
   sandbox se quedaría hasta la vez siguiente. Una sesión de agente puede durar su `timeout_s` de
   `brain.json` (hasta 7200 s una fase). Los casos sin Claude tardan en total menos de un minuto, y
   los tres `decidir-*` (`-run Skills/decidir`), alrededor de un minuto, con sesiones de 10 a 25 s.
+  Los cuatro `fase-*` (`-run Skills/fase`) tardan unos 6 minutos, con sesiones de unos 25 s
+  (planeando) a unos 2 minutos, y los siete de `-run 'Skills/(fase|decidir)'`, unos 7.
 - **Necesita la plantilla real ya cargada en sbx** (`software-factory-java-angular:<hash>`, con el
   hash del Brain de ahora): la construye el Engine al arrancar. El banco no la construye ni reinicia
   el daemon de sbx; si falta, falla diciéndolo (ADR-139).
@@ -176,12 +178,47 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
 - **En los casos de `decidir-fase`, `checkOptions`** decodifica la salida y falla si una opción de
   una duda empieza por «Otra:» o lleva «(recomendada)», que pone el Engine al componer la ronda
   (ADR-146).
-- **No se puede ver qué `SKILL.md` usó Claude**: la carpeta de la factoría, con lo que deja la
-  sesión, está en un `t.TempDir()` y se borra al acabar el test, y el log solo dice
-  `skill=<nombre>`, sin ruta. Importa porque prueba-bucle-ralph trae en su `.claude/skills/` los
-  `do-factory-*` de la versión en bash con el mismo nombre que los del Brain (ver
-  [brain](brain.md#do-factory-siguiente-fase-el-agente-decidir-fase)). Para verlo, el banco tendría
-  que conservar esa carpeta o imprimir lo que va haciendo Claude.
+- **En los casos de `fase`, `checkCommands`** decodifica la salida y falla si `compila.orden` o
+  `tests.orden` no llevan `.claude/skills/do-proyecto/proyecto.sh` (la constante `doProyecto` de
+  [`session.go`](/software-factory/engine/internal/factory/session.go)), salvo con `no_probado` o
+  `no_ejecutados`: las fases compilan y prueban con `do-proyecto` (`contrato.md`, «Compilar y
+  probar»). Tiene dos límites:
+  - compara con `strings.Contains`, así que una orden compuesta que lleve `proyecto.sh` y algo más
+    pasa;
+  - solo ve lo que la salida dice que se lanzó: un `./mvnw` o un `npm` suelto que la sesión no
+    ponga en la salida no lo ve.
+- **En todas las sesiones con Claude, `checkSkills`** comprueba qué `SKILL.md` se ha cargado:
+  prueba-bucle-ralph, como cualquier proyecto que venga de la versión en bash, trae en su
+  `.claude/skills/` los `do-factory-*` de bash con los mismos nombres que los del Brain (ver
+  [brain](brain.md#do-factory-siguiente-fase-el-agente-decidir-fase)). Lanza en el sandbox el guion
+  `skillDirs`, que saca de la transcripción de la sesión, `~/.claude/projects/*/<session_id>.jsonl`,
+  las líneas `Base directory for this skill: <carpeta>`, y falla si el skill del agente no es
+  `$HOME/.claude/skills/<skill>` o si alguno de los `do-factory-*` cargados no está en esa carpeta
+  (ADR-147 de [ADR.md](ADR.md)). Lo que hay que saber:
+  - **Con `-v` se ven los skills cargados**, en la línea `skills cargados: […]` de cada caso.
+  - **Depende de un formato no documentado de Claude Code**: si cambia el nombre o la carpeta de la
+    transcripción, o el texto de esa línea, la lista sale vacía y fallan todos los casos con Claude.
+  - **Sin transcripción**, el guion sale con 0 (el de `cut`) y solo da el home: el caso falla con
+    «no ha cargado» y el error de `grep` sale en el mensaje.
+  - Claude Code apunta la carpeta más de una vez por skill: la lista se ordena y se quitan los
+    repetidos.
+  - **Los skills que cargan los subagentes no salen**: van en otra transcripción.
+  - Solo exige de dónde viene cada skill, no que se carguen los que el `SKILL.md` manda usar
+    (`k-wiki`, `do-factory-planes-desfasados`, `do-factory-decidir`): que una sesión no los cargue
+    no hace fallar el caso (ver [brain](brain.md#lo-visto-en-las-sesiones-reales)).
+- **Cómo se montan los casos de fase** (`fase-*`):
+  - Los `comentarios` de `entrada.json` son los reales de GitHub del issue hasta la `base`, y el
+    último es un `### Fase:` con el `motivo` de la entrada. Ese motivo **no lleva órdenes de
+    bash**: si dice, por ejemplo, `cd cliente && npm run build`, la fase puede seguirlo («el motivo
+    manda», `contrato.md`) en vez de usar `proyecto.sh`, y `checkCommands` falla.
+  - La `base` tiene que hacer ciertos el «Cuándo toca» de la fase y su motivo, y dejar la suite como
+    pide el caso, pero **no tiene que ser un punto en el que `decidir-fase` elegiría esa fase**
+    (ADR-148).
+  - Las bases que sirven son commits alcanzables de prueba-bucle-ralph: los de `origin/issue-22`
+    (la historia de un issue por fases, con código y tests), y los de `origin/issue-13` y
+    `origin/issue-12` (solo planes). Una rama de issue que se fusionó con squash y cuya rama ya no
+    existe solo queda en commits sueltos de una copia local, que se pierden con un `gc` y no están
+    en GitHub: no vale de `base`.
 - **El formato de un caso** es el `caso.json` de su carpeta, descrito en el comentario de
   `skillCase` en [`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go); un
   caso con Claude lleva además su `entrada.json` al lado.

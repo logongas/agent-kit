@@ -11,8 +11,10 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -314,8 +316,9 @@ func (s *skillsBench) runCommand(t *testing.T, c skillCase) {
 }
 
 // runSession lanza con runAgent la sesión del agente de in.Kind con la entrada in y comprueba lo que
-// deja: la salida (que runAgent ya ha validado con agent.Decode) con lo que pide c, sus commits, que
-// no toca ningún fichero que no puede y que el sandbox queda en issue-N sin nada a medias.
+// deja: la salida (que runAgent ya ha validado con agent.Decode) con lo que pide c, que el skill es el
+// del Brain, sus commits, que no toca ningún fichero que no puede y que el sandbox queda en issue-N
+// sin nada a medias.
 func (s *skillsBench) runSession(t *testing.T, c skillCase, in agent.Input) {
 	ctx := t.Context()
 	before := s.prepare(t, c, in.Issue.Number)
@@ -348,8 +351,12 @@ func (s *skillsBench) runSession(t *testing.T, c skillCase, in agent.Input) {
 	if !containsJSON(t, o.result, c.Result) {
 		t.Errorf("la salida es %s; quiere que lleve %s", o.result, c.Result)
 	}
-	if in.Kind == agent.DecidePhase {
+	s.checkSkills(t, o.session.ID, s.brain.Agent(in.Kind, in.Phase).Skill)
+	switch in.Kind {
+	case agent.DecidePhase:
 		s.checkOptions(t, o.result)
+	case agent.Phase:
+		s.checkCommands(t, o.result)
 	}
 	b, err := f.bring(ctx, tc, in.Kind, before)
 	if err != nil {
@@ -399,6 +406,59 @@ func (s *skillsBench) checkOptions(t *testing.T, result json.RawMessage) {
 			if strings.HasPrefix(o.Text, "Otra:") || strings.Contains(o.Text, "(recomendada)") {
 				t.Errorf("%s: la opción %q lleva lo que pone el Engine en la ronda", q.ID, o.Text)
 			}
+		}
+	}
+}
+
+// checkCommands comprueba que lo que ha compilado o probado una fase lo ha lanzado con el proyecto.sh
+// de do-proyecto (contrato.md, «Compilar y probar»).
+func (s *skillsBench) checkCommands(t *testing.T, result json.RawMessage) {
+	t.Helper()
+	r, err := agent.Decode[agent.Report](agent.Phase, s.brain.Phases(), result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := []struct {
+		name string
+		agent.Check
+	}{{"compila", r.Compiles}, {"tests", r.Tests}}
+	for _, c := range checks {
+		if c.State != "no_probado" && c.State != "no_ejecutados" && !strings.Contains(c.Command, doProyecto+"proyecto.sh") {
+			t.Errorf("%s: la orden %q no es de %sproyecto.sh", c.name, c.Command, doProyecto)
+		}
+	}
+}
+
+// skillDirs da, en la primera línea, el home del sandbox y, en las demás, la carpeta de cada skill
+// que ha cargado la sesión $1: Claude Code la apunta como «Base directory for this skill: <carpeta>»
+// en la transcripción que deja en ~/.claude/projects/. Los skills que cargan sus subagentes van en
+// otra transcripción y no salen. Sin transcripción, grep falla pero la tubería sale con el 0 de cut:
+// solo sale el home, y el error de grep queda en stderr.
+const skillDirs = `echo "$HOME" && grep -ho 'Base directory for this skill: [^"\\]*' ~/.claude/projects/*/"$1".jsonl | cut -d' ' -f6-`
+
+// checkSkills comprueba que la sesión id ha cargado skill del Brain, de ~/.claude/skills/, y que
+// todos los do-factory-* que ha cargado son de ahí: prueba-bucle-ralph trae en su .claude/skills/ los
+// de la versión en bash con los mismos nombres, y tiene que ganar el skill personal.
+func (s *skillsBench) checkSkills(t *testing.T, id, skill string) {
+	t.Helper()
+	var out, errw bytes.Buffer
+	exit, err := s.boxes.Run(t.Context(), s.box, time.Minute, &out, &errw, "sh", "-c", skillDirs, "sh", id)
+	if err != nil || exit.Code != 0 {
+		t.Fatalf("leer los skills de la sesión %s: %+v, %v\n%s", id, exit, err, errw.String())
+	}
+	home, loaded, _ := strings.Cut(strings.TrimSpace(out.String()), "\n")
+	brainDir := path.Join(home, ".claude", "skills")
+	// Claude Code apunta la carpeta más de una vez por skill.
+	dirs := strings.FieldsFunc(loaded, func(r rune) bool { return r == '\n' })
+	slices.Sort(dirs)
+	dirs = slices.Compact(dirs)
+	t.Logf("skills cargados: %v", dirs)
+	if !slices.Contains(dirs, path.Join(brainDir, skill)) {
+		t.Errorf("la sesión %s no ha cargado %s de %s; ha cargado %v\n%s", id, skill, brainDir, dirs, errw.String())
+	}
+	for _, d := range dirs {
+		if strings.HasPrefix(path.Base(d), "do-factory-") && path.Dir(d) != brainDir {
+			t.Errorf("la sesión ha cargado %s, que no es el del Brain", d)
 		}
 	}
 }

@@ -1,0 +1,5 @@
+{
+  "base": "eebd4b19be9eea114a4ade4a9f77f3f615f1f49b",
+  "resultado": { "compila": { "estado": "si" }, "tests": { "estado": "pasan" } },
+  "commits": "[Depurando] "
+}
