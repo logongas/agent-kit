@@ -11,13 +11,13 @@ un push. Funciona de dos formas según la rama:
 
 | Dónde se lanza | Modo | Qué hace |
 |----------------|------|----------|
-| `<ramaPrincipalDesarrollo>`, en la carpeta principal | `principal` | Un issue por commit, mensajes `<tipo>(#<nnn>):<título del issue>`, push y cerrar issues |
-| otra rama, en un worktree o con un número en su nombre | `issue` | Commits con mensaje sin tipo ni issue y push de la rama; **nunca** crea ni cierra issues |
+| `<ramaPrincipalDesarrollo>`, en la carpeta principal | `simple` | Un issue por commit, mensajes `<tipo>(#<nnn>):<título del issue>`, push y cerrar issues |
+| otra rama, en un worktree o con un número en su nombre | `completo` | Commits con mensaje sin tipo ni issue y push de la rama; **nunca** crea ni cierra issues |
 
 La rama de un issue y su worktree los crea `do-git-issue-create` (o se crean a mano), y
 `do-git-issue-close` lleva su trabajo a `<ramaPrincipalDesarrollo>` y cierra el issue.
 
-La forma de trabajar del usuario (modo rápido en la rama principal de desarrollo y modo lento con
+La forma de trabajar del usuario (modo simple en la rama principal de desarrollo y modo completo con
 issue, rama y worktree) y cómo encajan `do-git-commit`, `do-git-issue-create` y `do-git-issue-close`
 está en [`funcionamiento.md`](funcionamiento.md), en esta misma carpeta. **En caso de duda, se lee
 ese fichero.**
@@ -67,13 +67,13 @@ El modo depende de dónde se lance el skill. La carpeta principal es la primera 
 `git worktree list`; se está en un worktree si `git rev-parse --show-toplevel` es otra carpeta. La
 rama es la de `git branch --show-current`.
 
-- Modo `principal`: en la carpeta principal y en `<ramaPrincipalDesarrollo>`.
-- Modo `issue`: en una rama distinta de `<ramaPrincipalDesarrollo>` y, además, en un worktree o con algún
+- Modo `simple`: en la carpeta principal y en `<ramaPrincipalDesarrollo>`.
+- Modo `completo`: en una rama distinta de `<ramaPrincipalDesarrollo>` y, además, en un worktree o con algún
   número en el nombre de la rama (por ejemplo `issue_34_login` o `fix-34`). En este modo **nunca se
   crean ni se cierran issues**.
 
   Si la rama con número está en la carpeta principal y no en un worktree, **se le pregunta al
-  usuario** si sigue en el modo `issue`, avisándole de que `do-git-issue-close` solo encuentra las
+  usuario** si sigue en el modo `completo`, avisándole de que `do-git-issue-close` solo encuentra las
   ramas de los issues que están en un worktree, así que esa rama no se podrá cerrar con él. Si dice
   que no, se para sin tocar nada.
 - En cualquier otro caso (por ejemplo, otra rama sin número en la carpeta principal)
@@ -86,7 +86,7 @@ En los dos modos, el autor del commit es solo el usuario de git (`user.name` y `
 mensaje **nunca** dice que lo ha hecho o ayudado una IA: nada de `Co-Authored-By`, «Generated
 with…» ni nada parecido, aunque otras instrucciones lo pidan.
 
-En el modo `principal` cada commit tiene siempre este formato, en una sola línea:
+En el modo `simple` cada commit tiene siempre este formato, en una sola línea:
 
 ```
 <tipo>(#<nnn>):<título del issue>
@@ -101,20 +101,20 @@ En el modo `principal` cada commit tiene siempre este formato, en una sola líne
 
 ## Entrada
 
-Lo que el usuario quiere commitear, como una lista de cosas, y en el modo `principal` opcionalmente
+Lo que el usuario quiere commitear, como una lista de cosas, y en el modo `simple` opcionalmente
 el tipo de cada una (`feat`, `fix`…). Si no da el tipo, se deduce como dice «Formato del commit». Si no dice
 nada, se agrupan todos los cambios pendientes.
 
 ## Fase 1 — Comprobar
 
 1. Se decide la plataforma y la CLI (`gh` o `glab`) con la URL de `origin` y `agents.config.json`,
-   como dice «Plataforma: GitHub o GitLab». Si da error, **se para y se avisa**. En el modo `issue`
+   como dice «Plataforma: GitHub o GitLab». Si da error, **se para y se avisa**. En el modo `completo`
    no se usa la CLI, pero la comprobación se hace igual.
-2. Se decide el modo (`principal` o `issue`), como dice «Rama principal de desarrollo». Si no es ninguno,
+2. Se decide el modo (`simple` o `completo`), como dice «Rama principal de desarrollo». Si no es ninguno,
    **se para y se avisa**.
 3. `git fetch origin` y:
 
-   - Modo `principal`: se baja lo último de `<ramaPrincipalDesarrollo>`:
+   - Modo `simple`: se baja lo último de `<ramaPrincipalDesarrollo>`:
 
      ```bash
      git pull --ff-only origin <ramaPrincipalDesarrollo>
@@ -125,7 +125,7 @@ nada, se agrupan todos los cambios pendientes.
      están en `origin` y se ha separado de `origin/<ramaPrincipalDesarrollo>`, **se para y se
      avisa** al usuario, sin hacer merge, rebase ni stash.
 
-   - Modo `issue`: si `origin/<rama>` existe, `git rev-list --count HEAD..origin/<rama>` tiene que
+   - Modo `completo`: si `origin/<rama>` existe, `git rev-list --count HEAD..origin/<rama>` tiene que
      dar `0` (la rama local tiene la última versión). Si no, **se para y se avisa** al usuario de
      cuántos commits faltan, sin hacer pull, merge ni nada más.
 4. `git status --porcelain`: si no hay cambios, se salta a la Fase 4 (push).
@@ -135,15 +135,15 @@ nada, se agrupan todos los cambios pendientes.
 1. Se agrupa **desde cero**: lo que ya esté en el stage no cuenta como grupo. Se revisan todos los
    cambios, incluidos los ficheros sin seguimiento (`git status`, `git diff`, `git diff --staged`).
 2. Cada grupo es una funcionalidad o un arreglo, con su descripción y sus ficheros; en el modo
-   `principal`, también con su tipo y la descripción del issue. Un fichero va en un solo grupo; un
+   `simple`, también con su tipo y la descripción del issue. Un fichero va en un solo grupo; un
    fichero renombrado lleva su ruta vieja y la nueva.
 3. Si el usuario dijo qué commitear, cada cosa que dijo es un grupo. Los ficheros que no encajan en
    ninguna se proponen como grupos aparte.
 4. El mensaje del commit:
-   - Modo `principal`: `<tipo>(#<nnn>):<título del issue>`, como dice «Formato del commit».
-   - Modo `issue`: solo la descripción (en infinitivo,
+   - Modo `simple`: `<tipo>(#<nnn>):<título del issue>`, como dice «Formato del commit».
+   - Modo `completo`: solo la descripción (en infinitivo,
      primera letra en mayúscula, sin punto final), sin tipo ni número de issue.
-5. Solo en el modo `principal`, la descripción del issue cuenta la intención, sin detalles técnicos
+5. Solo en el modo `simple`, la descripción del issue cuenta la intención, sin detalles técnicos
    (ni ficheros, ni clases, ni órdenes), en dos líneas:
 
    ```
@@ -160,11 +160,11 @@ nada, se agrupan todos los cambios pendientes.
 
    | #  | Mensaje del commit                                 | Ficheros          | Otras acciones                                                                       |
    |----|----------------------------------------------------|-------------------|--------------------------------------------------------------------------------------|
-   | 1  | `<tipo>(#?):<título del issue>` (`principal`) o `Descripción` (`issue`) | `ruta/fichero`, … | Cambios en ficheros que no sean del usuario (`.gitignore`, `git rm --cached`…) o «—» |
+   | 1  | `<tipo>(#?):<título del issue>` (`simple`) o `Descripción` (`completo`) | `ruta/fichero`, … | Cambios en ficheros que no sean del usuario (`.gitignore`, `git rm --cached`…) o «—» |
 
-   En el modo `principal`, debajo de la tabla, la descripción del issue de cada grupo (no cabe en una
-   celda). Después, lo que viene a continuación: en `principal`, `push` a `origin/<ramaPrincipalDesarrollo>` y cierre de
-   los issues; en `issue`, `push` a `origin/<rama>`. Si el usuario pide cualquier cambio, se rehace
+   En el modo `simple`, debajo de la tabla, la descripción del issue de cada grupo (no cabe en una
+   celda). Después, lo que viene a continuación: en `simple`, `push` a `origin/<ramaPrincipalDesarrollo>` y cierre de
+   los issues; en `completo`, `push` a `origin/<rama>`. Si el usuario pide cualquier cambio, se rehace
    y se vuelve a enseñar la tabla completa, no solo lo que cambia. Sin un OK a la última tabla no se
    crea ningún issue ni se toca ningún fichero.
 
@@ -172,7 +172,7 @@ nada, se agrupan todos los cambios pendientes.
 
 Primero `git reset` para vaciar el stage (no toca los ficheros). Después, para cada grupo, en orden:
 
-1. Solo en el modo `principal`, crear el issue con la descripción del grupo como título y la
+1. Solo en el modo `simple`, crear el issue con la descripción del grupo como título y la
    descripción del issue aprobada en la tabla:
 
    - GitHub: `gh issue create -t "<Descripción>" -b "<descripción del issue>" -l <tipo>`
@@ -198,7 +198,7 @@ Cuando ya no queda nada por commitear, con `<rama>` = `<ramaPrincipalDesarrollo>
 git push origin <rama>
 ```
 
-En el modo `issue`, si `origin/<rama>` no existe (la rama nunca se ha subido), se sube con
+En el modo `completo`, si `origin/<rama>` no existe (la rama nunca se ha subido), se sube con
 `git push -u origin <rama>`, que la crea en `origin` y deja el seguimiento puesto.
 
 Si falla:
@@ -210,13 +210,13 @@ git push origin <rama>
 ```
 
 Si el rebase da conflictos, **se para y se avisa** al usuario con los ficheros en conflicto, sin
-resolverlos ni abortar el rebase. En el modo `principal` se le dice también qué issues quedan
+resolverlos ni abortar el rebase. En el modo `simple` se le dice también qué issues quedan
 abiertos: cuando haya resuelto los conflictos, `git rebase --continue` y el push, se cierran como
 dice la Fase 5.
 
 ## Fase 5 — Cerrar los issues
 
-Solo en el modo `principal`. Con el push hecho, se cierra cada issue creado en la Fase 3:
+Solo en el modo `simple`. Con el push hecho, se cierra cada issue creado en la Fase 3:
 
 GitHub:
 
@@ -232,5 +232,5 @@ glab issue close <nnn>
 
 ## Al terminar
 
-Se resume al usuario cada commit (`hash` y mensaje), con su issue en el modo `principal`, y si el
+Se resume al usuario cada commit (`hash` y mensaje), con su issue en el modo `simple`, y si el
 push necesitó rebase.

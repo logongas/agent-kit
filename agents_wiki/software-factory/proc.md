@@ -1,12 +1,5 @@
 ---
-type: tecnico
-title: Lanzar órdenes del host con proc
 description: Qué tiene que respetar quien lanza una orden con proc (entrada, daemons, límite vencido, stderr), cómo se comportan de verdad os/exec, sbx y git al matar el grupo, y cómo se prueban los procesos reales.
-tags: []
-sources:
-  - resource: /software-factory/engine/internal/proc/
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/task/task04.md
 ---
 
 # Lanzar órdenes del host con proc

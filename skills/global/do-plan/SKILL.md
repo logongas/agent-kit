@@ -229,10 +229,8 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   ---
   ```
 
-  - `type: plan`: siempre, y solo en los planes. Un anexo lleva el tipo de lo
-    que contiene (los de la tabla de tipos del skill `k-wiki-read`:
-    `intencion`, `tecnico`, `decision` o `sin-tipo`), nunca `plan`, para que
-    no cuente como plan.
+  - `type: plan`: siempre, y solo en los planes. Un anexo lleva la misma
+    cabecera pero sin `type`, para que no cuente como plan.
   - `title` y `description` (una frase): con ellos se resume el plan sin
     abrirlo.
   - `sources`: el plan o planes de los que parte, que pueden ser anexos; con

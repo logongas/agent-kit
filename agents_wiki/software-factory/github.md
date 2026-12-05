@@ -1,17 +1,5 @@
 ---
-type: tecnico
-title: El cliente de GitHub (paquete github)
 description: Qué hay que respetar al añadir llamadas a GitHub (GraphQL por client.query y client.mutate, tipos de $input, etiquetas de shurcooL, graphQLInt, errores por classify, 404 que no son error, ErrUnavailable, sin estado de cupo, el token solo en el transporte y su host, plazo por petición, nombres escapados en la ruta, nada de GetBranch) y al tocar EnsureBoard, el retraso de las lecturas tras escribir, cómo se comportan de verdad go-github v93, githubv4 y la API (bloqueos, issue status, permisos, errores GraphQL con 200, VALIDATION, mutaciones del tablero, cupo), y cómo se prueba con httptest, respuestas grabadas y la prueba e2e contra GitHub.
-tags: []
-sources:
-  - resource: /software-factory/engine/internal/github/
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/especificacion.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/task/task16.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/task/task17.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/task/task18.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/task/task19.md
-  - resource: ADR.md
 ---
 
 # El cliente de GitHub (paquete github)

@@ -1,11 +1,5 @@
 ---
-type: tecnico
-title: Entorno de la máquina para la Software Factory
 description: Cómo cargar Go y golangci-lint en la shell, cómo se comporta sbx con los secretos al prepararlo o limpiarlo sin terminal y qué deja un sandbox de usar y tirar de claude.
-tags: []
-sources:
-  - resource: /agents_plans/2026-12-03-software-factory-go/task/task00.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/especificacion.md
 ---
 
 # Entorno de la máquina para la Software Factory

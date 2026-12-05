@@ -1,13 +1,5 @@
 ---
-type: tecnico
-title: El log del Engine
 description: Qué hay que respetar al tocar el paquete logging (una línea con un solo Write, el tachado del token, el orden de los writers, la rotación) y cómo se comportan slog y strings.Replacer.
-tags: []
-sources:
-  - resource: /software-factory/engine/internal/logging/
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/especificacion.md
-  - resource: ADR.md
 ---
 
 # El log del Engine

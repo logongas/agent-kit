@@ -1,13 +1,5 @@
 ---
-type: tecnico
-title: Los comentarios de la fábrica (paquete comment)
 description: Qué hay que respetar al leer marcas o títulos de los comentarios de la fábrica (línea entera, \r normalizados, marca estricta), al meter texto ajeno en una plantilla (Sanitize campo a campo, una línea o varias, vallas, límites) y al recortar a MaxLen, qué no está cubierto, y cómo se prueban las plantillas con sus goldens.
-tags: []
-sources:
-  - resource: /software-factory/engine/internal/comment/
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/especificacion.md
-  - resource: ADR.md
 ---
 
 # Los comentarios de la fábrica (paquete `comment`)

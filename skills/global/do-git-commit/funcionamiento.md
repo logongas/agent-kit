@@ -26,12 +26,12 @@ En la raíz del repositorio:
 
 ## Dos modos de trabajar
 
-### Modo rápido: directamente en develop
+### Modo simple: directamente en develop
 
 Para cambios pequeños. Se trabaja en la **carpeta principal** del repositorio, en develop.
 
 1. Se hacen los cambios en develop.
-2. `/do-git-commit` (modo `principal`):
+2. `/do-git-commit` (modo `simple`):
    - baja lo último de develop (`git pull --ff-only`);
    - agrupa los cambios por funcionalidad o arreglo y enseña una tabla para que el usuario dé el OK;
    - por cada grupo crea un issue (con la etiqueta de su tipo) y hace un commit
@@ -40,7 +40,7 @@ Para cambios pequeños. Se trabaja en la **carpeta principal** del repositorio, 
 
 El issue se crea y se cierra en el momento: sirve de registro de lo que ya está hecho.
 
-### Modo lento: un issue con su rama y su worktree
+### Modo completo: un issue con su rama y su worktree
 
 Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
 
@@ -54,8 +54,8 @@ Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
      `../<repositorio>-wt-issue_<nnn>_<titulo_acortado>`, lo prepara (`npm ci`) y sube la rama;
    - vuelve a poner los cambios del stash.
 2. **Trabajar** — en el worktree. La carpeta principal sigue en develop y se puede seguir usando el
-   modo rápido a la vez.
-3. **Commitear** — `/do-git-commit` en el worktree (modo `issue`), las veces que haga falta:
+   modo simple a la vez.
+3. **Commitear** — `/do-git-commit` en el worktree (modo `completo`), las veces que haga falta:
    - commits con **solo la descripción** (sin tipo ni número de issue);
    - push de la rama del issue;
    - **nunca** crea ni cierra issues.
@@ -88,7 +88,7 @@ Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
   | Skill                 | Carpeta                       | Rama                              |
   |-----------------------|-------------------------------|-----------------------------------|
   | `do-git-issue-create` | principal                     | develop                           |
-  | `do-git-commit`       | principal o worktree          | develop (modo `principal`) o la del issue (modo `issue`) |
+  | `do-git-commit`       | principal o worktree          | develop (modo `simple`) o la del issue (modo `completo`) |
   | `do-git-issue-close`  | principal                     | develop                           |
 
 - **Crear issues solo en develop.** `do-git-commit` nunca crea issues en un worktree ni en una rama

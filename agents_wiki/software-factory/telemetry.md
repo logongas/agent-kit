@@ -1,13 +1,5 @@
 ---
-type: tecnico
-title: La telemetría de un issue (paquete telemetry)
 description: Qué hay que respetar al escribir líneas de telemetria.jsonl, tocar sus cuentas (constantes de vuelta, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
-tags: []
-sources:
-  - resource: /software-factory/engine/internal/telemetry/
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/especificacion.md
-  - resource: ADR.md
 ---
 
 # La telemetría de un issue (paquete `telemetry`)

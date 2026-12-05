@@ -1,13 +1,5 @@
 ---
-type: tecnico
-title: Configuración de una factoría y su token
 description: Qué hace falta para que el token no salga en fmt, slog, JSON ni en un error, y cómo se comporta encoding/json al leer el JSON de una factoría.
-tags: []
-sources:
-  - resource: /software-factory/engine/internal/config/secret.go
-  - resource: /software-factory/engine/internal/config/config.go
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: ADR.md
 ---
 
 # Configuración de una factoría y su token

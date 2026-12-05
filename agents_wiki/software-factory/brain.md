@@ -1,14 +1,5 @@
 ---
-type: tecnico
-title: El Brain (paquete brain)
 description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki-* o la carpeta agents/, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
-tags: []
-sources:
-  - resource: /software-factory/engine/internal/brain/
-  - resource: /software-factory/brain/java-angular/brain.json
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/especificacion.md
-  - resource: ADR.md
 ---
 
 # El Brain (paquete `brain`)

@@ -1,12 +1,5 @@
 ---
-type: tecnico
-title: Cerrojos flock con lock
 description: Qué hay que respetar al coger o tocar los cerrojos de /run/lock (un solo usuario, ctx cancelado, ficheros que no se borran) y cómo se prueban las esperas y el cerrojo entre procesos.
-tags: []
-sources:
-  - resource: /software-factory/engine/internal/lock/
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: ADR.md
 ---
 
 # Cerrojos flock con lock

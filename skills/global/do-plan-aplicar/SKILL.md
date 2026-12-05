@@ -117,87 +117,64 @@ no se tocó.
 **Si el proyecto no tiene `<wiki>/`, este paso no se hace**: se dice
 en el resumen final y se pasa al 5.
 
-La actualizan **cuatro subagentes**, uno por cada clase de página (los tipos
-son los del skill `k-wiki-read`). Cada uno lee los planes y escribe solo en sus
-ficheros, así que ninguno pisa a otro:
+La actualiza **un solo subagente**, que hace toda la wiki: páginas de
+intención y técnicas, glosario, decisiones, temas e `index.md`.
 
-| Subagente | Sus ficheros | Qué hace |
-|-----------|--------------|----------|
-| Intención | Páginas `type: intencion` fuera de los temas | Qué hace ahora la aplicación: usuarios, conceptos del dominio, pantallas. Sale sobre todo de la especificación |
-| Técnico | Páginas `type: tecnico` fuera de los temas | Cómo está hecho o cómo se trabaja ahora. Sale sobre todo del análisis y del diseño |
-| Decisiones | Ficheros `type: decision` fuera de los temas | Los ADR nuevos y los que se reescriben o se quitan. Sale de las candidatas a ADR y de lo Descartado de toda la cadena |
-| Temas | Todo lo que hay dentro de las carpetas de tema, con sus ficheros de decisiones | Actualiza los temas afectados, y decide si hace falta un tema nuevo o partir en dos o tres uno que ya es muy grande |
-
-### Antes de lanzarlos
+### Antes de lanzarlo
 
 - **Qué se ha hecho de verdad**: resumir lo aplicado y en qué se ha hecho
-  distinto del plan (con `git diff` delante). Los subagentes no han visto
-  esta conversación: el resumen les dice dónde mirar y por qué se hizo así, y
-  el código se lo leen ellos.
+  distinto del plan (con `git diff` delante). El subagente no ha visto esta
+  conversación: el resumen le dice dónde mirar y por qué se hizo así, y el
+  código se lo lee él.
 - **Las decisiones que han salido al aplicar** y hay que recordar, que no
   están en ningún plan.
-- **Numerar los ADR nuevos**: con la sección «Documentación» del plan y las
-  candidatas a ADR de la cadena, dar a cada ADR nuevo su fichero y su número
-  (el siguiente correlativo de ese fichero). Así los cuatro citan cada
-  decisión con el mismo número aunque trabajen a la vez.
 
-### Qué se le dice a cada uno
+### Qué se le dice
 
 Un subagente no ve esta conversación: su prompt lleva todo lo que necesita.
 
 - La lista de planes de la cadena (`planes.py cadena <plan>`), del primero al
   último, para que los lea enteros con sus anexos, y la sección
   «Documentación» del plan aplicado como punto de partida.
-- El resumen de lo hecho, las desviaciones y las decisiones nuevas, y la
-  numeración de los ADR.
-- Qué ficheros son suyos (la fila de la tabla) y que **no toca ningún otro**:
-  ni las páginas de los otros tres, ni `<wiki>/index.md`, ni el código, ni los
-  planes. Si ve que hay que cambiar algo que no es suyo, lo dice en su
-  respuesta.
+- El resumen de lo hecho, las desviaciones y las decisiones nuevas.
 - Que lea antes `<wiki>/index.md` y los skills `k-wiki-read` y `k-wiki-update`
   (`~/.claude/skills/k-wiki-read/SKILL.md` y `~/.claude/skills/k-wiki-update/SKILL.md`),
   y los siga. Se le da ya resuelta la carpeta `<wiki>`.
 - **Que lea el código tal como ha quedado** (y el `git diff` de lo aplicado):
   es la fuente de lo que escribe. Se escribe lo que se ha hecho, no lo que
   decía el plan; los planes dan el porqué y el resumen dice dónde mirar.
-- **Sin enlaces ni menciones a `<planes>/`**: los planes no se mantienen y quedan
-  desfasados. Lo que valga de ellos (el porqué, lo descartado) se reescribe en
-  la wiki para que se entienda sin leerlos.
-- Que si no hay nada que cambiar en sus ficheros, no toque nada y lo diga.
-- Que devuelva qué ha cambiado en cada fichero, las páginas que ha creado,
-  movido o borrado y las `description` que han cambiado.
+- Que trabaje en este orden, como dice la sección «Cómo se escribe» de
+  `k-wiki-update`, y no escriba ningún fichero hasta haber decidido los tres
+  primeros pasos para todos:
+  1. **Qué páginas** hay que crear, cambiar, mover o borrar, y de qué clase
+     es cada una: intención, técnica, glosario, decisión o tema. Se miran
+     todas las clases, también los términos nuevos para el glosario y las
+     candidatas a ADR y lo Descartado de toda la cadena para las decisiones.
+     Si un asunto amplio merece un tema nuevo, o un tema ha crecido tanto que
+     conviene partirlo en dos o tres, se decide aquí.
+  2. **El nombre de cada fichero**.
+  3. **La carpeta de cada fichero**.
+  4. **Cada fichero con su contenido**, uno a uno, y al final `<wiki>/index.md`.
+- **Sin enlaces ni menciones a `<planes>/`**.
+- Que no toque el código ni los planes. Si ve que hay que cambiar algo fuera de
+  la wiki, lo dice en su respuesta.
+- Que si no hay nada que cambiar, no toque nada y lo diga.
+- Que devuelva lo que decidió en los tres primeros pasos (cada página con su
+  clase, su nombre y su carpeta, y si se crea, se cambia, se mueve o se borra),
+  qué ha cambiado en cada fichero y qué ADR son nuevos, se han reescrito o se
+  han quitado.
 
-Además, a cada uno lo suyo:
+### Al volver
 
-- **Decisiones**: un ADR nuevo va al final de su fichero con el número que se
-  le ha dado; si cambia uno que ya existe, se reescribe; si deja de valer, se
-  quita.
-- **Técnico** y **Temas**: la regla que sale de una decisión se escribe
-  también en la página que la aplica, citando el ADR por su número.
-- **Temas**: antes de escribir decide, y lo explica en su respuesta, si lo
-  hecho cabe en un tema que ya existe, si es un asunto amplio nuevo que
-  merece su propio tema, o si un tema ha crecido tanto que conviene partirlo
-  en dos o tres. Crea, parte y reescribe temas siguiendo la sección «Temas»
-  del skill `k-wiki-update`. Si para crear un tema hay que mover dentro una
-  página que hoy está fuera, la mueve él.
-
-### Orden
-
-1. **Intención, Técnico y Decisiones a la vez**, en un solo mensaje con las
-   tres llamadas a `Agent`.
-2. **Temas después**, cuando han terminado los tres: es el único que puede
-   mover páginas de sitio, y así no se las mueve a otro mientras escribe. Se
-   le pasa también lo que han devuelto los otros tres.
-3. **Yo, al final**: actualizar `<wiki>/index.md` con las páginas creadas,
-   movidas o borradas y las `description` que han cambiado; hacer lo que
-   algún subagente haya dicho que había que cambiar fuera de sus ficheros; y
-   repasar el `git diff` de `<wiki>/` entero: que las páginas no se contradigan
-   entre sí ni con el código, que los ADR se citen con su número y que no
-   haya enlaces rotos ni menciones a `<planes>/`.
+Hacer lo que el subagente haya dicho que había que cambiar fuera de la wiki, y
+repasar el `git diff` de `<wiki>/` entero: que las páginas no se contradigan
+entre sí ni con el código, que `index.md` tenga todas las páginas con su
+`description`, que los ADR se citen con su número y que no haya enlaces rotos
+ni menciones a `<planes>/`.
 
 **Si el plan se aplica por partes** (varias sesiones o commits), cada parte
 actualiza así la documentación de lo que deja hecho: no se espera al final.
-Si ningún subagente ha cambiado nada, se dice en el resumen.
+Si el subagente no ha cambiado nada, se dice en el resumen.
 
 ## 5. Al terminar
 

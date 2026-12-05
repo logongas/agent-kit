@@ -1,14 +1,5 @@
 ---
-type: tecnico
-title: El git del Engine (paquete git)
 description: Qué hay que respetar al lanzar git desde el Engine o sus pruebas (nunca con variables GIT_* que elijan repositorio, TestMain con ClearInheritedRepo, sin la configuración de la persona, LC_ALL=C, nada se fuerza), cómo deshacer un merge o un squash a medias y añadir los extra, cómo se clasifican sus errores (ErrLimit, RemoteError, ErrRejected, PushRefusedError) y cómo se comporta de verdad git en lo que condiciona el código.
-tags: []
-sources:
-  - resource: /software-factory/engine/internal/git/
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/task/task14.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/task/task15.md
-  - resource: ADR.md
 ---
 
 # El git del Engine (paquete git)

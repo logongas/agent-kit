@@ -1,6 +1,6 @@
 ---
 name: k-wiki-update
-description: Reglas para escribir en la wiki del proyecto (la carpeta `wiki` de agents.config.json, por defecto agents_wiki) - qué se documenta, nombres, frontmatter, rutas, temas, decisiones (ADR) e índice. Usar siempre que se vaya a crear, cambiar, mover o borrar algo en la wiki - al documentar una funcionalidad, una decisión o un tema, al crear la wiki de un proyecto que no la tiene, cuando un cambio en el código deja desfasada una página, o cuando se pida actualizar la documentación del proyecto.
+description: Reglas obligatorias para escribir en la wiki del proyecto, donde está toda su documentación (qué hace, arquitectura, cómo se trabaja, decisiones (ADR), glosario y temas). Cargar este skill antes de crear, cambiar, mover o borrar cualquier cosa de la wiki - al documentar una funcionalidad, una decisión, un término o un tema, al crear la wiki de un proyecto que no la tiene, cuando un cambio en el código deja desfasada una página o cuando se pida actualizar la documentación del proyecto. Este skill dice dónde está la wiki y cómo se decide qué página escribir, su nombre, su carpeta y su contenido; no escribir en ella sin cargarlo.
 ---
 
 # k-wiki-update
@@ -16,73 +16,88 @@ el fichero o la entrada no existen, es `agents_wiki`. En lo que sigue, `<wiki>` 
 Si `<wiki>` no existe, se crea al escribir la primera página, junto con su `index.md` (ver
 [Índice](#índice)).
 
-## Formato
-
-Una carpeta normal de Markdown, en castellano, con un frontmatter YAML en cada página. Es Markdown
-estándar y no depende de ninguna herramienta.
-
 ## Qué se documenta
 
 - Qué hace la aplicación, para quién y con qué conceptos del dominio.
 - Cómo está construida: arquitectura de cada parte, cómo se comunican, modelo de datos,
   convenciones.
 - Por qué es así: decisiones tomadas y alternativas descartadas.
+- Qué significan las palabras del proyecto.
 - Cómo se compila, configura, arranca y despliega, y cómo se trabaja (commits, issues).
 
 **Fuera:**
 - Lo que ya dice el código y se consulta en él.
 - El histórico de cambios.
 - Las instrucciones generales para agentes, que van en `AGENTS.md`.
-- Los planes, que van en la carpeta `planes` de `agents.config.json`.
+- Los planes, que van en la carpeta `planes` de `agents.config.json`. La wiki nunca los enlaza ni
+  los menciona: no se mantienen y quedan desfasados. Lo que valga de ellos (el porqué, lo
+  descartado) se reescribe en la wiki para que se entienda sin leerlos.
 
-## Nombres
+## Cómo se escribe
 
-- Ficheros en minúsculas con `-` entre palabras, salvo siglas (`ADR.md`).
-- `index.md` está reservado para el índice de la raíz y `TEMA.md` para la entrada de un tema.
+Antes de tocar un fichero se decide todo, en este orden:
 
-## Frontmatter
+1. **Qué páginas**: qué hay que contar y de qué clase es cada cosa. Para cada una, si se crea, se
+   cambia, se mueve o se borra. Antes de crear una se mira en `index.md` si ya hay una que lo
+   cuente: entonces se cambia esa.
 
-Todas las páginas, salvo `index.md`, empiezan por:
+   | Clase | Qué cuenta |
+   |-------|------------|
+   | Intención | Qué hace la aplicación, para quién y por qué: usuarios, conceptos del dominio, pantallas |
+   | Técnica | Cómo está hecha o cómo se trabaja en ella: arquitectura, tecnología, diseño gráfico, despliegue, commits… |
+   | Glosario | Un término del proyecto y lo que significa |
+   | Decisión | Por qué algo es como es y qué se descartó |
+   | Tema | Un asunto amplio que necesita varios ficheros: qué es, cómo se hace y por qué |
 
-```yaml
+2. **El nombre del fichero**, que dice lo que contiene:
+
+   | Clase | Nombre |
+   |-------|--------|
+   | Intención y técnica | El concepto del que trata, en minúsculas y con `-` entre palabras (`arquitectura.md`, `despliegue.md`, `usuarios.md`) |
+   | Glosario | `glosario.md` |
+   | Decisión | `ADR.md` |
+   | Tema | Una carpeta con el nombre del asunto (`bem/`) y dentro su `TEMA.md` |
+
+   `index.md`, `glosario.md`, `ADR.md` y `TEMA.md` son nombres reservados: no se usan para otra
+   cosa.
+
+3. **La carpeta**:
+   - Las carpetas son las partes del proyecto (`comun/`, `back/`, `front/`…). Si el proyecto
+     tiene una sola parte, se usa la raíz de `<wiki>`.
+   - Una página de intención o técnica va en la carpeta de la parte que describe.
+   - Una decisión va en el `ADR.md` de la carpeta de lo que decide, o en el de su tema si es de
+     un tema. Hay como mucho un `ADR.md` por carpeta.
+   - El glosario es uno solo, en `<wiki>/glosario.md`.
+   - Un tema va en la carpeta de la parte a la que pertenece, y lo suyo dentro de él.
+
+4. **El contenido de cada fichero**, siguiendo el formato de su clase (ver las secciones de
+   abajo). Al terminar se actualiza `index.md` (ver [Índice](#índice)).
+
+## Formato de una página
+
+Cada página, salvo `index.md`, empieza por un frontmatter que solo lleva su descripción, y
+después su título:
+
+```markdown
 ---
-type: intencion | tecnico | decision | tema | sin-tipo
-subtype: opcional, qué clase de documento es dentro de su type
-title: Título legible
 description: Una frase que dice qué contiene la página
-tags: []
-sources:
-  - resource: ../front/ADR.md
-  - resource: https://angular.dev/guide/signals
-    title: Guía de signals de Angular
 ---
+
+# Título legible
 ```
 
-- El `type` se elige con la tabla de tipos de `k-wiki-read`. `tema` solo lo lleva un `TEMA.md`;
-  `sin-tipo` es para lo que aún no tiene tipo. `plan` no lo lleva ninguna página de la wiki.
-- `subtype` es opcional y dice qué clase de documento es dentro de su `type`. Su vocabulario es
-  abierto: lo elige quien escribe y no hay ninguna lista de subtipos. Se escribe en minúsculas, sin
-  tildes ni ñ y con guiones.
-- `sources` es opcional: los materiales de los que deriva la página, una entrada por fuente, con
-  `resource` (una ruta o una URL) y un `title` opcional.
-- El frontmatter tiene que ser YAML válido: un valor que lleve `: ` o empiece por un carácter
-  especial va entre comillas.
-- `description` es la misma frase que acompaña a la página en `index.md`. Si cambia una, se cambia
-  la otra.
-- El tag `noindex` marca una página que no se enlaza desde fuera de su tema ni aparece en
-  `index.md`: lo llevan todos los `.md` de un tema salvo su `TEMA.md`.
+- `description` es lo que se lee para decidir si se abre la página: tiene que decir qué contiene,
+  no solo de qué trata. Es la misma frase que acompaña a la página en `index.md`; si cambia una,
+  se cambia la otra.
+- El frontmatter tiene que ser YAML válido: si la frase lleva `: ` o empieza por un carácter
+  especial, va entre comillas.
 
 ## Rutas
 
-Un enlace de Markdown y un atributo que contiene una ruta (`sources[].resource`) se resuelven
-igual:
-
-| Cómo empieza | Desde dónde se resuelve | Ejemplo |
-|--------------|-------------------------|---------|
-| Con un esquema | Es una URL | `https://angular.dev/guide/signals` |
-| Con `/` | Desde la raíz del repositorio | `/<wiki>/front/bem/TEMA.md`, `/back/src/main/App.java` |
-| Con cualquier otra cosa | Desde la carpeta del fichero que la contiene | `../front/ADR.md` |
-
+- Una ruta con `/` inicial parte siempre de la raíz del repositorio (`/<wiki>/front/bem/TEMA.md`,
+  `/back/src/main/App.java`).
+- Sin `/` inicial, parte de la carpeta del fichero que la contiene (`../front/ADR.md`).
+- Con un esquema es una URL (`https://angular.dev/guide/signals`).
 - Se usa la forma que quede más corta y clara.
 - Solo `[texto](destino)` es un enlace. Los `[[wikilinks]]` no lo son.
 
@@ -93,28 +108,39 @@ igual:
 - Se cita el código con su ruta, y con línea cuando ayuda. Lo que no se pueda comprobar en el
   código no se afirma.
 - No se copian listas que ya están en el código: se dice dónde consultarlas.
-- Una decisión nueva va en el fichero de decisiones de su tema o, si no es de ningún tema, en el
-  de lo que trata, y la regla que sale de ella se escribe también en la página que la aplica.
+- La regla que sale de una decisión se escribe también en la página que la aplica, citando el
+  ADR por su número.
 - Si una página contradice al código, se corrige la página. Si contradice a otra página, se
   corrigen las dos para que digan lo mismo.
+
+## Glosario
+
+`<wiki>/glosario.md` lleva el frontmatter de cualquier página y después un término por línea, en
+orden alfabético:
+
+```markdown
+- **Término**: lo que significa en este proyecto.
+```
+
+- Solo entran las palabras con un sentido propio en el proyecto, no las de uso general.
+- El código usa esos términos con ese sentido. Si el código y el glosario no coinciden, se dice
+  al usuario en vez de cambiar uno de los dos sin más.
 
 ## Temas
 
 Un tema es una carpeta con todo lo necesario sobre un asunto amplio: qué es, cómo se hace y por
-qué. Puede estar en cualquier carpeta de la wiki.
+qué.
 
-- Su única entrada es `TEMA.md`, con `type: tema`. No se usa un `index.md` de carpeta: la idea del
-  tema y la lista de sus páginas van juntas en `TEMA.md`.
-- Lo primero del contenido de `TEMA.md` es un índice de todos los ficheros del tema, cada uno con
-  una frase de lo que contiene.
-- Es cerrado: desde fuera solo se enlaza su `TEMA.md`. Dentro, los ficheros pueden enlazarse
-  entre sí.
+- Su única entrada es `TEMA.md`. No hay `index.md` de carpeta: la idea del tema y la lista de sus
+  ficheros van juntas en `TEMA.md`.
+- Lo primero del contenido de `TEMA.md`, tras su título, es un índice de todos los ficheros del
+  tema, cada uno con una frase de lo que contiene.
+- Es cerrado: desde fuera solo se enlaza su `TEMA.md`, y solo él aparece en `index.md`. Dentro, los
+  ficheros pueden enlazarse entre sí.
 - No contiene otros temas: no hay ningún `TEMA.md` en sus subcarpetas.
-- Todos sus `.md` salvo `TEMA.md` llevan el tag `noindex`, y cada uno el `type` que le
-  corresponde.
+- Sus páginas siguen las mismas reglas de nombre y formato que el resto.
 - Si el tema es largo, se parte en varios ficheros en su carpeta.
-- Si en el tema se han tomado decisiones, van en su fichero de decisiones: ahí se explica por qué
-  el tema es como es y qué se descartó.
+- Si en el tema se han tomado decisiones, van en su `ADR.md`.
 - Subcarpetas, todas opcionales:
   - `templates/`: plantillas literales con huecos, para cuando hay que generar un fichero.
   - `examples/`: cómo queda lo que hay que generar. Mejor un buen ejemplo que una buena
@@ -126,11 +152,8 @@ qué. Puede estar en cualquier carpeta de la wiki.
 
 ## Decisiones
 
-Un fichero de decisiones es el que lleva `type: decision`; se puede llamar como se quiera (lo
-habitual es `ADR.md`). Explica por qué algo es como es y qué se descartó, para no volver a
-probarlo.
-
-Cada decisión es una sección con este formato:
+Un `ADR.md` explica por qué algo es como es y qué se descartó, para no volver a probarlo. Cada
+decisión es una sección con este formato:
 
 ```markdown
 ## ADR-01 · Título que dice la decisión
@@ -147,24 +170,24 @@ Cada decisión es una sección con este formato:
 - El título dice la decisión, no el tema: "Las rutas usan hash", no "Rutas".
 - Si una decisión cambia, se reescribe; si deja de valer, se quita. No se dejan dos decisiones que
   se contradigan ni se escribe "antes era…": el fichero cuenta solo lo vigente.
-- La regla que sale de una decisión se escribe también en la página que la aplica.
 
 ## Índice
 
 `<wiki>/index.md` es la entrada de la wiki y no lleva frontmatter. Empieza con un título, un
 resumen del proyecto (qué es, para quién y cómo está organizado: carpetas principales y
 tecnologías) y qué documenta la wiki; después lista todas las páginas agrupadas por carpeta (de
-cada tema, solo su `TEMA.md`; nunca las que llevan el tag `noindex`), una por línea, con su
-`description`:
+cada tema, solo su `TEMA.md`), una por línea, con su `description`:
 
 ```markdown
 # Wiki de <proyecto>
 
 Resumen del proyecto.
 
+- [Glosario](glosario.md) — description del glosario
+
 ## Común
 
-- [Título](common/pagina.md) — description de la página
+- [Título](comun/pagina.md) — description de la página
 ```
 
 Al crear, mover o borrar una página, o al cambiar su `description`, se actualiza `index.md`. Si

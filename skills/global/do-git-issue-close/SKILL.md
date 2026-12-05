@@ -10,7 +10,7 @@ Lleva a `<ramaPrincipalDesarrollo>` el trabajo de un issue creado con `do-git-is
 commits de su rama se juntan en uno solo en `<ramaPrincipalDesarrollo>` (squash) con el mensaje
 `<tipo>(#<nnn>):<título del issue>`, se sube `<ramaPrincipalDesarrollo>`, se cierra el issue y se borran el worktree y la rama.
 
-La forma de trabajar del usuario (modo rápido en la rama principal de desarrollo y modo lento con
+La forma de trabajar del usuario (modo simple en la rama principal de desarrollo y modo completo con
 issue, rama y worktree) y cómo encajan `do-git-commit`, `do-git-issue-create` y `do-git-issue-close`
 está en [`funcionamiento.md`](funcionamiento.md), en esta misma carpeta. **En caso de duda, se lee
 ese fichero.**

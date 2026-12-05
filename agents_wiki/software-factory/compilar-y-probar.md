@@ -1,13 +1,5 @@
 ---
-type: tecnico
-title: Compilar, probar y pasar el linter en la Software Factory
 description: Cómo se compila y se prueba el módulo Go, qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
-tags: []
-sources:
-  - resource: /software-factory/.golangci.yml
-  - resource: /software-factory/README.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: ADR.md
 ---
 
 # Compilar, probar y pasar el linter en la Software Factory

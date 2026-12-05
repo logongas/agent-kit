@@ -1,15 +1,5 @@
 ---
-type: tecnico
-title: El contrato con los agentes (paquete agent)
 description: Qué hay que respetar al tocar los esquemas JSON de los agentes y sus structs (todo required, sin $schema ni allOf en la raíz, if con required, la plantilla de decidir-fase), cómo se comportan jsonschema/v6, --json-schema y la salida de claude -p (cuota agotada incluida) y cómo se sacan sus testdata.
-tags: []
-sources:
-  - resource: /software-factory/engine/internal/agent/
-  - resource: /agents_plans/2026-12-03-software-factory-go/arquitectura.md
-  - resource: /agents_plans/2026-12-03-software-factory-go/especificacion.md
-  - resource: ADR.md
-  - resource: https://code.claude.com/docs/en/headless
-    title: Claude Code en modo headless
 ---
 
 # El contrato con los agentes (paquete `agent`)
