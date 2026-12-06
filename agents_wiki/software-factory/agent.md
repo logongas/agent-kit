@@ -63,8 +63,7 @@ Qué recibe cada tipo de agente está en
 
 ## Cómo se comporta `--json-schema` de Claude Code
 
-Comprobado con Claude Code 2.1.336 pasándole los esquemas reales (arquitectura «Contexto / Claude
-Code»). Reglas para quien toque un esquema:
+Comprobado con Claude Code 2.1.336 pasándole los esquemas reales. Reglas para quien toque un esquema:
 
 - **Nada de `"$schema"`**: con `"$schema": "https://json-schema.org/draft/2020-12/schema"` claude
   sale con 1 antes de empezar: `--json-schema is not a valid JSON Schema: no schema with key or ref

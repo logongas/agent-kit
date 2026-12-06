@@ -1,17 +1,18 @@
 ---
-description: Qué hay que respetar al escribir líneas de telemetria.jsonl (la de sesión, con el resultado de §9.3 y los tokens de usage; la de la red de seguridad, con su fase y su duración como bash), tocar sus cuentas (constantes, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
+description: Qué hay que respetar al escribir líneas de telemetria.jsonl (la de sesión, con su resultado (timeout, sin JSON, el subtype de claude, sin esquema o success) y los tokens de usage; la de la red de seguridad, con su fase y su duración como bash), tocar sus cuentas (constantes, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
 ---
 
 # La telemetría de un issue (paquete `telemetry`)
 
-El formato de `telemetria.jsonl` es el de la versión en bash (`formatos.md`, «Telemetría», en
-`/home/logongas/Documentos/desarrollo/bucle-ralph/prueba-bucle-ralph/factory/`) con los cambios de
-especificación §9.3. Qué cuenta el tope y los fallos está en especificación §6.8 y §6.9. Aquí va lo
-que no se ve en el código.
+El formato de `telemetria.jsonl` es el de la versión en bash (versión 1), el de `Line` en
+[`line.go`](/software-factory/engine/internal/telemetry/line.go): lo que cambia es que hay una
+línea por sesión de agente, una por red de seguridad y dos por vuelta (`iniciada` y la final). Qué
+cuentan el tope y los fallos está en [`count.go`](/software-factory/engine/internal/telemetry/count.go).
+Aquí va lo que no se ve en el código.
 
 ## Reglas al escribir líneas
 
-- **Los nombres de los campos son los de `formatos.md`**, no los orientativos de arquitectura §3.7.
+- **Los nombres de los campos son los de la versión en bash**, no otros que parezcan más claros.
   Un `telemetria.jsonl` de la versión en bash tiene que leerse y volver a escribirse igual.
 - **Los valores de las líneas se escriben con las constantes de `line.go`** (`ResultOK`,
   `KindAnswer`, `ReasonCut`, `SessionSafetyNet`, `WhereVerify`…), nunca con literales en
@@ -30,7 +31,7 @@ que no se ve en el código.
   (ADR-36).
 - **Las cuentas siguen el orden del fichero**, nunca `inicio_ms`: el reloj puede ir hacia atrás.
 - **La línea de una sesión** la monta y la escribe `factory` (solo `land`, ver
-  [factory.md](factory.md)), con el `resultado` de especificación §9.3 tal cual y los `tokens` de
+  [factory.md](factory.md)), con el `resultado` tal cual (por este orden: `timeout`, `sin JSON`, el `subtype` de claude si no es `success`, `sin esquema` y `success`) y los `tokens` de
   `usage`, como bash, no la suma de `modelos` (ADR-113). Una sesión con la cuota agotada queda en
   `sin esquema`, y con rc 1 y JSON válido, en `success`: el código va en `rc`, y el motivo «rc N»,
   en la línea de vuelta.

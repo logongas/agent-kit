@@ -9,7 +9,7 @@ descartó. Cada una lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 ## ADR-01 · `go.mod` fija solo la línea `go`, sin `toolchain`
 
-**Contexto:** arquitectura §14 pide `go` y `toolchain` fijados en `go.mod` a la versión instalada.
+**Contexto:** el `go.mod` debía fijar `go` y `toolchain` a la versión instalada.
 Con `toolchain go1.27.4` igual a `go 1.27.4`, `go mod tidy` borra la línea `toolchain`, y si se
 deja a mano `go build` falla con «updates to go.mod needed».
 **Decisión:** `go.mod` lleva solo `go <versión instalada>` (hoy `go 1.27.4`); la toolchain queda
@@ -21,11 +21,11 @@ que sea distinta de la línea `go`.
 
 ## ADR-02 · El Dockerfile del Brain es el de bash con los comentarios que ya no eran ciertos corregidos
 
-**Contexto:** el plan pide copiar el Dockerfile de la versión en bash conservando sus
+**Contexto:** el Dockerfile del Brain parte del de la versión en bash, con sus
 comentarios, pero dos ya no eran ciertos en Go: decía ser la plantilla «para este proyecto» y que
 `construir.sh` la construye sin caché.
 **Decisión:** se copia con esas dos líneas reescritas: es la plantilla del sandbox del Brain
-`java-angular`, y la construye el Engine con `docker build --pull --no-cache` (especificación §8.9).
+`java-angular`, y la construye el Engine con `docker build --pull --no-cache`.
 El resto de comentarios, que explican lo aprendido (Chrome `.deb`, `claude update`), se conserva.
 **Alternativas descartadas:** la copia literal, que dejaría documentación falsa en el Dockerfile.
 **Consecuencias:** si el Engine deja de construir la imagen sin caché, hay que cambiar el
@@ -35,7 +35,7 @@ comentario de `/software-factory/brain/java-angular/plantilla/Dockerfile` que ex
 ## ADR-03 · El tope de 25 de `interfacebloat` se emula con una exclusión por texto
 
 **Contexto:** `interfacebloat` es 10 en todo el código y 25 en las interfaces de borde de `git`,
-`github`, `sandbox` y `comment` (arquitectura §5). golangci-lint v2 no deja ajustar un linter por
+`github`, `sandbox` y `comment`. golangci-lint v2 no deja ajustar un linter por
 ruta.
 **Decisión:** una regla de `linters.exclusions.rules` en `/software-factory/.golangci.yml` con la
 ruta de esos cuatro ficheros y `text: "methods: (1[1-9]|2[0-5])$"`, que casa con el mensaje
@@ -47,22 +47,22 @@ ajustar el `text`. Una interfaz de más de 10 métodos fuera de esos cuatro fich
 
 ## ADR-04 · Los nombres de paquete los vigila `revive:package-naming`, no `var-naming`
 
-**Contexto:** arquitectura principio 2 dice que `revive:var-naming` prohíbe paquetes como `utils` o
+**Contexto:** `revive:var-naming` era la regla que prohibía paquetes con nombres como `utils` o
 `common`. En golangci-lint 2.15 (revive v1.17.1) `var-naming` ya no lo hace: un `package utils`
 pasaba el linter.
 **Decisión:** `revive` lleva además la regla `package-naming`.
-**Alternativas descartadas:** dejar solo `var-naming` como dice la arquitectura: no detecta nada.
-**Consecuencias:** quien lea en la arquitectura `var-naming` para los paquetes debe entender
-`package-naming`.
+**Alternativas descartadas:** dejar solo `var-naming`: no detecta nada.
+**Consecuencias:** `var-naming` sigue vigilando los identificadores; los nombres de paquete los
+vigila `package-naming`.
 
 ## ADR-05 · `forbidigo` mira los tipos (`analyze-types: true`)
 
 **Contexto:** sin tipos, `forbidigo` compara el texto de la llamada, y `^log\.` prohibía también
 `log.Info` sobre un `*slog.Logger` guardado en una variable `log`, que es el nombre que usa
-arquitectura §5.
+el código para el logger.
 **Decisión:** `forbidigo` con `analyze-types: true`: `^log\.` solo casa con el paquete `log`.
 **Alternativas descartadas:** `forbidigo` sin tipos, que es como viene: obligaría a no usar el
-nombre `log` que da la arquitectura.
+nombre `log` para el logger.
 **Consecuencias:** las variables pueden llamarse como un paquete prohibido (`log`) sin que el linter
 las confunda con él.
 
@@ -81,8 +81,8 @@ sale con el código (`/software-factory/engine/cmd/software-factory/main.go`). L
 
 ## ADR-07 · `config.Secret` se oculta también con `Format` y `MarshalText`
 
-**Contexto:** el token no puede salir nunca en un `fmt`, un `slog` ni un JSON (arquitectura §3.1),
-y la arquitectura solo le da `String` y `LogValue`. Con eso no basta: con `%#v` `fmt` llama a
+**Contexto:** el token no puede salir nunca en un `fmt`, un `slog` ni un JSON,
+y `String` y `LogValue` no bastan: con `%#v` `fmt` llama a
 `GoString`; con un verbo que no vale para un string (`%d`) `fmt` imprime
 `%!d(config.Secret=<token>)` sin llamar a ningún método; y `LogValue` solo actúa cuando el valor
 del atributo es el propio `Secret`: `slog.NewJSONHandler(...).Info("x", "cfg", cfg)` y
@@ -102,7 +102,7 @@ volver a leerla deja el token en `***`: `Config` no se guarda para releerla. El 
 
 ## ADR-08 · En el `io.MultiWriter` del log va primero `stdout` y después el fichero
 
-**Contexto:** el log se escribe con un `io.MultiWriter` del fichero y `stdout` (arquitectura §3.2).
+**Contexto:** el log se escribe con un `io.MultiWriter` del fichero y `stdout`.
 `io.MultiWriter` se para en el primer writer que falla, y `slog.Logger` descarta el error que
 devuelve el handler: lo que no llegue al segundo writer se pierde sin aviso. El fallo persistente
 probable es el del fichero (disco lleno, demasiados ficheros abiertos, rotación imposible, o un
@@ -113,13 +113,13 @@ SIGPIPE.
 (`/software-factory/engine/internal/logging/logging.go`). Tomada por consenso en un debate.
 **Alternativas descartadas:** el fichero primero, que parece lo natural: protege del caso raro y
 pierde la línea en la consola en el probable. Un writer propio que escriba en los dos aunque falle
-uno: el plan pide `io.MultiWriter` y sería una capa más para un caso raro.
+uno: sería una capa más para un caso raro.
 **Consecuencias:** si falla `stdout`, el fichero pierde esa línea. El orden parece estar al revés
 al leerlo, pero no se cambia.
 
 ## ADR-09 · El handler escapa los caracteres no imprimibles del mensaje
 
-**Contexto:** especificación §9.2 pide una línea por suceso. Un mensaje con un salto de línea
+**Contexto:** el log escribe una línea por suceso. Un mensaje con un salto de línea
 (un error de otra biblioteca, un texto de GitHub) partiría la línea, y los valores de los
 atributos ya van entre comillas si llevan algo así.
 **Decisión:** el `lineHandler` escapa los no imprimibles del mensaje al estilo de Go
@@ -169,7 +169,7 @@ cada `Write` y el fichero no recibe líneas), borrar la carpeta de logs (se recu
 `drwxrwxrwt` (sticky y escribible por todos): un `O_CREAT` sobre un fichero que ya existe y es de
 otro usuario falla con `EACCES` aunque sus permisos dejen leerlo.
 **Decisión:** el fichero se crea con 0600
-(`/software-factory/engine/internal/lock/flock.go`), como supone la especificación: todos los
+(`/software-factory/engine/internal/lock/flock.go`): todos los
 Engines de la máquina corren con el mismo usuario.
 **Alternativas descartadas:** 0644 para compartir los cerrojos de máquina entre usuarios: no basta,
 porque el `O_CREAT` falla igual; haría falta abrir sin `O_CREAT` cuando el fichero existe. Además,
@@ -181,7 +181,7 @@ solo el modo.
 
 ## ADR-13 · Con `ctx` ya cancelado, `Exclusive` y `Shared` no cogen el cerrojo aunque esté libre
 
-**Contexto:** arquitectura §3.4 solo dice que la espera se puede cancelar. Con `ctx` ya cancelado
+**Contexto:** la espera por un cerrojo se puede cancelar con `ctx`. Con `ctx` ya cancelado
 y el cerrojo libre, un `flock` con `LOCK_NB` lo conseguiría a la primera.
 **Decisión:** `Exclusive` y `Shared` miran `ctx.Err()` antes de abrir el fichero y, si está
 cancelado, devuelven su error sin coger nada. Es la misma convención que `proc`, que no lanza la
@@ -197,8 +197,8 @@ contexto sin cancelar (`context.WithoutCancel`), como hace la limpieza con `proc
 **Contexto:** los esquemas de `respuestas-dudas` y `respuestas-cerrar` son el mismo salvo el
 `title`.
 **Decisión:** dos ficheros, `respuestas-dudas.v1.json` y `respuestas-cerrar.v1.json`
-(`/software-factory/engine/internal/agent/schemas/`), como dice arquitectura §3.6
-(`<tipo>.v1.json`). `Schema` lee el fichero por el nombre del tipo sin casos especiales, la versión
+(`/software-factory/engine/internal/agent/schemas/`), con el nombre `<tipo>.v1.json`.
+`Schema` lee el fichero por el nombre del tipo sin casos especiales, la versión
 va por fichero y cada uno se copia suelto al sandbox para `--json-schema`.
 **Alternativas descartadas:** un fichero compartido con un alias en `Schema`: ahorra unas 30 líneas
 a cambio de un caso especial y de atar la versión de los dos tipos.
@@ -208,8 +208,8 @@ verdad.
 ## ADR-15 · El `enum` de fases de `decidir-fase` se rellena sustituyendo texto en la plantilla
 
 **Contexto:** el esquema de `decidir-fase` es una plantilla: el `enum` de `fase` son las fases del
-Brain más `Humano`, `Terminado` y `Error`. Ese esquema lo lee el agente en el sandbox
-(arquitectura decisión 29).
+Brain más `Humano`, `Terminado` y `Error`. Ese esquema lo lee el agente en el sandbox,
+donde se copia junto a `entrada.json`.
 **Decisión:** la plantilla lleva `"enum": "__FASES__"` (entre comillas, el fichero sigue siendo
 JSON válido) y `Schema` reemplaza ese texto con `bytes.Replace` por el `json.Marshal` de la lista
 (`/software-factory/engine/internal/agent/schema.go`). Conserva el orden y el formato del fichero
@@ -222,13 +222,13 @@ mano en el fichero (orden, `description`) es lo que ve el agente.
 
 ## ADR-16 · En los esquemas de los agentes todo es `required` salvo `opciones[].recomendada`
 
-**Contexto:** especificación §4.6 no dice qué campos son obligatorios en cada resultado. Go no
+**Contexto:** había que decidir qué campos son obligatorios en cada resultado. Go no
 distingue un campo que falta de uno vacío al decodificar, y para el modelo un campo opcional se lee
 como «puedes no darlo».
 **Decisión:** en todos los objetos de todos los esquemas todas las propiedades son `required`,
 salvo `opciones[].recomendada`; los vacíos se escriben explícitos (`[]`, `""`), y el `informe` de
 `fusionar` no admite `version`. Tomada por consenso en un debate.
-**Alternativas descartadas:** exigir solo lo que la especificación hace obligatorio: un campo que
+**Alternativas descartadas:** exigir solo algunos campos: uno que
 falta pasaría como vacío sin que nadie lo note.
 **Consecuencias:** se apoya en que Claude Code valida con `--json-schema` y hace reintentar al
 modelo hasta que cumple: un `required` que el modelo no tiene que dar lo rellena (con `"-"`, por
@@ -249,7 +249,7 @@ error para algo que el handler del log ya resuelve (escapa los saltos de línea,
 **Contexto:** en `respuestas-*`, con `Humano` el `comentario` empieza por `### Falta algo en tu
 respuesta`, y con `Pendiente` no puede empezar por ningún título que el Engine lea como suyo: los
 de `comment.KeepsRound` (`### Respuesta no recogida`, `### Falta algo en tu respuesta`, `### Falta
-algo en tu conflicto`), que dejan la ronda abierta (especificación §6.3), ni los de
+algo en tu conflicto`), que dejan la ronda abierta, ni los de
 `comment.Closing` (`### Cerrado`, `### Cerrado sin fusionar`), que la cierran. `KeepsRound` y
 `Closing` comparan la línea del título entera.
 **Decisión:** con `Humano`, `pattern` `^### Falta algo en tu respuesta(\r?\n|$)`; con `Pendiente`,
@@ -269,19 +269,17 @@ probado con `--json-schema` real (lo cubrirá el banco de pruebas de skills).
 
 ## ADR-19 · El `motivo` no vacío de `decidir-fase` lo comprueba el esquema, no Go
 
-**Contexto:** arquitectura §3.6 pone «`motivo` no vacío y de una sola línea» en Go dentro de
-`Decode`; el plan pone el «no vacío» en el esquema (`minLength: 1`).
-**Decisión:** se sigue al plan: `minLength: 1` en `decidir-fase.v1.json`, y Go solo comprueba
+**Contexto:** la regla «`motivo` no vacío y de una sola línea» de `decidir-fase` podía
+comprobarse entera en Go, dentro de `Decode`, o poner el «no vacío» en el esquema (`minLength: 1`).
+**Decisión:** `minLength: 1` en `decidir-fase.v1.json`, y Go solo comprueba
 que sea de una línea. Así el agente ve la regla en el esquema que lee.
-**Alternativas descartadas:** las dos reglas en Go, como dice la arquitectura: el agente no vería
+**Alternativas descartadas:** las dos reglas en Go: el agente no vería
 en el esquema que el motivo no puede ir vacío.
-**Consecuencias:** un `motivo` solo de espacios pasa. Donde arquitectura §3.6 dice que el «no
-vacío» va en Go, vale esta decisión.
+**Consecuencias:** un `motivo` solo de espacios pasa.
 
 ## ADR-20 · La cuota agotada se reconoce por `api_error` y, solo si falta, por el texto de `result`
 
-**Contexto:** arquitectura «Contexto / Claude Code» no dice cómo sale la cuota agotada.
-No se pudo provocar; según Claude Code 2.1.336 el objeto `result` lleva `is_error` true,
+**Contexto:** no se sabía cómo sale la cuota agotada de Claude Code y no se pudo provocar; según Claude Code 2.1.336 el objeto `result` lleva `is_error` true,
 `api_error_status` 429, `api_error` `usage_limit_reached` y `result` `You've hit your <límite> ·
 resets <hora>` ([agent](agent.md)). `api_error` es un campo `@internal` de Claude Code.
 **Decisión:** `QuotaExhausted` es `is_error` y, si viene `api_error`, que valga
@@ -301,8 +299,7 @@ Claude Code cambia el valor de `api_error` o el texto, la cuota contará como fa
 **Contexto:** Claude Code da `api_error` `model_requires_usage_credits` cuando el modelo pide
 créditos de uso: puede ser el límite semanal de un modelo, que pasa, o un plan que no incluye el
 modelo, que es permanente. Desde la salida no se distinguen.
-**Decisión:** por decisión de la persona, cuenta como fallo de la sesión (especificación §6.9,
-arquitectura §7), no como cuota: `QuotaExhausted` da `false`.
+**Decisión:** por decisión de la persona, cuenta como fallo de la sesión, no como cuota: `QuotaExhausted` da `false`.
 **Alternativas descartadas:** tratarlo como cuota: en el caso permanente el Engine esperaría a que
 vuelva la cuota para siempre, sin que nadie se entere.
 **Consecuencias:** si es el límite semanal de un modelo, las vueltas fallan y los issues acaban en
@@ -322,8 +319,8 @@ quedar `nil`, así que en la telemetría sale `0` y no `null`, y no se nota que 
 
 ## ADR-23 · `brain.json` se valida en modo estricto
 
-**Contexto:** arquitectura §3.5 dice qué valida `Load`, pero no qué hacer con lo que sobra en
-`brain.json`: campos que no conoce, un tipo de agente de más (el `conflictos` de la versión en bash,
+**Contexto:** `Load` valida lo que tiene que haber en `brain.json`, pero había que decidir qué
+hacer con lo que sobra: campos que no conoce, un tipo de agente de más (el `conflictos` de la versión en bash,
 que en Go no existe) o `{fase}` en un agente al que no se llama
 con fase.
 **Decisión:** la carga falla con un campo desconocido (`DisallowUnknownFields`), con contenido
@@ -339,7 +336,7 @@ usarlo en un Brain. Un `brain.json` de la versión en bash no carga sin quitarle
 
 ## ADR-24 · Las fases se comparan por su `Slug`, no por su texto
 
-**Contexto:** `Load` tiene que rechazar fases repetidas y con nombre reservado (arquitectura §3.5).
+**Contexto:** `Load` tiene que rechazar fases repetidas y con nombre reservado.
 El skill de cada fase sale de `do-factory-fase-{fase}` con el `Slug` de su nombre, así que dos
 fases que solo cambian en mayúsculas, acentos o signos comparten skill.
 **Decisión:** la repetición y los nombres reservados se comparan por `Slug`: se rechazan dos fases
@@ -351,8 +348,8 @@ con el mismo slug, una cuyo slug es el de un reservado («hecho», «HUMANO») y
 
 ## ADR-25 · `Slug` hace un guion por cada tanda de lo que no es `[a-z0-9]`, como el `slug` de bash
 
-**Contexto:** arquitectura §3.5 pide «sin acentos, minúsculas, guiones», y `Slug` da también la
-carpeta del issue (`carpeta_issue`, especificación §4.5), que en la versión en bash salía de
+**Contexto:** `Slug` da «sin acentos, minúsculas, guiones» y también la
+carpeta del issue (`carpeta_issue`), que en la versión en bash salía de
 `slug` (`iconv -t ascii//TRANSLIT | tr | sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g'`).
 **Decisión:** tras quitar las marcas, cada tanda de caracteres que no sean letra o cifra ASCII es
 un solo guion, y no hay guiones en los extremos (`/software-factory/engine/internal/brain/slug.go`).
@@ -363,19 +360,17 @@ letras de ADR-26. `Slug` puede dar `""`: quien forme con él una ruta tiene que 
 
 ## ADR-26 · `Slug` descompone con NFKD, no con NFD
 
-**Contexto:** arquitectura §3.5 manda usar `golang.org/x/text/unicode/norm` para quitar los
-acentos. NFD separa la letra de su acento (ñ = n + virgulilla), pero deja tal cual las formas de
+**Contexto:** para quitar los acentos se usa `golang.org/x/text/unicode/norm`. NFD separa la letra de su acento (ñ = n + virgulilla), pero deja tal cual las formas de
 compatibilidad (º, ligaduras como ﬁ, superíndices), que el `iconv //TRANSLIT` de bash sí convertía.
 **Decisión:** `Slug` usa `norm.NFKD` y se salta las marcas (`unicode.Mn`): º da `o` y ﬁ da `fi`.
 **Alternativas descartadas:** NFD: más lejos de lo que hacía bash. Una tabla de transliteración
-para las letras que no se descomponen: código de más para casos raros, y el plan manda usar
-`norm`.
+para las letras que no se descomponen: código de más para casos raros.
 **Consecuencias:** las letras que no se descomponen (ß, æ, ø, œ, ł) cuentan como separador:
 «Straße» da `stra-e`, cuando bash daba `strasse`.
 
 ## ADR-27 · El Brain no lleva carpeta `agents/` mientras no tenga subagentes
 
-**Contexto:** la arquitectura prevé `brain/<nombre>/agents/` para los subagentes, que se copian a
+**Contexto:** un Brain puede llevar `brain/<nombre>/agents/` para los subagentes, que se copian a
 `~/.claude/agents/` del sandbox, pero `java-angular` aún no tiene ninguno. Ni git ni `go:embed`
 guardan una carpeta vacía.
 **Decisión:** la carpeta no existe hasta que haya un subagente, y quien copia los subagentes al
@@ -387,7 +382,7 @@ sandbox la trata como opcional.
 ## ADR-28 · Un extra de `WriteHomeTar` que choca con un fichero del Brain da error
 
 **Contexto:** `WriteHomeTar` junta en un tar los ficheros del Brain (`.claude/skills/`,
-`.claude/agents/`) y los `extra` que le pasa quien llama (arquitectura §3.5). Nada impide que un
+`.claude/agents/`) y los `extra` que le pasa quien llama. Nada impide que un
 extra caiga en la ruta de un fichero del Brain o que una ruta sea a la vez fichero y carpeta.
 **Decisión:** la llamada falla si un extra tiene la ruta de un fichero del Brain, si no es una ruta
 válida de `fs.FS` (absoluta, con `..`, o `.`) o si una ruta del tar es fichero y a la vez carpeta
@@ -400,13 +395,12 @@ en la misma ruta, que no se descomprime bien.
 ## ADR-29 · El hash de la plantilla es SHA-256 de `ruta\0longitud\0contenido` de cada fichero, sin permisos
 
 **Contexto:** la etiqueta de la imagen sale de un hash de «las rutas y contenidos de `plantilla/`
-en orden» (arquitectura §3.5, decisión 12), sin decir cómo se juntan.
+en orden», y había que decidir cómo se juntan.
 **Decisión:** por cada fichero, en el orden de `fs.WalkDir` (alfabético), entra en el SHA-256
 `ruta\0longitud\0` y el contenido; la etiqueta usa los 12 primeros hexadecimales
 (`/software-factory/engine/internal/brain/template.go`). Los permisos no entran.
 **Alternativas descartadas:** solo `ruta\0contenido`: es ambiguo, porque un fichero `a` con
-`"xb\0y"` daría los mismos bytes que `a` = `"x"` y `b` = `"y"`. Meter los permisos: el plan dice
-«rutas y contenidos», y con el Brain embebido todos son 0444.
+`"xb\0y"` daría los mismos bytes que `a` = `"x"` y `b` = `"y"`. Meter los permisos: con el Brain embebido todos son 0444.
 **Consecuencias:** con un `--brain` local, un `chmod +x` en `plantilla/` cambia lo que copia el
 `COPY` del Dockerfile sin cambiar la etiqueta, así que no se reconstruye la imagen. Con el Brain
 embebido no pasa.
@@ -464,7 +458,7 @@ hora en UTC Go escribe `Z`, no `+00:00`; las expresiones de `telemetria.sh` que 
 
 ## ADR-34 · En `Tokens` solo `razonamiento` es puntero
 
-**Contexto:** «lo que no se sabe va a `null`» (arquitectura §3.7), pero hacer puntero cada número
+**Contexto:** lo que no se sabe va a `null`, pero hacer puntero cada número
 de `tokens` complica a quien los suma.
 **Decisión:** dentro de `Tokens` solo `razonamiento` es `*int64`; `entrada`, `salida`,
 `cache_leida` y `cache_escrita` son `int64`. Lo que puede faltar entero (`tokens`, `modelos`) sí
@@ -559,7 +553,7 @@ fichero sin sesiones el programa jq saca las tablas vacías con «**0 sesiones**
 **Decisión:** sin sesiones tras quitar las líneas de vuelta, `ClosedBlock` da la marca y
 `_(No hay telemetría de este issue.)_`, como sin líneas.
 **Alternativas descartadas:** copiar el «0 sesiones» de bash: con líneas de vuelta saldría otra
-cosa que sin ellas, y el plan pide que las líneas de vuelta no cambien el bloque.
+cosa que sin ellas, y las líneas de vuelta no tienen que cambiar el bloque.
 **Consecuencias:** las líneas de vuelta nunca cambian el bloque.
 
 ## ADR-41 · Un JSON que no se puede codificar deja el aviso de bash, no un error
@@ -588,14 +582,15 @@ respuesta`.
 `texts.AnswerApplied(comentario, nil)`; si da `KeepsRound` o `Closing` (`closed` o `unmerged`), es
 un fallo `sin esquema`: `respond` lo marca en el mismo dato del que `land` saca el fallo de esquema
 y sigue por `land`, que descarta los commits y escribe la línea de sesión. Se compone con `nil`
-porque los commits van detrás del texto (especificación §4.6): `AnswerApplied` tiene que dar el
-mismo título con y sin commits (lo fija una prueba de `comment`). Precedente: arquitectura
-decisión 30 (solo `land` decide el resultado de la sesión). Decidido por consenso en un debate.
+porque los commits van detrás del texto: `AnswerApplied` tiene que dar el
+mismo título con y sin commits (lo fija una prueba de `comment`). Precedente: solo
+`land` decide el resultado de la sesión. Decidido por consenso en un debate.
 **Alternativas descartadas:** solo el esquema, con reglas sobre `<!--` y `\r`: metería en `agent`
 cómo funcionan `Sanitize` y el recorte de `comment`. Un título propio del Engine delante del texto
-del agente: cambia especificación §4.6 y su decisión 40. Otra marca para `Closing` y `KeepsRound`:
-cambia arquitectura §3.8. Hacerlo en `discardCommits`: es una función pura sobre booleanos
-(arquitectura decisión 19). Que `AnswerApplied` neutralice los títulos: no conoce el `resultado` y no
+del agente: cambia la regla de que el comentario de `Pendiente` es solo el texto del agente y el de
+`Humano` empieza siempre por `### Falta algo en tu respuesta`. Otra marca para `Closing` y
+`KeepsRound`: cambia cómo `comment` reconoce los comentarios de la fábrica. Hacerlo en
+`discardCommits`: es una función pura sobre booleanos, que no ve el texto. Que `AnswerApplied` neutralice los títulos: no conoce el `resultado` y no
 distinguiría el `### Falta algo en tu respuesta` legítimo de `Humano`.
 **Consecuencias:** es correcto por construcción: lo que se comprueba es lo que se publicaría. Con
 `Humano` no hace falta, porque su `pattern` ancla la línea entera. El esquema se amplía solo como
@@ -603,8 +598,8 @@ ayuda al modelo (ADR-18).
 
 ## ADR-43 · `Strip` quita el bloque de telemetría entero, de su marca al final
 
-**Contexto:** arquitectura §3.8 dice que `Strip` quita la marca de telemetría. Detrás de esa marca
-el comentario de «Cerrado» lleva hasta 60 KB de tablas y JSON (especificación §7), que no le sirven
+**Contexto:** `Strip` tiene que quitar la marca de telemetría. Detrás de esa marca
+el comentario de «Cerrado» lleva hasta 60 KB de tablas y JSON, que no le sirven
 a ningún agente.
 **Decisión:** `Strip` corta desde la línea que es exactamente `<!-- factory:telemetria -->` hasta el
 final, además de quitar los `\r`, `Mark`, la marca de ronda y los espacios del final
@@ -618,8 +613,8 @@ línea (no tiene `<!--`). Si `telemetry` cambia su marca, hay que cambiar tambi�
 ## ADR-44 · El recorte a `MaxLen` acorta primero los bloques de código más largos y deja sus primeras líneas
 
 **Contexto:** un comentario de más de 65 536 caracteres (runas, no bytes) lo rechaza GitHub con un
-422. Arquitectura §3.8 dice que se recortan los bloques largos con «… N líneas más», pero no cuáles
-ni qué se hace si no basta.
+422. Se recortan los bloques largos con «… N líneas más», y había que decidir cuáles
+y qué se hace si no basta.
 **Decisión:** `fit` acorta los bloques de código cerrados (los que ve `codeBlocks`, vallas de
 `` ` `` o de `~` con la regla de ADR-49) de mayor a menor, uno a uno y solo lo necesario: conserva
 sus primeras líneas y pone «… N líneas más» antes de la valla de cierre. Un bloque sin cerrar no
@@ -647,8 +642,8 @@ de otra forma tiene que normalizar `\r` igual que `splitLines`.
 
 ## ADR-46 · `ParseMarker` es estricta con el formato que escribe `Marker.String`
 
-**Contexto:** el plan pide tipo conocido, N positivo, SHA de 40 hexadecimales y `DevSHA` solo en
-`conflictos`, pero no si se aceptan variantes que `String` nunca escribe.
+**Contexto:** una marca válida tiene tipo conocido, N positivo, SHA de 40 hexadecimales y `DevSHA`
+solo en `conflictos`; faltaba decidir si se aceptan variantes que `String` nunca escribe.
 **Decisión:** solo vale lo que escribiría `String`: N sin signo ni ceros a la izquierda, SHA en
 hexadecimal minúscula, y la línea tiene que empezar por la marca (con espacios delante no es
 marca). Una marca inválida devuelve el `Marker` vacío. Los cuerpos con `\r\n` se leen igual que con
@@ -689,7 +684,7 @@ longitud de la de apertura, y cabe en el límite del campo. Si el texto va detr�
 Engine en la misma línea (`- **Hecho**: `), su primera línea no cuenta como valla, porque en el
 comentario no empieza la línea: cerrarla como si lo fuera abriría un bloque que se traga el resto.
 **Alternativas descartadas:** escapar o quitar las comillas en `Sanitize`: cambia el texto más allá
-de lo que piden especificación §7 y su decisión 44.
+de lo que hace falta (quitar `<!--` y recortar).
 **Consecuencias:** los bloques que ve `codeBlocks` en un comentario compuesto son exactamente las
 vallas que pone la plantilla, y ninguna línea del Engine queda dentro de un bloque (salvo lo que no
 cubre ADR-49). Lo comprueba `foreign_test.go` sobre el cuerpo completo.
@@ -723,7 +718,7 @@ las celdas además `|` pasa a `\|` (`cell`). El texto de varias líneas (`hecho`
 recomendada, descartado, abierto, texto de `AnswerApplied`) sigue en varias líneas, con las vallas
 cerradas (ADR-48). Decidido por consenso en un debate.
 **Alternativas descartadas:** solo cerrar vallas: deja tablas rotas y casillas inyectadas. Aplanar
-dentro de `Sanitize`: cambiaría su contrato (arquitectura §3.8) para todos los que la usan.
+dentro de `Sanitize`: cambiaría su contrato para todos los que la usan.
 **Consecuencias:** un campo ajeno nuevo de una línea se prepara con `line` o `cell`, no con
 `Sanitize` suelto; el linter no lo vigila.
 
@@ -747,20 +742,20 @@ y perder las últimas casillas (límite conocido, poco realista).
 
 ## ADR-52 · `- **Commits**:` lleva el primer commit en la línea y los demás debajo, en el mismo elemento
 
-**Contexto:** especificación §4.6 enseña `- **Commits**:` con un solo commit en la línea, pero una
-vuelta puede subir varios o ninguno.
+**Contexto:** el formato del informe (`formatos.md` del Brain) enseña `- **Commits**:` con un solo
+commit en la línea, pero una vuelta puede subir varios o ninguno.
 **Decisión:** en el informe de vuelta y en `AnswerApplied`, el primer commit va en la misma línea y
 los demás debajo, sangrados 2 espacios, en el mismo elemento de la lista (GitHub enseña cada salto
 de línea de un comentario). Sin commits, el informe pone `ninguno` y `AnswerApplied` no pone la
 línea.
 **Alternativas descartadas:** una lista anidada solo cuando hay varios: el campo cambiaría de forma
-según cuántos commits haya. Una lista anidada siempre: deja de ser el formato de especificación
-§4.6 con un solo commit.
-**Consecuencias:** con un commit sale exactamente el formato de especificación §4.6.
+según cuántos commits haya. Una lista anidada siempre: deja de ser el formato de `formatos.md`
+con un solo commit.
+**Consecuencias:** con un commit sale exactamente el formato de `formatos.md`.
 
 ## ADR-53 · El `diff --stat` de la ronda `cerrar` se recorta a 200 líneas, con la del resumen
 
-**Contexto:** arquitectura §3.8 dice que el `diff --stat` se recorta «a 200»; en bash, `--stat=200`
+**Contexto:** el `diff --stat` se recorta «a 200»; en bash, `--stat=200`
 era el ancho de las líneas, no cuántas.
 **Decisión:** son líneas de ficheros: si pasa de 200, las 200 primeras, «… N líneas más» y la
 última, la del resumen. Se sanea después de elegirlas, para que el recorte de `Sanitize` no parta
@@ -792,11 +787,11 @@ antes que el texto de stderr o el código de salida: la salida de una orden cort
 fiable. Un `Clone` o `Fetch` colgado da `ErrLimit`; uno que falla al momento por red,
 `*RemoteError`, y `classify` toma los dos como infraestructura.
 **Alternativas descartadas:** meterlo en `*RemoteError`: este es solo red o autenticación
-(especificación §6.9, arquitectura §3.9), y un merge local colgado no es red. Un tipo
+y un merge local colgado no es red. Un tipo
 `*LimitError`: no lleva ningún dato que no esté en el texto. Un error tipado en `proc`: se
 descartó al hacer `proc`.
 **Consecuencias:** se prueba con la función pura `cmdError` y el `proc.Result` del límite, sin
-fakes de `proc` (la arquitectura los rechaza) ni esperar los 5 minutos. En el clon del arranque,
+fakes de `proc` (no se falsea) ni esperar los 5 minutos. En el clon del arranque,
 `*git.RemoteError` o `git.ErrLimit` es infraestructura (espera y reintenta).
 
 ## ADR-56 · El git del Engine no lee la configuración de la persona
@@ -804,7 +799,7 @@ fakes de `proc` (la arquitectura los rechaza) ni esperar los 5 minutos. En el cl
 **Contexto:** el Engine corre con el usuario de la persona. Su `~/.gitconfig` (en esta máquina,
 `credential.helper=store`) o un `GIT_ASKPASS` heredado harían que, si GitHub rechaza el token, git
 subiera con las credenciales de la persona; sus ganchos, `gpgsign`, `autocrlf` o `insteadOf`
-cambiarían lo que hace git. La arquitectura dice «no se toca la configuración global»: ni se escribe ni
+cambiarían lo que hace git. No se toca la configuración global: ni se escribe ni
 se lee.
 **Decisión:** cada orden lleva `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`,
 `GIT_CONFIG_PARAMETERS=` y `GIT_ASKPASS=` vacías, `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C` (los errores
@@ -890,7 +885,7 @@ sin comodines.
 
 **Contexto:** `SquashCommit` añade al commit los ficheros extra (la copia de la telemetría en la
 carpeta del issue). `git add` sale con error si el `.gitignore` del proyecto ignora la ruta (por
-ejemplo `*.jsonl`), y `git add -f` está prohibido (arquitectura principio 12): cada cierre de un
+ejemplo `*.jsonl`), y `git add -f` está prohibido (nada se fuerza): cada cierre de un
 proyecto así fallaría. La carpeta del issue la crean los agentes, así que un enlace simbólico o
 un `..` en ella podría llevar la escritura fuera del clon.
 **Decisión:** se escriben con `os.Root` sobre la raíz del clon y se añaden con
@@ -919,9 +914,8 @@ se reintentaría como infraestructura en vez de ser un fallo del issue.
 
 ## ADR-64 · `DeleteRemoteBranch` borra `refs/heads/<rama>`, y una rama que ya no existe no es error
 
-**Contexto:** la arquitectura dice `git push origin --delete <rama>`, sin más. Con el nombre corto,
-una etiqueta del mismo nombre en GitHub haría la orden ambigua. Tiene que ser idempotente
-(arquitectura §7).
+**Contexto:** `git push origin --delete <rama>` con el nombre corto: una etiqueta del mismo nombre
+en GitHub haría la orden ambigua. Tiene que ser idempotente.
 **Decisión:** `git push origin --delete refs/heads/<rama>`, sin opciones; si falla con
 `remote ref does not exist` en stderr, no es error.
 **Alternativas descartadas:** el nombre corto: choca con una etiqueta. Mirar antes con
@@ -930,7 +924,7 @@ una etiqueta del mismo nombre en GitHub haría la orden ambigua. Tiene que ser i
 
 ## ADR-65 · «Nada se fuerza» se comprueba en `TestMain`, después de todas las pruebas
 
-**Contexto:** la arquitectura (§13) pide una prueba que registre las órdenes de `Repo` durante
+**Contexto:** hace falta una prueba que registre las órdenes de `Repo` durante
 todas las pruebas de `git` con un `git` al principio del `PATH`, y falle si alguna fuerza algo.
 **Decisión:** `TestMain` pone ese `git` (registra los argumentos de cada orden, separados por
 NUL, y lanza el de verdad) y, si `m.Run` sale bien, `checkNothingForced` mira todas las órdenes:
@@ -938,13 +932,13 @@ NUL, y lanza el de verdad) y, si `m.Run` sale bien, `checkNothingForced` mira to
 `branch -D`, `switch -C` y un `fetch sandbox-*` sin `--refmap=`. Lo que preparan las pruebas se
 lanza con `realGit`, que no se registra.
 **Alternativas descartadas:** un test que corra el último: Go no asegura el orden de los tests.
-Un `proc.Runner` falso: la arquitectura no los quiere.
+Un `proc.Runner` falso: `proc` no se falsea.
 **Consecuencias:** una prueba nueva del paquete que prepare con git tiene que usar `setupGit`;
 con `-run` solo se miran las órdenes de las pruebas lanzadas. No ve un `--refmap=+…`.
 
 ## ADR-66 · Los errores GraphQL se clasifican con una copia de la respuesta que el transporte deja en un hueco del ctx
 
-**Contexto:** arquitectura §3.10 pide clasificar los errores GraphQL igual que los de REST: por el
+**Contexto:** los errores GraphQL se tienen que clasificar igual que los de REST: por el
 código HTTP si no es 200 y por el `type` de cada error si llega con 200. githubv4
 (shurcooL/graphql) no deja ver ninguna de las dos cosas: con un no 200 da un error de texto sin
 tipo, y con 200 solo decodifica `message` y `locations`. Además, GitHub no siempre usa
@@ -958,7 +952,7 @@ apunta ahí una copia de la respuesta y de su cuerpo, sin interpretarla. Con ell
 - si es 200 con `errors`, un `RATE_LIMITED` en **cualquier** posición manda sobre el primer error
   (si hay que esperar, da igual qué más haya fallado); si no, se clasifica el primero por su
   `type`, y un `type` permanente lleva el código HTTP equivalente (`NOT_FOUND` 404, `FORBIDDEN`
-  403, `UNPROCESSABLE` y `VALIDATION` 422), para que el «del tablero» de `classify` (decisión 32)
+  403, `UNPROCESSABLE` y `VALIDATION` 422), para que el «del tablero» de `classify` (un tablero desaparecido, que `boardOp` rehace)
   valga igual para REST y GraphQL. `VALIDATION` como 422 lo decidió la persona: GitHub lo da en `updateProjectV2ItemFieldValue` con un
   id de opción de `Status` que no es del campo, que es lo que deja una opción borrada, y como
   infraestructura se reintentaría para siempre sin rehacer el tablero;
@@ -982,7 +976,7 @@ rehace el tablero sin necesidad y repite con el mismo id (medido).
 ## ADR-67 · go-github va sin su comprobación de cupo, y un límite que no dice hasta cuándo esperar es infraestructura
 
 **Contexto:** el cliente no guarda el cupo entre llamadas: lo lee de la respuesta en curso
-(decisión de la persona, en arquitectura §3.10). go-github v93, por su cuenta, sí lo guarda: tras
+(decisión de la persona). go-github v93, por su cuenta, sí lo guarda: tras
 una respuesta con `X-RateLimit-Remaining: 0` corta las peticiones siguientes con su propio
 `*RateLimitError` sin salir a la red, y mientras dura un `Retry-After` con `*AbuseRateLimitError`.
 Ninguno de los dos es `*ErrorResponse`.
@@ -992,16 +986,16 @@ lo decide solo `rateTransport`. Lo que no es `*github.RateLimitError` del paquet
 sin `Retry-After` ni `X-RateLimit-Reset`, un `RATE_LIMITED` de GraphQL sin cabeceras) es
 infraestructura, nunca `*PermanentError`.
 **Alternativas descartadas:** dejar la comprobación de go-github: sería un estado de cupo oculto,
-contra lo que dice §3.10, y su error no lleva el `Reset` del paquete. Tomar el límite secundario
+y su error no lleva el `Reset` del paquete. Tomar el límite secundario
 como `*PermanentError`: repetir sí lo arregla, y contaría como fallo del issue.
 **Consecuencias:** un límite sin hora de espera se reintenta con la espera de infraestructura de
 `infra` (1, 2, 5, 10… min). Nunca se usa la consulta `rateLimit`. Lo que gasta una llamada se mide
 con `X-RateLimit-Remaining` de las propias respuestas: `GET /rate_limit` no lo gasta, pero tampoco
-refleja el gasto al momento (arquitectura §3.10, línea «Cupo»).
+refleja el gasto al momento.
 
 ## ADR-68 · Cada petición a GitHub tiene un plazo de 60 s, en el `http.Client`
 
-**Contexto:** ni la arquitectura ni la especificación ponían plazo a las peticiones a GitHub. Sin
+**Contexto:** las peticiones a GitHub no tenían plazo. Sin
 él, una conexión colgada para la factoría para siempre. GitHub corta en su lado las que pasan de
 10 s.
 **Decisión:** 60 s por petición, del envío al final del cuerpo, en el `http.Client` de los dos
@@ -1016,20 +1010,20 @@ quien tenga que saber si es la parada mira su propio `ctx.Err()`. Es infraestruc
 
 ## ADR-69 · Los errores de infraestructura de GitHub llevan el centinela `github.ErrUnavailable`, sin ser una clase nueva
 
-**Contexto:** arquitectura §7 dice que la infraestructura es una lista cerrada (lo que no está en
-ella, con el issue elegido, es `*failure`) y que no hay «sentinelas de más». Pero el `classify`
+**Contexto:** la infraestructura es una lista cerrada (lo que no está en
+ella, con el issue elegido, es `*failure`), sin centinelas de más. Pero el `classify`
 puro de `factory` no puede saber que un `*url.Error`, un 5xx o un error GraphQL sin clase vienen
 de GitHub: un GitHub lento acabaría como fallo del issue.
 **Decisión:** `github` envuelve con `ErrUnavailable` todo error de infraestructura: 5xx, red, plazo
 vencido, 401 (que lleva además `ErrUnauthorized`), error GraphQL desconocido y límite que no dice
 hasta cuándo esperar. No lo llevan `*RateLimitError`, `*PermanentError`, `*BoardGoneError` ni el
 ctx cancelado, que sale tal cual. `factory` lo reconoce con `errors.Is`. Es lo mismo que
-`sandbox.ErrUnavailable` y `git.ErrLimit` (ADR-55): **no añade ninguna clase** a §7, solo hace
+`sandbox.ErrUnavailable` y `git.ErrLimit` (ADR-55): **no añade ninguna clase** a esa lista, solo hace
 reconocible una entrada que ya está en su lista («errores de GitHub que no son
 `PermanentError`»).
 **Alternativas descartadas:** que `factory` mire tipos de la red y de go-github: tendría que
 conocer go-github, que solo puede importar `github` (depguard). Tomar como infraestructura todo
-error sin clase: rompe la lista cerrada de §7.
+error sin clase: rompe la lista cerrada.
 **Consecuencias:** un error de infraestructura nuevo de `github` se envuelve con `ErrUnavailable`
 o acabará como `*failure`.
 
@@ -1099,8 +1093,8 @@ permiso lo trata como a cualquier cuenta sin `write`.
 
 ## ADR-75 · `Cards` pide también `field(name: "Status")`, y un id que no es `StatusFieldID` es `*BoardGoneError`
 
-**Contexto:** arquitectura §3.10 y su decisión 32 dicen que, en el tablero, un `NOT_FOUND` del
-campo `Status` es `*BoardGoneError`. Pero la consulta de tarjetas de §3.10 lee la columna solo con
+**Contexto:** en el tablero, un `NOT_FOUND` del campo `Status` es `*BoardGoneError`. Pero la
+consulta de tarjetas lee la columna solo con
 `fieldValueByName(name: "Status")`, y con un campo que no existe eso da `null` sin error (medido,
 ver [github.md](github.md)): con el campo borrado o renombrado, todas las tarjetas saldrían sin
 columna, en Backlog, y `factory` pondría el issue status Backlog a todos los issues.
@@ -1110,7 +1104,7 @@ da `NOT_FOUND` y `classify` lo hace `*BoardGoneError`. Si existe pero su id no e
 `b.StatusFieldID` (vuelto a crear, o que ya no es de selección única y llega sin id), también es
 `*BoardGoneError{Msg: "campo Status"}`: las escrituras con `StatusFieldID` fallarían. Cuesta lo
 mismo que la consulta sin el campo.
-**Alternativas descartadas:** dejar la consulta de §3.10 tal cual, solo con `fieldValueByName`: no
+**Alternativas descartadas:** dejar la consulta tal cual, solo con `fieldValueByName`: no
 ve un campo `Status` desaparecido y lo deja todo en Backlog.
 **Consecuencias:** el `StatusFieldID` que devuelve `EnsureBoard` tiene que ser el id del campo que
 lee `Cards`; si no, cada `Cards` da `*BoardGoneError` y `boardOp` rehace el tablero en cada vuelta.
@@ -1125,8 +1119,7 @@ tablero roto.
 **Decisión:** los dos dan `*PermanentError` con `Status` 422, sin mandar la mutación.
 **Alternativas descartadas:** `*BoardGoneError` para la columna: `boardOp` rehace el tablero, que
 sigue sin esa columna, y el segundo fallo pasa a infraestructura, que se reintenta para siempre.
-Un error sin clase: el contrato de `Client` deja todo error en una de sus tres clases
-(arquitectura §7).
+Un error sin clase: el contrato de `Client` deja todo error en una de sus tres clases.
 **Consecuencias:** en «Mover», `SetColumn` y `SetIssueStatus` van dentro de `infra`, y
 ahí un `*PermanentError` acaba en `*failure`. Un fallo de `SetIssueStatus` se apunta y se sigue,
 no se devuelve: el tablero manda.
@@ -1163,19 +1156,19 @@ existir en GitHub.
 
 ## ADR-79 · `EnsureBoard` busca el tablero recorriendo todos los proyectos de la cuenta, lo crea sin enlazar y adopta los cerrados
 
-**Contexto:** especificación §6.1.7 pide, entre los proyectos de la cuenta dueña, el que se llama
-como el repositorio; si hay varios, el enlazado; si no hay ninguno, crearlo; todo idempotente.
+**Contexto:** el tablero es, entre los proyectos de la cuenta dueña, el que se llama
+como el repositorio; si hay varios, el enlazado; si no hay ninguno, se crea; todo idempotente.
 GraphQL ofrece `projectsV2(query:)`, pero es una búsqueda: casa trozos del título (`bucl` encuentra
 `prueba-bucle-ralph`), no distingue mayúsculas y acepta `is:open` e `is:closed`. GitHub tarda unos
 segundos en enseñar lo que se acaba de escribir (ver [github.md](github.md)). `createProjectV2`
-admite un `repositoryId` para crearlo ya enlazado. La especificación no dice qué hacer con un
+admite un `repositoryId` para crearlo ya enlazado. Faltaba decidir qué hacer con un
 proyecto cerrado.
 **Decisión:**
 - Se recorren todos los proyectos de la cuenta, paginados, y se comparan por el título entero sin
   distinguir mayúsculas (como ADR-78).
 - Si solo uno se llama así, es el tablero, esté enlazado o no (si no, se enlaza). Si hay varios, el
   único enlazado al repositorio; con ninguno o más de uno enlazado, `ErrAmbiguousBoard` sin
-  escribir nada, y `factory` espera (arquitectura §6, `waitReady`).
+  escribir nada, y `factory` espera (`waitReady`).
 - Se crea con `createProjectV2` **sin** `repositoryId` y se enlaza aparte con
   `linkProjectV2ToRepository`.
 - Un proyecto cerrado se adopta igual que uno abierto (decisión de la persona).
@@ -1194,7 +1187,7 @@ siendo el tablero de la fábrica. No está probado con organizaciones.
 (con su id y sus tarjetas) las que van con su `id`, crea las que van sin él y borra las que no van;
 una tarjeta con una opción borrada se queda sin columna. El esquema de GitHub admite el `id` en
 cada opción, pero `ProjectV2SingleSelectFieldOptionInput` de githubv4 no lo tiene, y githubv4
-tampoco trae `CreateProjectV2ViewInput`. Especificación §6.1.7: las columnas que sobran se borran
+tampoco trae `CreateProjectV2ViewInput`. Las columnas que sobran se borran
 solo si ninguna tarjeta las usa; si alguna la usa, se quedan al final.
 **Decisión:**
 - El paquete declara `UpdateProjectV2FieldInput` (con opciones que llevan `id`) y
@@ -1220,8 +1213,8 @@ borra un arranque posterior.
 
 ## ADR-81 · `EnsureBoard` lee los proyectos con `fields(first: 100)`, y un proyecto sin `Status` o que desaparece es `*BoardGoneError`
 
-**Contexto:** `boardOp` llama a `EnsureBoard` cuando el tablero se ha roto (arquitectura §6.9), y
-un tablero roto no es culpa del issue (decisión 32). Para desempatar, los proyectos que se llaman
+**Contexto:** `boardOp` llama a `EnsureBoard` cuando el tablero se ha roto, y
+un tablero roto no es culpa del issue. Para desempatar, los proyectos que se llaman
 como el repositorio se leen a la vez con `nodes(ids:)`. Pedido con `field(name: "Status")`, un
 proyecto sin ese campo da `NOT_FOUND` en toda la consulta. Un proyecto borrado entre la búsqueda y
 `nodes(ids:)` llega como `null`, sin error.
@@ -1276,8 +1269,7 @@ cerrados. Si se corta a mano, los issues `[e2e:` que queden abiertos y el proyec
 caracteres, y `<dueño>-<repo>` puede ser largo.
 **Decisión:**
 - `Prefix(repo config.Repo)` es una función pura exportada, que usa también `New`. Recorta
-  **siempre** `<dueño>-<repo>` a 30 caracteres, una sola vez, y deja el hash (especificación §8.1,
-  arquitectura §3.11): el prefijo mide como mucho 38 y quedan 25 para `issue-` y los 19 dígitos de
+  **siempre** `<dueño>-<repo>` a 30 caracteres, una sola vez, y deja el hash: el prefijo mide como mucho 38 y quedan 25 para `issue-` y los 19 dígitos de
   un int64.
 - `VerifyName` corta además el final de la rama si el nombre pasa de 63, y quita siempre los `-`
   finales, que sbx no acepta.
@@ -1299,7 +1291,7 @@ rama, que puede estar cortada. Un nombre con el prefijo que no sale de `IssueNam
 
 **Contexto:** `sbx policy ls <n>`, `sbx stop` y `sbx rm` fallan con rc 1 si el sandbox no existe,
 igual que si falla sbx (medido con sbx 0.55). `Remove` tiene que quitar las reglas de red de un
-sandbox aunque ya no exista (especificación §8.8), y la limpieza y los errores pueden llamar a
+sandbox aunque ya no exista, y la limpieza y los errores pueden llamar a
 `Stop` o a `Remove` sobre un sandbox que alguien ha borrado a mano.
 **Decisión:**
 - `Remove` lee `sbx policy ls --json` global y quita, una a una por id con `--force`, las reglas con
@@ -1319,14 +1311,14 @@ lanza un `sbx ls` más. Un fallo de sbx sigue siendo error con `ErrUnavailable`.
 `config.Repo.Slug` usa para dueño y repositorio.
 **Decisión:** `sanitize` está duplicado en
 [`names.go`](/software-factory/engine/internal/sandbox/names.go).
-**Alternativas descartadas:** exportarlo de `config`: amplía una API que arquitectura §3.1 deja
-cerrada, y son las reglas de nombres de sbx, que son de `sandbox`.
+**Alternativas descartadas:** exportarlo de `config`: amplía la API de `config`,
+y son las reglas de nombres de sbx, que son de `sandbox`.
 **Consecuencias:** si cambian las reglas de nombres de sbx, hay que cambiar las dos copias.
 
 ## ADR-86 · El límite de dentro de `Run` se redondea hacia arriba a segundos, como mínimo 1, y el del host es ese más 300 s
 
 **Contexto:** `Run` pasa el límite, en segundos enteros, a `timeout <s>` dentro del sandbox, y
-`timeout 0` no pone límite. El del host es `límite + 300 s` (arquitectura §3.11).
+`timeout 0` no pone límite. El del host es `límite + 300 s`.
 **Decisión:** `<s>` es el límite redondeado hacia arriba a segundos, como mínimo 1, y el límite del
 host es `<s>` más 300 s.
 **Alternativas descartadas:** truncar: un límite de menos de un segundo daría `timeout 0`, sin
@@ -1338,9 +1330,9 @@ límite.
 **Contexto:** sin la opción `--skills` (por defecto `readonly`), sbx 0.55 monta en
 `/home/agent/.claude/skills` un almacén de skills compartido de solo lectura, con los skills de la
 persona: `touch` da «Read-only file system» y `rm -rf` da «busy». `Copy` tiene que vaciar esa
-carpeta y poner en ella los skills del Brain (especificación §8.3), y los de la persona ganarían por
+carpeta y poner en ella los skills del Brain, y los de la persona ganarían por
 nombre a los del Brain.
-**Decisión:** `create` lleva `--skills off` (especificación §8.2, `create` en
+**Decisión:** `create` lleva `--skills off` (`create` en
 [`prepare.go`](/software-factory/engine/internal/sandbox/prepare.go)).
 **Alternativas descartadas:**
 - `--skills readwrite`: el `rm -rf` de `Copy` borraría el almacén de la persona.
@@ -1354,7 +1346,7 @@ mano sin la opción no sirve para probar `Copy`.
 ## ADR-88 · Todo fallo de `Copy` y de los guiones de git envuelve `ErrUnavailable`; en `Run`, solo el 125 o no poder lanzar sbx
 
 **Contexto:** `factory` reconoce `ErrUnavailable` y pregunta a `Exists` si es infraestructura o un
-fallo del issue (arquitectura §3.11 y §6). sbx también sale con 1 por errores suyos, así que el
+fallo del issue. sbx también sale con 1 por errores suyos, así que el
 código de un `sbx exec` no dice si ha fallado sbx o la orden de dentro. En `Run`, en cambio, la
 orden de dentro es la del agente o la de `verificar`, y su código es un dato.
 **Decisión:**
@@ -1387,7 +1379,7 @@ igualmente todo error suyo por `Exists`.
 (`CommitLeftovers`) y el merge de la rama de desarrollo (`StartMerge`). Un hook del proyecto
 (husky, por ejemplo) puede fallar o necesitar cosas que no están instaladas.
 **Decisión:** `git commit --no-verify` y `git merge --no-verify` en
-[`clone.go`](/software-factory/engine/internal/sandbox/clone.go) (arquitectura §3.11).
+[`clone.go`](/software-factory/engine/internal/sandbox/clone.go).
 **Alternativas descartadas:** dejar que pasen los hooks: un hook roto se convertiría en un fallo
 del issue en un commit que no ha escrito nadie.
 **Consecuencias:** lo que comprobaría el hook lo comprueba después `decidir-fase`.
@@ -1415,7 +1407,7 @@ cherry-pick y un `git am` a medias.
 ## ADR-91 · `Prepare` es todo o nada, solo añade las reglas de red que faltan y nunca permite los hosts de GitHub
 
 **Contexto:** `Prepare` crea el sandbox o retoma uno que ya existe (por ejemplo, uno que una caída
-dejó a medias) y le pone red, denegaciones de GitHub e identidad (especificación §8.2). Medido con
+dejó a medias) y le pone red, denegaciones de GitHub e identidad. Medido con
 sbx 0.55: un `allow` del mismo recurso que un `deny` del mismo sandbox falla con rc 1, un host
 inválido falla con rc 1 al momento, una regla repetida da «Already covered» sin duplicarse, sbx
 guarda los hosts en minúsculas, y la denegación por sandbox gana al `allow **` y a los `allow`
@@ -1432,8 +1424,7 @@ globales que dejan pasar GitHub.
 **Alternativas descartadas:**
 - Permitir GitHub si `red` lo pide: sbx rechaza el `allow` porque ya hay un `deny`, y el agente
   podría leer el issue sin filtrar.
-- Avisar al arrancar cuando `red` incluye GitHub o `**` (la alternativa de especificación §8.2):
-  no hace falta, porque la denegación funciona.
+- Avisar al arrancar cuando `red` incluye GitHub o `**`: no hace falta, porque la denegación funciona.
 
 **Consecuencias:** un sandbox nuevo nunca se queda a medias, y uno existente a medias queda
 completo. Quitar un host de `red` no se lo quita a los sandboxes que ya existen. Cuando el sandbox
@@ -1442,7 +1433,7 @@ ya existe, `Prepare` lanza dos `sbx ls` seguidos (`Exists` y `Ours`).
 ## ADR-92 · `Secrets` solo da los secretos globales de sbx
 
 **Contexto:** el Engine mira los secretos de sbx al arrancar: que esté `anthropic` (el login de
-Claude) y que no haya `github` (especificación §6.1.5, §6.1.6 y §8.9). Un secreto de ámbito
+Claude) y que no haya `github`. Un secreto de ámbito
 sandbox no da el login a los sandboxes nuevos de la factoría ni lo pone el proxy en todos.
 **Decisión:** `Secrets` lanza `sbx secret ls -g --json` y devuelve solo los `name` de `secrets`
 ([`daemon.go`](/software-factory/engine/internal/sandbox/daemon.go),
@@ -1458,15 +1449,15 @@ deja la imagen en un tar en `tmpDir`. `ErrUnavailable` era solo de sbx y de las 
 en el sandbox, y docker se lanza en el host. Se llama sin issue elegido, así que no hay issue al
 que echarle la culpa.
 **Decisión:** por decisión de la persona, `ErrUnavailable` cubre también docker, con el texto
-«sbx, docker o una orden del Engine en el sandbox ha fallado» (arquitectura §3.11 y §7):
+«sbx, docker o una orden del Engine en el sandbox ha fallado»:
 - un fallo de docker, también su límite vencido (`LimitHit`), pasa por `cliError`
   ([`errors.go`](/software-factory/engine/internal/sandbox/errors.go));
 - crear, cerrar y borrar el tar de la imagen son fallos de la máquina (disco lleno, `tmpDir` que no
   existe) y también lo envuelven ([`template.go`](/software-factory/engine/internal/sandbox/template.go));
 - solo el fallo al montar el contexto desde el `fs.FS` sale sin él: es del Brain.
 
-**Alternativas descartadas:** un centinela nuevo para docker: la arquitectura pide «sin sentinelas
-de más» (§7), y para `factory` es la misma clase de error.
+**Alternativas descartadas:** un centinela nuevo para docker: no se quieren centinelas
+de más, y para `factory` es la misma clase de error.
 **Consecuencias:** un error de `BuildTemplate` con `ErrUnavailable` es infraestructura sin
 preguntar a `Exists`; en los métodos que trabajan sobre un sandbox se sigue preguntando
 (ADR-88).
@@ -1518,7 +1509,7 @@ está y se volvería a construir.
 
 ## ADR-97 · `docker image save` y `sbx template load` llevan el límite corto; `docker build`, 60 min
 
-**Contexto:** las órdenes cortas tienen 5 min y `docker build`, 60 min (arquitectura §8). Faltaba
+**Contexto:** las órdenes cortas tienen 5 min y `docker build`, 60 min. Faltaba
 saber si `save` y `load` de una imagen de varios GB caben en 5 min. Con la plantilla real (3,2 GB),
 `docker build --pull --no-cache` tardó unos 37 s, `docker image save` 27 s y `sbx template load`
 12 s.
@@ -1532,15 +1523,14 @@ de 5 min y dar `ErrUnavailable`; entonces necesitarían su propio límite.
 
 ## ADR-98 · Una tarjeta sin columna se pone en Backlog con `SetColumn`, no solo con su issue status
 
-**Contexto:** especificación §5 dice que sin tarjeta o con la tarjeta sin columna un issue está en
+**Contexto:** un issue sin tarjeta, o con la tarjeta sin columna, está en
 Backlog. Una tarjeta se queda sin columna si la persona la saca a «No Status» o si el Engine falla
 entre el `AddCard` y el `SetColumn` de un issue nuevo.
 **Decisión:** `syncBoard` ([`board.go`](/software-factory/engine/internal/factory/board.go)) trata
 una tarjeta sin columna como un issue sin tarjeta, salvo el `AddCard`: `SetColumn(Backlog)` y
 después el issue status Backlog. Si `SetColumn` falla, se apunta y se sigue; la vuelta siguiente lo
 repite.
-**Alternativas descartadas:** ponerle solo el issue status Backlog, leyendo especificación §6.2.3
-al pie de la letra: deja para siempre sin columna la tarjeta de un `SetColumn` que ha fallado tras
+**Alternativas descartadas:** ponerle solo el issue status Backlog: deja para siempre sin columna la tarjeta de un `SetColumn` que ha fallado tras
 el `AddCard`.
 **Consecuencias:** `Cards` puede ir unos segundos por detrás de lo escrito (ver
 [github.md](github.md#retraso-de-las-lecturas-después-de-escribir)), así que una tarjeta que la
@@ -1593,8 +1583,8 @@ helper de los fakes: se añade con la primera prueba que lo usa.
 
 ## ADR-102 · El tablero borrado del `fakeGitHub` se rehace como un proyecto nuevo, con ids nuevos y sin tarjetas
 
-**Contexto:** con el Engine en marcha, la persona puede borrar el proyecto del tablero
-(especificación §6.9). Entonces todo lo que el Engine tiene del tablero (el `Board` y los items)
+**Contexto:** con el Engine en marcha, la persona puede borrar el proyecto del tablero.
+Entonces todo lo que el Engine tiene del tablero (el `Board` y los items)
 deja de valer, y el código que rehace el tablero tiene que usar el `Board` nuevo.
 **Decisión:** con `boardGone`, `Cards`, `AddCard` y `SetColumn` dan `*github.BoardGoneError`.
 El `EnsureBoard` siguiente crea un proyecto con el número siguiente, ids nuevos de proyecto, campo
@@ -1611,9 +1601,9 @@ con el fake.
 
 ## ADR-103 · Todo error de git sin clase al preparar el clon del arranque es un clon roto, salvo el de `SwitchDev`, y antes de arreglarlo se mira otra vez la rama en GitHub
 
-**Contexto:** arquitectura §6 «Arranque» y §7 (clase 4) dicen que un error de git local sin clase
-al abrir, clonar o limpiar el clon del Engine se arregla una vez vaciando la carpeta y volviendo a
-clonar, y nombran `Open`/`OriginURL`, `Clone`, `MergeAbort` y `ResetHard`. Pero con un clon roto
+**Contexto:** un error de git local sin clase al abrir, clonar o limpiar el clon del Engine se
+arregla una vez vaciando la carpeta y volviendo a clonar; se pensó para `Open`/`OriginURL`,
+`Clone`, `MergeAbort` y `ResetHard`. Pero con un clon roto
 puede fallar cualquier orden del paso del clon (`Fetch`, `OnDev`, `IsAncestor`, `RevParse`), y git
 da también errores sin clase que no son del clon: un `fetch` de una rama que ya no existe en el
 remoto (ver [git.md](git.md#errores)).
@@ -1637,8 +1627,8 @@ deja el clon sin `origin/<rama>`, se tomaría por clon roto y el segundo intento
 
 ## ADR-104 · La carpeta del clon se crea con 0700 justo antes de clonar, y no se corrigen los permisos de las que ya existen
 
-**Contexto:** las carpetas de la carpeta de trabajo son solo para la persona (0700, arquitectura
-§11). `git clone` crea la carpeta de destino con la umask: el clon real quedó en 0775.
+**Contexto:** las carpetas de la carpeta de trabajo son solo para la persona (0700).
+`git clone` crea la carpeta de destino con la umask: el clon real quedó en 0775.
 `os.MkdirAll` no cambia los permisos de una carpeta que ya existe.
 **Decisión:** antes de `git.Clone`, `Start` crea `clon` con `os.Mkdir(…, 0o700)` (`git clone`
 funciona en una carpeta vacía que ya existe), en
@@ -1657,7 +1647,7 @@ de ella no los deja ver a otros. Un clon hecho antes con la umask (0775) se corr
 
 ## ADR-105 · La «plantilla anterior» es la misma etiqueta con más de 7 días: si cambia el hash y no se puede construir, se espera
 
-**Contexto:** especificación §8.9: si la construcción de la plantilla falla y hay una anterior, se
+**Contexto:** si la construcción de la plantilla falla y hay una anterior, se
 sigue con ella. La etiqueta es `software-factory-<brain>:<hash>`, y el hash cambia con el
 Dockerfile y su contexto.
 **Decisión:** `ensureTemplate`
@@ -1675,16 +1665,15 @@ se arregle; una plantilla que solo es vieja nunca la para.
 
 **Contexto:** GitHub tarda en enseñar lo recién escrito: hasta 5 s en `OpenIssues` y 3 s en
 `Cards` (ver [github.md](github.md#retraso-de-las-lecturas-después-de-escribir)). Cada vuelta lee
-el tablero, los issues y los comentarios al empezar y no recuerda nada de la anterior
-(especificación §6.2). Si empieza justo después, lee el estado de antes de las escrituras de la
+el tablero, los issues y los comentarios al empezar y no recuerda nada de la anterior.
+Si empieza justo después, lee el estado de antes de las escrituras de la
 anterior: una tarjeta recién pasada de Respondido a Pendiente se lee aún en Respondido y se
 publica un «Respuesta no recogida» falso; también puede leer una fase en vez de Humano, un issue
 recién cerrado como abierto o comentarios viejos para `decidir-fase`.
 **Decisión:** después de una vuelta que ha trabajado un issue y ha acabado sin error, `Run` espera
 `readDelay` (20 s) antes de la siguiente
 ([`loop.go`](/software-factory/engine/internal/factory/loop.go)). Sin issues duerme `espera_min`;
-tras un error, el backoff. Con `--run-once` no espera y la parada corta la espera. Está en
-especificación §6.2 «Entre vueltas» y en el fragmento de `Run` de arquitectura §6.
+tras un error, el backoff. Con `--run-once` no espera y la parada corta la espera.
 **Alternativas descartadas:** no hacer nada: da los falsos de arriba. Leer hasta ver lo escrito:
 la vuelta siguiente no sabe qué escribió la anterior, porque el Engine no recuerda nada entre
 vueltas. Comprobar la telemetría del issue en `pick`: solo cubre la columna del issue trabajado,
@@ -1696,15 +1685,15 @@ vuelta siguiente, no lo que se lee dentro de la misma vuelta justo después de e
 
 ## ADR-107 · `closeCut` salta el issue en Hecho que GitHub no deja comprobar o cerrar, y lo apunta como WARN en el log
 
-**Contexto:** antes de elegir, cada vuelta cierra los issues abiertos en Hecho cuyo cierre se cortó
-(especificación §6.2, paso 4). Un error de GitHub que repetir no arregla (un 404 al leer sus
+**Contexto:** antes de elegir, cada vuelta cierra los issues abiertos en Hecho cuyo cierre se cortó.
+Un error de GitHub que repetir no arregla (un 404 al leer sus
 comentarios, un 422 al cerrarlo) antes de elegir no tiene issue al que culpar y se espera como
 infraestructura: un solo issue así paraba todas las vueltas, una tras otra.
 **Decisión:** `closeCut` ([`cleanup.go`](/software-factory/engine/internal/factory/cleanup.go))
 apunta ese `*failure` como WARN en `engine.log`, con el issue, la operación y el error, salta el
 issue y sigue con los demás hasta `pick`. Sin comentario en el issue y sin línea de telemetría. Un
 fallo de infraestructura, `errWouldWait` y la parada siguen subiendo como siempre.
-**Alternativas descartadas:** parar la vuelta, como decía el plan: un issue roto deja la fábrica
+**Alternativas descartadas:** parar la vuelta: un issue roto deja la fábrica
 entera sin trabajar. Avisar con un comentario en el issue: es justo lo que GitHub está
 rechazando. Una línea en su telemetría: la telemetría es por vuelta con el issue elegido, y este
 no se elige.
@@ -1713,8 +1702,8 @@ el issue o le cambia la tarjeta a mano.
 
 ## ADR-108 · La etiqueta «agente trabajando» la quita un `defer` de la vuelta, no `abandon`
 
-**Contexto:** la etiqueta se quita al acabar toda vuelta, también la que falla o se corta
-(especificación §6.2, paso 12). `abandon` solo corre cuando la vuelta acaba con error o con la
+**Contexto:** la etiqueta se quita al acabar toda vuelta, también la que falla o se corta.
+`abandon` solo corre cuando la vuelta acaba con error o con la
 parada, y la respuesta de `AddLabel` se puede perder con la etiqueta ya puesta.
 **Decisión:** `labeled` ([`turn.go`](/software-factory/engine/internal/factory/turn.go)) registra,
 antes de `AddLabel`, un `defer` que la quita con `context.WithoutCancel` en toda salida, sin
@@ -1729,9 +1718,9 @@ el `ctx` ya no deja esperar.
 
 ## ADR-109 · `infra` lleva su propio backoff en cada llamada, separado del de `Run`
 
-**Contexto:** hay dos esperas con la misma serie 1, 2, 5, 10 min (especificación §6.9): la de
+**Contexto:** hay dos esperas con la misma serie 1, 2, 5, 10 min: la de
 `infra` entre intentos de una operación, y la de `Run` entre vueltas que acaban con error
-(`errQuota` o un error antes de elegir). `factory` tiene un campo `backoff` (arquitectura §4).
+(`errQuota` o un error antes de elegir). `factory` tiene un campo `backoff`.
 **Decisión:** cada llamada a `infra` empieza su backoff en 1 min
 ([`retry.go`](/software-factory/engine/internal/factory/retry.go)). El campo `backoff` de `factory`
 es solo el de `Run`, y vuelve a 1 cuando una vuelta acaba bien
@@ -1745,7 +1734,7 @@ esperar 10 min al siguiente.
 
 ## ADR-110 · Si falla una orden de sbx, `infra` reinicia el daemon sin esperar y una sola vez por operación, después de soltar su cerrojo compartido
 
-**Contexto:** una orden de sbx puede fallar porque el daemon pide reinicio (especificación §8.6).
+**Contexto:** una orden de sbx puede fallar porque el daemon pide reinicio.
 Reiniciarlo para los sandboxes de todas las factorías de la máquina. La vuelta tiene el cerrojo
 compartido del daemon, y `flock` es de la descripción de fichero abierta, no del proceso (ver
 [lock.md](lock.md)): el exclusivo que coge `restartDaemon` abre el fichero otra vez y espera al
@@ -1771,14 +1760,14 @@ fallaban nunca.
 con ellos (un error inyectado en `AddLabel` o en `Cards`); el resto se prueba donde el error sale de
 verdad, con el `work` y el `respond` completos.
 **Alternativas descartadas:** un campo `work func(...)` en `factory` que las pruebas cambian: sería
-un mock parcial del propio objeto, y los únicos fakes de la arquitectura son los de GitHub y sbx.
+un mock parcial del propio objeto, y los únicos fakes son los de GitHub y sbx.
 **Consecuencias:** una prueba de `factory` no cambia ningún método de `factory`: provoca los errores
 desde `fakeGitHub`, `fakeSandboxes`, git real o el agente falso.
 
 ## ADR-112 · Todo error de `f.boxes` con el issue elegido pasa por `boxErr` dentro de la operación que se pasa a `infra`
 
 **Contexto:** un fallo al usar el sandbox del issue se clasifica en el momento con `Exists`: si sbx
-responde es del issue, si no es infraestructura (arquitectura decisión 9). `classify` toma
+responde es del issue, si no es infraestructura. `classify` toma
 `sandbox.ErrUnavailable` siempre por infraestructura: es una función pura sobre el error, sin `ctx`
 ni el nombre del sandbox, y se usa también antes de elegir el issue. Además `Prepare` falla sin
 `ErrUnavailable` en dos casos que no son de sbx (ADR-88).
@@ -1800,19 +1789,19 @@ llevan y cuáles no.
 **Consecuencias:** cada fallo de una orden de sbx cuesta un `sbx ls` más. Un sandbox borrado a mano
 durante la vuelta es un fallo del issue y cuenta para `fallos_max`.
 
-## ADR-113 · La línea de una sesión lleva el resultado de especificación §9.3 y los tokens de `usage`, como en bash; el motivo del fallo va aparte
+## ADR-113 · La línea de una sesión lleva el resultado de claude y los tokens de `usage`, como en bash; el motivo del fallo va aparte
 
-**Contexto:** especificación §9.3 da el orden del `resultado` de la línea de una sesión (`timeout`,
-`sin JSON`, el `subtype`, `sin esquema`, `success`) y pide «tokens de todos los modelos», pero no
-fija qué resultado lleva una sesión con la cuota agotada, ni qué pasa si claude sale con un código
-distinto de 0 y una salida válida; arquitectura §7 pone «rc 1» como motivo del fallo. La salida de
+**Contexto:** el `resultado` de la línea de una sesión sigue un orden (`timeout`, `sin JSON`, el
+`subtype`, `sin esquema`, `success`) y los tokens son los de todos los modelos, pero no estaba
+fijado qué resultado lleva una sesión con la cuota agotada, ni qué pasa si claude sale con un código
+distinto de 0 y una salida válida; el motivo del fallo de la vuelta es «rc 1». La salida de
 cuota trae `subtype` `success`, `is_error` true y ningún `structured_output`, y `modelUsage` cuenta
 también lo que gastan los subagentes y no cuadra con `usage` (ver [agent.md](agent.md)). La
 versión en bash saca `resultado` del JSON con el `rc` aparte, y los `tokens` de `usage`; no trata
 la cuota.
-**Decisión** (del orquestador, porque la especificación no lo fijaba), en
+**Decisión** en
 [`session.go`](/software-factory/engine/internal/factory/session.go):
-- El `resultado` de la línea es el orden de §9.3 tal cual, sin mirar el código salvo el 124. Una
+- El `resultado` de la línea es el orden de arriba tal cual, sin mirar el código salvo el 124. Una
   sesión con cuota queda en `sin esquema`, con `error` true: la línea de sesión no tiene un
   resultado propio para la cuota, que se ve en la línea de vuelta (`cuota`).
 - El motivo del `*failure` de la sesión es `timeout`; si no, con un código distinto de 0, «rc N»
@@ -1823,8 +1812,8 @@ la cuota.
 
 **Alternativas descartadas:** sumar `modelUsage` en `tokens`: los jsonl de bash no tienen esa suma
 (el bloque de «Cerrado» se prueba contra ellos) y se perdería `razonamiento`, que solo está en
-`usage`. Que el motivo siga a la línea: se perdería el «rc N» que pide arquitectura §7, o la línea
-dejaría de decir lo que dio claude. Un resultado `cuota` en la línea de sesión: §9.3 no lo tiene y
+`usage`. Que el motivo siga a la línea: se perdería el «rc N» del motivo de la vuelta, o la línea
+dejaría de decir lo que dio claude. Un resultado `cuota` en la línea de sesión: el formato no lo tiene y
 las tablas de bash no lo conocen. Pasar a la clasificación el error de lectura de la salida: la
 sesión vacía ya dice que no hubo objeto de resultado.
 **Consecuencias:** el motivo de la vuelta y el resultado de la línea pueden no coincidir. En las
@@ -1834,8 +1823,8 @@ queda vacío (ADR-22), cuenta como `sin JSON`.
 ## ADR-114 · `land` escribe siempre la línea de la sesión y devuelve los commits de la sesión que ha subido también con error
 
 **Contexto:** `land` es el único camino de un commit del sandbox a GitHub y el que escribe la línea
-de la sesión (arquitectura decisiones 19 y 30). Arquitectura §6 dice que devuelve los commits
-nuevos, pero no qué pasa si falla después de subirlos, si no puede traer la rama del sandbox, o si
+de la sesión. `land` devuelve los commits
+nuevos, pero faltaba decidir qué pasa si falla después de subirlos, si no puede traer la rama del sandbox, o si
 tras un push rechazado tampoco puede devolver el sandbox a `before`.
 **Decisión** ([`session.go`](/software-factory/engine/internal/factory/session.go)):
 - La línea se escribe siempre, salvo con la parada: también si no se ha podido traer la rama
@@ -1858,7 +1847,7 @@ tras un push rechazado tampoco puede devolver el sandbox a `before`.
 **Alternativas descartadas:** devolver `nil, err` con error: se perdería que los commits ya están
 en GitHub. Devolver el error de `Append`, como hace la línea de vuelta: pararía `land` con los
 commits sin subir ni descartar, por una línea que solo sirve para las tablas de «Cerrado». No
-escribir la línea si no se puede traer: §9.3 la pide también para las sesiones que fallan.
+escribir la línea si no se puede traer: la línea también se escribe para las sesiones que fallan.
 Devolver solo el error del reset tras el push rechazado: se perdería el motivo. Que quien llama
 cambie el resultado de la línea: habría dos sitios que lo deciden.
 **Consecuencias:** quien llama mira `s.fail` y `s.quota` después de `land`, aunque `land` dé nil.
@@ -1869,7 +1858,7 @@ commits no sale como `sin esquema`: no se sabe si los tenía.
 
 **Contexto:** la vuelta mueve la tarjeta con el item que leyó al elegir el issue. Si la persona
 borra el proyecto durante la vuelta, `boardOp` rehace el tablero con `EnsureBoard`, que crea uno
-nuevo sin tarjetas (especificación §6.9): el item leído es del proyecto viejo, `SetColumn` vuelve a
+nuevo sin tarjetas: el item leído es del proyecto viejo, `SetColumn` vuelve a
 dar `*github.BoardGoneError` y mover a una fase esperaría para siempre. Lo que lee `EnsureBoard` con
 retraso no es el problema: no puede borrar una columna a la que ha movido el Engine (ADR-80).
 **Decisión:** `move` ([`board.go`](/software-factory/engine/internal/factory/board.go)) vacía
@@ -1887,8 +1876,7 @@ borrados seguidos y no está medido que las opciones de un campo tarden en verse
 
 ## ADR-116 · `publish` solo busca el duplicado al repetir: un comentario de la fábrica con el mismo texto normalizado, creado desde el principio de la operación menos 10 s
 
-**Contexto:** todo comentario va dentro de `infra` y se repite hasta que sale (arquitectura §7,
-decisión 13). Si GitHub lo crea y la respuesta se pierde, repetir lo duplicaría. GitHub da la fecha
+**Contexto:** todo comentario va dentro de `infra` y se repite hasta que sale. Si GitHub lo crea y la respuesta se pierde, repetir lo duplicaría. GitHub da la fecha
 de un comentario en segundos y con su reloj, que no es el de la máquina; un comentario puede repetir
 a propósito el texto de uno anterior (el mismo `### Fase` en dos vueltas).
 **Decisión** ([`retry.go`](/software-factory/engine/internal/factory/retry.go)):
@@ -1918,15 +1906,15 @@ normalización cubre lo que se supone, no lo medido. Si se sube `clockSkew` o se
 mueve `origin/issue-N` en el clon del Engine. `infra` lo repite, el reintento ve la rama ya subida y
 no sube nada, y `origin/issue-N` sigue viejo hasta el siguiente `Fetch`. Del clon salen la carpeta
 del issue y el sandbox (`Prepare` parte de `refs/remotes/origin/issue-N`). Hay dos push que se hacen
-desde el host antes de preparar el sandbox: el del paso 7, que crea `issue-N` desde `origin/<rama>`
-si no existe (especificación §6.2), y el del merge sin conflictos de la rama de desarrollo del
-paso 8. La ronda `dudas` lleva en su marca el SHA de `issue-N` ya subido (especificación §6.6).
+desde el host antes de preparar el sandbox: el que crea `issue-N` desde `origin/<rama>`
+si no existe, y el del merge sin conflictos de la rama de desarrollo.
+La ronda `dudas` lleva en su marca el SHA de `issue-N` ya subido.
 **Decisión:**
 - Todo push a `issue-N` hecho desde el host va seguido de un `Fetch`, dentro de `infra`, antes de
   leer el clon o preparar el sandbox:
-  - el paso 7 es `BranchExists` → `Push` (si falta) → `Fetch`
+  - crear la rama es `BranchExists` → `Push` (si falta) → `Fetch`
     ([`turn.go`](/software-factory/engine/internal/factory/turn.go), `ensureIssueBranch`), con un
-    solo `Fetch` y después del push; `origin/<rama>` ya está traída por el `Fetch` del paso 2;
+    solo `Fetch` y después del push; `origin/<rama>` ya está traída por el `Fetch` de `projectReady`;
   - el merge en el host (`mergeOnHost` en
     [`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go)) hace `Fetch` después
     del push de `issue-N`.
@@ -1950,12 +1938,12 @@ host a `issue-N` necesita su `Fetch` detrás.
 
 **Contexto:** tras la sesión del agente de fase, lo que deja sin commit va a `[<Fase>] restos sin
 commit` y, si no ha dejado ningún commit, se hace uno vacío para que `decidir-fase` vea que la fase
-ha pasado sin cambios (especificación §6.2, paso 11). Con un fallo o con la cuota los commits se
-suben igual, sin informe (especificación §6.9).
+ha pasado sin cambios. Con un fallo o con la cuota los commits se
+suben igual, sin informe.
 **Decisión** (de la persona): el commit vacío solo va si la sesión ha ido bien; tras un fallo
 (timeout, rc, sin JSON, sin esquema) o con la cuota agotada, `commitLeftovers`
 ([`turn.go`](/software-factory/engine/internal/factory/turn.go)) no lo hace. Los restos sin commit
-se guardan en todos los casos. Está en especificación §6.2 paso 11 y §6.9.
+se guardan en todos los casos.
 **Alternativas descartadas:** hacerlo siempre que no haya commits: `decidir-fase` podría leer el
 commit vacío de una sesión que no llegó a trabajar como «la fase no tenía nada que hacer» y pasar a
 otra fase, y cada vuelta sin cuota añadiría un commit vacío a `issue-N`.
@@ -1965,7 +1953,7 @@ telemetría y en el log.
 ## ADR-119 · En `fusionar`, «resuelto» lo decide `mergeInBox` con git después de `land`; `land` conserva su firma y lo propio de `fusionar` va por `turnCtx`
 
 **Contexto:** tras `fusionar` hay que saber si el conflicto está resuelto, y manda git, no la
-salida del agente (especificación §4.6, §6.2 paso 8). Arquitectura §6 pone esa decisión dentro de
+salida del agente. Se podía decidir dentro de
 `land` («es donde se conoce lo traído»), pero `land` es común a todos los agentes, y lo que solo
 usa `fusionar` (el commit de la rama de desarrollo, `devSHA`, y los ficheros con bloques de un
 merge descartado, que lista la ronda `conflictos`) tendría que entrar y salir por algún sitio.
@@ -1973,7 +1961,7 @@ Además, el HEAD del que parte `decidir-fase` cambia si `fusionar` ha preparado 
 subido algo.
 **Decisión** ([`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go),
 [`session.go`](/software-factory/engine/internal/factory/session.go)):
-- `land` mantiene la firma de arquitectura §6. `devSHA` le entra por `turnCtx`, y los ficheros con
+- `land` mantiene su firma. `devSHA` le entra por `turnCtx`, y los ficheros con
   bloques del merge que descarta por `badMerge` le salen por `turnCtx.blocks`, que solo escribe
   `land`.
 - «Resuelto» lo decide `mergeInBox` después de `land`: no quedaba `MERGE_HEAD` y `devSHA` está
@@ -1986,25 +1974,23 @@ subido algo.
   sandbox (lo subido según el push, ADR-117), o `""` si no lo ha preparado, y solo entonces `work`
   llama a `prepareBox`.
 
-**Alternativas descartadas:** decidir «resuelto» en `land`, como pone aún arquitectura §6: `land`
+**Alternativas descartadas:** decidir «resuelto» en `land`: `land`
 tendría que devolver algo que solo usa `fusionar`. Devolver los ficheros con bloques en un tercer
-valor o en un struct de `land`: cambiaría arquitectura §6 y cargaría a `decidePhase`, `runPhase` y
+valor o en un struct de `land`: cambiaría la firma de `land` y cargaría a `decidePhase`, `runPhase` y
 `respond` con un valor que no usan. Guardar el HEAD del sandbox en un campo de `turnCtx`: caduca en
 cuanto `decidePhase` sube algo, el mismo riesgo que evita ADR-117.
-**Consecuencias:** arquitectura §6 (`bringDevBranch` con conflicto) aún dice que «resuelto» lo
-decide `land`; manda el código. `turnCtx` es por vuelta, así que `devSHA` y `blocks` no pasan a la
+**Consecuencias:** `turnCtx` es por vuelta, así que `devSHA` y `blocks` no pasan a la
 siguiente.
 
 ## ADR-120 · Los bloques de conflicto (y en `fusionar`, `forbidden`) miran solo los ficheros que no llegan tal cual de la rama de desarrollo
 
 **Contexto:** lo que trae `fusionar` cambia, desde el HEAD de antes de la sesión, todos los
 ficheros que llegan con el merge además de los que toca él. Entre los que llegan puede haber un
-cambio de la persona en `.claude/skills/do-proyecto/`, que está permitido (especificación §4.7), o
-un fichero con un bloque de conflicto a propósito (un ejemplo en la documentación). Especificación
-§4.6 pide buscar bloques en «los ficheros que cambia la sesión»; arquitectura §6 dice todo
-`ChangedFiles(before, traído)`. Con «Ya está resuelto» de la ronda `conflictos` pasa lo mismo: el
-merge de la persona trae esos ficheros, y especificación §6.7 busca en `ChangedFiles(<SHA issue>,
-HEAD)`.
+cambio de la persona en `.claude/skills/do-proyecto/`, que está permitido, o
+un fichero con un bloque de conflicto a propósito (un ejemplo en la documentación). Mirar
+todo `ChangedFiles(before, traído)` los encontraría ahí. Con «Ya está resuelto» de la ronda
+`conflictos` pasa lo mismo: el merge de la persona trae esos ficheros, y mirar
+`ChangedFiles(<SHA issue>, HEAD)` también los encontraría.
 **Decisión:** `ownFiles` ([`session.go`](/software-factory/engine/internal/factory/session.go))
 se queda con los ficheros de la lista que tampoco están como en el commit de la rama de desarrollo:
 esos son los que no llegan tal cual con el merge. Lo usan los dos sitios:
@@ -2014,12 +2000,12 @@ esos son los que no llegan tal cual con el merge. Lo usan los dos sitios:
   `m.DevSHA` de la marca, si ya está dentro de `issue-N`.
 
 **Alternativas descartadas:** mirar todo `ChangedFiles(before, traído)` o `ChangedFiles(<SHA issue>,
-HEAD)`, como ponen arquitectura §6 y especificación §6.7: un fichero con un bloque a propósito en la
+HEAD)`: un fichero con un bloque a propósito en la
 rama de desarrollo haría descartar todos los merges y no dejaría recoger nunca la respuesta a la
 ronda `conflictos`, y un cambio de la persona en `do-proyecto` contaría como prohibido. No se pierde
 nada al estrechar: un fichero con un conflicto sin resolver nunca está como en el commit de la rama
 de desarrollo.
-**Consecuencias:** manda el código sobre lo que dicen arquitectura §6 y especificación §6.7. Los
+**Consecuencias:** los
 bloques solo se quitan así si el commit de la rama de desarrollo está dentro: un commit con marcas
 que no es un merge (un squash a mano) se sube en `fusionar` y queda como «no resuelto», y en la
 ronda `conflictos` sin el merge se buscan en todos los ficheros cambiados desde la ronda.
@@ -2027,7 +2013,7 @@ ronda `conflictos` sin el merge se buscan en todos los ficheros cambiados desde 
 ## ADR-121 · En la entrada `desarrollo` de `fusionar`, `feat(#M):` vale con o sin espacio, y un issue M que GitHub no da se salta
 
 **Contexto:** la entrada `desarrollo` lleva los issues `feat(#M)` que trae la rama de desarrollo
-(especificación §4.5). Los commits que deja `do-git-issue-close` van sin espacio tras los dos
+Los commits que deja `do-git-issue-close` van sin espacio tras los dos
 puntos (`feat(#37):Vuelta…`). M puede ser un issue borrado o transferido, o un número que no es un
 issue, y GitHub da entonces un `*github.PermanentError`.
 **Decisión** (`featIssue` y `devIssue` en
@@ -2041,7 +2027,7 @@ vuelta): no es el issue de la vuelta, y cada vuelta que trajera ese commit falla
 
 ## ADR-122 · El sandbox de la red de seguridad lo borra un `defer` fuera de `infra` y sin `boxErr`; si se queda, lo borra la siguiente red de esa rama
 
-**Contexto:** el sandbox de la red de seguridad se borra siempre al acabar (especificación §8.7),
+**Contexto:** el sandbox de la red de seguridad se borra siempre al acabar,
 también si la preparación falla, si la orden falla o si llega la parada. Todo error de `f.boxes`
 con el issue elegido va por `boxErr` dentro de `infra` (ADR-112), pero con la parada no se puede
 esperar, y un error que solo se va a apuntar no necesita clase.
@@ -2056,8 +2042,8 @@ al final, sin `defer`: se quedaría con la parada y con cada salida con error. P
 `boxErr`: clasificaría un error que solo se apunta.
 **Consecuencias:** es una excepción a ADR-112, como el `Stop` de `abandon` (ADR-136). Un sandbox
 de red que no se ha podido borrar (sbx caído) se queda hasta la siguiente red de la misma rama: la de la rama de desarrollo, en el
-siguiente cierre; la de un issue que no vuelve a Terminado, hasta la limpieza del arranque
-(especificación §6.1); la limpieza de cada vuelta solo mira los sandboxes de issues. Con
+siguiente cierre; la de un issue que no vuelve a Terminado, hasta la limpieza del arranque;
+la limpieza de cada vuelta solo mira los sandboxes de issues. Con
 `--run-once` o con la parada durante una espera de `infra`, `pause` ya ha soltado el cerrojo
 compartido del daemon (ADR-110) y ese `Remove` lanza sbx sin él: como mucho falla y deja el WARN.
 
@@ -2065,14 +2051,13 @@ compartido del daemon (ADR-110) y ese `Remove` lanza sbx sin él: como mucho fal
 
 **Contexto:** al llegar a Terminado, `land` acaba de subir `issue-N` desde el host, y con la
 respuesta del push perdida `origin/issue-N` del clon se queda viejo (ADR-117). El sandbox de la red
-sale de una ref del clon, y la ronda `cerrar` propone fusionar un SHA concreto (especificación §6.4
-y §6.6).
+sale de una ref del clon, y la ronda `cerrar` propone fusionar un SHA concreto.
 **Decisión:** `terminated` ([`finish.go`](/software-factory/engine/internal/factory/finish.go))
 hace `fetchOrigin`, lee el SHA de `refs/remotes/origin/issue-N` y pasa esa misma ref a la red, sin
 otro `Fetch` en medio. La Verificación y la marca de la ronda `cerrar` llevan ese SHA, y los commits
 y el diff de la ronda se sacan de él.
 **Alternativas descartadas:** verificar el HEAD que devuelve `land` (`pushed`): `Prepare` parte de
-una ref del clon, y la especificación dice `origin/issue-N`. Preparar la red sin `Fetch`: con la
+una ref del clon, y lo que hay que verificar es `origin/issue-N`. Preparar la red sin `Fetch`: con la
 respuesta perdida verificaría y propondría un SHA de antes de los commits de `decidir-fase`.
 **Consecuencias:** si la persona sube a `issue-N` durante la vuelta, se verifican y se proponen
 para cerrar commits que `decidir-fase` no ha visto. Es coherente, porque lo que se propone es
@@ -2082,18 +2067,18 @@ no viene de GitHub.
 
 ## ADR-124 · En la vuelta de respuesta, si existe `issue-N` lo dice GitHub antes del `Fetch`; sin ella no hay carpeta y la ronda no se recoge, salvo `fallos`, que mira `origin/<rama>`
 
-**Contexto:** la vuelta de respuesta no crea `issue-N`: si no existe, la ronda no cuadra
-(especificación §6.3). Arquitectura §6 pone `Fetch`, la carpeta del issue y `readRound`, pero la
+**Contexto:** la vuelta de respuesta no crea `issue-N`: si no existe, la ronda no cuadra.
+La vuelta trae el clon, busca la carpeta del issue y lee la ronda, pero la
 carpeta se lee de `origin/issue-N` y falla sin ella. Hace falta saber si la rama existe sin que un
 fallo del clon pase por «no existe»: eso acabaría en «Respuesta no recogida» y en Humano.
 **Decisión** ([`respond.go`](/software-factory/engine/internal/factory/respond.go)):
-- Se pregunta a GitHub con `BranchExists` dentro de `infra`, y **antes** de `fetchOrigin`, como el
-  paso 7 (`BranchExists` → `Push` → `Fetch`, ADR-117). Así el clon tiene siempre la rama que GitHub
+- Se pregunta a GitHub con `BranchExists` dentro de `infra`, y **antes** de `fetchOrigin`, como al
+  crear la rama (`BranchExists` → `Push` → `Fetch`, ADR-117). Así el clon tiene siempre la rama que GitHub
   ha dicho que existe, aunque alguien la cree entre las dos llamadas.
-- Sin `issue-N` se salta solo la carpeta. El resto va en el orden de especificación §6.3.
+- Sin `issue-N` se salta solo la carpeta. El resto sigue su orden.
 - Sin `issue-N`, `head` es `""` y el motivo es «`issue-<N>` ya no parte de <sha>, el commit de la
   ronda», en `dudas`, `cerrar` y `conflictos`. En `fallos`, `head` es `origin/<rama>`, sobre la que se
-  abre esa ronda sin rama (especificación §6.6), y vale la regla «el SHA o un descendiente».
+  abre esa ronda sin rama, y vale la regla «el SHA o un descendiente».
 
 **Alternativas descartadas:**
 - Tomar un error de `RevParse` del clon por «no existe»: un clon roto o `ErrLimit` acabarían en
@@ -2101,8 +2086,8 @@ fallo del clon pase por «no existe»: eso acabaría en «Respuesta no recogida�
 - `RemoteSHA`: da el SHA del remoto, no el del clon traído, que es el que se compara con la marca.
 - `Fetch` antes de `BranchExists`: si alguien crea la rama entre los dos, la carpeta se busca en una
   `origin/issue-N` que el clon no tiene y la vuelta acaba en `fallo`, que cuenta para `fallos_max`.
-- Buscar la carpeta justo antes del agente: se aparta del orden de especificación §6.3 y de
-  arquitectura §6.
+- Buscar la carpeta justo antes del agente: cambia el orden de la vuelta, que la busca antes
+  de leer la ronda.
 
 **Consecuencias:** queda la carrera al revés: si se borra `issue-N` entre `BranchExists` y el `Fetch`
 (que lleva `--prune`), la carpeta falla y la vuelta acaba en `fallo`. Solo la borran la persona o el
@@ -2153,9 +2138,9 @@ mueve a mano. Lo mismo pasa con la parada entre el push y el comentario en `work
 ## ADR-127 · Con Cerrar, el sandbox de la respuesta lo borran el cierre y el descarte en su sitio del orden, no `answer`
 
 **Contexto:** el sandbox de una vuelta de respuesta solo se queda con `Pendiente`; con `Cerrar` se
-borra siempre (especificación §8.8). `answer` lo borraba al acabar, después de aplicar la respuesta.
+borra siempre. `answer` lo borraba al acabar, después de aplicar la respuesta.
 Pero el cierre y el descarte tienen su propio orden, con el sandbox borrado antes de pasar a Hecho y
-el issue cerrado lo último (especificación §6.5, decisión 46), y la red del cierre que falla, la
+el issue cerrado lo último, y la red del cierre que falla, la
 ronda `conflictos` al cerrar y la ronda `fallos` de la fusión que no cuadra también acaban la vuelta.
 **Decisión** ([`respond.go`](/software-factory/engine/internal/factory/respond.go),
 [`finish.go`](/software-factory/engine/internal/factory/finish.go)): con `Cerrar` y con el descarte,
@@ -2174,13 +2159,13 @@ de la vuelta siguiente.
 ## ADR-128 · El cierre solo empieza otro intento con alguien que ha subido antes (`ErrRejected` o `errDevMoved`) y con el clon ya limpio
 
 **Contexto:** el cierre hace hasta tres intentos si GitHub rechaza un push porque alguien ha subido
-antes, a `issue-N` en el paso 1 o a la rama de desarrollo en el paso 4 (especificación §6.5). El
+antes, a `issue-N` (con el merge en el host) o a la rama de desarrollo. El
 push a `issue-N` va por `pushIssue` (con el merge en el host, `mergeOnHost`), que convierte el
 rechazo en el `*failure` «push rechazado». Cada intento parte del clon en la rama de desarrollo igual
 que `origin/<rama>`: si el anterior lo deja con el squash o con HEAD separado, el siguiente fusiona
 sobre lo que no es. Además, el `Fetch` de después del push del merge (ADR-117) puede traer commits
 que otro ha subido a la rama de desarrollo mientras tanto: el clon queda con una rama de desarrollo
-que `issue-N` no tiene dentro, y la comprobación del paso 5, ya con la fusión subida, no cuadraría.
+que `issue-N` no tiene dentro, y la comprobación de la fusión subida no cuadraría.
 **Decisión** ([`finish.go`](/software-factory/engine/internal/factory/finish.go),
 [`session.go`](/software-factory/engine/internal/factory/session.go)):
 - Solo pide otro intento un error que envuelve `git.ErrRejected` o `errDevMoved` (`closeRaced`).
@@ -2207,20 +2192,20 @@ que `issue-N` no tiene dentro, y la comprobación del paso 5, ya con la fusión 
 - No mirar la rama de desarrollo tras el merge: la carrera acaba en una ronda `fallos` falsa con la
   fusión ya subida. Envolver `ErrRejected` en `errDevMoved`: no es un rechazo de GitHub.
 
-**Consecuencias:** `closeRaced` solo se usa en el cierre: `land` y el paso 8 siguen sin reintentar
-un rechazo (especificación §4.7 caso 5, decisión 45), aunque su error envuelva ahora
-`git.ErrRejected`. En el paso 8, un push rechazado cuyo `SwitchDev` también falla sigue siendo el
+**Consecuencias:** `closeRaced` solo se usa en el cierre: `land` y el merge en el host de la rama de desarrollo siguen sin reintentar
+un rechazo, aunque su error envuelva ahora
+`git.ErrRejected`. En ese merge, un push rechazado cuyo `SwitchDev` también falla sigue siendo el
 `*failure` «push rechazado». Un intento con `errDevMoved` cuenta en los tres, y si es el último el
-motivo sale «push rechazado 3 veces», que no es exacto; la especificación solo habla de push
-rechazados, y está por decidir si se cambia el texto.
+motivo sale «push rechazado 3 veces», que no es exacto; el texto del motivo solo habla de push
+rechazados, y está por decidir si se cambia.
 
 ## ADR-129 · Un cierre cortado tras el push se reconoce por un `feat(#N)` posterior a la ronda, o por la rama de desarrollo, igual que `issue-N`; el SHA comprobado sale de esa comprobación y, si no cuadra, `issue-N` se conserva
 
 **Contexto:** la vuelta de respuesta termina sin agente un cierre que se cortó después de subir la
-fusión (especificación §6.3 paso 1, decisión 35). Para verlo hay que saber que la fusión ya está en
+fusión. Para verlo hay que saber que la fusión ya está en
 la rama de desarrollo y que es la de `issue-N`. Mientras el issue espera a la persona (sobre todo
 con rondas `fallos` encima, ADR-131) la rama de desarrollo puede avanzar con commits de otros. Y
-`issue-N` solo se borra si sigue en el SHA comprobado en el paso 5 (especificación §6.5), que no
+`issue-N` solo se borra si sigue en el SHA comprobado al cerrar, que no
 está guardado en ningún sitio: «Cerrado» solo lleva SHA cortos y no se puede publicar otra vez.
 **Decisión** (`pushedClose` y `closeCommits` en
 [`respond.go`](/software-factory/engine/internal/factory/respond.go), `finishClose` en
@@ -2235,7 +2220,7 @@ está guardado en ningún sitio: «Cerrado» solo lleva SHA cortos y no se puede
 - `finishClose` recibe la fusión que anuncia «Cerrado» (la que cuadra, o el `feat(#N)` más nuevo si
   lo que cuadra es `origin/<rama>`), o `""` si ya está publicado: entonces empieza en el borrado de
   `issue-N`.
-- Con el squash vacío en `closeIssue`, `pushedClose` ya es la comprobación del paso 5: no se repite
+- Con el squash vacío en `closeIssue`, `pushedClose` ya es la comprobación de la fusión subida: no se repite
   la de después del push.
 
 **Alternativas descartadas:**
@@ -2257,10 +2242,10 @@ comprobar. Si alguien sube a `issue-N` entre el corte y la vuelta siguiente, la 
 
 ## ADR-130 · La fusión subida cuadra si está en la historia de `origin/<rama>` y es igual que `issue-N`; si no, se abre la ronda `fallos` y la vuelta acaba en `bien`
 
-**Contexto:** tras subir la fusión, el cierre la comprueba (especificación §6.5 paso 5) después de
+**Contexto:** tras subir la fusión, el cierre la comprueba después de
 un `Fetch` (ADR-117), que puede traer commits que otro ha subido a la rama de desarrollo justo
 después. Si no cuadra, la fusión ya está en GitHub y se abre al momento la variante de la ronda
-`fallos` (arquitectura §12). Una ronda `fallos` encima de una fusión que sí es la de `issue-N` es un
+`fallos`. Una ronda `fallos` encima de una fusión que sí es la de `issue-N` es un
 corte que la vuelta de respuesta termina con cualquier respuesta (ADR-129, ADR-131), y esa ronda
 promete otra cosa: «Cerrarlo sin fusionar» y «Reintentar». Además, la línea final la escribe
 `recordTurn`: con un `*failure` escribe `fallo` y, con `fallos_max` seguidos, abre la ronda `fallos`
@@ -2296,8 +2281,8 @@ reescrita sin el squash no pasa: no hay `feat(#N)` y la respuesta se respeta.
 ## ADR-131 · Las rondas `fallos` no tapan un cierre o descarte cortado, salvo que la telemetría diga que ese cierre terminó y el issue se ha reabierto
 
 **Contexto:** un cierre o descarte cortado (ya hay «Cerrado», «Cerrado sin fusionar» o la fusión
-subida) lo termina la vuelta de respuesta siguiente, mirando lo que hay después de la última ronda
-(especificación §6.3 paso 1). Si esas vueltas siguen fallando, `recordTurn` abre una ronda `fallos`
+subida) lo termina la vuelta de respuesta siguiente, mirando lo que hay después de la última ronda.
+Si esas vueltas siguen fallando, `recordTurn` abre una ronda `fallos`
 encima, que pasa a ser la última: el corte deja de verse y «Reintentar» manda a `work` un issue ya
 fusionado o descartado. Pero mirar más atrás de la última ronda hace que un «Cerrado» viejo cuente
 también en un issue que se cerró del todo y la persona ha reabierto.
@@ -2335,13 +2320,13 @@ también en un issue que se cerró del todo y la persona ha reabierto.
 - No lo ven las vueltas que no son de respuesta: una vuelta normal sobre un corte (la persona mueve
   la tarjeta a Pendiente a mano) va a `work`, y la limpieza (`closeCut`, ADR-107) vuelve a cerrar un
   issue reabierto que la persona deja en Hecho. Verlo en `work` costaría una lectura más de
-  comentarios en cada vuelta normal y un paso más en especificación §6.2, y no se ha hecho.
+  comentarios en cada vuelta normal y un paso más en la vuelta, y no se ha hecho.
 
 ## ADR-132 · La ronda `fallos` de `fallos_max` la abre `recordTurn` después de la línea `fallo`; si no se puede abrir, ERROR y nil, y su marca sale de `RemoteSHA`
 
-**Contexto:** los fallos se cuentan con la telemetría (especificación §6.9), así que la ronda se
+**Contexto:** los fallos se cuentan con la telemetría, así que la ronda se
 decide con la línea de la vuelta ya escrita. Abrirla puede fallar (un 422 al publicar, el tablero) y
-la vuelta ya ha terminado. Su marca lleva el SHA de `issue-N` (especificación §6.6), y la vuelta
+la vuelta ya ha terminado. Su marca lleva el SHA de `issue-N`, y la vuelta
 puede haber subido desde el host antes de fallar, con la respuesta del push perdida.
 **Decisión** (`recordTurn` y `failuresRound` en
 [`failures.go`](/software-factory/engine/internal/factory/failures.go)):
@@ -2358,12 +2343,12 @@ Sacar el SHA del clon: tras un push desde el host con la respuesta perdida, `ori
 clon se queda viejo (ADR-117).
 **Consecuencias:** una ronda que no se abre no se apunta en ningún sitio más que en el log; si la
 vuelta siguiente va bien, la cuenta vuelve a cero y no se abre. La ronda del tope, en cambio, lee el
-SHA del clon: va justo después del `Fetch` del paso 7, sin nada subido en medio.
+SHA del clon: va justo después del `Fetch` que crea la rama del issue (`ensureIssueBranch`), sin nada subido en medio.
 
 ## ADR-133 · Si una respuesta no se ha aplicado lo dice un campo de la vuelta que pone `respond` y se vacía con el primer efecto en GitHub
 
 **Contexto:** la ronda `fallos` dice «Tus respuestas a <URL> no se han aplicado» si los fallos eran
-al aplicar una respuesta a una ronda (arquitectura §12). Es falso si la vuelta ya ha dejado algo de
+al aplicar una respuesta a una ronda. Es falso si la vuelta ya ha dejado algo de
 esa respuesta en GitHub antes de fallar: commits, un comentario, la fusión.
 **Decisión** (`turnCtx.roundURL`, en
 [`respond.go`](/software-factory/engine/internal/factory/respond.go) y
@@ -2384,7 +2369,7 @@ la frase.
 ## ADR-134 · La limpieza del arranque devuelve el sandbox de un issue en el bucle con `Prepare` desde `origin/issue-N` del clon, y si esa rama existe lo dice `HasCommit` en el clon
 
 **Contexto:** al arrancar, el sandbox de un issue en el bucle se conserva (sus cachés valen) pero
-sin nada de la vuelta cortada, y sin subir nada (especificación §4.7, caso 4, y §6.1). `ResetTo`
+sin nada de la vuelta cortada, y sin subir nada. `ResetTo`
 deja el clon del sandbox en un commit, pero no trae nada: si la persona ha subido a `issue-N` con el
 Engine parado, el sandbox no tiene ese commit, `ResetTo` falla con `ErrUnavailable` y `Start`
 esperaría para siempre. Si `origin/issue-N` ya no existe, el sandbox se borra (la vuelta crea la
@@ -2488,7 +2473,7 @@ el tar que la otra está construyendo; lo peor es que la otra vuelve a construir
 **Contexto:** una vuelta que tumba el Engine cada vez deja una `iniciada` sin final, que
 `telemetry.ConsecutiveFailures` cuenta como fallo «vuelta cortada». Pero la ronda `fallos` solo la
 abre `recordTurn` tras escribir una línea `fallo` (ADR-132), y una vuelta cortada nunca pasa por él:
-el issue se repetiría para siempre, contra especificación §6.2 paso 12 y §6.9.
+el issue se repetiría para siempre, y ningún error debe dejar un issue repitiéndose para siempre.
 **Decisión** (`afterCut` y `reasonAfterCut` en
 [`failures.go`](/software-factory/engine/internal/factory/failures.go), llamada en `labeled` de
 [`turn.go`](/software-factory/engine/internal/factory/turn.go)):
@@ -2670,7 +2655,7 @@ añade siempre la casilla «Otra». Si el agente copia las opciones tal cual, sa
 modelo ve con `--json-schema`, y el banco, donde `checkOptions` falla si una opción empieza por
 «Otra:» o lleva «(recomendada)».
 **Alternativas descartadas:** que el Engine quite o deduplique lo que traiga el agente: cómo se
-compone la ronda es cosa del Engine (especificación §4.6, que dice que «Otra» la añade el Engine), y
+compone la ronda es cosa del Engine, que es quien añade «Otra», y
 el agente solo da las opciones.
 **Consecuencias:** el Engine no se defiende: si el modelo no hace caso, la ronda las enseña dos
 veces. Lo único que lo vigila es el banco, y solo en los casos que acaban en `Humano`.
@@ -2678,8 +2663,8 @@ veces. Lo único que lo vigila es el banco, y solo en los casos que acaban en `H
 ## ADR-147 · El banco ve qué `SKILL.md` ha cargado cada sesión leyendo en el sandbox la transcripción de Claude Code
 
 **Contexto:** prueba-bucle-ralph, y cualquier proyecto que venga de la versión en bash, trae en su
-`.claude/skills/` los `do-factory-*` de bash con los mismos nombres que los del Brain. La
-especificación dice que gana el skill personal (`~/.claude/skills/`), pero el banco no podía verlo:
+`.claude/skills/` los `do-factory-*` de bash con los mismos nombres que los del Brain. Un
+skill personal (`~/.claude/skills/`) gana al del proyecto con el mismo nombre, pero el banco no podía verlo:
 la carpeta de la factoría de cada caso está en un `t.TempDir()` que se borra al acabar, el log solo
 dice `skill=<nombre>` y la salida de `claude -p --output-format json` no dice qué se cargó.
 **Decisión:** `checkSkills`
@@ -2712,7 +2697,7 @@ elegiría esa fase. `fase-creando-tests` sale de `171e43b`, donde la suite enter
 `decidir-fase` elegiría Implementando). Las bases son commits alcanzables de las ramas de issue de
 GitHub, y los comentarios de la entrada son los reales hasta la base, con un último `### Fase:` cuyo
 motivo no lleva órdenes de bash. `fase-depurando` arregla una rotura real de la historia (`eebd4b1`:
-tres tests que dejó desfasados un cambio pedido por el plan).
+tres tests que dejó desfasados un cambio que pedía el plan de ese issue).
 **Alternativas descartadas:** la base del caso de `decidir-fase` equivalente: con la suite rota, el
 caso no prueba la fase sino lo que haga el agente con fallos ajenos. Una rotura hecha a propósito
 para depurando: no cuadraría con los comentarios reales de la entrada. La historia de un issue que
@@ -2729,15 +2714,15 @@ bases que sirven están en `origin/issue-22`, `origin/issue-13` y `origin/issue-
 todos los commits de la rama de desarrollo que no estaban en `issue-N`: en el caso del banco,
 `feat(#22)`, `feat(#23)` y el commit que hay entre ellos. El informe de Fusionando los listaba en
 `- **Commits**:` como si fueran de la sesión, y las líneas «commits subidos» y «commits de la sesión
-descartados» del log de `land` los contaban. Arquitectura §6 dice que `land` «devuelve los commits
-para el comentario», y ADR-120 ya trata como propio de `fusionar` solo lo que no llega tal cual de
+descartados» del log de `land` los contaban. `land` devuelve los commits
+para el comentario, y ADR-120 ya trata como propio de `fusionar` solo lo que no llega tal cual de
 la rama de desarrollo, con `ownFiles` calculado en `bring`.
 **Decisión** (`sessionCommits` de
 [`session.go`](/software-factory/engine/internal/factory/session.go)): `bring` llama a
 `sessionCommits`, que da `before..sha` y, solo con `agent.Merge`, le quita los SHA de
 `Log(before..t.devSHA)`, los que llegan con el merge. Con los demás agentes es `before..sha` tal
 cual. El primero de la lista es `sha`, así que `head(commits, before)` de `mergeInBox`
-vale (ver [factory.md](factory.md#reglas-al-tocar-el-paso-8-traer-la-rama-de-desarrollo)).
+vale (ver [factory.md](factory.md#reglas-al-traer-la-rama-de-desarrollo)).
 **Alternativas descartadas:**
 - Filtrar solo en `mergeInBox`, al componer el informe: `land` seguiría devolviendo, y su log
   contando, commits que no son de la sesión.
@@ -2746,8 +2731,8 @@ vale (ver [factory.md](factory.md#reglas-al-tocar-el-paso-8-traer-la-rama-de-des
 - Un método nuevo en `git.Repo`: la interfaz tiene 24 métodos, a uno del tope de 25 de
   `interfacebloat` para las interfaces de borde (ADR-03).
 - `Log` variádico (`Log(ctx, revs ...string)`, con `before..sha ^devSHA`), que hace la exclusión en
-  una sola orden git y daría los mismos commits: cambia la firma de `Log` que fija arquitectura
-  §3.9, y no se ha cambiado arquitectura para esto. Si se cambia, se puede pasar a él sin cambiar
+  una sola orden git y daría los mismos commits: cambia la firma de `Log`.
+  Si se cambia, se puede pasar a él sin cambiar
   lo que devuelve `bring`.
 - Comprobar con un error que el primero de la lista es `sha`: protege de un estado que el flujo no
   puede producir (si `sha` fuera alcanzable desde `devSHA`, no habría habido conflicto).
@@ -2789,7 +2774,7 @@ revisión de la persona (<url de la ronda>)`), y `formatos.md` de `do-factory-co
 `do-factory-fase-planeando` aceptan las dos formas.
 **Alternativas descartadas:** ponerle un `D-nn`: no hay ninguna duda de `dudas.md` con ese número.
 Mandarlo a `dudas.md`: preguntaría otra vez lo que la persona ya ha decidido en la revisión.
-**Consecuencias:** la especificación no fija el texto de la aprobación. Una forma nueva de aprobar
+**Consecuencias:** una forma nueva de aprobar
 un cambio de `prd.md` se añade a la vez en `formatos.md` y en planeando.
 
 ## ADR-152 · La e2e del Engine compila el binario y lo lanza con `proc`

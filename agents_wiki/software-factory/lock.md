@@ -4,7 +4,10 @@ description: Qué hay que respetar al coger o tocar los cerrojos de /run/lock (u
 
 # Cerrojos flock con lock
 
-Para qué es cada cerrojo y sus rutas están en arquitectura §3.4 y especificación §8.6 y §8.9. Cómo
+Los cerrojos son tres: el del repositorio, que impide dos Engines con el mismo repositorio
+(`cmd/software-factory/main.go`), el del daemon de sbx, compartido mientras una vuelta usa sandboxes
+y exclusivo para reiniciarlo (`factory/startup.go`), y el de la construcción de la plantilla
+(`factory/template.go`). Sus rutas las construyen `main` y `factory`, no este paquete. Cómo
 se comporta `flock` (es de la descripción de fichero, no del proceso; `O_CLOEXEC`; por qué la
 espera reintenta con `LOCK_NB`) está en el comentario de
 [`doc.go`](/software-factory/engine/internal/lock/doc.go). Aquí va lo que no se ve ahí.

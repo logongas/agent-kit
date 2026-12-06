@@ -4,7 +4,7 @@ description: Qué hay que respetar al tocar el paquete logging (una línea con u
 
 # El log del Engine
 
-El formato de la línea está en especificación §9.2 y el paquete en arquitectura §3.2 y
+El formato de la línea y el paquete están en
 [`/software-factory/engine/internal/logging/`](/software-factory/engine/internal/logging/). Aquí va
 lo que no se ve ahí.
 
@@ -21,7 +21,7 @@ lo que no se ve ahí.
   al revés, pero así un fallo del fichero no deja a la consola sin la línea.
 - **El handler garantiza la línea única** (ADR-09): escapa los no imprimibles del mensaje y pone
   entre comillas los valores con espacios, comillas o no imprimibles.
-- La línea no lleva nivel (especificación §9.2) y `Debug` no sale, como en los handlers de `slog`.
+- La línea no lleva nivel y `Debug` no sale, como en los handlers de `slog`.
 - El atributo `issue` da el prefijo `[issue-N]` solo fuera de cualquier grupo: dentro de un grupo
   es un atributo más.
 

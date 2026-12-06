@@ -5,7 +5,7 @@ description: Qué hay que respetar al lanzar git desde el Engine o sus pruebas (
 # El git del Engine (paquete git)
 
 Qué hace el paquete y por qué (token en el entorno, sin reescribir la historia, la rama de
-desarrollo como única rama local, el techo del repositorio) está en arquitectura §3.9 y en
+desarrollo como única rama local, el techo del repositorio) está en
 [`doc.go`](/software-factory/engine/internal/git/doc.go). Aquí va lo que no se ve ahí.
 
 ## Nunca con variables `GIT_*` que elijan el repositorio
@@ -54,7 +54,8 @@ del clon y ese entorno (ADR-56):
 
 ## Nada se fuerza
 
-Lo que no puede llevar una orden de `Repo` está en arquitectura principio 12 y decisión 22. Lo
+Una orden de `Repo` no puede llevar `-f`, ninguna opción que empiece por `--force`, un refspec
+propio con `+`, `branch -D` ni `switch -C`, y `FetchSandbox` va con `--refmap=`. Lo
 vigila una prueba (ver [Pruebas](#pruebas)), no el linter. Al tocar o añadir una orden:
 
 - Una rama remota se nombra con la ref entera (`refs/heads/<rama>`), también en `push --delete`:
@@ -113,8 +114,7 @@ vigila una prueba (ver [Pruebas](#pruebas)), no el linter. Al tocar o añadir un
 - **`LC_ALL=C` es obligatoria**: con `LANG=es_ES` git escribe los errores en español y la
   clasificación por texto falla.
 - **Un error sin clase al abrir, traer o limpiar el clon en el arranque es un clon roto**:
-  `factory` vacía la carpeta y vuelve a clonar una vez, y la segunda es fatal (arquitectura §7,
-  clase 4; ADR-103). Por eso, en las órdenes que hablan con el remoto, un fallo que no es del clon
+  `factory` vacía la carpeta y vuelve a clonar una vez, y la segunda es fatal (ADR-103). Por eso, en las órdenes que hablan con el remoto, un fallo que no es del clon
   tiene que salir como `*RemoteError` o `ErrLimit`. `OriginURL` sin `origin` da un error sin clase
   a propósito: un clon sin `origin` se arregla volviendo a clonar.
 
@@ -184,7 +184,7 @@ vigila una prueba (ver [Pruebas](#pruebas)), no el linter. Al tocar o añadir un
 
 - Con git real: un bare como «origin» y clones en `t.TempDir()`.
 - El límite de 5 min no se provoca con git real: se prueba la función pura `cmdError` con el
-  `proc.Result` que da `proc` al vencer (la arquitectura no quiere fakes de `proc`).
+  `proc.Result` que da `proc` al vencer (`proc` no se falsea: se prueba con procesos reales).
 - Lo que va en el entorno o en los argumentos se mira con un `git` falso al principio del `PATH`
   que vuelca `$@` y `env` y lanza el siguiente git del `PATH` (`fakeGit`).
 - **Nada se fuerza** (ADR-65): `TestMain` pone primero en el `PATH` un `git` que registra los

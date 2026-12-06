@@ -6,8 +6,8 @@ description: Cómo se compila, se lanza a mano y se prueba el módulo Go (el uso
 
 Las órdenes están en [`/software-factory/README.md`](/software-factory/README.md) y se lanzan desde
 `/software-factory/` después de `source ~/.profile` (ver [entorno](entorno.md)). La configuración
-del linter es [`/software-factory/.golangci.yml`](/software-factory/.golangci.yml) y lo que vigila,
-arquitectura §14.
+del linter es [`/software-factory/.golangci.yml`](/software-factory/.golangci.yml) y lo que vigila
+se cuenta en [Linter](#linter).
 
 ## Compilar
 
@@ -50,7 +50,7 @@ lo arregla y `golangci-lint fmt --diff` enseña qué cambiaría.
 Reglas al tocar el código:
 
 - Un aviso del linter se arregla en el código: nada de `//nolint` ni de cambiar `.golangci.yml`
-  para que pase, salvo que lo pida el plan o la arquitectura.
+  para que pase, salvo que lo pida una decisión de [ADR.md](ADR.md).
 - Las reglas de `depguard` (`$all`) miran también los `_test.go`: un test que lance un proceso lo
   hace con `proc`, no con `os/exec`. Tampoco pueden importar
   go-github ni githubv4 fuera de `engine/internal/github`: las pruebas de `cmd/` que escriben en
@@ -72,7 +72,7 @@ Reglas al tocar el código:
   `package-naming` (ADR-04).
 - **`forbidigo` sin tipos compara texto**: `^log\.` casaría con una variable `log` de tipo
   `*slog.Logger`; por eso va con `analyze-types: true` (ADR-05). Sin anclar, `log\.` casa también
-  con `slog.` (arquitectura §14).
+  con `slog.`.
 - **`errcheck` y `fmt.Fprint*`**: no avisa si se escribe en `os.Stderr` (está en sus exclusiones),
   pero sí sobre un `io.Writer` cualquiera (ADR-06).
 - **`gosec` G304** avisa de `os.ReadFile(ruta)` con la ruta en una variable, también si la ruta es
@@ -274,7 +274,7 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
     casillas marcadas como las dejaría la persona;
   - el último de `comentarios` es igual a `ronda.texto`, como el comentario de la ronda en GitHub;
   - un posterior con `autor` `fabrica` (`skillsAccount`, la cuenta del token) prueba que vale como
-    respuesta de la persona (especificación §2.2): es `respuestas-dudas-cuenta-token`;
+    respuesta de la persona, porque no lleva la marca de la fábrica: es `respuestas-dudas-cuenta-token`;
   - las bases son `5fb4411` (issue 12), `95a35c7` (issue 13) y `c6d1863` (issue 22).
 - **El formato de un caso** es el `caso.json` de su carpeta, descrito en el comentario de
   `skillCase` en [`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go); un

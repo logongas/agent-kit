@@ -6,7 +6,7 @@ description: Qué hay que respetar al tocar el paquete sandbox (--no-input en sb
 
 Qué hace el paquete y por qué (envoltorio fino de sbx y de docker con `proc`, `TimedOut`,
 `ErrUnavailable` y `Exists`, nombres y prefijo, `Prepare`, `Copy`, los guiones de git y
-`BuildTemplate`) está en arquitectura §3.11 y §10, en especificación §8 y en
+`BuildTemplate`) está en
 [`doc.go`](/software-factory/engine/internal/sandbox/doc.go). Aquí va lo que no se ve ahí. Cómo se
 preparan los secretos de sbx en la máquina, en [entorno](entorno.md).
 
@@ -33,12 +33,12 @@ preparan los secretos de sbx en la máquina, en [entorno](entorno.md).
   sbx **y de docker**, también su límite vencido, un JSON que no se puede leer, **cualquier código
   distinto de 0 de `Copy` y de los guiones de git**, también una salida de `GitState` que no se
   entiende (ADR-88), y **los fallos del tar de la imagen** en `BuildTemplate` (crearlo, cerrarlo y
-  borrarlo, ADR-93). Qué cubre y su texto los decidió la persona (arquitectura §3.11 y §7). En los
+  borrarlo, ADR-93). Qué cubre y su texto los decidió la persona. En los
   métodos que trabajan sobre un sandbox, `factory` pregunta a `Exists` si es infraestructura o un
   fallo del issue, con `boxErr` dentro de la operación de `infra` (ADR-112; ver
   [factory.md](factory.md)).
   - **`Run` queda fuera**: el código de la orden de dentro vuelve en `Exit.Code`, sin error; solo
-    el 125 o no poder lanzar sbx dan `ErrUnavailable` (arquitectura §3.11 y §6).
+    el 125 o no poder lanzar sbx dan `ErrUnavailable`.
   - **`Prepare` falla sin `ErrUnavailable`** si no hay plantilla (`SetTemplate`) o si el sandbox
     con su nombre es de otro clon. Quien lo llama pasa igualmente todo error de `Prepare` por
     `Exists`.
@@ -46,23 +46,22 @@ preparan los secretos de sbx en la máquina, en [entorno](entorno.md).
     Solo el fallo al montar el contexto desde el `fs.FS` sale sin `ErrUnavailable`, porque es del
     Brain y no de la máquina.
 - **Nunca se toca un sandbox que no sea de la factoría** (`Ours`: prefijo y primer workspace igual
-  al clon, especificación §8.1). En la máquina puede haber sandboxes de la persona. `Prepare` lo
+  al clon). En la máquina puede haber sandboxes de la persona. `Prepare` lo
   comprueba antes de tocar uno que ya existe.
-- **El sandbox se crea con `--skills off`** (especificación §8.2, ADR-87): sin la opción, dentro
+- **El sandbox se crea con `--skills off`** (ADR-87): sin la opción, dentro
   estaría el almacén de skills de la persona en vez de los del Brain.
-- **`Prepare` es todo o nada** y nunca permite GitHub (especificación §8.2, ADR-91): si falla sobre
+- **`Prepare` es todo o nada** y nunca permite GitHub (ADR-91): si falla sobre
   un sandbox que acaba de crear, lo borra con `Remove`; a uno que ya existía solo le añade las
   reglas que le falten, que mira con `sbx policy ls <n> --json`; los hosts de GitHub de `red` se
   saltan y siempre se deniegan (`githubHosts` en
   [`prepare.go`](/software-factory/engine/internal/sandbox/prepare.go)).
 - **`Remove` busca las reglas en el listado global** `sbx policy ls --json`, no en
   `policy ls <n>`, y solo hace `sbx rm` si el sandbox existe (ADR-84). Las reglas que no son
-  `editable` son del kit de sbx y no se tocan. Las quita aunque sbx 0.55 ya las borre con `rm`
-  (especificación §8.8).
+  `editable` son del kit de sbx y no se tocan. Las quita aunque sbx 0.55 ya las borre con `rm`.
 - **`Stop` de un sandbox que no existe da `nil`** (ADR-84).
 - **Los nombres salen siempre de `Prefix`, `IssueName` y `VerifyName`, y se leen con `ParseName`**:
   ni `factory`, ni la limpieza, ni los fakes conocen su forma (ADR-83). `Prefix` recorta siempre
-  `<dueño>-<repo>` a 30 caracteres (especificación §8.1, arquitectura §3.11).
+  `<dueño>-<repo>` a 30 caracteres.
 - El saneado de los nombres es una copia del de `config.Repo.Slug` (ADR-85): si cambia uno, se
   cambia el otro.
 - En `Run`, el límite de dentro se redondea hacia arriba a segundos, como mínimo 1, y el del host
@@ -176,7 +175,7 @@ Medido con las pruebas de integración y con órdenes a mano.
   «Read-only file system» y `rm -rf` da «busy» (ADR-87).
 - **El clon de `--clone`**:
   - está en la misma ruta que el workspace del host, sobre la rama sacada en el host;
-  - su `origin` es `/run/sandbox/source`, no GitHub (especificación §8.2);
+  - su `origin` es `/run/sandbox/source`, no GitHub;
   - `git fetch /run/sandbox/source <sha>` de un SHA alcanzable funciona: así trae el Engine lo que
     quiere dejar en el sandbox;
   - el `~/.gitconfig` de dentro ya trae `safe.directory`, un `excludesFile` (que ignora `.sbx`) y
@@ -266,8 +265,7 @@ Lo que hace que `ResetTo` y `AbortMerge` sean como son (ADR-90):
   de nombres, errores y el texto de los guiones: no lanzan el sbx de verdad.
 - **La plantilla, el daemon y los secretos se prueban con un sbx y un docker falsos**:
   [`fakebin_test.go`](/software-factory/engine/internal/sandbox/fakebin_test.go) pone un guion con
-  esos nombres por delante en el `PATH` y los lanza con el `proc` real, porque la arquitectura no
-  admite fakes de `proc`. El guion apunta las órdenes que recibe, guarda la entrada si el último
+  esos nombres por delante en el `PATH` y los lanza con el `proc` real, porque `proc` no se falsea. El guion apunta las órdenes que recibe, guarda la entrada si el último
   argumento es `-` y responde con la salida y el código que le pida la prueba.
 - **`RestartDaemon` nunca se prueba de verdad**: pararía los sandboxes de toda la máquina, también
   los de la persona. Solo tiene la prueba con el sbx falso, y `TestDaemonIT` solo lee.

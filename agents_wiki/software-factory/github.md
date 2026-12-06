@@ -4,7 +4,7 @@ description: Qué hay que respetar al añadir llamadas a GitHub (GraphQL por cli
 
 # El cliente de GitHub (paquete github)
 
-Qué hace el paquete y en qué clases quedan sus errores está en arquitectura §3.10, §7 y §9, en
+Qué hace el paquete y en qué clases quedan sus errores está en
 [`doc.go`](/software-factory/engine/internal/github/doc.go) y en los comentarios de `Client` en
 [`github.go`](/software-factory/engine/internal/github/github.go). Aquí va lo que no se ve ahí.
 
@@ -33,12 +33,11 @@ Qué hace el paquete y en qué clases quedan sus errores está en arquitectura �
   genérico (ADR-77). Los items del tablero se leen siempre con `boardItems`, no con otro bucle.
 - **Todo error REST pasa por `classify`** antes de salir del paquete, con `board` a `true` si la
   petición es del tablero. En GraphQL, `VALIDATION` cuenta como 422 igual que `UNPROCESSABLE`
-  (ADR-66, arquitectura §3.10): una mutación del tablero que GitHub rechace por un id de opción
+  (ADR-66): una mutación del tablero que GitHub rechace por un id de opción
   da `*BoardGoneError`.
 - **Un 404 que no es error se mira con `isNotFound` antes de `classify`**: después ya es
   `*PermanentError`. Hoy son cuatro: `Permission` (`none`), `BranchExists` (`false`),
   `RemoveLabel` (el issue no tiene la etiqueta) y `EnsureLabel` (la etiqueta no existe y se crea).
-  Los dos primeros vienen de arquitectura §3.10; los otros dos, de lo medido contra GitHub.
 - **Un nombre que va en la ruta se escapa con `url.PathEscape`** si go-github no lo hace.
   `GetLabel`, `UpdateLabel` y `RemoveLabelForIssue` de go-github v93 meten el nombre de la
   etiqueta tal cual: con un `%` sale `invalid URL escape`, que `classify` toma por infraestructura
@@ -51,8 +50,8 @@ Qué hace el paquete y en qué clases quedan sus errores está en arquitectura �
   `allPages` (ADR-72).
 - **Un error de infraestructura nuevo se envuelve con `ErrUnavailable`**: sin él, `factory` no lo
   reconoce y, con el issue elegido, acaba como fallo de la vuelta (ADR-69). Es un centinela para
-  reconocer la lista cerrada de arquitectura §7, no una clase nueva.
-- **El cliente no guarda el cupo** (arquitectura §3.10). go-github va siempre con
+  reconocer la lista cerrada de errores de infraestructura (ver [factory.md](factory.md)), no una clase nueva.
+- **El cliente no guarda el cupo**. go-github va siempre con
   `WithDisableRateLimitCheck`: sin ella guarda el cupo por su cuenta y corta peticiones sin salir a
   la red (ADR-67). Nunca se usa la consulta `rateLimit`. Lo que gasta una llamada se mide con
   `X-RateLimit-Remaining` de sus propias respuestas, antes y después; `GET /rate_limit` no gasta
@@ -65,7 +64,7 @@ Qué hace el paquete y en qué clases quedan sus errores está en arquitectura �
   `ctx.Err()` propio, nunca el error.
 - **Una escritura que no cambia nada no se manda**: `EnsureLabel` no toca una etiqueta que ya
   tiene el color (ADR-73), y `SetIssueStatus` no escribe si el issue ya tiene ese status
-  (especificación §7, «solo si cambia»).
+  (solo si cambia).
 - **Un autor que llega sin login es `ghost`**, nunca la cadena vacía (ADR-74).
 - **Para un puntero a un valor, `new(valor)`**, no `gogithub.Ptr`: está obsoleto y el analizador
   `inline` de govet avisa.
@@ -217,8 +216,7 @@ Lo de GitHub se midió contra prueba-bucle-ralph: con lecturas, y con escrituras
       `role_name`.
     - El 404 («x is not a user») solo sale con una cuenta que no existe.
     - `ghost`, o una cuenta sin ninguna relación con el repositorio, da **200 con `read`** en un
-      repositorio público, no 404. Arquitectura §3.10 dice que el 404 es de una cuenta «sin
-      relación o borrada»: lo medido es esto. Para la fábrica da igual, porque ninguna de las dos
+      repositorio público, no 404. Para la fábrica da igual, porque ninguna de las dos
       tiene `write`.
   - `GET /git/ref/heads/<rama>` busca la rama exacta: `heads/issue-1` da 404 aunque exista
     `issue-12`.

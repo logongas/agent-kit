@@ -4,10 +4,9 @@ description: Qué hay que respetar al leer marcas, títulos o casillas de los co
 
 # Los comentarios de la fábrica (paquete `comment`)
 
-Qué marcas hay, dónde van y qué estado sale de ellas está en especificación §6.3, §6.6 y §7, y en
-arquitectura §3.8 (ver también `doc.go` del paquete). Los textos de cada comentario son los de
-arquitectura §12, en `templates/*.md.tmpl`. Aquí va lo que no se ve en el código. Las ADR citadas
-son las de [ADR.md](ADR.md).
+Qué marcas hay, dónde van y qué estado sale de ellas está en `doc.go` del paquete. Los textos de
+cada comentario, los que ha aceptado la persona, están en `templates/*.md.tmpl`. Aquí va lo que no
+se ve en el código. Las ADR citadas son las de [ADR.md](ADR.md).
 
 ## Reglas al leer marcas, títulos y casillas
 
@@ -39,9 +38,11 @@ son las de [ADR.md](ADR.md).
 
 ## Reglas al meter texto ajeno en una plantilla
 
-Texto ajeno es todo lo que no escribe el Engine (la lista está en arquitectura §3.8). Se prepara en
-el método que compone el comentario (arquitectura decisión 21), nunca en la plantilla ni en quien
-llama, y siempre con uno de los helpers de `texts.go` según dónde vaya, no con `Sanitize` suelto:
+Texto ajeno es todo lo que no escribe el Engine: lo que viene de un agente (campos del informe y de
+`fusionar`, dudas, comentario de respuesta), la salida de `proyecto.sh` en `Verification`, lo último
+de la salida de una sesión en `FailuresRound`, los asuntos de commit, los nombres de fichero y los
+mensajes de error de GitHub en un motivo de fallo. Se prepara en el método que compone el
+comentario, nunca en la plantilla ni en quien llama, y siempre con uno de los helpers de `texts.go` según dónde vaya, no con `Sanitize` suelto:
 
 | Dónde va | Helper | Qué hace además de `Sanitize` |
 | --- | --- | --- |
@@ -102,7 +103,7 @@ llama, y siempre con uno de los helpers de `texts.go` según dónde vaya, no con
   por ejemplo, al llamar a un campo que no existe en el dato. `render` publica entonces lo que haya
   salido y una nota con el error (ADR-54); los goldens las ejecutan todas, así que no debería pasar.
 - **`- **Commits**:`** del informe y de `AnswerApplied` es el mismo `define` (`commits.md.tmpl`,
-  ADR-52). Los SHA van sin comillas invertidas para que GitHub los enlace (especificación §4.6).
+  ADR-52). Los SHA van sin comillas invertidas para que GitHub los enlace.
   Los commits llegan ya en el orden en que se enseñan, del más antiguo al más nuevo, como `git log
   --reverse` en bash: el paquete no los ordena, y `land` los da al revés (ver [factory.md](factory.md)).
 - **`diff --stat` se recorta por líneas, no por ancho** (ADR-53): el ancho lo fija `git.DiffStat`
@@ -125,8 +126,8 @@ go test ./engine/internal/comment/ -update   # reescribe los goldens; solo al ca
 - Los goldens están en `testdata/<comentario>[-caso].golden`, un caso de `goldenCases`
   (`texts_test.go`) cada uno. La prueba falla si sobra un `.golden` sin caso: al quitar o renombrar
   un caso hay que borrar su fichero a mano, porque `-update` no lo hace.
-- Los textos de los goldens son los aceptados por la persona en arquitectura §12: un cambio de texto
-  se revisa contra §12 antes de regenerarlos (especificación decisión 29).
+- Los textos de los goldens son los que ha aceptado la persona: un cambio de texto lo tiene que
+  aceptar ella antes de regenerarlos.
 - `foreign_test.go` compone cada comentario con el mismo texto hostil en todos los campos ajenos y
   mira el cuerpo completo: que los únicos `<!--` sean los del Engine, y que los bloques que ve
   `codeBlocks` sean exactamente las vallas de la plantilla (con ```` ``` ````, ```` ```` ````,

@@ -4,7 +4,7 @@ description: Qué hace falta para que el token no salga en fmt, slog, JSON ni en
 
 # Configuración de una factoría y su token
 
-Qué campos tiene el JSON y cómo se valida está en especificación §2.2, arquitectura §3.1 y
+Qué campos tiene el JSON y cómo se valida está en
 [`config.go`](/software-factory/engine/internal/config/config.go). Aquí va lo que no se ve ahí.
 
 ## El token (`config.Secret`)

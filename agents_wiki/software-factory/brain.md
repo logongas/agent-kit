@@ -1,17 +1,16 @@
 ---
-description: Qué rechaza la carga de un Brain además de lo que pide la especificación (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué lee y qué devuelve do-factory-siguiente-fase (la entrada, la salida estructurada, el caso Humano con dudas.md y commit sin push, los skills de fase de ~/.claude/skills/ y que el skill personal gana al del proyecto, cómo reconoce el merge de la rama de desarrollo), qué cambia en los skills de fase (la entrada, do-proyecto y el filtro de creando tests, fallo_entorno, k-wiki, planes desfasados, el «Al terminar» con fase.v1, do-proyecto lo cambia la persona), la tensión del motivo en planeando, lo visto en las sesiones reales, qué hacen do-factory-fusionar, do-factory-dudas y do-factory-cerrar (un lado que contiene al otro, do-proyecto como en HEAD o en MERGE_HEAD, merge --abort y reset --hard, ha_surgido que no se publica, los posteriores siempre de la persona, D-tope en dudas.md, la duda abierta fuera de la ronda, Aprobado por la persona (revisión), casilla contra comentario) y lo visto en sus sesiones, qué es proyecto/ (el README para los proyectos, la plantilla de issue opcional y el do-proyecto de ejemplo; embebido pero no copiado al sandbox ni en el hash de la plantilla, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
+description: Qué rechaza la carga de un Brain además de que haya fases, los cinco agentes, sus skills y la plantilla (brain.json estricto, fases que chocan por su slug, {fase} fuera del agente fase), en qué se separa Slug del slug de bash, qué hay que hacer al tocar k-wiki o la carpeta agents/, qué son do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, qué lee y qué devuelve do-factory-siguiente-fase (la entrada, la salida estructurada, el caso Humano con dudas.md y commit sin push, los skills de fase de ~/.claude/skills/ y que el skill personal gana al del proyecto, cómo reconoce el merge de la rama de desarrollo), qué cambia en los skills de fase (la entrada, do-proyecto y el filtro de creando tests, fallo_entorno, k-wiki, planes desfasados, el «Al terminar» con fase.v1, do-proyecto lo cambia la persona), la tensión del motivo en planeando, lo visto en las sesiones reales, qué hacen do-factory-fusionar, do-factory-dudas y do-factory-cerrar (un lado que contiene al otro, do-proyecto como en HEAD o en MERGE_HEAD, merge --abort y reset --hard, ha_surgido que no se publica, los posteriores siempre de la persona, D-tope en dudas.md, la duda abierta fuera de la ronda, Aprobado por la persona (revisión), casilla contra comentario) y lo visto en sus sesiones, qué es proyecto/ (el README para los proyectos, la plantilla de issue opcional y el do-proyecto de ejemplo; embebido pero no copiado al sandbox ni en el hash de la plantilla, POSIX sh, el filtro de test solo a -Dtest), cómo se lanzan los scripts de los skills, cómo descomprimir el tar del home y qué no cubre el hash de la plantilla.
 ---
 
 # El Brain (paquete `brain`)
 
 El Brain embebido y uno local con `--brain` se cargan por el mismo camino
-([`load.go`](/software-factory/engine/internal/brain/load.go)); lo que se valida está en
-arquitectura §3.5 y el formato de `brain.json` en especificación §4.2. Aquí va lo que no sale de
-ahí.
+([`load.go`](/software-factory/engine/internal/brain/load.go)); lo que se valida y el
+formato de `brain.json` están ahí. Aquí va lo que no se ve en ese código.
 
 ## `brain.json` se lee en modo estricto
 
-Además de lo que pide la arquitectura, la carga falla con (ADR-23 de [ADR.md](ADR.md)):
+Además de lo básico (que hay fases y no se repiten ni usan un nombre reservado, que están los cinco tipos de agente con skill, modelo y `timeout_s` mayor que 0, que cada skill existe y que está `plantilla/Dockerfile`), la carga falla con (ADR-23 de [ADR.md](ADR.md)):
 
 - un campo que no conoce, en la raíz o en un agente (una errata como `timeout` por `timeout_s`);
 - algo después del objeto JSON;
@@ -53,7 +52,8 @@ y descompone con NFKD (ADR-26). Lo que hay que saber al usarlo:
 ## Skills del Brain
 
 - `k-wiki` de `brain/java-angular/skills/` es una **copia exacta** de
-  [`/skills/global/k-wiki/`](/skills/global/k-wiki/): en el sandbox no hay agent-kit (arquitectura decisión 2). Al
+  [`/skills/global/k-wiki/`](/skills/global/k-wiki/): en el sandbox no hay agent-kit y el binario es
+  autosuficiente. Al
   cambiar `skills/global/k-wiki` hay que volver a copiarlo al Brain. Lo vigila
   `TestKWikiCopies` ([`embedded_test.go`](/software-factory/engine/internal/brain/embedded_test.go)),
   no el linter, y la prueba se salta si no encuentra los originales (el módulo copiado fuera de
@@ -121,7 +121,7 @@ de la versión en bash; lo que cambia es de dónde lee y qué devuelve.
 - **Los skills de fase se leen de `~/.claude/skills/`**, y el `SKILL.md` lo dice expresamente:
   prueba-bucle-ralph, y cualquier proyecto que venga de la versión en bash, trae en su
   `.claude/skills/` los `do-factory-*` de bash con los mismos nombres. Lo mismo vale para el propio
-  `/do-factory-siguiente-fase`: la especificación dice que un skill personal gana a uno del proyecto
+  `/do-factory-siguiente-fase`: un skill personal gana a uno del proyecto
   con el mismo nombre, y **se ha visto en sesiones reales**: en las tres sesiones de `decidir-fase`,
   en las cuatro de fase y en las siete de `fusionar` y `respuestas-*` del banco se cargó el de `~/.claude/skills/` y ningún `do-factory-*` del
   proyecto. Lo vigila `checkSkills` en cada caso del banco (ver
@@ -245,7 +245,7 @@ tienen el modo respuestas: el modo interactivo de la versión en bash ya no exis
 - **Lee `ronda.texto`**, con un bloque `#### D-nn · <pregunta>` por duda y sus casillas, como los
   pone la plantilla `dudas` o `tope` del Engine, y **`ronda.posteriores`** para los `D-nn: …`.
 - **Todos los `posteriores` son de la persona, sea cual sea su `autor`**, también los de la cuenta
-  del token (especificación §2.2): la fábrica ya ha comprobado los permisos. Lo prueba
+  del token: la fábrica ya ha comprobado los permisos. Lo prueba
   `respuestas-dudas-cuenta-token`.
 - **Devuelve `Pendiente`, `Humano` o `Cerrar`**: `Pendiente` con un commit `[Humano] Dudas
   resueltas: …` y un comentario `### Dudas resueltas` que acaba en `- **Desde**: <url>` (los commits
