@@ -42,12 +42,9 @@ En orden; cada paso enlaza con su sección.
 3. **Hacer el login de Claude en sbx**, una vez por máquina, a mano
    ([cómo](#el-login-de-claude-en-sbx)). `sbx secret ls -g` tiene que enseñar `anthropic` y no
    `github` ([por qué](#sin-secreto-github-en-sbx)).
-4. **Instalar el Engine** (hace falta Go 1.27.4 o posterior; ver [Instalar y compilar](#instalar-y-compilar)):
-
-   ```bash
-   go install github.com/logongas/agent-kit/software-factory/engine/cmd/software-factory@latest
-   ```
-
+4. **Instalar el Engine**: descargar el binario de la última
+   [release](https://github.com/logongas/agent-kit/releases), sin Go, o compilarlo con Go 1.27.4 o
+   posterior ([Instalar y compilar](#instalar-y-compilar)).
 5. **Preparar el proyecto**: la rama de desarrollo en GitHub y el skill `do-proyecto` en ella
    ([Preparar el proyecto](#preparar-el-proyecto)).
 6. **Crear el token clásico de GitHub** ([El token de GitHub](#el-token-de-github)).
@@ -102,21 +99,27 @@ se construye deja un tar temporal de más de 3 GB en la carpeta de trabajo.
 
 ## Instalar y compilar
 
-Con Go instalado:
+**Sin Go: el binario de una release.** En la página de
+[releases](https://github.com/logongas/agent-kit/releases) de GitHub hay, por cada versión, un
+`software-factory_<versión>_linux_amd64.tar.gz` con el binario y estos README. Solo hay versión para
+Linux x86-64, porque la fábrica depende de KVM, `sbx` y docker. El binario es estático: no necesita
+Go ni nada más.
 
 ```bash
-go install github.com/logongas/agent-kit/software-factory/engine/cmd/software-factory@latest
+tar xzf software-factory_<versión>_linux_amd64.tar.gz
+install -m 755 software-factory ~/bin/      # o a donde se quiera
 ```
 
-O desde una copia del repositorio, en esta carpeta:
+Cada release lleva un `checksums.txt` para comprobar la descarga (`sha256sum -c checksums.txt`).
+
+**Con Go instalado**, compilando desde una copia del repositorio, en esta carpeta:
 
 ```bash
 go build ./engine/cmd/software-factory      # deja ./software-factory
 ```
 
 Los Brains van dentro del binario: no hay que instalar nada más. `software-factory --help` enseña
-el uso y la versión: la revisión de git con la que se compiló o, con `go install`, la versión del
-módulo.
+el uso y la versión: la revisión de git con la que se compiló.
 
 ## Preparar sbx
 

@@ -1,0 +1,35 @@
+# Release del Engine: solo Linux x86-64, porque la fábrica depende de KVM, sbx y docker.
+# Se lanza desde .github/workflows/release.yml al subir una etiqueta vX.Y.Z.
+version: 2
+
+project_name: software-factory
+
+builds:
+  - id: software-factory
+    main: ./engine/cmd/software-factory
+    binary: software-factory
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+
+archives:
+  - id: software-factory
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_linux_amd64"
+    files:
+      - README.md
+      - DETALLES.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc

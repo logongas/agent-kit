@@ -16,6 +16,14 @@ se cuenta en [Linter](#linter).
 - `go.mod` lleva solo la línea `go` con la versión instalada, sin `toolchain`: si son iguales,
   `go mod tidy` la borra y escrita a mano `go build` pide pasar `go mod tidy` (ADR-01 de
   [ADR.md](ADR.md)).
+- La release la hace GoReleaser al subir una etiqueta `vX.Y.Z`: el workflow
+  [`/.github/workflows/release.yml`](/.github/workflows/release.yml) usa
+  [`/software-factory/.goreleaser.yaml`](/software-factory/.goreleaser.yaml) y publica en GitHub un
+  `tar.gz` con el binario y los README, más `checksums.txt`. Solo hay Linux x86-64 (la fábrica depende
+  de KVM, sbx y docker) y el binario sale estático (`CGO_ENABLED=0`). Para probar la configuración sin
+  publicar nada, desde `/software-factory/`: `goreleaser release --snapshot --clean` (deja `dist/`,
+  que `.gitignore` ignora). El nombre de la etiqueta no lleva el prefijo `software-factory/`, así que
+  Go no la toma por una versión del módulo.
 
 ## Lanzar el Engine a mano
 
