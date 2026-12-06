@@ -68,8 +68,9 @@ En orden; cada paso enlaza con su sección.
    ```
 
    La primera vez crea el tablero del proyecto y construye la plantilla del sandbox, y eso tarda unos
-   minutos. Mientras no pueda arrancar del todo, el log dice qué le falta. Con el tablero ya creado,
-   hay que apagar a mano en su web [una sincronización](#una-vez-en-la-web-del-tablero).
+   minutos. Mientras no pueda arrancar del todo, el log dice qué le falta. Opcional, una vez creado
+   el tablero: desactivar en su web la actualización automática del estado de los issues
+   ([explicación](#una-vez-en-la-web-del-tablero-opcional)).
 9. **Trabajar con ella**: abrir un issue, que entra en Backlog, y mover su tarjeta a **Pendiente**
    ([Trabajar con la fábrica](#trabajar-con-la-fábrica)).
 
@@ -278,12 +279,22 @@ configuración, el cerrojo) sale solo por la salida de errores.
 
 Lo que hace al arrancar, paso a paso, está en [DETALLES.md](DETALLES.md#qué-hace-al-arrancar).
 
-### Una vez, en la web del tablero
+### Una vez, en la web del tablero (opcional)
 
-Cuando el Engine haya creado el tablero, en la web del proyecto hay que apagar la
-sincronización automática del proyecto con el issue status de GitHub. La API de GitHub no deja leerla ni cambiarla,
-así que el Engine no la toca. Si se queda encendida no se rompe nada, porque manda el tablero: el
-siguiente movimiento de la fábrica vuelve a poner el issue status que toca.
+**Qué pasa.** Cada issue de GitHub tiene un estado propio, el *issue status* (por ejemplo *In
+progress* o *In review*). Un proyecto de GitHub, como el tablero de la fábrica, puede estar
+configurado para cambiar ese estado solo cuando mueves una tarjeta de columna. La fábrica ya pone ese
+estado ella misma cada vez que mueve una tarjeta (*In progress* en las fases, *In review* en Humano).
+
+**Qué hay que hacer.** Una vez, cuando el Engine haya creado el tablero, abre el proyecto en la web de
+GitHub y, en su configuración, desactiva esa actualización automática del estado del issue.
+
+**Por qué a mano.** La API de GitHub no deja ver si está activada ni cambiarla, así que el Engine no
+puede hacerlo por ti.
+
+**Si no lo haces** no se rompe nada: manda el tablero, y la próxima vez que la fábrica mueva el issue
+vuelve a poner el estado que toca. Lo único que puedes ver es que el estado de un issue cambie un
+momento por su cuenta. Dónde está exactamente el ajuste en la web de GitHub no lo he comprobado.
 
 ## Trabajar con la fábrica
 
