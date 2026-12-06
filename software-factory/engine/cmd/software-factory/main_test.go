@@ -14,8 +14,9 @@ import (
 	"testing"
 
 	softwarefactory "github.com/logongas/agent-kit/software-factory"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/lock"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
 
 func TestRunExitCodes(t *testing.T) {
@@ -181,8 +182,8 @@ func TestEngineLogsWhatItFoundAtStartup(t *testing.T) {
 func TestEngineStopsIfAnotherFactoryHasTheRepo(t *testing.T) {
 	file, dir := writeConfig(t, "java-angular", 0o600)
 	locks := t.TempDir()
-	repo := config.Repo{Owner: "duena", Name: "repo"}
-	other, err := lock.TryExclusive(filepath.Join(locks, "software-factory-"+repo.Slug()+".lock"))
+	repo := github.Repo{Owner: "duena", Name: "repo"}
+	other, err := lock.TryExclusive(filepath.Join(locks, "software-factory-"+config.Slug(repo)+".lock"))
 	if err != nil {
 		t.Fatal(err)
 	}

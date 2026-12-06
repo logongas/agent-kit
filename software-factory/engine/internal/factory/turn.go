@@ -11,12 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // turnCtx es lo que comparte la vuelta de un issue.
@@ -24,8 +26,8 @@ type turnCtx struct {
 	issue  github.Issue
 	box    string // el sandbox del issue
 	column string // la columna de la tarjeta al elegirlo: la fase anterior
-	// item es la tarjeta del issue en el tablero. move la vacía cuando falla, porque puede ser de un
-	// tablero que boardOp acaba de rehacer, y la pide otra vez a AddCard.
+	// item es la tarjeta del issue en el tablero. Move de managers/issues la devuelve vacía cuando
+	// falla, porque puede ser de un tablero que acaba de rehacer, y la pide otra vez a AddCard.
 	item   string
 	kind   string // telemetry.KindNormal o telemetry.KindAnswer
 	number int    // el número de la vuelta
@@ -33,9 +35,9 @@ type turnCtx struct {
 	// issue-N o con folderFail: discard lo tolera (ClosedBlock sin carpeta) y pushedClose devuelve
 	// folderFail antes de usarla.
 	folder string
-	// folderFail es el *failure de varias carpetas de planes que respond ha tolerado porque la ronda
+	// folderFail es el *infra.Failure de varias carpetas de planes que respond ha tolerado porque la ronda
 	// que aplica es fallos, que se aplica sin carpeta.
-	folderFail *failure
+	folderFail *infra.Failure
 	// devSHA es el commit de la rama de desarrollo que trae fusionar, si hay conflicto. land lo usa
 	// para ver qué llega con el merge y si se ha hecho con bloques de conflicto.
 	devSHA string
@@ -71,11 +73,11 @@ func (t *turnCtx) end(result, reason string) error {
 // respond. worked dice si ha elegido un issue. Tiene el cerrojo compartido del daemon de sbx de
 // principio a fin, salvo mientras infra espera.
 func (f *factory) turn(ctx context.Context) (worked bool, err error) {
-	if err := f.holdDaemon(ctx); err != nil {
+	if err := f.boxes.HoldDaemon(ctx); err != nil {
 		return false, err
 	}
 	defer func() {
-		if err := f.releaseShared(); err != nil {
+		if err := f.boxes.Release(); err != nil {
 			f.log.Warn("no se ha podido soltar el cerrojo del daemon de sbx", "err", err)
 		}
 	}()
@@ -103,43 +105,10 @@ func (f *factory) turn(ctx context.Context) (worked bool, err error) {
 	return true, nil
 }
 
-// holdDaemon deja el daemon de sbx listo para la vuelta: sin ninguna orden de
-// sbx en marcha, lo reinicia si lo pide, y después coge su cerrojo compartido.
-func (f *factory) holdDaemon(ctx context.Context) error {
-	err := f.infra(ctx, "mirar el daemon de sbx", func(ctx context.Context) error {
-		_, err := f.restartDaemon(ctx)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	return f.takeShared(ctx)
-}
-
-// takeShared coge el cerrojo compartido del daemon de sbx.
-func (f *factory) takeShared(ctx context.Context) error {
-	l, err := lock.Shared(ctx, f.daemonLock())
-	if err != nil {
-		return err
-	}
-	f.shared = l
-	return nil
-}
-
-// releaseShared suelta el cerrojo compartido del daemon de sbx, si lo tiene.
-func (f *factory) releaseShared() error {
-	if f.shared == nil {
-		return nil
-	}
-	err := f.shared.Release()
-	f.shared = nil
-	return err
-}
-
 // projectReady trae el clon y dice si el proyecto tiene el skill do-proyecto en origin/<rama>. Si
-// no lo tiene, no se coge ningún issue: con --run-once, errWouldWait.
+// no lo tiene, no se coge ningún issue: con --run-once, infra.ErrWouldWait.
 func (f *factory) projectReady(ctx context.Context) (bool, error) {
-	if err := f.fetchOrigin(ctx); err != nil {
+	if err := f.ws.Fetch(ctx); err != nil {
 		return false, err
 	}
 	missing, err := f.missingDoProyecto(ctx)
@@ -148,7 +117,7 @@ func (f *factory) projectReady(ctx context.Context) (bool, error) {
 	}
 	reason := "el proyecto no tiene el skill do-proyecto en origin/" + f.cfg.DevBranch + ": faltan " + strings.Join(missing, ", ")
 	if f.opts.RunOnce {
-		return false, fmt.Errorf("%w: %s", errWouldWait, reason)
+		return false, fmt.Errorf("%w: %s", infra.ErrWouldWait, reason)
 	}
 	f.log.Warn("no se coge ningún issue: "+reason, "espera", f.cfg.Wait)
 	return false, nil
@@ -161,24 +130,20 @@ func (f *factory) choose(ctx context.Context) (c choice, perms map[string]bool, 
 	var cards []github.Card
 	if err := f.infra(ctx, "leer el tablero", func(ctx context.Context) error {
 		var err error
-		cards, err = f.cards(ctx)
+		cards, err = f.issues.Cards(ctx)
 		return err
 	}); err != nil {
 		return choice{}, nil, err
 	}
-	var issues []github.Issue
-	if err := f.infra(ctx, "leer los issues abiertos", func(ctx context.Context) error {
-		var err error
-		issues, err = f.gh.OpenIssues(ctx)
-		return err
-	}); err != nil {
+	open, err := f.issues.OpenIssues(ctx)
+	if err != nil {
 		return choice{}, nil, err
 	}
-	f.syncBoard(ctx, cards, issues)
-	if err := f.removeOutOfLoop(ctx, cards); err != nil {
+	f.issues.SyncBoard(ctx, cards, open)
+	if err := f.boxes.RemoveOutOfLoop(ctx, inLoop(cards, f.brain.IsPhase)); err != nil {
 		return choice{}, nil, err
 	}
-	if err := f.closeCut(ctx, cards); err != nil {
+	if err := f.issues.CloseCut(ctx, cards); err != nil {
 		return choice{}, nil, err
 	}
 	perms = map[string]bool{}
@@ -188,10 +153,10 @@ func (f *factory) choose(ctx context.Context) (c choice, perms map[string]bool, 
 			return false
 		}
 		var ok bool
-		ok, permErr = f.canWrite(ctx, perms, login)
+		ok, permErr = f.issues.CanWrite(ctx, perms, login)
 		return ok
 	}
-	c, skips := pick(cards, issues, f.opts.Filter, canWrite, f.brain.IsPhase)
+	c, skips := pick(cards, open, f.opts.Filter, canWrite, f.brain.IsPhase)
 	if permErr != nil {
 		return choice{}, nil, permErr
 	}
@@ -204,23 +169,12 @@ func (f *factory) choose(ctx context.Context) (c choice, perms map[string]bool, 
 	return c, perms, nil
 }
 
-// canWrite dice si la cuenta login tiene permiso de escritura en el repositorio (write o admin), con
-// la caché perms de la vuelta: una pregunta a GitHub por cuenta y vuelta.
-func (f *factory) canWrite(ctx context.Context, perms map[string]bool, login string) (bool, error) {
-	if ok, known := perms[login]; known {
-		return ok, nil
-	}
-	var perm string
-	err := f.infra(ctx, "leer el permiso de "+login, func(ctx context.Context) error {
-		var err error
-		perm, err = f.gh.Permission(ctx, login)
-		return err
-	})
-	if err != nil {
-		return false, err
-	}
-	perms[login] = perm == "write" || perm == "admin"
-	return perms[login], nil
+// move pone la tarjeta del issue de la vuelta en el estado state y, después, su issue status (ver
+// Move de managers/issues), y deja en t.item la tarjeta que le queda.
+func (f *factory) move(ctx context.Context, t *turnCtx, state string) error {
+	var err error
+	t.item, err = f.issues.Move(ctx, t.issue.Number, t.issue.NodeID, t.item, state)
+	return err
 }
 
 // startTurn empieza la vuelta del issue elegido: escribe su línea iniciada en issues/<N>/ y la deja
@@ -233,7 +187,7 @@ func (f *factory) startTurn(c choice, perms map[string]bool) (*turnCtx, error) {
 	}
 	t := &turnCtx{
 		issue:  c.issue,
-		box:    sandbox.IssueName(sandbox.Prefix(f.cfg.Repo), n),
+		box:    sandboxes.IssueName(sandboxes.Prefix(f.cfg.Repo), n),
 		column: c.card.Column,
 		item:   c.card.ItemID,
 		kind:   telemetry.KindNormal,
@@ -265,22 +219,20 @@ func (f *factory) labeled(ctx context.Context, t *turnCtx) error {
 	n := t.issue.Number
 	// Antes de ponerla: si la respuesta de AddLabel se pierde, la etiqueta puede estar puesta.
 	defer func() {
-		// Con la parada ctx ya no vale, y la etiqueta se quita igual.
-		if err := f.gh.RemoveLabel(context.WithoutCancel(ctx), n, workingLabel); err != nil {
-			t.log.Warn("no se ha podido quitar la etiqueta", "etiqueta", workingLabel, "err", err)
+		// Con la parada ctx ya no vale, y la etiqueta se quita igual (UnmarkWorking).
+		if err := f.issues.UnmarkWorking(ctx, n); err != nil {
+			t.log.Warn("no se ha podido quitar la etiqueta", "etiqueta", issues.WorkingLabel, "err", err)
 		}
 	}()
-	err := asFailure(f.infra(ctx, "poner la etiqueta", func(ctx context.Context) error {
-		return f.gh.AddLabel(ctx, n, workingLabel)
-	}))
+	err := infra.AsFailure(f.issues.MarkWorking(ctx, n))
 	if err == nil {
-		err = asFailure(f.afterCut(t))
+		err = infra.AsFailure(f.afterCut(t))
 	}
 	if err == nil {
 		if t.kind == telemetry.KindAnswer {
-			err = asFailure(f.respond(ctx, t))
+			err = infra.AsFailure(f.respond(ctx, t))
 		} else {
-			err = asFailure(f.work(ctx, t))
+			err = infra.AsFailure(f.work(ctx, t))
 		}
 	}
 	return f.recordTurn(ctx, t, err)
@@ -314,10 +266,10 @@ func (f *factory) work(ctx context.Context, t *turnCtx) error {
 	}
 	if d.Phase == phaseError {
 		// Es un fallo de la vuelta, y un fallo no se comenta.
-		return &failure{reason: "Error: " + d.Reason}
+		return &infra.Failure{Reason: "Error: " + d.Reason}
 	}
 	change := f.texts.PhaseChange(comment.PhaseChangeData{Phase: d.Phase, Before: t.column, Reason: d.Reason})
-	if err := f.publish(ctx, t.issue.Number, change); err != nil {
+	if err := f.issues.Publish(ctx, t.issue.Number, change); err != nil {
 		return err
 	}
 	switch d.Phase {
@@ -330,42 +282,15 @@ func (f *factory) work(ctx context.Context, t *turnCtx) error {
 }
 
 // ensureIssueBranch deja issue-N en GitHub y traída al clon: si no existe, la crea desde
-// origin/<rama>. Va antes que todo lo que puede fallar en el issue, para que una ronda, también la
-// de fallos, tenga siempre un SHA de issue-N subido para su marca. El Fetch va después del push: si
-// su respuesta se pierde, git no mueve origin/issue-N en el clon, y el intento siguiente ya ve la
-// rama y no sube nada.
+// origin/<rama> (ver EnsureIssueBranch de managers/workspace).
 func (f *factory) ensureIssueBranch(ctx context.Context, t *turnCtx) error {
-	branch := issueBranch(t.issue.Number)
-	err := f.infra(ctx, "crear "+branch, func(ctx context.Context) error {
-		exists, err := f.gh.BranchExists(ctx, branch)
-		if err != nil || exists {
-			return err
-		}
-		if err := f.repo.Push(ctx, "origin/"+f.cfg.DevBranch, branch); err != nil {
-			return err
-		}
-		t.log.Info("rama del issue creada", "rama", branch, "desde", "origin/"+f.cfg.DevBranch)
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	return f.fetchOrigin(ctx)
-}
-
-// fetchOrigin trae al clon lo que hay en GitHub, dentro de infra.
-func (f *factory) fetchOrigin(ctx context.Context) error {
-	return f.infra(ctx, "traer el clon", func(ctx context.Context) error { return f.repo.Fetch(ctx, "origin") })
+	return f.ws.EnsureIssueBranch(ctx, t.issue.Number, f.issues.BranchExists)
 }
 
 // findFolder pone en t la carpeta_issue, la de planes del issue en origin/issue-N.
 func (f *factory) findFolder(ctx context.Context, t *turnCtx) error {
-	rev := "origin/" + issueBranch(t.issue.Number)
-	dirs, err := f.repo.Dirs(ctx, rev, f.cfg.Plans)
-	if err != nil {
-		return fmt.Errorf("leer las carpetas de planes de %s: %w", rev, err)
-	}
-	t.folder, err = issueFolder(f.cfg.Plans, t.issue.Number, t.issue.Title, dirs)
+	folder, err := f.ws.IssueFolder(ctx, t.issue.Number, t.issue.Title)
+	t.folder = folder
 	return err
 }
 
@@ -373,15 +298,12 @@ func (f *factory) findFolder(ctx context.Context, t *turnCtx) error {
 // origin/issue-N sea cual sea su estado, y devuelve ese
 // SHA, el de antes de la sesión.
 func (f *factory) prepareBox(ctx context.Context, t *turnCtx) (string, error) {
-	branch := issueBranch(t.issue.Number)
+	branch := workspace.IssueBranch(t.issue.Number)
 	ref := "refs/remotes/origin/" + branch
-	err := f.infra(ctx, "preparar el sandbox", func(ctx context.Context) error {
-		return f.boxErr(ctx, t.box, f.boxes.Prepare(ctx, t.box, branch, ref))
-	})
-	if err != nil {
+	if err := f.boxes.PrepareBox(ctx, t.box, branch, ref); err != nil {
 		return "", err
 	}
-	sha, err := f.repo.RevParse(ctx, ref)
+	sha, err := f.ws.RevParse(ctx, ref)
 	if err != nil {
 		return "", fmt.Errorf("leer origin/%s: %w", branch, err)
 	}
@@ -423,13 +345,13 @@ func (f *factory) askDoubts(ctx context.Context, t *turnCtx, doubts []agent.Doub
 // openRound publica round, el comentario que abre una ronda, mueve el issue de la vuelta a Humano y
 // borra su sandbox.
 func (f *factory) openRound(ctx context.Context, t *turnCtx, round string) error {
-	if err := f.publish(ctx, t.issue.Number, round); err != nil {
+	if err := f.issues.Publish(ctx, t.issue.Number, round); err != nil {
 		return err
 	}
 	if err := f.move(ctx, t, colHuman); err != nil {
 		return err
 	}
-	return f.removeBox(ctx, t)
+	return f.boxes.RemoveBox(ctx, t.box)
 }
 
 // runPhase lleva el issue a la fase de d, si no está ya, y lanza su agente en el sandbox, que está
@@ -460,7 +382,7 @@ func (f *factory) runPhase(ctx context.Context, t *turnCtx, d agent.PhaseDecisio
 	if err := json.Unmarshal(s.result, &r); err != nil {
 		return fmt.Errorf("leer la salida del agente de %s: %w", d.Phase, err)
 	}
-	return f.publish(ctx, t.issue.Number, f.texts.TurnReport(d.Phase, r, commentCommits(commits)))
+	return f.issues.Publish(ctx, t.issue.Number, f.texts.TurnReport(d.Phase, r, commentCommits(commits)))
 }
 
 // commitLeftovers hace en el sandbox, tras la sesión del agente de la fase phase (o de fusionar,
@@ -478,13 +400,6 @@ func (f *factory) commitLeftovers(ctx context.Context, t *turnCtx, phase, before
 	}
 	return f.infra(ctx, "guardar los restos de la sesión", func(ctx context.Context) error {
 		err := f.boxes.CommitLeftovers(ctx, t.box, "["+phase+"] restos sin commit", emptyMsg, before)
-		return f.boxErr(ctx, t.box, err)
-	})
-}
-
-// removeBox borra el sandbox de la vuelta.
-func (f *factory) removeBox(ctx context.Context, t *turnCtx) error {
-	return f.infra(ctx, "borrar el sandbox", func(ctx context.Context) error {
-		return f.boxErr(ctx, t.box, f.boxes.Remove(ctx, t.box))
+		return f.boxes.BoxErr(ctx, t.box, err)
 	})
 }

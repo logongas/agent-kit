@@ -2,83 +2,81 @@ package factory
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/brain"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/brain"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
 
 // factory es la factoría de un repositorio.
 type factory struct {
 	cfg     config.Config
-	run     proc.Runner
 	brain   brain.Brain
-	gh      github.Client
-	repo    git.Repo // lo crea Start (Open o Clone) cuando ya conoce el autor por defecto
-	boxes   sandbox.Sandboxes
+	retrier *infra.Retrier     // repite lo que falla por la infraestructura: f.infra
+	ws      *workspace.Manager // el clon del Engine: lo prepara Start cuando ya conoce el autor por defecto
+	boxes   *sandboxes.Manager // los sandboxes de la factoría: sus órdenes, el daemon, la plantilla y la limpieza
+	issues  *issues.Manager    // el issue en GitHub y su tablero: el tablero, los comentarios, la etiqueta y el cierre
+	machine func() error       // la comprobación de la máquina de Start
 	texts   comment.Texts
 	log     *slog.Logger
 	dirs    dirs
 	opts    Options
-	account github.Account
-	board   github.Board
-	fix     cloneFix
 	// backoff es el ritmo de las esperas de Run entre vueltas que acaban con error: cuánto dormir la
 	// próxima vez, no qué hacer con ningún issue.
-	backoff backoff
-	shared  lock.Lock // el cerrojo compartido del daemon de sbx, mientras la vuelta lo tiene
-	current *turnCtx  // la vuelta del issue en curso, para abandon; nil sin issue elegido
-
-	// Lo que la factoría usa de la máquina fuera de su carpeta de trabajo. New pone lo de verdad;
-	// las pruebas lo cambian por lo suyo.
-	url     string // el origin del clon
-	kvm     string
-	lockDir string // los cerrojos de la máquina
+	backoff infra.Backoff
+	current *turnCtx // la vuelta del issue en curso, para abandon; nil sin issue elegido
 }
 
 var _ Factory = (*factory)(nil)
 
 // Options son las opciones de la línea de órdenes que cambian lo que hace la factoría.
 type Options struct {
-	RunOnce bool // lo que tendría que esperar acaba con errWouldWait
+	RunOnce bool // lo que tendría que esperar acaba con infra.ErrWouldWait
 	Filter  Filter
 }
 
-// errWouldWait es lo que devuelve la factoría con --run-once cuando tendría que esperar, envuelto
-// con el motivo: main lo apunta y sale con 1.
-var errWouldWait = errors.New("con --run-once no se espera")
+// Managers son los managers con los que trabaja la factoría, ya hechos: los crea main (el Retrier y el
+// Manager de los sandboxes se necesitan el uno al otro, y eso se resuelve donde se crean) y la
+// factoría no sabe de qué herramientas salen.
+type Managers struct {
+	// Infra repite lo que falla por la infraestructura. Es el que usan los demás managers (por su
+	// Retry) y la vuelta.
+	Infra *infra.Retrier
+	// Boxes son los sandboxes de la factoría.
+	Boxes *sandboxes.Manager
+	// Workspace es el clon del Engine.
+	Workspace *workspace.Manager
+	// Issues son los issues de GitHub y su tablero.
+	Issues *issues.Manager
+	// Machine comprueba la máquina al arrancar (sandboxes.CheckMachine): el primer error que
+	// devuelve es fatal.
+	Machine func() error
+}
 
-// errQuota es la cuota de Claude agotada: la vuelta acaba con su línea
-// final cuota y Run espera antes de la siguiente.
-var errQuota = errors.New("cuota de Claude agotada")
-
-// New devuelve la factoría de cfg. No abre el clon: lo hace Start, cuando ya conoce el autor por
-// defecto de los commits.
-func New(cfg config.Config, run proc.Runner, b brain.Brain, gh github.Client, boxes sandbox.Sandboxes, texts comment.Texts, log *slog.Logger, opts Options) Factory {
+// New devuelve la factoría de cfg, con el Brain b, los managers m, los textos texts de los comentarios
+// y el log. No abre el clon: lo hace Start, cuando ya conoce el autor por defecto de los commits.
+func New(cfg config.Config, b brain.Brain, m Managers, texts comment.Texts, log *slog.Logger, opts Options) Factory {
 	return &factory{
 		cfg:     cfg,
-		run:     run,
 		brain:   b,
-		gh:      gh,
-		boxes:   boxes,
+		retrier: m.Infra,
+		ws:      m.Workspace,
+		boxes:   m.Boxes,
+		issues:  m.Issues,
+		machine: m.Machine,
 		texts:   texts,
 		log:     log,
 		dirs:    newDirs(cfg.Dir),
 		opts:    opts,
-		url:     cfg.Repo.URL(),
-		kvm:     "/dev/kvm",
-		lockDir: lock.Dir,
 	}
 }
 
@@ -127,15 +125,15 @@ func (f *factory) Run(ctx context.Context) error {
 		switch {
 		case stopped(ctx):
 			return nil
-		case err != nil && f.opts.RunOnce: // errWouldWait o errQuota: main sale con 1
+		case err != nil && f.opts.RunOnce: // infra.ErrWouldWait o infra.ErrQuota: main sale con 1
 			return err
-		case err != nil: // errQuota, o un error antes de elegir issue
-			d := f.backoff.next(err)
+		case err != nil: // infra.ErrQuota, o un error antes de elegir issue
+			d := f.backoff.Next(err)
 			f.log.Error("vuelta sin terminar", "err", err, "espera", d)
-			_ = sleep(ctx, d) // con la parada, el bucle acaba
+			_ = infra.Sleep(ctx, d) // con la parada, el bucle acaba
 			continue
 		}
-		f.backoff = backoff{}
+		f.backoff = infra.Backoff{}
 		if f.opts.RunOnce {
 			return nil
 		}
@@ -143,7 +141,7 @@ func (f *factory) Run(ctx context.Context) error {
 		if !worked {
 			wait = f.cfg.Wait
 		}
-		_ = sleep(ctx, wait)
+		_ = infra.Sleep(ctx, wait)
 	}
 	return nil
 }
@@ -152,30 +150,4 @@ func (f *factory) Run(ctx context.Context) error {
 // devuelve nil a propósito, y nilerr toma por un error perdido devolver nil tras ver ctx.Err().
 func stopped(ctx context.Context) bool {
 	return ctx.Err() != nil
-}
-
-// backoff son las esperas de infraestructura y de cuota: 1, 2, 5 y 10 minutos,
-// y después 10; con el cupo de GitHub agotado, hasta la hora que da GitHub y 5 s más. El vacío
-// empieza por 1.
-type backoff struct{ done int }
-
-// next es la espera siguiente tras el error err.
-func (b *backoff) next(err error) time.Duration {
-	steps := [...]time.Duration{time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute}
-	d := steps[min(b.done, len(steps)-1)]
-	b.done++
-	if e, ok := errors.AsType[*github.RateLimitError](err); ok {
-		d = max(time.Until(e.Reset), 0) + 5*time.Second
-	}
-	return d
-}
-
-// sleep espera d o a que se acabe ctx, y entonces devuelve su error.
-func sleep(ctx context.Context, d time.Duration) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(d):
-		return nil
-	}
 }

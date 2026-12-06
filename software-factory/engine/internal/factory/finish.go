@@ -11,11 +11,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // terminated es lo que hace work cuando decidir-fase da el issue por terminado: la red de seguridad
@@ -23,14 +26,14 @@ import (
 // no es un fallo de la vuelta: la siguiente lee la salida en el comentario. Si pasa, abre la ronda
 // cerrar.
 func (f *factory) terminated(ctx context.Context, t *turnCtx) error {
-	branch := issueBranch(t.issue.Number)
+	branch := workspace.IssueBranch(t.issue.Number)
 	ref := "refs/remotes/origin/" + branch
 	// land ha subido issue-N desde el host: si la respuesta del push se ha perdido, origin/issue-N
-	// del clon se ha quedado atrás, y de ahí sale el sandbox de la red (ADR-117).
-	if err := f.fetchOrigin(ctx); err != nil {
+	// del clon se ha quedado atrás, y de ahí sale el sandbox de la red (ADR-03 de agents_wiki/software-factory/managers/workspace/ADR.md).
+	if err := f.ws.Fetch(ctx); err != nil {
 		return err
 	}
-	sha, err := f.repo.RevParse(ctx, ref)
+	sha, err := f.ws.RevParse(ctx, ref)
 	if err != nil {
 		return fmt.Errorf("leer origin/%s: %w", branch, err)
 	}
@@ -39,7 +42,7 @@ func (f *factory) terminated(ctx context.Context, t *turnCtx) error {
 		return err
 	}
 	verification := f.texts.Verification(comment.VerificationData{Branch: branch, SHA: sha, OK: ok, Output: out})
-	if err := f.publish(ctx, t.issue.Number, verification); err != nil {
+	if err := f.issues.Publish(ctx, t.issue.Number, verification); err != nil {
 		return err
 	}
 	if !ok {
@@ -55,13 +58,13 @@ func (f *factory) terminated(ctx context.Context, t *turnCtx) error {
 func (f *factory) askClose(ctx context.Context, t *turnCtx, sha string) error {
 	n := t.issue.Number
 	dev := "origin/" + f.cfg.DevBranch
-	commits, err := f.repo.Log(ctx, dev+".."+sha)
+	commits, err := f.ws.Log(ctx, dev+".."+sha)
 	if err != nil {
-		return fmt.Errorf("leer los commits de %s para la ronda cerrar: %w", issueBranch(n), err)
+		return fmt.Errorf("leer los commits de %s para la ronda cerrar: %w", workspace.IssueBranch(n), err)
 	}
-	diff, err := f.repo.DiffStat(ctx, dev+"..."+sha)
+	diff, err := f.ws.DiffStat(ctx, dev+"..."+sha)
 	if err != nil {
-		return fmt.Errorf("leer los cambios de %s para la ronda cerrar: %w", issueBranch(n), err)
+		return fmt.Errorf("leer los cambios de %s para la ronda cerrar: %w", workspace.IssueBranch(n), err)
 	}
 	round := f.texts.CloseRound(comment.CloseData{
 		Marker:    comment.Marker{Kind: comment.RoundClose, Issue: n, SHA: sha},
@@ -86,7 +89,7 @@ func (f *factory) askClose(ctx context.Context, t *turnCtx, sha string) error {
 // respondiendo es un fallo del issue; si no, infraestructura. El sandbox se borra siempre al
 // acabar, también con la parada: no sirve para nada después.
 func (f *factory) safetyNet(ctx context.Context, t *turnCtx, branch, ref string) (ok bool, out string, err error) {
-	name := sandbox.VerifyName(sandbox.Prefix(f.cfg.Repo), branch)
+	name := sandboxes.VerifyName(sandboxes.Prefix(f.cfg.Repo), branch)
 	defer func() {
 		// Fuera de infra: con la parada no se puede esperar. Si se queda, lo borra la próxima red de
 		// esta misma rama, que mira antes si existe (prepareNet).
@@ -106,11 +109,20 @@ func (f *factory) safetyNet(ctx context.Context, t *turnCtx, branch, ref string)
 	elapsed := time.Since(start)
 	ok = exit.Code == 0 && !exit.TimedOut
 	t.log.Info("red de seguridad acabada", "rama", branch, "rc", exit.Code, "duración", elapsed, "bien", ok)
-	if err := t.tel.Append(safetyNetLine(t, start, elapsed, exit.Code, ok)); err != nil {
+	if err := t.tel.Append(telemetry.SafetyNetLine(t.issue.Number, t.number, netPhase(t), start, elapsed, exit.Code, ok)); err != nil {
 		// Como la línea de una sesión: solo es para las tablas de «Cerrado».
 		t.log.Warn("no se ha podido escribir la línea de la red de seguridad en la telemetría", "err", err)
 	}
 	return ok, out, nil
+}
+
+// netPhase es la fase de la línea de la red de seguridad de la vuelta t: Terminado en la vuelta
+// normal y Respondido en la de respuesta, donde va la del cierre.
+func netPhase(t *turnCtx) string {
+	if t.kind == telemetry.KindAnswer {
+		return colAnswered
+	}
+	return phaseFinished
 }
 
 // prepareNet deja listo el sandbox name de la red de seguridad, nuevo: si queda uno de una
@@ -119,23 +131,23 @@ func (f *factory) prepareNet(ctx context.Context, t *turnCtx, name, branch, ref 
 	return f.infra(ctx, "preparar el sandbox de la red de seguridad", func(ctx context.Context) error {
 		old, err := f.boxes.Exists(ctx, name)
 		if err != nil {
-			// Tal cual: Exists es la pregunta de boxErr, y si falla sbx no responde (infraestructura).
+			// Tal cual: Exists es la pregunta de BoxErr, y si falla sbx no responde (infraestructura).
 			return err
 		}
 		if old {
 			t.log.Info("se borra el sandbox de una red de seguridad cortada", "sandbox", name)
-			if err := f.boxErr(ctx, name, f.boxes.Remove(ctx, name)); err != nil {
+			if err := f.boxes.BoxErr(ctx, name, f.boxes.Remove(ctx, name)); err != nil {
 				return err
 			}
 		}
-		return f.boxErr(ctx, name, f.boxes.Prepare(ctx, name, branch, ref))
+		return f.boxes.BoxErr(ctx, name, f.boxes.Prepare(ctx, name, branch, ref))
 	})
 }
 
 // runNet lanza proyecto.sh verificar en el sandbox name, con sh para no depender del bit de
 // ejecución, y su salida y su salida de error juntas en issues/<N>/verificar.log.
 // Devuelve cómo ha acabado y esa salida.
-func (f *factory) runNet(ctx context.Context, t *turnCtx, name string) (exit sandbox.Exit, out string, err error) {
+func (f *factory) runNet(ctx context.Context, t *turnCtx, name string) (exit sbx.Exit, out string, err error) {
 	file, err := create(filepath.Join(f.dirs.issues, strconv.Itoa(t.issue.Number), "verificar.log"))
 	if err != nil {
 		return exit, "", fmt.Errorf("crear verificar.log: %w", err)
@@ -153,35 +165,6 @@ func (f *factory) runNet(ctx context.Context, t *turnCtx, name string) (exit san
 	return exit, string(data), nil
 }
 
-// safetyNetLine es la línea de telemetría de una red de seguridad de la vuelta de t, que empezó en
-// start, duró elapsed y acabó con el código rc. Como en la versión en bash, la
-// duración es lo que ha esperado la vuelta: desde antes de preparar el sandbox hasta que acaba la
-// orden. Su fase es Terminado en la vuelta normal y Respondido en la de respuesta, donde va la del
-// cierre, también como en bash. Ninguna red corre ya dentro de una sesión.
-func safetyNetLine(t *turnCtx, start time.Time, elapsed time.Duration, rc int, ok bool) telemetry.Line {
-	phase, result := phaseFinished, telemetry.ResultOK
-	if t.kind == telemetry.KindAnswer {
-		phase = colAnswered
-	}
-	if !ok {
-		result = telemetry.ResultBad
-	}
-	return telemetry.Line{
-		Date:          start,
-		StartMs:       start.UnixMilli(),
-		Issue:         t.issue.Number,
-		Turn:          t.number,
-		Phase:         phase,
-		Session:       telemetry.SessionSafetyNet,
-		Where:         telemetry.WhereVerify,
-		RC:            new(rc),
-		Result:        result,
-		Error:         new(!ok),
-		DurationMs:    elapsed.Milliseconds(),
-		InsideSession: new(false),
-	}
-}
-
 // closeAttempts son los intentos del cierre: un push rechazado porque alguien ha subido antes, a
 // issue-N o a la rama de desarrollo, empieza otro desde el Fetch.
 const closeAttempts = 3
@@ -189,58 +172,29 @@ const closeAttempts = 3
 // closeIssue fusiona el issue de la vuelta en la rama de desarrollo con un squash: es la respuesta
 // Cerrar a la ronda cerrar con el commit roundSHA. Hace hasta closeAttempts intentos con
 // closeAttempt; nada se fuerza, y tres intentos seguidos en los que alguien ha subido antes
-// (closeRaced) son un fallo de la vuelta, con el squash ya deshecho: el issue se queda en
+// (workspace.Raced) son un fallo de la vuelta, con el squash ya deshecho: el issue se queda en
 // Respondido.
 func (f *factory) closeIssue(ctx context.Context, t *turnCtx, roundSHA string) error {
 	var err error
 	for i := range closeAttempts {
 		err = f.closeAttempt(ctx, t, roundSHA)
-		if !closeRaced(err) {
+		if !workspace.Raced(err) {
 			return err
 		}
 		if i < closeAttempts-1 {
 			t.log.Info("alguien ha subido antes al cerrar: se empieza otra vez", "err", err)
 		}
 	}
-	return fmt.Errorf("%w: %w", &failure{reason: fmt.Sprintf("push rechazado %d veces", closeAttempts)}, err)
-}
-
-// errDevMoved es la rama de desarrollo que ha avanzado en GitHub mientras se fusionaba en issue-N: el
-// squash saldría de una rama de desarrollo que issue-N no tiene dentro.
-var errDevMoved = errors.New("la rama de desarrollo ha avanzado durante la fusión en issue-N")
-
-// closeRaced dice si err es de alguien que ha subido antes durante el intento, con el clon ya en la
-// rama de desarrollo como origin: pide otro intento.
-func closeRaced(err error) bool {
-	return errors.Is(err, git.ErrRejected) || errors.Is(err, errDevMoved)
-}
-
-// joinCleanup une cause con cleanup, el error de devolver el clon a la rama de desarrollo igual que
-// origin. Si cleanup falla, cause deja de pedir otro intento (closeRaced), porque el siguiente
-// partiría de un clon a medio deshacer: es un *failure con el motivo corto de cause, y los dos
-// errores solo van en su texto.
-func joinCleanup(cause, cleanup error) error {
-	if cleanup == nil || !closeRaced(cause) {
-		return errors.Join(cause, cleanup)
-	}
-	reason := "push rechazado"
-	if errors.Is(cause, errDevMoved) {
-		reason = errDevMoved.Error()
-	}
-	if fail := (*failure)(nil); errors.As(cause, &fail) {
-		reason = fail.reason
-	}
-	// Sin %w en cause: su cadena lleva el rechazo.
-	return fmt.Errorf("%w: %s; %w", &failure{reason: reason}, cause.Error(), cleanup)
+	return fmt.Errorf("%w: %w", &infra.Failure{Reason: fmt.Sprintf("push rechazado %d veces", closeAttempts)}, err)
 }
 
 // closeAttempt es un intento del cierre: trae la rama de desarrollo a issue-N, hace el squash con
 // la copia de la telemetría, le pasa la red de seguridad antes del push, lo sube, comprueba la
 // fusión y la termina. Si algo falla antes del push, deshace el squash: la rama de desarrollo local
 // queda como la remota y no se cierra ni se borra nada. Un error que envuelve git.ErrRejected o
-// errDevMoved es de alguien que ha subido antes, y pide otro intento.
+// workspace.ErrDevMoved es de alguien que ha subido antes, y pide otro intento.
 func (f *factory) closeAttempt(ctx context.Context, t *turnCtx, roundSHA string) error {
-	if err := f.fetchOrigin(ctx); err != nil {
+	if err := f.ws.Fetch(ctx); err != nil {
 		return err
 	}
 	if stop, err := f.devForClose(ctx, t); err != nil || stop {
@@ -251,19 +205,19 @@ func (f *factory) closeAttempt(ctx context.Context, t *turnCtx, roundSHA string)
 		return f.closeEmpty(ctx, t, roundSHA)
 	}
 	if err != nil {
-		return joinCleanup(err, f.undoSquash(ctx))
+		return workspace.JoinCleanup(err, f.ws.UndoSquash(ctx))
 	}
 	dev := f.cfg.DevBranch
-	// La red sale de la rama local del clon: el squash aún no está en GitHub (ADR-123).
+	// La red sale de la rama local del clon: el squash aún no está en GitHub (ADR-07 de agents_wiki/software-factory/factory/bucle/ADR.md).
 	ok, out, err := f.safetyNet(ctx, t, dev, "refs/heads/"+dev)
 	switch {
 	case err != nil:
-		return joinCleanup(err, f.undoSquash(ctx))
+		return workspace.JoinCleanup(err, f.ws.UndoSquash(ctx))
 	case !ok:
 		return f.closeNetFailed(ctx, t, out)
 	}
-	if err := f.pushBranch(ctx, dev, squash); err != nil {
-		return joinCleanup(err, f.undoSquash(ctx))
+	if err := f.ws.PushBranch(ctx, dev, squash); err != nil {
+		return workspace.JoinCleanup(err, f.ws.UndoSquash(ctx))
 	}
 	// Con la fusión en GitHub, la respuesta Cerrar ya está aplicada.
 	t.roundURL = ""
@@ -280,37 +234,22 @@ func (f *factory) closeAttempt(ctx context.Context, t *turnCtx, roundSHA string)
 // acaba. Si no, el merge va en el host, como en bringDevBranch, y si alguien ha subido antes a
 // issue-N su error envuelve git.ErrRejected.
 func (f *factory) devForClose(ctx context.Context, t *turnCtx) (stop bool, err error) {
-	inside, files, err := f.devConflicts(ctx, t)
+	inside, files, err := f.ws.DevConflicts(ctx, t.issue.Number)
 	switch {
 	case err != nil:
 		return false, err
 	case len(files) > 0:
 		return true, f.conflictAtClose(ctx, t, files)
 	case !inside:
-		if err := f.mergeOnHost(ctx, t); err != nil {
+		if err := f.ws.MergeOnHost(ctx, t.issue.Number); err != nil {
 			return false, err
 		}
-		return false, f.devStillInside(ctx, t)
+		return false, f.ws.DevStillInside(ctx, t.issue.Number)
 	}
-	if err := f.repo.SwitchDev(ctx); err != nil {
+	if err := f.ws.SwitchDev(ctx); err != nil {
 		return false, fmt.Errorf("volver a la rama de desarrollo: %w", err)
 	}
 	return false, nil
-}
-
-// devStillInside comprueba, tras el merge en el host, que la rama de desarrollo en la que queda el clon está
-// dentro de origin/issue-N. El Fetch de después del push puede traer commits que otro ha subido
-// mientras tanto: el squash los llevaría sin que issue-N los tenga, y es errDevMoved, otro intento.
-func (f *factory) devStillInside(ctx context.Context, t *turnCtx) error {
-	dev, branch := "origin/"+f.cfg.DevBranch, "origin/"+issueBranch(t.issue.Number)
-	inside, err := f.repo.IsAncestor(ctx, dev, branch)
-	switch {
-	case err != nil:
-		return fmt.Errorf("mirar si %s está dentro de %s: %w", dev, branch, err)
-	case !inside:
-		return errDevMoved
-	}
-	return nil
 }
 
 // conflictAtClose abre la ronda conflictos «al cerrar» con files, los ficheros que chocan al traer
@@ -319,9 +258,9 @@ func (f *factory) devStillInside(ctx context.Context, t *turnCtx) error {
 func (f *factory) conflictAtClose(ctx context.Context, t *turnCtx, files []string) error {
 	n := t.issue.Number
 	var shas [2]string
-	for i, branch := range []string{issueBranch(n), f.cfg.DevBranch} {
+	for i, branch := range []string{workspace.IssueBranch(n), f.cfg.DevBranch} {
 		var err error
-		if shas[i], err = f.repo.RevParse(ctx, "refs/remotes/origin/"+branch); err != nil {
+		if shas[i], err = f.ws.RevParse(ctx, "refs/remotes/origin/"+branch); err != nil {
 			return fmt.Errorf("leer origin/%s: %w", branch, err)
 		}
 	}
@@ -346,8 +285,7 @@ func (f *factory) squashIssue(ctx context.Context, t *turnCtx) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("leer la telemetría del issue: %w", err)
 	}
-	msg := fmt.Sprintf("feat(#%d): %s", n, t.issue.Title)
-	return f.repo.SquashCommit(ctx, "origin/"+issueBranch(n), msg, map[string][]byte{telemetryCopy(t.folder): data})
+	return f.ws.Squash(ctx, n, t.issue.Title, map[string][]byte{telemetryCopy(t.folder): data})
 }
 
 // telemetryCopy es la ruta en el repositorio de la copia de la telemetría que lleva el squash: la
@@ -365,19 +303,11 @@ func (f *factory) closeEmpty(ctx context.Context, t *turnCtx, roundSHA string) e
 	case err != nil:
 		return err
 	case squash == "":
-		return &failure{reason: "nada que fusionar"}
+		return &infra.Failure{Reason: "nada que fusionar"}
 	}
 	t.log.Info("la fusión ya estaba subida: se termina el cierre", "fusión", squash)
 	t.roundURL = ""
 	return f.finishClose(ctx, t, squash, checked)
-}
-
-// undoSquash deja la rama de desarrollo local como origin/<rama>: deshace el squash sin subir.
-func (f *factory) undoSquash(ctx context.Context) error {
-	if err := f.repo.ResetHard(ctx, "origin/"+f.cfg.DevBranch); err != nil {
-		return fmt.Errorf("deshacer el squash: %w", err)
-	}
-	return nil
 }
 
 // closeNetFailed es la red del cierre que falla con la salida out: deshace
@@ -385,7 +315,7 @@ func (f *factory) undoSquash(ctx context.Context) error {
 // Pendiente, de donde irá a Depurando. La Verificación deja la ronda aplicada. El sandbox de la
 // respuesta también se borra: con Cerrar no se queda nunca.
 func (f *factory) closeNetFailed(ctx context.Context, t *turnCtx, out string) error {
-	if err := f.undoSquash(ctx); err != nil {
+	if err := f.ws.UndoSquash(ctx); err != nil {
 		return err
 	}
 	t.log.Info("la red de seguridad del cierre falla: no se sube nada y el issue vuelve a Pendiente")
@@ -396,7 +326,7 @@ func (f *factory) closeNetFailed(ctx context.Context, t *turnCtx, out string) er
 	if err := f.move(ctx, t, colPending); err != nil {
 		return err
 	}
-	return f.removeBox(ctx, t)
+	return f.boxes.RemoveBox(ctx, t.box)
 }
 
 // checkClose comprueba la fusión ya subida, squash: squash en la historia de origin/<rama>, aunque
@@ -404,25 +334,25 @@ func (f *factory) closeNetFailed(ctx context.Context, t *turnCtx, out string) er
 // Devuelve el SHA de origin/issue-N comprobado. Si no cuadra, abre la ronda fallos con lo que no
 // cuadra y devuelve "": la fusión ya está en GitHub, así que no se deshace nada ni se arregla sola.
 func (f *factory) checkClose(ctx context.Context, t *turnCtx, squash string) (string, error) {
-	// Tras un push desde el host, el clon solo vale después de un Fetch (ADR-117).
-	if err := f.fetchOrigin(ctx); err != nil {
+	// Tras un push desde el host, el clon solo vale después de un Fetch (ADR-03 de agents_wiki/software-factory/managers/workspace/ADR.md).
+	if err := f.ws.Fetch(ctx); err != nil {
 		return "", err
 	}
 	n := t.issue.Number
-	dev, issue := "refs/remotes/origin/"+f.cfg.DevBranch, "refs/remotes/origin/"+issueBranch(n)
-	checked, err := f.repo.RevParse(ctx, issue)
+	dev, issue := "refs/remotes/origin/"+f.cfg.DevBranch, "refs/remotes/origin/"+workspace.IssueBranch(n)
+	checked, err := f.ws.RevParse(ctx, issue)
 	if err != nil {
 		return "", fmt.Errorf("leer %s: %w", issue, err)
 	}
-	inside, err := f.contains(ctx, dev, squash)
+	inside, err := f.ws.Contains(ctx, dev, squash)
 	if err != nil {
 		return "", err
 	}
 	mismatch := &comment.Mismatch{DevBranch: f.cfg.DevBranch, SHA: squash, Title: t.issue.Title}
 	if inside {
-		diff, err := f.repo.ChangedFiles(ctx, squash, issue)
+		diff, err := f.ws.ChangedFiles(ctx, squash, issue)
 		if err != nil {
-			return "", fmt.Errorf("comparar la fusión con %s: %w", issueBranch(n), err)
+			return "", fmt.Errorf("comparar la fusión con %s: %w", workspace.IssueBranch(n), err)
 		}
 		if mismatch.Files = mergeDiff(diff, telemetryCopy(t.folder)); len(mismatch.Files) == 0 {
 			return checked, nil
@@ -449,13 +379,13 @@ func mergeDiff(diff []string, telemetryPath string) []string {
 // después de la ronda. Con checked "" (no se ha podido comprobar) issue-N se conserva.
 func (f *factory) finishClose(ctx context.Context, t *turnCtx, squash, checked string) error {
 	n := t.issue.Number
-	branch := issueBranch(n)
+	branch := workspace.IssueBranch(n)
 	if squash != "" {
-		remote, err := f.remoteSHA(ctx, branch)
+		remote, err := f.ws.RemoteSHA(ctx, branch)
 		if err != nil {
 			return err
 		}
-		block, err := closedTelemetry(t)
+		block, err := telemetry.ClosedBlockOf(t.tel, t.folder)
 		if err != nil {
 			return err
 		}
@@ -468,36 +398,14 @@ func (f *factory) finishClose(ctx context.Context, t *turnCtx, squash, checked s
 			BranchSHA:  remote,
 			Telemetry:  block,
 		})
-		if err := f.publish(ctx, n, closed); err != nil {
+		if err := f.issues.Publish(ctx, n, closed); err != nil {
 			return err
 		}
 	}
-	if err := f.deleteIssueBranch(ctx, t, checked); err != nil {
+	if err := f.ws.DeleteIssueBranch(ctx, n, checked); err != nil {
 		return err
 	}
 	return f.closeOut(ctx, t, github.CloseCompleted)
-}
-
-// deleteIssueBranch borra issue-N en GitHub solo si sigue en checked: lo que alguien haya subido
-// después de la comprobación no se borra, se conserva y se apunta en el log. El clon no tiene ramas
-// issue-N locales que borrar.
-func (f *factory) deleteIssueBranch(ctx context.Context, t *turnCtx, checked string) error {
-	branch := issueBranch(t.issue.Number)
-	return f.infra(ctx, "borrar "+branch, func(ctx context.Context) error {
-		remote, err := f.repo.RemoteSHA(ctx, branch)
-		switch {
-		case err != nil || remote == "":
-			return err
-		case remote != checked:
-			t.log.Warn("la rama se conserva en GitHub: ha cambiado después de la comprobación", "rama", branch, "en", remote, "comprobada", checked)
-			return nil
-		}
-		if err := f.repo.DeleteRemoteBranch(ctx, branch); err != nil {
-			return err
-		}
-		t.log.Info("rama borrada en GitHub", "rama", branch)
-		return nil
-	})
 }
 
 // discard cierra sin fusionar el issue de la vuelta, como ha pedido la persona en la ronda de URL
@@ -505,11 +413,11 @@ func (f *factory) deleteIssueBranch(ctx context.Context, t *turnCtx, checked str
 // y después closeOut, que lo cierra como not planned lo último.
 func (f *factory) discard(ctx context.Context, t *turnCtx, from string) error {
 	n := t.issue.Number
-	remote, err := f.remoteSHA(ctx, issueBranch(n))
+	remote, err := f.ws.RemoteSHA(ctx, workspace.IssueBranch(n))
 	if err != nil {
 		return err
 	}
-	block, err := closedTelemetry(t)
+	block, err := telemetry.ClosedBlockOf(t.tel, t.folder)
 	if err != nil {
 		return err
 	}
@@ -520,45 +428,20 @@ func (f *factory) discard(ctx context.Context, t *turnCtx, from string) error {
 	return f.closeOut(ctx, t, github.CloseNotPlanned)
 }
 
-// closedTelemetry es el bloque de telemetría de «Cerrado» o «Cerrado sin fusionar» de la vuelta t.
-// Se compone ahora, con la sesión de respuesta y la red del cierre; la línea final de la vuelta se
-// escribe después y solo queda en issues/<N>/.
-func closedTelemetry(t *turnCtx) (string, error) {
-	lines, err := t.tel.Lines()
-	if err != nil {
-		return "", fmt.Errorf("leer la telemetría del issue: %w", err)
-	}
-	return telemetry.ClosedBlock(lines, t.folder), nil
-}
-
 // closeOut es el final del cierre y del descarte tras su comentario:
 // borra el sandbox del issue, si existe, pasa la tarjeta a Hecho y, lo último, cierra el issue con
 // reason. Así una caída deja el issue abierto, y lo termina la vuelta siguiente o, ya en Hecho, la
-// limpieza (closeCut).
+// limpieza (CloseCut de managers/issues).
 func (f *factory) closeOut(ctx context.Context, t *turnCtx, reason github.CloseReason) error {
-	if err := f.removeBox(ctx, t); err != nil {
+	if err := f.boxes.RemoveBox(ctx, t.box); err != nil {
 		return err
 	}
 	if err := f.move(ctx, t, colDone); err != nil {
 		return err
 	}
-	n := t.issue.Number
-	if err := f.infra(ctx, fmt.Sprintf("cerrar el issue %d", n), func(ctx context.Context) error {
-		return f.gh.Close(ctx, n, reason)
-	}); err != nil {
+	if err := f.issues.Close(ctx, t.issue.Number, reason); err != nil {
 		return err
 	}
 	t.log.Info("issue cerrado", "motivo", reason)
 	return nil
-}
-
-// remoteSHA es el SHA de branch en GitHub, "" si no existe, leído dentro de infra.
-func (f *factory) remoteSHA(ctx context.Context, branch string) (string, error) {
-	var sha string
-	err := f.infra(ctx, "leer "+branch+" en GitHub", func(ctx context.Context) error {
-		var err error
-		sha, err = f.repo.RemoteSHA(ctx, branch)
-		return err
-	})
-	return sha, err
 }

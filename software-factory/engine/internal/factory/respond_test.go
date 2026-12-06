@@ -11,13 +11,19 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // humanAnswer es una respuesta Humano válida de respuestas-*.
@@ -45,30 +51,30 @@ func answerEnvWith(t *testing.T, opts Options, kind comment.RoundKind, files map
 	t.Helper()
 	e = newStartEnv(t)
 	n = e.issueIn(colAnswered)
-	sha = e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "plan", files)
+	sha = e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "plan", files)
 	if kind != "" {
-		e.gh.addComment(n, "fabrica", roundBody(kind, n, sha))
+		e.gh.AddComment(n, "fabrica", roundBody(kind, n, sha))
 	}
 	f = e.started(t, opts)
-	f.repo = git.Open(pushesInWrites{Runner: f.run, gh: e.gh}, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
+	e.run.hook(func(r proc.Runner) proc.Runner { return pushesInWrites{Runner: r, gh: e.gh} })
 	return e, f, n, sha
 }
 
 // answering es el «agente» de una vuelta de respuesta: solo hace sesiones de kind, que escriben out
 // tras hacer work, si no es nil.
-func answering(t *testing.T, kind agent.Kind, out string, exit sandbox.Exit, work func(ctx context.Context, t *testing.T, dir string)) agentFunc {
-	return byKind(t, map[agent.Kind]agentFunc{kind: agentDoing(t, out, exit, work)})
+func answering(t *testing.T, kind agent.Kind, out string, exit sbx.Exit, work func(ctx context.Context, t *testing.T, dir string)) fakes.AgentFunc {
+	return byKind(t, map[agent.Kind]fakes.AgentFunc{kind: agentDoing(t, out, exit, work)})
 }
 
 // answerCommit es el trabajo de un agente respuestas-* que hace un commit en la carpeta del issue.
 func answerCommit(ctx context.Context, t *testing.T, dir string) {
-	agentCommit(ctx, t, dir, "[Humano] Dudas resueltas", testFolder+"/dudas.md")
+	fakes.AgentCommit(ctx, t, dir, "[Humano] Dudas resueltas", testFolder+"/dudas.md")
 }
 
 // answerWrites son las escrituras de una vuelta de respuesta del issue 1, que estaba en Respondido,
 // con las de work o respond entre la etiqueta puesta y quitada.
 func answerWrites(work ...string) []string {
-	return slices.Concat([]string{"status #1 In progress", "label #1 +" + workingLabel}, work, []string{"label #1 -" + workingLabel})
+	return slices.Concat([]string{"status #1 In progress", "label #1 +" + issues.WorkingLabel}, work, []string{"label #1 -" + issues.WorkingLabel})
 }
 
 // sessionResults da «sesión resultado» de cada línea de sesión de la telemetría del issue n, sin las
@@ -93,137 +99,40 @@ func sessionResults(t *testing.T, e *startEnv, n int) []string {
 func requireUntouched(t *testing.T, e *startEnv, f *factory, n int, sha string) {
 	t.Helper()
 	requireRemote(t, f, n, sha)
-	if want := answerWrites(); !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if want := answerWrites(); !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	if col := e.gh.cardOf(n).column; col != colAnswered {
+	if col := e.gh.CardOf(n).Column; col != colAnswered {
 		t.Errorf("el issue está en %s; se esperaba en Respondido", col)
 	}
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
-	}
-}
-
-// lastRoundCase es un caso de TestLastRound: los comentarios del issue, en orden, y lo que da
-// lastRound.
-type lastRoundCase struct {
-	name     string
-	comments []struct{ author, body string }
-	want     int64 // el ID del comentario de la ronda, el puesto en comments contando desde 1; 0 sin ronda
-	marker   comment.Marker
-	valid    bool
-	open     bool
-	closed   string
-}
-
-func lastRoundCases() []lastRoundCase {
-	sha := strings.Repeat("a", 40)
-	doubts := comment.Marker{Kind: comment.RoundDoubts, Issue: 1, SHA: sha}
-	closing := comment.Marker{Kind: comment.RoundClose, Issue: 1, SHA: sha}
-	round := comment.Round(doubts, "Dudas: falta tu respuesta", "persona", "responde")
-	closeRound := comment.Round(closing, "Listo para cerrar", "persona", "responde")
-	type c = struct{ author, body string }
-	return []lastRoundCase{
-		{name: "sin comentarios"},
-		{name: "sin ronda", comments: []c{{"fabrica", factoryComment("### Fase: Planeando")}, {"persona", "hola"}}},
-		{
-			name:     "marca mal formada",
-			comments: []c{{"fabrica", comment.Mark + "\n<!-- factory:humano:dudas:1:abc1234 -->\n### Dudas"}},
-			want:     1, open: true,
-		},
-		{
-			name:     "marca citada fuera de la segunda línea",
-			comments: []c{{"fabrica", comment.Mark + "\n### Dudas: falta tu respuesta\n" + doubts.String()}},
-		},
-		{name: "ronda de otra cuenta con las marcas", comments: []c{{"persona", round}}},
-		{name: "ronda", comments: []c{{"fabrica", factoryComment("### Fase: Humano")}, {"fabrica", round}}, want: 2, marker: doubts, valid: true, open: true},
-		{name: "ronda de la cuenta del token con otras mayúsculas", comments: []c{{"Fabrica", round}}, want: 1, marker: doubts, valid: true, open: true},
-		{
-			name: "ronda seguida de «Falta algo en tu respuesta»",
-			comments: []c{
-				{"fabrica", round},
-				{"persona", "D-01: Archivar"},
-				{"fabrica", factoryComment("### Falta algo en tu respuesta")},
-				{"fabrica", factoryComment("### Respuesta no recogida")},
-				{"fabrica", factoryComment("### Falta algo en tu conflicto")},
-			},
-			want: 1, marker: doubts, valid: true, open: true,
-		},
-		{
-			name:     "ronda seguida de la respuesta aplicada",
-			comments: []c{{"fabrica", round}, {"fabrica", factoryComment("### Dudas resueltas")}},
-			want:     1, marker: doubts, valid: true,
-		},
-		{
-			name:     "ronda seguida de «Cerrado»",
-			comments: []c{{"fabrica", closeRound}, {"fabrica", factoryComment("### Cerrado")}},
-			want:     1, marker: closing, valid: true, closed: closedMerged,
-		},
-		{
-			name:     "ronda seguida de «Cerrado sin fusionar»",
-			comments: []c{{"fabrica", round}, {"fabrica", factoryComment("### Cerrado sin fusionar")}},
-			want:     1, marker: doubts, valid: true, closed: closedUnmerged,
-		},
-		{
-			name: "comentarios de la cuenta del token sin la marca",
-			comments: []c{
-				{"fabrica", round},
-				{"fabrica", "### Cerrado\nlo cierro yo"},
-				{"fabrica", "### Dudas resueltas\nD-01: Archivar"},
-			},
-			want: 1, marker: doubts, valid: true, open: true,
-		},
-		{
-			name:     "la última de dos rondas",
-			comments: []c{{"fabrica", round}, {"fabrica", factoryComment("### Dudas resueltas")}, {"fabrica", closeRound}},
-			want:     3, marker: closing, valid: true, open: true,
-		},
-	}
-}
-
-func TestLastRound(t *testing.T) {
-	for _, tc := range lastRoundCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			comments := make([]github.Comment, len(tc.comments))
-			for i, c := range tc.comments {
-				comments[i] = github.Comment{ID: int64(i + 1), Author: c.author, Body: c.body}
-			}
-			r := lastRound(comments, "fabrica")
-			var got int64
-			if r.comment != nil {
-				got = r.comment.ID
-			}
-			if got != tc.want || r.marker != tc.marker || r.valid != tc.valid || r.open != tc.open || r.closed != tc.closed {
-				t.Errorf("lastRound = comentario %d, %+v, válida %v, abierta %v, cerrada %q; se esperaba %d, %+v, %v, %v, %q",
-					got, r.marker, r.valid, r.open, r.closed, tc.want, tc.marker, tc.valid, tc.open, tc.closed)
-			}
-		})
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 }
 
 func TestRoundProblem(t *testing.T) {
 	sha, head := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	c := &github.Comment{ID: 1}
-	open := func(kind comment.RoundKind) roundInfo {
-		return roundInfo{comment: c, marker: comment.Marker{Kind: kind, Issue: 1, SHA: sha}, valid: true, open: true}
+	open := func(kind comment.RoundKind) issues.Round {
+		return issues.Round{Comment: c, Marker: comment.Marker{Kind: kind, Issue: 1, SHA: sha}, Valid: true, Open: true}
 	}
 	applied := open(comment.RoundDoubts)
-	applied.open = false
+	applied.Open = false
 	other := open(comment.RoundDoubts)
-	other.marker.Issue = 2
+	other.Marker.Issue = 2
 	conflicts := open(comment.RoundConflicts)
-	conflicts.marker.DevSHA = head
+	conflicts.Marker.DevSHA = head
 	moved := "`issue-1` ya no parte de " + sha + ", el commit de la ronda"
 	for _, tc := range []struct {
 		name      string
-		r         roundInfo
+		r         issues.Round
 		head      string
 		descends  bool
 		badEditor string
 		want      string
 	}{
 		{name: "sin ronda", head: sha, want: "no hay ningún comentario de la fábrica que abra una ronda"},
-		{name: "marca mal formada", r: roundInfo{comment: c, open: true}, head: sha, want: "la marca de la última ronda está mal formada"},
+		{name: "marca mal formada", r: issues.Round{Comment: c, Open: true}, head: sha, want: "la marca de la última ronda está mal formada"},
 		{name: "ronda ya aplicada", r: applied, head: sha, want: "la última ronda ya se aplicó"},
 		{name: "ronda de otro issue", r: other, head: sha, want: "la última ronda es del issue 2, no de este"},
 		{
@@ -304,8 +213,8 @@ func pastTurns(t *testing.T, e *startEnv, n int) {
 func requireNotCollected(t *testing.T, e *startEnv, n int, reason string) {
 	t.Helper()
 	want := answerWrites("comment #1: ### Respuesta no recogida", "column #1 Humano", "status #1 In review")
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	body := lastComment(e, n)
 	if !strings.Contains(body, "@persona, no he recogido tus respuestas: "+reason+".") {
@@ -314,7 +223,7 @@ func requireNotCollected(t *testing.T, e *startEnv, n int, reason string) {
 	if _, found, _ := comment.ParseMarker(body); found {
 		t.Errorf("«Respuesta no recogida» lleva marca de ronda:\n%s", body)
 	}
-	if prepares, runs := countCalls(e.sbx.calls, "Prepare"), countCalls(e.sbx.calls, "Run"); prepares+runs != 0 {
+	if prepares, runs := countCalls(e.sbx.Calls, "Prepare"), countCalls(e.sbx.Calls, "Run"); prepares+runs != 0 {
 		t.Errorf("%d Prepare y %d Run; no se esperaba ninguno", prepares, runs)
 	}
 }
@@ -337,8 +246,8 @@ func requireCountsReset(t *testing.T, e *startEnv, n int) {
 func TestRespondDoesNotCollectTheAnswer(t *testing.T) {
 	// edited pone como editores del último comentario del issue n a logins.
 	edited := func(e *startEnv, n int, logins ...string) {
-		comments := e.gh.issues[n-1].comments
-		e.gh.editors[comments[len(comments)-1].NodeID] = logins
+		comments := e.gh.Issues[n-1].Comments
+		e.gh.CommentEditors[comments[len(comments)-1].NodeID] = logins
 	}
 	for _, tc := range []struct {
 		name string
@@ -346,51 +255,51 @@ func TestRespondDoesNotCollectTheAnswer(t *testing.T) {
 		prepare func(t *testing.T, e *startEnv, n int, sha string) string
 	}{
 		{"sin ronda", func(_ *testing.T, e *startEnv, n int, _ string) string {
-			e.gh.addComment(n, "fabrica", factoryComment("### Fase: Planeando"))
+			e.gh.AddComment(n, "fabrica", factoryComment("### Fase: Planeando"))
 			return "no hay ningún comentario de la fábrica que abra una ronda"
 		}},
 		{"marca mal formada", func(_ *testing.T, e *startEnv, n int, sha string) string {
-			e.gh.addComment(n, "fabrica", comment.Mark+"\n<!-- factory:humano:dudas:1:"+sha[:7]+" -->\n### Dudas: falta tu respuesta")
+			e.gh.AddComment(n, "fabrica", comment.Mark+"\n<!-- factory:humano:dudas:1:"+sha[:7]+" -->\n### Dudas: falta tu respuesta")
 			return "la marca de la última ronda está mal formada"
 		}},
 		{"editada por una cuenta sin permiso", func(_ *testing.T, e *startEnv, n int, sha string) string {
-			e.gh.addComment(n, "fabrica", roundBody(comment.RoundDoubts, n, sha))
+			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundDoubts, n, sha))
 			edited(e, n, "persona", "intrusa")
 			return "el comentario de la ronda lo ha editado @intrusa, que no tiene permiso de escritura"
 		}},
 		{"editada por ghost", func(_ *testing.T, e *startEnv, n int, sha string) string {
-			e.gh.addComment(n, "fabrica", roundBody(comment.RoundDoubts, n, sha))
+			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundDoubts, n, sha))
 			edited(e, n, "ghost")
 			return "el comentario de la ronda lo ha editado @ghost, que no tiene permiso de escritura"
 		}},
 		{"ronda de otro issue", func(_ *testing.T, e *startEnv, n int, sha string) string {
-			e.gh.addComment(n, "fabrica", roundBody(comment.RoundDoubts, 2, sha))
+			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundDoubts, 2, sha))
 			return "la última ronda es del issue 2, no de este"
 		}},
 		{"issue-1 cambiada", func(t *testing.T, e *startEnv, n int, sha string) string {
-			e.gh.addComment(n, "fabrica", roundBody(comment.RoundDoubts, n, sha))
-			head := e.pushOn(t, issueBranch(n), issueBranch(n), "de la persona", map[string]string{"README.md": "otro\n"})
+			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundDoubts, n, sha))
+			head := e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "de la persona", map[string]string{"README.md": "otro\n"})
 			return "`issue-1` ha cambiado desde la ronda (la ronda es de " + sha + " y la rama está en " + head + ")"
 		}},
 		{"issue-1 borrada", func(t *testing.T, e *startEnv, n int, sha string) string {
-			e.gh.addComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
-			setupGit(t, e.origin, "branch", "-D", issueBranch(n))
+			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
+			setupGit(t, e.origin, "branch", "-D", workspace.IssueBranch(n))
 			return "`issue-1` ya no parte de " + sha + ", el commit de la ronda"
 		}},
 		{"ronda cerrar con un commit que el clon no tiene", func(_ *testing.T, e *startEnv, n int, _ string) string {
 			// Como tras reclonar con issue-N reescrita: el commit de la ronda ya no está en ningún sitio.
 			lost := strings.Repeat("b", 40)
-			e.gh.addComment(n, "fabrica", roundBody(comment.RoundClose, n, lost))
+			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundClose, n, lost))
 			return "`issue-1` ya no parte de " + lost + ", el commit de la ronda"
 		}},
 		{"ronda fallos con un commit que el clon no tiene", func(_ *testing.T, e *startEnv, n int, _ string) string {
 			lost := strings.Repeat("b", 40)
-			e.gh.addComment(n, "fabrica", roundBody(comment.RoundFailures, n, lost))
+			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundFailures, n, lost))
 			return "`issue-1` ya no parte de " + lost + ", el commit de la ronda"
 		}},
 		{"ronda fallos con issue-1 borrada y un commit que no está en la rama de desarrollo", func(t *testing.T, e *startEnv, n int, sha string) string {
-			e.gh.addComment(n, "fabrica", roundBody(comment.RoundFailures, n, sha))
-			setupGit(t, e.origin, "branch", "-D", issueBranch(n))
+			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundFailures, n, sha))
+			setupGit(t, e.origin, "branch", "-D", workspace.IssueBranch(n))
 			return "`issue-1` ya no parte de " + sha + ", el commit de la ronda"
 		}},
 	} {
@@ -414,13 +323,13 @@ func TestRespondDoesNotCollectTheAnswer(t *testing.T) {
 // recoge otra vez.
 func TestRespondToAnAppliedRound(t *testing.T) {
 	e, f, n, _ := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
-	e.sbx.agent = answering(t, agent.AnswersDoubts, claudeOutput(pendingAnswer), sandbox.Exit{}, answerCommit)
+	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(pendingAnswer), sbx.Exit{}, answerCommit)
 	runOnce(t, e, f, nil)
-	if col := e.gh.cardOf(n).column; col != colPending {
+	if col := e.gh.CardOf(n).Column; col != colPending {
 		t.Fatalf("tras la respuesta, el issue está en %s; se esperaba en Pendiente", col)
 	}
-	e.gh.putCard(n, colAnswered)
-	e.gh.writes, e.sbx.calls = nil, nil
+	e.gh.PutCard(n, colAnswered)
+	e.gh.Writes, e.sbx.Calls = nil, nil
 	runOnce(t, e, f, nil)
 
 	requireNotCollected(t, e, n, "la última ronda ya se aplicó")
@@ -436,26 +345,26 @@ func TestRespondAppliesPendingToDoubts(t *testing.T) {
 	e, f, n, sha := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
 	dev := e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "en desarrollo", map[string]string{"otro.md": "otro\n"})
 	var resolved string
-	e.sbx.agent = answering(t, agent.AnswersDoubts, claudeOutput(pendingAnswer), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
-		if head, err := runGit(ctx, dir, "rev-parse", "HEAD"); err != nil || head != sha {
+	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(pendingAnswer), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+		if head, err := fakes.RunGit(ctx, dir, "rev-parse", "HEAD"); err != nil || head != sha {
 			t.Errorf("HEAD del sandbox = %s, %v; se esperaba el de la ronda, %s", head, err, sha)
 		}
-		resolved = agentCommit(ctx, t, dir, "[Humano] Dudas resueltas", testFolder+"/dudas.md")
+		resolved = fakes.AgentCommit(ctx, t, dir, "[Humano] Dudas resueltas", testFolder+"/dudas.md")
 	})
 	runOnce(t, e, f, nil)
 
 	want := answerWrites("push issue-1", "comment #1: ### Dudas resueltas", "column #1 Pendiente", "status #1 Todo")
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	if body := lastComment(e, n); !strings.Contains(body, "- D-01 · Archivar") || !strings.Contains(body, "- **Commits**: "+resolved[:7]+" [Humano] Dudas resueltas") {
 		t.Errorf("el comentario no lleva el texto del agente y el commit subido con su SHA corto:\n%s", body)
 	}
 	requireRemote(t, f, n, resolved)
-	if _, err := runGit(t.Context(), e.origin, "merge-base", "--is-ancestor", dev, issueBranch(n)); err == nil {
+	if _, err := fakes.RunGit(t.Context(), e.origin, "merge-base", "--is-ancestor", dev, workspace.IssueBranch(n)); err == nil {
 		t.Errorf("issue-1 contiene %s: la vuelta de respuesta ha traído la rama de desarrollo", dev)
 	}
-	requireBoxAt(t, e, &turnCtx{issue: e.gh.issues[n-1].Issue, box: sandbox.IssueName(sandbox.Prefix(e.cfg.Repo), n)}, resolved)
+	requireBoxAt(t, e, &turnCtx{issue: e.gh.Issues[n-1].Issue, box: sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n)}, resolved)
 	if got, want := sessionResults(t, e, n), []string{string(agent.AnswersDoubts) + " " + resultSuccess}; !slices.Equal(got, want) {
 		t.Errorf("sesiones = %q, se esperaba %q", got, want)
 	}
@@ -468,18 +377,18 @@ func TestRespondAppliesPendingToDoubts(t *testing.T) {
 // a Humano y borra el sandbox.
 func TestRespondHumanWithoutCommits(t *testing.T) {
 	e, f, n, _ := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
-	e.sbx.agent = answering(t, agent.AnswersDoubts, claudeOutput(humanAnswer), sandbox.Exit{}, nil)
+	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(humanAnswer), sbx.Exit{}, nil)
 	runOnce(t, e, f, nil)
 
 	want := answerWrites("comment #1: ### Falta algo en tu respuesta", "column #1 Humano", "status #1 In review")
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	if r := lastRound(e.gh.issues[n-1].comments, "fabrica"); r.comment == nil || !r.open {
+	if r := issues.LastRound(e.gh.Issues[n-1].Comments, "fabrica"); r.Comment == nil || !r.Open {
 		t.Errorf("tras «Falta algo en tu respuesta» la ronda no sigue abierta: %+v", r)
 	}
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 	if got, want := e.turns(t, n), []string{"1 iniciada respuesta", "1 bien respuesta"}; !slices.Equal(got, want) {
 		t.Errorf("telemetría = %q, se esperaba %q", got, want)
@@ -492,11 +401,11 @@ func TestRespondHumanWithoutCommits(t *testing.T) {
 func TestRespondInputHasTheRoundAndTheReplies(t *testing.T) {
 	e, f, n, sha := answerEnv(t, Options{RunOnce: true}, "")
 	// La cuenta del token tiene permiso de escritura, como en GitHub: sube a issue-N.
-	e.gh.perms["fabrica"] = "write"
-	e.gh.perms["jefa"] = "admin"
-	e.gh.addComment(n, "persona", "D-01: antes de la ronda")
+	e.gh.Perms["fabrica"] = "write"
+	e.gh.Perms["jefa"] = "admin"
+	e.gh.AddComment(n, "persona", "D-01: antes de la ronda")
 	round := roundBody(comment.RoundDoubts, n, sha)
-	e.gh.addComment(n, "fabrica", round)
+	e.gh.AddComment(n, "fabrica", round)
 	for _, c := range []struct{ author, body string }{
 		{"persona", "D-01: Archivar"},
 		{"fabrica", "D-02: Guardar"},
@@ -504,9 +413,9 @@ func TestRespondInputHasTheRoundAndTheReplies(t *testing.T) {
 		{"fabrica", factoryComment("### Respuesta no recogida")},
 		{"jefa", "D-02: Aceptar"},
 	} {
-		e.gh.addComment(n, c.author, c.body)
+		e.gh.AddComment(n, c.author, c.body)
 	}
-	e.sbx.agent = answering(t, agent.AnswersDoubts, claudeOutput(humanAnswer), sandbox.Exit{}, nil)
+	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(humanAnswer), sbx.Exit{}, nil)
 	runOnce(t, e, f, nil)
 
 	in := inputs(t, e, n)[agent.AnswersDoubts]
@@ -514,7 +423,7 @@ func TestRespondInputHasTheRoundAndTheReplies(t *testing.T) {
 		t.Fatalf("entrada de respuestas-dudas = %+v", in)
 	}
 	r := in.Round
-	url := e.gh.issues[n-1].comments[1].URL
+	url := e.gh.Issues[n-1].Comments[1].URL
 	if r.Kind != string(comment.RoundDoubts) || r.SHA != sha || r.URL != url {
 		t.Errorf("ronda = %s %s %s; se esperaba dudas %s %s", r.Kind, r.SHA, r.URL, sha, url)
 	}
@@ -553,7 +462,7 @@ func TestRespondWithAnAnswerThatDoesNotFit(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, sha := answerEnv(t, Options{RunOnce: true}, tc.round)
-			e.sbx.agent = answering(t, tc.kind, claudeOutput(tc.out), sandbox.Exit{}, answerCommit)
+			e.sbx.Agent = answering(t, tc.kind, fakes.ClaudeOutput(tc.out), sbx.Exit{}, answerCommit)
 			runOnce(t, e, f, nil)
 			requireUntouched(t, e, f, n, sha)
 			if got, want := sessionResults(t, e, n), []string{string(tc.kind) + " " + resultNoSchema}; !slices.Equal(got, want) {
@@ -571,18 +480,18 @@ func TestRespondWithAnAnswerThatDoesNotFit(t *testing.T) {
 // issue sigue en Respondido y, en la vuelta siguiente, la ronda sigue valiendo.
 func TestRespondWithAFailedSession(t *testing.T) {
 	e, f, n, sha := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
-	e.sbx.agent = answering(t, agent.AnswersDoubts, "", sandbox.Exit{Code: 1}, answerCommit)
+	e.sbx.Agent = answering(t, agent.AnswersDoubts, "", sbx.Exit{Code: 1}, answerCommit)
 	runOnce(t, e, f, nil)
 	requireUntouched(t, e, f, n, sha)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "rc 1")
 
-	e.gh.writes = nil
-	e.sbx.agent = answering(t, agent.AnswersDoubts, claudeOutput(pendingAnswer), sandbox.Exit{}, nil)
+	e.gh.Writes = nil
+	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(pendingAnswer), sbx.Exit{}, nil)
 	runOnce(t, e, f, nil)
 	// El issue status ya es el de Respondido.
-	want := []string{"label #1 +" + workingLabel, "comment #1: ### Dudas resueltas", "column #1 Pendiente", "status #1 Todo", "label #1 -" + workingLabel}
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras de la vuelta siguiente = %q\nse esperaban %q", e.gh.writes, want)
+	want := []string{"label #1 +" + issues.WorkingLabel, "comment #1: ### Dudas resueltas", "column #1 Pendiente", "status #1 Todo", "label #1 -" + issues.WorkingLabel}
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras de la vuelta siguiente = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	want = []string{"1 iniciada respuesta", "1 fallo respuesta", "2 iniciada respuesta", "2 bien respuesta"}
 	if got := e.turns(t, n); !slices.Equal(got, want) {
@@ -591,14 +500,14 @@ func TestRespondWithAFailedSession(t *testing.T) {
 }
 
 // Con la cuota agotada en respuestas-dudas tras un commit, no se sube nada, el sandbox se borra, la
-// vuelta acaba con cuota (no cortada) y la etiqueta se quita; con --run-once, Run devuelve errQuota
+// vuelta acaba con cuota (no cortada) y la etiqueta se quita; con --run-once, Run devuelve infra.ErrQuota
 // sin esperar.
 func TestRespondWithTheQuotaExhausted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e, f, n, sha := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
-		e.sbx.agent = answering(t, agent.AnswersDoubts, quotaOutput, sandbox.Exit{}, answerCommit)
+		e.sbx.Agent = answering(t, agent.AnswersDoubts, quotaOutput, sbx.Exit{}, answerCommit)
 		begin := time.Now()
-		runOnce(t, e, f, errQuota)
+		runOnce(t, e, f, infra.ErrQuota)
 		requireNoWait(t, e, begin)
 		requireUntouched(t, e, f, n, sha)
 		if got, want := e.turns(t, n), []string{"1 iniciada respuesta", "1 cuota respuesta"}; !slices.Equal(got, want) {
@@ -612,7 +521,7 @@ func TestRespondWithTheQuotaExhausted(t *testing.T) {
 func TestRunWaitsAfterTheQuotaInAnAnswer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e, f, n, sha := answerEnv(t, Options{}, comment.RoundDoubts)
-		e.sbx.agent = answering(t, agent.AnswersDoubts, quotaOutput, sandbox.Exit{}, answerCommit)
+		e.sbx.Agent = answering(t, agent.AnswersDoubts, quotaOutput, sbx.Exit{}, answerCommit)
 		stop := runInBackground(t, f)
 		synctest.Wait()
 		<-time.After(time.Minute)
@@ -655,10 +564,10 @@ func TestRespondLooksForTheDescendantOnlyWhereItCounts(t *testing.T) {
 	} {
 		t.Run(string(tc.kind), func(t *testing.T) {
 			e, f, n, _ := answerEnv(t, Options{RunOnce: true}, tc.kind)
-			e.pushOn(t, issueBranch(n), issueBranch(n), "de la persona", map[string]string{"README.md": "otro\n"})
+			e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "de la persona", map[string]string{"README.md": "otro\n"})
 			var args []string
-			f.repo = git.Open(gitArgs{Runner: f.run, args: &args}, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
-			e.sbx.agent = answering(t, agent.AnswersClose, claudeOutput(humanAnswer), sandbox.Exit{}, nil)
+			e.run.hook(func(r proc.Runner) proc.Runner { return gitArgs{Runner: r, args: &args} })
+			e.sbx.Agent = answering(t, agent.AnswersClose, fakes.ClaudeOutput(humanAnswer), sbx.Exit{}, nil)
 			runOnce(t, e, f, nil)
 			looked := slices.ContainsFunc(args, func(a string) bool {
 				return strings.HasPrefix(a, "merge-base --is-ancestor") || strings.HasPrefix(a, "rev-parse --verify --quiet")
@@ -672,16 +581,16 @@ func TestRespondLooksForTheDescendantOnlyWhereItCounts(t *testing.T) {
 
 func TestRespondToACloseRoundWithADescendant(t *testing.T) {
 	e, f, n, _ := answerEnv(t, Options{RunOnce: true}, comment.RoundClose)
-	head := e.pushOn(t, issueBranch(n), issueBranch(n), "retoque de la persona", map[string]string{"README.md": "retocado\n"})
+	head := e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "retoque de la persona", map[string]string{"README.md": "retocado\n"})
 	changes := `{"version":1,"resultado":"Pendiente","comentario":"### Cambios pedidos\n- retocar el saludo"}`
-	e.sbx.agent = answering(t, agent.AnswersClose, claudeOutput(changes), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
-		if got, err := runGit(ctx, dir, "rev-parse", "HEAD"); err != nil || got != head {
+	e.sbx.Agent = answering(t, agent.AnswersClose, fakes.ClaudeOutput(changes), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+		if got, err := fakes.RunGit(ctx, dir, "rev-parse", "HEAD"); err != nil || got != head {
 			t.Errorf("HEAD del sandbox = %s, %v; se esperaba %s", got, err, head)
 		}
 	})
 	runOnce(t, e, f, nil)
-	if want := answerWrites("comment #1: ### Cambios pedidos", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if want := answerWrites("comment #1: ### Cambios pedidos", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	if kind := inputs(t, e, n)[agent.AnswersClose].Round; kind == nil || kind.Kind != string(comment.RoundClose) {
 		t.Errorf("ronda de la entrada de respuestas-cerrar = %+v", kind)
@@ -693,13 +602,13 @@ func TestRespondToACloseRoundWithADescendant(t *testing.T) {
 func TestRespondToAFailuresRoundWithoutTheIssueBranch(t *testing.T) {
 	e, f, n, _ := answerEnv(t, Options{RunOnce: true}, "")
 	dev := setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch)
-	e.gh.addComment(n, "fabrica", comment.Round(comment.Marker{Kind: comment.RoundFailures, Issue: n, SHA: dev},
+	e.gh.AddComment(n, "fabrica", comment.Round(comment.Marker{Kind: comment.RoundFailures, Issue: n, SHA: dev},
 		"Fallos: falta tu ayuda", "persona", "falla.\n\n- [x] Reintentar\n- [ ] Cerrarlo sin fusionar"))
-	setupGit(t, e.origin, "branch", "-D", issueBranch(n))
+	setupGit(t, e.origin, "branch", "-D", workspace.IssueBranch(n))
 	e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "en desarrollo", map[string]string{"otro.md": "otro\n"})
 	runOnce(t, e, f, nil)
-	if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	if got, want := e.turns(t, n), []string{"1 iniciada respuesta", "1 bien respuesta"}; !slices.Equal(got, want) {
 		t.Errorf("telemetría = %q, se esperaba %q", got, want)

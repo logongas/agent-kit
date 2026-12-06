@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="850" viewBox="0 0 1000 850" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="500" y="34" text-anchor="middle" font-size="22" font-weight="bold" fill="#222">Capas del Engine de la Software Factory</text>
+<text x="500" y="58" text-anchor="middle" font-size="14" fill="#555">Cada capa importa de cualquiera de las de debajo (no estricto) y nunca de las de encima.</text>
+<rect x="230" y="74" width="540" height="30" rx="8" fill="#eeeeee" stroke="#888" stroke-width="1.5"/>
+<text x="500" y="94" text-anchor="middle" font-size="14" fill="#333">cmd/software-factory · fuera de las capas: crea y conecta todo, nadie lo importa</text>
+<rect x="90" y="120" width="850" height="112" rx="12" fill="#fde2cf" stroke="#d9772b" stroke-width="2"/>
+<text x="106" y="144" font-size="16" font-weight="bold" fill="#8a3f0a">Capa 5 · SoftwareFactory</text>
+<text x="106" y="164" font-size="13" fill="#444">factory/ · la propia SF: bucle, vuelta, fases, respuesta, cierre, fallos y tope</text>
+<rect x="451" y="178" width="128" height="40" rx="8" fill="#ffffff" stroke="#d9772b" stroke-width="1.5"/>
+<text x="515" y="203" text-anchor="middle" font-size="15" fill="#222">factory</text>
+<rect x="90" y="258" width="850" height="112" rx="12" fill="#f3e1f5" stroke="#9b4fa6" stroke-width="2"/>
+<text x="106" y="282" font-size="16" font-weight="bold" fill="#5b2266">Capa 4 · Managers</text>
+<text x="106" y="302" font-size="13" fill="#444">managers/ · dan a la SF el issue, el clon y los sandboxes en términos de la fábrica</text>
+<rect x="238" y="316" width="128" height="40" rx="8" fill="#ffffff" stroke="#9b4fa6" stroke-width="1.5"/>
+<text x="302" y="341" text-anchor="middle" font-size="15" fill="#222">infra</text>
+<rect x="380" y="316" width="128" height="40" rx="8" fill="#ffffff" stroke="#9b4fa6" stroke-width="1.5"/>
+<text x="444" y="341" text-anchor="middle" font-size="15" fill="#222">workspace</text>
+<rect x="522" y="316" width="128" height="40" rx="8" fill="#ffffff" stroke="#9b4fa6" stroke-width="1.5"/>
+<text x="586" y="341" text-anchor="middle" font-size="15" fill="#222">issues</text>
+<rect x="664" y="316" width="128" height="40" rx="8" fill="#ffffff" stroke="#9b4fa6" stroke-width="1.5"/>
+<text x="728" y="341" text-anchor="middle" font-size="15" fill="#222">sandboxes</text>
+<polyline points="500,234 500,249" fill="none" stroke="#444" stroke-width="1.8"/>
+<polygon points="494,248 506,248 500,257" fill="#444"/>
+<rect x="90" y="396" width="850" height="112" rx="12" fill="#dcebfa" stroke="#3a78c2" stroke-width="2"/>
+<text x="106" y="420" font-size="16" font-weight="bold" fill="#174a85">Capa 3 · Protocolos</text>
+<text x="106" y="440" font-size="13" fill="#444">protocolos/ · formatos y contratos de la SF, sin I/O externo</text>
+<rect x="167" y="454" width="128" height="40" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
+<text x="231" y="479" text-anchor="middle" font-size="15" fill="#222">config</text>
+<rect x="309" y="454" width="128" height="40" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
+<text x="373" y="479" text-anchor="middle" font-size="15" fill="#222">brain</text>
+<rect x="451" y="454" width="128" height="40" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
+<text x="515" y="479" text-anchor="middle" font-size="15" fill="#222">comment</text>
+<rect x="593" y="454" width="128" height="40" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
+<text x="657" y="479" text-anchor="middle" font-size="15" fill="#222">telemetry</text>
+<rect x="735" y="454" width="128" height="40" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
+<text x="799" y="479" text-anchor="middle" font-size="15" fill="#222">agent</text>
+<polyline points="500,372 500,387" fill="none" stroke="#444" stroke-width="1.8"/>
+<polygon points="494,386 506,386 500,395" fill="#444"/>
+<rect x="90" y="534" width="850" height="112" rx="12" fill="#fdf3c8" stroke="#c9a227" stroke-width="2"/>
+<text x="106" y="558" font-size="16" font-weight="bold" fill="#6b5400">Capa 2 · Integraciones</text>
+<text x="106" y="578" font-size="13" fill="#444">integraciones/ · un cliente por herramienta o servicio externo, sin saber nada de la SF</text>
+<rect x="238" y="592" width="128" height="40" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
+<text x="302" y="617" text-anchor="middle" font-size="15" fill="#222">git</text>
+<rect x="380" y="592" width="128" height="40" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
+<text x="444" y="617" text-anchor="middle" font-size="15" fill="#222">github</text>
+<rect x="522" y="592" width="128" height="40" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
+<text x="586" y="617" text-anchor="middle" font-size="15" fill="#222">sbx</text>
+<rect x="664" y="592" width="128" height="40" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
+<text x="728" y="617" text-anchor="middle" font-size="15" fill="#222">claude</text>
+<polyline points="500,510 500,525" fill="none" stroke="#444" stroke-width="1.8"/>
+<polygon points="494,524 506,524 500,533" fill="#444"/>
+<rect x="90" y="672" width="850" height="112" rx="12" fill="#dff3e0" stroke="#3f9a48" stroke-width="2"/>
+<text x="106" y="696" font-size="16" font-weight="bold" fill="#1f5e26">Capa 1 · Primitivas</text>
+<text x="106" y="716" font-size="13" fill="#444">primitivas/ · lo más bajo: procesos, cerrojos, log y el secreto</text>
+<rect x="238" y="730" width="128" height="40" rx="8" fill="#ffffff" stroke="#3f9a48" stroke-width="1.5"/>
+<text x="302" y="755" text-anchor="middle" font-size="15" fill="#222">proc</text>
+<rect x="380" y="730" width="128" height="40" rx="8" fill="#ffffff" stroke="#3f9a48" stroke-width="1.5"/>
+<text x="444" y="755" text-anchor="middle" font-size="15" fill="#222">lock</text>
+<rect x="522" y="730" width="128" height="40" rx="8" fill="#ffffff" stroke="#3f9a48" stroke-width="1.5"/>
+<text x="586" y="755" text-anchor="middle" font-size="15" fill="#222">logging</text>
+<rect x="664" y="730" width="128" height="40" rx="8" fill="#ffffff" stroke="#3f9a48" stroke-width="1.5"/>
+<text x="728" y="755" text-anchor="middle" font-size="15" fill="#222">secret</text>
+<polyline points="500,648 500,663" fill="none" stroke="#444" stroke-width="1.8"/>
+<polygon points="494,662 506,662 500,671" fill="#444"/>
+<polyline points="48,130 48,765" fill="none" stroke="#444" stroke-width="1.8"/>
+<polygon points="42,764 54,764 48,774" fill="#444"/>
+<text transform="translate(34,452) rotate(-90)" text-anchor="middle" font-size="13" fill="#555">importa de las capas de debajo</text>
+<text x="924" y="144" text-anchor="end" font-size="12" fill="#8a3f0a">de Integraciones solo tipos y errores</text>
+<text x="924" y="162" text-anchor="end" font-size="12" fill="#8a3f0a">(github.Issue, git.Commit, git.ErrRejected…)</text>
+<rect x="240" y="800" width="520" height="28" rx="8" fill="#eeeeee" stroke="#888" stroke-width="1.5"/>
+<text x="500" y="819" text-anchor="middle" font-size="13" fill="#333">fakes · fuera de las capas: solo los importan los *_test.go</text>
+</svg>

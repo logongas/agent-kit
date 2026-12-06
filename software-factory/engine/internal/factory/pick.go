@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 )
 
 // Filter es el filtro de -i: solo el issue Issue o, si es 0, solo los issues

@@ -18,16 +18,20 @@ import (
 	"syscall"
 
 	softwarefactory "github.com/logongas/agent-kit/software-factory"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/brain"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/factory"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/logging"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/lock"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/logging"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/brain"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
 
 const usage = `software-factory %s
@@ -49,7 +53,7 @@ type options struct {
 
 func main() {
 	// Lo primero, antes de lanzar nada: con GIT_DIR o las demás heredadas, git trabajaría en otro
-	// repositorio, y git.Repo se niega a lanzar git (ADR-57).
+	// repositorio, y git.Repo se niega a lanzar git (ADR-03 de agents_wiki/software-factory/integraciones/git/ADR.md).
 	cleared, err := git.ClearInheritedRepo()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -105,7 +109,7 @@ func engine(ctx context.Context, opts options, cleared []string, lockDir string,
 	if err != nil {
 		return 1, err.Error() + "\n"
 	}
-	repoLock, err := lock.TryExclusive(filepath.Join(lockDir, "software-factory-"+cfg.Repo.Slug()+".lock"))
+	repoLock, err := lock.TryExclusive(filepath.Join(lockDir, "software-factory-"+config.Slug(cfg.Repo)+".lock"))
 	if errors.Is(err, lock.ErrBusy) {
 		return 1, fmt.Sprintf("ya hay una factoría de %s en esta máquina: %v\n", cfg.Repo, err)
 	}
@@ -117,7 +121,7 @@ func engine(ctx context.Context, opts options, cleared []string, lockDir string,
 			msg += fmt.Sprintf("soltar el cerrojo: %v\n", err)
 		}
 	}()
-	log, logFile, err := logging.New(filepath.Join(cfg.Dir, "logs"), stdout, cfg.Token.Reveal())
+	log, logFile, err := logging.New(filepath.Join(cfg.Dir, "logs"), stdout, "factory", "issue", cfg.Token.Reveal())
 	if err != nil {
 		return 1, err.Error() + "\n"
 	}
@@ -144,13 +148,41 @@ func engine(ctx context.Context, opts options, cleared []string, lockDir string,
 		log.Error("las plantillas de los comentarios no compilan", "err", err)
 		return 1, ""
 	}
-	gh := github.New(cfg.Token, cfg.Repo)
-	boxes := sandbox.New(run, cfg.Repo, filepath.Join(cfg.Dir, "clon"), cfg.Network)
-	f := factory.New(cfg, run, b, gh, boxes, texts, log, factory.Options{
+	f := factory.New(cfg, b, newManagers(cfg, b, run, opts.runOnce, log), texts, log, factory.Options{
 		RunOnce: opts.runOnce,
 		Filter:  factory.ParseFilter(opts.issueFilter),
 	})
 	return serve(ctx, f, log), ""
+}
+
+// newManagers crea los managers de la factoría con las herramientas de verdad: git y lo instalado con
+// run, GitHub, sbx y los cerrojos de la máquina. El Retrier y el Manager de los sandboxes se necesitan
+// el uno al otro (el Retrier recibe el Manager como su infra.Daemon y el Manager repite con el
+// Retrier), y se resuelve con retry, que llama al Retrier cuando ya está hecho; los demás managers
+// repiten con el mismo retry.
+func newManagers(cfg config.Config, b brain.Brain, run proc.Runner, runOnce bool, log *slog.Logger) factory.Managers {
+	var retrier *infra.Retrier
+	retry := func(ctx context.Context, what string, op func(context.Context) error) error {
+		return retrier.Do(ctx, what, op)
+	}
+	clon := filepath.Join(cfg.Dir, "clon")
+	boxes := sandboxes.NewManager(sandboxes.New(sbx.New(run, clon), sandboxes.Prefix(cfg.Repo), clon, cfg.Network),
+		sandboxes.Prefix(cfg.Repo), sandboxes.LockDir, log, retry)
+	retrier = infra.NewRetrier(log, runOnce, boxes)
+	return factory.Managers{
+		Infra: retrier,
+		Boxes: boxes,
+		Workspace: workspace.New(run, workspace.Config{
+			Dir:       clon,
+			URL:       cfg.Repo.URL(),
+			Repo:      cfg.Repo,
+			DevBranch: cfg.DevBranch,
+			Plans:     cfg.Plans,
+			Token:     cfg.Token,
+		}, log, retry),
+		Issues:  issues.New(github.New(cfg.Token, cfg.Repo), issues.Config{Repo: cfg.Repo, Brain: b}, log, retry),
+		Machine: func() error { return sandboxes.CheckMachine(sandboxes.KVM, run.LookPath) },
+	}
 }
 
 // warnConfigMode avisa si el fichero de configuración, que lleva el token, no tiene permisos 600:

@@ -16,22 +16,27 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // requireStopped falla si la vuelta del issue n no ha acabado como una parada limpia: su sandbox
 // parado, sin la etiqueta, y su línea final cortada.
 func requireStopped(t *testing.T, e *startEnv, n int) {
 	t.Helper()
-	box := sandbox.IssueName(sandbox.Prefix(e.cfg.Repo), n)
-	if countCalls(e.sbx.calls, "Stop "+box) != 1 || e.sbx.boxes[box].running {
-		t.Errorf("el sandbox %s no se ha parado una vez: llamadas a sbx %q", box, e.sbx.calls)
+	box := sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n)
+	if countCalls(e.sbx.Calls, "Stop "+box) != 1 || e.sbx.Boxes[box].Running {
+		t.Errorf("el sandbox %s no se ha parado una vez: llamadas a sbx %q", box, e.sbx.Calls)
 	}
-	if labels := e.gh.issues[n-1].labels; slices.Contains(labels, workingLabel) {
+	if labels := e.gh.Issues[n-1].Labels; slices.Contains(labels, issues.WorkingLabel) {
 		t.Errorf("el issue %d sigue con la etiqueta: %q", n, labels)
 	}
 	requireTurnEnd(t, e, n, telemetry.ResultCut, "")
@@ -43,13 +48,13 @@ func TestStopWhileTheAgentRuns(t *testing.T) {
 	e, f, n := workEnv(t, Options{})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, nil),
-		agent.Phase: func(ctx context.Context, _, dir, _ string, _, _ io.Writer, _ []string) sandbox.Exit {
-			agentCommit(ctx, t, dir, "[Implementando] a medias", "a medias.txt")
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, nil),
+		agent.Phase: func(ctx context.Context, _, dir, _ string, _, _ io.Writer, _ []string) sbx.Exit {
+			fakes.AgentCommit(ctx, t, dir, "[Implementando] a medias", "a medias.txt")
 			cancel()
 			<-ctx.Done()
-			return sandbox.Exit{Code: 143}
+			return sbx.Exit{Code: 143}
 		},
 	})
 	if err := f.Run(ctx); err != nil {
@@ -60,9 +65,9 @@ func TestStopWhileTheAgentRuns(t *testing.T) {
 	if got := issueSubjects(t, e, n); len(got) != 0 {
 		t.Errorf("se ha subido a issue-%d %q", n, got)
 	}
-	want := slices.Concat([]string{"status #1 Todo", "label #1 +" + workingLabel, "push issue-1"}, workWrites(n)[:3], []string{"label #1 -" + workingLabel})
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	want := slices.Concat([]string{"status #1 Todo", "label #1 +" + issues.WorkingLabel, "push issue-1"}, workWrites(n)[:3], []string{"label #1 -" + issues.WorkingLabel})
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	if got, want := e.turns(t, n), []string{"1 iniciada normal", "1 cortada normal"}; !slices.Equal(got, want) {
 		t.Errorf("telemetría = %q, se esperaba %q", got, want)
@@ -75,7 +80,7 @@ func TestStopWithTheSquashNotPushed(t *testing.T) {
 	e, f, n, _ := closeEnv(t, nil, passingNet(t))
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	hookGit(e, f, func(args []string) {
+	hookGit(e, func(args []string) {
 		if pushTo(args, e.cfg.DevBranch) {
 			cancel()
 		}
@@ -90,7 +95,7 @@ func TestStopWithTheSquashNotPushed(t *testing.T) {
 		t.Errorf("commits de develop = %q; se esperaba sin tocar, %q", got, want)
 	}
 	if written(e, "push develop") || written(e, "### Cerrado") || written(e, "close #1") {
-		t.Errorf("se ha seguido con el cierre: escrituras %q", e.gh.writes)
+		t.Errorf("se ha seguido con el cierre: escrituras %q", e.gh.Writes)
 	}
 }
 
@@ -103,7 +108,7 @@ func TestStopWithTheMergeOnTheHost(t *testing.T) {
 	}{
 		{"durante el merge", stopDuringTheMerge},
 		{"antes de subirlo", func(_ *testing.T, e *startEnv, f *factory, cancel func()) {
-			hookGit(e, f, func(args []string) {
+			hookGit(e, func(args []string) {
 				if pushTo(args, "issue-1") {
 					cancel()
 				}
@@ -125,11 +130,11 @@ func TestStopWithTheMergeOnTheHost(t *testing.T) {
 			if !strings.Contains(e.logs.String(), "el clon no estaba en la rama de desarrollo") {
 				t.Errorf("el clon no se ha devuelto a la rama de desarrollo desde HEAD separado:\n%s", e.logs)
 			}
-			if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != issue {
+			if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != issue {
 				t.Errorf("issue-1 = %s; se esperaba sin tocar, %s", got, issue)
 			}
 			requireTurnEnd(t, e, n, telemetry.ResultCut, "")
-			if labels := e.gh.issues[n-1].labels; slices.Contains(labels, workingLabel) {
+			if labels := e.gh.Issues[n-1].Labels; slices.Contains(labels, issues.WorkingLabel) {
 				t.Errorf("el issue sigue con la etiqueta: %q", labels)
 			}
 		})
@@ -162,15 +167,15 @@ func stopDuringTheMerge(t *testing.T, e *startEnv, _ *factory, cancel func()) {
 }
 
 // Con --run-once, un fallo de GitHub dentro de work con la etiqueta ya puesta hace la misma limpieza
-// que la parada: sandbox parado, etiqueta quitada y línea final cortada; Run devuelve errWouldWait.
+// que la parada: sandbox parado, etiqueta quitada y línea final cortada; Run devuelve infra.ErrWouldWait.
 func TestRunOnceWaitInsideWork(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	e.workingAgents(t)
-	e.gh.errs["Comment"] = []injected{{err: unavailable("x")}}
+	e.gh.Errs["Comment"] = []fakes.Injected{{Err: unavailable("x")}}
 	err := f.Run(t.Context())
 	requireSpent(t, e)
-	if !errors.Is(err, errWouldWait) || !errors.Is(err, github.ErrUnavailable) {
-		t.Fatalf("Run = %v; se esperaba errWouldWait con el fallo de GitHub", err)
+	if !errors.Is(err, infra.ErrWouldWait) || !errors.Is(err, github.ErrUnavailable) {
+		t.Fatalf("Run = %v; se esperaba infra.ErrWouldWait con el fallo de GitHub", err)
 	}
 	requireStopped(t, e, n)
 	requireCleanOnDev(t, e.testEnv)
@@ -185,19 +190,19 @@ func TestRunOnceWaitInsideWork(t *testing.T) {
 func TestCutTurnsDoNotCountAsFailures(t *testing.T) {
 	e := newStartEnv(t)
 	n := e.issueIn(colPending)
-	failing := byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 1}, nil)})
-	turn := func(agents agentFunc, want error) {
+	failing := byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 1}, nil)})
+	turn := func(agents fakes.AgentFunc, want error) {
 		t.Helper()
 		f := e.started(t, Options{RunOnce: true})
-		e.sbx.agent = agents
+		e.sbx.Agent = agents
 		if err := f.Run(t.Context()); !errors.Is(err, want) || (err == nil) != (want == nil) {
 			t.Fatalf("Run = %v; se esperaba %v", err, want)
 		}
 	}
 	cut := func() {
 		t.Helper()
-		e.gh.errs["Comment"] = []injected{{err: unavailable("x")}}
-		turn(phaseAgents(t, nil, nil), errWouldWait)
+		e.gh.Errs["Comment"] = []fakes.Injected{{Err: unavailable("x")}}
+		turn(phaseAgents(t, nil, nil), infra.ErrWouldWait)
 	}
 	turn(failing, nil)
 	cut()
@@ -208,7 +213,7 @@ func TestCutTurnsDoNotCountAsFailures(t *testing.T) {
 	}
 	requireNoFailuresRound(t, e, n)
 	turn(failing, nil)
-	sha := setupGit(t, e.origin, "rev-parse", issueBranch(n))
+	sha := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n))
 	requireFailuresRound(t, e, n, sha, "rc 1", "rc 1", "rc 1")
 	want := []string{
 		"1 iniciada normal", "1 fallo normal", "2 iniciada normal", "2 cortada normal", "3 iniciada normal", "3 fallo normal",
@@ -243,12 +248,12 @@ func TestTurnCutByACrash(t *testing.T) {
 			for _, result := range tc.before {
 				writeTurn(t, e, n, result)
 			}
-			e.gh.issues[n-1].labels = []string{workingLabel}
+			e.gh.Issues[n-1].Labels = []string{issues.WorkingLabel}
 			f := e.started(t, Options{RunOnce: true})
-			if labels := e.gh.issues[n-1].labels; len(labels) != 0 {
+			if labels := e.gh.Issues[n-1].Labels; len(labels) != 0 {
 				t.Errorf("etiquetas tras arrancar = %q; se esperaba ninguna", labels)
 			}
-			e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 1}, nil)})
+			e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 1}, nil)})
 			runOnce(t, e, f, nil)
 			requireCrashTurn(t, e, n, tc.reason, tc.rows)
 		})
@@ -262,7 +267,7 @@ func requireCrashTurn(t *testing.T, e *startEnv, n int, reason string, rows []st
 	t.Helper()
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, reason)
 	ran := reason != reasonAfterCut
-	if runs := countCalls(e.sbx.calls, "Run"); (runs > 0) != ran {
+	if runs := countCalls(e.sbx.Calls, "Run"); (runs > 0) != ran {
 		t.Errorf("%d Run; se esperaba que se lanzara el agente: %v", runs, ran)
 	}
 	if rows == nil {
@@ -272,7 +277,7 @@ func requireCrashTurn(t *testing.T, e *startEnv, n int, reason string, rows []st
 	// Sin agente nadie crea issue-1: la marca lleva la rama de desarrollo.
 	marked := e.cfg.DevBranch
 	if ran {
-		marked = issueBranch(n)
+		marked = workspace.IssueBranch(n)
 	}
 	requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", marked), rows...)
 	if got := titled(e, n, "### Fallos: falta tu ayuda"); got != 1 {
@@ -294,7 +299,7 @@ func TestRoundAfterCrashesIsNotReopened(t *testing.T) {
 			name: "reintentar",
 			answer: func(e *startEnv, n int) {
 				tick(t, e, n, boxRetry)
-				e.gh.putCard(n, colAnswered)
+				e.gh.PutCard(n, colAnswered)
 			},
 			check: func(t *testing.T, e *startEnv, n int) {
 				requireTurnEnd(t, e, n, telemetry.ResultOK, "")
@@ -305,10 +310,10 @@ func TestRoundAfterCrashesIsNotReopened(t *testing.T) {
 		},
 		{
 			name:   "a Pendiente a mano",
-			answer: func(e *startEnv, n int) { e.gh.putCard(n, colPending) },
+			answer: func(e *startEnv, n int) { e.gh.PutCard(n, colPending) },
 			check: func(t *testing.T, e *startEnv, n int) {
 				requireTurnEnd(t, e, n, telemetry.ResultFailed, "rc 1")
-				if runs := countCalls(e.sbx.calls, "Run"); runs == 0 {
+				if runs := countCalls(e.sbx.Calls, "Run"); runs == 0 {
 					t.Error("con la tarjeta en Pendiente no se ha lanzado el agente")
 				}
 			},
@@ -323,8 +328,8 @@ func TestRoundAfterCrashesIsNotReopened(t *testing.T) {
 			runOnce(t, e, f, nil)
 			requireTurnEnd(t, e, n, telemetry.ResultFailed, reasonAfterCut)
 			tc.answer(e, n)
-			e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 1}, nil)})
-			e.sbx.calls = nil
+			e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 1}, nil)})
+			e.sbx.Calls = nil
 			runOnce(t, e, f, nil)
 			tc.check(t, e, n)
 			if got := titled(e, n, "### Fallos: falta tu ayuda"); got != tc.rounds {
@@ -336,10 +341,10 @@ func TestRoundAfterCrashesIsNotReopened(t *testing.T) {
 
 // Las vueltas de respuesta que fallan o se caen terminando un cierre cortado tras «Cerrado» llegan a
 // la ronda fallos, que no lo tapa: su línea es fallo, no bien (closedLater), y con «Reintentar» la vuelta
-// siguiente termina el cierre (ADR-131).
+// siguiente termina el cierre (ADR-14 de agents_wiki/software-factory/factory/bucle/ADR.md).
 func TestCrashesOverACutClose(t *testing.T) {
 	e, f, n, _ := closeEnv(t, nil, passingNet(t))
-	e.gh.errs["SetColumn"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+	e.gh.Errs["SetColumn"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 	runOnce(t, e, f, nil)
 	if got := titled(e, n, "### Cerrado"); got != 1 {
 		t.Fatalf("%d comentarios «Cerrado»; se esperaba uno", got)
@@ -347,7 +352,7 @@ func TestCrashesOverACutClose(t *testing.T) {
 	for range e.cfg.MaxFailures - 1 {
 		writeTurn(t, e, n, "")
 	}
-	e.gh.writes, e.sbx.calls = nil, nil
+	e.gh.Writes, e.sbx.Calls = nil, nil
 	runOnce(t, e, f, nil)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, reasonAfterCut)
 	if got := titled(e, n, "### Fallos: falta tu ayuda"); got != 1 {
@@ -356,12 +361,12 @@ func TestCrashesOverACutClose(t *testing.T) {
 	if got := e.turns(t, n); got[len(got)-1] != fmt.Sprintf("%d fallo respuesta", e.cfg.MaxFailures+1) {
 		t.Errorf("telemetría = %q; la vuelta que abre la ronda acaba en fallo de respuesta", got)
 	}
-	if written(e, "### Cerrado") || countCalls(e.sbx.calls, "Run") != 0 {
-		t.Errorf("escrituras %q, sbx %q; la vuelta que abre la ronda no toca el cierre", e.gh.writes, e.sbx.calls)
+	if written(e, "### Cerrado") || countCalls(e.sbx.Calls, "Run") != 0 {
+		t.Errorf("escrituras %q, sbx %q; la vuelta que abre la ronda no toca el cierre", e.gh.Writes, e.sbx.Calls)
 	}
 	tick(t, e, n, boxRetry)
-	e.gh.putCard(n, colAnswered)
-	e.gh.writes, e.sbx.calls = nil, nil
+	e.gh.PutCard(n, colAnswered)
+	e.gh.Writes, e.sbx.Calls = nil, nil
 	runOnce(t, e, f, nil)
 	requireSpent(t, e)
 	requireCutResumed(t, e, n, "### Cerrado", github.CloseCompleted)
@@ -376,7 +381,7 @@ func TestCleanupAfterAGoodTurnStopsNothing(t *testing.T) {
 		e.workingAgents(t)
 		f := e.started(t, Options{})
 		notFound := fmt.Errorf("leer las tarjetas: %w", &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"})
-		e.gh.errs["Cards"] = []injected{{}, {err: notFound}}
+		e.gh.Errs["Cards"] = []fakes.Injected{{}, {Err: notFound}}
 		stop := runInBackground(t, f)
 		synctest.Wait()
 		<-time.After(readDelay)
@@ -386,7 +391,7 @@ func TestCleanupAfterAGoodTurnStopsNothing(t *testing.T) {
 		if got, want := e.turns(t, n), []string{"1 iniciada normal", "1 bien normal"}; !slices.Equal(got, want) {
 			t.Errorf("telemetría = %q, se esperaba %q", got, want)
 		}
-		if stops := countCalls(e.sbx.calls, "Stop"); stops != 0 {
+		if stops := countCalls(e.sbx.Calls, "Stop"); stops != 0 {
 			t.Errorf("%d Stop sin vuelta en curso; se esperaba ninguno", stops)
 		}
 	})
@@ -407,9 +412,9 @@ func (e *startEnv) leftBox(t *testing.T, name, branch, ref string) {
 func leaveACutTurn(t *testing.T, dir string) {
 	t.Helper()
 	ctx := t.Context()
-	agentCommit(ctx, t, dir, "[Implementando] uno", "uno.md")
-	agentCommit(ctx, t, dir, "[Implementando] dos", "dos.md")
-	if _, err := runGit(ctx, dir, "rebase", "--exec", "false", "HEAD~1"); err == nil {
+	fakes.AgentCommit(ctx, t, dir, "[Implementando] uno", "uno.md")
+	fakes.AgentCommit(ctx, t, dir, "[Implementando] dos", "dos.md")
+	if _, err := fakes.RunGit(ctx, dir, "rebase", "--exec", "false", "HEAD~1"); err == nil {
 		t.Fatal("el rebase con un exec que falla ha acabado")
 	}
 	leaveChanges(t, dir)
@@ -426,9 +431,9 @@ func leaveACutTurn(t *testing.T, dir string) {
 
 // boxDir es el clon del sandbox name del fake.
 func boxDir(e *startEnv, name string) string {
-	e.sbx.mu.Lock()
-	defer e.sbx.mu.Unlock()
-	return e.sbx.boxes[name].dir
+	e.sbx.Mu.Lock()
+	defer e.sbx.Mu.Unlock()
+	return e.sbx.Boxes[name].Dir
 }
 
 // Al arrancar se recoge lo que dejó una caída sin subir nada: el sandbox de un issue en el bucle
@@ -441,28 +446,28 @@ func TestStartCleansWhatACrashLeft(t *testing.T) {
 	ctx := t.Context()
 	loop, human, noBranch := e.issueIn(colPending), e.issueIn(colHuman), e.issueIn(colPending)
 	closed := e.issueIn(colDone)
-	e.gh.issues[closed-1].Open = false
+	e.gh.Issues[closed-1].Open = false
 	for _, n := range []int{loop, human, closed} {
-		e.gh.issues[n-1].labels = []string{workingLabel}
+		e.gh.Issues[n-1].Labels = []string{issues.WorkingLabel}
 	}
-	e.pushOn(t, e.cfg.DevBranch, issueBranch(loop), "en el issue", map[string]string{"issue.md": "issue\n"})
-	humanSHA := e.pushOn(t, e.cfg.DevBranch, issueBranch(human), "en humano", map[string]string{"humano.md": "humano\n"})
+	e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(loop), "en el issue", map[string]string{"issue.md": "issue\n"})
+	humanSHA := e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(human), "en humano", map[string]string{"humano.md": "humano\n"})
 	setupGit(t, e.clone, "fetch", "-q", "origin")
 
-	prefix := sandbox.Prefix(e.cfg.Repo)
-	box := func(n int) string { return sandbox.IssueName(prefix, n) }
-	verify := sandbox.VerifyName(prefix, e.cfg.DevBranch)
-	e.leftBox(t, box(loop), issueBranch(loop), "refs/remotes/origin/"+issueBranch(loop))
-	e.leftBox(t, box(human), issueBranch(human), "refs/remotes/origin/"+issueBranch(human))
-	e.leftBox(t, box(noBranch), issueBranch(noBranch), "refs/remotes/origin/develop")
+	prefix := sandboxes.Prefix(e.cfg.Repo)
+	box := func(n int) string { return sandboxes.IssueName(prefix, n) }
+	verify := sandboxes.VerifyName(prefix, e.cfg.DevBranch)
+	e.leftBox(t, box(loop), workspace.IssueBranch(loop), "refs/remotes/origin/"+workspace.IssueBranch(loop))
+	e.leftBox(t, box(human), workspace.IssueBranch(human), "refs/remotes/origin/"+workspace.IssueBranch(human))
+	e.leftBox(t, box(noBranch), workspace.IssueBranch(noBranch), "refs/remotes/origin/develop")
 	e.leftBox(t, verify, e.cfg.DevBranch, "refs/remotes/origin/develop")
-	other := sandbox.IssueName(sandbox.Prefix(config.Repo{Owner: "otra", Name: "repo"}), loop)
-	e.sbx.boxes[other] = &fakeBox{dir: filepath.Join(t.TempDir(), "clon"), home: t.TempDir()}
+	other := sandboxes.IssueName(sandboxes.Prefix(github.Repo{Owner: "otra", Name: "repo"}), loop)
+	e.sbx.Boxes[other] = &fakes.Box{Dir: filepath.Join(t.TempDir(), "clon"), Home: t.TempDir()}
 	dir := boxDir(e, box(loop))
 	leaveACutTurn(t, dir)
-	agentCommit(ctx, t, boxDir(e, box(human)), "[Implementando] sin subir", "humano2.md")
+	fakes.AgentCommit(ctx, t, boxDir(e, box(human)), "[Implementando] sin subir", "humano2.md")
 	// La persona sube a issue-N con el Engine parado: el sandbox no tiene ese commit.
-	loopSHA := e.pushOn(t, issueBranch(loop), issueBranch(loop), "de la persona", map[string]string{"persona.md": "mío\n"})
+	loopSHA := e.pushOn(t, workspace.IssueBranch(loop), workspace.IssueBranch(loop), "de la persona", map[string]string{"persona.md": "mío\n"})
 
 	if _, err := e.start(t); err != nil {
 		t.Fatal(err)
@@ -473,24 +478,24 @@ func TestStartCleansWhatACrashLeft(t *testing.T) {
 		t.Error("queda target/ en el sandbox")
 	}
 	for _, name := range []string{box(human), box(noBranch), verify} {
-		if _, ok := e.sbx.boxes[name]; ok {
+		if _, ok := e.sbx.Boxes[name]; ok {
 			t.Errorf("queda el sandbox %s", name)
 		}
 	}
-	if _, ok := e.sbx.boxes[other]; !ok {
+	if _, ok := e.sbx.Boxes[other]; !ok {
 		t.Errorf("se ha borrado %s, de otra factoría", other)
 	}
-	if got := setupGit(t, e.origin, "rev-parse", issueBranch(loop)); got != loopSHA {
+	if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(loop)); got != loopSHA {
 		t.Errorf("issue-%d = %s; se esperaba sin tocar, %s", loop, got, loopSHA)
 	}
-	if got := setupGit(t, e.origin, "rev-parse", issueBranch(human)); got != humanSHA {
+	if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(human)); got != humanSHA {
 		t.Errorf("issue-%d = %s; se esperaba sin tocar, %s", human, got, humanSHA)
 	}
-	if out, err := runGit(ctx, e.origin, "rev-parse", "--verify", "-q", "refs/heads/"+issueBranch(noBranch)); err == nil {
-		t.Errorf("se ha creado %s en origin: %s", issueBranch(noBranch), out)
+	if out, err := fakes.RunGit(ctx, e.origin, "rev-parse", "--verify", "-q", "refs/heads/"+workspace.IssueBranch(noBranch)); err == nil {
+		t.Errorf("se ha creado %s en origin: %s", workspace.IssueBranch(noBranch), out)
 	}
-	for _, i := range e.gh.issues {
-		if slices.Contains(i.labels, workingLabel) {
+	for _, i := range e.gh.Issues {
+		if slices.Contains(i.Labels, issues.WorkingLabel) {
 			t.Errorf("el issue %d sigue con la etiqueta", i.Number)
 		}
 	}
@@ -502,27 +507,27 @@ func TestTurnRemovesTheSandboxesOutOfTheLoop(t *testing.T) {
 	e := newStartEnv(t)
 	ctx := t.Context()
 	moved, kept, picked := e.issueIn(colPending), e.issueIn(colPending), e.issueIn(colPending)
-	sha := e.pushOn(t, e.cfg.DevBranch, issueBranch(moved), "en el issue", map[string]string{"issue.md": "issue\n"})
+	sha := e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(moved), "en el issue", map[string]string{"issue.md": "issue\n"})
 	f := e.started(t, Options{RunOnce: true, Filter: Filter{Issue: picked}})
-	prefix := sandbox.Prefix(e.cfg.Repo)
-	verify := sandbox.VerifyName(prefix, e.cfg.DevBranch)
-	for _, name := range []string{sandbox.IssueName(prefix, moved), sandbox.IssueName(prefix, kept), verify} {
-		e.leftBox(t, name, issueBranch(moved), "refs/remotes/origin/"+issueBranch(moved))
+	prefix := sandboxes.Prefix(e.cfg.Repo)
+	verify := sandboxes.VerifyName(prefix, e.cfg.DevBranch)
+	for _, name := range []string{sandboxes.IssueName(prefix, moved), sandboxes.IssueName(prefix, kept), verify} {
+		e.leftBox(t, name, workspace.IssueBranch(moved), "refs/remotes/origin/"+workspace.IssueBranch(moved))
 	}
-	agentCommit(ctx, t, boxDir(e, sandbox.IssueName(prefix, moved)), "[Implementando] sin subir", "sin subir.md")
-	e.gh.putCard(moved, colBacklog)
+	fakes.AgentCommit(ctx, t, boxDir(e, sandboxes.IssueName(prefix, moved)), "[Implementando] sin subir", "sin subir.md")
+	e.gh.PutCard(moved, colBacklog)
 	e.workingAgents(t)
 
 	runOnce(t, e, f, nil)
-	if _, ok := e.sbx.boxes[sandbox.IssueName(prefix, moved)]; ok {
+	if _, ok := e.sbx.Boxes[sandboxes.IssueName(prefix, moved)]; ok {
 		t.Error("queda el sandbox del issue que la persona ha pasado a Backlog")
 	}
-	for _, name := range []string{sandbox.IssueName(prefix, kept), verify} {
-		if _, ok := e.sbx.boxes[name]; !ok {
+	for _, name := range []string{sandboxes.IssueName(prefix, kept), verify} {
+		if _, ok := e.sbx.Boxes[name]; !ok {
 			t.Errorf("se ha borrado %s", name)
 		}
 	}
-	if got := setupGit(t, e.origin, "rev-parse", issueBranch(moved)); got != sha {
+	if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(moved)); got != sha {
 		t.Errorf("issue-%d = %s; se esperaba sin tocar, %s", moved, got, sha)
 	}
 }
@@ -546,7 +551,7 @@ func TestInLoop(t *testing.T) {
 }
 
 // Un sandbox que no se deja limpiar al arrancar con sbx vivo se deja como está, con un WARN, y la
-// limpieza sigue con los demás; con sbx caído, se espera (con --run-once, errWouldWait).
+// limpieza sigue con los demás; con sbx caído, se espera (con --run-once, infra.ErrWouldWait).
 func TestStartLeavesASandboxThatCannotBeCleaned(t *testing.T) {
 	for _, tc := range []struct {
 		method string
@@ -554,15 +559,15 @@ func TestStartLeavesASandboxThatCannotBeCleaned(t *testing.T) {
 	}{{"Prepare", false}, {"Remove", false}, {"Prepare", true}, {"Remove", true}} {
 		t.Run(fmt.Sprintf("%s con sbx caído %v", tc.method, tc.down), func(t *testing.T) {
 			e, issue, verify := withLoopAndNetBoxes(t)
-			e.sbx.errs[tc.method] = []error{errSbx}
+			e.sbx.Errs[tc.method] = []error{errSbx}
 			if tc.down {
-				e.sbx.errs["Exists"] = []error{errSbx}
+				e.sbx.Errs["Exists"] = []error{errSbx}
 			}
 			err := e.factory(t, Options{RunOnce: true}, "").Start(t.Context())
 			requireSpent(t, e)
 			if tc.down {
-				if !errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "limpiar los sandboxes de la factoría") {
-					t.Fatalf("Start = %v; se esperaba errWouldWait al limpiar los sandboxes", err)
+				if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "limpiar los sandboxes de la factoría") {
+					t.Fatalf("Start = %v; se esperaba infra.ErrWouldWait al limpiar los sandboxes", err)
 				}
 				return
 			}
@@ -571,8 +576,8 @@ func TestStartLeavesASandboxThatCannotBeCleaned(t *testing.T) {
 			}
 			requireLeftWarning(t, e)
 			// El otro se ha limpiado igual: el del issue se queda y el de la red se borra.
-			_, kept := e.sbx.boxes[issue]
-			_, left := e.sbx.boxes[verify]
+			_, kept := e.sbx.Boxes[issue]
+			_, left := e.sbx.Boxes[verify]
 			if !kept || left != (tc.method == "Remove") {
 				t.Errorf("sandbox del issue %v y de la red %v; se esperaban true y %v", kept, left, tc.method == "Remove")
 			}
@@ -586,18 +591,18 @@ func withLoopAndNetBoxes(t *testing.T) (e *startEnv, issue, verify string) {
 	t.Helper()
 	e = newStartEnv(t)
 	n := e.issueIn(colPending)
-	e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "en el issue", map[string]string{"issue.md": "issue\n"})
+	e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "en el issue", map[string]string{"issue.md": "issue\n"})
 	setupGit(t, e.clone, "fetch", "-q", "origin")
-	prefix := sandbox.Prefix(e.cfg.Repo)
-	issue, verify = sandbox.IssueName(prefix, n), sandbox.VerifyName(prefix, e.cfg.DevBranch)
+	prefix := sandboxes.Prefix(e.cfg.Repo)
+	issue, verify = sandboxes.IssueName(prefix, n), sandboxes.VerifyName(prefix, e.cfg.DevBranch)
 	for _, name := range []string{issue, verify} {
-		e.leftBox(t, name, issueBranch(n), "refs/remotes/origin/"+issueBranch(n))
+		e.leftBox(t, name, workspace.IssueBranch(n), "refs/remotes/origin/"+workspace.IssueBranch(n))
 	}
 	return e, issue, verify
 }
 
 // errSbx es un fallo de sbx.
-var errSbx = fmt.Errorf("sbx falla: %w", sandbox.ErrUnavailable)
+var errSbx = fmt.Errorf("sbx falla: %w", sbx.ErrUnavailable)
 
 // requireLeftWarning falla si el log de e no avisa de un sandbox que no se ha podido limpiar.
 func requireLeftWarning(t *testing.T, e *startEnv) {
@@ -608,25 +613,25 @@ func requireLeftWarning(t *testing.T, e *startEnv) {
 }
 
 // En la vuelta, un sandbox fuera del bucle que no se deja borrar con sbx vivo se deja, con un WARN,
-// y la vuelta sigue hasta elegir; con sbx caído, se espera (con --run-once, errWouldWait).
+// y la vuelta sigue hasta elegir; con sbx caído, se espera (con --run-once, infra.ErrWouldWait).
 func TestTurnLeavesASandboxThatCannotBeRemoved(t *testing.T) {
 	for _, down := range []bool{false, true} {
 		t.Run(fmt.Sprintf("con sbx caído %v", down), func(t *testing.T) {
 			e := newStartEnv(t)
 			moved, picked := e.issueIn(colPending), e.issueIn(colPending)
 			f := e.started(t, Options{RunOnce: true})
-			e.leftBox(t, sandbox.IssueName(sandbox.Prefix(e.cfg.Repo), moved), issueBranch(moved), "refs/remotes/origin/develop")
-			e.gh.putCard(moved, colBacklog)
+			e.leftBox(t, sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), moved), workspace.IssueBranch(moved), "refs/remotes/origin/develop")
+			e.gh.PutCard(moved, colBacklog)
 			e.workingAgents(t)
-			e.sbx.errs["Remove"] = []error{errSbx}
+			e.sbx.Errs["Remove"] = []error{errSbx}
 			if down {
-				e.sbx.errs["Exists"] = []error{errSbx}
+				e.sbx.Errs["Exists"] = []error{errSbx}
 			}
 			err := f.Run(t.Context())
 			requireSpent(t, e)
 			switch {
-			case down && (!errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "borrar los sandboxes de los issues fuera del bucle")):
-				t.Fatalf("Run = %v; se esperaba errWouldWait al borrar los sandboxes", err)
+			case down && (!errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "borrar los sandboxes de los issues fuera del bucle")):
+				t.Fatalf("Run = %v; se esperaba infra.ErrWouldWait al borrar los sandboxes", err)
 			case !down && err != nil:
 				t.Fatal(err)
 			case !down:

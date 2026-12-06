@@ -6,9 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // conflictBlock es un bloque de conflicto completo, el que deja git en un fichero sin resolver.
@@ -22,14 +26,14 @@ func conflictEnv(t *testing.T, devFiles map[string]string, boxes ...string) (e *
 	t.Helper()
 	e = newStartEnv(t)
 	n = e.issueIn(colAnswered)
-	issue = e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "plan", map[string]string{testFolder + "/plan.md": "plan\n", "README.md": "del issue\n"})
+	issue = e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "plan", map[string]string{testFolder + "/plan.md": "plan\n", "README.md": "del issue\n"})
 	devFiles["README.md"] = "de desarrollo\n"
 	dev = e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "en desarrollo", devFiles)
 	x, err := comment.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.gh.addComment(n, "fabrica", x.ConflictRound(comment.ConflictData{
+	e.gh.AddComment(n, "fabrica", x.ConflictRound(comment.ConflictData{
 		Marker: comment.Marker{Kind: comment.RoundConflicts, Issue: n, SHA: issue, DevSHA: dev},
 		Person: "persona", DevBranch: e.cfg.DevBranch, Folder: testFolder,
 	}))
@@ -38,7 +42,7 @@ func conflictEnv(t *testing.T, devFiles map[string]string, boxes ...string) (e *
 	}
 	f = e.started(t, Options{RunOnce: true})
 	// Sin agentes: la ronda conflictos se aplica sin ellos.
-	e.sbx.agent = byKind(t, nil)
+	e.sbx.Agent = byKind(t, nil)
 	return e, f, n, issue, dev
 }
 
@@ -48,21 +52,21 @@ func conflictEnv(t *testing.T, devFiles map[string]string, boxes ...string) (e *
 func (e *testEnv) personMerge(t *testing.T, n int, dev string, files map[string]string) string {
 	t.Helper()
 	setupGit(t, e.work, "fetch", "-q", "origin")
-	setupGit(t, e.work, "switch", "-q", "--detach", "origin/"+issueBranch(n))
+	setupGit(t, e.work, "switch", "-q", "--detach", "origin/"+workspace.IssueBranch(n))
 	// Choca en README.md: el merge se queda a medias, y el commit lo termina.
-	if _, err := runGit(t.Context(), e.work, "merge", "-q", "--no-edit", dev); err == nil {
+	if _, err := fakes.RunGit(t.Context(), e.work, "merge", "-q", "--no-edit", dev); err == nil {
 		t.Fatal("el merge de la prueba no choca")
 	}
 	commit(t, e.work, "Merge de la rama de desarrollo", files)
-	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/"+issueBranch(n))
+	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/"+workspace.IssueBranch(n))
 	return setupGit(t, e.work, "rev-parse", "HEAD")
 }
 
 // requireRoundStays falla si la última ronda del issue n no es de tipo kind o ya no está abierta.
 func requireRoundStays(t *testing.T, e *startEnv, n int, kind comment.RoundKind) {
 	t.Helper()
-	if r := lastRound(e.gh.issues[n-1].comments, "fabrica"); !r.open || r.marker.Kind != kind {
-		t.Errorf("la última ronda es %s y abierta: %v; se esperaba la de %s, abierta", r.marker.Kind, r.open, kind)
+	if r := issues.LastRound(e.gh.Issues[n-1].Comments, "fabrica"); !r.Open || r.Marker.Kind != kind {
+		t.Errorf("la última ronda es %s y abierta: %v; se esperaba la de %s, abierta", r.Marker.Kind, r.Open, kind)
 	}
 }
 
@@ -94,14 +98,14 @@ func TestConflictCollected(t *testing.T) {
 			e, f, n, _, dev := conflictEnv(t, tc.devFiles, boxResolved)
 			merged := e.personMerge(t, n, dev, map[string]string{"README.md": tc.readme})
 			runOnce(t, e, f, nil)
-			if want := answerWrites("comment #1: ### Conflicto recogido", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.writes, want) {
-				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+			if want := answerWrites("comment #1: ### Conflicto recogido", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.Writes, want) {
+				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 			}
 			if body := lastComment(e, n); !strings.Contains(body, "issue-1 en "+merged[:7]) || !strings.Contains(body, dev[:7]) {
 				t.Errorf("«Conflicto recogido» no lleva issue-1 en %s ni %s:\n%s", merged[:7], dev[:7], body)
 			}
 			requireTurnEnd(t, e, n, telemetry.ResultOK, "")
-			if prepares := countCalls(e.sbx.calls, "Prepare"); prepares != 0 {
+			if prepares := countCalls(e.sbx.Calls, "Prepare"); prepares != 0 {
 				t.Errorf("%d Prepare; la ronda conflictos se aplica sin sandbox", prepares)
 			}
 		})
@@ -135,7 +139,7 @@ func TestConflictMissing(t *testing.T) {
 		{
 			name: "con la rama reescrita",
 			push: func(t *testing.T, e *startEnv, n int, _, dev string) {
-				setupGit(t, e.origin, "branch", "-f", issueBranch(n), dev)
+				setupGit(t, e.origin, "branch", "-f", workspace.IssueBranch(n), dev)
 			},
 			want: []string{"ya no parte de"},
 			not:  []string{"falta `git merge ", "quedan marcas"},
@@ -146,8 +150,8 @@ func TestConflictMissing(t *testing.T) {
 			writeTurn(t, e, n, telemetry.ResultFailed)
 			tc.push(t, e, n, issue, dev)
 			runOnce(t, e, f, nil)
-			if want := answerWrites("comment #1: ### Falta algo en tu conflicto", "column #1 Humano", "status #1 In review"); !slices.Equal(e.gh.writes, want) {
-				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+			if want := answerWrites("comment #1: ### Falta algo en tu conflicto", "column #1 Humano", "status #1 In review"); !slices.Equal(e.gh.Writes, want) {
+				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 			}
 			body := lastComment(e, n)
 			for _, text := range tc.want {
@@ -184,8 +188,8 @@ func TestRespondToAConflictRound(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, _, _ := conflictEnv(t, map[string]string{}, tc.boxes...)
 			runOnce(t, e, f, nil)
-			if !slices.Equal(e.gh.writes, tc.want) {
-				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, tc.want)
+			if !slices.Equal(e.gh.Writes, tc.want) {
+				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, tc.want)
 			}
 			requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 			if tc.text != "" {
@@ -202,10 +206,10 @@ func TestFailuresRoundOfAConflictAnswer(t *testing.T) {
 	e.personMerge(t, n, dev, map[string]string{"README.md": "los dos\n"})
 	url := roundURL(e, n)
 	priorFailures(t, e, n)
-	e.gh.errs["Comment"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+	e.gh.Errs["Comment"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 	runOnce(t, e, f, nil)
 	requireSpent(t, e)
-	round := requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", issueBranch(n)), "rc 1", "rc 1", "GitHub 422: Validation Failed")
+	round := requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)), "rc 1", "rc 1", "GitHub 422: Validation Failed")
 	if want := "Tus respuestas a " + url + " no se han aplicado"; !strings.Contains(round, want) {
 		t.Errorf("la ronda no lleva %q:\n%s", want, round)
 	}

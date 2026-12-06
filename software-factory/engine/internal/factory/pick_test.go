@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 )
 
 // pickIssue es un issue abierto de un caso de pick.

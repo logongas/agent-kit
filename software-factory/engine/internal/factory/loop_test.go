@@ -15,10 +15,14 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/lock"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // started devuelve una factoría de e con opts ya arrancada, con las llamadas y las escrituras del
@@ -29,16 +33,16 @@ func (e *startEnv) started(t *testing.T, opts Options) *factory {
 	if err := f.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	e.gh.calls, e.gh.writes, e.sbx.calls = nil, nil, nil
+	e.gh.Calls, e.gh.Writes, e.sbx.Calls = nil, nil, nil
 	return f
 }
 
 // issueIn abre un issue de persona, que tiene permiso de escritura, con la tarjeta en column, y
 // devuelve su número.
 func (e *startEnv) issueIn(column string) int {
-	n := e.gh.addIssue(github.Issue{Author: "persona", Title: "un issue"})
-	e.gh.perms["persona"] = "write"
-	e.gh.putCard(n, column)
+	n := e.gh.AddIssue(github.Issue{Author: "persona", Title: "un issue"})
+	e.gh.Perms["persona"] = "write"
+	e.gh.PutCard(n, column)
 	return n
 }
 
@@ -66,16 +70,16 @@ func (e *startEnv) turns(t *testing.T, n int) []string {
 
 // ghCalls cuenta las llamadas a GitHub al método method, también con el Engine en marcha.
 func (e *startEnv) ghCalls(method string) int {
-	e.gh.mu.Lock()
-	defer e.gh.mu.Unlock()
-	return countCalls(e.gh.calls, method)
+	e.gh.Mu.Lock()
+	defer e.gh.Mu.Unlock()
+	return countCalls(e.gh.Calls, method)
 }
 
 // sbxCalls cuenta las llamadas a sbx al método method, también con el Engine en marcha.
 func (e *startEnv) sbxCalls(method string) int {
-	e.sbx.mu.Lock()
-	defer e.sbx.mu.Unlock()
-	return countCalls(e.sbx.calls, method)
+	e.sbx.Mu.Lock()
+	defer e.sbx.Mu.Unlock()
+	return countCalls(e.sbx.Calls, method)
 }
 
 // runInBackground lanza Run en otra goroutine con un ctx que se cancela con la función que devuelve;
@@ -95,19 +99,19 @@ func runInBackground(t *testing.T, f *factory) (stop func()) {
 }
 
 // requireSpent falla si queda algún error inyectado en los fakes de e sin gastar: con una errata en
-// el nombre del método, no saldría nunca (ADR-101).
+// el nombre del método, no saldría nunca (agents_wiki/software-factory/factory/bucle/fakes.md).
 func requireSpent(t *testing.T, e *startEnv) {
 	t.Helper()
-	e.gh.mu.Lock()
-	for method, queue := range e.gh.errs {
+	e.gh.Mu.Lock()
+	for method, queue := range e.gh.Errs {
 		if len(queue) > 0 {
 			t.Errorf("quedan %d errores sin gastar en %s de GitHub", len(queue), method)
 		}
 	}
-	e.gh.mu.Unlock()
-	e.sbx.mu.Lock()
-	defer e.sbx.mu.Unlock()
-	for method, queue := range e.sbx.errs {
+	e.gh.Mu.Unlock()
+	e.sbx.Mu.Lock()
+	defer e.sbx.Mu.Unlock()
+	for method, queue := range e.sbx.Errs {
 		if len(queue) > 0 {
 			t.Errorf("quedan %d errores sin gastar en %s de sbx", len(queue), method)
 		}
@@ -139,7 +143,7 @@ func TestRunOnceWithoutIssues(t *testing.T) {
 		if waited := time.Since(begin); waited != 0 {
 			t.Errorf("Run ha esperado %s", waited)
 		}
-		if n := countCalls(e.gh.calls, "Cards"); n != 1 || !strings.Contains(e.logs.String(), "no hay issues") {
+		if n := countCalls(e.gh.Calls, "Cards"); n != 1 || !strings.Contains(e.logs.String(), "no hay issues") {
 			t.Errorf("%d lecturas del tablero, se esperaba una vuelta sin issues:\n%s", n, e.logs)
 		}
 	})
@@ -185,7 +189,7 @@ func TestRunWaitsForGitHubAfterAWorkedTurn(t *testing.T) {
 			t.Errorf("la parada ha esperado %s", waited)
 		}
 
-		f.opts.RunOnce = true
+		f = e.started(t, Options{RunOnce: true})
 		begin = time.Now()
 		if err := f.Run(t.Context()); err != nil || time.Since(begin) != 0 {
 			t.Errorf("Run con --run-once = %v tras %s; se esperaba nil enseguida", err, time.Since(begin))
@@ -203,7 +207,7 @@ func TestRunOnceStopsInsteadOfWaiting(t *testing.T) {
 		{
 			// La etiqueta se pone pero la respuesta se pierde: se quita igual, y la vuelta queda cortada.
 			"con la etiqueta ya puesta", "AddLabel", "poner la etiqueta", true,
-			[]string{"status #1 Todo", "label #1 +" + workingLabel, "label #1 -" + workingLabel},
+			[]string{"status #1 Todo", "label #1 +" + issues.WorkingLabel, "label #1 -" + issues.WorkingLabel},
 			[]string{"1 iniciada normal", "1 cortada normal"},
 		},
 	} {
@@ -212,15 +216,15 @@ func TestRunOnceStopsInsteadOfWaiting(t *testing.T) {
 				e := newStartEnv(t)
 				n := e.issueIn(colPending)
 				f := e.started(t, Options{RunOnce: true})
-				e.gh.errs[tc.method] = []injected{{err: unavailable("x"), lost: tc.lost}}
+				e.gh.Errs[tc.method] = []fakes.Injected{{Err: unavailable("x"), Lost: tc.lost}}
 				begin := time.Now()
 				err := f.Run(t.Context())
 				requireSpent(t, e)
-				if !errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), tc.want) || time.Since(begin) != 0 {
-					t.Fatalf("Run = %v tras %s; se esperaba errWouldWait con %q enseguida", err, time.Since(begin), tc.want)
+				if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), tc.want) || time.Since(begin) != 0 {
+					t.Fatalf("Run = %v tras %s; se esperaba infra.ErrWouldWait con %q enseguida", err, time.Since(begin), tc.want)
 				}
-				if !slices.Equal(e.gh.writes, tc.writes) {
-					t.Errorf("escrituras = %q, se esperaban %q", e.gh.writes, tc.writes)
+				if !slices.Equal(e.gh.Writes, tc.writes) {
+					t.Errorf("escrituras = %q, se esperaban %q", e.gh.Writes, tc.writes)
 				}
 				if got := e.turns(t, n); !slices.Equal(got, tc.turns) {
 					t.Errorf("telemetría = %q, se esperaba %q", got, tc.turns)
@@ -240,11 +244,11 @@ func TestRunOnceWithoutDoProyecto(t *testing.T) {
 		pushDev(t, e)
 		begin := time.Now()
 		err := f.Run(t.Context())
-		if !errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "do-proyecto") || time.Since(begin) != 0 {
-			t.Fatalf("Run = %v tras %s; se esperaba errWouldWait por do-proyecto enseguida", err, time.Since(begin))
+		if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "do-proyecto") || time.Since(begin) != 0 {
+			t.Fatalf("Run = %v tras %s; se esperaba infra.ErrWouldWait por do-proyecto enseguida", err, time.Since(begin))
 		}
-		if n := countCalls(e.gh.calls, "AddLabel"); n != 0 {
-			t.Errorf("se ha cogido un issue sin do-proyecto: %q", e.gh.calls)
+		if n := countCalls(e.gh.Calls, "AddLabel"); n != 0 {
+			t.Errorf("se ha cogido un issue sin do-proyecto: %q", e.gh.Calls)
 		}
 	})
 }
@@ -278,7 +282,7 @@ func TestRunWaitsOnAnErrorBeforeThePick(t *testing.T) {
 		e.workingAgents(t)
 		f := e.started(t, Options{})
 		notFound := fmt.Errorf("leer las tarjetas: %w", &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"})
-		e.gh.errs["Cards"] = []injected{{}, {err: notFound}, {err: notFound}}
+		e.gh.Errs["Cards"] = []fakes.Injected{{}, {Err: notFound}, {Err: notFound}}
 		stop := runInBackground(t, f)
 		defer stop()
 		synctest.Wait()
@@ -305,8 +309,8 @@ func TestRunBackoffStartsAgainAfterAGoodTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
 		f := e.started(t, Options{})
-		notFound := injected{err: &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"}}
-		e.gh.errs["Cards"] = []injected{notFound, {}, notFound}
+		notFound := fakes.Injected{Err: &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"}}
+		e.gh.Errs["Cards"] = []fakes.Injected{notFound, {}, notFound}
 		stop := runInBackground(t, f)
 		defer stop()
 		// 1 min de espera, la vuelta buena sin issues, espera_min y otra vez el error.
@@ -326,11 +330,11 @@ func TestRunOnceReturnsAnErrorBeforeThePick(t *testing.T) {
 		e := newStartEnv(t)
 		f := e.started(t, Options{RunOnce: true})
 		commit(t, e.clone, "feat(#3): squash sin subir", map[string]string{"c.txt": "c\n"})
-		e.gh.errs["Cards"] = []injected{{err: &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"}}}
+		e.gh.Errs["Cards"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"}}}
 		begin := time.Now()
 		err := f.Run(t.Context())
-		if fail, ok := errors.AsType[*failure](err); !ok || fail.reason != "GitHub 404: Not Found" || time.Since(begin) != 0 {
-			t.Fatalf("Run = %v tras %s; se esperaba el *failure de GitHub enseguida", err, time.Since(begin))
+		if fail, ok := errors.AsType[*infra.Failure](err); !ok || fail.Reason != "GitHub 404: Not Found" || time.Since(begin) != 0 {
+			t.Fatalf("Run = %v tras %s; se esperaba el *infra.Failure de GitHub enseguida", err, time.Since(begin))
 		}
 		requireCleanOnDev(t, e.testEnv)
 	})
@@ -371,9 +375,9 @@ func TestTurnStartsWithItsLine(t *testing.T) {
 			if got := e.turns(t, n); !slices.Equal(got, want) {
 				t.Errorf("telemetría = %q, se esperaba %q", got, want)
 			}
-			writes := slices.Concat([]string{"status #1 " + tc.status, "label #1 +" + workingLabel}, tc.work, []string{"label #1 -" + workingLabel})
-			if !slices.Equal(e.gh.writes, writes) {
-				t.Errorf("escrituras = %q, se esperaban %q", e.gh.writes, writes)
+			writes := slices.Concat([]string{"status #1 " + tc.status, "label #1 +" + issues.WorkingLabel}, tc.work, []string{"label #1 -" + issues.WorkingLabel})
+			if !slices.Equal(e.gh.Writes, writes) {
+				t.Errorf("escrituras = %q, se esperaban %q", e.gh.Writes, writes)
 			}
 		})
 	}
@@ -385,7 +389,7 @@ func TestTurnFailsOnAPermanentErrorOfTheIssue(t *testing.T) {
 		e := newStartEnv(t)
 		n := e.issueIn(colPending)
 		f := e.started(t, Options{RunOnce: true})
-		e.gh.errs["AddLabel"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+		e.gh.Errs["AddLabel"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 		begin := time.Now()
 		if err := f.Run(t.Context()); err != nil || time.Since(begin) != 0 {
 			t.Fatalf("Run = %v tras %s; se esperaba nil enseguida", err, time.Since(begin))
@@ -406,8 +410,8 @@ func TestRunWaitsInTheSameOperation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
 		f := e.started(t, Options{})
-		u := injected{err: unavailable("leer las tarjetas")}
-		e.gh.errs["Cards"] = []injected{u, u, u, {}, u}
+		u := fakes.Injected{Err: unavailable("leer las tarjetas")}
+		e.gh.Errs["Cards"] = []fakes.Injected{u, u, u, {}, u}
 		stop := runInBackground(t, f)
 		defer stop()
 		<-time.After(8 * time.Minute)
@@ -434,7 +438,7 @@ func TestRunReleasesTheDaemonLockWhileWaiting(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
 		f := e.started(t, Options{})
-		e.gh.errs["Cards"] = []injected{{err: unavailable("leer las tarjetas")}}
+		e.gh.Errs["Cards"] = []fakes.Injected{{Err: unavailable("leer las tarjetas")}}
 		stop := runInBackground(t, f)
 		defer stop()
 		synctest.Wait()
@@ -464,7 +468,7 @@ func TestTurnHoldsTheDaemonLock(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
 		f := e.started(t, Options{RunOnce: true})
-		e.sbx.templates[templateTag(t)] = time.Now().Add(-8 * 24 * time.Hour)
+		e.sbx.Templates[templateTag(t)] = time.Now().Add(-8 * 24 * time.Hour)
 		building, err := lock.TryExclusive(filepath.Join(e.locks, "software-factory-plantilla-java-angular.lock"))
 		if err != nil {
 			t.Fatal(err)
@@ -493,7 +497,7 @@ func TestTurnRestartsTheDaemonWithTheLock(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
 		f := e.started(t, Options{RunOnce: true})
-		e.sbx.daemon = []bool{true, true}
+		e.sbx.Daemon = []bool{true, true}
 		other, err := lock.Shared(t.Context(), e.daemonLockOf())
 		if err != nil {
 			t.Fatal(err)
@@ -510,7 +514,7 @@ func TestTurnRestartsTheDaemonWithTheLock(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
-		if looks, restarts := countCalls(e.sbx.calls, "DaemonNeedsRestart"), countCalls(e.sbx.calls, "RestartDaemon"); looks != 2 || restarts != 1 {
+		if looks, restarts := countCalls(e.sbx.Calls, "DaemonNeedsRestart"), countCalls(e.sbx.Calls, "RestartDaemon"); looks != 2 || restarts != 1 {
 			t.Errorf("%d miradas y %d reinicios; se esperaban 2 y 1", looks, restarts)
 		}
 	})
@@ -521,34 +525,34 @@ func TestRunRemakesTheBoard(t *testing.T) {
 		e := newStartEnv(t)
 		e.issueIn(colPending)
 		f := e.started(t, Options{RunOnce: true})
-		e.gh.boardGone = true
+		e.gh.BoardGone = true
 		if err := f.Run(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		var board []string
-		for _, c := range e.gh.calls {
+		for _, c := range e.gh.Calls {
 			if method, _, _ := strings.Cut(c, " "); method == "Cards" || method == "EnsureBoard" {
 				board = append(board, method)
 			}
 		}
-		if want := []string{"Cards", "EnsureBoard", "Cards"}; !slices.Equal(board, want) || f.board.Number != 2 {
-			t.Errorf("llamadas al tablero = %q con el tablero %d; se esperaban %q con el nuevo", board, f.board.Number, want)
+		if want := []string{"Cards", "EnsureBoard", "Cards"}; !slices.Equal(board, want) || f.issues.Board().Number != 2 {
+			t.Errorf("llamadas al tablero = %q con el tablero %d; se esperaban %q con el nuevo", board, f.issues.Board().Number, want)
 		}
 		// En el tablero nuevo no hay tarjetas: el issue vuelve a Backlog y no se coge.
-		if want := []string{"card #1", "column #1 Backlog", "status #1 Backlog"}; !slices.Equal(e.gh.writes, want) {
-			t.Errorf("escrituras = %q, se esperaban %q", e.gh.writes, want)
+		if want := []string{"card #1", "column #1 Backlog", "status #1 Backlog"}; !slices.Equal(e.gh.Writes, want) {
+			t.Errorf("escrituras = %q, se esperaban %q", e.gh.Writes, want)
 		}
 	})
 	t.Run("sigue sin estar tras rehacerlo", func(t *testing.T) {
 		e := newStartEnv(t)
 		f := e.started(t, Options{RunOnce: true})
-		gone := injected{err: &github.BoardGoneError{Msg: "Could not resolve to a ProjectV2 with the number 1."}}
-		e.gh.errs["Cards"] = []injected{gone, gone}
+		gone := fakes.Injected{Err: &github.BoardGoneError{Msg: "Could not resolve to a ProjectV2 with the number 1."}}
+		e.gh.Errs["Cards"] = []fakes.Injected{gone, gone}
 		err := f.Run(t.Context())
-		if !errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "el tablero ya no existe: Could not resolve") {
-			t.Fatalf("Run = %v; se esperaba errWouldWait con lo que falta", err)
+		if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "el tablero ya no existe: Could not resolve") {
+			t.Fatalf("Run = %v; se esperaba infra.ErrWouldWait con lo que falta", err)
 		}
-		if n := countCalls(e.gh.calls, "EnsureBoard"); n != 1 {
+		if n := countCalls(e.gh.Calls, "EnsureBoard"); n != 1 {
 			t.Errorf("EnsureBoard %d veces, se esperaba una", n)
 		}
 	})
@@ -559,8 +563,8 @@ func TestRunWaitsWhenTheBoardIsStillGone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
 		f := e.started(t, Options{})
-		gone := injected{err: &github.BoardGoneError{Msg: "Could not resolve to a ProjectV2 with the number 1."}}
-		e.gh.errs["Cards"] = []injected{gone, gone}
+		gone := fakes.Injected{Err: &github.BoardGoneError{Msg: "Could not resolve to a ProjectV2 with the number 1."}}
+		e.gh.Errs["Cards"] = []fakes.Injected{gone, gone}
 		stop := runInBackground(t, f)
 		defer stop()
 		synctest.Wait()
@@ -587,14 +591,14 @@ func TestTurnClosesTheCutClosings(t *testing.T) {
 	} {
 		n := e.issueIn(colDone)
 		for _, c := range comments {
-			e.gh.addComment(n, c.author, factoryComment(c.title))
+			e.gh.AddComment(n, c.author, factoryComment(c.title))
 		}
 	}
 	if err := e.started(t, Options{RunOnce: true}).Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"close #1 completed", "close #2 not_planned"}; !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q, se esperaban %q", e.gh.writes, want)
+	if want := []string{"close #1 completed", "close #2 not_planned"}; !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q, se esperaban %q", e.gh.Writes, want)
 	}
 }
 
@@ -604,21 +608,21 @@ func TestTurnSkipsACutClosingThatCannotBeDone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
 		for range 3 {
-			e.gh.addComment(e.issueIn(colDone), "fabrica", factoryComment("### Cerrado"))
+			e.gh.AddComment(e.issueIn(colDone), "fabrica", factoryComment("### Cerrado"))
 		}
 		picked := e.issueIn(colPending)
 		e.workingAgents(t)
 		f := e.started(t, Options{RunOnce: true})
-		e.gh.errs["Comments"] = []injected{{err: &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"}}}
-		e.gh.errs["Close"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+		e.gh.Errs["Comments"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"}}}
+		e.gh.Errs["Close"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 		begin := time.Now()
 		if err := f.Run(t.Context()); err != nil || time.Since(begin) != 0 {
 			t.Fatalf("Run = %v tras %s; se esperaba nil enseguida", err, time.Since(begin))
 		}
 		requireSpent(t, e)
-		want := slices.Concat([]string{"status #4 Todo", "close #3 completed", "label #4 +" + workingLabel}, workWrites(4), []string{"label #4 -" + workingLabel})
-		if !slices.Equal(e.gh.writes, want) {
-			t.Errorf("escrituras = %q, se esperaban %q", e.gh.writes, want)
+		want := slices.Concat([]string{"status #4 Todo", "close #3 completed", "label #4 +" + issues.WorkingLabel}, workWrites(4), []string{"label #4 -" + issues.WorkingLabel})
+		if !slices.Equal(e.gh.Writes, want) {
+			t.Errorf("escrituras = %q, se esperaban %q", e.gh.Writes, want)
 		}
 		logs := e.logs.String()
 		for _, want := range []string{
@@ -641,21 +645,21 @@ func TestTurnSkipsACutClosingThatCannotBeDone(t *testing.T) {
 }
 
 // Un fallo de infraestructura al terminar un cierre cortado no salta el issue: espera, y con
-// --run-once sale con errWouldWait sin elegir issue.
+// --run-once sale con infra.ErrWouldWait sin elegir issue.
 func TestTurnWaitsOnACutClosingWithInfraErrors(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
-		e.gh.addComment(e.issueIn(colDone), "fabrica", factoryComment("### Cerrado"))
+		e.gh.AddComment(e.issueIn(colDone), "fabrica", factoryComment("### Cerrado"))
 		e.issueIn(colPending)
 		f := e.started(t, Options{RunOnce: true})
-		e.gh.errs["Comments"] = []injected{{err: unavailable("leer los comentarios")}}
+		e.gh.Errs["Comments"] = []fakes.Injected{{Err: unavailable("leer los comentarios")}}
 		err := f.Run(t.Context())
-		if !errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "leer los comentarios del issue 1") {
-			t.Fatalf("Run = %v; se esperaba errWouldWait al leer los comentarios del issue 1", err)
+		if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "leer los comentarios del issue 1") {
+			t.Fatalf("Run = %v; se esperaba infra.ErrWouldWait al leer los comentarios del issue 1", err)
 		}
 		requireSpent(t, e)
 		if n := e.ghCalls("AddLabel"); n != 0 {
-			t.Errorf("se ha elegido un issue: %q", e.gh.calls)
+			t.Errorf("se ha elegido un issue: %q", e.gh.Calls)
 		}
 	})
 }
@@ -663,17 +667,17 @@ func TestTurnWaitsOnACutClosingWithInfraErrors(t *testing.T) {
 func TestTurnGoesOnWhenSyncingTheBoardFails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
-		e.gh.addIssue(github.Issue{Author: "persona", Title: "sin tarjeta"})
+		e.gh.AddIssue(github.Issue{Author: "persona", Title: "sin tarjeta"})
 		n := e.issueIn(colPending)
 		e.workingAgents(t)
 		f := e.started(t, Options{RunOnce: true})
-		e.gh.errs["AddCard"] = []injected{{err: unavailable("añadir la tarjeta")}}
+		e.gh.Errs["AddCard"] = []fakes.Injected{{Err: unavailable("añadir la tarjeta")}}
 		begin := time.Now()
 		if err := f.Run(t.Context()); err != nil || time.Since(begin) != 0 {
 			t.Fatalf("Run = %v tras %s; se esperaba nil enseguida", err, time.Since(begin))
 		}
 		if logs := e.logs.String(); !strings.Contains(logs, "no se ha podido añadir la tarjeta") {
-			t.Errorf("el log no apunta el fallo de syncBoard:\n%s", logs)
+			t.Errorf("el log no apunta el fallo de SyncBoard:\n%s", logs)
 		}
 		if got, want := e.turns(t, n), []string{"1 iniciada normal", "1 bien normal"}; !slices.Equal(got, want) {
 			t.Errorf("telemetría = %q, se esperaba %q", got, want)
@@ -686,14 +690,14 @@ func TestTurnAsksForEachPermissionOnce(t *testing.T) {
 	e.issueIn(colPending)
 	e.issueIn(colPending)
 	e.workingAgents(t)
-	other := e.gh.addIssue(github.Issue{Author: "otra", Title: "sin permiso"})
-	e.gh.putCard(other, colPending)
+	other := e.gh.AddIssue(github.Issue{Author: "otra", Title: "sin permiso"})
+	e.gh.PutCard(other, colPending)
 	f := e.started(t, Options{RunOnce: true})
 	for turn := 1; turn <= 2; turn++ {
 		if err := f.Run(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if persona, otra := countCalls(e.gh.calls, "Permission persona"), countCalls(e.gh.calls, "Permission otra"); persona != turn || otra != turn {
+		if persona, otra := countCalls(e.gh.Calls, "Permission persona"), countCalls(e.gh.Calls, "Permission otra"); persona != turn || otra != turn {
 			t.Errorf("tras %d vueltas, Permission persona %d veces y otra %d; se esperaba una por vuelta", turn, persona, otra)
 		}
 	}

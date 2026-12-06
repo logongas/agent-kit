@@ -20,10 +20,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/secret"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 const (
@@ -261,7 +263,7 @@ func checkTelemetry(t *testing.T, path string) {
 }
 
 // eventually repite check cada 2 s, durante 30 s como mucho, hasta que da true: GitHub tarda unos
-// segundos en enseñar en sus lecturas lo que se acaba de escribir (ADR-82).
+// segundos en enseñar en sus lecturas lo que se acaba de escribir (ADR-16 de agents_wiki/software-factory/integraciones/github/ADR.md).
 func eventually(t *testing.T, what string, check func() bool) {
 	t.Helper()
 	start := time.Now()
@@ -278,8 +280,8 @@ func eventually(t *testing.T, what string, check func() bool) {
 // ghCLI hace en GitHub lo que haría la persona, con gh y la cuenta del token.
 type ghCLI struct {
 	run   proc.Runner
-	repo  config.Repo
-	token config.Secret
+	repo  github.Repo
+	token secret.Secret
 }
 
 // gh lanza gh con args y devuelve su salida. El token va en el entorno: no sale en el error.

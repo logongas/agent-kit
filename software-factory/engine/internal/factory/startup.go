@@ -4,23 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
-	"golang.org/x/sys/unix"
-
-	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
-)
-
-// La etiqueta de los issues en los que trabaja un agente.
-const (
-	workingLabel = "agente trabajando"
-	workingColor = "D93F0B"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 )
 
 // Start prepara la factoría antes del bucle: comprueba la máquina y el token, deja el clon al día,
@@ -30,7 +20,7 @@ func (f *factory) Start(ctx context.Context) error {
 	if err := f.dirs.create(); err != nil {
 		return err
 	}
-	f.removeTemplateTars()
+	f.boxes.RemoveTemplateTars(f.dirs.root)
 	if err := f.checkFatal(ctx); err != nil {
 		return err
 	}
@@ -39,14 +29,13 @@ func (f *factory) Start(ctx context.Context) error {
 	}
 	// Va aquí, con el daemon ya comprobado: una parada en la etiqueta o en la plantilla, que
 	// pueden tardar, perdería que hubo arreglo.
-	if f.fix.cause != nil {
-		if err := f.waitAtStart(ctx, "borrar los sandboxes de la factoría", f.removeSandboxes); err != nil {
+	if f.ws.FixCause() != nil {
+		if err := f.waitAtStart(ctx, "borrar los sandboxes de la factoría", f.boxes.RemoveAll); err != nil {
 			return err
 		}
 	}
 	f.warn(ctx)
-	label := func(ctx context.Context) error { return f.gh.EnsureLabel(ctx, workingLabel, workingColor) }
-	if err := f.waitAtStart(ctx, "preparar la etiqueta «"+workingLabel+"»", label); err != nil {
+	if err := f.waitAtStart(ctx, "preparar la etiqueta «"+issues.WorkingLabel+"»", f.issues.EnsureWorkingLabel); err != nil {
 		return err
 	}
 	if err := f.waitAtStart(ctx, "preparar la plantilla", f.ensureTemplate); err != nil {
@@ -55,56 +44,31 @@ func (f *factory) Start(ctx context.Context) error {
 	if err := f.cleanAtStart(ctx); err != nil {
 		return err
 	}
-	f.log.Info("factoría lista", "tablero", f.board.Number)
+	f.log.Info("factoría lista", "tablero", f.issues.Board().Number)
 	return nil
 }
 
-// removeTemplateTars borra los tar de la imagen que una construcción de la plantilla cortada por un
-// SIGKILL ha dejado en la carpeta de trabajo, que es la carpeta temporal de BuildTemplate. Va antes
-// de construir otra: cada uno ocupa más de 3 GB, y con el disco lleno la construcción fallaría y el
-// arranque esperaría para siempre. Un fallo se apunta y se sigue: solo ocupa disco. Se compara cada
-// nombre, y no un Glob con la carpeta delante, que podría llevar caracteres de patrón.
-func (f *factory) removeTemplateTars() {
-	entries, err := os.ReadDir(f.dirs.root)
-	if err != nil {
-		f.log.Warn("no se han podido buscar los tar de la plantilla", "carpeta", f.dirs.root, "err", err)
-		return
-	}
-	for _, e := range entries {
-		// Match solo falla con un patrón mal formado, y TemplateTar no lo es.
-		if ok, _ := filepath.Match(sandbox.TemplateTar, e.Name()); !ok || e.IsDir() {
-			continue
-		}
-		tar := filepath.Join(f.dirs.root, e.Name())
-		if err := os.Remove(tar); err != nil {
-			f.log.Warn("no se ha podido borrar un tar de la plantilla", "fichero", tar, "err", err)
-			continue
-		}
-		f.log.Info("borrado un tar de la plantilla de una construcción cortada", "fichero", tar)
-	}
+// ensureTemplate pone en los sandboxes la plantilla del Brain (ver Manager.EnsureTemplate), con la
+// carpeta de trabajo como carpeta temporal de su construcción.
+func (f *factory) ensureTemplate(ctx context.Context) error {
+	return f.boxes.EnsureTemplate(ctx, f.brain, f.dirs.root)
 }
-
-// startupError es un error de Start que no está en la lista de la infraestructura (un
-// *github.PermanentError de la etiqueta, la plantilla del Brain, el cerrojo de la plantilla...) pero
-// espera como ella: al arrancar no hay issue al que culpar, y solo paran checkFatal y el git local
-// del clon.
-type startupError struct{ err error }
-
-func (e *startupError) Error() string { return e.err.Error() }
-
-func (e *startupError) Unwrap() error { return e.err }
 
 // waitAtStart es infra para los pasos de Start: lo que la vuelta tomaría por un error del issue
 // también espera.
 func (f *factory) waitAtStart(ctx context.Context, what string, op func(context.Context) error) error {
 	return f.infra(ctx, what, func(ctx context.Context) error {
 		err := op(ctx)
-		if err != nil && classify(err) == classIssue {
-			return &startupError{err}
+		if err != nil && infra.Classify(err) == infra.ClassIssue {
+			return &infra.StartupError{Err: err}
 		}
 		return err
 	})
 }
+
+// fatalError es un fallo del arranque que ni esperar arregla: para el Engine. No deja ver el error
+// de dentro, así que infra no lo repite aunque sea de infraestructura (un 401).
+type fatalError struct{ error }
 
 // waitError es algo que no cuadra todavía en el arranque y se arregla sin relanzar el Engine: se
 // espera a que cuadre.
@@ -118,7 +82,7 @@ func notYet(format string, args ...any) error {
 }
 
 // waitFor repite check cada espera_min mientras dé un *waitError, y apunta el motivo en el log. Con
-// --run-once no espera: devuelve errWouldWait con el motivo. Cualquier otro error de check es fatal.
+// --run-once no espera: devuelve infra.ErrWouldWait con el motivo. Cualquier otro error de check es fatal.
 func (f *factory) waitFor(ctx context.Context, check func(context.Context) error) error {
 	for {
 		err := check(ctx)
@@ -131,10 +95,10 @@ func (f *factory) waitFor(ctx context.Context, check func(context.Context) error
 			return err
 		}
 		if f.opts.RunOnce {
-			return fmt.Errorf("%w: el arranque tendría que esperar: %s", errWouldWait, wait.reason)
+			return fmt.Errorf("%w: el arranque tendría que esperar: %s", infra.ErrWouldWait, wait.reason)
 		}
 		f.log.Warn("el arranque espera", "motivo", wait.reason, "espera", f.cfg.Wait)
-		if err := sleep(ctx, f.cfg.Wait); err != nil {
+		if err := infra.Sleep(ctx, f.cfg.Wait); err != nil {
 			return err
 		}
 	}
@@ -143,13 +107,8 @@ func (f *factory) waitFor(ctx context.Context, check func(context.Context) error
 // checkFatal hace las comprobaciones que paran el Engine, salvo la del
 // Brain, que hace main. Con la cuenta del token completa persona y git_autor si no vienen.
 func (f *factory) checkFatal(ctx context.Context) error {
-	if err := unix.Access(f.kvm, unix.R_OK|unix.W_OK); err != nil {
-		return fmt.Errorf("sbx necesita leer y escribir %s: %w", f.kvm, err)
-	}
-	for _, name := range []string{"sbx", "docker", "git"} {
-		if _, err := f.run.LookPath(name); err != nil {
-			return fmt.Errorf("%s no está instalado: %w", name, err)
-		}
+	if err := f.machine(); err != nil {
+		return err
 	}
 	return f.readAccount(ctx)
 }
@@ -161,7 +120,7 @@ func (f *factory) readAccount(ctx context.Context) error {
 	var account github.Account
 	err := f.infra(ctx, "leer la cuenta del token", func(ctx context.Context) error {
 		var err error
-		account, err = f.gh.Account(ctx)
+		account, err = f.issues.ReadAccount(ctx)
 		if errors.Is(err, github.ErrUnauthorized) {
 			// En la vuelta un 401 se reintenta; al arrancar, es una comprobación que para.
 			return &fatalError{err}
@@ -183,7 +142,7 @@ func (f *factory) readAccount(ctx context.Context) error {
 	if len(missing) > 0 {
 		return fmt.Errorf("al token le faltan los scopes %s", strings.Join(missing, ", "))
 	}
-	f.account = account
+	f.issues.SetAccount(account)
 	if f.cfg.Person == "" {
 		f.cfg.Person = account.Login
 	}
@@ -192,7 +151,7 @@ func (f *factory) readAccount(ctx context.Context) error {
 		if name == "" {
 			name = account.Login
 		}
-		f.cfg.GitAuthor = &config.Author{Name: name, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", account.ID, account.Login)}
+		f.cfg.GitAuthor = &git.Author{Name: name, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", account.ID, account.Login)}
 	}
 	return nil
 }
@@ -222,14 +181,11 @@ func (f *factory) checkReady(ctx context.Context) error {
 	case len(missing) > 0:
 		problems = append(problems, "el proyecto no tiene el skill do-proyecto en "+dev+": faltan "+strings.Join(missing, ", "))
 	}
-	board, err := f.gh.EnsureBoard(ctx, columns(f.brain))
-	switch {
+	switch err := f.issues.EnsureBoard(ctx); {
 	case errors.Is(err, github.ErrAmbiguousBoard):
 		problems = append(problems, "el tablero es ambiguo (que solo uno de esos proyectos esté enlazado al repositorio): "+err.Error())
 	case err != nil:
 		problems = append(problems, "preparar el tablero: "+err.Error())
-	default:
-		f.board = board
 	}
 	if len(problems) > 0 {
 		return notYet("%s", strings.Join(problems, "; "))
@@ -240,7 +196,7 @@ func (f *factory) checkReady(ctx context.Context) error {
 // sbxNotReady dice qué falta en sbx: el daemon al día y el login de Claude.
 func (f *factory) sbxNotReady(ctx context.Context) string {
 	// Con el daemon pidiendo reinicio fallan todas las órdenes de sbx: va antes.
-	if _, err := f.restartDaemon(ctx); err != nil {
+	if _, err := f.boxes.RestartIfNeeded(ctx); err != nil {
 		return "el daemon de sbx: " + err.Error()
 	}
 	secrets, err := f.boxes.Secrets(ctx)
@@ -258,7 +214,7 @@ func (f *factory) sbxNotReady(ctx context.Context) string {
 func (f *factory) missingDoProyecto(ctx context.Context) ([]string, error) {
 	var missing []string
 	for _, path := range []string{doProyecto + "SKILL.md", doProyecto + "proyecto.sh"} {
-		ok, err := f.repo.HasFile(ctx, "origin/"+f.cfg.DevBranch, path)
+		ok, err := f.ws.HasFile(ctx, "origin/"+f.cfg.DevBranch, path)
 		if err != nil {
 			return nil, err
 		}
@@ -267,36 +223,6 @@ func (f *factory) missingDoProyecto(ctx context.Context) ([]string, error) {
 		}
 	}
 	return missing, nil
-}
-
-// restartDaemon reinicia el daemon de sbx si lo pide, con el cerrojo exclusivo del daemon, y dice
-// si lo ha reiniciado.
-func (f *factory) restartDaemon(ctx context.Context) (restarted bool, err error) {
-	needs, err := f.boxes.DaemonNeedsRestart(ctx)
-	if err != nil || !needs {
-		return false, err
-	}
-	l, err := lock.Exclusive(ctx, f.daemonLock())
-	if err != nil {
-		return false, err
-	}
-	defer func() { err = errors.Join(err, l.Release()) }()
-	// Otra factoría puede haberlo reiniciado mientras se esperaba el cerrojo: dos reinicios
-	// seguidos pararían dos veces los sandboxes de todas.
-	if needs, err = f.boxes.DaemonNeedsRestart(ctx); err != nil || !needs {
-		return false, err
-	}
-	if err := f.boxes.RestartDaemon(ctx); err != nil {
-		return false, err
-	}
-	f.log.Info("daemon de sbx reiniciado")
-	return true, nil
-}
-
-// daemonLock es el fichero del cerrojo del daemon de sbx, que es de la máquina: compartido mientras
-// una vuelta usa sandboxes y exclusivo para reiniciarlo.
-func (f *factory) daemonLock() string {
-	return filepath.Join(f.lockDir, "software-factory-sbx-daemon.lock")
 }
 
 // warn apunta lo que conviene arreglar pero no impide trabajar. El aviso por red con GitHub no hace
@@ -309,7 +235,7 @@ func (f *factory) warn(ctx context.Context) {
 	case slices.Contains(secrets, "github"):
 		f.log.Warn("sbx tiene el secreto github: su proxy se lo pone a todos los sandboxes de la máquina")
 	}
-	if strings.EqualFold(f.cfg.Person, f.account.Login) {
+	if strings.EqualFold(f.cfg.Person, f.issues.Account().Login) {
 		f.log.Warn("persona es la cuenta del token: GitHub no le avisa de sus propias menciones", "persona", f.cfg.Person)
 	}
 }

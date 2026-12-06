@@ -15,13 +15,18 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // finishedDecision es la salida de decidir-fase que da el issue por terminado.
@@ -32,8 +37,8 @@ var verifyArgs = []string{"sh", ".claude/skills/do-proyecto/proyecto.sh", "verif
 
 // netDoing es la red de seguridad de una prueba: comprueba que se lanza verifyArgs, escribe out en su
 // salida y acaba con exit.
-func netDoing(t *testing.T, out string, exit sandbox.Exit) agentFunc {
-	return func(_ context.Context, _, _, _ string, stdout, _ io.Writer, args []string) sandbox.Exit {
+func netDoing(t *testing.T, out string, exit sbx.Exit) fakes.AgentFunc {
+	return func(_ context.Context, _, _, _ string, stdout, _ io.Writer, args []string) sbx.Exit {
 		if !slices.Equal(args, verifyArgs) {
 			t.Errorf("orden de la red de seguridad = %q; se esperaba %q", args, verifyArgs)
 		}
@@ -47,11 +52,11 @@ func netDoing(t *testing.T, out string, exit sandbox.Exit) agentFunc {
 // withNet es el «agente» de una vuelta que llega a la red de seguridad: en el sandbox de la red hace
 // net y en el del issue, el agente de su tipo en agents. La red no lleva entrada.json, así que no
 // puede ir por byKind.
-func withNet(t *testing.T, e *startEnv, net agentFunc, agents map[agent.Kind]agentFunc) agentFunc {
+func withNet(t *testing.T, e *startEnv, net fakes.AgentFunc, agents map[agent.Kind]fakes.AgentFunc) fakes.AgentFunc {
 	issue := byKind(t, agents)
-	prefix := sandbox.Prefix(e.cfg.Repo)
-	return func(ctx context.Context, name, dir, home string, out, errw io.Writer, args []string) sandbox.Exit {
-		if kind, _, _ := sandbox.ParseName(prefix, name); kind == sandbox.KindVerify {
+	prefix := sandboxes.Prefix(e.cfg.Repo)
+	return func(ctx context.Context, name, dir, home string, out, errw io.Writer, args []string) sbx.Exit {
+		if kind, _, _ := sandboxes.ParseName(prefix, name); kind == sandboxes.KindVerify {
 			return net(ctx, name, dir, home, out, errw, args)
 		}
 		return issue(ctx, name, dir, home, out, errw, args)
@@ -60,10 +65,10 @@ func withNet(t *testing.T, e *startEnv, net agentFunc, agents map[agent.Kind]age
 
 // finishedAgents son los agentes de una vuelta en la que decidir-fase da el issue por terminado
 // con commit (si commit no es nil, se le pone en él su SHA) y la red de seguridad hace net.
-func finishedAgents(t *testing.T, e *startEnv, net agentFunc, sha *string) agentFunc {
-	return withNet(t, e, net, map[agent.Kind]agentFunc{
-		agent.DecidePhase: agentDoing(t, claudeOutput(finishedDecision), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
-			head := agentCommit(ctx, t, dir, "[Terminado] notas", testFolder+"/dudas.md")
+func finishedAgents(t *testing.T, e *startEnv, net fakes.AgentFunc, sha *string) fakes.AgentFunc {
+	return withNet(t, e, net, map[agent.Kind]fakes.AgentFunc{
+		agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(finishedDecision), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+			head := fakes.AgentCommit(ctx, t, dir, "[Terminado] notas", testFolder+"/dudas.md")
 			if sha != nil {
 				*sha = head
 			}
@@ -106,7 +111,7 @@ func requireNetLine(t *testing.T, e *startEnv, n int, phase, result string, rc i
 // commentWith es el comentario del issue n cuyo título es title.
 func commentWith(t *testing.T, e *startEnv, n int, title string) string {
 	t.Helper()
-	for _, c := range e.gh.issues[n-1].comments {
+	for _, c := range e.gh.Issues[n-1].Comments {
 		if slices.Contains(strings.Split(c.Body, "\n"), title) {
 			return c.Body
 		}
@@ -133,19 +138,19 @@ func requireText(t *testing.T, what, text string, shown, hidden []string) {
 func TestTerminatedWithTheSafetyNetPassing(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	var sha string
-	e.sbx.agent = finishedAgents(t, e, netDoing(t, "todas las pruebas pasan\n", sandbox.Exit{}), &sha)
+	e.sbx.Agent = finishedAgents(t, e, netDoing(t, "todas las pruebas pasan\n", sbx.Exit{}), &sha)
 	runOnce(t, e, f, nil)
 
 	label := "label #1 "
 	want := []string{
-		"status #1 Todo", label + "+" + workingLabel, "push issue-1", "push issue-1",
+		"status #1 Todo", label + "+" + issues.WorkingLabel, "push issue-1", "push issue-1",
 		"comment #1: ### Fase: Terminado", "comment #1: ### Verificación", "comment #1: ### Terminado: falta tu revisión",
-		"column #1 Humano", "status #1 In review", label + "-" + workingLabel,
+		"column #1 Humano", "status #1 In review", label + "-" + issues.WorkingLabel,
 	}
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != sha {
+	if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != sha {
 		t.Fatalf("issue-1 en origin = %s; se esperaba el commit de decidir-fase, %s", got, sha)
 	}
 	verification := commentWith(t, e, n, "### Verificación")
@@ -160,8 +165,8 @@ func TestTerminatedWithTheSafetyNetPassing(t *testing.T) {
 		testFolder + "/dudas.md | 1 +",
 		"`feat(#1): un issue`",
 	}, nil)
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 	requireNetLine(t, e, n, phaseFinished, telemetry.ResultOK, 0)
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
@@ -180,17 +185,17 @@ func TestTerminatedWithTheSafetyNetFailing(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		out  string
-		exit sandbox.Exit
+		exit sbx.Exit
 		rc   int
 		// shown y hidden son lo que lleva y lo que no la salida de la verificación.
 		shown, hidden []string
 	}{
-		{"sale con 1", failing, sandbox.Exit{Code: 1}, 1, []string{"línea 21", "línea 60"}, []string{"línea 20\n", "<!-- factory:humano"}},
-		{"pasa el límite", "a medias\n", sandbox.Exit{Code: 124, TimedOut: true}, 124, []string{"a medias"}, nil},
+		{"sale con 1", failing, sbx.Exit{Code: 1}, 1, []string{"línea 21", "línea 60"}, []string{"línea 20\n", "<!-- factory:humano"}},
+		{"pasa el límite", "a medias\n", sbx.Exit{Code: 124, TimedOut: true}, 124, []string{"a medias"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n := workEnv(t, Options{RunOnce: true})
-			e.sbx.agent = finishedAgents(t, e, netDoing(t, tc.out, tc.exit), nil)
+			e.sbx.Agent = finishedAgents(t, e, netDoing(t, tc.out, tc.exit), nil)
 			runOnce(t, e, f, nil)
 
 			verification := commentWith(t, e, n, "### Verificación")
@@ -199,10 +204,10 @@ func TestTerminatedWithTheSafetyNetFailing(t *testing.T) {
 				t.Errorf("la verificación lleva %d «<!--»; se esperaba solo el de la fábrica:\n%s", marks, verification)
 			}
 			if written(e, "### Terminado") || written(e, "column") {
-				t.Errorf("escrituras = %q; sin ronda cerrar y sin mover la tarjeta", e.gh.writes)
+				t.Errorf("escrituras = %q; sin ronda cerrar y sin mover la tarjeta", e.gh.Writes)
 			}
-			if box := sandbox.IssueName(sandbox.Prefix(e.cfg.Repo), n); len(e.sbx.boxes) != 1 || e.sbx.boxes[box] == nil {
-				t.Errorf("sandboxes = %v; se esperaba solo el del issue, que sigue en el bucle", e.sbx.boxes)
+			if box := sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n); len(e.sbx.Boxes) != 1 || e.sbx.Boxes[box] == nil {
+				t.Errorf("sandboxes = %v; se esperaba solo el del issue, que sigue en el bucle", e.sbx.Boxes)
 			}
 			requireNetLine(t, e, n, phaseFinished, telemetry.ResultBad, tc.rc)
 			requireTurnEnd(t, e, n, telemetry.ResultOK, "")
@@ -214,27 +219,27 @@ func TestTerminatedWithTheSafetyNetFailing(t *testing.T) {
 }
 
 func TestSafetyNetWhenPrepareFails(t *testing.T) {
-	prepareErr := fmt.Errorf("sbx create: %w: no queda sitio", sandbox.ErrUnavailable)
-	passing := netDoing(t, "bien\n", sandbox.Exit{})
+	prepareErr := fmt.Errorf("sbx create: %w: no queda sitio", sbx.ErrUnavailable)
+	passing := netDoing(t, "bien\n", sbx.Exit{})
 	t.Run("con sbx respondiendo", func(t *testing.T) {
 		e, f, n := workEnv(t, Options{RunOnce: true})
-		e.sbx.agent = finishedAgents(t, e, passing, nil)
+		e.sbx.Agent = finishedAgents(t, e, passing, nil)
 		// El primer Prepare es el del sandbox del issue.
-		e.sbx.errs["Prepare"] = []error{nil, prepareErr}
+		e.sbx.Errs["Prepare"] = []error{nil, prepareErr}
 		runOnce(t, e, f, nil)
 		requireSpent(t, e)
 		requireTurnEnd(t, e, n, telemetry.ResultFailed, "sandbox: sbx create: ")
 		if written(e, "### Verificación") {
-			t.Errorf("escrituras = %q; sin red no hay verificación", e.gh.writes)
+			t.Errorf("escrituras = %q; sin red no hay verificación", e.gh.Writes)
 		}
 	})
 	t.Run("con sbx caído", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			e, f, n := workEnv(t, Options{})
-			e.sbx.agent = finishedAgents(t, e, passing, nil)
-			e.sbx.errs["Prepare"] = []error{nil, prepareErr}
+			e.sbx.Agent = finishedAgents(t, e, passing, nil)
+			e.sbx.Errs["Prepare"] = []error{nil, prepareErr}
 			// El primer Exists mira si queda una red cortada; el segundo, por qué ha fallado Prepare.
-			e.sbx.errs["Exists"] = []error{nil, fmt.Errorf("sbx ls: %w", sandbox.ErrUnavailable)}
+			e.sbx.Errs["Exists"] = []error{nil, fmt.Errorf("sbx ls: %w", sbx.ErrUnavailable)}
 			if worked, err := f.turn(t.Context()); !worked || err != nil {
 				t.Fatalf("turn = %v, %v", worked, err)
 			}
@@ -243,7 +248,7 @@ func TestSafetyNetWhenPrepareFails(t *testing.T) {
 				t.Errorf("esperas = %q; se esperaba una de 1 min", got)
 			}
 			if !written(e, "### Terminado: falta tu revisión") {
-				t.Errorf("escrituras = %q; tras la espera la red pasa y se abre la ronda cerrar", e.gh.writes)
+				t.Errorf("escrituras = %q; tras la espera la red pasa y se abre la ronda cerrar", e.gh.Writes)
 			}
 			requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 		})
@@ -253,24 +258,24 @@ func TestSafetyNetWhenPrepareFails(t *testing.T) {
 // Un sandbox de una red de seguridad cortada se borra y la red va en uno nuevo.
 func TestSafetyNetRemovesAnOldSandbox(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
-	name := sandbox.VerifyName(sandbox.Prefix(e.cfg.Repo), issueBranch(n))
+	name := sandboxes.VerifyName(sandboxes.Prefix(e.cfg.Repo), workspace.IssueBranch(n))
 	if err := e.sbx.Prepare(t.Context(), name, "develop", "refs/heads/develop"); err != nil {
 		t.Fatal(err)
 	}
 	// En el home, que Prepare no limpia: solo desaparece si el sandbox es nuevo.
-	if err := os.WriteFile(filepath.Join(e.sbx.boxes[name].home, "viejo.txt"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(e.sbx.Boxes[name].Home, "viejo.txt"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	e.sbx.agent = finishedAgents(t, e, func(ctx context.Context, name, dir, home string, out, errw io.Writer, args []string) sandbox.Exit {
+	e.sbx.Agent = finishedAgents(t, e, func(ctx context.Context, name, dir, home string, out, errw io.Writer, args []string) sbx.Exit {
 		if _, err := os.Stat(filepath.Join(home, "viejo.txt")); err == nil {
 			t.Error("la red corre en el sandbox viejo")
 		}
-		return netDoing(t, "", sandbox.Exit{})(ctx, name, dir, home, out, errw, args)
+		return netDoing(t, "", sbx.Exit{})(ctx, name, dir, home, out, errw, args)
 	}, nil)
 	runOnce(t, e, f, nil)
 
 	var calls []string
-	for _, c := range e.sbx.calls {
+	for _, c := range e.sbx.Calls {
 		if strings.Contains(c, " "+name) {
 			calls = append(calls, c)
 		}
@@ -301,23 +306,23 @@ func TestSafetyNetOnTheLocalDevBranch(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(e.cfg.Dir, "issues", "1"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	tc := &turnCtx{issue: e.gh.issues[n-1].Issue, number: 1, kind: telemetry.KindAnswer, log: f.log, tel: e.telemetryOf(n)}
-	e.sbx.agent = func(ctx context.Context, name, dir, home string, out, errw io.Writer, args []string) sandbox.Exit {
-		if head, err := runGit(ctx, dir, "rev-parse", "HEAD"); err != nil || head != squash {
+	tc := &turnCtx{issue: e.gh.Issues[n-1].Issue, number: 1, kind: telemetry.KindAnswer, log: f.log, tel: e.telemetryOf(n)}
+	e.sbx.Agent = func(ctx context.Context, name, dir, home string, out, errw io.Writer, args []string) sbx.Exit {
+		if head, err := fakes.RunGit(ctx, dir, "rev-parse", "HEAD"); err != nil || head != squash {
 			t.Errorf("HEAD de la red = %s, %v; se esperaba el squash %s", head, err, squash)
 		}
-		if branch, err := runGit(ctx, dir, "branch", "--show-current"); err != nil || branch != "develop" {
+		if branch, err := fakes.RunGit(ctx, dir, "branch", "--show-current"); err != nil || branch != "develop" {
 			t.Errorf("rama de la red = %q, %v; se esperaba develop", branch, err)
 		}
-		return netDoing(t, "verificado\n", sandbox.Exit{})(ctx, name, dir, home, out, errw, args)
+		return netDoing(t, "verificado\n", sbx.Exit{})(ctx, name, dir, home, out, errw, args)
 	}
 
 	ok, out, err := f.safetyNet(t.Context(), tc, "develop", "refs/heads/develop")
 	if !ok || out != "verificado\n" || err != nil {
 		t.Errorf("safetyNet = %v, %q, %v; se esperaba true, la salida de la red y nil", ok, out, err)
 	}
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 	requireNetLine(t, e, n, colAnswered, telemetry.ResultOK, 0)
 }
@@ -326,17 +331,17 @@ func TestSafetyNetOnTheLocalDevBranch(t *testing.T) {
 // sale bien, como «remove <sandbox>»: así se ve cuándo se borra un sandbox entre los efectos en
 // GitHub.
 type removesInWrites struct {
-	sandbox.Sandboxes
-	gh *fakeGitHub
+	sandboxes.Sandboxes
+	gh *fakes.GitHub
 }
 
 func (s removesInWrites) Remove(ctx context.Context, name string) error {
 	if err := s.Sandboxes.Remove(ctx, name); err != nil {
 		return err
 	}
-	s.gh.mu.Lock()
-	defer s.gh.mu.Unlock()
-	s.gh.writes = append(s.gh.writes, "remove "+name)
+	s.gh.Mu.Lock()
+	defer s.gh.Mu.Unlock()
+	s.gh.Writes = append(s.gh.Writes, "remove "+name)
 	return nil
 }
 
@@ -365,13 +370,13 @@ var issueFiles = map[string]string{testFolder + "/plan.md": "plan\n", "README.md
 
 // closeAgents son los agentes de la respuesta a la ronda cerrar: respuestas-cerrar responde Cerrar
 // y la red de seguridad hace net.
-func closeAgents(t *testing.T, e *startEnv, net agentFunc) agentFunc {
-	return withNet(t, e, net, map[agent.Kind]agentFunc{agent.AnswersClose: agentDoing(t, claudeOutput(closeAnswer), sandbox.Exit{}, nil)})
+func closeAgents(t *testing.T, e *startEnv, net fakes.AgentFunc) fakes.AgentFunc {
+	return withNet(t, e, net, map[agent.Kind]fakes.AgentFunc{agent.AnswersClose: agentDoing(t, fakes.ClaudeOutput(closeAnswer), sbx.Exit{}, nil)})
 }
 
 // passingNet es una red de seguridad que pasa.
-func passingNet(t *testing.T) agentFunc {
-	return netDoing(t, "todas las pruebas pasan\n", sandbox.Exit{})
+func passingNet(t *testing.T) fakes.AgentFunc {
+	return netDoing(t, "todas las pruebas pasan\n", sbx.Exit{})
 }
 
 // closeEnv prepara la respuesta Cerrar a la ronda cerrar del issue 1, en Respondido: prepare (si no
@@ -379,39 +384,40 @@ func passingNet(t *testing.T) agentFunc {
 // rama de desarrollo con un commit con issueFiles y la ronda lleva su SHA, que devuelve. La factoría
 // arranca con --run-once y apunta en las escrituras de GitHub los push y los borrados de ramas y de
 // sandboxes. La red hace net.
-func closeEnv(t *testing.T, prepare func(e *startEnv, n int), net agentFunc) (e *startEnv, f *factory, n int, sha string) {
+func closeEnv(t *testing.T, prepare func(e *startEnv, n int), net fakes.AgentFunc) (e *startEnv, f *factory, n int, sha string) {
 	t.Helper()
 	e = newStartEnv(t)
 	n = e.issueIn(colAnswered)
 	if prepare != nil {
 		prepare(e, n)
 	}
-	sha = e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "plan", issueFiles)
-	e.gh.addComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
+	sha = e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "plan", issueFiles)
+	e.gh.AddComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
 	f = e.started(t, Options{RunOnce: true})
-	f.repo = git.Open(pushesInWrites{Runner: f.run, gh: e.gh}, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
-	f.boxes = removesInWrites{Sandboxes: e.sbx, gh: e.gh}
-	e.sbx.agent = closeAgents(t, e, net)
+	e.run.hook(func(r proc.Runner) proc.Runner { return pushesInWrites{Runner: r, gh: e.gh} })
+	e.boxes.hook(func(b sandboxes.Sandboxes) sandboxes.Sandboxes { return removesInWrites{Sandboxes: b, gh: e.gh} })
+	e.sbx.Agent = closeAgents(t, e, net)
 	return e, f, n, sha
 }
 
-// hookGit hace que el clon del Engine de f llame a before antes de cada orden git, sin dejar de apuntar
+// hookGit hace que el clon del Engine de la factoría de e llame a before antes de cada orden git, sin dejar de apuntar
 // los push en las escrituras de GitHub.
-func hookGit(e *startEnv, f *factory, before func(args []string)) {
-	run := onGit{Runner: pushesInWrites{Runner: f.run, gh: e.gh}, before: before}
-	f.repo = git.Open(run, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
+func hookGit(e *startEnv, before func(args []string)) {
+	e.run.hook(func(r proc.Runner) proc.Runner {
+		return onGit{Runner: pushesInWrites{Runner: r, gh: e.gh}, before: before}
+	})
 }
 
 // closeBoxes son los nombres del sandbox del issue n y del de la red de la rama de desarrollo.
 func closeBoxes(e *startEnv, n int) (issue, net string) {
-	prefix := sandbox.Prefix(e.cfg.Repo)
-	return sandbox.IssueName(prefix, n), sandbox.VerifyName(prefix, e.cfg.DevBranch)
+	prefix := sandboxes.Prefix(e.cfg.Repo)
+	return sandboxes.IssueName(prefix, n), sandboxes.VerifyName(prefix, e.cfg.DevBranch)
 }
 
 // netRuns cuenta las redes de seguridad de la rama de desarrollo que se han lanzado.
 func netRuns(e *startEnv) int {
 	_, net := closeBoxes(e, 1)
-	return countCalls(e.sbx.calls, "Run "+net)
+	return countCalls(e.sbx.Calls, "Run "+net)
 }
 
 // devSubjects son los asuntos de los commits de la rama de desarrollo en origin, del más nuevo al más
@@ -436,7 +442,7 @@ func requireCloneClean(t *testing.T, e *startEnv) {
 // titled cuenta los comentarios del issue n cuyo título es title.
 func titled(e *startEnv, n int, title string) int {
 	count := 0
-	for _, c := range e.gh.issues[n-1].comments {
+	for _, c := range e.gh.Issues[n-1].Comments {
 		if slices.Contains(strings.Split(c.Body, "\n"), title) {
 			count++
 		}
@@ -447,7 +453,7 @@ func titled(e *startEnv, n int, title string) int {
 // requireOpenIn falla si el issue n no sigue abierto con la tarjeta en column.
 func requireOpenIn(t *testing.T, e *startEnv, n int, column string) {
 	t.Helper()
-	if open, col := e.gh.issues[n-1].Open, e.gh.cardOf(n).column; !open || col != column {
+	if open, col := e.gh.Issues[n-1].Open, e.gh.CardOf(n).Column; !open || col != column {
 		t.Errorf("issue abierto %v en %s; se esperaba abierto en %s", open, col, column)
 	}
 }
@@ -456,10 +462,10 @@ func requireOpenIn(t *testing.T, e *startEnv, n int, column string) {
 // última de las escrituras de la vuelta, la de quitar la etiqueta.
 func requireClosedAs(t *testing.T, e *startEnv, n int, reason github.CloseReason) {
 	t.Helper()
-	if open, col := e.gh.issues[n-1].Open, e.gh.cardOf(n).column; open || col != colDone {
+	if open, col := e.gh.Issues[n-1].Open, e.gh.CardOf(n).Column; open || col != colDone {
 		t.Errorf("issue abierto %v en %s; se esperaba cerrado en Hecho", open, col)
 	}
-	w := e.gh.writes
+	w := e.gh.Writes
 	if len(w) < 2 || w[len(w)-2] != fmt.Sprintf("close #%d %s", n, reason) {
 		t.Errorf("escrituras = %q; se esperaba cerrar el issue como %s lo último", w, reason)
 	}
@@ -471,8 +477,8 @@ func TestCloseIssue(t *testing.T) {
 
 	box, net := closeBoxes(e, n)
 	want := answerWrites("remove "+net, "push develop", "comment #1: ### Cerrado", "delete issue-1", "remove "+box, "column #1 Hecho", "close #1 completed")
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	if got, want := devSubjects(t, e), []string{"feat(#1): un issue", "inicio"}; !slices.Equal(got, want) {
 		t.Errorf("commits de develop = %q; se esperaba un solo squash, %q", got, want)
@@ -496,11 +502,11 @@ func TestCloseIssue(t *testing.T) {
 		"| " + string(agent.AnswersClose) + " |",
 		"| " + telemetry.SessionSafetyNet + " |",
 	}, nil)
-	if _, err := runGit(t.Context(), e.origin, "rev-parse", "--verify", "refs/heads/issue-1"); err == nil {
+	if _, err := fakes.RunGit(t.Context(), e.origin, "rev-parse", "--verify", "refs/heads/issue-1"); err == nil {
 		t.Error("issue-1 sigue en origin")
 	}
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 	requireClosedAs(t, e, n, github.CloseCompleted)
 	requireCloneClean(t, e)
@@ -553,15 +559,15 @@ func TestCloseIssueRetriesRejectedPushes(t *testing.T) {
 			// Con la rama de desarrollo por delante, el primer intento ya sube un merge a issue-1.
 			e.pushOn(t, "develop", "develop", "en desarrollo", map[string]string{"desarrollo.md": "nuevo\n"})
 			r := &racer{t: t, e: e, issue: tc.issue, dev: tc.dev, others: []string{"en desarrollo"}}
-			hookGit(e, f, r.before)
+			hookGit(e, r.before)
 			runOnce(t, e, f, nil)
 
 			if r.issue != 0 || r.dev != 0 {
 				t.Fatalf("quedan %d push a issue-1 y %d a develop sin adelantar", r.issue, r.dev)
 			}
 			requireCloneClean(t, e)
-			if len(e.sbx.boxes) != 0 {
-				t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+			if len(e.sbx.Boxes) != 0 {
+				t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 			}
 			if tc.closed {
 				requireClosedAfterRaces(t, e, n, r.others, tc.issue > 0)
@@ -585,7 +591,7 @@ func requireNotClosed(t *testing.T, e *startEnv, n int, others []string) {
 		t.Errorf("commits de develop = %q; no se esperaba ningún squash", got)
 	}
 	if written(e, "### Cerrado") {
-		t.Errorf("escrituras = %q; sin «Cerrado»", e.gh.writes)
+		t.Errorf("escrituras = %q; sin «Cerrado»", e.gh.Writes)
 	}
 }
 
@@ -625,7 +631,7 @@ func TestCloseIssueWithAPushRefused(t *testing.T) {
 			}
 			e.refusePushes(t, "rama protegida por la prueba")
 			pushes := 0
-			hookGit(e, f, func(args []string) {
+			hookGit(e, func(args []string) {
 				if pushTo(args, "issue-1") || pushTo(args, "develop") {
 					pushes++
 				}
@@ -642,8 +648,8 @@ func TestCloseIssueWithAPushRefused(t *testing.T) {
 			if pushes != 1 {
 				t.Errorf("%d pushes; un push rehusado no se reintenta", pushes)
 			}
-			if len(e.sbx.boxes) != 0 {
-				t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+			if len(e.sbx.Boxes) != 0 {
+				t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 			}
 		})
 	}
@@ -656,7 +662,7 @@ func TestCloseIssueWhenTheDevBranchMovesDuringTheMerge(t *testing.T) {
 	e, f, n, _ := closeEnv(t, nil, passingNet(t))
 	e.pushOn(t, "develop", "develop", "en desarrollo", map[string]string{"desarrollo.md": "nuevo\n"})
 	merged, raced := false, false
-	hookGit(e, f, func(args []string) {
+	hookGit(e, func(args []string) {
 		switch {
 		case pushTo(args, "issue-1"):
 			merged = true
@@ -683,7 +689,7 @@ func TestCloseIssueWhenTheUndoFails(t *testing.T) {
 	e, f, n, _ := closeEnv(t, nil, passingNet(t))
 	r := &racer{t: t, e: e, dev: 1}
 	reset, retried := false, false
-	hookGit(e, f, func(args []string) {
+	hookGit(e, func(args []string) {
 		r.before(args)
 		retried = retried || reset && args[0] == "fetch"
 		if args[0] == "reset" {
@@ -713,10 +719,10 @@ func TestCloseIssueWithNothingToMerge(t *testing.T) {
 	e := newStartEnv(t)
 	n := e.issueIn(colAnswered)
 	sha := setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch)
-	setupGit(t, e.origin, "branch", issueBranch(n), e.cfg.DevBranch)
-	e.gh.addComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
+	setupGit(t, e.origin, "branch", workspace.IssueBranch(n), e.cfg.DevBranch)
+	e.gh.AddComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
 	f := e.started(t, Options{RunOnce: true})
-	e.sbx.agent = closeAgents(t, e, passingNet(t))
+	e.sbx.Agent = closeAgents(t, e, passingNet(t))
 	runOnce(t, e, f, nil)
 
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "nada que fusionar")
@@ -735,9 +741,9 @@ func answerTurn(t *testing.T, e *startEnv, f *factory, n int) *turnCtx {
 		t.Fatal(err)
 	}
 	tc := &turnCtx{
-		issue:  e.gh.issues[n-1].Issue,
-		box:    sandbox.IssueName(sandbox.Prefix(e.cfg.Repo), n),
-		item:   e.gh.cardOf(n).item,
+		issue:  e.gh.Issues[n-1].Issue,
+		box:    sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n),
+		item:   e.gh.CardOf(n).Item,
 		number: 1,
 		kind:   telemetry.KindAnswer,
 		folder: testFolder,
@@ -759,16 +765,16 @@ func TestCloseAReopenedIssueWithNothingNew(t *testing.T) {
 		t.Run(map[bool]string{false: "vuelta", true: "closeIssue"}[direct], func(t *testing.T) {
 			e := newStartEnv(t)
 			n := e.issueIn(colAnswered)
-			e.gh.addComment(n, "fabrica", factoryComment("### Cerrado"))
+			e.gh.AddComment(n, "fabrica", factoryComment("### Cerrado"))
 			e.pushOn(t, "develop", "develop", "feat(#1): un issue", map[string]string{"viejo.md": "viejo\n"})
 			sha := setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch)
-			setupGit(t, e.origin, "branch", issueBranch(n), e.cfg.DevBranch)
-			e.gh.addComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
+			setupGit(t, e.origin, "branch", workspace.IssueBranch(n), e.cfg.DevBranch)
+			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
 			f := e.started(t, Options{RunOnce: true})
-			e.sbx.agent = closeAgents(t, e, passingNet(t))
+			e.sbx.Agent = closeAgents(t, e, passingNet(t))
 			if direct {
 				err := f.closeIssue(t.Context(), answerTurn(t, e, f, n), sha)
-				if fail := (*failure)(nil); !errors.As(err, &fail) || fail.reason != "nada que fusionar" {
+				if fail := (*infra.Failure)(nil); !errors.As(err, &fail) || fail.Reason != "nada que fusionar" {
 					t.Errorf("closeIssue = %v; se esperaba el fallo «nada que fusionar»", err)
 				}
 			} else {
@@ -777,7 +783,7 @@ func TestCloseAReopenedIssueWithNothingNew(t *testing.T) {
 			}
 			requireNotClosed(t, e, n, []string{"feat(#1): un issue"})
 			if titled(e, n, "### Cerrado") != 1 {
-				t.Errorf("escrituras = %q; sin otro «Cerrado»", e.gh.writes)
+				t.Errorf("escrituras = %q; sin otro «Cerrado»", e.gh.Writes)
 			}
 		})
 	}
@@ -794,7 +800,7 @@ func TestCloseIssueAfterTheMergeWasPushed(t *testing.T) {
 	setupGit(t, e.work, "commit", "-q", "-m", "feat(#1): un issue")
 	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/develop")
 	squash := setupGit(t, e.work, "rev-parse", "HEAD")
-	if err := f.repo.Fetch(t.Context(), "origin"); err != nil {
+	if err := e.repo.Fetch(t.Context(), "origin"); err != nil {
 		t.Fatal(err)
 	}
 	tc := answerTurn(t, e, f, n)
@@ -803,8 +809,8 @@ func TestCloseIssueAfterTheMergeWasPushed(t *testing.T) {
 	}
 	// La fusión no está dentro de issue-1, así que antes del squash se trae con un merge.
 	want := []string{"push issue-1", "comment #1: ### Cerrado", "delete issue-1", "remove " + tc.box, "column #1 Hecho", "close #1 completed"}
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	requireText(t, "«Cerrado»", commentWith(t, e, n, "### Cerrado"), []string{"- **Fusionado en `develop`**: " + squash[:7] + " feat(#1): un issue"}, nil)
 	if netRuns(e) != 0 {
@@ -817,20 +823,20 @@ func TestCloseIssueAfterTheMergeWasPushed(t *testing.T) {
 // el final del cierre (finishClose), sin agente ni otro squash.
 func TestCloseCutAfterThePush(t *testing.T) {
 	e, f, n, _ := closeEnv(t, nil, passingNet(t))
-	e.gh.errs["Comment"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+	e.gh.Errs["Comment"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 	runOnce(t, e, f, nil)
 	requireSpent(t, e)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "GitHub 422")
 	squash := setupGit(t, e.origin, "rev-parse", "develop")
 
-	e.gh.writes, e.sbx.calls = nil, nil
+	e.gh.Writes, e.sbx.Calls = nil, nil
 	runOnce(t, e, f, nil)
 	box, _ := closeBoxes(e, n)
-	want := []string{"label #1 +" + workingLabel, "comment #1: ### Cerrado", "delete issue-1", "remove " + box, "column #1 Hecho", "close #1 completed", "label #1 -" + workingLabel}
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	want := []string{"label #1 +" + issues.WorkingLabel, "comment #1: ### Cerrado", "delete issue-1", "remove " + box, "column #1 Hecho", "close #1 completed", "label #1 -" + issues.WorkingLabel}
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	if runs := countCalls(e.sbx.calls, "Run"); runs != 0 {
+	if runs := countCalls(e.sbx.Calls, "Run"); runs != 0 {
 		t.Errorf("%d Run; la vuelta que termina el cierre no lanza nada", runs)
 	}
 	if got := devSubjects(t, e); !slices.Equal(got, []string{"feat(#1): un issue", "inicio"}) {
@@ -865,27 +871,27 @@ func TestCloseCutInTheFinish(t *testing.T) {
 	}{
 		{
 			name:   "tras «Cerrado»",
-			cut:    func(t *testing.T, e *startEnv, f *factory) { hookGit(e, f, refuseFirstDelete(t, e)) },
+			cut:    func(t *testing.T, e *startEnv, f *factory) { hookGit(e, refuseFirstDelete(t, e)) },
 			reason: "git push origin --delete",
 			next: func(box string) []string {
-				return []string{"label #1 +" + workingLabel, "delete issue-1", "remove " + box, "column #1 Hecho", "close #1 completed", "label #1 -" + workingLabel}
+				return []string{"label #1 +" + issues.WorkingLabel, "delete issue-1", "remove " + box, "column #1 Hecho", "close #1 completed", "label #1 -" + issues.WorkingLabel}
 			},
 		},
 		{
 			name: "tras borrar la rama",
 			cut: func(_ *testing.T, e *startEnv, _ *factory) {
 				// El primero es el de la red; el segundo, el del sandbox del issue.
-				e.sbx.errs["Remove"] = []error{nil, fmt.Errorf("sbx rm: %w", sandbox.ErrUnavailable)}
+				e.sbx.Errs["Remove"] = []error{nil, fmt.Errorf("sbx rm: %w", sbx.ErrUnavailable)}
 			},
 			reason: "sandbox: sbx rm",
 			next: func(box string) []string {
-				return []string{"label #1 +" + workingLabel, "remove " + box, "column #1 Hecho", "close #1 completed", "label #1 -" + workingLabel}
+				return []string{"label #1 +" + issues.WorkingLabel, "remove " + box, "column #1 Hecho", "close #1 completed", "label #1 -" + issues.WorkingLabel}
 			},
 		},
 		{
 			name: "tras Hecho",
 			cut: func(_ *testing.T, e *startEnv, _ *factory) {
-				e.gh.errs["Close"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+				e.gh.Errs["Close"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 			},
 			reason: "GitHub 422",
 			next:   func(string) []string { return []string{"close #1 completed"} },
@@ -901,11 +907,11 @@ func TestCloseCutInTheFinish(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			e.gh.writes = nil
+			e.gh.Writes = nil
 			runOnce(t, e, f, nil)
 			box, _ := closeBoxes(e, n)
-			if want := tc.next(box); !slices.Equal(e.gh.writes, want) {
-				t.Errorf("escrituras de la vuelta siguiente = %q\nse esperaban %q", e.gh.writes, want)
+			if want := tc.next(box); !slices.Equal(e.gh.Writes, want) {
+				t.Errorf("escrituras de la vuelta siguiente = %q\nse esperaban %q", e.gh.Writes, want)
 			}
 			requireCutFinished(t, e, n)
 		})
@@ -916,7 +922,7 @@ func TestCloseCutInTheFinish(t *testing.T) {
 // comprobar la fusión con issue-1, así que la conserva y termina el cierre.
 func TestCloseCutAfterTheClosedCommentWithAChangedBranch(t *testing.T) {
 	e, f, n, _ := closeEnv(t, nil, passingNet(t))
-	hookGit(e, f, refuseFirstDelete(t, e))
+	hookGit(e, refuseFirstDelete(t, e))
 	runOnce(t, e, f, nil)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "git push origin --delete")
 	if err := os.RemoveAll(filepath.Join(e.origin, "hooks", "pre-receive")); err != nil {
@@ -924,12 +930,12 @@ func TestCloseCutAfterTheClosedCommentWithAChangedBranch(t *testing.T) {
 	}
 	changed := e.pushOn(t, "issue-1", "issue-1", "de la persona", map[string]string{"persona.md": "suyo\n"})
 
-	e.gh.writes = nil
+	e.gh.Writes = nil
 	runOnce(t, e, f, nil)
 	box, _ := closeBoxes(e, n)
-	want := []string{"label #1 +" + workingLabel, "remove " + box, "column #1 Hecho", "close #1 completed", "label #1 -" + workingLabel}
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras de la vuelta siguiente = %q\nse esperaban %q", e.gh.writes, want)
+	want := []string{"label #1 +" + issues.WorkingLabel, "remove " + box, "column #1 Hecho", "close #1 completed", "label #1 -" + issues.WorkingLabel}
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras de la vuelta siguiente = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	if got := setupGit(t, e.origin, "rev-parse", "issue-1"); got != changed {
 		t.Errorf("issue-1 en origin = %s; se esperaba que se conservara en %s", got, changed)
@@ -947,14 +953,14 @@ func requireCutFinished(t *testing.T, e *startEnv, n int) {
 	if got := titled(e, n, "### Cerrado"); got != 1 {
 		t.Errorf("%d comentarios «Cerrado»; se esperaba uno", got)
 	}
-	if open, col := e.gh.issues[n-1].Open, e.gh.cardOf(n).column; open || col != colDone {
+	if open, col := e.gh.Issues[n-1].Open, e.gh.CardOf(n).Column; open || col != colDone {
 		t.Errorf("issue abierto %v en %s; se esperaba cerrado en Hecho", open, col)
 	}
-	if _, err := runGit(t.Context(), e.origin, "rev-parse", "--verify", "refs/heads/issue-1"); err == nil {
+	if _, err := fakes.RunGit(t.Context(), e.origin, "rev-parse", "--verify", "refs/heads/issue-1"); err == nil {
 		t.Error("issue-1 sigue en origin")
 	}
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 }
 
@@ -963,9 +969,9 @@ func requireCutFinished(t *testing.T, e *startEnv, n int) {
 func TestCloseAReopenedIssue(t *testing.T) {
 	e, f, n, _ := closeEnv(t, func(e *startEnv, n int) {
 		old := setupGit(t, e.origin, "rev-parse", "develop")
-		e.gh.addComment(n, "fabrica", roundBody(comment.RoundClose, n, old))
+		e.gh.AddComment(n, "fabrica", roundBody(comment.RoundClose, n, old))
 		e.pushOn(t, "develop", "develop", "feat(#1): un issue", map[string]string{"viejo.md": "viejo\n"})
-		e.gh.addComment(n, "fabrica", factoryComment("### Cerrado"))
+		e.gh.AddComment(n, "fabrica", factoryComment("### Cerrado"))
 	}, passingNet(t))
 	runOnce(t, e, f, nil)
 
@@ -1009,12 +1015,12 @@ func TestCloseKeepsAChangedIssueBranch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, _ := closeEnv(t, nil, passingNet(t))
 			var late string
-			hookGit(e, f, pushOnRead(t, e, tc.read, &late))
+			hookGit(e, pushOnRead(t, e, tc.read, &late))
 			runOnce(t, e, f, nil)
 
 			requireRemote(t, f, n, late)
 			if written(e, "delete") {
-				t.Errorf("escrituras = %q; issue-1 no se borra", e.gh.writes)
+				t.Errorf("escrituras = %q; issue-1 no se borra", e.gh.Writes)
 			}
 			kept := "- **Rama**: `issue-1` se conserva en GitHub: ha cambiado después de la comprobación (en " + late[:7] + ")."
 			if closed := commentWith(t, e, n, "### Cerrado"); strings.Contains(closed, kept) != tc.said {
@@ -1063,10 +1069,10 @@ func rewriteAfterTheMerge(t *testing.T, e *startEnv) func(args []string) {
 // develop e igual que issue-1: cuadra, y el cierre termina sin ronda.
 func TestCloseWithTheDevBranchAheadAfterThePush(t *testing.T) {
 	e, f, n, _ := closeEnv(t, nil, passingNet(t))
-	hookGit(e, f, pushAfterTheMerge(t, e, "develop"))
+	hookGit(e, pushAfterTheMerge(t, e, "develop"))
 	runOnce(t, e, f, nil)
 	if written(e, "comment #1: ### Fallos") || !written(e, "comment #1: ### Cerrado") {
-		t.Errorf("escrituras = %q; se esperaba «Cerrado» sin ronda fallos", e.gh.writes)
+		t.Errorf("escrituras = %q; se esperaba «Cerrado» sin ronda fallos", e.gh.Writes)
 	}
 	if got, want := devSubjects(t, e), []string{"tarde", "feat(#1): un issue", "inicio"}; !slices.Equal(got, want) {
 		t.Errorf("commits de develop = %q, se esperaba %q", got, want)
@@ -1093,13 +1099,13 @@ func TestCloseWithAMergeThatDoesNotMatch(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, _ := closeEnv(t, func(e *startEnv, n int) { pastFailures(t, e, n) }, passingNet(t))
-			hookGit(e, f, tc.hook(t, e))
+			hookGit(e, tc.hook(t, e))
 			runOnce(t, e, f, nil)
 
 			box, net := closeBoxes(e, n)
 			want := answerWrites("remove "+net, "push develop", "comment #1: ### Fallos: falta tu ayuda", "column #1 Humano", "status #1 In review", "remove "+box)
-			if !slices.Equal(e.gh.writes, want) {
-				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+			if !slices.Equal(e.gh.Writes, want) {
+				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 			}
 			squash := setupGit(t, e.clone, "rev-parse", "refs/heads/develop")
 			if subject := setupGit(t, e.clone, "log", "-1", "--format=%s", squash); subject != "feat(#1): un issue" {
@@ -1153,13 +1159,13 @@ func pastFailures(t *testing.T, e *startEnv, n int) {
 // va a Pendiente sin sandbox. La ronda queda aplicada: si la persona vuelve a mover la tarjeta a
 // Respondido, no se recoge.
 func TestCloseWhenTheSafetyNetFails(t *testing.T) {
-	e, f, n, sha := closeEnv(t, nil, netDoing(t, "falla una prueba\n", sandbox.Exit{Code: 1}))
+	e, f, n, sha := closeEnv(t, nil, netDoing(t, "falla una prueba\n", sbx.Exit{Code: 1}))
 	runOnce(t, e, f, nil)
 
 	box, net := closeBoxes(e, n)
 	want := answerWrites("remove "+net, "comment #1: ### Verificación", "column #1 Pendiente", "status #1 Todo", "remove "+box)
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	requireText(t, "la verificación", commentWith(t, e, n, "### Verificación"), []string{"- **Rama**: `develop` con el squash", "- **Resultado**: falla", "falla una prueba"}, nil)
 	requireCloneClean(t, e)
@@ -1167,14 +1173,14 @@ func TestCloseWhenTheSafetyNetFails(t *testing.T) {
 	if got := devSubjects(t, e); !slices.Equal(got, []string{"inicio"}) {
 		t.Errorf("commits de develop = %q; no se esperaba ninguno nuevo", got)
 	}
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 	requireNetLine(t, e, n, colAnswered, telemetry.ResultBad, 1)
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 
-	e.gh.putCard(n, colAnswered)
-	e.gh.writes, e.sbx.calls = nil, nil
+	e.gh.PutCard(n, colAnswered)
+	e.gh.Writes, e.sbx.Calls = nil, nil
 	runOnce(t, e, f, nil)
 	requireNotCollected(t, e, n, "la última ronda ya se aplicó")
 	if got := devSubjects(t, e); !slices.Equal(got, []string{"inicio"}) {
@@ -1191,8 +1197,8 @@ func TestCloseWithAConflict(t *testing.T) {
 
 	box, _ := closeBoxes(e, n)
 	want := answerWrites("comment #1: ### Conflicto: falta tu ayuda", "column #1 Humano", "status #1 In review", "remove "+box)
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	round := lastComment(e, n)
 	if m, _, valid := comment.ParseMarker(round); !valid || m != (comment.Marker{Kind: comment.RoundConflicts, Issue: n, SHA: sha, DevSHA: dev}) {
@@ -1211,8 +1217,8 @@ func TestCloseWithAConflict(t *testing.T) {
 func discardEnv(t *testing.T) (e *startEnv, f *factory, n int, sha string) {
 	t.Helper()
 	e, f, n, sha = answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
-	f.boxes = removesInWrites{Sandboxes: e.sbx, gh: e.gh}
-	e.sbx.agent = answering(t, agent.AnswersDoubts, claudeOutput(closeAnswer), sandbox.Exit{}, nil)
+	e.boxes.hook(func(b sandboxes.Sandboxes) sandboxes.Sandboxes { return removesInWrites{Sandboxes: b, gh: e.gh} })
+	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(closeAnswer), sbx.Exit{}, nil)
 	return e, f, n, sha
 }
 
@@ -1222,10 +1228,10 @@ func TestDiscard(t *testing.T) {
 
 	box, _ := closeBoxes(e, n)
 	want := answerWrites("comment #1: ### Cerrado sin fusionar", "remove "+box, "column #1 Hecho", "close #1 not_planned")
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	url := e.gh.issues[n-1].comments[0].URL
+	url := e.gh.Issues[n-1].Comments[0].URL
 	requireText(t, "«Cerrado sin fusionar»", lastComment(e, n), []string{
 		"- **Motivo**: lo has pedido en " + url + ".",
 		"- **Rama**: `issue-1` se conserva en GitHub, en " + sha[:7] + ".",
@@ -1234,25 +1240,25 @@ func TestDiscard(t *testing.T) {
 	requireRemote(t, f, n, sha)
 	requireClosedAs(t, e, n, github.CloseNotPlanned)
 	requireCloneClean(t, e)
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 }
 
 // El descarte se corta tras «Cerrado sin fusionar»: la vuelta siguiente lo termina sin duplicarlo.
 func TestDiscardCut(t *testing.T) {
 	e, f, n, sha := discardEnv(t)
-	e.sbx.errs["Remove"] = []error{fmt.Errorf("sbx rm: %w", sandbox.ErrUnavailable)}
+	e.sbx.Errs["Remove"] = []error{fmt.Errorf("sbx rm: %w", sbx.ErrUnavailable)}
 	runOnce(t, e, f, nil)
 	requireSpent(t, e)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "sandbox: sbx rm")
 
-	e.gh.writes = nil
+	e.gh.Writes = nil
 	runOnce(t, e, f, nil)
 	box, _ := closeBoxes(e, n)
-	want := []string{"label #1 +" + workingLabel, "remove " + box, "column #1 Hecho", "close #1 not_planned", "label #1 -" + workingLabel}
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras de la vuelta siguiente = %q\nse esperaban %q", e.gh.writes, want)
+	want := []string{"label #1 +" + issues.WorkingLabel, "remove " + box, "column #1 Hecho", "close #1 not_planned", "label #1 -" + issues.WorkingLabel}
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras de la vuelta siguiente = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	if got := titled(e, n, "### Cerrado sin fusionar"); got != 1 {
 		t.Errorf("%d comentarios «Cerrado sin fusionar»; se esperaba uno", got)

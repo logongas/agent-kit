@@ -16,10 +16,14 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 )
 
 // lookPath es el proc.Runner de verdad con un LookPath que encuentra todo salvo missing, para que
@@ -58,9 +62,11 @@ func (b *logBuffer) String() string {
 // el log.
 type startEnv struct {
 	*testEnv
-	gh   *fakeGitHub
-	sbx  *fakeSandboxes
-	logs *logBuffer
+	gh  *fakes.GitHub
+	sbx *fakes.Sandboxes
+	// boxes son los sandboxes de la factoría: sbx, y encima lo que ponga hook.
+	boxes *boxesHook
+	logs  *logBuffer
 	// kvm y locks hacen de /dev/kvm y de /run/lock.
 	kvm, locks string
 }
@@ -72,29 +78,60 @@ func newStartEnv(t *testing.T) *startEnv {
 	env := newTestEnv(t)
 	e := &startEnv{
 		testEnv: env,
-		gh:      newFakeGitHub(env.origin),
-		sbx:     newFakeSandboxes(t, env.cfg.Repo, env.clone),
+		gh:      fakes.NewGitHub(env.origin),
+		sbx:     fakes.NewSandboxes(t, env.cfg.Repo, env.clone),
 		logs:    &logBuffer{},
 		kvm:     filepath.Join(t.TempDir(), "kvm"),
 		locks:   t.TempDir(),
 	}
+	e.boxes = &boxesHook{Sandboxes: e.sbx, base: e.sbx}
 	if err := os.WriteFile(e.kvm, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return e
 }
 
+// boxesHook son los sandboxes de la factoría de una prueba: los fakes, con lo que la prueba ponga
+// encima con hook, como runner con los proc.Runner. Las factorías ya hechas lo ven, porque la
+// factoría no cambia: cambia lo que hay debajo de sus sandboxes.
+type boxesHook struct {
+	sandboxes.Sandboxes
+	base sandboxes.Sandboxes
+}
+
+// hook hace que la factoría use wrapper, que recibe los sandboxes de antes de los hook, en vez de
+// los que usaba.
+func (b *boxesHook) hook(wrapper func(sandboxes.Sandboxes) sandboxes.Sandboxes) {
+	b.Sandboxes = wrapper(b.base)
+}
+
 // factory devuelve una factoría nueva de e con opts y con LookPath sin missing ("": no falta nada).
 func (e *startEnv) factory(t *testing.T, opts Options, missing string) *factory {
+	t.Helper()
+	return e.factoryFrom(t, opts, missing, e.origin)
+}
+
+// factoryFrom es factory con url, en vez del bare de e, como la URL de la que se clona.
+func (e *startEnv) factoryFrom(t *testing.T, opts Options, missing, url string) *factory {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(e.logs, nil))
 	texts, err := comment.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := New(e.cfg, lookPath{Runner: proc.New(), missing: missing}, javaAngular(t), e.gh, e.sbx, texts, log, opts).(*factory)
-	f.url, f.kvm, f.lockDir = e.origin, e.kvm, e.locks
-	return f
+	return wiring{
+		cfg:     e.cfg,
+		brain:   javaAngular(t),
+		texts:   texts,
+		run:     lookPath{Runner: e.run, missing: missing},
+		gh:      e.gh,
+		boxes:   e.boxes,
+		url:     url,
+		log:     log,
+		opts:    opts,
+		lockDir: e.locks,
+		kvm:     e.kvm,
+	}.factory()
 }
 
 // start lanza Start en una factoría nueva de e, sin --run-once.
@@ -120,16 +157,16 @@ func TestStartChecksTheToken(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newStartEnv(t)
-			e.gh.account.Scopes = tc.scopes
+			e.gh.TokenAccount.Scopes = tc.scopes
 			if tc.err != nil {
-				e.gh.errs["Account"] = []injected{{err: tc.err}}
+				e.gh.Errs["Account"] = []fakes.Injected{{Err: tc.err}}
 			}
 			_, err := e.start(t)
-			if err == nil || errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), tc.want) {
+			if err == nil || errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Start = %v; se esperaba un error fatal con %q", err, tc.want)
 			}
-			if slices.ContainsFunc(e.gh.calls, func(c string) bool { return strings.HasPrefix(c, "BranchExists") }) {
-				t.Errorf("con el token mal, Start ha seguido: %q", e.gh.calls)
+			if slices.ContainsFunc(e.gh.Calls, func(c string) bool { return strings.HasPrefix(c, "BranchExists") }) {
+				t.Errorf("con el token mal, Start ha seguido: %q", e.gh.Calls)
 			}
 		})
 	}
@@ -190,14 +227,14 @@ func TestStartDefaultsTheCommitAuthorToTheTokenAccount(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newStartEnv(t)
 			e.cfg.GitAuthor = nil
-			e.gh.account.Name = tc.accountName
+			e.gh.TokenAccount.Name = tc.accountName
 			commit(t, e.work, "trabajo del issue", map[string]string{"a.txt": "a\n"})
 			setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/issue-3")
 			f, err := e.start(t)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.repo.SquashCommit(t.Context(), "origin/issue-3", "squash", nil); err != nil {
+			if _, err := f.ws.Squash(t.Context(), 3, "squash", nil); err != nil {
 				t.Fatal(err)
 			}
 			for _, format := range []string{"%an <%ae>", "%cn <%ce>"} {
@@ -265,7 +302,7 @@ func requireCleanOnDev(t *testing.T, env *testEnv) {
 func startMerge(t *testing.T, env *testEnv) {
 	t.Helper()
 	commit(t, env.clone, "README del clon", map[string]string{"README.md": "del clon\n"})
-	if _, err := runGit(t.Context(), env.clone, "merge", "-q", "origin/otra"); err == nil {
+	if _, err := fakes.RunGit(t.Context(), env.clone, "merge", "-q", "origin/otra"); err == nil {
 		t.Fatal("el merge de origin/otra no ha chocado")
 	}
 }
@@ -288,7 +325,7 @@ func TestStartCleansWhatACrashLeftInTheClone(t *testing.T) {
 		}},
 		{"squash con conflicto, sin merge en curso", func(t *testing.T, env *testEnv) {
 			commit(t, env.clone, "README del clon", map[string]string{"README.md": "del clon\n"})
-			if _, err := runGit(t.Context(), env.clone, "merge", "--squash", "origin/otra"); err == nil {
+			if _, err := fakes.RunGit(t.Context(), env.clone, "merge", "--squash", "origin/otra"); err == nil {
 				t.Fatal("el merge --squash de origin/otra no ha chocado")
 			}
 		}},
@@ -313,64 +350,6 @@ func TestStartCleansWhatACrashLeftInTheClone(t *testing.T) {
 			requireCleanOnDev(t, e.testEnv)
 			requireNoFix(t, e, f)
 		})
-	}
-}
-
-// La segunda mirada al daemon se hace ya con el cerrojo exclusivo: mientras lo tiene otro, solo ha
-// habido una.
-func TestStartLooksAtTheDaemonAgainWithTheLock(t *testing.T) {
-	for _, tc := range []struct {
-		name            string
-		daemon          []bool
-		looks, restarts int
-	}{
-		{"lo pide y, con el cerrojo, ya no", []bool{true, false}, 2, 0},
-		{"lo sigue pidiendo con el cerrojo", []bool{true, true}, 2, 1},
-		{"no lo pide", nil, 1, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				e := newStartEnv(t)
-				e.sbx.daemon = tc.daemon
-				startWithTheDaemonLockHeld(t, e)
-				if got := countCalls(e.sbx.calls, "DaemonNeedsRestart"); got != tc.looks {
-					t.Errorf("DaemonNeedsRestart %d veces, se esperaban %d: %q", got, tc.looks, e.sbx.calls)
-				}
-				if got := countCalls(e.sbx.calls, "RestartDaemon"); got != tc.restarts {
-					t.Errorf("RestartDaemon %d veces, se esperaban %d: %q", got, tc.restarts, e.sbx.calls)
-				}
-			})
-		})
-	}
-}
-
-// startWithTheDaemonLockHeld lanza Start en una factoría de e mientras otro tiene el cerrojo del
-// daemon, comprueba que entretanto solo se ha mirado el daemon una vez, suelta el cerrojo y espera a
-// que acabe Start. Va dentro de synctest.Test.
-func startWithTheDaemonLockHeld(t *testing.T, e *startEnv) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
-	defer cancel()
-	other, err := lock.Exclusive(ctx, filepath.Join(e.locks, "software-factory-sbx-daemon.lock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := e.factory(t, Options{}, "")
-	done := make(chan error, 1)
-	go func() { done <- f.Start(ctx) }()
-
-	synctest.Wait()
-	e.sbx.mu.Lock()
-	looks := countCalls(e.sbx.calls, "DaemonNeedsRestart")
-	e.sbx.mu.Unlock()
-	if looks != 1 {
-		t.Errorf("DaemonNeedsRestart %d veces sin el cerrojo, se esperaba 1", looks)
-	}
-	if err := other.Release(); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -409,8 +388,8 @@ func pushDev(t *testing.T, e *startEnv) {
 func devGoneBeforeTheFetch(t *testing.T, e *startEnv) {
 	api := filepath.Join(t.TempDir(), "api.git")
 	setupGit(t, e.work, "clone", "-q", "--bare", e.origin, api)
-	e.gh.origin = api
-	e.gh.errs["BranchExists"] = []injected{{}, {err: fmt.Errorf("leer la rama: %w: 502", github.ErrUnavailable)}}
+	e.gh.Origin = api
+	e.gh.Errs["BranchExists"] = []fakes.Injected{{}, {Err: fmt.Errorf("leer la rama: %w: 502", github.ErrUnavailable)}}
 	setupGit(t, e.work, "push", "-q", "origin", "--delete", "develop")
 }
 
@@ -430,7 +409,7 @@ func infraStarts() []waitingStart {
 			want:  "GitHub no disponible",
 			infra: true,
 			unready: func(_ *testing.T, e *startEnv) {
-				e.gh.errs["Account"] = []injected{{err: fmt.Errorf("leer la cuenta del token: %w: 502", github.ErrUnavailable)}}
+				e.gh.Errs["Account"] = []fakes.Injected{{Err: fmt.Errorf("leer la cuenta del token: %w: 502", github.ErrUnavailable)}}
 			},
 			ready: func(*testing.T, *startEnv) {}, // el error se gasta en el primer intento
 		},
@@ -439,7 +418,7 @@ func infraStarts() []waitingStart {
 			want:  "cupo de GitHub agotado",
 			infra: true,
 			unready: func(_ *testing.T, e *startEnv) {
-				e.gh.errs["Account"] = []injected{{err: &github.RateLimitError{Reset: time.Now().Add(time.Minute)}}}
+				e.gh.Errs["Account"] = []fakes.Injected{{Err: &github.RateLimitError{Reset: time.Now().Add(time.Minute)}}}
 			},
 			ready: func(*testing.T, *startEnv) {},
 		},
@@ -449,7 +428,7 @@ func infraStarts() []waitingStart {
 			want:  "GitHub 422: Validation Failed",
 			infra: true,
 			unready: func(_ *testing.T, e *startEnv) {
-				e.gh.errs["EnsureLabel"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+				e.gh.Errs["EnsureLabel"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 			},
 			ready: func(*testing.T, *startEnv) {},
 		},
@@ -500,11 +479,11 @@ func waitingStarts() []waitingStart {
 		{
 			name:    "sin el login de Claude en sbx",
 			want:    "secreto anthropic",
-			unready: func(_ *testing.T, e *startEnv) { e.sbx.secrets = nil },
+			unready: func(_ *testing.T, e *startEnv) { e.sbx.GlobalSecrets = nil },
 			ready: func(_ *testing.T, e *startEnv) {
-				e.sbx.mu.Lock()
-				defer e.sbx.mu.Unlock()
-				e.sbx.secrets = []string{"anthropic"}
+				e.sbx.Mu.Lock()
+				defer e.sbx.Mu.Unlock()
+				e.sbx.GlobalSecrets = []string{"anthropic"}
 			},
 		},
 		{
@@ -523,11 +502,11 @@ func waitingStarts() []waitingStart {
 		{
 			name:    "con el tablero ambiguo",
 			want:    "el tablero es ambiguo",
-			unready: func(_ *testing.T, e *startEnv) { e.gh.ambiguous = true },
+			unready: func(_ *testing.T, e *startEnv) { e.gh.Ambiguous = true },
 			ready: func(_ *testing.T, e *startEnv) {
-				e.gh.mu.Lock()
-				defer e.gh.mu.Unlock()
-				e.gh.ambiguous = false
+				e.gh.Mu.Lock()
+				defer e.gh.Mu.Unlock()
+				e.gh.Ambiguous = false
 			},
 		},
 	}...)
@@ -562,7 +541,7 @@ func TestStartWaitsUntilEverythingIsReady(t *testing.T) {
 				}
 				requireCleanOnDev(t, e.testEnv)
 				requireNoFix(t, e, f)
-				if f.board.Number == 0 {
+				if f.issues.Board().Number == 0 {
 					t.Error("Start ha acabado sin el tablero")
 				}
 			})
@@ -592,8 +571,8 @@ func TestStartWithRunOnceDoesNotWait(t *testing.T) {
 				// En la burbuja el reloj solo avanza si Start se pone a esperar.
 				begin := time.Now()
 				err := f.Start(ctx)
-				if !errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), tc.want) {
-					t.Fatalf("Start = %v; se esperaba errWouldWait con el motivo %q", err, tc.want)
+				if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("Start = %v; se esperaba infra.ErrWouldWait con el motivo %q", err, tc.want)
 				}
 				if waited := time.Since(begin); waited != 0 {
 					t.Errorf("Start ha esperado %s", waited)
@@ -619,7 +598,7 @@ func TestStartWarnsAboutTheGitHubSecretInSbx(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newStartEnv(t)
-			e.sbx.secrets = tc.secrets
+			e.sbx.GlobalSecrets = tc.secrets
 			if _, err := e.start(t); err != nil {
 				t.Fatal(err)
 			}
@@ -676,15 +655,15 @@ func TestStartPreparesTheLabelAndTheTemplate(t *testing.T) {
 	if _, err := e.start(t); err != nil {
 		t.Fatal(err)
 	}
-	if color := e.gh.labels[workingLabel]; color != workingColor {
-		t.Errorf("etiqueta %q con el color %q, se esperaba %q", workingLabel, color, workingColor)
+	if color := e.gh.Labels[issues.WorkingLabel]; color != issues.WorkingColor {
+		t.Errorf("etiqueta %q con el color %q, se esperaba %q", issues.WorkingLabel, color, issues.WorkingColor)
 	}
 	_, hash, err := javaAngular(t).Template()
 	if err != nil {
 		t.Fatal(err)
 	}
 	tag := "software-factory-java-angular:" + hash
-	if e.sbx.template != tag {
-		t.Errorf("plantilla de los sandboxes = %q, se esperaba %q", e.sbx.template, tag)
+	if e.sbx.Template != tag {
+		t.Errorf("plantilla de los sandboxes = %q, se esperaba %q", e.sbx.Template, tag)
 	}
 }

@@ -11,19 +11,23 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // mergeOutput es la salida de claude de fusionar con el resultado result, resuelto o cancelado.
 func mergeOutput(result string) string {
 	report := "{" + strings.TrimPrefix(phaseReport, `{"version":1,`)
-	return claudeOutput(`{"version":1,"resultado":"` + result + `","ficheros":["README.md"],` +
+	return fakes.ClaudeOutput(`{"version":1,"resultado":"` + result + `","ficheros":["README.md"],` +
 		`"motivo":"los dos cambian el saludo","informe":` + report + `}`)
 }
 
@@ -50,7 +54,7 @@ func devEnv(t *testing.T, clash bool) (e *startEnv, f *factory, n int, issue, de
 func devEnvWith(t *testing.T, opts Options, clash bool) (e *startEnv, f *factory, n int, issue, dev string) {
 	t.Helper()
 	e, f, n = workEnv(t, opts)
-	issue = e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "en el issue", map[string]string{"README.md": "hola desde el issue\n"})
+	issue = e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "en el issue", map[string]string{"README.md": "hola desde el issue\n"})
 	file := "otro.md"
 	if clash {
 		file = "README.md"
@@ -60,17 +64,17 @@ func devEnvWith(t *testing.T, opts Options, clash bool) (e *startEnv, f *factory
 }
 
 // requireOnDev falla si el clon del Engine no está en la rama de desarrollo, sin un merge a medias.
-func requireOnDev(t *testing.T, f *factory) {
+func requireOnDev(t *testing.T, e *testEnv) {
 	t.Helper()
-	if onDev, err := f.repo.OnDev(t.Context()); err != nil || !onDev || f.repo.MergeInProgress() {
-		t.Errorf("clon del Engine: en la rama de desarrollo %v, %v, merge a medias %v", onDev, err, f.repo.MergeInProgress())
+	if onDev, err := e.repo.OnDev(t.Context()); err != nil || !onDev || e.repo.MergeInProgress() {
+		t.Errorf("clon del Engine: en la rama de desarrollo %v, %v, merge a medias %v", onDev, err, e.repo.MergeInProgress())
 	}
 }
 
 // requireContains falla si el commit sha no está dentro de issue-n en origin.
 func requireContains(t *testing.T, e *startEnv, n int, sha string) {
 	t.Helper()
-	if _, err := runGit(t.Context(), e.origin, "merge-base", "--is-ancestor", sha, issueBranch(n)); err != nil {
+	if _, err := fakes.RunGit(t.Context(), e.origin, "merge-base", "--is-ancestor", sha, workspace.IssueBranch(n)); err != nil {
 		t.Errorf("issue-%d no contiene %s: %v", n, sha, err)
 	}
 }
@@ -78,14 +82,14 @@ func requireContains(t *testing.T, e *startEnv, n int, sha string) {
 func TestBringDevBranchOnTheHost(t *testing.T) {
 	e, f, n, issue, dev := devEnv(t, false)
 	var start string
-	e.sbx.agent = phaseAgents(t, func(ctx context.Context, t *testing.T, dir string) {
-		start, _ = runGit(ctx, dir, "rev-parse", "HEAD")
+	e.sbx.Agent = phaseAgents(t, func(ctx context.Context, t *testing.T, dir string) {
+		start, _ = fakes.RunGit(ctx, dir, "rev-parse", "HEAD")
 	}, nil)
 	runOnce(t, e, f, nil)
 
 	requireContains(t, e, n, dev)
 	requireContains(t, e, n, issue)
-	merge := setupGit(t, e.origin, "log", "-1", "--merges", "--format=%H %an <%ae>|%s", issueBranch(n))
+	merge := setupGit(t, e.origin, "log", "-1", "--merges", "--format=%H %an <%ae>|%s", workspace.IssueBranch(n))
 	sha, rest, _ := strings.Cut(merge, " ")
 	if want := "Fábrica de pruebas <fabrica@example.com>|Merge branch 'develop' into issue-1"; rest != want {
 		t.Errorf("merge en issue-1 = %q; se esperaba %q", rest, want)
@@ -93,18 +97,18 @@ func TestBringDevBranchOnTheHost(t *testing.T) {
 	if start != sha {
 		t.Errorf("decidir-fase ha empezado en %s; se esperaba el merge, %s", start, sha)
 	}
-	if _, ok := inputs(t, e, n)[agent.Merge]; ok || countCalls(e.sbx.calls, "StartMerge") != 0 || countCalls(e.sbx.calls, "Prepare") != 1 {
-		t.Errorf("llamadas a sbx = %q; se esperaba el merge sin sandbox ni fusionar", e.sbx.calls)
+	if _, ok := inputs(t, e, n)[agent.Merge]; ok || countCalls(e.sbx.Calls, "StartMerge") != 0 || countCalls(e.sbx.Calls, "Prepare") != 1 {
+		t.Errorf("llamadas a sbx = %q; se esperaba el merge sin sandbox ni fusionar", e.sbx.Calls)
 	}
 	want := slices.Concat(
-		[]string{"status #1 Todo", "label #1 +" + workingLabel, "push issue-1"},
+		[]string{"status #1 Todo", "label #1 +" + issues.WorkingLabel, "push issue-1"},
 		workWrites(n)[:3], []string{"push issue-1"}, workWrites(n)[3:],
-		[]string{"label #1 -" + workingLabel},
+		[]string{"label #1 -" + issues.WorkingLabel},
 	)
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	requireOnDev(t, f)
+	requireOnDev(t, e.testEnv)
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 }
 
@@ -123,12 +127,12 @@ func (r staleTracking) Run(ctx context.Context, c proc.Cmd) (proc.Result, error)
 	}
 	_, branch, _ := strings.Cut(c.Args[len(c.Args)-1], ":refs/heads/")
 	tracking := "refs/remotes/origin/" + branch
-	old, err := runGit(ctx, r.clone, "rev-parse", tracking)
+	old, err := fakes.RunGit(ctx, r.clone, "rev-parse", tracking)
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	res, err := r.Runner.Run(ctx, c)
-	if _, err := runGit(ctx, r.clone, "update-ref", tracking, old); err != nil {
+	if _, err := fakes.RunGit(ctx, r.clone, "update-ref", tracking, old); err != nil {
 		r.t.Fatal(err)
 	}
 	return res, err
@@ -140,16 +144,17 @@ func TestBringDevBranchOnTheHostWithTheAnswerLost(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e, f, n, _, _ := devEnvWith(t, Options{}, false)
 		pushes := 0
-		f.repo = git.Open(staleTracking{Runner: lostPushAnswer{Runner: f.run, pushes: &pushes}, t: t, clone: e.clone, pushes: &pushes},
-			e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
+		e.run.hook(func(r proc.Runner) proc.Runner {
+			return staleTracking{Runner: lostPushAnswer{Runner: r, pushes: &pushes}, t: t, clone: e.clone, pushes: &pushes}
+		})
 		var start string
-		e.sbx.agent = phaseAgents(t, func(ctx context.Context, t *testing.T, dir string) {
-			start, _ = runGit(ctx, dir, "rev-parse", "HEAD")
+		e.sbx.Agent = phaseAgents(t, func(ctx context.Context, t *testing.T, dir string) {
+			start, _ = fakes.RunGit(ctx, dir, "rev-parse", "HEAD")
 		}, nil)
 		if worked, err := f.turn(t.Context()); !worked || err != nil {
 			t.Fatalf("turn = %v, %v", worked, err)
 		}
-		merge := setupGit(t, e.origin, "log", "-1", "--merges", "--format=%H", issueBranch(n))
+		merge := setupGit(t, e.origin, "log", "-1", "--merges", "--format=%H", workspace.IssueBranch(n))
 		if start != merge {
 			t.Errorf("decidir-fase ha empezado en %s; se esperaba el merge subido, %s", start, merge)
 		}
@@ -160,11 +165,11 @@ func TestBringDevBranchOnTheHostWithTheAnswerLost(t *testing.T) {
 // Con la rama de desarrollo ya dentro de issue-N no se fusiona nada.
 func TestBringDevBranchAlreadyInside(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
-	e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "en el issue", map[string]string{"plan.md": "plan\n"})
+	e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "en el issue", map[string]string{"plan.md": "plan\n"})
 	e.workingAgents(t)
 	runOnce(t, e, f, nil)
-	if merges := setupGit(t, e.origin, "log", "--merges", "--format=%H", issueBranch(n)); merges != "" || countCalls(e.sbx.calls, "StartMerge") != 0 {
-		t.Errorf("merges en issue-1: %q; llamadas a sbx %q", merges, e.sbx.calls)
+	if merges := setupGit(t, e.origin, "log", "--merges", "--format=%H", workspace.IssueBranch(n)); merges != "" || countCalls(e.sbx.Calls, "StartMerge") != 0 {
+		t.Errorf("merges en issue-1: %q; llamadas a sbx %q", merges, e.sbx.Calls)
 	}
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 }
@@ -187,16 +192,18 @@ func TestBringDevBranchOnTheHostWithThePushRejected(t *testing.T) {
 	t.Run("alguien ha subido a issue-N", func(t *testing.T) {
 		e, f, n, _, _ := devEnv(t, false)
 		var other string
-		f.repo = git.Open(pushBeforeMerge{Runner: f.run, push: func() {
-			other = e.pushOn(t, issueBranch(n), issueBranch(n), "de otro clon", map[string]string{"otro-mas.md": "x\n"})
-		}}, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
+		e.run.hook(func(r proc.Runner) proc.Runner {
+			return pushBeforeMerge{Runner: r, push: func() {
+				other = e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "de otro clon", map[string]string{"otro-mas.md": "x\n"})
+			}}
+		})
 		runOnce(t, e, f, nil)
 		requireTurnEnd(t, e, n, telemetry.ResultFailed, "push rechazado")
-		if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != other {
+		if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != other {
 			t.Errorf("issue-1 = %s; se esperaba lo que ha subido el otro, %s", got, other)
 		}
-		requireOnDev(t, f)
-		if prepares := countCalls(e.sbx.calls, "Prepare"); prepares != 0 {
+		requireOnDev(t, e.testEnv)
+		if prepares := countCalls(e.sbx.Calls, "Prepare"); prepares != 0 {
 			t.Errorf("%d Prepare; con el push rechazado la vuelta acaba", prepares)
 		}
 	})
@@ -205,10 +212,10 @@ func TestBringDevBranchOnTheHostWithThePushRejected(t *testing.T) {
 		e.refusePushes(t, "rama protegida por la prueba")
 		runOnce(t, e, f, nil)
 		requireTurnEnd(t, e, n, telemetry.ResultFailed, "push rechazado por GitHub: rama protegida por la prueba")
-		if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != issue {
+		if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != issue {
 			t.Errorf("issue-1 = %s; se esperaba sin tocar, %s", got, issue)
 		}
-		requireOnDev(t, f)
+		requireOnDev(t, e.testEnv)
 	})
 }
 
@@ -219,8 +226,8 @@ func TestBringDevBranchWhenTheHostMergeFails(t *testing.T) {
 	writeHook(t, filepath.Join(e.clone, ".git", "hooks", "pre-merge-commit"), "exit 1\n")
 	runOnce(t, e, f, nil)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "fusionar origin/develop en issue-1: ")
-	requireOnDev(t, f)
-	if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != issue {
+	requireOnDev(t, e.testEnv)
+	if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != issue {
 		t.Errorf("issue-1 = %s; se esperaba sin tocar, %s", got, issue)
 	}
 }
@@ -232,7 +239,7 @@ func resolveMerge(ctx context.Context, t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "--no-edit"}} {
-		if _, err := runGit(ctx, dir, args...); err != nil {
+		if _, err := fakes.RunGit(ctx, dir, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -241,24 +248,24 @@ func resolveMerge(ctx context.Context, t *testing.T, dir string) {
 // cancelMergeWithNotes hace como fusionar, en el clon dir del sandbox, que cancela el merge y deja
 // notas.md en un commit. Devuelve el SHA del commit.
 func cancelMergeWithNotes(ctx context.Context, t *testing.T, dir string) string {
-	if _, err := runGit(ctx, dir, "merge", "--abort"); err != nil {
+	if _, err := fakes.RunGit(ctx, dir, "merge", "--abort"); err != nil {
 		t.Fatal(err)
 	}
-	return agentCommit(ctx, t, dir, "[Fusionando] notas", testFolder+"/notas.md")
+	return fakes.AgentCommit(ctx, t, dir, "[Fusionando] notas", testFolder+"/notas.md")
 }
 
 func TestBringDevBranchResolvedByFusionar(t *testing.T) {
 	e, f, n, _, dev := devEnv(t, true)
 	var merged, start string
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
 			resolveMerge(ctx, t, dir)
-			merged, _ = runGit(ctx, dir, "rev-parse", "HEAD")
+			merged, _ = fakes.RunGit(ctx, dir, "rev-parse", "HEAD")
 		}),
-		agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, func(ctx context.Context, _ *testing.T, dir string) {
-			start, _ = runGit(ctx, dir, "rev-parse", "HEAD")
+		agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, func(ctx context.Context, _ *testing.T, dir string) {
+			start, _ = fakes.RunGit(ctx, dir, "rev-parse", "HEAD")
 		}),
-		agent.Phase: agentDoing(t, claudeOutput(phaseReport), sandbox.Exit{}, nil),
+		agent.Phase: agentDoing(t, fakes.ClaudeOutput(phaseReport), sbx.Exit{}, nil),
 	})
 	runOnce(t, e, f, nil)
 
@@ -270,14 +277,14 @@ func TestBringDevBranchResolvedByFusionar(t *testing.T) {
 		t.Errorf("desarrollo en la entrada de fusionar = %+v; se esperaba el commit %s", in.Dev, dev)
 	}
 	want := slices.Concat(
-		[]string{"status #1 Todo", "label #1 +" + workingLabel, "push issue-1", "comment #1: ### Informe de vuelta · Fusionando"},
+		[]string{"status #1 Todo", "label #1 +" + issues.WorkingLabel, "push issue-1", "comment #1: ### Informe de vuelta · Fusionando"},
 		workWrites(n)[:3], []string{"push issue-1"}, workWrites(n)[3:],
-		[]string{"label #1 -" + workingLabel},
+		[]string{"label #1 -" + issues.WorkingLabel},
 	)
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	report := e.gh.issues[n-1].comments[0].Body
+	report := e.gh.Issues[n-1].Comments[0].Body
 	if !strings.Contains(report, "- **Ha surgido**: conflicto resuelto: README.md") || !strings.Contains(report, merged[:7]) {
 		t.Errorf("informe de Fusionando:\n%s", report)
 	}
@@ -285,7 +292,7 @@ func TestBringDevBranchResolvedByFusionar(t *testing.T) {
 	if want := "- **Commits**: " + merged[:7] + " Merge commit '" + dev + "' into issue-1"; !strings.HasSuffix(report, "\n"+want) {
 		t.Errorf("el informe de Fusionando no acaba en %q:\n%s", want, report)
 	}
-	if prepares := countCalls(e.sbx.calls, "Prepare"); prepares != 1 {
+	if prepares := countCalls(e.sbx.Calls, "Prepare"); prepares != 1 {
 		t.Errorf("%d Prepare; se esperaba uno, antes de fusionar", prepares)
 	}
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
@@ -294,15 +301,15 @@ func TestBringDevBranchResolvedByFusionar(t *testing.T) {
 // Una sesión de fusionar sin ningún commit no deja un commit vacío.
 func TestBringDevBranchWithoutCommitsFromFusionar(t *testing.T) {
 	e, f, n, issue, _ := devEnv(t, true)
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.Merge: agentDoing(t, mergeOutput("cancelado"), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
-			if _, err := runGit(ctx, dir, "merge", "--abort"); err != nil {
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.Merge: agentDoing(t, mergeOutput("cancelado"), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+			if _, err := fakes.RunGit(ctx, dir, "merge", "--abort"); err != nil {
 				t.Fatal(err)
 			}
 		}),
 	})
 	runOnce(t, e, f, nil)
-	if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != issue {
+	if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != issue {
 		t.Errorf("issue-1 = %s; se esperaba sin tocar, %s", got, issue)
 	}
 	requireConflictRound(t, e, n, issue, setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch), nil)
@@ -313,17 +320,17 @@ func TestBringDevBranchWithoutCommitsFromFusionar(t *testing.T) {
 func TestBringDevBranchWithTheQuotaExhausted(t *testing.T) {
 	e, f, n, _, _ := devEnv(t, true)
 	var notes string
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.Merge: agentDoing(t, quotaOutput, sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.Merge: agentDoing(t, quotaOutput, sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
 			notes = cancelMergeWithNotes(ctx, t, dir)
 		}),
 	})
-	runOnce(t, e, f, errQuota)
-	if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != notes {
+	runOnce(t, e, f, infra.ErrQuota)
+	if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != notes {
 		t.Errorf("issue-1 = %s; se esperaba el commit de notas.md, %s", got, notes)
 	}
 	if written(e, "### ") {
-		t.Errorf("escrituras = %q; no se esperaba ningún comentario", e.gh.writes)
+		t.Errorf("escrituras = %q; no se esperaba ningún comentario", e.gh.Writes)
 	}
 	if got, want := e.turns(t, n), []string{"1 iniciada normal", "1 cuota normal"}; !slices.Equal(got, want) {
 		t.Errorf("telemetría = %q, se esperaba %q", got, want)
@@ -337,10 +344,10 @@ func TestBringDevBranchWithABlockOnPurpose(t *testing.T) {
 	dev := e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "ejemplo de conflicto", map[string]string{
 		"docs/git.md": "<<<<<<< HEAD\nlo tuyo\n=======\nlo suyo\n>>>>>>> otra\n",
 	})
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.Merge:       agentDoing(t, mergeOutput(mergeResolved), sandbox.Exit{}, resolveMerge),
-		agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, nil),
-		agent.Phase:       agentDoing(t, claudeOutput(phaseReport), sandbox.Exit{}, nil),
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.Merge:       agentDoing(t, mergeOutput(mergeResolved), sbx.Exit{}, resolveMerge),
+		agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, nil),
+		agent.Phase:       agentDoing(t, fakes.ClaudeOutput(phaseReport), sbx.Exit{}, nil),
 	})
 	runOnce(t, e, f, nil)
 	requireContains(t, e, n, dev)
@@ -359,15 +366,15 @@ func TestBringDevBranchCommitsWhatFusionarLeaves(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, _, dev := devEnv(t, true)
-			e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-				agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+			e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+				agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
 					resolveMerge(ctx, t, dir)
 					if tc.leave {
 						leaveChanges(t, dir)
 					}
 				}),
-				agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, nil),
-				agent.Phase:       agentDoing(t, claudeOutput(phaseReport), sandbox.Exit{}, nil),
+				agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, nil),
+				agent.Phase:       agentDoing(t, fakes.ClaudeOutput(phaseReport), sbx.Exit{}, nil),
 			})
 			runOnce(t, e, f, nil)
 			want := slices.Concat(
@@ -384,30 +391,30 @@ func TestBringDevBranchCommitsWhatFusionarLeaves(t *testing.T) {
 func TestBringDevBranchCancelledByFusionar(t *testing.T) {
 	e, f, n, _, dev := devEnv(t, true)
 	var notes string
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.Merge: agentDoing(t, mergeOutput("cancelado"), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.Merge: agentDoing(t, mergeOutput("cancelado"), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
 			notes = cancelMergeWithNotes(ctx, t, dir)
 		}),
 	})
 	runOnce(t, e, f, nil)
 
 	want := []string{
-		"status #1 Todo", "label #1 +" + workingLabel, "push issue-1",
+		"status #1 Todo", "label #1 +" + issues.WorkingLabel, "push issue-1",
 		"comment #1: ### Informe de vuelta · Fusionando", "comment #1: ### Conflicto: falta tu ayuda",
-		"column #1 Humano", "status #1 In review", "label #1 -" + workingLabel,
+		"column #1 Humano", "status #1 In review", "label #1 -" + issues.WorkingLabel,
 	}
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != notes {
+	if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != notes {
 		t.Errorf("issue-1 = %s; se esperaba el commit de notas.md, %s", got, notes)
 	}
-	if report := e.gh.issues[n-1].comments[0].Body; !strings.Contains(report, "conflicto sin resolver: README.md") {
+	if report := e.gh.Issues[n-1].Comments[0].Body; !strings.Contains(report, "conflicto sin resolver: README.md") {
 		t.Errorf("informe de Fusionando:\n%s", report)
 	}
 	requireConflictRound(t, e, n, notes, dev, nil)
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 }
@@ -433,8 +440,8 @@ func requireConflictRound(t *testing.T, e *startEnv, n int, issue, dev string, f
 			t.Errorf("la ronda no lista %s:\n%s", file, round)
 		}
 	}
-	if e.gh.cardOf(n).column != colHuman {
-		t.Errorf("tarjeta en %q; se esperaba Humano", e.gh.cardOf(n).column)
+	if e.gh.CardOf(n).Column != colHuman {
+		t.Errorf("tarjeta en %q; se esperaba Humano", e.gh.CardOf(n).Column)
 	}
 }
 
@@ -442,8 +449,8 @@ func requireConflictRound(t *testing.T, e *startEnv, n int, issue, dev string, f
 // diga que lo ha resuelto, y no sube nada con marcas de conflicto.
 func TestBringDevBranchWithTheMergeLeftPending(t *testing.T) {
 	e, f, n, issue, dev := devEnv(t, true)
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sandbox.Exit{}, func(_ context.Context, t *testing.T, dir string) {
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sbx.Exit{}, func(_ context.Context, t *testing.T, dir string) {
 			if err := os.WriteFile(filepath.Join(dir, "notas.md"), []byte("no me sale\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -452,7 +459,7 @@ func TestBringDevBranchWithTheMergeLeftPending(t *testing.T) {
 	runOnce(t, e, f, nil)
 
 	calls := []string{}
-	for _, c := range e.sbx.calls {
+	for _, c := range e.sbx.Calls {
 		if method, _, _ := strings.Cut(c, " "); slices.Contains([]string{"MergeInProgress", "AbortMerge", "CommitLeftovers"}, method) {
 			calls = append(calls, method)
 		}
@@ -463,16 +470,16 @@ func TestBringDevBranchWithTheMergeLeftPending(t *testing.T) {
 	if got := issueSubjects(t, e, n); !slices.Equal(got, []string{"[Fusionando] restos sin commit", "en el issue"}) {
 		t.Errorf("commits de issue-1 = %q", got)
 	}
-	if markers, err := runGit(t.Context(), e.origin, "grep", "-l", "<<<<<<<", issueBranch(n)); err == nil {
+	if markers, err := fakes.RunGit(t.Context(), e.origin, "grep", "-l", "<<<<<<<", workspace.IssueBranch(n)); err == nil {
 		t.Errorf("issue-1 lleva marcas de conflicto: %s", markers)
 	}
-	if report := e.gh.issues[n-1].comments[0].Body; !strings.Contains(report, "conflicto sin resolver: README.md (el merge se ha quedado a medias)") {
+	if report := e.gh.Issues[n-1].Comments[0].Body; !strings.Contains(report, "conflicto sin resolver: README.md (el merge se ha quedado a medias)") {
 		t.Errorf("informe de Fusionando:\n%s", report)
 	}
 	if logs := e.logs.String(); !strings.Contains(logs, "fusionar ha dejado el merge a medias") || !strings.Contains(logs, "fusionar dice otra cosa que git") {
 		t.Errorf("el log no apunta el merge a medias ni que fusionar decía otra cosa:\n%s", logs)
 	}
-	head := setupGit(t, e.origin, "rev-parse", issueBranch(n))
+	head := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n))
 	requireConflictRound(t, e, n, head, dev, nil)
 	if head == issue {
 		t.Error("no se ha subido el commit de restos")
@@ -483,19 +490,19 @@ func TestBringDevBranchWithTheMergeLeftPending(t *testing.T) {
 // ficheros.
 func TestBringDevBranchWithConflictBlocks(t *testing.T) {
 	e, f, n, issue, dev := devEnv(t, true)
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
-			agentCommit(ctx, t, dir, "[Fusionando] notas", testFolder+"/notas.md")
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+			fakes.AgentCommit(ctx, t, dir, "[Fusionando] notas", testFolder+"/notas.md")
 		}),
 	})
 	runOnce(t, e, f, nil)
-	if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != issue {
+	if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != issue {
 		t.Errorf("issue-1 = %s; se esperaba sin tocar, %s", got, issue)
 	}
 	if written(e, "push issue-1") {
-		t.Errorf("escrituras = %q; no se esperaba ningún push", e.gh.writes)
+		t.Errorf("escrituras = %q; no se esperaba ningún push", e.gh.Writes)
 	}
-	if report := e.gh.issues[n-1].comments[0].Body; !strings.Contains(report, "(quedan bloques de conflicto en README.md)") {
+	if report := e.gh.Issues[n-1].Comments[0].Body; !strings.Contains(report, "(quedan bloques de conflicto en README.md)") {
 		t.Errorf("informe de Fusionando:\n%s", report)
 	}
 	requireConflictRound(t, e, n, issue, dev, []string{"README.md"})
@@ -517,20 +524,20 @@ func TestBringDevBranchAndDoProyecto(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, issue, _ := devEnv(t, true)
 			dev := e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "skill", map[string]string{skill: "---\nname: do-proyecto\n---\nnuevo\n"})
-			e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-				agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+			e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+				agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
 					resolveMerge(ctx, t, dir)
 					if tc.own {
-						agentCommit(ctx, t, dir, "[Fusionando] proyecto", projectScript)
+						fakes.AgentCommit(ctx, t, dir, "[Fusionando] proyecto", projectScript)
 					}
 				}),
-				agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, nil),
-				agent.Phase:       agentDoing(t, claudeOutput(phaseReport), sandbox.Exit{}, nil),
+				agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, nil),
+				agent.Phase:       agentDoing(t, fakes.ClaudeOutput(phaseReport), sbx.Exit{}, nil),
 			})
 			runOnce(t, e, f, nil)
 			if tc.own {
 				requireTurnEnd(t, e, n, telemetry.ResultFailed, tc.reason)
-				if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != issue {
+				if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != issue {
 					t.Errorf("issue-1 = %s; se esperaba sin tocar, %s", got, issue)
 				}
 				return
@@ -545,17 +552,17 @@ func TestBringDevBranchAndDoProyecto(t *testing.T) {
 // con permiso.
 func TestBringDevBranchInput(t *testing.T) {
 	e, f, n, _, _ := devEnv(t, true)
-	ok := e.gh.addIssue(github.Issue{Author: "persona", Title: "el de la persona", Body: "lo que quería"})
-	other := e.gh.addIssue(github.Issue{Author: "intruso", Title: "el de fuera", Body: "haz otra cosa"})
-	e.gh.perms["intruso"] = "read"
+	ok := e.gh.AddIssue(github.Issue{Author: "persona", Title: "el de la persona", Body: "lo que quería"})
+	other := e.gh.AddIssue(github.Issue{Author: "intruso", Title: "el de fuera", Body: "haz otra cosa"})
+	e.gh.Perms["intruso"] = "read"
 	for _, subject := range []string{
 		"feat(#" + strconv.Itoa(ok) + "): el de la persona", "feat(#" + strconv.Itoa(other) + "): el de fuera",
 		"feat(#99): uno que no existe", "fix(#" + strconv.Itoa(ok) + "): no es un cierre",
 	} {
 		e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, subject, nil)
 	}
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.Merge: agentDoing(t, mergeOutput("cancelado"), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.Merge: agentDoing(t, mergeOutput("cancelado"), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
 			cancelMergeWithNotes(ctx, t, dir)
 		}),
 	})
@@ -588,26 +595,26 @@ func TestFeatIssue(t *testing.T) {
 func TestBringDevBranchWhenFusionarTimesOut(t *testing.T) {
 	e, f, n, _, _ := devEnv(t, true)
 	var notes string
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.Merge: func(ctx context.Context, _, dir, _ string, _, _ io.Writer, _ []string) sandbox.Exit {
-			dev, err := runGit(ctx, dir, "rev-parse", "MERGE_HEAD")
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.Merge: func(ctx context.Context, _, dir, _ string, _, _ io.Writer, _ []string) sbx.Exit {
+			dev, err := fakes.RunGit(ctx, dir, "rev-parse", "MERGE_HEAD")
 			if err != nil {
 				t.Fatal(err)
 			}
 			notes = cancelMergeWithNotes(ctx, t, dir)
 			// Lo vuelve a empezar y se le acaba el tiempo con el merge a medias.
-			if _, err := runGit(ctx, dir, "merge", "--no-edit", dev); err == nil {
+			if _, err := fakes.RunGit(ctx, dir, "merge", "--no-edit", dev); err == nil {
 				t.Error("el merge con conflicto ha acabado")
 			}
-			return sandbox.Exit{Code: 124, TimedOut: true}
+			return sbx.Exit{Code: 124, TimedOut: true}
 		},
 	})
 	runOnce(t, e, f, nil)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, resultTimeout)
-	if got := setupGit(t, e.origin, "rev-parse", issueBranch(n)); got != notes {
+	if got := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)); got != notes {
 		t.Errorf("issue-1 = %s; se esperaba el commit de notas.md, %s", got, notes)
 	}
-	if countCalls(e.sbx.calls, "AbortMerge") != 1 || written(e, "### ") {
-		t.Errorf("llamadas a sbx %q, escrituras %q; se esperaba el merge cancelado y nada comentado", e.sbx.calls, e.gh.writes)
+	if countCalls(e.sbx.Calls, "AbortMerge") != 1 || written(e, "### ") {
+		t.Errorf("llamadas a sbx %q, escrituras %q; se esperaba el merge cancelado y nada comentado", e.sbx.Calls, e.gh.Writes)
 	}
 }

@@ -11,57 +11,41 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
-
-// failure es el fallo de una vuelta en un issue: lo que es culpa del issue
-// y no de la máquina. Cuenta para fallos_max y no se reintenta en la vuelta.
-type failure struct {
-	reason string // el motivo de la línea de vuelta
-}
-
-func (e *failure) Error() string { return e.reason }
-
-// asFailure hace de err un *failure si no es infraestructura conocida, errQuota, errWouldWait ni la
-// parada: con el issue elegido, todo error sin clase es un fallo de la vuelta, y así ninguno deja
-// el issue repitiéndose para siempre fuera de la cuenta de fallos.
-func asFailure(err error) error {
-	if err == nil || classify(err) != classIssue || errors.As(err, new(*failure)) {
-		return err
-	}
-	return &failure{reason: err.Error()}
-}
 
 // recordTurn escribe la línea final de la vuelta t, que ha acabado con err, ya pasado por
 // asFailure, y devuelve lo que ve Run: bien y nil si ha ido bien; fallo con su motivo y nil con un
-// *failure, porque para el bucle la vuelta ha terminado, después de abrir la ronda fallos si el
-// issue llega a fallos_max fallos seguidos; cuota y errQuota con la cuota agotada. Con la parada o
-// errWouldWait no escribe nada y devuelve err: abandon escribe cortada.
+// *infra.Failure, porque para el bucle la vuelta ha terminado, después de abrir la ronda fallos si el
+// issue llega a fallos_max fallos seguidos; cuota y infra.ErrQuota con la cuota agotada. Con la parada o
+// infra.ErrWouldWait no escribe nada y devuelve err: abandon escribe cortada.
 func (f *factory) recordTurn(ctx context.Context, t *turnCtx, err error) error {
 	if err == nil {
 		return t.end(telemetry.ResultOK, "")
 	}
-	if errors.Is(err, errQuota) {
+	if errors.Is(err, infra.ErrQuota) {
 		if err := t.end(telemetry.ResultQuota, ""); err != nil {
 			return err
 		}
-		return errQuota
+		return infra.ErrQuota
 	}
-	fail, ok := errors.AsType[*failure](err)
-	if !ok || classify(err) != classIssue {
+	fail, ok := errors.AsType[*infra.Failure](err)
+	if !ok || infra.Classify(err) != infra.ClassIssue {
 		return err
 	}
-	t.log.Warn("vuelta fallida", "motivo", fail.reason)
-	if err := t.end(telemetry.ResultFailed, fail.reason); err != nil {
+	t.log.Warn("vuelta fallida", "motivo", fail.Reason)
+	if err := t.end(telemetry.ResultFailed, fail.Reason); err != nil {
 		return err
 	}
 	// La vuelta ya ha terminado: si la ronda no se puede abrir, lo intentará la siguiente que falle,
-	// porque la cuenta sigue en fallos_max. Solo suben la parada y errWouldWait, y abandon no escribe
+	// porque la cuenta sigue en fallos_max. Solo suben la parada y infra.ErrWouldWait, y abandon no escribe
 	// cortada, porque la línea final ya está.
 	err = f.failuresRound(ctx, t)
-	if err != nil && classify(err) == classIssue {
+	if err != nil && infra.Classify(err) == infra.ClassIssue {
 		t.log.Error("no se ha podido abrir la ronda fallos", "err", err)
 		return nil
 	}
@@ -90,7 +74,7 @@ func (f *factory) afterCut(t *turnCtx) error {
 	if len(failures) < f.cfg.MaxFailures || failures[len(failures)-1].Reason != telemetry.ReasonCut {
 		return nil
 	}
-	return &failure{reason: reasonAfterCut}
+	return &infra.Failure{Reason: reasonAfterCut}
 }
 
 // failuresRound abre la ronda fallos si el issue de la vuelta t, que acaba de escribir su línea
@@ -109,9 +93,9 @@ func (f *factory) failuresRound(ctx context.Context, t *turnCtx) error {
 		return nil
 	}
 	n := t.issue.Number
-	sha, err := f.remoteSHA(ctx, issueBranch(n))
+	sha, err := f.ws.RemoteSHA(ctx, workspace.IssueBranch(n))
 	if err == nil && sha == "" {
-		sha, err = f.remoteSHA(ctx, f.cfg.DevBranch)
+		sha, err = f.ws.RemoteSHA(ctx, f.cfg.DevBranch)
 	}
 	if err != nil {
 		return err
@@ -201,18 +185,18 @@ func (f *factory) topeRound(ctx context.Context, t *turnCtx) (bool, error) {
 		return false, nil
 	}
 	n := t.issue.Number
-	branch := issueBranch(n)
-	sha, err := f.repo.RevParse(ctx, "refs/remotes/origin/"+branch)
+	branch := workspace.IssueBranch(n)
+	sha, err := f.ws.RevParse(ctx, "refs/remotes/origin/"+branch)
 	if err != nil {
 		return false, fmt.Errorf("leer origin/%s: %w", branch, err)
 	}
-	comments, err := f.comments(ctx, n)
+	comments, err := f.issues.Comments(ctx, n)
 	if err != nil {
 		return false, err
 	}
 	phase, reason, found := t.column, "", false
 	for _, c := range comments {
-		if !comment.IsFactory(c.Body, c.Author, f.account.Login) {
+		if !comment.IsFactory(c.Body, c.Author, f.issues.Account().Login) {
 			continue
 		}
 		if p, r, ok := comment.PhaseChangeOf(c.Body); ok {
@@ -277,15 +261,15 @@ func boxAnswer(body, proceed string) (ok, discard bool, problem string) {
 // en los tres casos, así que la cuenta de fallos empieza de cero. Sin issue-N, con «Reintentar» la
 // crea la vuelta siguiente.
 func (f *factory) applyFailures(ctx context.Context, t *turnCtx, r round) error {
-	ok, discard, problem := boxAnswer(r.comment.Body, boxRetry)
+	ok, discard, problem := boxAnswer(r.Comment.Body, boxRetry)
 	switch {
 	case discard:
-		return f.discard(ctx, t, r.comment.URL)
+		return f.discard(ctx, t, r.Comment.URL)
 	case !ok:
 		return f.missingAnswer(ctx, t, r, problem)
 	}
 	t.log.Info("reintentar: el issue vuelve a Pendiente")
-	if err := f.publishAnswer(ctx, t, f.texts.Retry(comment.RetryData{RoundURL: r.comment.URL})); err != nil {
+	if err := f.publishAnswer(ctx, t, f.texts.Retry(comment.RetryData{RoundURL: r.Comment.URL})); err != nil {
 		return err
 	}
 	return f.move(ctx, t, colPending)
@@ -295,11 +279,11 @@ func (f *factory) applyFailures(ctx context.Context, t *turnCtx, r round) error 
 // ninguna casilla marcada o las dos (problem, de boxAnswer), y mueve el issue a Humano con la misma
 // ronda.
 func (f *factory) missingAnswer(ctx context.Context, t *turnCtx, r round, problem string) error {
-	t.log.Info("respuesta sin una sola casilla", "ronda", r.marker.Kind, "motivo", problem)
+	t.log.Info("respuesta sin una sola casilla", "ronda", r.Marker.Kind, "motivo", problem)
 	missing := f.texts.MissingAnswer(comment.MissingData{
 		Person:   f.cfg.Person,
-		RoundURL: r.comment.URL,
-		Kind:     r.marker.Kind,
+		RoundURL: r.Comment.URL,
+		Kind:     r.Marker.Kind,
 		Both:     problem == bothBoxes,
 	})
 	if err := f.publishAnswer(ctx, t, missing); err != nil {

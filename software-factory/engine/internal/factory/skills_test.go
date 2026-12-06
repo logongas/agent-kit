@@ -19,16 +19,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
 	softwarefactory "github.com/logongas/agent-kit/software-factory"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/brain"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/lock"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/brain"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
 
 // El banco de pruebas de los skills del Brain lanza cada caso de testdata/skills/<caso>/ en un
@@ -47,7 +50,7 @@ import (
 // Un caso es una carpeta con caso.json (skillCase). Con orden, se lanza sin Claude; sin ella, es una
 // sesión de agente con la entrada.json de la carpeta, que se lanza con runAgent y gasta cuota.
 
-var skillsRepo = config.Repo{Owner: "sfit", Name: "skills"}
+var skillsRepo = github.Repo{Owner: "sfit", Name: "skills"}
 
 const (
 	skillsSource = "https://github.com/logongas/prueba-bucle-ralph.git"
@@ -107,17 +110,19 @@ func TestSkills(t *testing.T) {
 type skillsBench struct {
 	brain brain.Brain
 	texts comment.Texts // con ellos compone checkAnswerOutput el comentario de respuestas-*, como la vuelta
-	boxes sandbox.Sandboxes
+	boxes sandboxes.Sandboxes
 	repo  git.Repo
-	dir   string // la carpeta de trabajo de la factoría
-	work  string
-	locks string // los cerrojos de las factorías de los casos (ver holdDaemonLock)
-	box   string
+	// origin es el bare de GitHub del banco.
+	origin string
+	dir    string // la carpeta de trabajo de la factoría
+	work   string
+	locks  string // los cerrojos de las factorías de los casos (ver holdDaemonLock)
+	box    string
 }
 
 // noDaemonRestart son los sandboxes de verdad sin reiniciar el daemon de sbx: el reinicio pararía los
 // sandboxes de toda la máquina.
-type noDaemonRestart struct{ sandbox.Sandboxes }
+type noDaemonRestart struct{ sandboxes.Sandboxes }
 
 func (noDaemonRestart) RestartDaemon(context.Context) error {
 	return errors.New("el banco de skills no reinicia el daemon de sbx")
@@ -132,16 +137,17 @@ func newSkillsBench(t *testing.T) *skillsBench {
 	root := t.TempDir()
 	origin := filepath.Join(root, "origin.git")
 	s := &skillsBench{
-		brain: javaAngular(t),
-		dir:   filepath.Join(root, "factoria"),
-		work:  filepath.Join(root, "work"),
-		locks: t.TempDir(),
-		box:   sandbox.IssueName(sandbox.Prefix(skillsRepo), benchIssue),
+		brain:  javaAngular(t),
+		origin: origin,
+		dir:    filepath.Join(root, "factoria"),
+		work:   filepath.Join(root, "work"),
+		locks:  t.TempDir(),
+		box:    sandboxes.IssueName(sandboxes.Prefix(skillsRepo), benchIssue),
 	}
 	setupGit(t, root, "clone", "-q", "--bare", "--no-hardlinks", cmp.Or(os.Getenv("SF_SKILLS_REPO"), skillsSource), origin)
 	setupGit(t, root, "clone", "-q", origin, s.work)
 	clone := filepath.Join(s.dir, "clon")
-	repo, err := git.Clone(ctx, proc.New(), origin, clone, skillsDev, "", config.Author{Name: "factory", Email: "factory@localhost"})
+	repo, err := git.Clone(ctx, proc.New(), origin, clone, skillsDev, "", git.Author{Name: "factory", Email: "factory@localhost"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,9 +155,9 @@ func newSkillsBench(t *testing.T) *skillsBench {
 	if s.texts, err = comment.New(); err != nil {
 		t.Fatal(err)
 	}
-	s.boxes = noDaemonRestart{sandbox.New(proc.New(), skillsRepo, clone, []string{"**"})}
+	s.boxes = noDaemonRestart{sandboxes.New(sbx.New(proc.New(), clone), sandboxes.Prefix(skillsRepo), clone, []string{"**"})}
 	s.holdDaemonLock(t)
-	_, tag, err := template(s.brain)
+	_, tag, err := sandboxes.Template(s.brain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,12 +186,12 @@ func newSkillsBench(t *testing.T) *skillsBench {
 // su cerrojo exclusivo esperaría para siempre a este compartido.
 func (s *skillsBench) holdDaemonLock(t *testing.T) {
 	t.Helper()
-	f := &factory{lockDir: lock.Dir}
-	if err := f.takeShared(t.Context()); err != nil {
+	m := sandboxes.NewManager(nil, "", sandboxes.LockDir, nil, nil)
+	if err := m.Take(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := f.releaseShared(); err != nil {
+		if err := m.Release(); err != nil {
 			t.Error(err)
 		}
 	})
@@ -202,8 +208,25 @@ func (s *skillsBench) factory(t *testing.T, in agent.Input) *factory {
 		gh.comments = append(gh.comments, github.Comment{Author: skillsAccount, Body: comment.Mark + "\n" + c.Body, Created: c.Date})
 	}
 	log := slog.New(slog.NewTextHandler(t.Output(), nil))
-	f := New(cfg, proc.New(), s.brain, gh, s.boxes, s.texts, log, Options{RunOnce: true}).(*factory)
-	f.repo, f.account, f.lockDir = s.repo, github.Account{Login: skillsAccount}, s.locks
+	f := wiring{
+		cfg:     cfg,
+		brain:   s.brain,
+		texts:   s.texts,
+		run:     proc.New(),
+		gh:      gh,
+		boxes:   s.boxes,
+		url:     s.origin,
+		log:     log,
+		opts:    Options{RunOnce: true},
+		lockDir: s.locks,
+		kvm:     sandboxes.KVM,
+	}.factory()
+	f.issues.SetAccount(github.Account{Login: skillsAccount})
+	// El clon ya está hecho: Prepare lo abre y lo deja en la rama de desarrollo, como Start.
+	noCheck := func(context.Context) error { return nil }
+	if err := f.ws.Prepare(t.Context(), git.Author{Name: "factory", Email: "factory@localhost"}, noCheck); err != nil {
+		t.Fatal(err)
+	}
 	return f
 }
 
@@ -250,10 +273,10 @@ func readJSON(t *testing.T, name string, v any) {
 func (s *skillsBench) prepare(t *testing.T, c skillCase, n int) string {
 	t.Helper()
 	ctx := t.Context()
-	branch := issueBranch(n)
+	branch := workspace.IssueBranch(n)
 	setupGit(t, s.work, "fetch", "-q", "--prune", "origin")
 	rev := c.Base
-	if _, err := runGit(ctx, s.work, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+c.Base); err == nil {
+	if _, err := fakes.RunGit(ctx, s.work, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+c.Base); err == nil {
 		rev = "origin/" + c.Base
 	}
 	setupGit(t, s.work, "switch", "-q", "--detach", rev)
@@ -268,7 +291,7 @@ func (s *skillsBench) prepare(t *testing.T, c skillCase, n int) string {
 		commit(t, s.work, "do-proyecto de ejemplo del Brain", nil)
 	}
 	// Sin forzar: la rama de un caso anterior se borra y se sube la nueva.
-	if _, err := runGit(ctx, s.work, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+branch); err == nil {
+	if _, err := fakes.RunGit(ctx, s.work, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+branch); err == nil {
 		setupGit(t, s.work, "push", "-q", "origin", "--delete", branch)
 	}
 	setupGit(t, s.work, "push", "-q", "origin", "HEAD:refs/heads/"+branch)
@@ -314,8 +337,8 @@ func (s *skillsBench) runCommand(t *testing.T, c skillCase) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if head != before || state != (sandbox.GitState{Branch: issueBranch(benchIssue)}) {
-		t.Errorf("tras la orden, el sandbox está en %s con %+v; quiere %s en %s, sin nada a medias", head, state, before, issueBranch(benchIssue))
+	if head != before || state != (sbx.GitState{Branch: workspace.IssueBranch(benchIssue)}) {
+		t.Errorf("tras la orden, el sandbox está en %s con %+v; quiere %s en %s, sin nada a medias", head, state, before, workspace.IssueBranch(benchIssue))
 	}
 }
 

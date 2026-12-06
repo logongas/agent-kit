@@ -14,13 +14,18 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // humanDecision es la salida de decidir-fase que pasa el issue a Humano con dos dudas.
@@ -33,13 +38,13 @@ const humanDecision = `{"version":1,"fase":"Humano","motivo":"faltan dos respues
 // byKind es el «agente» de una prueba que, en cada sesión, hace el de su tipo en agents: lo lee de
 // la entrada que runAgent ha copiado al home del sandbox. Una sesión de otro tipo es un error de la
 // prueba.
-func byKind(t *testing.T, agents map[agent.Kind]agentFunc) agentFunc {
-	return func(ctx context.Context, name, dir, home string, out, errw io.Writer, args []string) sandbox.Exit {
+func byKind(t *testing.T, agents map[agent.Kind]fakes.AgentFunc) fakes.AgentFunc {
+	return func(ctx context.Context, name, dir, home string, out, errw io.Writer, args []string) sbx.Exit {
 		kind := inputOf(t, home).Kind
 		run, ok := agents[kind]
 		if !ok {
 			t.Errorf("sesión de %s, que la prueba no espera", kind)
-			return sandbox.Exit{Code: 1}
+			return sbx.Exit{Code: 1}
 		}
 		return run(ctx, name, dir, home, out, errw, args)
 	}
@@ -56,17 +61,17 @@ func inputOf(t *testing.T, home string) agent.Input {
 
 // phaseAgents son los agentes de una vuelta normal: decidir-fase elige Implementando y el agente de
 // fase acaba bien; cada uno hace antes su work, si no es nil.
-func phaseAgents(t *testing.T, decide, phase func(ctx context.Context, t *testing.T, dir string)) agentFunc {
-	return byKind(t, map[agent.Kind]agentFunc{
-		agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, decide),
-		agent.Phase:       agentDoing(t, claudeOutput(phaseReport), sandbox.Exit{}, phase),
+func phaseAgents(t *testing.T, decide, phase func(ctx context.Context, t *testing.T, dir string)) fakes.AgentFunc {
+	return byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, decide),
+		agent.Phase:       agentDoing(t, fakes.ClaudeOutput(phaseReport), sbx.Exit{}, phase),
 	})
 }
 
 // workingAgents pone en e los agentes de una vuelta normal que va bien: decidir-fase elige
 // Implementando y el agente de fase acaba sin commits.
 func (e *startEnv) workingAgents(t *testing.T) {
-	e.sbx.agent = phaseAgents(t, nil, nil)
+	e.sbx.Agent = phaseAgents(t, nil, nil)
 }
 
 // workWrites son las escrituras de la vuelta de workingAgents en el issue n, que estaba en
@@ -85,7 +90,7 @@ func workWrites(n int) []string {
 // orden van los push y los comentarios.
 type pushesInWrites struct {
 	proc.Runner
-	gh *fakeGitHub
+	gh *fakes.GitHub
 }
 
 func (r pushesInWrites) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
@@ -97,9 +102,9 @@ func (r pushesInWrites) Run(ctx context.Context, c proc.Cmd) (proc.Result, error
 			_, branch, _ := strings.Cut(ref, ":refs/heads/")
 			write = "push " + branch
 		}
-		r.gh.mu.Lock()
-		r.gh.writes = append(r.gh.writes, write)
-		r.gh.mu.Unlock()
+		r.gh.Mu.Lock()
+		r.gh.Writes = append(r.gh.Writes, write)
+		r.gh.Mu.Unlock()
 	}
 	return res, err
 }
@@ -111,7 +116,7 @@ func workEnv(t *testing.T, opts Options) (*startEnv, *factory, int) {
 	e := newStartEnv(t)
 	n := e.issueIn(colPending)
 	f := e.started(t, opts)
-	f.repo = git.Open(pushesInWrites{Runner: f.run, gh: e.gh}, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
+	e.run.hook(func(r proc.Runner) proc.Runner { return pushesInWrites{Runner: r, gh: e.gh} })
 	return e, f, n
 }
 
@@ -163,7 +168,7 @@ func requireTurnEnd(t *testing.T, e *startEnv, n int, result, reason string) {
 // desarrollo, del más nuevo al más viejo.
 func issueSubjects(t *testing.T, e *startEnv, n int) []string {
 	t.Helper()
-	out := setupGit(t, e.origin, "log", "--format=%s", e.cfg.DevBranch+".."+issueBranch(n))
+	out := setupGit(t, e.origin, "log", "--format=%s", e.cfg.DevBranch+".."+workspace.IssueBranch(n))
 	if out == "" {
 		return nil
 	}
@@ -172,41 +177,41 @@ func issueSubjects(t *testing.T, e *startEnv, n int) []string {
 
 // lastComment es el último comentario del issue n.
 func lastComment(e *startEnv, n int) string {
-	comments := e.gh.issues[n-1].comments
+	comments := e.gh.Issues[n-1].Comments
 	return comments[len(comments)-1].Body
 }
 
 // written dice si alguna escritura de e lleva text.
 func written(e *startEnv, text string) bool {
-	return slices.ContainsFunc(e.gh.writes, func(w string) bool { return strings.Contains(w, text) })
+	return slices.ContainsFunc(e.gh.Writes, func(w string) bool { return strings.Contains(w, text) })
 }
 
 func TestWorkRunsThePhase(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	dev := setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch)
 	var sha string
-	e.sbx.agent = phaseAgents(t,
+	e.sbx.Agent = phaseAgents(t,
 		func(ctx context.Context, t *testing.T, dir string) {
 			// El sandbox parte de issue-1, recién creada desde la rama de desarrollo.
-			if head, err := runGit(ctx, dir, "rev-parse", "HEAD"); err != nil || head != dev {
+			if head, err := fakes.RunGit(ctx, dir, "rev-parse", "HEAD"); err != nil || head != dev {
 				t.Errorf("HEAD del sandbox = %s, %v; se esperaba %s", head, err, dev)
 			}
 		},
 		func(ctx context.Context, t *testing.T, dir string) {
-			sha = agentCommit(ctx, t, dir, "[Implementando] TAREA-01", "uno.md")
+			sha = fakes.AgentCommit(ctx, t, dir, "[Implementando] TAREA-01", "uno.md")
 		})
 	runOnce(t, e, f, nil)
 
 	label := "label #1 "
 	want := slices.Concat(
-		[]string{"status #1 Todo", label + "+" + workingLabel, "push issue-1"},
+		[]string{"status #1 Todo", label + "+" + issues.WorkingLabel, "push issue-1"},
 		workWrites(n)[:3], []string{"push issue-1"}, workWrites(n)[3:],
-		[]string{label + "-" + workingLabel},
+		[]string{label + "-" + issues.WorkingLabel},
 	)
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	if phase := e.gh.issues[n-1].comments[0].Body; !strings.Contains(phase, "- **Antes**: Pendiente\n- **Motivo**: toca implementar") {
+	if phase := e.gh.Issues[n-1].Comments[0].Body; !strings.Contains(phase, "- **Antes**: Pendiente\n- **Motivo**: toca implementar") {
 		t.Errorf("comentario de fase:\n%s", phase)
 	}
 	if report := lastComment(e, n); !strings.Contains(report, "- **Commits**: "+sha[:7]+" [Implementando] TAREA-01") {
@@ -247,12 +252,12 @@ func TestWorkCommitsWhatThePhaseLeaves(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n := workEnv(t, Options{RunOnce: true})
-			e.sbx.agent = phaseAgents(t, tc.decide, tc.phase)
+			e.sbx.Agent = phaseAgents(t, tc.decide, tc.phase)
 			runOnce(t, e, f, nil)
 			if got := issueSubjects(t, e, n); !slices.Equal(got, tc.subjects) {
 				t.Errorf("commits de issue-1 = %q, se esperaban %q", got, tc.subjects)
 			}
-			diff := setupGit(t, e.origin, "diff", "--name-only", e.cfg.DevBranch, issueBranch(n))
+			diff := setupGit(t, e.origin, "diff", "--name-only", e.cfg.DevBranch, workspace.IssueBranch(n))
 			if got := strings.Fields(diff); !slices.Equal(got, tc.diff) {
 				t.Errorf("issue-1 cambia %q, se esperaba %q", got, tc.diff)
 			}
@@ -264,20 +269,20 @@ func TestWorkCommitsWhatThePhaseLeaves(t *testing.T) {
 func TestWorkAsksTheDoubts(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	var sha string
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.DecidePhase: agentDoing(t, claudeOutput(humanDecision), sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
-			sha = agentCommit(ctx, t, dir, "[Humano] dos dudas", testFolder+"/dudas.md")
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(humanDecision), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+			sha = fakes.AgentCommit(ctx, t, dir, "[Humano] dos dudas", testFolder+"/dudas.md")
 		}),
 	})
 	runOnce(t, e, f, nil)
 
 	want := []string{
-		"status #1 Todo", "label #1 +" + workingLabel, "push issue-1", "push issue-1",
+		"status #1 Todo", "label #1 +" + issues.WorkingLabel, "push issue-1", "push issue-1",
 		"comment #1: ### Fase: Humano", "comment #1: ### Dudas: falta tu respuesta", "column #1 Humano", "status #1 In review",
-		"label #1 -" + workingLabel,
+		"label #1 -" + issues.WorkingLabel,
 	}
-	if !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	round := lastComment(e, n)
 	if m, _, valid := comment.ParseMarker(round); !valid || m != (comment.Marker{Kind: comment.RoundDoubts, Issue: n, SHA: sha}) {
@@ -286,11 +291,11 @@ func TestWorkAsksTheDoubts(t *testing.T) {
 	if !strings.Contains(round, "D-01 · ¿Se sirve desde Spring Boot?") || !strings.Contains(round, "D-02 · ¿Qué texto lleva el botón?") {
 		t.Errorf("la ronda no lleva las dos dudas:\n%s", round)
 	}
-	if setupGit(t, e.origin, "rev-parse", issueBranch(n)) != sha {
+	if setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)) != sha {
 		t.Errorf("issue-1 no está en el commit de las dudas")
 	}
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 }
@@ -302,36 +307,15 @@ func TestWorkUsesTheIssueBranchThatExists(t *testing.T) {
 	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/issue-1")
 	e.workingAgents(t)
 	runOnce(t, e, f, nil)
-	if pushes := countCalls(e.gh.writes, "push issue-1"); pushes != 1 {
-		t.Errorf("%d push a issue-1; se esperaba solo el del agente de fase, porque ya existía: %q", pushes, e.gh.writes)
+	if pushes := countCalls(e.gh.Writes, "push issue-1"); pushes != 1 {
+		t.Errorf("%d push a issue-1; se esperaba solo el del agente de fase, porque ya existía: %q", pushes, e.gh.Writes)
 	}
-	in := inputOf(t, e.sbx.boxes[sandbox.IssueName(sandbox.Prefix(e.cfg.Repo), n)].home)
+	in := inputOf(t, e.sbx.Boxes[sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n)].Home)
 	if in.Folder != "agents_plans/1-el-de-antes" {
 		t.Errorf("carpeta_issue = %q; se esperaba la de issue-1", in.Folder)
 	}
 	if got, want := issueSubjects(t, e, n), []string{"[Implementando] sin commits", "plan"}; !slices.Equal(got, want) {
 		t.Errorf("commits de issue-1 = %q, se esperaban %q", got, want)
-	}
-}
-
-func TestIssueFolder(t *testing.T) {
-	for _, tc := range []struct {
-		name, plans string
-		existing    []string
-		want, fail  string
-	}{
-		{"ninguna", "agents_plans", []string{"agents_plans/12-otro", "agents_plans/2-otro"}, "agents_plans/1-anadir-el-boton-guardar", ""},
-		{"la planes con barra", "agents_plans/", nil, "agents_plans/1-anadir-el-boton-guardar", ""},
-		{"una", "agents_plans", []string{"agents_plans/1-de-antes", "agents_plans/12-otro"}, "agents_plans/1-de-antes", ""},
-		{"dos", "agents_plans", []string{"agents_plans/1-a", "agents_plans/1-b"}, "", "varias carpetas de planes"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := issueFolder(tc.plans, 1, "Añadir el botón «Guardar»", tc.existing)
-			requireFailure(t, err, tc.fail)
-			if got != tc.want {
-				t.Errorf("issueFolder = %q; se esperaba %q", got, tc.want)
-			}
-		})
 	}
 }
 
@@ -341,7 +325,7 @@ func TestWorkWithTwoPlanFolders(t *testing.T) {
 	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/issue-1")
 	runOnce(t, e, f, nil)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "varias carpetas de planes")
-	if prepares, runs := countCalls(e.sbx.calls, "Prepare"), countCalls(e.sbx.calls, "Run"); prepares+runs != 0 {
+	if prepares, runs := countCalls(e.sbx.Calls, "Prepare"), countCalls(e.sbx.Calls, "Run"); prepares+runs != 0 {
 		t.Errorf("con dos carpetas: %d Prepare y %d Run; no se esperaba ninguno", prepares, runs)
 	}
 }
@@ -360,7 +344,7 @@ func (r failingDirs) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 // Un error sin clase con el issue elegido es un fallo de su vuelta: no sube a Run.
 func TestWorkWithAnUnclassifiedError(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
-	f.repo = git.Open(failingDirs{Runner: f.run}, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
+	e.run.hook(func(r proc.Runner) proc.Runner { return failingDirs{Runner: r} })
 	runOnce(t, e, f, nil)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "leer las carpetas de planes de origin/issue-1: ")
 }
@@ -373,17 +357,17 @@ func TestWorkPreparesADirtySandbox(t *testing.T) {
 	ctx := t.Context()
 	commit(t, e.work, "plan", map[string]string{"plan.md": "plan\n"})
 	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/issue-1")
-	if err := f.repo.Fetch(ctx, "origin"); err != nil {
+	if err := e.repo.Fetch(ctx, "origin"); err != nil {
 		t.Fatal(err)
 	}
-	box := sandbox.IssueName(sandbox.Prefix(e.cfg.Repo), n)
+	box := sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n)
 	if err := e.sbx.Prepare(ctx, box, "issue-1", "refs/remotes/origin/issue-1"); err != nil {
 		t.Fatal(err)
 	}
-	dir := e.sbx.boxes[box].dir
+	dir := e.sbx.Boxes[box].Dir
 	setupGit(t, dir, "switch", "-q", "-c", "otra")
-	agentCommit(ctx, t, dir, "en otra rama", "otra.md")
-	if _, err := runGit(ctx, dir, "rebase", "--exec", "false", "HEAD~1"); err == nil {
+	fakes.AgentCommit(ctx, t, dir, "en otra rama", "otra.md")
+	if _, err := fakes.RunGit(ctx, dir, "rebase", "--exec", "false", "HEAD~1"); err == nil {
 		t.Fatal("el rebase con un exec que falla ha acabado")
 	}
 	leaveChanges(t, dir)
@@ -392,11 +376,11 @@ func TestWorkPreparesADirtySandbox(t *testing.T) {
 	setupGit(t, e.work, "push", "-q", "-f", "origin", "HEAD:refs/heads/issue-1")
 	remade := setupGit(t, e.work, "rev-parse", "HEAD")
 
-	e.sbx.agent = phaseAgents(t, func(ctx context.Context, t *testing.T, dir string) {
+	e.sbx.Agent = phaseAgents(t, func(ctx context.Context, t *testing.T, dir string) {
 		state, err := e.sbx.GitState(ctx, box)
-		head, _ := runGit(ctx, dir, "rev-parse", "HEAD")
-		status, _ := runGit(ctx, dir, "status", "--porcelain", "--ignored")
-		if err != nil || state != (sandbox.GitState{Branch: "issue-1"}) || head != remade || status != "" {
+		head, _ := fakes.RunGit(ctx, dir, "rev-parse", "HEAD")
+		status, _ := fakes.RunGit(ctx, dir, "status", "--porcelain", "--ignored")
+		if err != nil || state != (sbx.GitState{Branch: "issue-1"}) || head != remade || status != "" {
 			t.Errorf("sandbox al empezar: %+v, %v, HEAD %s, cambios %q; se esperaba limpio en %s", state, err, head, status, remade)
 		}
 	}, nil)
@@ -408,67 +392,67 @@ func TestWorkPreparesADirtySandbox(t *testing.T) {
 // los del agente de fase se suben sin informe.
 func TestWorkWithAFailedSession(t *testing.T) {
 	oneCommit := func(ctx context.Context, t *testing.T, dir string) {
-		agentCommit(ctx, t, dir, "[Implementando] uno", testFolder+"/dudas.md")
+		fakes.AgentCommit(ctx, t, dir, "[Implementando] uno", testFolder+"/dudas.md")
 	}
 	for _, tc := range []struct {
 		name         string
-		agents       map[agent.Kind]agentFunc
+		agents       map[agent.Kind]fakes.AgentFunc
 		reason       string
 		subjects     []string
 		phaseComment bool
 	}{
 		{
 			name:   "decidir-fase que falla tras un commit",
-			agents: map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 1}, oneCommit)},
+			agents: map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 1}, oneCommit)},
 			reason: "rc 1",
 		},
 		{
 			name: "agente de fase que pasa del límite tras un commit",
-			agents: map[agent.Kind]agentFunc{
-				agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, nil),
-				agent.Phase:       agentDoing(t, "", sandbox.Exit{Code: 124, TimedOut: true}, oneCommit),
+			agents: map[agent.Kind]fakes.AgentFunc{
+				agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, nil),
+				agent.Phase:       agentDoing(t, "", sbx.Exit{Code: 124, TimedOut: true}, oneCommit),
 			},
 			reason: resultTimeout, subjects: []string{"[Implementando] uno"}, phaseComment: true,
 		},
 		{
 			name: "decidir-fase que da Error",
-			agents: map[agent.Kind]agentFunc{
-				agent.DecidePhase: agentDoing(t, claudeOutput(`{"version":1,"fase":"Error","motivo":"el plan no cuadra","dudas":[]}`), sandbox.Exit{}, nil),
+			agents: map[agent.Kind]fakes.AgentFunc{
+				agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(`{"version":1,"fase":"Error","motivo":"el plan no cuadra","dudas":[]}`), sbx.Exit{}, nil),
 			},
 			reason: "Error: el plan no cuadra",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n := workEnv(t, Options{RunOnce: true})
-			e.sbx.agent = byKind(t, tc.agents)
+			e.sbx.Agent = byKind(t, tc.agents)
 			runOnce(t, e, f, nil)
 			requireTurnEnd(t, e, n, telemetry.ResultFailed, tc.reason)
 			if got := issueSubjects(t, e, n); !slices.Equal(got, tc.subjects) {
 				t.Errorf("commits de issue-1 = %q, se esperaban %q", got, tc.subjects)
 			}
 			if written(e, "### Fase") != tc.phaseComment || written(e, "### Informe") {
-				t.Errorf("escrituras = %q; comentario de fase: %v, sin informe", e.gh.writes, tc.phaseComment)
+				t.Errorf("escrituras = %q; comentario de fase: %v, sin informe", e.gh.Writes, tc.phaseComment)
 			}
 		})
 	}
 }
 
 // Con la cuota agotada en el agente de fase, sus commits se suben sin informe, la vuelta acaba con
-// cuota (no cortada) y la etiqueta se quita; con --run-once, Run devuelve errQuota sin esperar.
+// cuota (no cortada) y la etiqueta se quita; con --run-once, Run devuelve infra.ErrQuota sin esperar.
 func TestWorkWithTheQuotaExhausted(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, nil),
-		agent.Phase: agentDoing(t, quotaOutput, sandbox.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
-			agentCommit(ctx, t, dir, "[Implementando] uno", "uno.md")
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, nil),
+		agent.Phase: agentDoing(t, quotaOutput, sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+			fakes.AgentCommit(ctx, t, dir, "[Implementando] uno", "uno.md")
 		}),
 	})
-	runOnce(t, e, f, errQuota)
+	runOnce(t, e, f, infra.ErrQuota)
 	if got, want := issueSubjects(t, e, n), []string{"[Implementando] uno"}; !slices.Equal(got, want) {
 		t.Errorf("commits de issue-1 = %q, se esperaban %q", got, want)
 	}
-	if written(e, "### Informe") || e.gh.writes[len(e.gh.writes)-1] != "label #1 -"+workingLabel {
-		t.Errorf("escrituras = %q; se esperaba sin informe y con la etiqueta quitada al final", e.gh.writes)
+	if written(e, "### Informe") || e.gh.Writes[len(e.gh.Writes)-1] != "label #1 -"+issues.WorkingLabel {
+		t.Errorf("escrituras = %q; se esperaba sin informe y con la etiqueta quitada al final", e.gh.Writes)
 	}
 	if got, want := e.turns(t, n), []string{"1 iniciada normal", "1 cuota normal"}; !slices.Equal(got, want) {
 		t.Errorf("telemetría = %q, se esperaba %q", got, want)
@@ -481,9 +465,9 @@ func TestRunWaitsAfterTheQuota(t *testing.T) {
 		e := newStartEnv(t)
 		n := e.issueIn(colPending)
 		f := e.started(t, Options{})
-		e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-			agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, nil),
-			agent.Phase:       agentDoing(t, quotaOutput, sandbox.Exit{}, nil),
+		e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+			agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, nil),
+			agent.Phase:       agentDoing(t, quotaOutput, sbx.Exit{}, nil),
 		})
 		stop := runInBackground(t, f)
 		defer stop()
@@ -501,14 +485,14 @@ func TestRunWaitsAfterTheQuota(t *testing.T) {
 }
 
 func TestWorkWhenPrepareFails(t *testing.T) {
-	prepareErr := fmt.Errorf("sbx create: %w: no queda sitio", sandbox.ErrUnavailable)
+	prepareErr := fmt.Errorf("sbx create: %w: no queda sitio", sbx.ErrUnavailable)
 	t.Run("con sbx respondiendo", func(t *testing.T) {
 		e, f, n := workEnv(t, Options{RunOnce: true})
-		e.sbx.errs["Prepare"] = []error{prepareErr}
+		e.sbx.Errs["Prepare"] = []error{prepareErr}
 		runOnce(t, e, f, nil)
 		requireSpent(t, e)
 		requireTurnEnd(t, e, n, telemetry.ResultFailed, "sandbox: sbx create: ")
-		if runs := countCalls(e.sbx.calls, "Run"); runs != 0 {
+		if runs := countCalls(e.sbx.Calls, "Run"); runs != 0 {
 			t.Errorf("%d sesiones sin sandbox", runs)
 		}
 	})
@@ -516,8 +500,8 @@ func TestWorkWhenPrepareFails(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			e, f, n := workEnv(t, Options{})
 			e.workingAgents(t)
-			e.sbx.errs["Prepare"] = []error{prepareErr}
-			e.sbx.errs["Exists"] = []error{fmt.Errorf("sbx ls: %w", sandbox.ErrUnavailable)}
+			e.sbx.Errs["Prepare"] = []error{prepareErr}
+			e.sbx.Errs["Exists"] = []error{fmt.Errorf("sbx ls: %w", sbx.ErrUnavailable)}
 			if worked, err := f.turn(t.Context()); !worked || err != nil {
 				t.Fatalf("turn = %v, %v", worked, err)
 			}
@@ -534,17 +518,17 @@ func TestWorkPublishesAfterFailures(t *testing.T) {
 	u := unavailable("comentar")
 	for _, tc := range []struct {
 		name  string
-		errs  []injected
+		errs  []fakes.Injected
 		waits []string
 	}{
-		{"dos fallos", []injected{{err: u}, {err: u}}, []string{"1m0s", "2m0s"}},
-		{"la respuesta perdida", []injected{{err: u, lost: true}}, []string{"1m0s"}},
+		{"dos fallos", []fakes.Injected{{Err: u}, {Err: u}}, []string{"1m0s", "2m0s"}},
+		{"la respuesta perdida", []fakes.Injected{{Err: u, Lost: true}}, []string{"1m0s"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				e, f, n := workEnv(t, Options{})
 				e.workingAgents(t)
-				e.gh.errs["Comment"] = tc.errs
+				e.gh.Errs["Comment"] = tc.errs
 				if worked, err := f.turn(t.Context()); !worked || err != nil {
 					t.Fatalf("turn = %v, %v", worked, err)
 				}
@@ -552,8 +536,8 @@ func TestWorkPublishesAfterFailures(t *testing.T) {
 				if got := infraWaits(e.logs.String()); !slices.Equal(got, tc.waits) {
 					t.Errorf("esperas = %q, se esperaban %q", got, tc.waits)
 				}
-				if phases := countCalls(e.gh.writes, "comment #1: ### Fase: Implementando"); phases != 1 || !written(e, "### Informe") {
-					t.Errorf("escrituras = %q; se esperaba un comentario de fase y el informe", e.gh.writes)
+				if phases := countCalls(e.gh.Writes, "comment #1: ### Fase: Implementando"); phases != 1 || !written(e, "### Informe") {
+					t.Errorf("escrituras = %q; se esperaba un comentario de fase y el informe", e.gh.Writes)
 				}
 				requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 			})
@@ -565,7 +549,7 @@ func TestWorkPublishesAfterFailures(t *testing.T) {
 func TestWorkWithACommentThatGitHubRejects(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	e.workingAgents(t)
-	e.gh.errs["Comment"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+	e.gh.Errs["Comment"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 	runOnce(t, e, f, nil)
 	requireSpent(t, e)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "GitHub 422: Validation Failed")
@@ -574,14 +558,14 @@ func TestWorkWithACommentThatGitHubRejects(t *testing.T) {
 // Si la persona borra el tablero durante la vuelta, mover la tarjeta lo rehace y la añade al nuevo.
 func TestWorkMovesOnARemadeBoard(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
-	e.sbx.agent = phaseAgents(t, func(context.Context, *testing.T, string) {
-		e.gh.mu.Lock()
-		defer e.gh.mu.Unlock()
-		e.gh.boardGone = true
+	e.sbx.Agent = phaseAgents(t, func(context.Context, *testing.T, string) {
+		e.gh.Mu.Lock()
+		defer e.gh.Mu.Unlock()
+		e.gh.BoardGone = true
 	}, nil)
 	runOnce(t, e, f, nil)
-	if !slices.Contains(e.gh.writes, "card #1") || e.gh.cardOf(n).column != "Implementando" || f.board.Number != 2 {
-		t.Errorf("escrituras = %q con el tablero %d; se esperaba la tarjeta en Implementando en el nuevo", e.gh.writes, f.board.Number)
+	if !slices.Contains(e.gh.Writes, "card #1") || e.gh.CardOf(n).Column != "Implementando" || f.issues.Board().Number != 2 {
+		t.Errorf("escrituras = %q con el tablero %d; se esperaba la tarjeta en Implementando en el nuevo", e.gh.Writes, f.issues.Board().Number)
 	}
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 }
@@ -590,8 +574,8 @@ func TestWorkMovesOnARemadeBoard(t *testing.T) {
 func TestWorkGoesOnWithoutTheIssueStatus(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	e.workingAgents(t)
-	// La primera es la de syncBoard, que pone Todo.
-	e.gh.errs["SetIssueStatus"] = []injected{{}, {err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+	// La primera es la de SyncBoard, que pone Todo.
+	e.gh.Errs["SetIssueStatus"] = []fakes.Injected{{}, {Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 	runOnce(t, e, f, nil)
 	requireSpent(t, e)
 	if logs := e.logs.String(); !strings.Contains(logs, "no se ha podido poner el issue status") {
@@ -606,18 +590,18 @@ func TestWorkEmptyCommitOnlyAfterAGoodSession(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		out      string
-		exit     sandbox.Exit
+		exit     sbx.Exit
 		subjects []string
 		want     error
 	}{
-		{"bien", claudeOutput(phaseReport), sandbox.Exit{}, []string{"[Implementando] sin commits"}, nil},
-		{"con un fallo", "", sandbox.Exit{Code: 1}, nil, nil},
-		{"con la cuota agotada", quotaOutput, sandbox.Exit{}, nil, errQuota},
+		{"bien", fakes.ClaudeOutput(phaseReport), sbx.Exit{}, []string{"[Implementando] sin commits"}, nil},
+		{"con un fallo", "", sbx.Exit{Code: 1}, nil, nil},
+		{"con la cuota agotada", quotaOutput, sbx.Exit{}, nil, infra.ErrQuota},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n := workEnv(t, Options{RunOnce: true})
-			e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-				agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, nil),
+			e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+				agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, nil),
 				agent.Phase:       agentDoing(t, tc.out, tc.exit, nil),
 			})
 			runOnce(t, e, f, tc.want)
@@ -625,20 +609,5 @@ func TestWorkEmptyCommitOnlyAfterAGoodSession(t *testing.T) {
 				t.Errorf("commits de issue-1 = %q, se esperaban %q", got, tc.subjects)
 			}
 		})
-	}
-}
-
-// publish reconoce su comentario aunque GitHub lo devuelva con \r\n y sin el salto del final.
-func TestPublishedComparesTheTextAsGitHubKeepsIt(t *testing.T) {
-	e := newStartEnv(t)
-	n := e.issueIn(colPending)
-	f := e.started(t, Options{})
-	body := comment.Publish("### Fase: Implementando\n- **Antes**: Pendiente\n")
-	since := time.Now().Add(-clockSkew)
-	e.gh.addComment(n, "fabrica", strings.TrimSuffix(strings.ReplaceAll(body, "\n", "\r\n"), "\r\n"))
-	for text, want := range map[string]bool{body: true, comment.Publish("### Fase: Depurando"): false} {
-		if got, err := f.published(t.Context(), n, text, since); err != nil || got != want {
-			t.Errorf("published(%q) = %v, %v; se esperaba %v", text, got, err, want)
-		}
 	}
 }

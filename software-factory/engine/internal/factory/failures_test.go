@@ -15,12 +15,18 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/agent"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // writeTurn escribe en la telemetría del issue n una vuelta normal de antes que ha acabado con result
@@ -75,7 +81,7 @@ func consecutiveFailures(t *testing.T, e *startEnv, n int) int {
 // tiene sin marcar.
 func tick(t *testing.T, e *startEnv, n int, box string) {
 	t.Helper()
-	comments := e.gh.issues[n-1].comments
+	comments := e.gh.Issues[n-1].Comments
 	for i := len(comments) - 1; i >= 0; i-- {
 		if body := comments[i].Body; strings.Contains(body, "- [ ] "+box) {
 			comments[i].Body = strings.Replace(body, "- [ ] "+box, "- [x] "+box, 1)
@@ -87,7 +93,7 @@ func tick(t *testing.T, e *startEnv, n int, box string) {
 
 // roundURL es la URL del comentario del issue n que abre su última ronda.
 func roundURL(e *startEnv, n int) string {
-	return lastRound(e.gh.issues[n-1].comments, "fabrica").comment.URL
+	return issues.LastRound(e.gh.Issues[n-1].Comments, "fabrica").Comment.URL
 }
 
 // requireFailuresRound falla si el último comentario del issue n no es la ronda fallos con la marca
@@ -110,11 +116,11 @@ func requireFailuresRound(t *testing.T, e *startEnv, n int, sha string, reasons 
 	if !slices.Equal(rows, reasons) {
 		t.Errorf("filas de la ronda con los motivos %q; se esperaban %q:\n%s", rows, reasons, round)
 	}
-	if col := e.gh.cardOf(n).column; col != colHuman {
+	if col := e.gh.CardOf(n).Column; col != colHuman {
 		t.Errorf("tarjeta en %s; se esperaba en Humano", col)
 	}
-	if len(e.sbx.boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.boxes)
+	if len(e.sbx.Boxes) != 0 {
+		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
 	}
 	return round
 }
@@ -191,35 +197,35 @@ func TestBoxAnswer(t *testing.T) {
 func TestFailuresRoundAndRetry(t *testing.T) {
 	e := newStartEnv(t)
 	n := e.issueIn(colPending)
-	timeout := byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 124, TimedOut: true}, nil)})
+	timeout := byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 124, TimedOut: true}, nil)})
 	for turn := 1; turn <= 3; turn++ {
 		f := e.started(t, Options{RunOnce: true})
-		e.sbx.agent = timeout
+		e.sbx.Agent = timeout
 		runOnce(t, e, f, nil)
 		requireTurnEnd(t, e, n, telemetry.ResultFailed, resultTimeout)
 		if turn < 3 && written(e, "comment #") {
-			t.Errorf("vuelta %d: escrituras = %q; un fallo no se comenta", turn, e.gh.writes)
+			t.Errorf("vuelta %d: escrituras = %q; un fallo no se comenta", turn, e.gh.Writes)
 		}
 	}
-	sha := setupGit(t, e.origin, "rev-parse", issueBranch(n))
+	sha := setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n))
 	round := requireFailuresRound(t, e, n, sha, resultTimeout, resultTimeout, resultTimeout)
 	if strings.Contains(round, "no se han aplicado") {
 		t.Errorf("la ronda de una vuelta normal habla de respuestas:\n%s", round)
 	}
 	if want := []string{
-		"label #1 +" + workingLabel, "comment #1: ### Fallos: falta tu ayuda", "column #1 Humano", "status #1 In review",
-		"label #1 -" + workingLabel,
-	}; !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras de la tercera vuelta = %q\nse esperaban %q", e.gh.writes, want)
+		"label #1 +" + issues.WorkingLabel, "comment #1: ### Fallos: falta tu ayuda", "column #1 Humano", "status #1 In review",
+		"label #1 -" + issues.WorkingLabel,
+	}; !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras de la tercera vuelta = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 
 	tick(t, e, n, boxRetry)
-	e.gh.putCard(n, colAnswered)
+	e.gh.PutCard(n, colAnswered)
 	f := e.started(t, Options{RunOnce: true})
-	e.sbx.agent = byKind(t, nil)
+	e.sbx.Agent = byKind(t, nil)
 	runOnce(t, e, f, nil)
-	if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras de «Reintentar» = %q\nse esperaban %q", e.gh.writes, want)
+	if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras de «Reintentar» = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	if body := lastComment(e, n); !strings.Contains(body, roundURL(e, n)) {
 		t.Errorf("«Reintentar» no cita la ronda:\n%s", body)
@@ -228,7 +234,7 @@ func TestFailuresRoundAndRetry(t *testing.T) {
 	requireCountsReset(t, e, n)
 
 	f = e.started(t, Options{RunOnce: true})
-	e.sbx.agent = timeout
+	e.sbx.Agent = timeout
 	runOnce(t, e, f, nil)
 	if got := titled(e, n, "### Fallos: falta tu ayuda"); got != 1 {
 		t.Errorf("%d rondas fallos; tras «Reintentar», un fallo no abre otra", got)
@@ -240,8 +246,8 @@ func TestFailuresRoundAndRetry(t *testing.T) {
 func TestFailuresRoundThatCannotBeOpened(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	priorFailures(t, e, n)
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 1}, nil)})
-	e.gh.errs["Comment"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 1}, nil)})
+	e.gh.Errs["Comment"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 	runOnce(t, e, f, nil)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "rc 1")
 	requireNoFailuresRound(t, e, n)
@@ -259,21 +265,21 @@ func TestFailuresRoundWithACutTurn(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	writeTurn(t, e, n, telemetry.ResultFailed)
 	writeTurn(t, e, n, "")
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 1}, nil)})
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 1}, nil)})
 	runOnce(t, e, f, nil)
-	requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", issueBranch(n)), "rc 1", telemetry.ReasonCut, "rc 1")
+	requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)), "rc 1", telemetry.ReasonCut, "rc 1")
 }
 
 // failingWith es una sesión que escribe stdout y stderr y acaba con rc 1.
-func failingWith(t *testing.T, stdout, stderr string) agentFunc {
-	return func(_ context.Context, _, _, _ string, out, errw io.Writer, _ []string) sandbox.Exit {
+func failingWith(t *testing.T, stdout, stderr string) fakes.AgentFunc {
+	return func(_ context.Context, _, _, _ string, out, errw io.Writer, _ []string) sbx.Exit {
 		if _, err := io.WriteString(out, stdout); err != nil {
 			t.Error(err)
 		}
 		if _, err := io.WriteString(errw, stderr); err != nil {
 			t.Error(err)
 		}
-		return sandbox.Exit{Code: 1}
+		return sbx.Exit{Code: 1}
 	}
 }
 
@@ -289,12 +295,12 @@ func TestFailuresRoundRowsAndLastOutput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n := workEnv(t, Options{RunOnce: true})
 			priorFailures(t, e, n)
-			e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-				agent.DecidePhase: agentDoing(t, claudeOutput(decision), sandbox.Exit{}, nil),
+			e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+				agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(decision), sbx.Exit{}, nil),
 				agent.Phase:       failingWith(t, tc.stdout, tc.stderr),
 			})
 			runOnce(t, e, f, nil)
-			round := requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", issueBranch(n)), "rc 1", "rc 1", "rc 1")
+			round := requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)), "rc 1", "rc 1", "rc 1")
 			skill := f.brain.Agent(agent.Phase, "Implementando").Skill
 			if !strings.Contains(round, "| 3 | ") || !strings.Contains(round, " | "+skill+" | rc 1 |") {
 				t.Errorf("la fila de la vuelta 3 no lleva su sesión %s:\n%s", skill, round)
@@ -314,7 +320,7 @@ func TestFailuresRoundRowsAndLastOutput(t *testing.T) {
 func TestFailuresRoundOfAnAnswer(t *testing.T) {
 	e, f, n, sha := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
 	url := roundURL(e, n)
-	e.sbx.agent = answering(t, agent.AnswersDoubts, "", sandbox.Exit{Code: 1}, nil)
+	e.sbx.Agent = answering(t, agent.AnswersDoubts, "", sbx.Exit{Code: 1}, nil)
 	for range 3 {
 		runOnce(t, e, f, nil)
 	}
@@ -335,8 +341,8 @@ func TestFailuresRoundOfAnAnswer(t *testing.T) {
 func TestFailuresRoundAfterTheAnswerWasPublished(t *testing.T) {
 	e, f, n, sha := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
 	priorFailures(t, e, n)
-	e.sbx.agent = answering(t, agent.AnswersDoubts, claudeOutput(humanAnswer), sandbox.Exit{}, nil)
-	e.gh.errs["SetColumn"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(humanAnswer), sbx.Exit{}, nil)
+	e.gh.Errs["SetColumn"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 	runOnce(t, e, f, nil)
 	requireSpent(t, e)
 	round := requireFailuresRound(t, e, n, sha, "rc 1", "rc 1", "GitHub 422: Validation Failed")
@@ -350,9 +356,9 @@ func TestFailuresRoundAfterTheAnswerWasPublished(t *testing.T) {
 func TestFailuresRoundOpenedWithoutTheIssueBranch(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	priorFailures(t, e, n)
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-		agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 1}, func(ctx context.Context, t *testing.T, _ string) {
-			if _, err := runGit(ctx, e.origin, "branch", "-D", issueBranch(n)); err != nil {
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+		agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 1}, func(ctx context.Context, t *testing.T, _ string) {
+			if _, err := fakes.RunGit(ctx, e.origin, "branch", "-D", workspace.IssueBranch(n)); err != nil {
 				t.Error(err)
 			}
 		}),
@@ -362,17 +368,17 @@ func TestFailuresRoundOpenedWithoutTheIssueBranch(t *testing.T) {
 	requireFailuresRound(t, e, n, dev, "rc 1", "rc 1", "rc 1")
 
 	tick(t, e, n, boxRetry)
-	e.gh.putCard(n, colAnswered)
+	e.gh.PutCard(n, colAnswered)
 	f = e.started(t, Options{RunOnce: true})
 	runOnce(t, e, f, nil)
-	if written(e, "### Respuesta no recogida") || e.gh.cardOf(n).column != colPending {
-		t.Fatalf("escrituras = %q; se esperaba «Reintentar» y Pendiente", e.gh.writes)
+	if written(e, "### Respuesta no recogida") || e.gh.CardOf(n).Column != colPending {
+		t.Fatalf("escrituras = %q; se esperaba «Reintentar» y Pendiente", e.gh.Writes)
 	}
 	f = e.started(t, Options{RunOnce: true})
 	e.workingAgents(t)
 	runOnce(t, e, f, nil)
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
-	if got := setupGit(t, e.origin, "merge-base", issueBranch(n), e.cfg.DevBranch); got != dev {
+	if got := setupGit(t, e.origin, "merge-base", workspace.IssueBranch(n), e.cfg.DevBranch); got != dev {
 		t.Errorf("issue-1 parte de %s; se esperaba de la rama de desarrollo, %s", got, dev)
 	}
 }
@@ -395,8 +401,8 @@ func failureCases() []failureCase {
 			name: "decidir-fase da Error",
 			prepare: func(t *testing.T) (*startEnv, *factory) {
 				e, f, _ := workEnv(t, Options{RunOnce: true})
-				e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{
-					agent.DecidePhase: agentDoing(t, claudeOutput(`{"version":1,"fase":"Error","motivo":"el plan no cuadra","dudas":[]}`), sandbox.Exit{}, nil),
+				e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
+					agent.DecidePhase: agentDoing(t, fakes.ClaudeOutput(`{"version":1,"fase":"Error","motivo":"el plan no cuadra","dudas":[]}`), sbx.Exit{}, nil),
 				})
 				return e, f
 			},
@@ -406,16 +412,16 @@ func failureCases() []failureCase {
 			name: "el sandbox no se crea con sbx respondiendo",
 			prepare: func(t *testing.T) (*startEnv, *factory) {
 				e, f, _ := workEnv(t, Options{RunOnce: true})
-				e.sbx.errs["Prepare"] = []error{fmt.Errorf("sbx create: %w: no queda sitio", sandbox.ErrUnavailable)}
+				e.sbx.Errs["Prepare"] = []error{fmt.Errorf("sbx create: %w: no queda sitio", sbx.ErrUnavailable)}
 				return e, f
 			},
-			reason: "sandbox: sbx create: " + sandbox.ErrUnavailable.Error() + ": no queda sitio",
+			reason: "sandbox: sbx create: " + sbx.ErrUnavailable.Error() + ": no queda sitio",
 		},
 		{
 			name: "error de ls-tree al buscar la carpeta",
 			prepare: func(t *testing.T) (*startEnv, *factory) {
 				e, f, _ := workEnv(t, Options{RunOnce: true})
-				f.repo = git.Open(failingDirs{Runner: f.run}, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
+				e.run.hook(func(r proc.Runner) proc.Runner { return failingDirs{Runner: r} })
 				return e, f
 			},
 			reason: "leer las carpetas de planes de origin/issue-1: ",
@@ -435,10 +441,10 @@ func failureCases() []failureCase {
 				e := newStartEnv(t)
 				n := e.issueIn(colAnswered)
 				sha := setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch)
-				setupGit(t, e.origin, "branch", issueBranch(n), e.cfg.DevBranch)
-				e.gh.addComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
+				setupGit(t, e.origin, "branch", workspace.IssueBranch(n), e.cfg.DevBranch)
+				e.gh.AddComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
 				f := e.started(t, Options{RunOnce: true})
-				e.sbx.agent = closeAgents(t, e, passingNet(t))
+				e.sbx.Agent = closeAgents(t, e, passingNet(t))
 				return e, f
 			},
 			reason:    "nada que fusionar",
@@ -448,7 +454,7 @@ func failureCases() []failureCase {
 			name: "«Cerrado» no se publica con la fusión ya subida",
 			prepare: func(t *testing.T) (*startEnv, *factory) {
 				e, f, _, _ := closeEnv(t, nil, passingNet(t))
-				e.gh.errs["Comment"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+				e.gh.Errs["Comment"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 				return e, f
 			},
 			reason: "GitHub 422: Validation Failed",
@@ -475,7 +481,7 @@ func TestFailuresReachTheRound(t *testing.T) {
 			if last.Result != telemetry.ResultFailed || !strings.HasPrefix(last.Reason, tc.reason) {
 				t.Fatalf("línea final = %s %q; se esperaba un fallo %q", last.Result, last.Reason, tc.reason)
 			}
-			round := requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", issueBranch(n)), "rc 1", "rc 1", last.Reason)
+			round := requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)), "rc 1", "rc 1", last.Reason)
 			if got := strings.Contains(round, "no se han aplicado"); got != tc.unapplied {
 				t.Errorf("la ronda dice que las respuestas no se han aplicado: %t; se esperaba %t\n%s", got, tc.unapplied, round)
 			}
@@ -486,8 +492,8 @@ func TestFailuresReachTheRound(t *testing.T) {
 			e, f, n := workEnv(t, Options{})
 			priorFailures(t, e, n)
 			e.workingAgents(t)
-			e.sbx.errs["Prepare"] = []error{fmt.Errorf("sbx create: %w: no responde", sandbox.ErrUnavailable)}
-			e.sbx.errs["Exists"] = []error{fmt.Errorf("sbx ls: %w", sandbox.ErrUnavailable)}
+			e.sbx.Errs["Prepare"] = []error{fmt.Errorf("sbx create: %w: no responde", sbx.ErrUnavailable)}
+			e.sbx.Errs["Exists"] = []error{fmt.Errorf("sbx ls: %w", sbx.ErrUnavailable)}
 			if worked, err := f.turn(t.Context()); !worked || err != nil {
 				t.Fatalf("turn = %v, %v", worked, err)
 			}
@@ -505,17 +511,17 @@ func TestFailuresReachTheRound(t *testing.T) {
 func TestQuotaDoesNotCountAsAFailure(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	priorFailures(t, e, n)
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, quotaOutput, sandbox.Exit{}, nil)})
-	runOnce(t, e, f, errQuota)
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, quotaOutput, sbx.Exit{}, nil)})
+	runOnce(t, e, f, infra.ErrQuota)
 	requireTurnEnd(t, e, n, telemetry.ResultQuota, "")
 	requireNoFailuresRound(t, e, n)
 	if got := consecutiveFailures(t, e, n); got != 2 {
 		t.Errorf("fallos seguidos = %d; se esperaban los 2 de antes", got)
 	}
 	f = e.started(t, Options{RunOnce: true})
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 1}, nil)})
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 1}, nil)})
 	runOnce(t, e, f, nil)
-	requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", issueBranch(n)), "rc 1", "rc 1", "rc 1")
+	requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)), "rc 1", "rc 1", "rc 1")
 }
 
 // Una ronda fallos con «Cerrarlo sin fusionar» descarta el issue; con ninguna casilla o con las dos,
@@ -540,17 +546,17 @@ func TestRespondToAFailuresRound(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			e.gh.addComment(n, "fabrica", x.FailuresRound(comment.FailuresData{
+			e.gh.AddComment(n, "fabrica", x.FailuresRound(comment.FailuresData{
 				Marker: comment.Marker{Kind: comment.RoundFailures, Issue: n, SHA: sha}, Person: "persona", Max: 3,
 			}))
 			for _, box := range tc.boxes {
 				tick(t, e, n, box)
 			}
 			priorFailures(t, e, n)
-			e.sbx.agent = byKind(t, nil)
+			e.sbx.Agent = byKind(t, nil)
 			runOnce(t, e, f, nil)
-			if !slices.Equal(e.gh.writes, tc.want) {
-				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, tc.want)
+			if !slices.Equal(e.gh.Writes, tc.want) {
+				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, tc.want)
 			}
 			requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 			requireCountsReset(t, e, n)
@@ -571,17 +577,17 @@ func TestTopeRound(t *testing.T) {
 	e.cfg.MaxTurns = 3
 	n := e.issueIn(colPending)
 	other := e.issueIn(colPending)
-	turn := func(issue int, agents agentFunc, want error) {
+	turn := func(issue int, agents fakes.AgentFunc, want error) {
 		t.Helper()
 		f := e.started(t, Options{RunOnce: true, Filter: ParseFilter(strconv.Itoa(issue))})
-		e.sbx.agent = agents
+		e.sbx.Agent = agents
 		runOnce(t, e, f, want)
 	}
 	working := phaseAgents(t, nil, nil)
 	turn(n, working, nil)
 	turn(other, working, nil)
-	turn(n, byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 1}, nil)}), nil)
-	turn(n, byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, quotaOutput, sandbox.Exit{}, nil)}), errQuota)
+	turn(n, byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 1}, nil)}), nil)
+	turn(n, byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, quotaOutput, sbx.Exit{}, nil)}), infra.ErrQuota)
 	writeTurn(t, e, n, telemetry.ResultCut)
 	turn(n, working, nil)
 	turn(n, working, nil)
@@ -590,9 +596,9 @@ func TestTopeRound(t *testing.T) {
 	}
 
 	f := e.started(t, Options{RunOnce: true, Filter: ParseFilter(strconv.Itoa(n))})
-	e.sbx.agent = byKind(t, nil)
+	e.sbx.Agent = byKind(t, nil)
 	// Con el Engine ya arrancado: la vuelta tiene que traerlo.
-	pushed := e.pushOn(t, issueBranch(n), issueBranch(n), "de la persona", map[string]string{"persona.md": "mío\n"})
+	pushed := e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "de la persona", map[string]string{"persona.md": "mío\n"})
 	runOnce(t, e, f, nil)
 	round := lastComment(e, n)
 	if m, _, valid := comment.ParseMarker(round); !valid || m != (comment.Marker{Kind: comment.RoundDoubts, Issue: n, SHA: pushed}) {
@@ -604,21 +610,21 @@ func TestTopeRound(t *testing.T) {
 		}
 	}
 	if want := []string{
-		"label #1 +" + workingLabel, "comment #1: ### Tope de vueltas", "column #1 Humano", "status #1 In review",
-		"label #1 -" + workingLabel,
-	}; !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+		"label #1 +" + issues.WorkingLabel, "comment #1: ### Tope de vueltas", "column #1 Humano", "status #1 In review",
+		"label #1 -" + issues.WorkingLabel,
+	}; !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	if _, kept := e.sbx.boxes[sandbox.IssueName(sandbox.Prefix(e.cfg.Repo), n)]; kept || countCalls(e.sbx.calls, "Run") != 0 {
-		t.Errorf("sesiones %d y sandboxes %v; la ronda del tope no lanza agentes y borra el del issue", countCalls(e.sbx.calls, "Run"), e.sbx.boxes)
+	if _, kept := e.sbx.Boxes[sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n)]; kept || countCalls(e.sbx.Calls, "Run") != 0 {
+		t.Errorf("sesiones %d y sandboxes %v; la ronda del tope no lanza agentes y borra el del issue", countCalls(e.sbx.Calls, "Run"), e.sbx.Boxes)
 	}
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 	if got := e.turns(t, n); got[len(got)-1] != "7 bien normal" {
 		t.Errorf("telemetría = %q; se esperaba la vuelta 7 normal y bien", got)
 	}
 
-	e.gh.putCard(n, colAnswered)
-	turn(n, answering(t, agent.AnswersDoubts, claudeOutput(`{"version":1,"resultado":"Pendiente","comentario":"### Seguimos\n- D-tope · Seguir"}`), sandbox.Exit{}, nil), nil)
+	e.gh.PutCard(n, colAnswered)
+	turn(n, answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(`{"version":1,"resultado":"Pendiente","comentario":"### Seguimos\n- D-tope · Seguir"}`), sbx.Exit{}, nil), nil)
 	requireCountsReset(t, e, n)
 	turn(n, working, nil)
 	if count := titled(e, n, "### Tope de vueltas"); count != 1 {
@@ -634,7 +640,7 @@ func TestTopeRoundWithoutAPhaseChange(t *testing.T) {
 	n := e.issueIn(colPending)
 	writeTurn(t, e, n, telemetry.ResultOK)
 	f := e.started(t, Options{RunOnce: true})
-	e.sbx.agent = byKind(t, nil)
+	e.sbx.Agent = byKind(t, nil)
 	runOnce(t, e, f, nil)
 	if round := lastComment(e, n); !strings.Contains(round, "La última fase ha sido Pendiente: no hay ningún comentario «### Fase» de la fábrica.") {
 		t.Errorf("la ronda del tope no lleva la columna y el motivo:\n%s", round)
@@ -644,7 +650,7 @@ func TestTopeRoundWithoutAPhaseChange(t *testing.T) {
 // Un cierre o un descarte cortado tras su comentario que sigue fallando abre rondas fallos encima, y
 // no lo tapan: con «Reintentar», la vuelta lo termina sin agente, sin squash nuevo y sin ir a work.
 func TestCutUnderFailuresRounds(t *testing.T) {
-	unprocessable := injected{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}
+	unprocessable := fakes.Injected{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}
 	for _, tc := range []struct {
 		name string
 		env  func(t *testing.T) (*startEnv, *factory, int)
@@ -687,7 +693,7 @@ func TestCutUnderFailuresRounds(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n := tc.env(t)
-			e.gh.errs[tc.fails] = []injected{unprocessable, unprocessable, unprocessable, {}, unprocessable, {}}
+			e.gh.Errs[tc.fails] = []fakes.Injected{unprocessable, unprocessable, unprocessable, {}, unprocessable, {}}
 			for range 3 {
 				runOnce(t, e, f, nil)
 			}
@@ -696,14 +702,14 @@ func TestCutUnderFailuresRounds(t *testing.T) {
 					t.Fatalf("%d rondas fallos; se esperaban %d", got, retry+1)
 				}
 				tick(t, e, n, boxRetry)
-				e.gh.putCard(n, colAnswered)
-				e.gh.writes, e.sbx.calls = nil, nil
+				e.gh.PutCard(n, colAnswered)
+				e.gh.Writes, e.sbx.Calls = nil, nil
 				runOnce(t, e, f, nil)
 			}
 			requireSpent(t, e)
 			requireCutResumed(t, e, n, tc.title, tc.reason)
 			if tc.reason == github.CloseCompleted {
-				// La fusión se comprueba desde la ronda cerrar de debajo (ADR-129): issue-1 se borra.
+				// La fusión se comprueba desde la ronda cerrar de debajo (ADR-12 de agents_wiki/software-factory/factory/bucle/ADR.md): issue-1 se borra.
 				requireRemote(t, f, n, "")
 			}
 		})
@@ -717,20 +723,20 @@ func requireCutResumed(t *testing.T, e *startEnv, n int, title string, reason gi
 	t.Helper()
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 	if written(e, "comment #1: ### Reintentar") || written(e, "column #1 Pendiente") {
-		t.Errorf("escrituras = %q; con el corte debajo, «Reintentar» no vuelve a Pendiente", e.gh.writes)
+		t.Errorf("escrituras = %q; con el corte debajo, «Reintentar» no vuelve a Pendiente", e.gh.Writes)
 	}
-	if runs := countCalls(e.sbx.calls, "Run"); runs != 0 {
+	if runs := countCalls(e.sbx.Calls, "Run"); runs != 0 {
 		t.Errorf("%d Run; la vuelta que termina el corte no lanza nada", runs)
 	}
 	if got := titled(e, n, title); got != 1 {
 		t.Errorf("%d comentarios %q; se esperaba uno", got, title)
 	}
 	got := devSubjects(t, e)
-	squash := fmt.Sprintf("feat(#%d): %s", n, e.gh.issues[n-1].Title)
+	squash := fmt.Sprintf("feat(#%d): %s", n, e.gh.Issues[n-1].Title)
 	if squashes := len(slices.DeleteFunc(slices.Clone(got), func(s string) bool { return s != squash })); squashes > 1 {
 		t.Errorf("commits de develop = %q; no se esperaba otro squash", got)
 	}
-	if open, col := e.gh.issues[n-1].Open, e.gh.cardOf(n).column; open || col != colDone {
+	if open, col := e.gh.Issues[n-1].Open, e.gh.CardOf(n).Column; open || col != colDone {
 		t.Errorf("issue abierto %v en %s; se esperaba cerrado en Hecho", open, col)
 	}
 	requireClosedAs(t, e, n, reason)
@@ -741,19 +747,19 @@ func requireCutResumed(t *testing.T, e *startEnv, n int, title string, reason gi
 func TestDiscardCutFromTheOnlyFailuresRound(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
 	priorFailures(t, e, n)
-	e.sbx.agent = byKind(t, map[agent.Kind]agentFunc{agent.DecidePhase: agentDoing(t, "", sandbox.Exit{Code: 1}, nil)})
+	e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{agent.DecidePhase: agentDoing(t, "", sbx.Exit{Code: 1}, nil)})
 	runOnce(t, e, f, nil)
-	requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", issueBranch(n)), "rc 1", "rc 1", "rc 1")
+	requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)), "rc 1", "rc 1", "rc 1")
 	tick(t, e, n, boxDiscard)
-	e.gh.putCard(n, colAnswered)
-	e.gh.errs["SetColumn"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+	e.gh.PutCard(n, colAnswered)
+	e.gh.Errs["SetColumn"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 	runOnce(t, e, f, nil)
 	if got := titled(e, n, "### Fallos: falta tu ayuda"); got != 2 {
 		t.Fatalf("%d rondas fallos; se esperaban 2", got)
 	}
 	tick(t, e, n, boxRetry)
-	e.gh.putCard(n, colAnswered)
-	e.gh.writes, e.sbx.calls = nil, nil
+	e.gh.PutCard(n, colAnswered)
+	e.gh.Writes, e.sbx.Calls = nil, nil
 	runOnce(t, e, f, nil)
 	requireSpent(t, e)
 	requireCutResumed(t, e, n, "### Cerrado sin fusionar", github.CloseNotPlanned)
@@ -770,11 +776,11 @@ func TestRetryOverACloseRoundWithoutACut(t *testing.T) {
 	runOnce(t, e, f, nil)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "nada que fusionar")
 	tick(t, e, n, boxRetry)
-	e.gh.putCard(n, colAnswered)
-	e.gh.writes = nil
+	e.gh.PutCard(n, colAnswered)
+	e.gh.Writes = nil
 	runOnce(t, e, f, nil)
-	if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.writes, want) {
-		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+	if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.Writes, want) {
+		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 }
@@ -788,28 +794,28 @@ func reopenedEnv(t *testing.T, failures bool) (e *startEnv, f *factory, n int) {
 	runOnce(t, e, f, nil)
 	requireClosedAs(t, e, n, github.CloseCompleted)
 	backdate(t, e, n, time.Minute)
-	e.gh.issues[n-1].Open = true
+	e.gh.Issues[n-1].Open = true
 	if failures {
 		x, err := comment.New()
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.gh.addComment(n, "fabrica", x.FailuresRound(comment.FailuresData{
+		e.gh.AddComment(n, "fabrica", x.FailuresRound(comment.FailuresData{
 			Marker: comment.Marker{Kind: comment.RoundFailures, Issue: n, SHA: setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch)},
 			Person: "persona", Max: e.cfg.MaxFailures,
 			Rows: []comment.FailureRow{{Turn: 2, Date: time.Now(), Session: "vuelta", Reason: "rc 1"}},
 		}))
 	}
-	e.gh.putCard(n, colAnswered)
-	e.gh.writes = nil
+	e.gh.PutCard(n, colAnswered)
+	e.gh.Writes = nil
 	return e, f, n
 }
 
 // backdate echa d atrás las fechas de los comentarios y de la telemetría del issue n.
 func backdate(t *testing.T, e *startEnv, n int, d time.Duration) {
 	t.Helper()
-	for i := range e.gh.issues[n-1].comments {
-		e.gh.issues[n-1].comments[i].Created = e.gh.issues[n-1].comments[i].Created.Add(-d)
+	for i := range e.gh.Issues[n-1].Comments {
+		e.gh.Issues[n-1].Comments[i].Created = e.gh.Issues[n-1].Comments[i].Created.Add(-d)
 	}
 	lines, err := e.telemetryOf(n).Lines()
 	if err != nil {
@@ -838,15 +844,15 @@ func TestReopenedIssueIsNotACut(t *testing.T) {
 		e, f, n := reopenedEnv(t, true)
 		tick(t, e, n, boxRetry)
 		runOnce(t, e, f, nil)
-		if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.writes, want) {
-			t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+		if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.Writes, want) {
+			t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 		}
 	})
 	t.Run("sin ronda nueva", func(t *testing.T) {
 		e, f, n := reopenedEnv(t, false)
 		runOnce(t, e, f, nil)
-		if want := answerWrites("comment #1: ### Respuesta no recogida", "column #1 Humano", "status #1 In review"); !slices.Equal(e.gh.writes, want) {
-			t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+		if want := answerWrites("comment #1: ### Respuesta no recogida", "column #1 Humano", "status #1 In review"); !slices.Equal(e.gh.Writes, want) {
+			t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 		}
 		if body := lastComment(e, n); !strings.Contains(body, "la última ronda ya se aplicó") {
 			t.Errorf("«Respuesta no recogida» no dice que la ronda ya se aplicó:\n%s", body)
@@ -855,10 +861,10 @@ func TestReopenedIssueIsNotACut(t *testing.T) {
 	t.Run("descarte cortado desde la ronda fallos", func(t *testing.T) {
 		e, f, n := reopenedEnv(t, true)
 		tick(t, e, n, boxDiscard)
-		e.gh.errs["SetColumn"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+		e.gh.Errs["SetColumn"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 		runOnce(t, e, f, nil)
 		requireTurnEnd(t, e, n, telemetry.ResultFailed, "GitHub 422")
-		e.gh.writes = nil
+		e.gh.Writes = nil
 		runOnce(t, e, f, nil)
 		requireSpent(t, e)
 		requireTurnEnd(t, e, n, telemetry.ResultOK, "")
@@ -882,7 +888,7 @@ func TestClosedLater(t *testing.T) {
 		want bool
 	}{
 		{"respuesta bien después", turn(telemetry.KindAnswer, telemetry.ResultOK, at.Add(time.Second)), true},
-		{"respuesta bien con el reloj algo por detrás", turn(telemetry.KindAnswer, telemetry.ResultOK, at.Add(-clockSkew/2)), true},
+		{"respuesta bien con el reloj algo por detrás", turn(telemetry.KindAnswer, telemetry.ResultOK, at.Add(-issues.ClockSkew/2)), true},
 		{"respuesta bien de una vuelta anterior", turn(telemetry.KindAnswer, telemetry.ResultOK, at.Add(-readDelay)), false},
 		{"respuesta fallo después", turn(telemetry.KindAnswer, telemetry.ResultFailed, at.Add(time.Second)), false},
 		{"normal bien después", turn(telemetry.KindNormal, telemetry.ResultOK, at.Add(time.Second)), false},
@@ -899,7 +905,7 @@ func TestClosedLater(t *testing.T) {
 // persona cambia issue-1 después del squash, ya no es la fusión subida: «Reintentar» vuelve a
 // Pendiente. Un feat(#1) hecho a mano en develop después del squash no lo tapa.
 func TestCutAfterThePushWithTheDevBranchAhead(t *testing.T) {
-	unprocessable := injected{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}
+	unprocessable := fakes.Injected{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}
 	for _, tc := range []struct {
 		name     string
 		subject  string // el del commit que sube otro a develop
@@ -912,7 +918,7 @@ func TestCutAfterThePushWithTheDevBranchAhead(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, _ := closeEnv(t, nil, passingNet(t))
-			e.gh.errs["Comment"] = []injected{unprocessable, unprocessable, unprocessable}
+			e.gh.Errs["Comment"] = []fakes.Injected{unprocessable, unprocessable, unprocessable}
 			for range 3 {
 				runOnce(t, e, f, nil)
 			}
@@ -921,16 +927,16 @@ func TestCutAfterThePushWithTheDevBranchAhead(t *testing.T) {
 			}
 			e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, tc.subject, map[string]string{"otro.md": "otro\n"})
 			if tc.issue {
-				e.pushOn(t, issueBranch(n), issueBranch(n), "de la persona", map[string]string{"persona.md": "suyo\n"})
+				e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "de la persona", map[string]string{"persona.md": "suyo\n"})
 			}
 			tick(t, e, n, boxRetry)
-			e.gh.putCard(n, colAnswered)
-			e.gh.writes, e.sbx.calls = nil, nil
+			e.gh.PutCard(n, colAnswered)
+			e.gh.Writes, e.sbx.Calls = nil, nil
 			runOnce(t, e, f, nil)
 			requireSpent(t, e)
 			if !tc.finishes {
-				if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.writes, want) {
-					t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+				if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.Writes, want) {
+					t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 				}
 				return
 			}
@@ -940,7 +946,7 @@ func TestCutAfterThePushWithTheDevBranchAhead(t *testing.T) {
 	}
 }
 
-// La fusión subida que no cuadra abre la ronda fallos sobre la de cerrar (ADR-130). Si la persona
+// La fusión subida que no cuadra abre la ronda fallos sobre la de cerrar (ADR-13 de agents_wiki/software-factory/factory/bucle/ADR.md). Si la persona
 // deja la rama de desarrollo igual que issue-1, la respuesta a esa ronda termina el cierre; si no,
 // «Reintentar» vuelve a Pendiente.
 func TestRetryOverAMergeThatDoesNotMatch(t *testing.T) {
@@ -955,20 +961,20 @@ func TestRetryOverAMergeThatDoesNotMatch(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, _ := closeEnv(t, nil, passingNet(t))
-			hookGit(e, f, pushAfterTheMerge(t, e, tc.branch))
+			hookGit(e, pushAfterTheMerge(t, e, tc.branch))
 			runOnce(t, e, f, nil)
 			requireOpenIn(t, e, n, colHuman)
-			hookGit(e, f, func([]string) {})
+			hookGit(e, func([]string) {})
 			if tc.fix {
 				e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "tarde también aquí", map[string]string{"tarde.md": "tarde\n"})
 			}
 			tick(t, e, n, boxRetry)
-			e.gh.putCard(n, colAnswered)
-			e.gh.writes, e.sbx.calls = nil, nil
+			e.gh.PutCard(n, colAnswered)
+			e.gh.Writes, e.sbx.Calls = nil, nil
 			runOnce(t, e, f, nil)
 			if !tc.finishes {
-				if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.writes, want) {
-					t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, want)
+				if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.Writes, want) {
+					t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 				}
 				return
 			}
@@ -987,7 +993,7 @@ var twoFolders = map[string]string{"agents_plans/1-a/plan.md": "a\n", "agents_pl
 func twoFoldersRound(t *testing.T, boxes ...string) (e *startEnv, f *factory, n int, sha string) {
 	t.Helper()
 	e, f, n = workEnv(t, Options{RunOnce: true})
-	sha = e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "dos planes", twoFolders)
+	sha = e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "dos planes", twoFolders)
 	for range e.cfg.MaxFailures {
 		runOnce(t, e, f, nil)
 	}
@@ -996,8 +1002,8 @@ func twoFoldersRound(t *testing.T, boxes ...string) (e *startEnv, f *factory, n 
 	for _, box := range boxes {
 		tick(t, e, n, box)
 	}
-	e.gh.putCard(n, colAnswered)
-	e.gh.writes, e.sbx.calls = nil, nil
+	e.gh.PutCard(n, colAnswered)
+	e.gh.Writes, e.sbx.Calls = nil, nil
 	return e, f, n, sha
 }
 
@@ -1021,10 +1027,10 @@ func TestRespondToAFailuresRoundWithTwoPlanFolders(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, sha := twoFoldersRound(t, tc.boxes...)
 			runOnce(t, e, f, nil)
-			if !slices.Equal(e.gh.writes, tc.want) {
-				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, tc.want)
+			if !slices.Equal(e.gh.Writes, tc.want) {
+				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, tc.want)
 			}
-			if prepares, runs := countCalls(e.sbx.calls, "Prepare"), countCalls(e.sbx.calls, "Run"); prepares+runs != 0 {
+			if prepares, runs := countCalls(e.sbx.Calls, "Prepare"), countCalls(e.sbx.Calls, "Run"); prepares+runs != 0 {
 				t.Errorf("%d Prepare y %d Run; no se esperaba ninguno", prepares, runs)
 			}
 			requireTurnEnd(t, e, n, telemetry.ResultOK, "")
@@ -1059,7 +1065,7 @@ func TestRespondToOtherRoundsWithTwoPlanFolders(t *testing.T) {
 			if kind == comment.RoundConflicts {
 				marker.DevSHA = setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch)
 			}
-			e.gh.addComment(n, "fabrica", comment.Round(marker, "Falta tu respuesta", "persona", roundText))
+			e.gh.AddComment(n, "fabrica", comment.Round(marker, "Falta tu respuesta", "persona", roundText))
 			runOnce(t, e, f, nil)
 			requireTurnEnd(t, e, n, telemetry.ResultFailed, "varias carpetas de planes")
 			requireUntouched(t, e, f, n, sha)
@@ -1075,18 +1081,18 @@ func TestRespondToOtherRoundsWithTwoPlanFolders(t *testing.T) {
 // más ancha, no prueba el arreglo.
 func TestRespondToAFailuresRoundWithFoldersThatCannotBeRead(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
-	e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "plan", map[string]string{testFolder + "/plan.md": "plan\n"})
-	f.repo = git.Open(failingDirs{Runner: f.run}, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
+	e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "plan", map[string]string{testFolder + "/plan.md": "plan\n"})
+	e.run.hook(func(r proc.Runner) proc.Runner { return failingDirs{Runner: r} })
 	for range e.cfg.MaxFailures {
 		runOnce(t, e, f, nil)
 	}
 	tick(t, e, n, boxDiscard)
-	e.gh.putCard(n, colAnswered)
-	e.gh.writes = nil
+	e.gh.PutCard(n, colAnswered)
+	e.gh.Writes = nil
 	runOnce(t, e, f, nil)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "leer las carpetas de planes de origin/issue-1: ")
 	if written(e, "### Cerrado sin fusionar") {
-		t.Errorf("escrituras = %q; no se esperaba el descarte", e.gh.writes)
+		t.Errorf("escrituras = %q; no se esperaba el descarte", e.gh.Writes)
 	}
 }
 
@@ -1096,19 +1102,19 @@ func TestRespondToAFailuresRoundWithFoldersThatCannotBeRead(t *testing.T) {
 func TestFailuresRoundOverACloseWithTwoPlanFolders(t *testing.T) {
 	t.Run("con la fusión subida falla", func(t *testing.T) {
 		e, f, n, _ := closeEnv(t, nil, passingNet(t))
-		unprocessable := injected{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}
-		e.gh.errs["Comment"] = []injected{unprocessable, unprocessable, unprocessable}
+		unprocessable := fakes.Injected{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}
+		e.gh.Errs["Comment"] = []fakes.Injected{unprocessable, unprocessable, unprocessable}
 		for range e.cfg.MaxFailures {
 			runOnce(t, e, f, nil)
 		}
-		e.pushOn(t, issueBranch(n), issueBranch(n), "dos planes", map[string]string{"agents_plans/1-b/plan.md": "b\n"})
+		e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "dos planes", map[string]string{"agents_plans/1-b/plan.md": "b\n"})
 		tick(t, e, n, boxRetry)
-		e.gh.putCard(n, colAnswered)
-		e.gh.writes = nil
+		e.gh.PutCard(n, colAnswered)
+		e.gh.Writes = nil
 		runOnce(t, e, f, nil)
 		requireTurnEnd(t, e, n, telemetry.ResultFailed, "varias carpetas de planes")
 		if written(e, "### Reintentar") || written(e, "column #1 Pendiente") {
-			t.Errorf("escrituras = %q; con la fusión subida no se esperaba «Reintentar»", e.gh.writes)
+			t.Errorf("escrituras = %q; con la fusión subida no se esperaba «Reintentar»", e.gh.Writes)
 		}
 	})
 	t.Run("sin fusión subida se descarta", func(t *testing.T) {
@@ -1122,10 +1128,10 @@ func TestFailuresRoundOverACloseWithTwoPlanFolders(t *testing.T) {
 		priorFailures(t, e, n)
 		runOnce(t, e, f, nil)
 		requireTurnEnd(t, e, n, telemetry.ResultFailed, "nada que fusionar")
-		e.pushOn(t, issueBranch(n), issueBranch(n), "dos planes", twoFolders)
+		e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "dos planes", twoFolders)
 		tick(t, e, n, boxDiscard)
-		e.gh.putCard(n, colAnswered)
-		e.gh.writes = nil
+		e.gh.PutCard(n, colAnswered)
+		e.gh.Writes = nil
 		runOnce(t, e, f, nil)
 		requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 		if got := titled(e, n, "### Cerrado sin fusionar"); got != 1 {
@@ -1139,14 +1145,14 @@ func TestFailuresRoundOverACloseWithTwoPlanFolders(t *testing.T) {
 // tras publicar «Cerrado sin fusionar») lo termina la vuelta siguiente sin carpeta y sin fallar.
 func TestDiscardCutWithTwoPlanFolders(t *testing.T) {
 	e, f, n, _ := twoFoldersRound(t, boxDiscard)
-	e.gh.errs["SetColumn"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+	e.gh.Errs["SetColumn"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 	runOnce(t, e, f, nil)
 	if got := titled(e, n, "### Fallos: falta tu ayuda"); got != 2 {
 		t.Fatalf("%d rondas fallos; se esperaban 2, la segunda sobre el descarte cortado", got)
 	}
 	tick(t, e, n, boxRetry)
-	e.gh.putCard(n, colAnswered)
-	e.gh.writes, e.sbx.calls = nil, nil
+	e.gh.PutCard(n, colAnswered)
+	e.gh.Writes, e.sbx.Calls = nil, nil
 	runOnce(t, e, f, nil)
 	requireSpent(t, e)
 	requireCutResumed(t, e, n, "### Cerrado sin fusionar", github.CloseNotPlanned)

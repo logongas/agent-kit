@@ -13,11 +13,14 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/config"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 )
 
 // fixWarning es el aviso del arreglo del clon roto.
@@ -26,8 +29,8 @@ const fixWarning = "se vacía y se vuelve a clonar"
 // requireNoFix falla si Start ha arreglado el clon de e.
 func requireNoFix(t *testing.T, e *startEnv, f *factory) {
 	t.Helper()
-	if f.fix.cause != nil || strings.Contains(e.logs.String(), fixWarning) {
-		t.Errorf("Start ha arreglado el clon (%v):\n%s", f.fix.cause, e.logs)
+	if f.ws.FixCause() != nil || strings.Contains(e.logs.String(), fixWarning) {
+		t.Errorf("Start ha arreglado el clon (%v):\n%s", f.ws.FixCause(), e.logs)
 	}
 }
 
@@ -37,29 +40,6 @@ func gitState(t *testing.T, dir string) string {
 	return setupGit(t, dir, "rev-parse", "HEAD") + "\n" +
 		setupGit(t, dir, "for-each-ref") + "\n" +
 		setupGit(t, dir, "ls-files", "--stage")
-}
-
-func TestClassifyClone(t *testing.T) {
-	remote := &git.RemoteError{Cmd: "git fetch", Err: errors.New("unable to access")}
-	for _, tc := range []struct {
-		name     string
-		err      error
-		stopping bool
-		want     cloneClass
-	}{
-		{"sin error", nil, false, cloneReady},
-		{"sin error y con la parada", nil, true, cloneReady},
-		{"con la parada", remote, true, cloneStopped},
-		{"--run-once que tendría que esperar", fmt.Errorf("%w: preparar el clon: %w", errWouldWait, remote), false, cloneStopped},
-		{"fatal", &fatalError{errors.New("de otro repositorio")}, false, cloneFatal},
-		{"sin clase", errors.New("git status: exit status 128"), false, cloneBroken},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := classifyClone(tc.err, tc.stopping); got != tc.want {
-				t.Errorf("classifyClone = %d, se esperaba %d", got, tc.want)
-			}
-		})
-	}
 }
 
 // lockIndex deja en el clon de e un index.lock, como el de un git que se cayó a medias: falla toda
@@ -92,8 +72,14 @@ func brokenClones() []brokenClone {
 			}
 		}},
 		{"clon vacío", "git config --local", func(t *testing.T, e *startEnv) {
-			if err := emptyDir(e.clone); err != nil {
+			entries, err := os.ReadDir(e.clone)
+			if err != nil {
 				t.Fatal(err)
+			}
+			for _, entry := range entries {
+				if err := os.RemoveAll(filepath.Join(e.clone, entry.Name())); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}},
 		{"sin origin", "el clon no tiene remoto origin", func(t *testing.T, e *startEnv) {
@@ -161,8 +147,8 @@ func TestStartRemakesABrokenClone(t *testing.T) {
 				t.Fatal(err)
 			}
 			requireCleanOnDev(t, e.testEnv)
-			if f.fix.cause == nil || !strings.Contains(fixLine(e.logs.String()), tc.want) {
-				t.Errorf("Start no dice que ha arreglado el clon por %q (%v):\n%s", tc.want, f.fix.cause, e.logs)
+			if f.ws.FixCause() == nil || !strings.Contains(fixLine(e.logs.String()), tc.want) {
+				t.Errorf("Start no dice que ha arreglado el clon por %q (%v):\n%s", tc.want, f.ws.FixCause(), e.logs)
 			}
 			if after := gitState(t, outer); after != before {
 				t.Errorf("el repositorio de fuera ha cambiado:\n%s\nantes:\n%s", after, before)
@@ -183,7 +169,7 @@ type deleteOnFetch struct {
 func (r deleteOnFetch) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 	if c.Name == "git" && slices.Contains(c.Args, "fetch") {
 		r.once.Do(func() {
-			if _, err := runGit(ctx, r.api, "update-ref", "-d", "refs/heads/develop"); err != nil {
+			if _, err := fakes.RunGit(ctx, r.api, "update-ref", "-d", "refs/heads/develop"); err != nil {
 				r.t.Error(err)
 			}
 		})
@@ -196,17 +182,17 @@ func TestStartWaitsWithoutTheFixIfTheBranchIsGone(t *testing.T) {
 	e := newStartEnv(t)
 	api := filepath.Join(t.TempDir(), "api.git")
 	setupGit(t, e.work, "clone", "-q", "--bare", e.origin, api)
-	e.gh.origin = api
+	e.gh.Origin = api
 	setupGit(t, e.work, "push", "-q", "origin", "--delete", "develop")
 	f := e.factory(t, Options{RunOnce: true}, "")
-	f.run = deleteOnFetch{Runner: f.run, t: t, api: api, once: &sync.Once{}}
+	e.run.wrap(func(r proc.Runner) proc.Runner { return deleteOnFetch{Runner: r, t: t, api: api, once: &sync.Once{}} })
 
 	err := f.Start(t.Context())
-	if !errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "la rama de desarrollo develop no existe en GitHub") {
-		t.Fatalf("Start = %v; se esperaba errWouldWait porque la rama no existe", err)
+	if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "la rama de desarrollo develop no existe en GitHub") {
+		t.Fatalf("Start = %v; se esperaba infra.ErrWouldWait porque la rama no existe", err)
 	}
-	if n := countCalls(e.gh.calls, "BranchExists"); n != 2 {
-		t.Errorf("BranchExists %d veces, se esperaban 2: %q", n, e.gh.calls)
+	if n := countCalls(e.gh.Calls, "BranchExists"); n != 2 {
+		t.Errorf("BranchExists %d veces, se esperaban 2: %q", n, e.gh.Calls)
 	}
 	requireNoFix(t, e, f)
 }
@@ -221,7 +207,7 @@ func TestStartStopsOnACloneOfAnotherRepository(t *testing.T) {
 	before := gitState(t, e.clone)
 
 	_, err := e.start(t)
-	if err == nil || errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "la carpeta de trabajo es de otro repositorio (origin "+other) {
+	if err == nil || errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "la carpeta de trabajo es de otro repositorio (origin "+other) {
 		t.Fatalf("Start = %v; se esperaba un error fatal de otro repositorio", err)
 	}
 	if after := gitState(t, e.clone); after != before {
@@ -285,7 +271,7 @@ func TestStartDoesNotEmptyACloneThatIsNotAFolder(t *testing.T) {
 			before := gitState(t, target)
 
 			_, err := e.start(t)
-			if err == nil || errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "no es una carpeta") || !strings.Contains(err.Error(), "(antes: ") {
+			if err == nil || errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "no es una carpeta") || !strings.Contains(err.Error(), "(antes: ") {
 				t.Fatalf("Start = %v; se esperaba un error fatal de que el clon no es una carpeta, con el de antes", err)
 			}
 			if fixLine(e.logs.String()) == "" {
@@ -321,7 +307,7 @@ func TestStartStopsIfTheBrokenCloneCannotBeEmptied(t *testing.T) {
 	})
 
 	_, err = e.start(t)
-	if err == nil || errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "no se puede usar ni rehacer") ||
+	if err == nil || errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "no se puede usar ni rehacer") ||
 		!strings.Contains(err.Error(), "permission denied") || !strings.Contains(err.Error(), "(antes: ") {
 		t.Fatalf("Start = %v; se esperaba un error fatal con el de vaciar y el de antes", err)
 	}
@@ -336,11 +322,10 @@ func TestStartStopsIfTheBrokenCloneCannotBeEmptied(t *testing.T) {
 func TestStartFixesTheCloneOnlyOnce(t *testing.T) {
 	e := newStartEnv(t)
 	setupGit(t, e.clone, "remote", "remove", "origin")
-	f := e.factory(t, Options{}, "")
-	f.url = t.TempDir() // no es un repositorio: el reclonado falla sin clase
+	f := e.factoryFrom(t, Options{}, "", t.TempDir()) // no es un repositorio: el reclonado falla sin clase
 
 	err := f.Start(t.Context())
-	if err == nil || errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "ni tras volver a clonarlo") ||
+	if err == nil || errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "ni tras volver a clonarlo") ||
 		!strings.Contains(err.Error(), "(antes: el clon no tiene remoto origin") {
 		t.Fatalf("Start = %v; se esperaba un error fatal tras el arreglo", err)
 	}
@@ -357,8 +342,7 @@ func TestStartRepeatsTheFixWhileGitHubIsUnreachable(t *testing.T) {
 		defer cancel()
 		e := newStartEnv(t)
 		setupGit(t, e.clone, "remote", "remove", "origin")
-		f := e.factory(t, Options{}, "")
-		f.url = "http://127.0.0.1:1/repo.git"
+		f := e.factoryFrom(t, Options{}, "", "http://127.0.0.1:1/repo.git")
 		done := make(chan error, 1)
 		go func() { done <- f.Start(ctx) }()
 
@@ -391,12 +375,12 @@ func TestStartRepeatsTheFixWhileGitHubIsUnreachable(t *testing.T) {
 // conserva.
 func withSandboxes(t *testing.T, e *startEnv) string {
 	t.Helper()
-	prefix := sandbox.Prefix(e.cfg.Repo)
+	prefix := sandboxes.Prefix(e.cfg.Repo)
 	e.sbx.SetTemplate("software-factory-java-angular:0123456789ab")
 	n := e.issueIn(colPending)
-	e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "en el issue", map[string]string{"issue.md": "issue\n"})
-	running, stopped := sandbox.IssueName(prefix, n), sandbox.VerifyName(prefix, "issue-4")
-	for _, p := range []struct{ name, branch string }{{running, issueBranch(n)}, {stopped, "issue-4"}} {
+	e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "en el issue", map[string]string{"issue.md": "issue\n"})
+	running, stopped := sandboxes.IssueName(prefix, n), sandboxes.VerifyName(prefix, "issue-4")
+	for _, p := range []struct{ name, branch string }{{running, workspace.IssueBranch(n)}, {stopped, "issue-4"}} {
 		if err := e.sbx.Prepare(t.Context(), p.name, p.branch, "refs/remotes/origin/develop"); err != nil {
 			t.Fatal(err)
 		}
@@ -404,8 +388,8 @@ func withSandboxes(t *testing.T, e *startEnv) string {
 	if err := e.sbx.Stop(t.Context(), stopped); err != nil {
 		t.Fatal(err)
 	}
-	other := sandbox.IssueName(sandbox.Prefix(config.Repo{Owner: "otra", Name: "repo"}), 3)
-	e.sbx.boxes[other] = &fakeBox{dir: filepath.Join(t.TempDir(), "clon"), home: t.TempDir()}
+	other := sandboxes.IssueName(sandboxes.Prefix(github.Repo{Owner: "otra", Name: "repo"}), 3)
+	e.sbx.Boxes[other] = &fakes.Box{Dir: filepath.Join(t.TempDir(), "clon"), Home: t.TempDir()}
 	return other
 }
 
@@ -419,7 +403,7 @@ func requireSandboxes(t *testing.T, e *startEnv, other string, want int) {
 	if len(ours) != want {
 		t.Errorf("quedan %d sandboxes de la factoría, se esperaban %d: %v", len(ours), want, ours)
 	}
-	if _, ok := e.sbx.boxes[other]; !ok {
+	if _, ok := e.sbx.Boxes[other]; !ok {
 		t.Errorf("Start ha borrado el sandbox %s, de otra factoría", other)
 	}
 }
@@ -459,7 +443,7 @@ func TestStartRemovesTheSandboxesAfterAWait(t *testing.T) {
 		e := newStartEnv(t)
 		other := withSandboxes(t, e)
 		setupGit(t, e.clone, "remote", "remove", "origin")
-		e.sbx.secrets = nil
+		e.sbx.GlobalSecrets = nil
 		f := e.factory(t, Options{}, "")
 		done := make(chan error, 1)
 		go func() { done <- f.Start(ctx) }()
@@ -468,9 +452,9 @@ func TestStartRemovesTheSandboxesAfterAWait(t *testing.T) {
 		if logs := e.logs.String(); !strings.Contains(logs, "secreto anthropic") {
 			t.Fatalf("el log no dice que espera el login de Claude:\n%s", logs)
 		}
-		e.sbx.mu.Lock()
-		e.sbx.secrets = []string{"anthropic"}
-		e.sbx.mu.Unlock()
+		e.sbx.Mu.Lock()
+		e.sbx.GlobalSecrets = []string{"anthropic"}
+		e.sbx.Mu.Unlock()
 		<-time.After(e.cfg.Wait)
 		if err := <-done; err != nil {
 			t.Fatal(err)
@@ -484,7 +468,7 @@ func TestStartRemovesTheSandboxesAfterAWait(t *testing.T) {
 
 func TestStartWaitsToRemoveTheSandboxes(t *testing.T) {
 	for _, method := range []string{"Ours", "Remove"} {
-		unavailable := fmt.Errorf("sbx no responde: %w", sandbox.ErrUnavailable)
+		unavailable := fmt.Errorf("sbx no responde: %w", sbx.ErrUnavailable)
 		t.Run(method, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
@@ -492,7 +476,7 @@ func TestStartWaitsToRemoveTheSandboxes(t *testing.T) {
 				e := newStartEnv(t)
 				other := withSandboxes(t, e)
 				setupGit(t, e.clone, "remote", "remove", "origin")
-				e.sbx.errs[method] = []error{unavailable}
+				e.sbx.Errs[method] = []error{unavailable}
 				f := e.factory(t, Options{}, "")
 				done := make(chan error, 1)
 				go func() { done <- f.Start(ctx) }()
@@ -512,10 +496,10 @@ func TestStartWaitsToRemoveTheSandboxes(t *testing.T) {
 			e := newStartEnv(t)
 			withSandboxes(t, e)
 			setupGit(t, e.clone, "remote", "remove", "origin")
-			e.sbx.errs[method] = []error{unavailable}
+			e.sbx.Errs[method] = []error{unavailable}
 			err := e.factory(t, Options{RunOnce: true}, "").Start(t.Context())
-			if !errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "borrar los sandboxes de la factoría") {
-				t.Fatalf("Start = %v; se esperaba errWouldWait al borrar los sandboxes", err)
+			if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "borrar los sandboxes de la factoría") {
+				t.Fatalf("Start = %v; se esperaba infra.ErrWouldWait al borrar los sandboxes", err)
 			}
 		})
 	}
@@ -526,24 +510,24 @@ func TestStartRemovesTheSandboxesBeforeTheLabelAndTheTemplate(t *testing.T) {
 	e := newStartEnv(t)
 	withSandboxes(t, e)
 	setupGit(t, e.clone, "remote", "remove", "origin")
-	e.sbx.calls = nil
+	e.sbx.Calls = nil
 	if _, err := e.start(t); err != nil {
 		t.Fatal(err)
 	}
-	removed := slices.IndexFunc(e.sbx.calls, func(c string) bool { return strings.HasPrefix(c, "Remove ") })
-	template := slices.IndexFunc(e.sbx.calls, func(c string) bool { return strings.HasPrefix(c, "SetTemplate ") })
-	if removed < 0 || template < removed || countCalls(e.sbx.calls[template:], "Remove") != 0 {
-		t.Errorf("las llamadas a sbx no borran los sandboxes antes de la plantilla: %q", e.sbx.calls)
+	removed := slices.IndexFunc(e.sbx.Calls, func(c string) bool { return strings.HasPrefix(c, "Remove ") })
+	template := slices.IndexFunc(e.sbx.Calls, func(c string) bool { return strings.HasPrefix(c, "SetTemplate ") })
+	if removed < 0 || template < removed || countCalls(e.sbx.Calls[template:], "Remove") != 0 {
+		t.Errorf("las llamadas a sbx no borran los sandboxes antes de la plantilla: %q", e.sbx.Calls)
 	}
 
 	// Con la etiqueta que no se puede preparar, los sandboxes ya están borrados.
 	e = newStartEnv(t)
 	other := withSandboxes(t, e)
 	setupGit(t, e.clone, "remote", "remove", "origin")
-	e.gh.errs["EnsureLabel"] = []injected{{err: fmt.Errorf("crear la etiqueta: %w: 502", github.ErrUnavailable)}}
+	e.gh.Errs["EnsureLabel"] = []fakes.Injected{{Err: fmt.Errorf("crear la etiqueta: %w: 502", github.ErrUnavailable)}}
 	err := e.factory(t, Options{RunOnce: true}, "").Start(t.Context())
-	if !errors.Is(err, errWouldWait) || !strings.Contains(err.Error(), "preparar la etiqueta") {
-		t.Fatalf("Start = %v; se esperaba errWouldWait en la etiqueta", err)
+	if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "preparar la etiqueta") {
+		t.Fatalf("Start = %v; se esperaba infra.ErrWouldWait en la etiqueta", err)
 	}
 	requireSandboxes(t, e, other, 0)
 }

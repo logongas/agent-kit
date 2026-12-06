@@ -168,10 +168,10 @@ for tag in integration skills e2e; do
 done
 ```
 
-- **`integration`**: el paquete `sandbox` contra sbx y docker de verdad. Solo con `SF_IT_SBX=1`:
+- **`integration`**: los paquetes `sbx` y `sandboxes` contra sbx y docker de verdad. Solo con `SF_IT_SBX=1`:
 
   ```bash
-  SF_IT_SBX=1 go test -tags integration ./engine/internal/sandbox/...
+  SF_IT_SBX=1 go test -tags integration ./engine/internal/sbx/... ./engine/internal/sandboxes/...
   ```
 
   Necesita el daemon de sbx en marcha, docker, la imagen `docker/sandbox-templates:claude-code` ya

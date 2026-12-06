@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
 )
 
 // Las pruebas lanzan git real: sin quitar antes las variables heredadas, un go test lanzado desde
