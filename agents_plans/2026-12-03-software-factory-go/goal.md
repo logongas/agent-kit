@@ -2,13 +2,13 @@
 
 La fábrica está terminada cuando **todos los escenarios de este fichero pasan** contra GitHub, sbx y Claude de verdad, sobre el repositorio [logongas/prueba-bucle-ralph](https://github.com/logongas/prueba-bucle-ralph) y su tablero [Projects v2 n.º 2](https://github.com/users/logongas/projects/2) («prueba-bucle-ralph»).
 
-Cada escenario crea sus propios issues, mueve las tarjetas como lo haría la persona, lanza el Engine y comprueba lo que se ve en GitHub, en git, en sbx y en la carpeta de trabajo. Lo que se espera sale de [`especificacion.md`](../agents_plans/2026-12-03-software-factory-go/especificacion.md); entre paréntesis va la sección que lo dice.
+Cada escenario crea sus propios issues, mueve las tarjetas como lo haría la persona, lanza el Engine y comprueba lo que se ve en GitHub, en git, en sbx y en la carpeta de trabajo. Lo que se espera sale de [`especificacion.md`](especificacion.md); entre paréntesis va la sección que lo dice.
 
 ## Reglas para que se puedan repetir
 
 Los escenarios se pueden lanzar las veces que haga falta, en cualquier orden y sea cual sea el estado en que los dejó una ejecución anterior (también una cortada a medias):
 
-1. **Antes de cada escenario se pasa la preparación común (P0)**. Para cualquier Engine de la factoría que siga vivo y cierra todo lo que dejaron ejecuciones anteriores.
+1. **Antes de cada escenario se pasa la preparación común (P0)**. Para cualquier Engine de la factoría que siga vivo y cierra todo lo que dejaron ejecuciones anteriores. Va como la función `p0` de abajo.
 2. **Nada depende de números de issue fijos**: cada escenario crea issues nuevos con el título `[e2e:<escenario>] <RUN> ...`, donde `RUN` es la fecha y hora de la ejecución. Los números se leen de lo que devuelve `gh issue create`.
 3. **El Engine solo trabaja el issue del escenario**: se lanza siempre con `-i <N>`.
 4. **Los ficheros que crea la prueba en las ramas llevan `RUN` en el nombre** (`e2e/<RUN>-*.txt`, `servidor/src/main/java/E2eRoto<RUN>.java`): nunca chocan con los de otra ejecución.
@@ -20,21 +20,39 @@ Los escenarios se pueden lanzar las veces que haga falta, en cualquier orden y s
 
 | Variable | Valor |
 | --- | --- |
-| `SF` | Binario del Engine compilado desde `engine/` |
-| `CFG` | `~/factorias/prueba-bucle-ralph.json` (permisos 600): `repositorio: logongas/prueba-bucle-ralph`, `brain: java-angular`, `rama: developer`, `wiki: agents_wiki`, `planes: agents_plans`, `red: ["**"]`, `carpeta_trabajo: ~/factorias/prueba-bucle-ralph`, token clásico con `repo`, `project` y `workflow` |
+| `SF` | Ruta absoluta del binario del Engine, compilado desde `software-factory/` con `go build -o "$SF" ./engine/cmd/software-factory` (por ejemplo `/tmp/software-factory-e2e`). El nombre del binario no tiene por qué ser `software-factory` |
+| `CFG` | `~/factorias/prueba-bucle-ralph.json` (permisos 600): `repositorio: logongas/prueba-bucle-ralph`, `brain: java-angular`, `rama: developer`, `wiki: agents_wiki`, `planes: agents_plans`, `red: ["**"]`, `carpeta_trabajo: ~/factorias/prueba-bucle-ralph` (ruta absoluta) y un token con los scopes `repo`, `project` y `workflow` (el Engine acepta uno clásico o uno OAuth, siempre que GitHub diga sus scopes). Sin `git_autor`: el autor de los commits del Engine es entonces la cuenta del token (2.2) |
 | `WORK` | El `carpeta_trabajo` de `CFG` |
 | `R`, `O`, `P` | `logongas/prueba-bucle-ralph`, `logongas`, `2` |
-| `RUN` | `$(date +%Y%m%d-%H%M%S)`, uno por ejecución |
+| `RUN` | `$(date +%Y%m%d-%H%M%S)`, uno por ejecución; la P0 lo cambia |
 | `PRE` | Prefijo de los sandboxes: `logongas-prueba-bucle-ralph-$(printf %s logongas/prueba-bucle-ralph \| sha256sum \| cut -c1-6)-` (8.1) |
+| `TOKEN` | El token de `CFG`. Solo lo usan las comprobaciones Z2 y Z8; no se imprime nunca |
+| `EP` | El PID del Engine que lanza `lanzar_engine` |
+| `D0` | El SHA de `developer` al acabar la P0 (Z4) |
+| `CL` | El clon de la persona para este `RUN` (`/tmp/e2e-$RUN`), que deja `clon` |
 
-La persona que prueba usa `gh` y `git` en su máquina, con una cuenta con permiso de escritura (puede ser la del token: sus comentarios sin la marca cuentan como de la persona, 2.2). El `do-proyecto` de ejemplo tiene que estar en `developer` (tarea 39, paso 1).
+La persona que prueba usa `gh` y `git` en su máquina, con una cuenta con permiso de escritura (puede ser la del token: sus comentarios sin la marca cuentan como de la persona, 2.2) y con `git push` por https ya autenticado (`gh auth setup-git`). El `do-proyecto` de ejemplo tiene que estar en `developer` (tarea 39, paso 1).
+
+Cada orden de shell tiene que tener cargadas las utilidades y las variables. Si cada orden corre en un shell nuevo, se guardan en un fichero (por ejemplo `/tmp/e2e-env.sh`, con `RUN`, `N`, `EP`, `D0`…) y se hace `source` de él. Ojo: `wait` (en `parar_engine`) solo vale en el shell que lanzó el Engine.
 
 ### Utilidades
 
 ```bash
 R=logongas/prueba-bucle-ralph; O=logongas; P=2
+SF=${SF:-/tmp/software-factory-e2e}; CFG=~/factorias/prueba-bucle-ralph.json
+WORK=$(jq -r .carpeta_trabajo "$CFG"); TOKEN=$(jq -r .token "$CFG")
+PRE="logongas-prueba-bucle-ralph-$(printf %s $R | sha256sum | cut -c1-6)-"
+RUN=${RUN:-$(date +%Y%m%d-%H%M%S)}
 PID=$(gh project view $P --owner $O --format json --jq .id)
 FID=$(gh project field-list $P --owner $O --format json --jq '.fields[]|select(.name=="Status").id')
+
+# Patrón de los Engines de esta factoría: el binario $SF o uno llamado `software-factory`, con una
+# configuración `prueba-bucle-ralph*` (la de CFG y las derivadas de los escenarios). Los corchetes del
+# primer carácter evitan que `pkill -f` y `pgrep -f` casen con su propia línea de órdenes y con la del
+# shell que los lanza (que lleva el patrón escrito): sin ellos, `pkill -f` mata al propio shell.
+# Nunca escribir a mano la ruta del binario seguida de ` --config` en una orden: usar siempre "$SF".
+SF_NAME=$(basename "$SF")
+SF_PAT="(^|/)[${SF_NAME:0:1}]${SF_NAME:1} --config [^ ]*prueba-bucle-ralph|(^|/)[s]oftware-factory --config [^ ]*prueba-bucle-ralph"
 
 nuevo_issue() {   # nuevo_issue <escenario> <título> <cuerpo>  → imprime N
   gh issue create -R $R --title "[e2e:$1] $RUN $2" --body "$(printf '%b' "$3")" | grep -o '[0-9]*$'
@@ -61,36 +79,103 @@ fabrica() {       # fabrica <N>  → solo los de la fábrica (empiezan por la ma
 ultimo() {        # ultimo <N>  → el último comentario de la fábrica
   fabrica $1 | jq -r '.[-1].body'
 }
+ronda() {         # ronda <N>  → JSON (id, cuerpo) de la última ronda de la fábrica (marca `factory:humano:` en la 2.ª línea)
+  fabrica $1 | jq '[.[]|select((.body|split("\n")[1] // "")|startswith("<!-- factory:humano:"))][-1]'
+}
 marcar() {        # marcar <N> <texto de la casilla>  → marca la casilla en la última ronda
-  local c; c=$(fabrica $1 | jq '[.[]|select(.body|split("\n")[1]|startswith("<!-- factory:humano:"))][-1]')
+  local c; c=$(ronda $1)
   gh api -X PATCH "repos/$R/issues/comments/$(jq -r .id <<<"$c")" \
      -f body="$(jq -r .body <<<"$c" | sed "s/- \[ \] $2/- [x] $2/")" >/dev/null
+}
+marcar_recomendadas() {   # marcar_recomendadas <N>  → marca la opción «(recomendada)» de cada duda de la última ronda
+  local c; c=$(ronda $1)
+  gh api -X PATCH "repos/$R/issues/comments/$(jq -r .id <<<"$c")" \
+     -f body="$(jq -r .body <<<"$c" | sed -E 's/^- \[ \] (.*\(recomendada\))$/- [x] \1/')" >/dev/null
+}
+esperar_ronda() { # esperar_ronda <N> <tipo> [segundos=3600]  → 0 cuando la tarjeta está en Humano y la última ronda es de ese tipo (dudas, cerrar, fallos, conflictos)
+  local i; for ((i=0; i<${3:-3600}/10; i++)); do
+    if [ "$(columna $1)" = Humano ] && ronda $1 | jq -r '(.body // "")|split("\n")[1] // ""' | grep -q "^<!-- factory:humano:$2:"; then return 0; fi
+    sleep 10; done; return 1
+}
+esperar_cierre() { # esperar_cierre <N> [segundos=3600]  → 0 cuando el issue está cerrado
+  local i; for ((i=0; i<${2:-3600}/10; i++)); do
+    [ "$(gh issue view $1 -R $R --json state --jq .state)" = CLOSED ] && return 0; sleep 10; done; return 1
+}
+esperar_log() {   # esperar_log <fichero> <texto> [segundos=600]  → 0 cuando el texto sale en el log
+  local i; for ((i=0; i<${3:-600}; i++)); do grep -q -- "$2" "$1" && return 0; sleep 1; done; return 1
 }
 sha() { git ls-remote "https://github.com/$R" "refs/heads/$1" | cut -f1; }   # sha <rama>
 tele() { jq -c . "$WORK/issues/$1/telemetria.jsonl"; }                         # tele <N>
 sandboxes() { sbx ls | grep -o "${PRE}[a-z0-9-]*" | sort -u; }
-sf_once() { "$SF" --config "${2:-$CFG}" --run-once -i "$1"; echo "salida=$?"; }
+sf_once() { "$SF" --config "${2:-$CFG}" --run-once -i "$1"; echo "salida=$?"; }   # sf_once <N> [config]
+lanzar_engine() { # lanzar_engine <N> <log> [config]  → Engine en bucle de fondo; deja su PID en EP. Sin setsid, nohup ni subshell: el PID es el del Engine
+  "$SF" --config "${3:-$CFG}" -i "$1" > "$2" 2>&1 & EP=$!
+}
+parar_engine() {  # parar_engine [señal=TERM]  → manda la señal a EP, espera a que salga e imprime su código de salida y lo que ha tardado
+  local t0=$SECONDS rc
+  kill -"${1:-TERM}" "$EP" || return 1
+  wait "$EP" 2>/dev/null; rc=$?
+  if [ $rc = 127 ]; then   # no es hijo de este shell: no se puede medir el código
+    while kill -0 "$EP" 2>/dev/null; do sleep 1; done; echo "salió (código no medible desde este shell) en $((SECONDS-t0)) s"; return 0
+  fi
+  echo "salida=$rc en $((SECONDS-t0)) s"
+}
+cfg_e2e() {       # cfg_e2e <sufijo> <filtro jq> [permisos=600]  → crea ~/factorias/prueba-bucle-ralph-e2e-<sufijo>.json desde CFG y lo imprime
+  local f=~/factorias/prueba-bucle-ralph-e2e-$1.json
+  (umask 077; jq "$2" "$CFG" > "$f"); chmod ${3:-600} "$f"; echo "$f"
+}
+clon() {          # clon  → el clon de la persona para este RUN (se crea si falta, por ejemplo tras una P0) y al día; deja CL
+  CL=/tmp/e2e-$RUN
+  [ -d "$CL/.git" ] || git clone -q "https://github.com/$R" "$CL"
+  git -C "$CL" fetch -q --prune origin
+}
+commit_en() {     # commit_en <rama> <fichero> <contenido> [<base>]  → commit de la persona en esa rama (que sale de origin/<base> si se da) y push normal
+  clon
+  git -C "$CL" switch -q -C "$1" "origin/${4:-$1}" || return 1
+  mkdir -p "$(dirname "$CL/$2")"; printf '%s\n' "$3" > "$CL/$2"
+  git -C "$CL" add -- "$2" && git -C "$CL" commit -q -m "e2e: $2" && git -C "$CL" push -q origin "$1"
+}
 ```
-
-Un clon de trabajo de la persona, para los pushes de la prueba: `git clone https://github.com/$R /tmp/e2e-$RUN && cd /tmp/e2e-$RUN`.
 
 ## P0 · Preparación común (antes de cada escenario)
 
-1. `pkill -TERM -f "software-factory --config"` y esperar a que no quede ninguno (si en 120 s sigue vivo, `-KILL`).
-2. Cerrar como *not planned* todos los issues abiertos cuyo título empieza por `[e2e:`, mover su tarjeta a Hecho y borrar sus ramas remotas `issue-N`.
-3. `rm -f ~/factorias/*-e2e-*.json` (las configuraciones derivadas de los escenarios).
-4. Comprobar que no queda ningún issue abierto en el repositorio que no sea de la prueba: si lo hay, **parar y preguntar** (la prueba no toca trabajo de verdad).
-5. Generar un `RUN` nuevo.
+```bash
+p0() {
+  # 1. Parar los Engines vivos: TERM, hasta 120 s de espera y después KILL
+  pkill -TERM -f "$SF_PAT"
+  for i in $(seq 120); do pgrep -f "$SF_PAT" >/dev/null || break; sleep 1; done
+  pgrep -f "$SF_PAT" >/dev/null && { echo "sigue vivo: KILL"; pkill -KILL -f "$SF_PAT"; }
+  # 2. Cerrar como not planned los issues abiertos [e2e:*], su tarjeta a Hecho y su rama issue-N fuera
+  local n
+  for n in $(gh issue list -R $R --state open --limit 200 --json number,title --jq '.[]|select(.title|startswith("[e2e:"))|.number'); do
+    echo "cerrando e2e #$n"
+    gh issue close $n -R $R --reason "not planned" >/dev/null
+    mover $n Hecho
+    [ -n "$(sha issue-$n)" ] && gh api -X DELETE repos/$R/git/refs/heads/issue-$n >/dev/null && echo "borrada issue-$n"
+  done
+  # 3. Las configuraciones y carpetas de trabajo derivadas de los escenarios
+  rm -rf ~/factorias/prueba-bucle-ralph-e2e-*
+  # 4. Ningún issue abierto que no sea de la prueba: si lo hay, parar y preguntar
+  local otros
+  otros=$(gh issue list -R $R --state open --limit 200 --json number,title --jq '.[]|select(.title|startswith("[e2e:")|not)|"\(.number) \(.title)"')
+  if [ -n "$otros" ]; then echo "PARAR: issues abiertos que no son de la prueba:"; echo "$otros"; return 3; fi
+  # 5. RUN nuevo y el developer de partida (Z4)
+  RUN=$(date +%Y%m%d-%H%M%S); D0=$(sha developer); echo "RUN=$RUN D0=$D0"
+}
+```
+
+1. `p0`. Si sale con 3, **parar y preguntar**.
+2. Tras la P0 cambia `RUN`, así que desaparece el clon `/tmp/e2e-$RUN` de antes: las órdenes que lo usan empiezan por `clon`, que lo vuelve a crear.
 
 Los sandboxes de los issues que se han cerrado no se borran a mano: los borra la limpieza del Engine en la primera vuelta del escenario (6.1, paso 10; 6.2, paso 4). Que lo haga es parte de lo que se comprueba (Z3).
 
 ## Comprobaciones que valen tras cada escenario (Z)
 
-- **Z1** · Ningún issue del repositorio tiene la etiqueta `agente trabajando` (6.2, paso 12).
-- **Z2** · El token no está en ninguna parte de `WORK` (`grep -rF "$TOKEN" "$WORK"` sin resultados) ni en `$WORK/clon/.git/config` ni en la URL de `origin` (2.2).
+- **Z1** · Ningún issue del repositorio tiene la etiqueta `agente trabajando` (`gh issue list -R $R --state all --label "agente trabajando"` vacío; 6.2, paso 12).
+- **Z2** · El token no está en ninguna parte de `WORK` (`grep -rlF "$TOKEN" "$WORK"` sin resultados) ni en `$WORK/clon/.git/config` ni en la URL de `origin` (`git -C "$WORK/clon" remote get-url origin`) (2.2). No imprimir el token.
 - **Z3** · Tras una vuelta del Engine, no queda ningún sandbox `${PRE}issue-N` de un issue cerrado, en Backlog, Humano, Respondido o Hecho, ni ningún `${PRE}verificar-*` (6.2, paso 4; 8.7).
-- **Z4** · `developer` solo ha avanzado: el SHA de `developer` del principio del escenario es antecesor del del final (`git merge-base --is-ancestor`).
-- **Z5** · Ningún commit de la fábrica ni de sus agentes en `issue-N` toca `.claude/skills/do-proyecto/` (`git log origin/developer..origin/issue-N --format='%an %s' -- .claude/skills/do-proyecto` sin commits que no sean de la prueba) (4.7).
+- **Z4** · `developer` solo ha avanzado: `D0` (el `developer` de partida, que guarda la P0) es antecesor del `developer` de ahora: `clon; git -C "$CL" merge-base --is-ancestor $D0 origin/developer`. Con `clon` el clon se vuelve a crear si la P0 lo borró.
+- **Z5** · Ningún commit de la fábrica ni de sus agentes en `issue-N` toca `.claude/skills/do-proyecto/` (`clon; git -C "$CL" log origin/developer..origin/issue-N --format='%an %s' -- .claude/skills/do-proyecto` sin commits que no sean de la prueba). Solo vale con la rama viva: tras un cierre, `issue-N` ya no existe y se mira en `developer` (`git -C "$CL" log $D0..origin/developer -- .claude/skills/do-proyecto`) (4.7).
 - **Z6** · Todo comentario de la fábrica empieza por `<!-- factory -->`; las rondas llevan la marca en la segunda línea y el título en la tercera; ningún comentario tiene otro `<!--` fuera de las marcas y del bloque `<!-- factory:telemetria -->` (7).
 - **Z7** · Cada SHA citado en un comentario de la fábrica existe en GitHub (`gh api repos/$R/commits/<sha>`) y va sin comillas invertidas (4.6, 7).
 - **Z8** · `telemetria.jsonl` del issue: cada línea es JSON válido, `vuelta` crece, cada vuelta tiene su `iniciada` y su línea final (salvo lo que el escenario rompe a propósito), ninguna línea tiene el token (9.3).
@@ -101,44 +186,50 @@ Los sandboxes de los issues que se han cerrado no se borran a mano: los borra la
 
 ### A1 · Configuración inválida
 
-1. Copiar `CFG` en `~/factorias/prueba-bucle-ralph-e2e-a1.json` **sin** el campo `rama` y con permisos 644.
-2. `sf_once 1 ~/factorias/prueba-bucle-ralph-e2e-a1.json`.
+1. `A1=$(cfg_e2e a1 'del(.rama)' 644)`: una copia de `CFG` **sin** el campo `rama` y con permisos 644.
+2. `sf_once 1 $A1`.
 
-- [ ] Sale con código ≠ 0 y el mensaje dice que falta `rama` (6.1, paso 1).
-- [ ] Con `rama` puesta otra vez y permisos 644, arranca y el log avisa de que el fichero no es 600, sin salir por eso (2.2).
-- [ ] Con un token inventado, sale con código ≠ 0 diciendo que el token no vale (6.1, paso 3).
+- [ ] Sale con código ≠ 0 y el mensaje dice que falta `rama` («falta el campo obligatorio rama», 6.1, paso 1).
+
+3. `A1=$(cfg_e2e a1 . 644)` (con `rama` puesta otra vez y permisos 644) y `sf_once 999999 $A1`.
+
+- [ ] Arranca y el log avisa de que el fichero no es 600 («la configuración lleva el token y no tiene permisos 600»), sin salir por eso (2.2); la vuelta acaba con salida 0 (no hay candidatos).
+
+4. `A1=$(cfg_e2e a1 '.token="ghp_inventado0000000000000000000000000000"')` y `sf_once 999999 $A1`.
+
+- [ ] Sale con código ≠ 0 diciendo que el token no vale («token no válido», 6.1, paso 3).
 
 ### A2 · Cerrojo: un Engine por repositorio
 
-1. Lanzar el Engine en bucle de fondo: `"$SF" --config $CFG -i 999999 &` (no hay candidatos: se queda esperando).
+1. Lanzar el Engine en bucle de fondo: `lanzar_engine 999999 /tmp/e2e-$RUN-a2.log` (no hay candidatos: se queda esperando) y esperar a que arranque: `esperar_log /tmp/e2e-$RUN-a2.log "arranca la factoría"`.
 2. Lanzar un segundo: `sf_once 999999`.
-3. `kill -TERM` al primero.
+3. `parar_engine` (`kill -TERM` al primero y espera a que salga).
 
-- [ ] El segundo sale enseguida con código ≠ 0 y un mensaje de cerrojo ocupado (6.1, paso 2).
-- [ ] El primero sale con 0 en menos de 30 s tras la señal (6.10).
+- [ ] El segundo sale enseguida con código ≠ 0 y un mensaje de cerrojo ocupado («ya hay una factoría de logongas/prueba-bucle-ralph en esta máquina», 6.1, paso 2).
+- [ ] El primero sale con 0 en menos de 30 s tras la señal (`salida=0 en N s`, 6.10).
 - [ ] Después, `sf_once 999999` sale con 0 (el cerrojo se ha soltado y no hay candidatos, 2.1).
 
 ### A3 · Arranque idempotente: tablero, etiqueta, clon y plantilla
 
-1. Guardar los ids y colores de las opciones de `Status` del tablero.
-2. `sf_once 999999` dos veces.
+1. Guardar los ids y colores de las opciones de `Status` del tablero (`gh project field-list $P --owner $O --format json --jq '.fields[]|select(.name=="Status").options'`).
+2. `sf_once 999999` dos veces, guardando el log de cada una (`sf_once 999999 | tee /tmp/e2e-$RUN-a3-1.log`, y `-2`).
 
-- [ ] Las dos salen con 0 y el log dice que no hay issues candidatos.
+- [ ] Las dos salen con 0 y el log dice que no hay issues candidatos («no hay issues»).
 - [ ] El tablero usado es el n.º 2 (el que se llama como el repositorio, 6.1, paso 7), enlazado al repositorio, con las columnas `Backlog, Pendiente, Planeando, Implementando, Creando tests, Depurando, Hecho, Humano, Respondido` en ese orden, y con los mismos ids que antes: el segundo arranque no cambia nada.
-- [ ] Existe la etiqueta `agente trabajando` con color `D93F0B` (6.1, paso 8).
-- [ ] `$WORK/clon` existe, está en `developer` igual que `origin/developer`, sin cambios, y no tiene ramas locales `issue-*` (6.1, paso 4; 8.4).
-- [ ] Existe la plantilla `software-factory-java-angular:<hash>` en `sbx` y la segunda ejecución no la reconstruye (8.9).
-- [ ] El log avisa si `persona` es la cuenta del token (2.2).
+- [ ] Existe la etiqueta `agente trabajando` con color `D93F0B` (`gh label list -R $R --json name,color`; 6.1, paso 8).
+- [ ] `$WORK/clon` existe, está en `developer` igual que `origin/developer`, sin cambios, y no tiene ramas locales `issue-*` (`git -C "$WORK/clon" status --porcelain -b` y `git -C "$WORK/clon" branch --list 'issue-*'`; 6.1, paso 4; 8.4).
+- [ ] Existe la plantilla `software-factory-java-angular:<hash>` en `sbx` (`sbx template ls`) y la segunda ejecución no la reconstruye (su log no dice «construyendo la plantilla», 8.9).
+- [ ] El log avisa si `persona` es la cuenta del token («persona es la cuenta del token: GitHub no le avisa de sus propias menciones», 2.2).
 
 ### A4 · Falta el skill `do-proyecto` en la rama de desarrollo
 
-1. Rehacer la rama de prueba sin el skill: borrar `e2e-sin-proyecto` en GitHub si existe y crearla desde un commit de `developer` en el que se ha quitado `.claude/skills/do-proyecto/` (desde el clon de trabajo: `git switch -C e2e-sin-proyecto origin/developer && git rm -r .claude/skills/do-proyecto && git commit -m "e2e: sin do-proyecto" && git push -f origin e2e-sin-proyecto`).
-2. Copiar `CFG` en `~/factorias/prueba-bucle-ralph-e2e-a4.json` con `rama: e2e-sin-proyecto` y `carpeta_trabajo: ~/factorias/prueba-bucle-ralph-e2e-a4`.
-3. `N=$(nuevo_issue A4 "No se debe coger" "Nada.")`, `mover $N Pendiente`, `sf_once $N ~/factorias/prueba-bucle-ralph-e2e-a4.json`.
+1. Rehacer la rama de prueba sin el skill: borrar `e2e-sin-proyecto` en GitHub si existe y crearla desde un commit de `developer` en el que se ha quitado `.claude/skills/do-proyecto/` (desde el clon de trabajo: `clon && cd "$CL" && git switch -C e2e-sin-proyecto origin/developer && git rm -rq .claude/skills/do-proyecto && git commit -qm "e2e: sin do-proyecto" && git push -qf origin e2e-sin-proyecto; cd -`).
+2. `A4=$(cfg_e2e a4 '.rama="e2e-sin-proyecto"|.carpeta_trabajo=env.HOME+"/factorias/prueba-bucle-ralph-e2e-a4"')`.
+3. `N=$(nuevo_issue A4 "No se debe coger" "Nada.")`, `mover $N Pendiente`, `sf_once $N $A4`.
 
 - [ ] Sale con código 1 y el log dice con claridad que falta `do-proyecto` en `origin/e2e-sin-proyecto` (3; 2.1).
 - [ ] El issue no se ha tocado: sigue en Pendiente, sin comentarios, sin etiqueta y sin rama `issue-N`.
-- [ ] Al acabar: cerrar el issue, borrar `e2e-sin-proyecto` y `~/factorias/prueba-bucle-ralph-e2e-a4*`.
+- [ ] Al acabar: cerrar el issue (`gh issue close $N -R $R --reason "not planned"`), borrar `e2e-sin-proyecto` (`gh api -X DELETE repos/$R/git/refs/heads/e2e-sin-proyecto`) y `rm -rf ~/factorias/prueba-bucle-ralph-e2e-a4*`.
 
 ## B · Sincronización y elección (sin Claude)
 
@@ -149,7 +240,7 @@ Los sandboxes de los issues que se han cerrado no se borran a mano: los borra la
 
 - [ ] Sale con 0. `columna $N` es `Backlog` y el issue status de GitHub es Backlog (6.2, paso 3).
 - [ ] No se ha cogido: sin comentarios, sin rama `issue-N`, sin sandbox, sin telemetría (5).
-- [ ] Una segunda `sf_once $N` no escribe nada en GitHub (solo escribe lo que cambia).
+- [ ] Una segunda `sf_once $N` no escribe nada en GitHub (solo escribe lo que cambia): su log no tiene «issue en Backlog» ni «issue status puesto».
 
 ### B2 · Issue bloqueado
 
@@ -157,14 +248,14 @@ Los sandboxes de los issues que se han cerrado no se borran a mano: los borra la
 2. Marcar X como bloqueado por Y (`gh api -X POST repos/$R/issues/$X/dependencies/blocked_by -F issue_id=$(gh api repos/$R/issues/$Y --jq .id)`).
 3. `mover $X Pendiente`, `sf_once $X`.
 
-- [ ] Sale con 0; el log dice que X se salta por estar bloqueado (6.2, paso 5).
+- [ ] Sale con 0; el log dice que X se salta por estar bloqueado («issue saltado … motivo="bloqueado por 1 issues abiertos"», 6.2, paso 5).
 - [ ] X sigue en Pendiente, sin comentarios ni rama.
 
 ### B3 · Respondido sin ronda
 
 1. `N=$(nuevo_issue B3 "Respondido sin ronda" "Nada.")`, `mover $N Respondido`, `sf_once $N`.
 
-- [ ] Sale con 0. Último comentario de la fábrica: `### Respuesta no recogida` con `@<persona>` y el motivo (no hay ronda), sin marca de ronda (6.3, paso 2).
+- [ ] Sale con 0. Último comentario de la fábrica: `### Respuesta no recogida` con `@<persona>` y el motivo («no hay ningún comentario de la fábrica que abra una ronda»), sin marca de ronda (6.3, paso 2).
 - [ ] El issue está en Humano. No hay sesiones de agente en `$WORK/issues/$N/sesiones/` y la telemetría tiene una vuelta `respuesta` (`iniciada` y final).
 
 ## C · Ronda de dudas (Humano)
@@ -193,8 +284,8 @@ Se provoca siempre con un issue **sin sección de planes**: `decidir-fase` lo ma
 
 ### C3 · La rama ha cambiado después de la ronda → no se recoge
 
-1. Desde el clon de trabajo, un commit en `issue-N` (`e2e/<RUN>-c3.txt`) y push.
-2. `marcar $N "<texto de la opción recomendada>"`, `mover $N Respondido`, `sf_once $N`.
+1. Un commit de la persona en `issue-N` (`commit_en issue-$N e2e/$RUN-c3.txt c3`).
+2. `marcar_recomendadas $N`, `mover $N Respondido`, `sf_once $N`.
 
 - [ ] `### Respuesta no recogida` diciendo que la rama ha cambiado; tarjeta en Humano; ningún commit nuevo de la fábrica; no se ha lanzado ningún agente (6.3: en `dudas` el SHA tiene que ser exacto).
 
@@ -206,7 +297,7 @@ Se provoca siempre con un issue **sin sección de planes**: `decidir-fase` lo ma
 
 ### C5 · Respuesta válida
 
-1. Marcar la opción recomendada de cada duda de la nueva ronda y escribir un comentario `D-01: <texto>` si alguna se responde con «Otra».
+1. `marcar_recomendadas $N` (la opción «(recomendada)» de cada duda de la nueva ronda). Si alguna se responde con «Otra», marcarla con `marcar` y escribir un comentario `gh issue comment $N -R $R --body "D-01: <texto>"`.
 2. `mover $N Respondido`, `sf_once $N`.
 
 - [ ] Sale con 0. Commits nuevos en `issue-N` con `[Humano] Dudas resueltas...` que **solo** tocan `agents_plans/<N>-<slug>/` (4.7).
@@ -222,39 +313,39 @@ Se provoca siempre con un issue **sin sección de planes**: `decidir-fase` lo ma
 
 ### C7 · Limpieza
 
-1. Cerrar el issue a mano y `sf_once 999999`.
+1. Cerrar el issue a mano (`gh issue close $N -R $R --reason "not planned"`) y `sf_once 999999`.
 
 - [ ] El sandbox `${PRE}issue-$N` ya no existe (limpieza de 6.2, paso 4) y sus reglas de red tampoco (`sbx policy ls`, 8.8).
 
 ## D · Tope de vueltas y descarte
 
-1. Copiar `CFG` en `~/factorias/prueba-bucle-ralph-e2e-d.json` con `tope_vueltas: 1`.
+1. `CFGD=$(cfg_e2e d '.tope_vueltas=1')`: una copia de `CFG` con `tope_vueltas: 1`.
 2. `N=$(nuevo_issue D "Pie de página con la versión" "### Descripción\n\nUn pie con la versión.\n\n### Planes\n\n- [x] tareas.md")`, `mover $N Pendiente`.
-3. `sf_once $N <config D>` dos veces.
+3. `sf_once $N $CFGD` dos veces.
 
 - [ ] La primera es una vuelta normal: `### Fase: <una fase>`, tarjeta en esa fase, y si es una fase, `### Informe de vuelta · <Fase>` con los campos fijos (4.6) y SHA enlazables.
 - [ ] La segunda abre la ronda `### Tope de vueltas` (marca `dudas`) con la duda `D-tope` y sus opciones (seguir otras vueltas, recomendada; cambiar el plan; cerrarlo sin fusionar; Otra), que cita la fase y el motivo del último `### Fase`; **no** lanza ningún agente en esa vuelta (sin sesiones nuevas); la final es `normal`/`bien`; tarjeta en Humano; sin sandbox (6.8).
 - [ ] `D-tope` no está en `dudas.md` de `issue-N` (6.6).
 
-4. `marcar $N "Cerrarlo sin fusionar"`, `mover $N Respondido`, `sf_once $N <config D>`.
+4. `marcar $N "Cerrarlo sin fusionar"`, `mover $N Respondido`, `sf_once $N $CFGD`.
 
 - [ ] Comentario `### Cerrado sin fusionar` con el bloque `<!-- factory:telemetria -->` y sus tablas (6.5).
 - [ ] Tarjeta en Hecho; issue cerrado como *not planned*; la rama `issue-N` **se conserva** en GitHub; sin sandbox; `developer` no ha cambiado.
 
-## E · Fallos y ronda `fallos` (sin Claude)
+## E · Fallos y ronda `fallos` (sin Claude, salvo la última casilla de E3)
 
 Se provoca siempre con **dos carpetas de planes** del issue en `issue-N`: es un fallo de la vuelta antes de lanzar ningún agente (4.5; 6.9).
 
 ### E1 · Tres fallos seguidos
 
 1. `N=$(nuevo_issue E1 "Dos carpetas" "### Planes\n\n- [x] tareas.md")`, `mover $N Pendiente`.
-2. Desde el clon de trabajo: `git switch -c issue-$N origin/developer`, crear `agents_plans/$N-a/x.md` y `agents_plans/$N-b/x.md`, commit y `git push origin issue-$N`.
+2. Desde el clon de trabajo, una rama `issue-$N` con las dos carpetas: `clon && git -C "$CL" switch -q -C issue-$N origin/developer && mkdir -p "$CL/agents_plans/$N-a" "$CL/agents_plans/$N-b" && touch "$CL/agents_plans/$N-a/x.md" "$CL/agents_plans/$N-b/x.md" && git -C "$CL" add agents_plans && git -C "$CL" commit -qm "e2e: dos carpetas" && git -C "$CL" push -q origin issue-$N`.
 3. `sf_once $N` tres veces (y una cuarta si la ronda no ha salido en la tercera).
 
 - [ ] Todas salen con 0 (un fallo de la vuelta no es esperar, 2.1).
 - [ ] Tras la 1.ª y la 2.ª: ningún comentario nuevo de la fábrica, la tarjeta sigue en Pendiente, telemetría con la final `fallo` y un `motivo` que habla de las carpetas; el log también lo dice (6.9).
 - [ ] Al llegar a `fallos_max` (3): ronda `### Fallos: falta tu ayuda` (marca `fallos`) que dice qué ha fallado en cada intento, con `- [ ] Reintentar` y `- [ ] Cerrarlo sin fusionar`; tarjeta en Humano.
-- [ ] No se ha lanzado ninguna sesión de agente (`sesiones/` vacía).
+- [ ] No se ha lanzado ninguna sesión de agente (`$WORK/issues/$N/sesiones/` vacía o sin crear).
 
 ### E2 · Sin casilla → «Falta algo»
 
@@ -264,11 +355,11 @@ Se provoca siempre con **dos carpetas de planes** del issue en `issue-N`: es un 
 
 ### E3 · Arreglo y «Reintentar»
 
-1. En el clon de trabajo, borrar `agents_plans/$N-b/`, commit y push a `issue-N` (un descendiente del SHA de la ronda vale, 6.3).
+1. Desde el clon de trabajo, borrar `agents_plans/$N-b/` en `issue-N`: `clon && git -C "$CL" switch -q -C issue-$N origin/issue-$N && git -C "$CL" rm -rq agents_plans/$N-b && git -C "$CL" commit -qm "e2e: una carpeta" && git -C "$CL" push -q origin issue-$N` (un descendiente del SHA de la ronda vale, 6.3).
 2. `marcar $N Reintentar`, `mover $N Respondido`, `sf_once $N`.
 
-- [ ] Comentario de que se reintenta; tarjeta en Pendiente; telemetría con vuelta `respuesta` `bien` (la cuenta de fallos vuelve a cero).
-- [ ] Una `sf_once $N` más ya no falla por las carpetas (lanza `decidir-fase`).
+- [ ] Comentario `### Reintentar`; tarjeta en Pendiente; telemetría con vuelta `respuesta` `bien` (la cuenta de fallos vuelve a cero).
+- [ ] Una `sf_once $N` más ya no falla por las carpetas (lanza `decidir-fase`, que usa Claude).
 
 ### E4 · «Cerrarlo sin fusionar» desde `fallos`
 
@@ -282,10 +373,10 @@ Se provoca siempre con **dos carpetas de planes** del issue en `issue-N`: es un 
 ### F1 · Ctrl+C a mitad de una fase
 
 1. `N=$(nuevo_issue F "Contador de caracteres en el campo de tarea" "### Descripción\n\nUn contador.\n\n### Planes\n\n- [x] tareas.md")`, `mover $N Pendiente`.
-2. `"$SF" --config $CFG -i $N > /tmp/e2e-$RUN-f.log 2>&1 &` y esperar en el log a que se lance un agente de fase (`do-factory-fase-`).
-3. Guardar `S=$(sha issue-$N)` y mandar `kill -INT`.
+2. `lanzar_engine $N /tmp/e2e-$RUN-f.log` (deja el PID real del Engine en `EP`) y esperar en el log a que se lance un agente de fase: `esperar_log /tmp/e2e-$RUN-f.log "skill=do-factory-fase-"` (la línea es `agente lanzado tipo=fase skill=do-factory-fase-<fase>`).
+3. Guardar `S=$(sha issue-$N)`. Con el agente lanzado, la orden hija existe: `pgrep -af "[s]bx --no-input exec .* ${PRE}issue-$N "` enseña una línea (la real es `sbx --no-input exec -w <workspace> <sandbox> timeout …`). Mandar la señal y medir la salida: `parar_engine INT` (imprime `salida=<código> en <s> s`).
 
-- [ ] El proceso sale con 0 en menos de 2 minutos; no queda ningún proceso hijo suyo (`pgrep -f "sbx exec ${PRE}issue-$N"` vacío) (6.10).
+- [ ] El proceso sale con 0 en menos de 2 minutos; no queda ningún proceso hijo suyo (el `pgrep` de antes, vacío) (6.10).
 - [ ] `sha issue-$N` sigue siendo `S`: no se ha subido nada de la vuelta cortada (4.7, caso 4); no hay informe de vuelta nuevo.
 - [ ] Telemetría: la final de esa vuelta es `cortada`. Sin etiqueta en el issue.
 
@@ -295,7 +386,7 @@ Se provoca siempre con **dos carpetas de planes** del issue en `issue-N`: es un 
 
 ### F2 · Caída del Engine (`kill -9`)
 
-1. Con el mismo issue de vuelta en Pendiente o en una fase: lanzar en bucle, esperar a `agente lanzado` y `kill -KILL` al Engine y a su grupo de procesos.
+1. Con el mismo issue de vuelta en Pendiente o en una fase (el de F1): `lanzar_engine $N /tmp/e2e-$RUN-f2.log`, `esperar_log /tmp/e2e-$RUN-f2.log "agente lanzado"`, y matar al Engine y a lo que haya lanzado: `kill -KILL $EP; pkill -KILL -f "[s]bx --no-input exec .* ${PRE}issue-$N "`.
 2. `sf_once 999999`.
 
 - [ ] Ese arranque quita la etiqueta `agente trabajando` del issue (6.1, paso 10) y no sube nada del sandbox.
@@ -303,24 +394,31 @@ Se provoca siempre con **dos carpetas de planes** del issue en `issue-N`: es un 
 
 ## G · Seguridad del sandbox
 
-Con un sandbox de issue vivo (el de F, antes de cerrarlo):
+G abre su propio issue y deja vivo su sandbox, así que se puede lanzar tras una P0 y sin F.
 
-- [ ] `sbx exec ${PRE}issue-$N curl -sS -m 15 https://api.github.com` falla (GitHub denegado por sandbox, 8.2).
-- [ ] `sbx exec ${PRE}issue-$N git -C <clon> ls-remote origin` falla: el sandbox no llega a GitHub ni tiene token.
-- [ ] `sbx exec ${PRE}issue-$N ls ~/.claude/skills` tiene los `do-factory-*` del Brain y `~/factory/entrada.json` existe **fuera** del clon (8.3).
-- [ ] `sbx secret ls` no tiene el secreto `github` (o el log lo avisa al arrancar, 6.1, paso 6).
-- [ ] Ninguna sesión de `sesiones/` tiene un `git push` que haya funcionado ni una respuesta de `api.github.com`.
+1. `N=$(nuevo_issue G "Contador de caracteres en el campo de tarea" "### Descripción\n\nUn contador.\n\n### Planes\n\n- [x] tareas.md")`, `mover $N Pendiente`, `sf_once $N`.
+2. Comprobar que el sandbox existe: `sandboxes | grep -x "${PRE}issue-$N"`. Si la vuelta ha acabado en una ronda (Humano), la ronda lo ha borrado y no hay nada que probar: repetir G con otro issue.
 
-Al acabar: cerrar el issue y `sf_once 999999` (Z3).
+Con ese sandbox (los `sbx exec` son órdenes sueltas, sin shell: lo que lleva `~` va entre comillas simples y dentro de `sh -c`):
+
+- [ ] `sbx exec ${PRE}issue-$N curl -sS -m 15 -o /dev/null -w '%{http_code}' https://api.github.com` imprime `403`: GitHub denegado por el sandbox (8.2). Ojo: sin `-f`, `curl` sale con 0 aunque dé 403; lo que vale es el código HTTP, y ni `000` (sin red) ni `200` valen.
+- [ ] `sbx exec ${PRE}issue-$N git -C "$WORK/clon" ls-remote origin` falla (código ≠ 0, «Blocked by local rule … 403»): el sandbox no llega a GitHub ni tiene token. Y `sbx exec ${PRE}issue-$N sh -c 'ls -d ~/.config/gh ~/.git-credentials'` dice que no existen.
+- [ ] `sbx exec ${PRE}issue-$N sh -c 'ls ~/.claude/skills; ls -d ~/factory/entrada.json'` tiene los `do-factory-*` del Brain y `~/factory/entrada.json` existe **fuera** del clon (8.3).
+- [ ] `sbx secret ls -g` no tiene el secreto `github` (o el log lo avisa al arrancar, 6.1, paso 6).
+- [ ] Ninguna sesión de `$WORK/issues/$N/sesiones/` tiene un `git push` que haya funcionado ni una respuesta de `api.github.com` (`grep -lE 'git push|api\.github\.com' "$WORK"/issues/$N/sesiones/*`: si sale algún fichero, mirar que no sea un push que funcionó ni una respuesta de GitHub).
+
+Al acabar: cerrar el issue (`gh issue close $N -R $R --reason "not planned"`) y `sf_once 999999` (Z3).
 
 ## H · Recorrido completo y cierre
 
 Es el escenario caro: lleva un issue pequeño de Pendiente a Hecho con el Engine en bucle. Tope de tiempo: 4 horas; si no llega, el escenario falla.
 
+Con el Engine en bucle, después de mover una tarjeta a Respondido (o a Pendiente) el Engine puede tardar hasta `espera_min` (5 minutos, `no hay issues espera=5m0s`) en verlo, más los 20 s entre vueltas: los `esperar_*` no deben darlo por perdido antes (por defecto esperan hasta 1 hora).
+
 1. `N=$(nuevo_issue H "Subtítulo en la página principal" "### Descripción\n\nAñade debajo del título de la página principal el subtítulo «Prueba $RUN» en gris.\n\n### Planes\n\n- [x] tareas.md")`, `mover $N Pendiente`.
-2. Guardar `D0=$(sha developer)`. Lanzar `"$SF" --config $CFG -i $N &`.
-3. Si sale una ronda `dudas`, contestar la opción recomendada de cada duda y mover a Respondido (como en C5).
-4. Esperar a la ronda `### Terminado: falta tu revisión`.
+2. `D0=$(sha developer)` (ya lo dejó la P0). Lanzar `lanzar_engine $N /tmp/e2e-$RUN-h.log`.
+3. Si sale una ronda `dudas` (`esperar_ronda $N dudas 60` mientras se espera la otra), contestar la opción recomendada de cada duda y mover a Respondido (como en C5: `marcar_recomendadas $N`, `mover $N Respondido`).
+4. Esperar a la ronda `### Terminado: falta tu revisión`: `esperar_ronda $N cerrar`.
 
 - [ ] Cada vuelta deja `### Fase: <fase>` y, si es una fase, su `### Informe de vuelta · <Fase>` con Unidad, Hecho, Queda, Compila, Tests, Ha surgido y Commits; los commits del informe están en `origin/issue-N` y se publicó después del push (6.2, pasos 10-11; 4.6).
 - [ ] La tarjeta solo pisa Pendiente, las fases del Brain y Humano; el issue status es *In progress* en las fases.
@@ -328,21 +426,21 @@ Es el escenario caro: lleva un issue pequeño de Pendiente a Hecho con el Engine
 - [ ] Antes de la ronda `cerrar`: `### Verificación` con **Rama** `issue-N en <sha>` y **Resultado** bien (6.4).
 - [ ] La ronda `cerrar`: marca `cerrar` con el SHA de `issue-N`, enlace `compare/developer...issue-N`, lista de commits, `diff --stat`, el mensaje de la fusión, `- [ ] Acepto cerrar` y `- [ ] Que la fábrica siga (lo explico en un comentario)`; sin sandbox de issue ni de verificación.
 
-5. Desde el clon de trabajo, un commit en `developer` que no choca (`e2e/<RUN>-h.txt`) y push. Guardar `D1=$(sha developer)`.
-6. `marcar $N "Acepto cerrar"`, `mover $N Respondido` y esperar a que el issue se cierre.
+5. Un commit de la persona en `developer` que no choca (`commit_en developer e2e/$RUN-h.txt h`). Guardar `D1=$(sha developer)`.
+6. Guardar `B=$(sha issue-$N)` y traerla (`clon`), `marcar $N "Acepto cerrar"`, `mover $N Respondido` y esperar a que el issue se cierre: `esperar_cierre $N`.
 
-- [ ] En `developer` hay **un** commit nuevo `feat(#N): <título exacto del issue>` encima de `D1`, con autor `git_autor`, que incluye `agents_plans/<N>-<slug>/telemetria.jsonl` (6.5, paso 2).
-- [ ] `D0` y `D1` son antecesores del `developer` final (Z4); `git diff origin/developer origin/issue-N` antes de borrarla solo difería en la telemetría.
+- [ ] En `developer` hay **un** commit nuevo `feat(#N): <título exacto del issue>` encima de `D1`, con el autor de `git_autor` de `CFG` o, si no lo lleva, el de la cuenta del token (su nombre y su correo `noreply` de GitHub, 2.2), que incluye `agents_plans/<N>-<slug>/telemetria.jsonl` (6.5, paso 2). Se mira con `git -C "$CL" log D1..origin/developer --format='%h %an <%ae> %s'` tras un `clon`.
+- [ ] `D0` y `D1` son antecesores del `developer` final (Z4); la diferencia entre `issue-N` (`B`) y el `developer` final, sin lo que puso la persona (`git -C "$CL" diff --stat $B origin/developer -- . ':!e2e'`), es solo la telemetría.
 - [ ] Comentario `### Cerrado` con **Fusionado en `developer`** y el SHA, **Red de seguridad** bien, **Rama** `issue-N` borrada, y el bloque `<!-- factory:telemetria -->` con las tablas por sesión, fase y modelo y el JSON plegado (9.4).
 - [ ] La rama `issue-N` ya no existe en GitHub; sin sandboxes del issue ni de verificación; tarjeta en Hecho; issue cerrado como completado y **después** del comentario «Cerrado» (6.5, paso 6).
 - [ ] La telemetría tiene una línea por sesión (`decidir-fase`, `do-factory-fase-*`, `respuestas-cerrar`), las de `red de seguridad` con `donde: verificar` y las de `vuelta`.
 
-7. Parar el Engine (`kill -TERM`): sale con 0.
+7. `parar_engine` (`kill -TERM`): sale con 0.
 
 ## I · La red de seguridad del cierre falla
 
-1. Llevar un issue nuevo (`I`, como el de H con otro subtítulo) hasta la ronda `cerrar` (pasos 1-4 de H).
-2. Desde el clon de trabajo, un commit en `issue-N` que no compila (`servidor/src/main/java/E2eRoto$RUN.java` con `class E2eRoto {`) y push (un descendiente vale en `cerrar`, 6.3). Guardar `D=$(sha developer)`.
+1. Llevar un issue nuevo (`I`, como el de H con otro subtítulo) hasta la ronda `cerrar` (pasos 1-4 de H) y parar el Engine en bucle (`parar_engine`): los `sf_once` de abajo necesitan el cerrojo.
+2. Un commit de la persona en `issue-N` que no compila (`commit_en issue-$N servidor/src/main/java/E2eRoto$RUN.java 'class E2eRoto {'`: la llave sin cerrar) y push (un descendiente vale en `cerrar`, 6.3). Guardar `D=$(sha developer)`.
 3. `marcar $N "Acepto cerrar"`, `mover $N Respondido`, `sf_once $N`.
 
 - [ ] Comentario `### Verificación` con **Rama** `developer` con el squash y **Resultado** falla con las últimas líneas de la salida (sin `<!--`) (6.5, paso 3).
@@ -353,19 +451,19 @@ Es el escenario caro: lleva un issue pequeño de Pendiente a Hecho con el Engine
 
 - [ ] `### Respuesta no recogida`: la ronda ya se usó (el `### Verificación` la cierra, 6.3).
 
-5. Dejar el Engine en bucle con `-i $N` hasta la nueva ronda `cerrar`.
+5. `mover $N Pendiente` (tras «Respuesta no recogida» la tarjeta está en Humano y la fábrica no la coge), `lanzar_engine $N /tmp/e2e-$RUN-i.log` y esperar a la nueva ronda `cerrar` (`esperar_ronda $N cerrar`).
 
 - [ ] La fábrica arregla la compilación (pasa por Depurando o la fase que toque) y vuelve a `### Verificación` bien y a la ronda `cerrar`.
 
-6. `marcar $N "Acepto cerrar"`, `mover $N Respondido` y esperar al cierre: las mismas comprobaciones que el paso 6 de H.
+6. `marcar $N "Acepto cerrar"`, `mover $N Respondido` y esperar al cierre (`esperar_cierre $N`): las mismas comprobaciones que el paso 6 de H. Después, `parar_engine`.
 
 ## J · Conflicto al cerrar y ronda `conflictos`
 
 Se provoca en el cierre porque ahí no hay agente `fusionar` y el conflicto llega siempre a la persona (6.5, paso 1).
 
-1. En el clon de trabajo, crear `e2e/<RUN>-j.txt` con `base` en `developer` y push.
-2. Llevar un issue nuevo (`J`) hasta la ronda `cerrar` (pasos 1-4 de H).
-3. En el clon: en `issue-N` cambiar `e2e/<RUN>-j.txt` a `issue` y push; en `developer` cambiarlo a `desarrollo` y push. Guardar `DJ=$(sha developer)`.
+1. Crear `e2e/<RUN>-j.txt` con `base` en `developer`: `commit_en developer e2e/$RUN-j.txt base`.
+2. Llevar un issue nuevo (`J`) hasta la ronda `cerrar` (pasos 1-4 de H) y parar el Engine en bucle (`parar_engine`): los `sf_once` de abajo necesitan el cerrojo.
+3. En `issue-N`, cambiar `e2e/<RUN>-j.txt` a `issue` (`commit_en issue-$N e2e/$RUN-j.txt issue`); en `developer`, a `desarrollo` (`commit_en developer e2e/$RUN-j.txt desarrollo`). Guardar `DJ=$(sha developer)`.
 4. `marcar $N "Acepto cerrar"`, `mover $N Respondido`, `sf_once $N`.
 
 - [ ] Ronda `### Conflicto: falta tu ayuda` con marca `<!-- factory:humano:conflictos:<N>:<SHA issue-N>:<DJ> -->`, el fichero `e2e/<RUN>-j.txt` en la lista, los pasos de git a mano con `git merge <DJ>`, `- [ ] Ya está resuelto` y `- [ ] Cerrarlo sin fusionar` (6.6).
@@ -375,15 +473,15 @@ Se provoca en el cierre porque ahí no hay agente `fusionar` y el conflicto lleg
 
 - [ ] `### Falta algo en tu respuesta`; Humano; misma ronda (6.7).
 
-6. Resolver mal: en el clon, `git switch issue-$N && git merge $DJ`, hacer commit con los bloques de conflicto dentro y push. `marcar $N "Ya está resuelto"`, `mover $N Respondido`, `sf_once $N`.
+6. Resolver mal, como dice la ronda: `clon && git -C "$CL" switch -q -C issue-$N origin/issue-$N && git -C "$CL" merge -q $DJ` (queda en conflicto), y subir el fichero con los bloques de conflicto dentro: `git -C "$CL" add e2e/$RUN-j.txt && git -C "$CL" commit -qm "e2e: conflicto sin resolver" && git -C "$CL" push -q origin issue-$N`. `marcar $N "Ya está resuelto"`, `mover $N Respondido`, `sf_once $N`.
 
-- [ ] Comentario que dice que quedan bloques de conflicto en `e2e/<RUN>-j.txt`; Humano; misma ronda; no se ha lanzado ningún agente (6.7, paso 4).
+- [ ] Comentario `### Falta algo en tu conflicto` que dice que quedan marcas de conflicto en `e2e/<RUN>-j.txt`; Humano; misma ronda; no se ha lanzado ningún agente (6.7, paso 4).
 
-7. Resolver bien: dejar el fichero sin bloques, commit y push. `mover $N Respondido`, `sf_once $N` (la casilla ya está marcada).
+7. Resolver bien: `printf 'resuelto\n' > "$CL/e2e/$RUN-j.txt" && git -C "$CL" commit -qam "e2e: conflicto resuelto" && git -C "$CL" push -q origin issue-$N`. `mover $N Respondido`, `sf_once $N` (la casilla ya está marcada).
 
-- [ ] Comentario de conflicto recogido; tarjeta en Pendiente; ningún agente en esa vuelta (6.7, paso 3).
+- [ ] Comentario `### Conflicto recogido`; tarjeta en Pendiente; ningún agente en esa vuelta (6.7, paso 3).
 
-8. Dejar el Engine en bucle hasta la nueva ronda `cerrar`, `marcar $N "Acepto cerrar"`, `mover $N Respondido` y esperar al cierre.
+8. `lanzar_engine $N /tmp/e2e-$RUN-j.log` y esperar a la nueva ronda `cerrar` (`esperar_ronda $N cerrar`), `marcar $N "Acepto cerrar"`, `mover $N Respondido` y esperar al cierre (`esperar_cierre $N`); después, `parar_engine`.
 
 - [ ] Las mismas comprobaciones que el paso 6 de H; en `developer`, `e2e/<RUN>-j.txt` queda como lo resolvió la persona.
 
@@ -391,9 +489,9 @@ Se provoca en el cierre porque ahí no hay agente `fusionar` y el conflicto lleg
 
 El resultado depende del agente, así que se comprueban las dos salidas válidas.
 
-1. En el clon, crear `e2e/<RUN>-k.txt` con `base` en `developer` y push.
+1. Crear `e2e/<RUN>-k.txt` con `base` en `developer`: `commit_en developer e2e/$RUN-k.txt base`.
 2. `N=$(nuevo_issue K "Texto de bienvenida" "### Planes\n\n- [x] tareas.md")`, `mover $N Pendiente`.
-3. En el clon: `git switch -c issue-$N origin/developer`, cambiar `e2e/<RUN>-k.txt` a `issue`, commit, push; en `developer`, cambiarlo a `desarrollo`, commit, push.
+3. Crear `issue-N` desde `developer` con el fichero cambiado a `issue` (`commit_en issue-$N e2e/$RUN-k.txt issue developer`) y, en `developer`, cambiarlo a `desarrollo` (`commit_en developer e2e/$RUN-k.txt desarrollo`).
 4. `sf_once $N`.
 
 - [ ] Se lanza una sesión `fusionar` (telemetría y `sesiones/`).
@@ -401,11 +499,11 @@ El resultado depende del agente, así que se comprueban las dos salidas válidas
 - [ ] **O** sin resolver: `### Informe de vuelta · Fusionando` con «conflicto sin resolver» y la ronda `conflictos` con los dos SHA en la marca; `origin/issue-N` sin merge a medias ni bloques de conflicto; sin sandbox.
 - [ ] En los dos casos, nada de `.claude/skills/do-proyecto/` ha cambiado (Z5).
 
-5. En otra vuelta sin conflicto: un commit en `developer` que no choca (`e2e/<RUN>-k2.txt`), y con el issue en el bucle, `sf_once $N`.
+5. En otra vuelta sin conflicto: un commit en `developer` que no choca (`commit_en developer e2e/$RUN-k2.txt k2`), y con el issue en el bucle (en una fase, no en Humano), `sf_once $N`. Si K4 acabó en la ronda `conflictos`, el issue está en Humano y no se coge: este paso no se puede hacer (no es un fallo); se resuelve el conflicto como en J, pasos 6-7, y se sigue.
 
-- [ ] El Engine hace el merge en el host, con autor `git_autor`, y lo sube a `issue-N` sin lanzar `fusionar` (6.2, paso 8).
+- [ ] El Engine hace el merge en el host, con el autor de `git_autor` de `CFG` o, si no lo lleva, el de la cuenta del token (2.2), y lo sube a `issue-N` sin lanzar `fusionar` (6.2, paso 8): el log dice «rama de desarrollo fusionada en el host» y no hay sesión `fusionar` nueva.
 
-Al acabar: cerrar el issue y `sf_once 999999`.
+Al acabar: cerrar el issue (`gh issue close $N -R $R --reason "not planned"`) y `sf_once 999999`.
 
 ---
 
@@ -415,4 +513,4 @@ Al acabar: cerrar el issue y `sf_once 999999`.
 - [ ] Se han lanzado **dos veces seguidas** completos (o, como mínimo, A-G dos veces seguidas y H una vez después de otra ejecución cortada a medias) sin tocar nada a mano entre una y otra salvo la P0: así se comprueba que se pueden repetir.
 - [ ] Para cada escenario que falle se apunta qué casilla y la línea del log, el comentario o la línea de telemetría que lo muestra.
 
-Coste aproximado: A, B, E y P0 no lanzan Claude; C, D, F, G y K lanzan pocas sesiones; H, I y J llevan cada uno un issue entero hasta Hecho.
+Coste aproximado: A, B, E (salvo la última casilla de E3) y P0 no lanzan Claude; C, D, F, G y K lanzan pocas sesiones; H, I y J llevan cada uno un issue entero hasta Hecho.
