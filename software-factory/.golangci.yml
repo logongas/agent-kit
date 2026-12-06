@@ -84,7 +84,7 @@ linters:
       - path: ^engine/cmd/
         linters:
           - forbidigo
-      # Interfaces de borde: tope 25 (arquitectura §5). golangci-lint v2 no deja ajustar un linter
+      # Interfaces de borde: tope 25. golangci-lint v2 no deja ajustar un linter
       # por ruta, así que el tope se emula excluyendo los avisos de 11 a 25 métodos en estos ficheros.
       - path: ^engine/internal/(git/git|github/github|sandbox/sandbox|comment/comment)\.go$
         linters:
