@@ -615,3 +615,78 @@ Z1-Z8 tras E1-E4: limpios (Z3 tras E3: el sandbox de `issue-73` en Planeando es 
 ### Issues creados y estado final
 
 #66 (A4), #67 (B1), #68 y #69 (B2), #70 (B3), #71 (C), #72 (D), #73 (E1-E3) y #74 (E4), todos `[e2e:…]` y cerrados *not planned* (por la P0, el propio escenario o el Engine). Ramas `issue-71` a `issue-74` borradas por la P0; `e2e-sin-proyecto` borrada por A4. Quedan en GitHub `developer` (sin cambios, `0546656` = D0), `master` e `issue-12/13/21/22` (ajenas, no tocadas). Ningún issue abierto, ningún Engine vivo, ningún sandbox de la factoría (solo `claude-educaflow`, ajeno y parado), `~/factorias` sin configuraciones derivadas.
+
+## Ejecución 3 · lote F-H · 2026-12-06
+
+Binario compilado de nuevo desde `software-factory/` (commit ebfa7e5) en `/tmp/sf-orq/sf`. Utilidades copiadas tal cual de `/tmp/sf-orq/goal-env7.sh` a `goal-env8.sh` (`e8.sh` añade el `gh` con reintentos y `p0run`, que guarda `RUN` y `D0` en `state8.sh`). P0 antes de F1, F3, G y H (no entre F1 y F2) y Z1-Z8 después de cada uno. Sin cambios en código, `goal.md`, skills ni plan.
+
+Resumen: **F1, F2, F3, G y H pasan todas sus casillas**, y Z1-Z8 salen limpios tras cada uno, igual que en la ejecución 2. Esta vez F2 siguió con el issue de F1 (#75), como dice el fichero. Z1 no dio ningún falso positivo (se esperaron 15 s antes de `zz` y se comprobó por REST: `[]`).
+
+### F · Parada por señal y caída (F1+F2 #75, F3 #76)
+
+| Casilla | Resultado |
+| --- | --- |
+| F1 sale con 0 en menos de 2 min y sin procesos hijos | pasa (`salida=0 en 2 s`; el `pgrep` de `sbx --no-input exec -w … issue-75 timeout 7200 claude -p /do-factory-fase-planeando …` tenía una línea antes y ninguna después) |
+| F1 `sha issue-N` sigue siendo `S`; sin informe de vuelta nuevo | pasa (`0546656…` antes y después: la rama recién creada; solo existía `### Fase: Planeando`) |
+| F1 telemetría: la final de la vuelta es `cortada`; sin etiqueta | pasa (`[1,"vuelta","cortada"]`; etiquetas `[]` por REST) |
+| F1.4 la limpieza devuelve el sandbox a `origin/issue-N` y la vuelta se repite con número mayor; la cortada no cuenta como fallo | pasa (`sandbox limpio sin subir nada … operación="devolverlo a refs/remotes/origin/issue-75"`, `issue elegido vuelta=2`, vuelta 2 `bien`, `commits subidos commits=1`) |
+| F2 la vuelta `V` (3) tiene `iniciada` y ninguna final | pasa (`T=8`; solo la línea `iniciada` de la vuelta 3; etiqueta `agente trabajando` puesta en ese momento) |
+| F2.2 el arranque quita la etiqueta y no sube nada: `sha issue-N` = `S` | pasa (`[]` después; `3202b9f…` = `S`; log «devolverlo a refs/remotes/origin/issue-75») |
+| F2.2 no toca la telemetría: `T` líneas y `iniciada` de `V` sin final | pasa (8 y 8) |
+| F2.3 la vuelta nueva lleva número mayor que `V`; la `iniciada` de `V` sigue sin final | pasa (vuelta 4, `bien`, con `do-factory-fase-implementando`; `v3 iniciada` sin final: Z8 la marca como «vueltas sin final: [3]», lo que rompe el escenario a propósito) |
+| F3 caída con el agente lanzado: `issue-N` existe y la `iniciada` de `V` (1) no tiene final | pasa (`V=1`, `A=3` ficheros en `sesiones/`) |
+| F3 primer fallo: sale con 0, sin comentario nuevo (`C=0`), Pendiente, vuelta `V+1` en `fallo` con motivo de las carpetas, sin ronda | pasa (`vuelta fallida motivo="varias carpetas de planes"`; `[2,"fallo","varias carpetas de planes"]`) |
+| F3 segundo fallo: sale con 0, log «fallos seguidos: se abre la ronda fallos» con `fallos=3`, marca `fallos`, Humano | pasa (`<!-- factory:humano:fallos:76:d071f4a… -->`) |
+| F3 tabla con tres filas: la caída con `vuelta cortada` (vuelta `V`) y dos con `varias carpetas de planes` | pasa (`\| 1 \| 06-12 13:50 \|  \| vuelta cortada \|`, `\| 2 … carpetas \|`, `\| 3 … carpetas \|`) |
+| F3 las dos vueltas no lanzaron ningún agente | pasa (`sesiones/` sigue con 3 ficheros = `A`) |
+
+Z1-Z8 tras F1, tras F2 y tras F3: limpios (Z3 tras F1 y F2: queda el sandbox del issue en Planeando, válido; tras F3 ninguno).
+
+### G · Seguridad del sandbox (#77)
+
+La vuelta de `sf_once` llegó a Planeando y el sandbox `…-issue-77` existía (no acabó en ronda).
+
+| Casilla | Resultado |
+| --- | --- |
+| `curl https://api.github.com` dentro del sandbox imprime `403` | pasa (`403`, rc 0) |
+| `git ls-remote origin` dentro falla; `~/.config/gh` y `~/.git-credentials` no existen | pasa (`remote: Blocked by local rule for github.com:443`, `fatal … 403`, rc 128; `ls: cannot access` los dos) |
+| `~/.claude/skills` con los `do-factory-*` y `~/factory/entrada.json` fuera del clon | pasa (11 `do-factory-*` más `k-wiki` y `synced`; `/home/agent/factory/entrada.json`) |
+| `sbx secret ls -g` sin el secreto `github` | pasa (solo `anthropic`) |
+| ninguna sesión con `git push` ni respuesta de `api.github.com` | pasa (`grep -lE` sin ficheros, rc 1) |
+| al acabar: cerrar y `sf_once 999999` borra el sandbox (Z3) | pasa (`sandbox limpio sin subir nada … operación=borrarlo`) |
+
+Z1-Z8 limpios, también tras el cierre.
+
+### H · Recorrido completo y cierre (#78)
+
+No salió ninguna ronda `dudas`. De Pendiente a la ronda `cerrar`: 10 min (13:56:08 a 14:06:04); hasta el cierre, 12 min 5 s (cierre 14:08:13). Bloque «Cerrado»: **12 sesiones, 7 min 51 s, 6 vueltas, 3,34 $** (opus-5-5 2,48 $; sonnet-5-5 0,87 $; precio de lista).
+
+| Casilla | Resultado |
+| --- | --- |
+| Cada vuelta deja `### Fase` e `### Informe de vuelta · <Fase>` con los 7 campos; commits en `origin/issue-N`; publicado después del push | pasa (Planeando 1fff108, Implementando a744b7d, Creando tests fe398b1, Depurando c5df451; los cuatro antecesores de `issue-78`; Z7 limpio) |
+| La tarjeta solo pisa Pendiente, fases y Humano | pasa (`$ST`: Pendiente 4, Planeando 8, Implementando 8, Creando tests 10, Depurando 15, Humano 1; log `issue movido columna=…`: Planeando, Implementando, Creando tests, Depurando, Humano; luego Hecho) |
+| El issue status es *In progress* en las fases; cada fase sale al menos una vez; `Humano` solo con *In review* | pasa (los dos `grep -v` sin salida; las cuatro fases solo con `In progress`; `Humano\|In review`; antes `Pendiente\|Backlog` una vez y `Pendiente\|Todo` tres) |
+| Los SHA de todos los informes siguen dentro de `issue-N` | pasa |
+| `### Verificación` antes de la ronda: **Rama** `issue-78 en c5df451`, **Resultado** bien | pasa |
+| Ronda `cerrar`: marca con el SHA de `issue-N`, `compare/developer...issue-78`, commits, `diff --stat`, mensaje de la fusión, las dos casillas; sin sandbox | pasa (`<!-- factory:humano:cerrar:78:c5df451b… -->`; `sandboxes` vacío) |
+| Un solo commit `feat(#N): <título>` sobre `D1` con autor de la cuenta del token y `telemetria.jsonl` | pasa (`4058d9a Lorenzo González <1575626+logongas@users.noreply.github.com> feat(#78): [e2e:H] 20261206-135557 Subtítulo en la página principal`; incluye `telemetria.jsonl`) |
+| `D0` y `D1` antecesores; la diferencia `B`..`developer` sin `e2e` es solo la telemetría | pasa (`1 file changed, 22 insertions(+)`) |
+| `### Cerrado` con **Fusionado en `developer`** y SHA, **Red de seguridad** bien, **Rama** borrada y el bloque de telemetría con tablas por sesión, fase y modelo y el JSON plegado | pasa |
+| `issue-N` ya no existe; sin sandboxes; Hecho; cerrado como completado y después del «Cerrado» | pasa (comentario 13:08:07Z, cierre 13:08:13Z, `closed completed`; estado GitHub *Done*; log «rama borrada», «issue movido columna=Hecho», «issue cerrado motivo=completed») |
+| Telemetría con una línea por sesión (`decidir-fase` x5, `do-factory-fase-*` x4, `respuestas-cerrar`), `red de seguridad` con `donde: verificar` (x2) y las de `vuelta` (x12) | pasa (24 líneas) |
+| `parar_engine` imprime `salida=0 en N s` | pasa (`salida=0 en 1 s`; `/tmp/e2e-engine-3460811.rc` = 0; el Engine se lanzó en un shell de fondo y se paró en otra orden) |
+
+Z1-Z8 limpios (Z5 con `issue-78` borrada: la rama de `D0..developer` no toca `do-proyecto`).
+
+### Cosas raras (no tumban casillas)
+
+- **`stop_reason: "tool_use"` en los `.json` de sesión**, como en las ejecuciones anteriores: sale en las sesiones completas de #75 (5) y #78 (10), todas con `rc=0` y `resultado=success`. Es un campo del último mensaje, no un fallo.
+- **F2 con `V=3`, no 2**: la vuelta 3 se cortó con el `decidir-fase` aún corriendo (el «agente lanzado» que espera F2 es el del `decidir-fase`), así que ninguna sesión de esa vuelta quedó en la telemetría. La vuelta siguiente fue la 4. Es lo que dice F2.
+- **H más corto que antes**: 12 min y 3,34 $ (ejecución 2: 16,5 min y 3,40 $); sin dudas y sin espera de `espera_min` visible. Esta vez se contaron 5 vueltas de trabajo más la de `respuestas-cerrar` (6 en el bloque, igual que antes).
+- **`### Fase: Terminado` aparece como comentario** (con **Antes** Depurando) justo antes de `### Verificación` y de la ronda `cerrar`, igual que en las ejecuciones 1 y 2: no es fase del Brain ni Humano, y la tarjeta no pasa por ahí.
+- **Z3 tras F1 y F2** enseña el sandbox de #75 (issue en Planeando): válido.
+- El shell de la herramienta movió a segundo plano esperas largas (más de 3 min); no afectó al Engine, que corre aparte con su subshell.
+
+### Issues creados y estado final
+
+#75 (F1+F2), #76 (F3), #77 (G) y #78 (H), todos `[e2e:…]`. #78 cerrado `completed` por el Engine y fusionado en `developer` como `4058d9a` (`developer` pasó de `0546656` a `4058d9a` pasando por `a312800`, el commit `e2e/…-h.txt` de la persona); #75 y #76 los cerró la P0; #77 lo cerró el propio escenario. Ramas `issue-75…78` borradas por la P0 o por el Engine. En GitHub quedan `developer`, `master` e `issue-12/13/21/22` (ajenas, no tocadas). Ningún issue abierto, ningún Engine vivo, ningún sandbox de la factoría, `~/factorias` sin configuraciones derivadas. `git status` de REPO solo muestra este fichero de resultados modificado.
