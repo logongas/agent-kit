@@ -195,3 +195,75 @@ Z1-Z8 limpios (Z5 con `issue-44` borrada: `git log $D0..origin/developer -- .cla
 ### Issues creados y estado final
 
 #42 (F) cerrado not planned por la P0; #43 (G) cerrado not planned por el propio escenario; #44 (H) cerrado completed por el Engine, fusionado en `developer` como `d1a1b92`. Ramas `issue-42`, `issue-43` y `issue-44` borradas. Quedan `developer`, `master` e `issue-12/13/21/22` (ajenas, no tocadas). Ningún issue abierto, ningún Engine vivo, ningún sandbox de la factoría.
+
+## Ejecución 1 · lote I-K y F3 · 2026-12-06
+
+Binario compilado de nuevo desde `software-factory/` (commit f34f91d) en `/tmp/sf-orq/sf`. Utilidades extraídas tal cual del bloque «Utilidades», de `p0`, `z5` y `z7` del `goal.md` actual (`/tmp/sf-orq/goal-env3.sh`, más una función `zz` que agrupa Z1-Z8). P0 antes de cada escenario y Z1-Z8 después.
+
+Resumen: **I, J, K y F3 pasan todas sus casillas.** No hay ningún fallo del Engine. Dos cosas raras, sin casilla que las recoja, van al final.
+
+### I · La red de seguridad del cierre falla (issue #45)
+
+| Casilla | Resultado |
+| --- | --- |
+| Pasos 1-4 de H hasta la ronda `cerrar`; `parar_engine` | pasa (`salida=0 en 1 s`; `Humano\|In review` en las muestras de `$ST`; en las fases siempre `In progress`) |
+| `### Verificación` con **Rama** `developer` con el squash y **Resultado** falla con las últimas líneas de la salida, sin `<!--` | pasa (`[ERROR] ... E2eRoto20261206-095320.java:[1,16] reached end of file while parsing`) |
+| `sha developer` sigue siendo `D`; `$WORK/clon` en `developer` igual que origin | pasa (`d1a1b92` antes y después; `## developer...origin/developer`) |
+| Issue abierto, en Pendiente, con la rama `issue-N` | pasa (log: «la red de seguridad del cierre falla: no se sube nada y el issue vuelve a Pendiente») |
+| Paso 4: `### Respuesta no recogida` porque la ronda ya se usó | pasa («la última ronda ya se aplicó», Humano) |
+| Paso 5: la fábrica arregla la compilación pasando por Depurando y vuelve a `### Verificación` bien y a la ronda `cerrar` | pasa (`### Fase: Depurando`, informe, `### Fase: Terminado`, `### Verificación` en `issue-45 en 5043f2b`, nueva ronda `cerrar` con ese SHA) |
+| Paso 6: las comprobaciones del paso 6 de H | pasa: un solo commit `bc25a6b feat(#45): <título>` encima de `D1`, autor `Lorenzo González <1575626+logongas@users.noreply.github.com>`, con `telemetria.jsonl`; la diferencia con `issue-N` (`B`) sin `e2e` es solo la telemetría (39 líneas); `### Cerrado` con **Fusionado en `developer`**, **Red de seguridad** bien, **Rama** borrada y bloque de telemetría; rama borrada; cerrado `completed` a las 09:27:33Z, 6 s después del comentario (09:27:27Z); Hecho; sin sandboxes; telemetría con `decidir-fase`, `do-factory-fase-*`, `respuestas-cerrar` (vueltas 7 y 11), `red de seguridad` con `donde: verificar` (`mal` en la vuelta 7, `bien` en la 10 y 11) |
+| `parar_engine` final | pasa (`salida=0 en 1 s`) |
+
+Z1-Z8: limpios. Z8: la vuelta 5 acaba en `fallo` (ver más abajo), todas tienen `iniciada` y final.
+
+### J · Conflicto al cerrar y ronda `conflictos` (issue #46)
+
+| Casilla | Resultado |
+| --- | --- |
+| Ronda `### Conflicto: falta tu ayuda` con marca `conflictos:46:<SHA issue-N>:<DJ>`, el fichero en la lista, `git merge <DJ>`, `Ya está resuelto` y `Cerrarlo sin fusionar` | pasa (marca `conflictos:46:61d8079…:8cfc51d…`, `e2e/20261206-102824-j.txt`; log «conflicto al traer la rama de desarrollo para cerrar») |
+| `developer` sigue en `DJ`; issue en Humano y abierto | pasa |
+| Paso 5, sin marcar nada: `### Falta algo en tu respuesta`; Humano; misma ronda | pasa (log «respuesta sin una sola casilla ronda=conflictos»; mismo id de ronda; sesiones 40 antes y después) |
+| Paso 6, conflicto sin resolver: `### Falta algo en tu conflicto` con las marcas de conflicto en el fichero; Humano; misma ronda; sin agente | pasa (log «conflicto sin recoger reescrita=false sinmerge=false bloques=1»; «quedan marcas de conflicto en `e2e/20261206-102824-j.txt` (líneas 1)»; sesiones sin cambios) |
+| Paso 7, resuelto bien: `### Conflicto recogido`; Pendiente; sin agente | pasa (`conflicto recogido commit=05fc67f`; 0 «agente lanzado» en ese log; `issue-N` contiene `DJ`) |
+| Paso 8: las comprobaciones de H; `e2e/<RUN>-j.txt` en `developer` como lo resolvió la persona | pasa: `fcf5727 feat(#46): …` único encima de `D1` con el autor de la cuenta del token; el fichero en `developer` contiene `resuelto`; diferencia con `issue-N` solo la telemetría; `### Cerrado` completo; rama borrada; cerrado `completed` a las 09:51:55Z, después del comentario (09:51:48Z); Hecho; sin sandboxes |
+
+Z1-Z8: limpios.
+
+### K · Conflicto al traer la rama de desarrollo, con agente `fusionar` (issue #47)
+
+El agente lo dejó **sin resolver** (los dos lados cambian la misma línea con valores contradictorios).
+
+| Casilla | Resultado |
+| --- | --- |
+| Se lanza una sesión `fusionar` | pasa (`agente lanzado tipo=fusionar`, 19,8 s; telemetría `fusionar` `donde: sandbox`; los cuatro ficheros en `sesiones/`) |
+| O resuelto | no aplica |
+| O sin resolver: `### Informe de vuelta · Fusionando` con «conflicto sin resolver», ronda `conflictos` con los dos SHA en la marca; `origin/issue-N` sin merge a medias ni bloques de conflicto; sin sandbox | pasa (informe con `**Ha surgido**: conflicto sin resolver: e2e/20261206-105243-k.txt (…)`; marca `conflictos:47:cb9b093…:57c6bd7…`; `issue-47` = una sola confirmación de la fábrica `cb9b093` que solo añade 4 líneas en `notas.md`; el fichero sigue valiendo `issue`; no contiene `57c6bd7`; sin sandbox; Humano) |
+| En los dos casos, `.claude/skills/do-proyecto/` sin cambios (Z5) | pasa (`z5` sin salida) |
+| Paso 5: tras resolver como en J 6-7 («Falta algo en tu conflicto» y «Conflicto recogido»), con un commit nuevo en `developer`, la vuelta hace el merge en el host y sin `fusionar` | pasa (log «rama de desarrollo fusionada en el host commit=7970ed7»; commit `Merge branch 'developer' into issue-47` con autor `Lorenzo González <1575626+logongas@users.noreply.github.com>`; `issue-47` contiene el `developer` de `k2`; una sola sesión `fusionar` en toda la telemetría) |
+| Al acabar: cerrar y `sf_once 999999` | pasa (`sandbox limpio sin subir nada … operación=borrarlo`) |
+
+Z1-Z8: limpios (Z3 tras el paso 5: el sandbox de `issue-47` existía y era válido, el issue seguía en Planeando).
+
+### F3 · La caída cuenta como fallo en la ronda `fallos` (issue #48)
+
+| Casilla | Resultado |
+| --- | --- |
+| Caída con el agente lanzado: `issue-N` existe y la `iniciada` de `V` (1) no tiene final | pasa (`tele … select(.vuelta==1 and .sesion=="vuelta")` enseña solo la `iniciada`; `V=1`, `A=3` ficheros de `sesiones/` del `decidir-fase` cortado) |
+| Primer fallo: sale con 0, sin comentario nuevo (`C=0`), Pendiente, vuelta `V+1` acaba en `fallo` con motivo de las carpetas, sin ronda | pasa (`vuelta fallida motivo="varias carpetas de planes"`; `[2,"vuelta","fallo","varias carpetas de planes"]`) |
+| Segundo fallo: sale con 0; log «fallos seguidos: se abre la ronda fallos» con `fallos=3`; marca `fallos`; Humano | pasa (`<!-- factory:humano:fallos:48:8e9d69c… -->`) |
+| Tabla con tres filas: la caída con `vuelta cortada` (vuelta `V`) y dos con `varias carpetas de planes` | pasa (`\| 1 \| 06-12 10:58 \|  \| vuelta cortada \|`, `\| 2 … varias carpetas de planes \|`, `\| 3 … varias carpetas de planes \|`) |
+| Las dos vueltas no lanzaron ningún agente | pasa (`sesiones/` tiene 3 ficheros, igual que `A`) |
+
+Z1-Z8: limpios (Z8: «vueltas sin final: [1]» es lo que rompe el escenario a propósito). Esto cubre la casilla de F2.3 que el lote anterior no pudo montar.
+
+### Cosas raras (no tumban casillas)
+
+- **Un `decidir-fase` colgado 15 minutos en I** (vuelta 5, 10:01-10:16, `agente acabado tipo=decidir-fase rc=124 duración=15m0.976651335s resultado=timeout`). El `timeout 900` del sandbox lo cortó, la vuelta cuenta como `fallo` (`vuelta fallida motivo=timeout`), la telemetría lo lista como fase `Error` y la vuelta siguiente (otro `decidir-fase`) tardó 27 s y siguió. La sesión no escribió nada (`.json` y `.err` de 0 bytes). Parece un cuelgue de Claude o de `sbx exec`, no del Engine; no se ha repetido en ningún otro escenario. Costó 0,31 $ y 15 min de reloj.
+- **La corrección del `Depurando` en I se queda en `developer`**: el agente arregló la compilación dejando `servidor/src/main/java/E2eRoto20261206-095320.java` con `class E2eRoto {}` (el nombre del fichero lleva guion, pero compila porque la clase no es pública) y esa basura ha entrado en `developer` con el squash `bc25a6b`. No es un fallo del Engine (es lo que pide el escenario), pero `developer` acumula ficheros `e2e/*` y ahora un `.java` de prueba. Propuesta para `goal.md` (I, paso 2): que el fichero roto lo cree la persona en una ruta que se pueda quitar (o que el paso 6 avise de que lo que se fusiona incluye el arreglo del agente y no hay limpieza posible sin tocar `developer`).
+- **El `### Informe de vuelta · Fusionando` de K no tiene un `### Fase:` antes** y no hay `### Fase: Humano`: la ronda `conflictos` sale directamente tras el informe. Es coherente con 6.2 paso 8 (no cambia de columna por fase), no con lo que hace C1 con la ronda `dudas`. Solo lo anoto.
+- Esta ejecución lanzó por error, sin ninguna orden, un subagente vacío; no hizo nada (sin herramientas, sin cambios).
+
+### Issues creados y estado final
+
+#45 (I) y #46 (J) cerrados `completed` por el Engine y fusionados en `developer` (`bc25a6b` y `fcf5727`); #47 (K) cerrado `not planned` por el propio escenario; #48 (F3) cerrado `not planned` por la P0 final. Ramas `issue-45`, `issue-46` borradas por el Engine; `issue-47` e `issue-48` borradas por la P0. Quedan `developer`, `master` e `issue-12/13/21/22` (ajenas, no tocadas). Ningún issue abierto, ningún Engine vivo, ningún sandbox de la factoría.
