@@ -43,8 +43,7 @@ En orden; cada paso enlaza con su sección.
    ([cómo](#el-login-de-claude-en-sbx)). `sbx secret ls -g` tiene que enseñar `anthropic` y no
    `github` ([por qué](#sin-secreto-github-en-sbx)).
 4. **Instalar el Engine**: descargar el binario de la última
-   [release](https://github.com/logongas/agent-kit/releases), sin Go, o compilarlo con Go 1.27.4 o
-   posterior ([Instalar y compilar](#instalar-y-compilar)).
+   [release](https://github.com/logongas/agent-kit/releases) ([Instalar el Engine](#instalar-el-engine)).
 5. **Preparar el proyecto**: la rama de desarrollo en GitHub y el skill `do-proyecto` en ella
    ([Preparar el proyecto](#preparar-el-proyecto)).
 6. **Crear el token clásico de GitHub** ([El token de GitHub](#el-token-de-github)).
@@ -89,7 +88,6 @@ En orden; cada paso enlaza con su sección.
 - **Un usuario del sistema, que no es root**, para todas las factorías de la máquina: el login de
   Claude y los secretos de sbx son por usuario, y los cerrojos se crean solo para él.
 - **Un token clásico de GitHub** por factoría ([abajo](#el-token-de-github)).
-- Para compilar: **Go 1.27.4 o posterior** (la línea `go` de [`go.mod`](go.mod)).
 
 No hacen falta `gh`, `node`, `claude`, `jq`, `flock`, `timeout` ni `iconv` en el host: todo eso o lo hace
 el Engine o va dentro del sandbox.
@@ -97,29 +95,17 @@ el Engine o va dentro del sandbox.
 Disco: la plantilla de `java-angular` ocupa unos 3,2 GB en Docker y otros 3,7 GB en sbx, y mientras
 se construye deja un tar temporal de más de 3 GB en la carpeta de trabajo.
 
-## Instalar y compilar
+## Instalar el Engine
 
-**Sin Go: el binario de una release.** En la página de
-[releases](https://github.com/logongas/agent-kit/releases) de GitHub hay, por cada versión, un
-`software-factory_<versión>_linux_amd64.tar.gz` con el binario y estos README. Solo hay versión para
-Linux x86-64, porque la fábrica depende de KVM, `sbx` y docker. El binario es estático: no necesita
-Go ni nada más.
+En la página de [releases](https://github.com/logongas/agent-kit/releases) de GitHub, bajar
+`software-factory_<versión>_linux_amd64.tar.gz` y copiar el binario donde se quiera. Es estático: no
+necesita Go ni nada más, y los Brains van dentro.
 
 ```bash
 tar xzf software-factory_<versión>_linux_amd64.tar.gz
-install -m 755 software-factory ~/bin/      # o a donde se quiera
+install -m 755 software-factory ~/bin/
+software-factory --help
 ```
-
-Cada release lleva un `checksums.txt` para comprobar la descarga (`sha256sum -c checksums.txt`).
-
-**Con Go instalado**, compilando desde una copia del repositorio, en esta carpeta:
-
-```bash
-go build ./engine/cmd/software-factory      # deja ./software-factory
-```
-
-Los Brains van dentro del binario: no hay que instalar nada más. `software-factory --help` enseña
-el uso y la versión: la revisión de git con la que se compiló.
 
 ## Preparar sbx
 
