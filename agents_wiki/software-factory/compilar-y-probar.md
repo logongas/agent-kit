@@ -50,6 +50,23 @@ es la guía de uso, y en sus [detalles](/software-factory/DETALLES.md); aquí no
 - **Con un token inventado** el Engine sale con 1 al comprobarlo (401), antes de clonar y después
   del cerrojo y del Brain: vale para probar esos dos pasos sin tocar el clon de una factoría.
 
+## Sacar una versión
+
+Solo se incrementa el **dígito de en medio**: `v0.1.0`, `v0.2.0`, `v0.3.0`… (ADR-156). Con el trabajo
+ya subido a `master`, desde cualquier carpeta del repositorio:
+
+```bash
+ultima=$(git tag --list 'v*' --sort=-v:refname | head -1)        # vacía si aún no hay ninguna
+siguiente=$(echo "${ultima:-v0.0.0}" | awk -F. '{printf "%s.%d.0\n", $1, $2+1}')
+git tag "$siguiente" && git push origin "$siguiente"
+```
+
+Subir la etiqueta lanza el workflow `release` (pestaña Actions de GitHub), que tarda un par de
+minutos y deja la versión en las releases del repositorio. Si falla, el log de esa ejecución dice por
+qué; para repetirla se borra la etiqueta (`git push origin :refs/tags/<etiqueta>` y `git tag -d
+<etiqueta>`) y se vuelve a subir. Antes de etiquetar se puede probar la configuración sin publicar
+nada con `goreleaser release --snapshot --clean` (ver arriba).
+
 ## Linter
 
 `golangci-lint run` comprueba también el formato (`gofumpt` y `goimports`); `golangci-lint fmt`

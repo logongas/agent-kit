@@ -2878,3 +2878,15 @@ carpeta cuando no existe `issue-N`.
 falla aunque `finishClose` no necesitara la carpeta. Con un cierre ya subido bajo la ronda `fallos`
 y dos carpetas, la vuelta de respuesta falla hasta que la persona deje una sola carpeta en
 `issue-N`.
+
+## ADR-156 · Las versiones del Engine se sacan con una etiqueta `vX.Y.Z` en la que solo sube el dígito de en medio
+
+**Contexto:** el Engine se publica como un binario de Linux x86-64 en las releases de GitHub, y el
+proyecto es de una sola persona.
+**Decisión:** cada versión es una etiqueta `v0.N.0`: de una a la siguiente solo sube el dígito de en
+medio (`v0.1.0`, `v0.2.0`…), y los otros dos se quedan en 0. La etiqueta no lleva el prefijo
+`software-factory/`, así que Go no la toma por una versión del módulo. Subir la etiqueta lanza el
+workflow `release`.
+**Consecuencias:** no hay versiones de arreglo (`v0.1.1`) ni mayores: un arreglo es otra versión del
+dígito de en medio. `software-factory --help` sigue enseñando la revisión de git, no el número de la
+etiqueta.
