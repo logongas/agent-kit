@@ -7,16 +7,16 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/claude"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/claude"
 )
 
 // El structured_output de una salida real de claude -p cumple el esquema de decidir-fase.
 func TestClaudeOutputStructuredDecodes(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "integraciones", "claude", "testdata", "salida-exito.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "claude", "testdata", "salida-exito.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := claude.ParseOutput(raw)
+	s, err := claude.Runner{}.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}

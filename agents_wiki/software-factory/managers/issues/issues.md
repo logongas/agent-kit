@@ -24,6 +24,11 @@ valores y no sabe nada de la vuelta:
 - [`rounds.go`](/software-factory/engine/internal/managers/issues/rounds.go): `Round`, `LastRound` y
   `ScanRounds`, que leen las rondas de los comentarios.
 - [`close.go`](/software-factory/engine/internal/managers/issues/close.go): `Close` y `CloseCut`.
+- [`types.go`](/software-factory/engine/internal/managers/issues/types.go): los alias de lo de `github` que
+  sale en las firmas del manager (`Issue`, `Card`, `Comment`, `Account`, `CloseReason`, `CloseCompleted`,
+  `CloseNotPlanned`, `ErrUnauthorized` y `ErrAmbiguousBoard`), para que `factory` no importe `github`
+  (ADR-06 de [`comun/ADR.md`](../../comun/ADR.md)). Son los mismos tipos y errores. Un tipo o un error nuevo
+  de `github` que `factory` necesite lleva su alias aquí.
 - [`read.go`](/software-factory/engine/internal/managers/issues/read.go) y
   [`account.go`](/software-factory/engine/internal/managers/issues/account.go): lecturas de issues,
   de la rama y de ediciones (`OpenIssues`, `Issue`, `IssueBranchExists`, `Editors`), la cuenta del

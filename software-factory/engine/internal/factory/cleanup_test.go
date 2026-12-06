@@ -17,8 +17,9 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
-
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
+
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
@@ -32,7 +33,7 @@ import (
 // parado, sin la etiqueta, y su línea final cortada.
 func requireStopped(t *testing.T, e *startEnv, n int) {
 	t.Helper()
-	box := sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n)
+	box := sandboxes.IssueName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), n)
 	if countCalls(e.sbx.Calls, "Stop "+box) != 1 || e.sbx.Boxes[box].Running {
 		t.Errorf("el sandbox %s no se ha parado una vez: llamadas a sbx %q", box, e.sbx.Calls)
 	}
@@ -454,14 +455,14 @@ func TestStartCleansWhatACrashLeft(t *testing.T) {
 	humanSHA := e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(human), "en humano", map[string]string{"humano.md": "humano\n"})
 	setupGit(t, e.clone, "fetch", "-q", "origin")
 
-	prefix := sandboxes.Prefix(e.cfg.Repo)
+	prefix := sandboxes.Prefix(config.Slug(e.cfg.Repo))
 	box := func(n int) string { return sandboxes.IssueName(prefix, n) }
 	verify := sandboxes.VerifyName(prefix, e.cfg.DevBranch)
 	e.leftBox(t, box(loop), workspace.IssueBranch(loop), "refs/remotes/origin/"+workspace.IssueBranch(loop))
 	e.leftBox(t, box(human), workspace.IssueBranch(human), "refs/remotes/origin/"+workspace.IssueBranch(human))
 	e.leftBox(t, box(noBranch), workspace.IssueBranch(noBranch), "refs/remotes/origin/develop")
 	e.leftBox(t, verify, e.cfg.DevBranch, "refs/remotes/origin/develop")
-	other := sandboxes.IssueName(sandboxes.Prefix(github.Repo{Owner: "otra", Name: "repo"}), loop)
+	other := sandboxes.IssueName(sandboxes.Prefix(config.Slug(github.Repo{Owner: "otra", Name: "repo"})), loop)
 	e.sbx.Boxes[other] = &fakes.Box{Dir: filepath.Join(t.TempDir(), "clon"), Home: t.TempDir()}
 	dir := boxDir(e, box(loop))
 	leaveACutTurn(t, dir)
@@ -509,7 +510,7 @@ func TestTurnRemovesTheSandboxesOutOfTheLoop(t *testing.T) {
 	moved, kept, picked := e.issueIn(colPending), e.issueIn(colPending), e.issueIn(colPending)
 	sha := e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(moved), "en el issue", map[string]string{"issue.md": "issue\n"})
 	f := e.started(t, Options{RunOnce: true, Filter: Filter{Issue: picked}})
-	prefix := sandboxes.Prefix(e.cfg.Repo)
+	prefix := sandboxes.Prefix(config.Slug(e.cfg.Repo))
 	verify := sandboxes.VerifyName(prefix, e.cfg.DevBranch)
 	for _, name := range []string{sandboxes.IssueName(prefix, moved), sandboxes.IssueName(prefix, kept), verify} {
 		e.leftBox(t, name, workspace.IssueBranch(moved), "refs/remotes/origin/"+workspace.IssueBranch(moved))
@@ -593,7 +594,7 @@ func withLoopAndNetBoxes(t *testing.T) (e *startEnv, issue, verify string) {
 	n := e.issueIn(colPending)
 	e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "en el issue", map[string]string{"issue.md": "issue\n"})
 	setupGit(t, e.clone, "fetch", "-q", "origin")
-	prefix := sandboxes.Prefix(e.cfg.Repo)
+	prefix := sandboxes.Prefix(config.Slug(e.cfg.Repo))
 	issue, verify = sandboxes.IssueName(prefix, n), sandboxes.VerifyName(prefix, e.cfg.DevBranch)
 	for _, name := range []string{issue, verify} {
 		e.leftBox(t, name, workspace.IssueBranch(n), "refs/remotes/origin/"+workspace.IssueBranch(n))
@@ -620,7 +621,7 @@ func TestTurnLeavesASandboxThatCannotBeRemoved(t *testing.T) {
 			e := newStartEnv(t)
 			moved, picked := e.issueIn(colPending), e.issueIn(colPending)
 			f := e.started(t, Options{RunOnce: true})
-			e.leftBox(t, sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), moved), workspace.IssueBranch(moved), "refs/remotes/origin/develop")
+			e.leftBox(t, sandboxes.IssueName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), moved), workspace.IssueBranch(moved), "refs/remotes/origin/develop")
 			e.gh.PutCard(moved, colBacklog)
 			e.workingAgents(t)
 			e.sbx.Errs["Remove"] = []error{errSbx}

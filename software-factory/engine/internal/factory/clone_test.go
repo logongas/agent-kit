@@ -14,8 +14,9 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
-
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
+
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
@@ -375,7 +376,7 @@ func TestStartRepeatsTheFixWhileGitHubIsUnreachable(t *testing.T) {
 // conserva.
 func withSandboxes(t *testing.T, e *startEnv) string {
 	t.Helper()
-	prefix := sandboxes.Prefix(e.cfg.Repo)
+	prefix := sandboxes.Prefix(config.Slug(e.cfg.Repo))
 	e.sbx.SetTemplate("software-factory-java-angular:0123456789ab")
 	n := e.issueIn(colPending)
 	e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "en el issue", map[string]string{"issue.md": "issue\n"})
@@ -388,7 +389,7 @@ func withSandboxes(t *testing.T, e *startEnv) string {
 	if err := e.sbx.Stop(t.Context(), stopped); err != nil {
 		t.Fatal(err)
 	}
-	other := sandboxes.IssueName(sandboxes.Prefix(github.Repo{Owner: "otra", Name: "repo"}), 3)
+	other := sandboxes.IssueName(sandboxes.Prefix(config.Slug(github.Repo{Owner: "otra", Name: "repo"})), 3)
 	e.sbx.Boxes[other] = &fakes.Box{Dir: filepath.Join(t.TempDir(), "clon"), Home: t.TempDir()}
 	return other
 }

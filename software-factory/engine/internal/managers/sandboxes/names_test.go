@@ -30,7 +30,7 @@ func checkName(t *testing.T, name string) {
 
 func TestPrefix(t *testing.T) {
 	repo := github.Repo{Owner: "Logongas", Name: "Mi_Repo.x"}
-	got := Prefix(repo)
+	got := Prefix(config.Slug(repo))
 	want := "logongas-mi-repo-x-" + hashOf(repo) + "-"
 	if got != want {
 		t.Errorf("Prefix = %q, quiere %q", got, want)
@@ -50,7 +50,7 @@ func TestPrefixDistinct(t *testing.T) {
 		{{Owner: "x", Name: "my.repo"}, {Owner: "x", Name: "my-repo"}},
 	}
 	for _, p := range pairs {
-		if a, b := Prefix(p[0]), Prefix(p[1]); a == b {
+		if a, b := Prefix(config.Slug(p[0])), Prefix(config.Slug(p[1])); a == b {
 			t.Errorf("%s y %s dan el mismo prefijo %q", p[0], p[1], a)
 		}
 	}
@@ -60,12 +60,12 @@ func TestPrefixDistinct(t *testing.T) {
 func TestPrefixCut(t *testing.T) {
 	// Con dueño «a», la base es «a-» y el nombre.
 	fits := github.Repo{Owner: "a", Name: strings.Repeat("b", 28)}
-	if got := Prefix(fits); got != config.Slug(fits)+"-" {
+	if got := Prefix(config.Slug(fits)); got != config.Slug(fits)+"-" {
 		t.Errorf("base de 30: Prefix = %q, quiere %q sin recortar", got, config.Slug(fits)+"-")
 	}
 
 	long := github.Repo{Owner: "a", Name: strings.Repeat("b", 29)}
-	got := Prefix(long)
+	got := Prefix(config.Slug(long))
 	want := "a-" + strings.Repeat("b", 28) + "-" + hashOf(long) + "-"
 	if got != want {
 		t.Errorf("base de 31: Prefix = %q, quiere %q", got, want)
@@ -87,7 +87,7 @@ func TestPrefixCutKeepsHash(t *testing.T) {
 	}
 	var prefixes, issues, verifies []string
 	for _, repo := range repos {
-		p := Prefix(repo)
+		p := Prefix(config.Slug(repo))
 		if !strings.HasSuffix(p, "-"+hashOf(repo)+"-") {
 			t.Errorf("Prefix(%s) = %q no conserva el hash %s", repo, p, hashOf(repo))
 		}
@@ -109,13 +109,13 @@ func TestPrefixCutKeepsHash(t *testing.T) {
 }
 
 func TestIssueName(t *testing.T) {
-	prefix := Prefix(github.Repo{Owner: "Logongas", Name: "Mi_Repo.x"})
+	prefix := Prefix(config.Slug(github.Repo{Owner: "Logongas", Name: "Mi_Repo.x"}))
 	if got, want := IssueName(prefix, 7), prefix+"issue-7"; got != want {
 		t.Errorf("IssueName = %q, quiere %q", got, want)
 	}
 
 	// El prefijo más largo con el número más largo cabe justo.
-	longest := Prefix(github.Repo{Owner: "dueno", Name: strings.Repeat("r", 60)})
+	longest := Prefix(config.Slug(github.Repo{Owner: "dueno", Name: strings.Repeat("r", 60)}))
 	if len(longest) != maxPrefix {
 		t.Fatalf("prefijo %q de %d caracteres, quiere %d", longest, len(longest), maxPrefix)
 	}
@@ -127,7 +127,7 @@ func TestIssueName(t *testing.T) {
 }
 
 func TestVerifyName(t *testing.T) {
-	prefix := Prefix(github.Repo{Owner: "Logongas", Name: "Mi_Repo.x"})
+	prefix := Prefix(config.Slug(github.Repo{Owner: "Logongas", Name: "Mi_Repo.x"}))
 	room := maxName - len(prefix+"verificar-") // lo que cabe de la rama
 	cases := []struct{ branch, want string }{
 		{"feature/X_y", prefix + "verificar-feature-x-y"},
@@ -149,7 +149,7 @@ func TestVerifyName(t *testing.T) {
 }
 
 func TestParseName(t *testing.T) {
-	prefix := Prefix(github.Repo{Owner: "Logongas", Name: "Mi_Repo.x"})
+	prefix := Prefix(config.Slug(github.Repo{Owner: "Logongas", Name: "Mi_Repo.x"}))
 	for _, n := range []int{0, 7, 1234, math.MaxInt64} {
 		kind, got, ok := ParseName(prefix, IssueName(prefix, n))
 		if !ok || kind != KindIssue || got != n {
@@ -164,7 +164,7 @@ func TestParseName(t *testing.T) {
 		}
 	}
 
-	other := Prefix(github.Repo{Owner: "otro", Name: "repo"})
+	other := Prefix(config.Slug(github.Repo{Owner: "otro", Name: "repo"}))
 	for _, name := range []string{
 		prefix + "issue-007",
 		prefix + "issue-+7",

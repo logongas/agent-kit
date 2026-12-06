@@ -151,7 +151,7 @@ el `SKILL.md`.
   escrito (se sospechó que fue a mitad del patrón de `do-factory-decidir`, sin confirmar). En las
   demás vueltas de Planeando de ese recorrido (la de la e2e del Engine y la de un issue de cuatro
   fases) fue bien. Sin explicar. Qué es `stop_reason` y qué hace el Engine con él, en
-  [agent](../../integraciones/claude/claude.md#la-salida-de-claude--p---output-format-json).
+  [agent](../claude/claude.md#la-salida-de-claude--p---output-format-json).
 - Creando tests puso una vez `compila` `si` con la orden de `test` y otra `no_probado`: las dos
   valen, porque la orden es de `proyecto.sh`.
 

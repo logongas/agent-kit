@@ -3,16 +3,16 @@ package telemetry
 import (
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/claude"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agentrunner"
 )
 
 // SessionLine es la línea de telemetría de la sesión name (el tipo de agente o el skill de la fase)
 // del issue de la vuelta turn, con la fase phase, que empezó en start, duró elapsed y acabó con el
-// código rc y la salida s de claude (ver formato-telemetria.md de la wiki). Lo que la salida no trae
-// va a null, y sin salida, todo lo de claude. Los tokens son los de usage, como en la versión en
+// código rc y la sesión s del agente (ver formato-telemetria.md de la wiki). Lo que la salida no trae
+// va a null, y sin salida, todo lo de la sesión. Los tokens son los de usage, como en la versión en
 // bash: modelUsage cuenta además los subagentes y va aparte, por modelo. El resultado y error los
 // pone quien la llama.
-func SessionLine(issue, turn int, name, phase string, start time.Time, rc int, elapsed time.Duration, s claude.Session) Line {
+func SessionLine(issue, turn int, name, phase string, start time.Time, rc int, elapsed time.Duration, s agentrunner.Session) Line {
 	l := Line{
 		Date:       start,
 		StartMs:    start.UnixMilli(),
@@ -24,8 +24,8 @@ func SessionLine(issue, turn int, name, phase string, start time.Time, rc int, e
 		RC:         &rc,
 		DurationMs: elapsed.Milliseconds(),
 	}
-	// Sin objeto de resultado: claude siempre escribe subtype.
-	if s.Subtype == "" {
+	// Sin sesión: el programa no ha dejado salida.
+	if s.Status == agentrunner.StatusNone {
 		return l
 	}
 	if s.ID != "" {

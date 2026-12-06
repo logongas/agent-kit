@@ -20,6 +20,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/lock"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
 
 // testBrain es un Brain con su plantilla: java-angular con el hash testHash.
@@ -59,7 +60,7 @@ func newEnv(t *testing.T, runOnce bool) *env {
 	retry := func(ctx context.Context, what string, op func(context.Context) error) error {
 		return infra.NewRetrier(log, runOnce, e.m).Do(ctx, what, op)
 	}
-	e.m = sandboxes.NewManager(e.fake, sandboxes.Prefix(repo), e.lockDir, log, retry)
+	e.m = sandboxes.NewManager(e.fake, sandboxes.Prefix(config.Slug(repo)), e.lockDir, log, retry)
 	return e
 }
 

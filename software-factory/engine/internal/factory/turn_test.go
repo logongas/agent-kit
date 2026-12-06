@@ -15,8 +15,9 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
-
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
+
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
@@ -310,7 +311,7 @@ func TestWorkUsesTheIssueBranchThatExists(t *testing.T) {
 	if pushes := countCalls(e.gh.Writes, "push issue-1"); pushes != 1 {
 		t.Errorf("%d push a issue-1; se esperaba solo el del agente de fase, porque ya existía: %q", pushes, e.gh.Writes)
 	}
-	in := inputOf(t, e.sbx.Boxes[sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n)].Home)
+	in := inputOf(t, e.sbx.Boxes[sandboxes.IssueName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), n)].Home)
 	if in.Folder != "agents_plans/1-el-de-antes" {
 		t.Errorf("carpeta_issue = %q; se esperaba la de issue-1", in.Folder)
 	}
@@ -360,7 +361,7 @@ func TestWorkPreparesADirtySandbox(t *testing.T) {
 	if err := e.repo.Fetch(ctx, "origin"); err != nil {
 		t.Fatal(err)
 	}
-	box := sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n)
+	box := sandboxes.IssueName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), n)
 	if err := e.sbx.Prepare(ctx, box, "issue-1", "refs/remotes/origin/issue-1"); err != nil {
 		t.Fatal(err)
 	}

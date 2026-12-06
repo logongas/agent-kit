@@ -21,6 +21,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/brain"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/claude"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
@@ -49,7 +50,7 @@ func (w wiring) factory() *factory {
 	retry := func(ctx context.Context, what string, op func(context.Context) error) error {
 		return retrier.Do(ctx, what, op)
 	}
-	boxes := sandboxes.NewManager(w.boxes, sandboxes.Prefix(w.cfg.Repo), w.lockDir, w.log, retry)
+	boxes := sandboxes.NewManager(w.boxes, sandboxes.Prefix(config.Slug(w.cfg.Repo)), w.lockDir, w.log, retry)
 	retrier = infra.NewRetrier(w.log, w.opts.RunOnce, boxes)
 	m := Managers{
 		Infra: retrier,
@@ -57,7 +58,6 @@ func (w wiring) factory() *factory {
 		Workspace: workspace.New(w.run, workspace.Config{
 			Dir:       filepath.Join(w.cfg.Dir, "clon"),
 			URL:       w.url,
-			Repo:      w.cfg.Repo,
 			DevBranch: w.cfg.DevBranch,
 			Plans:     w.cfg.Plans,
 			Token:     w.cfg.Token,
@@ -65,7 +65,11 @@ func (w wiring) factory() *factory {
 		Issues:  issues.New(w.gh, issues.Config{Repo: w.cfg.Repo, Brain: w.brain}, w.log, retry),
 		Machine: func() error { return sandboxes.CheckMachine(w.kvm, w.run.LookPath) },
 	}
-	return New(w.cfg, w.brain, m, w.texts, w.log, w.opts).(*factory)
+	opts := w.opts
+	if opts.Runner == nil {
+		opts.Runner = claude.Runner{}
+	}
+	return New(w.cfg, w.brain, m, w.texts, w.log, opts).(*factory)
 }
 
 // setupGit lanza git args en dir para preparar o mirar una prueba y devuelve su salida.

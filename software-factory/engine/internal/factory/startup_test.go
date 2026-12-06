@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
-
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"

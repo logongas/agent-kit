@@ -17,6 +17,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
 
 // gitEnvTest es lo que hay en git de una prueba de los fakes, en t.TempDir(): origin, un bare con
@@ -62,7 +63,7 @@ func preparedSandbox(t *testing.T, env *gitEnvTest) (*Sandboxes, string) {
 	t.Helper()
 	fake := NewSandboxes(t, env.repo, env.clone)
 	fake.SetTemplate("software-factory-java-angular:0123456789ab")
-	name := sandboxes.IssueName(sandboxes.Prefix(env.repo), 3)
+	name := sandboxes.IssueName(sandboxes.Prefix(config.Slug(env.repo)), 3)
 	if err := fake.Prepare(t.Context(), name, "issue-3", "refs/remotes/origin/develop"); err != nil {
 		t.Fatal(err)
 	}

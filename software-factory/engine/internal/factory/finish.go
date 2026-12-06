@@ -11,13 +11,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
@@ -89,7 +88,7 @@ func (f *factory) askClose(ctx context.Context, t *turnCtx, sha string) error {
 // respondiendo es un fallo del issue; si no, infraestructura. El sandbox se borra siempre al
 // acabar, también con la parada: no sirve para nada después.
 func (f *factory) safetyNet(ctx context.Context, t *turnCtx, branch, ref string) (ok bool, out string, err error) {
-	name := sandboxes.VerifyName(sandboxes.Prefix(f.cfg.Repo), branch)
+	name := sandboxes.VerifyName(sandboxes.Prefix(config.Slug(f.cfg.Repo)), branch)
 	defer func() {
 		// Fuera de infra: con la parada no se puede esperar. Si se queda, lo borra la próxima red de
 		// esta misma rama, que mira antes si existe (prepareNet).
@@ -147,7 +146,7 @@ func (f *factory) prepareNet(ctx context.Context, t *turnCtx, name, branch, ref 
 // runNet lanza proyecto.sh verificar en el sandbox name, con sh para no depender del bit de
 // ejecución, y su salida y su salida de error juntas en issues/<N>/verificar.log.
 // Devuelve cómo ha acabado y esa salida.
-func (f *factory) runNet(ctx context.Context, t *turnCtx, name string) (exit sbx.Exit, out string, err error) {
+func (f *factory) runNet(ctx context.Context, t *turnCtx, name string) (exit sandboxes.Exit, out string, err error) {
 	file, err := create(filepath.Join(f.dirs.issues, strconv.Itoa(t.issue.Number), "verificar.log"))
 	if err != nil {
 		return exit, "", fmt.Errorf("crear verificar.log: %w", err)
@@ -201,7 +200,7 @@ func (f *factory) closeAttempt(ctx context.Context, t *turnCtx, roundSHA string)
 		return err
 	}
 	squash, err := f.squashIssue(ctx, t)
-	if errors.Is(err, git.ErrEmptySquash) {
+	if errors.Is(err, workspace.ErrEmptySquash) {
 		return f.closeEmpty(ctx, t, roundSHA)
 	}
 	if err != nil {
@@ -278,7 +277,7 @@ func (f *factory) conflictAtClose(ctx context.Context, t *turnCtx, files []strin
 
 // squashIssue hace en la rama de desarrollo local el squash de origin/issue-N, «feat(#N): <título
 // exacto>», con la copia de la telemetría del issue tal como está ahora, y devuelve su SHA. Sin
-// nada que fusionar, un error que envuelve git.ErrEmptySquash.
+// nada que fusionar, un error que envuelve workspace.ErrEmptySquash.
 func (f *factory) squashIssue(ctx context.Context, t *turnCtx) (string, error) {
 	n := t.issue.Number
 	data, err := os.ReadFile(filepath.Clean(filepath.Join(f.dirs.issues, strconv.Itoa(n), "telemetria.jsonl")))
@@ -405,7 +404,7 @@ func (f *factory) finishClose(ctx context.Context, t *turnCtx, squash, checked s
 	if err := f.ws.DeleteIssueBranch(ctx, n, checked); err != nil {
 		return err
 	}
-	return f.closeOut(ctx, t, github.CloseCompleted)
+	return f.closeOut(ctx, t, issues.CloseCompleted)
 }
 
 // discard cierra sin fusionar el issue de la vuelta, como ha pedido la persona en la ronda de URL
@@ -425,14 +424,14 @@ func (f *factory) discard(ctx context.Context, t *turnCtx, from string) error {
 	if err := f.publishAnswer(ctx, t, unmerged); err != nil {
 		return err
 	}
-	return f.closeOut(ctx, t, github.CloseNotPlanned)
+	return f.closeOut(ctx, t, issues.CloseNotPlanned)
 }
 
 // closeOut es el final del cierre y del descarte tras su comentario:
 // borra el sandbox del issue, si existe, pasa la tarjeta a Hecho y, lo último, cierra el issue con
 // reason. Así una caída deja el issue abierto, y lo termina la vuelta siguiente o, ya en Hecho, la
 // limpieza (CloseCut de managers/issues).
-func (f *factory) closeOut(ctx context.Context, t *turnCtx, reason github.CloseReason) error {
+func (f *factory) closeOut(ctx context.Context, t *turnCtx, reason issues.CloseReason) error {
 	if err := f.boxes.RemoveBox(ctx, t.box); err != nil {
 		return err
 	}

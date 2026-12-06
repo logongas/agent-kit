@@ -9,7 +9,7 @@ Qué recibe cada tipo de agente está en
 [`/software-factory/engine/internal/protocolos/agent/schemas/`](/software-factory/engine/internal/protocolos/agent/schemas/)
 (ver `doc.go`). Aquí va lo que no se ve ahí. Lo que `claude -p` devuelve por fuera del esquema (el
 objeto `result`, el uso, la cuota agotada) está en
-[claude](/agents_wiki/software-factory/integraciones/claude/claude.md).
+[claude](/agents_wiki/software-factory/protocolos/claude/claude.md).
 
 ## Reglas al tocar los esquemas y los structs
 
@@ -92,7 +92,7 @@ Comprobado con Claude Code 2.1.336 pasándole los esquemas reales. Reglas para q
   ver que lo rechaza.
 
 Que `--json-schema` salga en `claude -p --help` de la versión que lleva la plantilla del Brain está en
-[claude](/agents_wiki/software-factory/integraciones/claude/claude.md#la-opción---json-schema-en-la-versión-de-claude).
+[claude](/agents_wiki/software-factory/protocolos/claude/claude.md#la-opción---json-schema-en-la-versión-de-claude).
 
 ## Cómo se prueba
 
@@ -105,4 +105,4 @@ pasa el esquema, se decodifica al struct y, codificado otra vez, sale igual: es 
 esquema y struct no se separan. Al cambiar un esquema o un struct se cambia también su ejemplo.
 
 Las `testdata/salida-*.json` son salidas de `claude -p`, no del contrato: cómo se sacan, en
-[claude](/agents_wiki/software-factory/integraciones/claude/claude.md#cómo-se-prueba).
+[claude](/agents_wiki/software-factory/protocolos/claude/claude.md#cómo-se-prueba).

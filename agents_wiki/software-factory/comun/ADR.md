@@ -1,5 +1,5 @@
 ---
-description: Por qué el módulo Go, el linter y las capas del Engine son como son y qué se descartó, decisión a decisión.
+description: Por qué el módulo Go, el linter y las capas del Engine (qué importa factory y qué es el Runner de los agentes) son como son y qué se descartó, decisión a decisión.
 ---
 
 # Decisiones comunes del Engine
@@ -65,7 +65,56 @@ lo importan los *_test.go. Lo vigilan depguard y una prueba con go list.
 github y sbx en Integraciones, las capas de encima repetirían las interfaces de borde (git.Repo 24 métodos,
 github.Client 18, sbx.Client 24) y decenas de tipos y errores solo para pasarlos. Tres capas
 (util, lib, factory): util mezclaba primitivas del sistema con clientes de herramientas.
-**Consecuencias:** factory puede usar tipos y errores de Integraciones, pero lo que hace con el
-issue, el clon y los sandboxes pasa por su manager: no importa proc ni lock y no construye ni pide
-los clientes de github y sbx, que crea main (la prueba de arquitectura lo comprueba). Un paquete
-nuevo va en la carpeta de su capa y en la tabla `layers` de la prueba de arquitectura.
+**Consecuencias:** lo que factory hace con el issue, el clon y los sandboxes pasa por su manager: no
+importa proc ni lock (la prueba de arquitectura lo comprueba) y, de las integraciones, no importa ninguna
+(ver ADR-06, que sustituye a lo que esta decisión decía de los tipos y errores de las integraciones).
+Un paquete nuevo va en la carpeta de su capa y en la tabla `layers` de la prueba de arquitectura.
+
+## ADR-06 · factory no importa integraciones; los managers reexportan lo que necesita
+
+**Contexto:** con capas no estrictas (ADR-05), factory importaba las integraciones por sus tipos y errores
+(`github.Issue`, `sbx.Exit`, `git.Commit`…), que ya salían en las firmas de los managers: los managers
+escondían las llamadas pero no los nombres. Así la capa de arriba no se podía resumir en una regla que
+se vigilase, y otros paquetes importaban lo que solo pasaban de largo (`workspace` importaba `proc`, `secret` y
+`github`, y `sandboxes` importaba `github`).
+**Decisión:** factory (sin sus pruebas) no importa ningún paquete de `integraciones/`. Lo que usa de
+ellas lo reexportan los managers con alias en su `types.go`: `issues` (`Issue`, `Card`, `Comment`, `Account`,
+`CloseReason`, `CloseCompleted`, `CloseNotPlanned`, `ErrUnauthorized`, `ErrAmbiguousBoard`), `sandboxes`
+(`Exit`, `GitState`) y `workspace` (`Commit`, `Author`, `ErrEmptySquash`). La regla la vigilan la regla
+`factory` de depguard y la prueba de arquitectura, y las pruebas de factory pueden seguir importando
+integraciones. Los managers tampoco importan lo que solo pasan: `git.Runner` y `git.Token` son alias de
+`proc.Runner` y `secret.Secret` en `integraciones/git` (`workspace` ya no importa `proc` ni `secret`),
+`workspace` compara las URL con su `sameURL` privada y no con `github.Repo` (ya no existe
+`Config.Repo`), y `sandboxes.Prefix` recibe el `config.Slug` del repositorio y no un `github.Repo`.
+**Alternativas descartadas:** tipos propios en cada manager en lugar de alias: aíslan de verdad la forma de los
+datos, pero obligan a reescribir muchos accesos y las pruebas (más de cien usos de `sbx.Exit` solo en las de
+`factory`). Capas estrictas con una lista de excepciones (cada capa solo importa la de al lado): más rígidas y
+con una lista larga de excepciones (`factory` a los protocolos, `infra` a las integraciones, las primitivas desde
+cualquiera). Dejarlo como estaba y solo documentar el diagrama. `Prefix` con un método `cfg.Slug()` de
+`config.Config`: las pruebas que construyen un `github.Repo` suelto tendrían que armar una `Config`.
+**Consecuencias:** un alias esconde el nombre del paquete pero el tipo es el mismo: si una integración cambia
+la forma de un tipo, factory lo nota, y un `errors.Is` sobre un alias de error sirve con el original. Un tipo o
+un error nuevo de una integración que factory necesite lleva su alias en el `types.go` del manager que habla
+con esa herramienta. Siguen siendo imports que se saltan capa, pero con razón: factory a los protocolos, cada
+manager a su herramienta, `infra` a las tres para clasificar sus errores, `sandboxes` a `lock` y `config` a
+`git`, `github` y `secret` por los tipos de `Config` (ver [capas](arquitectura.md)).
+
+## ADR-07 · El agente se ejecuta con un `Runner` neutro y claude es su implementación, en Protocolos
+
+**Contexto:** `claude` estaba en Integraciones pero no lanza nada (monta los argumentos de `claude -p` y lee su
+salida), y factory y telemetry dependían de sus tipos y funciones, así que cambiar el programa que ejecuta al
+agente (OpenCode, por ejemplo) obligaba a tocarlos.
+**Decisión:** `protocolos/agentrunner` define la interfaz `Runner` (`Command` y `Parse`) y los tipos neutros
+`Session`, `Usage`, `ModelUsage` y `ErrNoResult`; `protocolos/claude` es su implementación (`claude.Runner`).
+factory y telemetry usan solo `agentrunner`, y `cmd` crea la implementación y se la da a factory en
+`factory.Options.Runner` (no es un manager). `Session` conserva como opcionales lo propio de claude
+(`Subtype`, `PermissionDenials`, `Subagents`) y tiene un `Status` neutro que calcula cada implementación,
+también la cuota agotada (ver [agentrunner](../protocolos/agentrunner/agentrunner.md) y su
+[ADR.md](../protocolos/agentrunner/ADR.md)).
+**Alternativas descartadas:** dejar `claude` en Integraciones con una excepción para telemetry: no lanza nada y
+está atado a un programa concreto. Fusionarlo en `protocolos/agent`: mezcla el contrato del agente (qué se
+pide y qué contesta) con el programa que lo ejecuta. Quitar de `Session` lo propio de claude: cambiaría las
+líneas de telemetría.
+**Consecuencias:** cambiar de programa es añadir otro paquete junto a `claude` que implemente `Runner` y cambiar
+lo que crea `cmd`. Lo que `Command` hace con el nombre del skill en otro programa queda por decidir cuando
+exista la segunda implementación.

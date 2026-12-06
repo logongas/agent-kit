@@ -30,6 +30,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/logging"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/brain"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/claude"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
@@ -151,6 +152,7 @@ func engine(ctx context.Context, opts options, cleared []string, lockDir string,
 	f := factory.New(cfg, b, newManagers(cfg, b, run, opts.runOnce, log), texts, log, factory.Options{
 		RunOnce: opts.runOnce,
 		Filter:  factory.ParseFilter(opts.issueFilter),
+		Runner:  claude.Runner{},
 	})
 	return serve(ctx, f, log), ""
 }
@@ -166,8 +168,9 @@ func newManagers(cfg config.Config, b brain.Brain, run proc.Runner, runOnce bool
 		return retrier.Do(ctx, what, op)
 	}
 	clon := filepath.Join(cfg.Dir, "clon")
-	boxes := sandboxes.NewManager(sandboxes.New(sbx.New(run, clon), sandboxes.Prefix(cfg.Repo), clon, cfg.Network),
-		sandboxes.Prefix(cfg.Repo), sandboxes.LockDir, log, retry)
+	prefix := sandboxes.Prefix(config.Slug(cfg.Repo))
+	boxes := sandboxes.NewManager(sandboxes.New(sbx.New(run, clon), prefix, clon, cfg.Network),
+		prefix, sandboxes.LockDir, log, retry)
 	retrier = infra.NewRetrier(log, runOnce, boxes)
 	return factory.Managers{
 		Infra: retrier,
@@ -175,7 +178,6 @@ func newManagers(cfg config.Config, b brain.Brain, run proc.Runner, runOnce bool
 		Workspace: workspace.New(run, workspace.Config{
 			Dir:       clon,
 			URL:       cfg.Repo.URL(),
-			Repo:      cfg.Repo,
 			DevBranch: cfg.DevBranch,
 			Plans:     cfg.Plans,
 			Token:     cfg.Token,

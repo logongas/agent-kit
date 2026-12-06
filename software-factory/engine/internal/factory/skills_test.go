@@ -20,10 +20,10 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 
 	softwarefactory "github.com/logongas/agent-kit/software-factory"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
@@ -142,7 +142,7 @@ func newSkillsBench(t *testing.T) *skillsBench {
 		dir:    filepath.Join(root, "factoria"),
 		work:   filepath.Join(root, "work"),
 		locks:  t.TempDir(),
-		box:    sandboxes.IssueName(sandboxes.Prefix(skillsRepo), benchIssue),
+		box:    sandboxes.IssueName(sandboxes.Prefix(config.Slug(skillsRepo)), benchIssue),
 	}
 	setupGit(t, root, "clone", "-q", "--bare", "--no-hardlinks", cmp.Or(os.Getenv("SF_SKILLS_REPO"), skillsSource), origin)
 	setupGit(t, root, "clone", "-q", origin, s.work)
@@ -155,7 +155,7 @@ func newSkillsBench(t *testing.T) *skillsBench {
 	if s.texts, err = comment.New(); err != nil {
 		t.Fatal(err)
 	}
-	s.boxes = noDaemonRestart{sandboxes.New(sbx.New(proc.New(), clone), sandboxes.Prefix(skillsRepo), clone, []string{"**"})}
+	s.boxes = noDaemonRestart{sandboxes.New(sbx.New(proc.New(), clone), sandboxes.Prefix(config.Slug(skillsRepo)), clone, []string{"**"})}
 	s.holdDaemonLock(t)
 	_, tag, err := sandboxes.Template(s.brain)
 	if err != nil {

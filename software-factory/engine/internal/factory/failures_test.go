@@ -16,8 +16,9 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
-
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
+
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
@@ -615,7 +616,7 @@ func TestTopeRound(t *testing.T) {
 	}; !slices.Equal(e.gh.Writes, want) {
 		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
-	if _, kept := e.sbx.Boxes[sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n)]; kept || countCalls(e.sbx.Calls, "Run") != 0 {
+	if _, kept := e.sbx.Boxes[sandboxes.IssueName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), n)]; kept || countCalls(e.sbx.Calls, "Run") != 0 {
 		t.Errorf("sesiones %d y sandboxes %v; la ronda del tope no lanza agentes y borra el del issue", countCalls(e.sbx.Calls, "Run"), e.sbx.Boxes)
 	}
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 )
 
 // Filter es el filtro de -i: solo el issue Issue o, si es 0, solo los issues
@@ -25,7 +25,7 @@ func ParseFilter(s string) Filter {
 	return Filter{Author: s}
 }
 
-func (f Filter) match(issue github.Issue) bool {
+func (f Filter) match(issue issues.Issue) bool {
 	switch {
 	case f.Issue != 0:
 		return issue.Number == f.Issue
@@ -37,8 +37,8 @@ func (f Filter) match(issue github.Issue) bool {
 
 // choice es el issue que coge la vuelta, con su tarjeta. Sin candidatos, el vacío (issue.Number 0).
 type choice struct {
-	issue  github.Issue
-	card   github.Card
+	issue  issues.Issue
+	card   issues.Card
 	answer bool // está en Respondido: vuelta de respuesta
 }
 
@@ -56,17 +56,17 @@ type skip struct {
 // Backlog. Una tarjeta sin columna o en una columna que no es una fase ni de la fábrica (una fase
 // que ya no está en el Brain) se salta, como un bloqueo o la falta de permiso, y va a los skip: no
 // se coge hasta que la persona la mueva.
-func pick(cards []github.Card, issues []github.Issue, f Filter, canWrite func(string) bool, isPhase func(string) bool) (choice, []skip) {
-	byIssue := make(map[int]github.Card, len(cards))
+func pick(cards []issues.Card, list []issues.Issue, f Filter, canWrite func(string) bool, isPhase func(string) bool) (choice, []skip) {
+	byIssue := make(map[int]issues.Card, len(cards))
 	for _, c := range cards {
 		byIssue[c.Issue] = c
 	}
-	issues = slices.SortedStableFunc(slices.Values(issues), func(a, b github.Issue) int {
+	list = slices.SortedStableFunc(slices.Values(list), func(a, b issues.Issue) int {
 		return a.Created.Compare(b.Created)
 	})
 	var answer, loop choice
 	var skips []skip
-	for _, issue := range issues {
+	for _, issue := range list {
 		card, ok := byIssue[issue.Number]
 		if !ok || !f.match(issue) {
 			continue

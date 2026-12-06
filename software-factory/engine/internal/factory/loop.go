@@ -12,6 +12,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agentrunner"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/brain"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
@@ -42,6 +43,9 @@ var _ Factory = (*factory)(nil)
 type Options struct {
 	RunOnce bool // lo que tendría que esperar acaba con infra.ErrWouldWait
 	Filter  Filter
+	// Runner es el programa con el que se ejecuta a los agentes: lo crea main y la factoría no sabe
+	// cuál es.
+	Runner agentrunner.Runner
 }
 
 // Managers son los managers con los que trabaja la factoría, ya hechos: los crea main (el Retrier y el

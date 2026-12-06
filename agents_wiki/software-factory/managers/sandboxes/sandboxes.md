@@ -13,6 +13,9 @@ y de docker, que está en
 
 - [`names.go`](/software-factory/engine/internal/managers/sandboxes/names.go): `Prefix`, `IssueName`,
   `VerifyName` y `ParseName`.
+- [`types.go`](/software-factory/engine/internal/managers/sandboxes/types.go): los alias de `sbx.Exit` y
+  `sbx.GitState`, que salen en las firmas del manager, para que `factory` no importe `sbx` (ADR-06 de
+  [`comun/ADR.md`](../../comun/ADR.md)). Son los mismos tipos.
 - [`sandboxes.go`](/software-factory/engine/internal/managers/sandboxes/sandboxes.go): la interfaz
   `Sandboxes` (21 métodos: los 18 genéricos de `sbx.Client` más `SetTemplate`, `Ours` y `Prepare`) y
   `New(client, prefix, workspace, hosts)`, que recibe el prefijo ya hecho.
@@ -36,7 +39,7 @@ sandboxes, en
 
 - **Los nombres salen siempre de `Prefix`, `IssueName` y `VerifyName`, y se leen con `ParseName`**:
   ni `factory`, ni la limpieza, ni los fakes conocen su forma (ADR-01). `Prefix` parte del
-  `config.Slug` del repositorio y recorta siempre `<dueño>-<repo>` a 30 caracteres. El máximo de
+  `config.Slug` del repositorio (`Prefix(config.Slug(cfg.Repo))`: recibe el slug y no un `github.Repo`) y recorta siempre `<dueño>-<repo>` a 30 caracteres. El máximo de
   sbx (63) está en
   [el comportamiento de sbx](/agents_wiki/software-factory/integraciones/sbx/comportamiento-de-sbx.md).
 - **El saneado de los nombres es el de `config.Sanitize`** (`[a-z0-9-]`, minúsculas): `Slug` lo

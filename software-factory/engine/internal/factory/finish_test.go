@@ -16,8 +16,9 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
-
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
+
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
@@ -54,7 +55,7 @@ func netDoing(t *testing.T, out string, exit sbx.Exit) fakes.AgentFunc {
 // puede ir por byKind.
 func withNet(t *testing.T, e *startEnv, net fakes.AgentFunc, agents map[agent.Kind]fakes.AgentFunc) fakes.AgentFunc {
 	issue := byKind(t, agents)
-	prefix := sandboxes.Prefix(e.cfg.Repo)
+	prefix := sandboxes.Prefix(config.Slug(e.cfg.Repo))
 	return func(ctx context.Context, name, dir, home string, out, errw io.Writer, args []string) sbx.Exit {
 		if kind, _, _ := sandboxes.ParseName(prefix, name); kind == sandboxes.KindVerify {
 			return net(ctx, name, dir, home, out, errw, args)
@@ -206,7 +207,7 @@ func TestTerminatedWithTheSafetyNetFailing(t *testing.T) {
 			if written(e, "### Terminado") || written(e, "column") {
 				t.Errorf("escrituras = %q; sin ronda cerrar y sin mover la tarjeta", e.gh.Writes)
 			}
-			if box := sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n); len(e.sbx.Boxes) != 1 || e.sbx.Boxes[box] == nil {
+			if box := sandboxes.IssueName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), n); len(e.sbx.Boxes) != 1 || e.sbx.Boxes[box] == nil {
 				t.Errorf("sandboxes = %v; se esperaba solo el del issue, que sigue en el bucle", e.sbx.Boxes)
 			}
 			requireNetLine(t, e, n, phaseFinished, telemetry.ResultBad, tc.rc)
@@ -258,7 +259,7 @@ func TestSafetyNetWhenPrepareFails(t *testing.T) {
 // Un sandbox de una red de seguridad cortada se borra y la red va en uno nuevo.
 func TestSafetyNetRemovesAnOldSandbox(t *testing.T) {
 	e, f, n := workEnv(t, Options{RunOnce: true})
-	name := sandboxes.VerifyName(sandboxes.Prefix(e.cfg.Repo), workspace.IssueBranch(n))
+	name := sandboxes.VerifyName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), workspace.IssueBranch(n))
 	if err := e.sbx.Prepare(t.Context(), name, "develop", "refs/heads/develop"); err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +411,7 @@ func hookGit(e *startEnv, before func(args []string)) {
 
 // closeBoxes son los nombres del sandbox del issue n y del de la red de la rama de desarrollo.
 func closeBoxes(e *startEnv, n int) (issue, net string) {
-	prefix := sandboxes.Prefix(e.cfg.Repo)
+	prefix := sandboxes.Prefix(config.Slug(e.cfg.Repo))
 	return sandboxes.IssueName(prefix, n), sandboxes.VerifyName(prefix, e.cfg.DevBranch)
 }
 
@@ -742,7 +743,7 @@ func answerTurn(t *testing.T, e *startEnv, f *factory, n int) *turnCtx {
 	}
 	tc := &turnCtx{
 		issue:  e.gh.Issues[n-1].Issue,
-		box:    sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n),
+		box:    sandboxes.IssueName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), n),
 		item:   e.gh.CardOf(n).Item,
 		number: 1,
 		kind:   telemetry.KindAnswer,

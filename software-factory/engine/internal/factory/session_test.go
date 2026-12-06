@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/claude"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
@@ -28,6 +28,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agentrunner"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
@@ -71,7 +72,7 @@ func sessionTurn(t *testing.T, e *startEnv, f *factory, n int) (*turnCtx, string
 	}
 	tc := &turnCtx{
 		issue:  e.gh.Issues[n-1].Issue,
-		box:    sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n),
+		box:    sandboxes.IssueName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), n),
 		number: 1,
 		folder: testFolder,
 		log:    f.log,
@@ -394,20 +395,21 @@ func TestRunAgentInputHasOnlyTheFactoryComments(t *testing.T) {
 }
 
 func TestSessionResult(t *testing.T) {
-	success := claude.Session{Subtype: resultSuccess}
+	success := agentrunner.Session{Status: agentrunner.StatusOK, Subtype: resultSuccess}
 	schemaErr := errors.New("no cumple el esquema")
 	for _, tc := range []struct {
 		name      string
 		exit      sbx.Exit
-		session   claude.Session
+		session   agentrunner.Session
 		schemaErr error
 		want      string
 	}{
 		{"el límite del host manda sobre todo", sbx.Exit{TimedOut: true}, success, nil, resultTimeout},
-		{"124 dentro del sandbox, sin salida", sbx.Exit{Code: 124}, claude.Session{}, schemaErr, resultTimeout},
-		{"sin JSON manda sobre el esquema", sbx.Exit{}, claude.Session{}, schemaErr, resultNoJSON},
-		{"sin JSON con rc 1", sbx.Exit{Code: 1}, claude.Session{}, schemaErr, resultNoJSON},
-		{"el subtype manda sobre el esquema", sbx.Exit{}, claude.Session{Subtype: "error_max_turns", IsError: true}, schemaErr, "error_max_turns"},
+		{"124 dentro del sandbox, sin salida", sbx.Exit{Code: 124}, agentrunner.Session{}, schemaErr, resultTimeout},
+		{"sin JSON manda sobre el esquema", sbx.Exit{}, agentrunner.Session{}, schemaErr, resultNoJSON},
+		{"sin JSON con rc 1", sbx.Exit{Code: 1}, agentrunner.Session{}, schemaErr, resultNoJSON},
+		{"el subtype manda sobre el esquema", sbx.Exit{}, agentrunner.Session{Status: agentrunner.StatusError, Subtype: "error_max_turns", IsError: true}, schemaErr, "error_max_turns"},
+		{"la cuota agotada sigue al esquema, como success", sbx.Exit{}, agentrunner.Session{Status: agentrunner.StatusQuota, Subtype: resultSuccess, IsError: true}, schemaErr, resultNoSchema},
 		{"sin esquema", sbx.Exit{}, success, schemaErr, resultNoSchema},
 		{"success", sbx.Exit{}, success, nil, resultSuccess},
 		{"success con rc 1: el rc no es un resultado", sbx.Exit{Code: 1}, success, nil, resultSuccess},

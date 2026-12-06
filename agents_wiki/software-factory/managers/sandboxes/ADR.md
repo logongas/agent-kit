@@ -13,8 +13,9 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 `Sandboxes` (`fakes.Sandboxes`) de las pruebas tiene que dar los mismos nombres. sbx no acepta más de 63
 caracteres, y `<dueño>-<repo>` puede ser largo.
 **Decisión:**
-- `Prefix(repo github.Repo)` es una función pura exportada, que parte de `config.Slug` y de la
-  que `main` saca el prefijo que recibe `New`. Recorta
+- `Prefix(slug string)` es una función pura exportada, que recibe el `config.Slug` del repositorio
+  (quien la llama hace `Prefix(config.Slug(cfg.Repo))`) y de la que `main` saca el prefijo que recibe `New`.
+  Recibe el slug y no el `github.Repo` para que `sandboxes` no importe `github`. Recorta
   **siempre** `<dueño>-<repo>` a 30 caracteres, una sola vez, y deja el hash: el prefijo mide como mucho 38 y quedan 25 para `issue-` y los 19 dígitos de
   un int64.
 - `VerifyName` corta además el final de la rama si el nombre pasa de 63, y quita siempre los `-`
@@ -23,7 +24,9 @@ caracteres, y `<dueño>-<repo>` puede ser largo.
   usan estas funciones y no conocen la forma de los nombres.
 
 **Alternativas descartadas:** un método `Prefix()` en `Sandboxes`: sería un getter de un dato de
-configuración dentro de una interfaz de borde, y el fake podría inventarse otro prefijo. Recortar
+configuración dentro de una interfaz de borde, y el fake podría inventarse otro prefijo. Un método
+`Slug()` de `config.Config` que recibiera `Prefix`: las pruebas que construyen un `github.Repo` suelto
+tendrían que armar una `Config`. Recortar
 cada nombre por separado solo si pasa del límite, y reconocerlos por `-<hash>-`: los sandboxes de una
 factoría tendrían prefijos distintos y tres funciones conocerían la forma interna del prefijo. Un
 hash de la rama en el nombre de verificación: no hace falta, porque que dos ramas den el mismo

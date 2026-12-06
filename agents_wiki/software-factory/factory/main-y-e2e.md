@@ -18,8 +18,9 @@ vuelta del Engine entera.
 - **`main` es el único sitio que arma los managers con las herramientas de verdad**:
   `newManagers` crea el `infra.Retrier`, los managers `sandboxes`, `workspace` e `issues` (con
   `github.New` y `sbx.New`) y la comprobación de la máquina, y se los da a `factory.New`
-  (`factory.Managers`). `factory` no usa `proc`, `lock`, `github.New` ni `sbx.New`: lo comprueba la
-  prueba de arquitectura (ver [las capas](/agents_wiki/software-factory/comun/arquitectura.md)). El
+  (`factory.Managers`). `main` crea también el `Runner` de los agentes (`claude.Runner{}`) y se lo da en
+  `factory.Options.Runner`. `factory` no importa ninguna integración, ni `proc` ni `lock`: lo comprueban
+  depguard y la prueba de arquitectura (ver [las capas](/agents_wiki/software-factory/comun/arquitectura.md)). El
   `Retrier` y el manager de los sandboxes se necesitan el uno al otro, y `newManagers` lo resuelve
   con un `retry` que llama al `Retrier` cuando ya está hecho.
 - **Parar**: durante el arranque escribe «parada durante el arranque» y sale con 0. Un segundo

@@ -14,13 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/claude"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agentrunner"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/brain"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
@@ -73,8 +72,8 @@ const (
 // línea con ese resultado y descarta lo que haya que descartar. line no se toca fuera de runAgent y
 // land.
 type sessionOutcome struct {
-	session claude.Session // vacía si no hubo salida de claude
-	exit    sbx.Exit
+	session agentrunner.Session // vacía si no hubo salida del agente
+	exit    sandboxes.Exit
 	result  json.RawMessage // structured_output ya validado; nil si falló
 	fail    *infra.Failure  // timeout, rc, sin JSON, sin esquema...; nil si fue bien
 	quota   bool            // cuota agotada
@@ -126,12 +125,12 @@ func (f *factory) runAgent(ctx context.Context, t *turnCtx, kind agent.Kind, in 
 	o := sessionOutcome{exit: exit}
 	var result json.RawMessage
 	var schemaErr error
-	o.session, result, schemaErr = readOutput(kind, f.brain.Phases(), stdout)
+	o.session, result, schemaErr = readOutput(f.opts.Runner, kind, f.brain.Phases(), stdout)
 	if err := os.WriteFile(filepath.Clean(base+".txt"), []byte(o.session.Result), 0o600); err != nil {
 		return sessionOutcome{}, fmt.Errorf("guardar el texto de la sesión: %w", err)
 	}
 	res := sessionResult(exit, o.session, schemaErr)
-	if o.quota = o.session.QuotaExhausted(); !o.quota {
+	if o.quota = o.session.Status == agentrunner.StatusQuota; !o.quota {
 		if o.fail = sessionFailure(exit, res); o.fail == nil {
 			o.result = result
 		}
@@ -168,7 +167,7 @@ func (f *factory) fillInput(ctx context.Context, t *turnCtx, kind agent.Kind, in
 // con la marca), en su orden y sin marcas. Son los únicos que ve el agente: los demás, también los
 // de la cuenta del token sin la marca, son de personas y en un repositorio público pueden llevar
 // instrucciones. Sin ninguno, una lista vacía: el agente ve [] y no null.
-func factoryComments(comments []github.Comment, account string) []agent.Comment {
+func factoryComments(comments []issues.Comment, account string) []agent.Comment {
 	out := []agent.Comment{}
 	for _, c := range comments {
 		if comment.IsFactory(c.Body, c.Author, account) {
@@ -224,10 +223,10 @@ func (f *factory) copyInput(ctx context.Context, t *turnCtx, kind agent.Kind, in
 	return extra[schemaPath(kind)], err
 }
 
-// launch lanza claude con el skill de spec y el esquema schema en el sandbox de la vuelta, con su
+// launch lanza el agente con el skill de spec y el esquema schema en el sandbox de la vuelta, con su
 // stdout en <base>.json y su stderr en <base>.err, escritos según llegan, y devuelve cómo ha
 // acabado y su stdout.
-func (f *factory) launch(ctx context.Context, t *turnCtx, spec brain.Spec, schema []byte, base string) (exit sbx.Exit, stdout []byte, err error) {
+func (f *factory) launch(ctx context.Context, t *turnCtx, spec brain.Spec, schema []byte, base string) (exit sandboxes.Exit, stdout []byte, err error) {
 	out, err := create(base + ".json")
 	if err != nil {
 		return exit, nil, err
@@ -238,7 +237,7 @@ func (f *factory) launch(ctx context.Context, t *turnCtx, spec brain.Spec, schem
 		return exit, nil, err
 	}
 	defer func() { err = errors.Join(err, errw.Close()) }()
-	args := claude.Args(spec.Skill, "~/"+inputPath, spec.Model, schema)
+	args := f.opts.Runner.Command(spec.Skill, "~/"+inputPath, spec.Model, schema)
 	exit, err = f.runInBox(ctx, t, t.box, "lanzar el agente "+spec.Skill, spec.Timeout, out, errw, args...)
 	if err != nil {
 		return exit, nil, err
@@ -254,8 +253,8 @@ func (f *factory) launch(ctx context.Context, t *turnCtx, spec brain.Spec, schem
 // what. infra solo repite si sbx no ha podido lanzar la orden, así que cada intento empieza con los
 // ficheros vacíos: lo escrito no es de la orden. Si la orden ha acabado por el límite aunque no se
 // haya podido parar el sandbox, no es error: repetirla sería lanzarla entera otra vez.
-func (f *factory) runInBox(ctx context.Context, t *turnCtx, box, what string, limit time.Duration, out, errw *os.File, args ...string) (sbx.Exit, error) {
-	var exit sbx.Exit
+func (f *factory) runInBox(ctx context.Context, t *turnCtx, box, what string, limit time.Duration, out, errw *os.File, args ...string) (sandboxes.Exit, error) {
+	var exit sandboxes.Exit
 	err := f.infra(ctx, what, func(ctx context.Context) error {
 		if err := rewind(out, errw); err != nil {
 			return err
@@ -297,33 +296,32 @@ func rewind(files ...*os.File) error {
 	return nil
 }
 
-// readOutput lee el stdout de claude: la sesión y su structured_output validado con el esquema de
+// readOutput lee el stdout del agente con runner: la sesión y su structured_output validado con el esquema de
 // kind. schemaErr es por qué no cumple el esquema.
-func readOutput(kind agent.Kind, phases []string, stdout []byte) (s claude.Session, result json.RawMessage, schemaErr error) {
-	// Sin objeto de resultado, ParseOutput da la sesión vacía, que es «sin JSON» (sessionResult).
-	s, _ = claude.ParseOutput(stdout)
+func readOutput(runner agentrunner.Runner, kind agent.Kind, phases []string, stdout []byte) (s agentrunner.Session, result json.RawMessage, schemaErr error) {
+	// Sin sesión, Parse da la vacía, que es «sin JSON» (sessionResult).
+	s, _ = runner.Parse(stdout)
 	result, schemaErr = agent.Decode[json.RawMessage](kind, phases, s.Structured)
 	return s, result, schemaErr
 }
 
-// noOutput dice si claude no ha dejado un objeto de resultado: la sesión está vacía, porque claude
-// siempre escribe subtype.
-func noOutput(s claude.Session) bool {
-	return s.Subtype == ""
+// noOutput dice si el agente no ha dejado ninguna sesión.
+func noOutput(s agentrunner.Session) bool {
+	return s.Status == agentrunner.StatusNone
 }
 
 // sessionResult es el resultado de una sesión en su línea de telemetría, en este orden: timeout
 // (124 dentro del sandbox o el límite del host; sandbox ya pone TimedOut con el 124, pero la
-// función no lo da por hecho), sin JSON (la sesión vacía, sin objeto de resultado), el subtype de
-// claude si no es success, sin esquema (schemaErr: structured_output falta o no cumple el esquema)
+// función no lo da por hecho), sin JSON (la sesión vacía, sin salida), el subtype de la sesión si ha
+// acabado en error (la cuota agotada cuenta como acabada: su línea sigue al esquema), sin esquema (schemaErr: structured_output falta o no cumple el esquema)
 // y success.
-func sessionResult(exit sbx.Exit, session claude.Session, schemaErr error) string {
+func sessionResult(exit sandboxes.Exit, session agentrunner.Session, schemaErr error) string {
 	switch {
 	case exit.TimedOut || exit.Code == 124:
 		return resultTimeout
 	case noOutput(session):
 		return resultNoJSON
-	case session.Subtype != resultSuccess:
+	case session.Status == agentrunner.StatusError:
 		return session.Subtype
 	case schemaErr != nil:
 		return resultNoSchema
@@ -335,7 +333,7 @@ func sessionResult(exit sbx.Exit, session claude.Session, schemaErr error) strin
 // (sessionResult), o nil si ha ido bien. Primero el timeout; con un código
 // distinto de 0, el motivo es «rc N» aunque la salida diga otra cosa; si no, el resultado de la
 // línea (sin JSON, el subtype o sin esquema).
-func sessionFailure(exit sbx.Exit, res string) *infra.Failure {
+func sessionFailure(exit sandboxes.Exit, res string) *infra.Failure {
 	switch {
 	case res == resultTimeout:
 		return &infra.Failure{Reason: resultTimeout}
@@ -463,7 +461,7 @@ func landFailure(c landCheck, bad []string) *infra.Failure {
 // descartado sus commits. La línea de la sesión se escribe siempre, salvo con la parada. En
 // fusionar, si descarta un merge hecho con bloques de conflicto, deja esos ficheros en t.blocks
 // para la ronda conflictos.
-func (f *factory) land(ctx context.Context, t *turnCtx, kind agent.Kind, before string, s sessionOutcome) ([]git.Commit, error) {
+func (f *factory) land(ctx context.Context, t *turnCtx, kind agent.Kind, before string, s sessionOutcome) ([]workspace.Commit, error) {
 	b, err := f.bring(ctx, t, kind, before)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -506,11 +504,11 @@ func (f *factory) land(ctx context.Context, t *turnCtx, kind agent.Kind, before 
 
 // brought es lo que land ha traído del sandbox y lo que ha visto en ello.
 type brought struct {
-	check     landCheck    // sin failed ni answer, que son de la sesión
-	sha       string       // issue-N en el sandbox
-	commits   []git.Commit // los de la sesión (SessionCommits), si desciende de before
-	forbidden []string     // los ficheros que el agente no podía tocar
-	blocks    []string     // en fusionar, los ficheros con bloques de conflicto del merge hecho
+	check     landCheck          // sin failed ni answer, que son de la sesión
+	sha       string             // issue-N en el sandbox
+	commits   []workspace.Commit // los de la sesión (SessionCommits), si desciende de before
+	forbidden []string           // los ficheros que el agente no podía tocar
+	blocks    []string           // en fusionar, los ficheros con bloques de conflicto del merge hecho
 }
 
 // bring comprueba que el sandbox está en issue-N y sin nada a medias y, si es así, trae su issue-N
@@ -575,7 +573,7 @@ func (f *factory) bring(ctx context.Context, t *turnCtx, kind agent.Kind, before
 
 // gitState lee el estado de git del sandbox de la vuelta y dice si es válido: en issue-N y sin
 // ninguna operación de git a medias.
-func (f *factory) gitState(ctx context.Context, t *turnCtx) (state sbx.GitState, ok bool, err error) {
+func (f *factory) gitState(ctx context.Context, t *turnCtx) (state sandboxes.GitState, ok bool, err error) {
 	err = f.infra(ctx, "mirar el estado de git del sandbox", func(ctx context.Context) error {
 		var err error
 		state, err = f.boxes.GitState(ctx, t.box)
@@ -586,7 +584,7 @@ func (f *factory) gitState(ctx context.Context, t *turnCtx) (state sbx.GitState,
 
 // head es el HEAD de issue-N tras subir commits, los que ha devuelto land (del más nuevo al más
 // viejo) sobre before.
-func head(commits []git.Commit, before string) string {
+func head(commits []workspace.Commit, before string) string {
 	if len(commits) == 0 {
 		return before
 	}
@@ -596,7 +594,7 @@ func head(commits []git.Commit, before string) string {
 // commentCommits son los commits como los da git log (del más nuevo al más viejo), de land o de Log,
 // como los enseña un comentario: del más viejo al más nuevo, como git log --reverse en la versión en
 // bash.
-func commentCommits(commits []git.Commit) []comment.Commit {
+func commentCommits(commits []workspace.Commit) []comment.Commit {
 	out := make([]comment.Commit, len(commits))
 	for i, c := range commits {
 		out[len(commits)-1-i] = comment.Commit{SHA: c.SHA, Subject: c.Subject}

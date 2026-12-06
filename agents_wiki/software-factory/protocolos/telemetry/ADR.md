@@ -50,14 +50,14 @@ puntero de `agent.Usage`.
 **Consecuencias:** si una versión de claude dejara de traer otro campo de `tokens`, saldría `0` y
 no `null`; habría que hacerlo puntero en `Tokens` y en `agent.Usage` a la vez.
 
-## ADR-04 · `Lines` salta las líneas con un campo de otro tipo, al revés que ADR-03 de `integraciones/claude/ADR.md`
+## ADR-04 · `Lines` salta las líneas con un campo de otro tipo, al revés que ADR-03 de `protocolos/claude/ADR.md`
 
 **Contexto:** el `telemetria.jsonl` puede tener una línea cortada (el Engine se cayó al escribir) o
-editada a mano. ADR-03 de `integraciones/claude/ADR.md` tolera un campo de otro tipo en la salida de claude.
+editada a mano. ADR-03 de `protocolos/claude/ADR.md` tolera un campo de otro tipo en la salida de claude.
 **Decisión:** `Lines` salta toda línea que no sea un objeto JSON (también `null`, `42` o una línea
 cortada) y toda línea con un campo de otro tipo; los campos desconocidos se aceptan
 (`/software-factory/engine/internal/protocolos/telemetry/file.go`).
-**Alternativas descartadas:** tolerar el campo de otro tipo como ADR-03 de `integraciones/claude/ADR.md`: aquella es para la salida
+**Alternativas descartadas:** tolerar el campo de otro tipo como ADR-03 de `protocolos/claude/ADR.md`: aquella es para la salida
 de claude, que el Engine no controla; este fichero lo escribe el Engine, y una línea a medio leer
 daría cuentas engañosas (una `vuelta` a 0, un `resultado` vacío). Fallar con la primera línea rota:
 un issue se quedaría sin poder contar vueltas por una línea.

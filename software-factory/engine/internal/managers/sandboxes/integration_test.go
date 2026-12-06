@@ -13,6 +13,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
 
 // Las pruebas de integración lanzan sbx de verdad y solo crean y borran sandboxes con el prefijo
@@ -34,7 +35,7 @@ func requireSbx(t *testing.T) string {
 	if os.Getenv("SF_IT_SBX") != "1" {
 		t.Skip("sin SF_IT_SBX=1")
 	}
-	prefix := Prefix(itRepo)
+	prefix := Prefix(config.Slug(itRepo))
 	if !strings.HasPrefix(prefix, "sfit-t20-") {
 		t.Fatalf("prefijo de prueba %q, quiere uno que empiece por sfit-t20-", prefix)
 	}
@@ -43,7 +44,7 @@ func requireSbx(t *testing.T) string {
 
 // newSandboxes devuelve los sandboxes de itRepo sobre el clon ws, con sbx de verdad.
 func newSandboxes(ws string, hosts []string) Sandboxes {
-	return New(sbx.New(proc.New(), ws), Prefix(itRepo), ws, hosts)
+	return New(sbx.New(proc.New(), ws), Prefix(config.Slug(itRepo)), ws, hosts)
 }
 
 // sbxIT lanza sbx --no-input args, sin entrada, y devuelve su salida.
@@ -71,7 +72,7 @@ func create(t *testing.T, s Sandboxes, name, ws string) error {
 // que ya no está. Se llama antes de crearlo, y solo con nombres del prefijo de prueba.
 func removeAtEnd(t *testing.T, s Sandboxes, name string) {
 	t.Helper()
-	prefix := Prefix(itRepo)
+	prefix := Prefix(config.Slug(itRepo))
 	if !strings.HasPrefix(name, prefix) {
 		t.Fatalf("la prueba solo crea sandboxes con el prefijo %q, no %q", prefix, name)
 	}

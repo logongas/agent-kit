@@ -12,9 +12,10 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
@@ -364,7 +365,7 @@ func TestRespondAppliesPendingToDoubts(t *testing.T) {
 	if _, err := fakes.RunGit(t.Context(), e.origin, "merge-base", "--is-ancestor", dev, workspace.IssueBranch(n)); err == nil {
 		t.Errorf("issue-1 contiene %s: la vuelta de respuesta ha traído la rama de desarrollo", dev)
 	}
-	requireBoxAt(t, e, &turnCtx{issue: e.gh.Issues[n-1].Issue, box: sandboxes.IssueName(sandboxes.Prefix(e.cfg.Repo), n)}, resolved)
+	requireBoxAt(t, e, &turnCtx{issue: e.gh.Issues[n-1].Issue, box: sandboxes.IssueName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), n)}, resolved)
 	if got, want := sessionResults(t, e, n), []string{string(agent.AnswersDoubts) + " " + resultSuccess}; !slices.Equal(got, want) {
 		t.Errorf("sesiones = %q, se esperaba %q", got, want)
 	}

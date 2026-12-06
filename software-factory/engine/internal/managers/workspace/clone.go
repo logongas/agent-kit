@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
@@ -151,10 +152,17 @@ func (m *Manager) checkOrigin(ctx context.Context) error {
 		return err
 	}
 	// cfg.URL es la URL de la que se clona: la del repositorio o, en las pruebas, el bare.
-	if u != m.cfg.URL && !m.cfg.Repo.SameURL(u) {
+	if !sameURL(u, m.cfg.URL) {
 		return &fatalError{fmt.Errorf("la carpeta de trabajo es de otro repositorio (origin %s, configurado %s): usa otra carpeta_trabajo o borra la vieja entera, clon/ e issues/", u, m.cfg.URL)}
 	}
 	return nil
+}
+
+// sameURL dice si a y b son la misma URL de repositorio: sin distinguir mayúsculas, como GitHub, y
+// con o sin el .git final.
+func sameURL(a, b string) bool {
+	norm := func(u string) string { return strings.TrimSuffix(strings.ToLower(u), ".git") }
+	return norm(a) == norm(b)
 }
 
 // emptyClone vacía la carpeta del clon para el arreglo. Un enlace o un fichero en su sitio no se

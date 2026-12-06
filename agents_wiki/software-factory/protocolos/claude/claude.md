@@ -1,19 +1,26 @@
 ---
-description: Qué es el cliente de claude (paquete claude) y cómo es la salida de claude -p --output-format json y cómo la lee el Engine (Args monta la orden, ParseOutput y Session leen structured_output, --verbose, telemetría, una sesión success cortada con stop_reason tool_use, campos con otro tipo), cómo se reconoce la cuota agotada (QuotaExhausted) y cómo se sacan salidas reales de claude para las pruebas.
+description: "Qué es el paquete claude (la implementación de agentrunner.Runner para claude -p: Command monta la orden, Parse lee structured_output y calcula el Status, incluida la cuota agotada), cómo es la salida de claude -p --output-format json y cómo la lee el Engine (--verbose, telemetría, una sesión success cortada con stop_reason tool_use, campos con otro tipo), cómo se reconoce la cuota agotada y cómo se sacan salidas reales de claude para las pruebas."
 ---
 
-# El cliente de `claude` (salida de `claude -p`)
+# `claude`: la implementación de `Runner` para `claude -p`
 
-El paquete [`claude`](/software-factory/engine/internal/integraciones/claude/doc.go) monta la orden de
-`claude -p` y lee su salida; no la lanza: quien la lanza en el sandbox, con sus límites y sus ficheros
-de salida, es `factory`. No sabe nada del contrato de los agentes: el `structured_output` lo devuelve
-tal cual.
+El paquete [`claude`](/software-factory/engine/internal/protocolos/claude/doc.go) es la implementación de
+la interfaz `agentrunner.Runner` para `claude -p`: monta la orden y lee su salida; no la lanza: quien
+la lanza en el sandbox, con sus límites y sus ficheros de salida, es `factory`. Está en Protocolos y no
+en Integraciones porque no lanza nada ni habla con ninguna herramienta (ADR-07 de
+[`comun/ADR.md`](../../comun/ADR.md)). La interfaz y los tipos que devuelve, que no dependen de
+`claude`, están en [agentrunner](../agentrunner/agentrunner.md). `claude` no sabe nada del contrato
+de los agentes: el `structured_output` lo devuelve tal cual.
 
-- [`args.go`](/software-factory/engine/internal/integraciones/claude/args.go): `Args(skill, input, model, schema)` da los argumentos de `claude -p`
-  (el skill sobre el fichero de entrada, `--model`, `--dangerously-skip-permissions`,
-  `--output-format json` y `--json-schema`).
-- [`session.go`](/software-factory/engine/internal/integraciones/claude/session.go): `ParseOutput` y `Session` (con `Usage`, `ModelUsage`, `ErrNoResult`
-  y `QuotaExhausted`), que leen la salida.
+- [`args.go`](/software-factory/engine/internal/protocolos/claude/args.go): `Runner.Command(skill, input,
+  model, schema)` da los argumentos de `claude -p` (el skill sobre el fichero de entrada, `--model`,
+  `--dangerously-skip-permissions`, `--output-format json` y `--json-schema`).
+- [`session.go`](/software-factory/engine/internal/protocolos/claude/session.go): `Runner.Parse` lee la
+  salida y da una `agentrunner.Session`, con su `Status`. Lo que es propio de la salida de claude
+  (`resultObject`, `modelUsage`, `quotaExhausted`) es privado de este paquete.
+
+`Command` pone el skill tal cual como `/<skill> <input>`: qué hacer con el nombre del skill cuando exista otra
+implementación (OpenCode los llama de otra forma) queda abierto, y no hay una segunda implementación.
 
 Aquí va lo que no se ve ahí. Los esquemas que se le pasan a `claude` con `--json-schema` y el contrato con los
 agentes están en [agent](/agents_wiki/software-factory/protocolos/agent/agent.md).
@@ -47,12 +54,22 @@ No se ha podido provocar: la forma sale del esquema del mensaje result y del có
 `usage_limit_reached` y `result` `You've hit your <límite> · resets <hora>`. `api_error` está
 marcado `@internal` en Claude Code, que dice que un valor desconocido se trate como ausente.
 
-- Cómo lo reconoce `QuotaExhausted` y por qué, en ADR-01 de [ADR.md](ADR.md). Si `api_error` viene,
-  manda él: un `429` cualquiera **no** es cuota (también lo dan la limitación temporal del servidor y
-  la política de la organización).
+- Cómo lo reconoce `quotaExhausted` (privada de `session.go`, que da `StatusQuota`) y por qué, en ADR-01
+  de [ADR.md](ADR.md). Si `api_error` viene, manda él: un `429` cualquiera **no** es cuota (también lo dan
+  la limitación temporal del servidor y la política de la organización).
 - `model_requires_usage_credits` es fallo, no cuota (ADR-02).
 - Si una versión nueva de claude cambia `api_error` o el texto de `result`, se cambia solo
-  `QuotaExhausted`, que es la única que sabe esto.
+  `quotaExhausted`, que es la única que sabe esto: quien usa la sesión solo mira `Status`.
+
+### Cómo se calcula el `Status`
+
+`Parse` traduce la salida al `agentrunner.Status` de la sesión (`resultObject.status`), en este orden:
+
+1. Cuota agotada: `StatusQuota`.
+2. Sin `subtype` (claude siempre lo escribe): `StatusNone`, que es el valor cero y quiere decir que no hay sesión.
+3. `subtype` `success`: `StatusOK`, también con `is_error` por un error de la API que no es cuota: lo que
+   dice la sesión es `IsError`, y el resultado de la línea de telemetría lo decide `factory`.
+4. Cualquier otro `subtype` (`error_max_turns`…): `StatusError`, y el motivo es `Session.Subtype`.
 
 ## La opción `--json-schema` en la versión de claude
 
@@ -67,11 +84,11 @@ en cada rama) son reglas para quien toca un esquema y están en
 ## Cómo se prueba
 
 ```bash
-go test ./engine/internal/integraciones/claude/...
+go test ./engine/internal/protocolos/claude/...
 ```
 
-`Args` se prueba en `args_test.go`; `ParseOutput` y `QuotaExhausted`, en `session_test.go` con las
-`testdata/salida-*.json` de [`claude/testdata/`](/software-factory/engine/internal/integraciones/claude/testdata/): son salidas reales de
+`Command` se prueba en `args_test.go`; `Parse`, el `Status` y la cuota, en `session_test.go` con las
+`testdata/salida-*.json` de [`claude/testdata/`](/software-factory/engine/internal/protocolos/claude/testdata/): son salidas reales de
 `claude -p` sacadas en un sandbox de usar y tirar, salvo `salida-cuota-sintetica.json`, construida a
 mano con la forma de arriba sobre una salida real de error de API. Para sacar otras:
 

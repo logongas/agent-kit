@@ -2,9 +2,6 @@ package arquitectura
 
 import (
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,13 +24,14 @@ var layers = map[string]int{
 	"integraciones/git":    2,
 	"integraciones/github": 2,
 	"integraciones/sbx":    2,
-	"integraciones/claude": 2,
 
-	"protocolos/config":    3,
-	"protocolos/brain":     3,
-	"protocolos/comment":   3,
-	"protocolos/telemetry": 3,
-	"protocolos/agent":     3,
+	"protocolos/config":      3,
+	"protocolos/brain":       3,
+	"protocolos/comment":     3,
+	"protocolos/telemetry":   3,
+	"protocolos/agent":       3,
+	"protocolos/agentrunner": 3,
+	"protocolos/claude":      3,
 
 	"managers/infra":     4,
 	"managers/issues":    4,
@@ -177,22 +175,21 @@ func TestLayers(t *testing.T) {
 }
 
 // factoryPath es el paquete de la SF, que no habla con las herramientas: lo que necesita de ellas lo
-// hacen los managers, que main crea.
+// hacen los managers, que main crea, y los tipos y errores que salen en sus firmas los reexportan
+// ellos (types.go).
 const factoryPath = "internal/factory"
 
 // factoryDenied son los paquetes que factory (sin sus pruebas) no importa: lanzar órdenes y los
 // cerrojos de la máquina son de los managers.
 var factoryDenied = []string{"internal/primitivas/proc", "internal/primitivas/lock"}
 
-// factoryTools son los paquetes de integraciones de los que factory usa solo tipos y errores
-// (github.Issue, sbx.Exit, github.ErrUnauthorized...) y, de lo que lanza algo, nada: cada uno con lo
-// que no puede usar, que es lo que construye las herramientas (New) y lo que se les pide (Client).
-var factoryTools = map[string][]string{
-	"github": {"New", "Client"},
-	"sbx":    {"New", "Client"},
-}
+// toolsPrefix es la carpeta de las integraciones, de la que factory (sin sus pruebas) no importa
+// ningún paquete.
+const toolsPrefix = "internal/integraciones/"
 
-// checkFactory devuelve las violaciones de las reglas de factory sobre lo que importa.
+// checkFactory devuelve las violaciones de las reglas de factory sobre lo que importa: ninguna
+// integración, ni proc ni lock. Sus pruebas sí pueden importar integraciones, y no se miran aquí
+// (pkg.imports no las lleva).
 func checkFactory(pkgs []pkg) []string {
 	var bad []string
 	for _, p := range pkgs {
@@ -200,7 +197,10 @@ func checkFactory(pkgs []pkg) []string {
 			continue
 		}
 		for _, imp := range p.imports {
-			if slices.Contains(factoryDenied, imp) {
+			switch {
+			case strings.HasPrefix(imp, toolsPrefix):
+				bad = append(bad, p.path+": importa "+imp+": las integraciones las usan los managers, no factory")
+			case slices.Contains(factoryDenied, imp):
 				bad = append(bad, p.path+": importa "+imp+": lo usan los managers, no factory")
 			}
 		}
@@ -208,60 +208,26 @@ func checkFactory(pkgs []pkg) []string {
 	return bad
 }
 
-// checkFactoryTools devuelve los usos de lo que factoryTools prohíbe en el fuente src (de file) de factory.
-func checkFactoryTools(file string, src any) ([]string, error) {
-	f, err := parser.ParseFile(token.NewFileSet(), file, src, 0)
-	if err != nil {
-		return nil, err
-	}
-	var bad []string
-	ast.Inspect(f, func(n ast.Node) bool {
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok {
-			return true
-		}
-		if id, ok := sel.X.(*ast.Ident); ok && slices.Contains(factoryTools[id.Name], sel.Sel.Name) {
-			bad = append(bad, fmt.Sprintf("%s: usa %s.%s: factory solo usa tipos y errores de %s", file, id.Name, sel.Sel.Name, id.Name))
-		}
-		return true
-	})
-	return bad, nil
-}
-
 func TestFactoryDoesNotTouchTheTools(t *testing.T) {
 	for _, msg := range checkFactory(goList(t)) {
 		t.Error(msg)
 	}
-	files, err := filepath.Glob(filepath.Join(moduleDir(t), "engine", factoryPath, "*.go"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("los ficheros de factory: %v, %d", err, len(files))
-	}
-	for _, file := range files {
-		if strings.HasSuffix(file, "_test.go") {
-			continue
-		}
-		bad, err := checkFactoryTools(file, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, msg := range bad {
-			t.Error(msg)
-		}
-	}
 }
 
 func TestCheckFactoryDetectsTools(t *testing.T) {
-	got := checkFactory([]pkg{{path: factoryPath, imports: []string{"internal/primitivas/proc", "internal/primitivas/lock", "internal/integraciones/github"}}})
-	if len(got) != 2 {
-		t.Errorf("checkFactory = %q; quiere las dos importaciones de proc y lock", got)
+	got := checkFactory([]pkg{{path: factoryPath, imports: []string{
+		"internal/primitivas/proc", "internal/primitivas/lock", "internal/integraciones/github", "internal/integraciones/sbx",
+		"internal/managers/issues", "internal/protocolos/agentrunner",
+	}}})
+	if len(got) != 4 {
+		t.Errorf("checkFactory = %q; quiere las importaciones de proc, lock, github y sbx", got)
 	}
-	if bad := checkFactory([]pkg{{path: "internal/managers/sandboxes", imports: []string{"internal/primitivas/lock"}}}); len(bad) != 0 {
-		t.Errorf("los managers sí pueden importar lock: %q", bad)
+	// Las pruebas de factory sí pueden importar integraciones: van en tests, no en imports.
+	if bad := checkFactory([]pkg{{path: factoryPath, imports: []string{"internal/managers/issues"}, tests: []string{"internal/integraciones/sbx"}}}); len(bad) != 0 {
+		t.Errorf("las pruebas de factory sí pueden importar integraciones: %q", bad)
 	}
-	src := "package factory\nvar _ = github.New\nvar _ github.Client\nvar _ sbx.Exit\nvar _ = github.ErrUnauthorized\nvar _ = sbx.New\n"
-	bad, err := checkFactoryTools("x.go", src)
-	if err != nil || len(bad) != 3 {
-		t.Errorf("checkFactoryTools = %q, %v; quiere github.New, github.Client y sbx.New", bad, err)
+	if bad := checkFactory([]pkg{{path: "internal/managers/sandboxes", imports: []string{"internal/primitivas/lock", "internal/integraciones/sbx"}}}); len(bad) != 0 {
+		t.Errorf("los managers sí pueden importar lock y integraciones: %q", bad)
 	}
 }
 

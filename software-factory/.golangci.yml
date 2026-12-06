@@ -59,6 +59,8 @@ linters:
           list-mode: lax
           files:
             - "**/engine/internal/protocolos/agent/**"
+            - "**/engine/internal/protocolos/agentrunner/**"
+            - "**/engine/internal/protocolos/claude/**"
             - "**/engine/internal/protocolos/comment/**"
             - "**/engine/internal/protocolos/telemetry/**"
             - "**/engine/internal/protocolos/brain/**"
@@ -74,7 +76,7 @@ linters:
             - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/managers
               desc: los protocolos no importan managers
         config:
-          # config tiene tipos de git y github (Repo, Author), pero no los lanza.
+          # config tiene tipos de git y github (Repo, Author) y de secret (Secret), pero no los lanza.
           list-mode: lax
           files:
             - "**/engine/internal/protocolos/config/**"
@@ -126,6 +128,16 @@ linters:
           deny:
             - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/factory
               desc: los managers no importan factory
+        # factory (sin sus pruebas) no importa integraciones (ADR-06 de comun/ADR.md): lo que usa de ellas
+        # (tipos, constantes y errores) lo reexportan los managers en su types.go.
+        factory:
+          list-mode: lax
+          files:
+            - "**/engine/internal/factory/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/integraciones
+              desc: factory no importa integraciones; los managers reexportan lo que necesita (types.go)
         nadie-importa-cmd:
           list-mode: lax
           files:

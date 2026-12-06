@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agentrunner"
 )
 
 // decidePhaseOutput es el structured_output (y el result) de las salidas con éxito de testdata.
@@ -16,18 +18,18 @@ const decidePhaseOutput = `{"version":1,"fase":"Implementando","motivo":"prueba"
 // outputFiles son las salidas reales de claude -p --output-format json de testdata (la de cuota,
 // construida a mano), con la Session que tienen que dar y si son cuota agotada.
 var outputFiles = []struct {
-	file  string
-	want  Session
-	quota bool
+	file string
+	want agentrunner.Session
 }{
 	{
 		file: "salida-exito.json",
-		want: Session{
+		want: agentrunner.Session{
+			Status:     agentrunner.StatusOK,
 			Subtype:    "success",
 			Result:     decidePhaseOutput,
 			Structured: []byte(decidePhaseOutput),
-			Usage:      Usage{Input: 6, Output: 381, CacheRead: 60384, CacheWrite: 32569, Thinking: new(int64(0))},
-			Models: map[string]ModelUsage{
+			Usage:      agentrunner.Usage{Input: 6, Output: 381, CacheRead: 60384, CacheWrite: 32569, Thinking: new(int64(0))},
+			Models: map[string]agentrunner.ModelUsage{
 				"claude-sonnet-5-5": {CostUSD: 0.1972254, Input: 8, Output: 385, CacheRead: 60384, CacheWrite: 55387},
 			},
 			CostUSD:           new(0.1972254),
@@ -42,12 +44,13 @@ var outputFiles = []struct {
 	{
 		// Con --verbose: array de eventos con el result al final.
 		file: "salida-array.json",
-		want: Session{
+		want: agentrunner.Session{
+			Status:     agentrunner.StatusOK,
 			Subtype:    "success",
 			Result:     decidePhaseOutput,
 			Structured: []byte(decidePhaseOutput),
-			Usage:      Usage{Input: 2, Output: 125, CacheRead: 23209, CacheWrite: 4759, Thinking: new(int64(0))},
-			Models: map[string]ModelUsage{
+			Usage:      agentrunner.Usage{Input: 2, Output: 125, CacheRead: 23209, CacheWrite: 4759, Thinking: new(int64(0))},
+			Models: map[string]agentrunner.ModelUsage{
 				"claude-sonnet-5-5": {CostUSD: 0.022610900000000003, Input: 2, Output: 125, CacheRead: 23209, CacheWrite: 4759},
 			},
 			CostUSD:           new(0.022610900000000003),
@@ -62,11 +65,12 @@ var outputFiles = []struct {
 	{
 		// Sin --json-schema: no hay structured_output.
 		file: "salida-sin-structured.json",
-		want: Session{
+		want: agentrunner.Session{
+			Status:  agentrunner.StatusOK,
 			Subtype: "success",
 			Result:  "¡Hola! ¿En qué te puedo ayudar hoy?",
-			Usage:   Usage{Input: 2, Output: 26, CacheRead: 11721, CacheWrite: 15607, Thinking: new(int64(0))},
-			Models: map[string]ModelUsage{
+			Usage:   agentrunner.Usage{Input: 2, Output: 26, CacheRead: 11721, CacheWrite: 15607, Thinking: new(int64(0))},
+			Models: map[string]agentrunner.ModelUsage{
 				"claude-sonnet-5-5": {CostUSD: 0.0638641, Input: 2, Output: 26, CacheRead: 11721, CacheWrite: 15607},
 			},
 			CostUSD:           new(0.0638641),
@@ -80,11 +84,12 @@ var outputFiles = []struct {
 	},
 	{
 		file: "salida-max-turns.json",
-		want: Session{
+		want: agentrunner.Session{
+			Status:  agentrunner.StatusError,
 			Subtype: "error_max_turns",
 			IsError: true,
-			Usage:   Usage{Input: 2, Output: 901, CacheRead: 14387, CacheWrite: 13638, Thinking: new(int64(37))},
-			Models: map[string]ModelUsage{
+			Usage:   agentrunner.Usage{Input: 2, Output: 901, CacheRead: 14387, CacheWrite: 13638, Thinking: new(int64(37))},
+			Models: map[string]agentrunner.ModelUsage{
 				"claude-sonnet-5-5": {CostUSD: 0.0650047, Input: 2, Output: 901, CacheRead: 14387, CacheWrite: 13638},
 			},
 			CostUSD:           new(0.0650047),
@@ -99,12 +104,13 @@ var outputFiles = []struct {
 	{
 		// Error 400 de la API: is_error, sin api_error y con otro texto; no es cuota.
 		file: "salida-error-api.json",
-		want: Session{
+		want: agentrunner.Session{
+			Status:            agentrunner.StatusOK,
 			Subtype:           "success",
 			IsError:           true,
 			Result:            "API Error: 400 tools.8.custom.input_schema: input_schema does not support oneOf, allOf, or anyOf at the top level",
-			Usage:             Usage{Thinking: new(int64(0))},
-			Models:            map[string]ModelUsage{},
+			Usage:             agentrunner.Usage{Thinking: new(int64(0))},
+			Models:            map[string]agentrunner.ModelUsage{},
 			CostUSD:           new(0.0),
 			Turns:             new(1),
 			DurationMs:        new(int64(460)),
@@ -116,12 +122,13 @@ var outputFiles = []struct {
 	},
 	{
 		file: "salida-cuota-sintetica.json",
-		want: Session{
+		want: agentrunner.Session{
+			Status:            agentrunner.StatusQuota,
 			Subtype:           "success",
 			IsError:           true,
 			Result:            "You've hit your session limit · resets 3pm (Europe/Madrid)",
-			Usage:             Usage{Thinking: new(int64(0))},
-			Models:            map[string]ModelUsage{},
+			Usage:             agentrunner.Usage{Thinking: new(int64(0))},
+			Models:            map[string]agentrunner.ModelUsage{},
 			CostUSD:           new(0.0),
 			Turns:             new(1),
 			DurationMs:        new(int64(460)),
@@ -129,13 +136,11 @@ var outputFiles = []struct {
 			ID:                "00000000-0000-4000-8000-000000000000",
 			PermissionDenials: new(0),
 			Subagents:         new(0),
-			apiError:          "usage_limit_reached",
 		},
-		quota: true,
 	},
 }
 
-func parseFile(t *testing.T, name string) Session {
+func parseFile(t *testing.T, name string) agentrunner.Session {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Clean(filepath.Join("testdata", name)))
 	if err != nil {
@@ -144,30 +149,27 @@ func parseFile(t *testing.T, name string) Session {
 	return parse(t, string(raw))
 }
 
-func parse(t *testing.T, stdout string) Session {
+func parse(t *testing.T, stdout string) agentrunner.Session {
 	t.Helper()
-	s, err := ParseOutput([]byte(stdout))
+	s, err := Runner{}.Parse([]byte(stdout))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
 
-func TestParseOutputFiles(t *testing.T) {
+func TestParseFiles(t *testing.T) {
 	for _, c := range outputFiles {
 		t.Run(c.file, func(t *testing.T) {
 			s := parseFile(t, c.file)
-			if diff := cmp.Diff(c.want, s, cmp.AllowUnexported(Session{})); diff != "" {
+			if diff := cmp.Diff(c.want, s); diff != "" {
 				t.Errorf("Session (-quiero +tengo):\n%s", diff)
-			}
-			if got := s.QuotaExhausted(); got != c.quota {
-				t.Errorf("QuotaExhausted() = %v, quiero %v", got, c.quota)
 			}
 		})
 	}
 }
 
-func TestParseOutputLastResultInArray(t *testing.T) {
+func TestParseLastResultInArray(t *testing.T) {
 	// El último result no es el último evento: detrás va otro que no es result.
 	s := parse(t, `[
 		{"type":"result","subtype":"success","session_id":"primera"},
@@ -179,34 +181,34 @@ func TestParseOutputLastResultInArray(t *testing.T) {
 	}
 }
 
-func TestParseOutputMissingFields(t *testing.T) {
+func TestParseMissingFields(t *testing.T) {
 	cases := []struct {
 		name   string
 		stdout string
-		want   Session
+		want   agentrunner.Session
 	}{
-		{"result mínimo", `{"type":"result","subtype":"success"}`, Session{Subtype: "success"}},
+		{"result mínimo", `{"type":"result","subtype":"success"}`, agentrunner.Session{Status: agentrunner.StatusOK, Subtype: "success"}},
 		{
 			"permission_denials vacío es 0",
 			`{"type":"result","subtype":"success","permission_denials":[]}`,
-			Session{Subtype: "success", PermissionDenials: new(0)},
+			agentrunner.Session{Status: agentrunner.StatusOK, Subtype: "success", PermissionDenials: new(0)},
 		},
 		{
 			"un campo con otro tipo no tira el resto",
 			`{"type":"result","subtype":"success","num_turns":"4","session_id":"s","structured_output":{"version":1}}`,
-			Session{Subtype: "success", ID: "s", Structured: json.RawMessage(`{"version":1}`), Turns: new(0)},
+			agentrunner.Session{Status: agentrunner.StatusOK, Subtype: "success", ID: "s", Structured: json.RawMessage(`{"version":1}`), Turns: new(0)},
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if diff := cmp.Diff(c.want, parse(t, c.stdout), cmp.AllowUnexported(Session{})); diff != "" {
+			if diff := cmp.Diff(c.want, parse(t, c.stdout)); diff != "" {
 				t.Errorf("Session (-quiero +tengo):\n%s", diff)
 			}
 		})
 	}
 }
 
-func TestParseOutputNoResult(t *testing.T) {
+func TestParseNoResult(t *testing.T) {
 	cases := []struct {
 		name   string
 		stdout string
@@ -220,15 +222,15 @@ func TestParseOutputNoResult(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := ParseOutput([]byte(c.stdout))
-			if !errors.Is(err, ErrNoResult) {
-				t.Errorf("error = %v, quiero ErrNoResult", err)
+			_, err := Runner{}.Parse([]byte(c.stdout))
+			if !errors.Is(err, agentrunner.ErrNoResult) {
+				t.Errorf("error = %v, quiero agentrunner.ErrNoResult", err)
 			}
 		})
 	}
 }
 
-// Los casos de cuota de las salidas de testdata están en TestParseOutputFiles.
+// Los casos de cuota de las salidas de testdata están en TestParseFiles.
 func TestQuotaExhausted(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -268,8 +270,29 @@ func TestQuotaExhausted(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := parse(t, c.stdout).QuotaExhausted(); got != c.want {
-				t.Errorf("QuotaExhausted() = %v, quiero %v", got, c.want)
+			if got := parse(t, c.stdout).Status == agentrunner.StatusQuota; got != c.want {
+				t.Errorf("Status = StatusQuota: %v, quiero %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestStatus(t *testing.T) {
+	cases := []struct {
+		name   string
+		stdout string
+		want   agentrunner.Status
+	}{
+		{"success", `{"type":"result","subtype":"success"}`, agentrunner.StatusOK},
+		{"success con un error de la API que no es cuota", `{"type":"result","subtype":"success","is_error":true,"result":"API Error: 400"}`, agentrunner.StatusOK},
+		{"cualquier otro subtype es error", `{"type":"result","subtype":"error_max_turns","is_error":true}`, agentrunner.StatusError},
+		{"sin subtype no hay sesión", `{"type":"result"}`, agentrunner.StatusNone},
+		{"la cuota manda sobre el subtype", `{"type":"result","subtype":"error_during_execution","is_error":true,"api_error":"usage_limit_reached"}`, agentrunner.StatusQuota},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := parse(t, c.stdout).Status; got != c.want {
+				t.Errorf("Status = %v, quiero %v", got, c.want)
 			}
 		})
 	}

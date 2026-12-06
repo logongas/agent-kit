@@ -29,19 +29,27 @@ type repo struct {
 
 var _ Repo = (*repo)(nil)
 
+// Runner es el proc.Runner con el que git lanza sus órdenes: quien abre o clona un repositorio con
+// Open y Clone no necesita importar proc solo para pasarlo.
+type Runner = proc.Runner
+
+// Token es el secret.Secret con el que git habla con GitHub: quien abre o clona un repositorio con
+// Open y Clone no necesita importar secret solo para pasarlo.
+type Token = secret.Secret
+
 // Commit es un commit de Log.
 type Commit struct{ SHA, Subject string }
 
 // Open devuelve el Repo del clon que ya hay en dir, una ruta absoluta. dev es la rama de desarrollo
 // ("rama"): la única rama local del clon.
-func Open(run proc.Runner, dir, dev string, token secret.Secret, author Author) Repo {
+func Open(run Runner, dir, dev string, token Token, author Author) Repo {
 	return newRepo(run, dir, dev, token, author)
 }
 
 // Clone clona url en dir, una ruta absoluta, dejando dev como única rama local (las demás quedan
 // como origin/*) y devuelve su Repo. La URL queda tal cual como la de origin: no puede llevar
 // credenciales. Un fallo de red o de autenticación es *RemoteError.
-func Clone(ctx context.Context, run proc.Runner, url, dir, dev string, token secret.Secret, author Author) (Repo, error) {
+func Clone(ctx context.Context, run Runner, url, dir, dev string, token Token, author Author) (Repo, error) {
 	r := newRepo(run, dir, dev, token, author)
 	// Sin --single-branch: el refspec de origin sigue trayendo todas las ramas, y la rama por
 	// defecto de GitHub no queda como rama local.

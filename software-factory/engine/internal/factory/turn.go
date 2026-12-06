@@ -11,19 +11,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
 
 // turnCtx es lo que comparte la vuelta de un issue.
 type turnCtx struct {
-	issue  github.Issue
+	issue  issues.Issue
 	box    string // el sandbox del issue
 	column string // la columna de la tarjeta al elegirlo: la fase anterior
 	// item es la tarjeta del issue en el tablero. Move de managers/issues la devuelve vacía cuando
@@ -127,7 +127,7 @@ func (f *factory) projectReady(ctx context.Context) (bool, error) {
 // sandboxes de los issues fuera del bucle, cierra los cierres cortados y elige el issue de la
 // vuelta. Sin candidatos, el choice vacío. perms es la caché de permisos de la vuelta.
 func (f *factory) choose(ctx context.Context) (c choice, perms map[string]bool, err error) {
-	var cards []github.Card
+	var cards []issues.Card
 	if err := f.infra(ctx, "leer el tablero", func(ctx context.Context) error {
 		var err error
 		cards, err = f.issues.Cards(ctx)
@@ -187,7 +187,7 @@ func (f *factory) startTurn(c choice, perms map[string]bool) (*turnCtx, error) {
 	}
 	t := &turnCtx{
 		issue:  c.issue,
-		box:    sandboxes.IssueName(sandboxes.Prefix(f.cfg.Repo), n),
+		box:    sandboxes.IssueName(sandboxes.Prefix(config.Slug(f.cfg.Repo)), n),
 		column: c.card.Column,
 		item:   c.card.ItemID,
 		kind:   telemetry.KindNormal,

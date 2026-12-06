@@ -7,10 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 )
 
 // Start prepara la factoría antes del bucle: comprueba la máquina y el token, deja el clon al día,
@@ -117,11 +116,11 @@ func (f *factory) checkFatal(ctx context.Context) error {
 // falta. Si GitHub no responde, se espera; si dice que el token no
 // vale, se para.
 func (f *factory) readAccount(ctx context.Context) error {
-	var account github.Account
+	var account issues.Account
 	err := f.infra(ctx, "leer la cuenta del token", func(ctx context.Context) error {
 		var err error
 		account, err = f.issues.ReadAccount(ctx)
-		if errors.Is(err, github.ErrUnauthorized) {
+		if errors.Is(err, issues.ErrUnauthorized) {
 			// En la vuelta un 401 se reintenta; al arrancar, es una comprobación que para.
 			return &fatalError{err}
 		}
@@ -151,7 +150,7 @@ func (f *factory) readAccount(ctx context.Context) error {
 		if name == "" {
 			name = account.Login
 		}
-		f.cfg.GitAuthor = &git.Author{Name: name, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", account.ID, account.Login)}
+		f.cfg.GitAuthor = &workspace.Author{Name: name, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", account.ID, account.Login)}
 	}
 	return nil
 }
@@ -182,7 +181,7 @@ func (f *factory) checkReady(ctx context.Context) error {
 		problems = append(problems, "el proyecto no tiene el skill do-proyecto en "+dev+": faltan "+strings.Join(missing, ", "))
 	}
 	switch err := f.issues.EnsureBoard(ctx); {
-	case errors.Is(err, github.ErrAmbiguousBoard):
+	case errors.Is(err, issues.ErrAmbiguousBoard):
 		problems = append(problems, "el tablero es ambiguo (que solo uno de esos proyectos esté enlazado al repositorio): "+err.Error())
 	case err != nil:
 		problems = append(problems, "preparar el tablero: "+err.Error())

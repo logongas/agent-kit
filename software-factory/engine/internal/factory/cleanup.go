@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
@@ -53,7 +52,7 @@ func (f *factory) abandon(ctx context.Context) {
 // inLoop son los issues en el bucle según las tarjetas cards: abiertos y en Pendiente o en una fase
 // (isPhase). Los demás (cerrados, sin tarjeta o en otra columna) no tienen nada que hacer en su
 // sandbox.
-func inLoop(cards []github.Card, isPhase func(string) bool) map[int]bool {
+func inLoop(cards []issues.Card, isPhase func(string) bool) map[int]bool {
 	loop := map[int]bool{}
 	for _, c := range cards {
 		if !c.Closed && (c.Column == colPending || isPhase(c.Column)) {

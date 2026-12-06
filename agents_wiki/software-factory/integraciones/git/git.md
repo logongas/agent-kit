@@ -8,6 +8,11 @@ Qué hace el paquete y por qué (token en el entorno, sin reescribir la historia
 desarrollo como única rama local, el techo del repositorio) está en
 [`doc.go`](/software-factory/engine/internal/integraciones/git/doc.go). Aquí va lo que no se ve ahí.
 
+`Open` y `Clone` reciben un `git.Runner` (alias de `proc.Runner`) y un `git.Token` (alias de
+`secret.Secret`): quien abre o clona un repositorio con git no necesita importar `proc` ni `secret`, y
+`managers/workspace` no los importa (ADR-06 de [`comun/ADR.md`](../../comun/ADR.md)). Son los mismos tipos: un
+`proc.Runner` y un `secret.Secret` valen.
+
 ## Nunca con variables `GIT_*` que elijan el repositorio
 
 `proc` añade `Cmd.Env` a `os.Environ()`, así que cada orden git hereda el entorno del proceso. Con

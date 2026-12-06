@@ -6,12 +6,12 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/claude"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agentrunner"
 )
 
 func TestSessionLineWithoutOutput(t *testing.T) {
 	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	got := SessionLine(7, 2, "decidir-fase", "Planeando", start, 124, 3*time.Second, claude.Session{})
+	got := SessionLine(7, 2, "decidir-fase", "Planeando", start, 124, 3*time.Second, agentrunner.Session{})
 	rc := 124
 	want := Line{
 		Date: start, StartMs: start.UnixMilli(), Issue: 7, Turn: 2, Phase: "Planeando", Session: "decidir-fase",
@@ -25,15 +25,15 @@ func TestSessionLineWithoutOutput(t *testing.T) {
 func TestSessionLineWithOutput(t *testing.T) {
 	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	cost, turns, claudeMs, apiMs, subagents, denied, thinking := 0.5, 4, int64(2000), int64(1500), 1, 2, int64(9)
-	s := claude.Session{
-		Subtype: "success", ID: "abc", CostUSD: &cost, Turns: &turns, DurationMs: &claudeMs, DurationAPIMs: &apiMs,
+	s := agentrunner.Session{
+		Status: agentrunner.StatusOK, Subtype: "success", ID: "abc", CostUSD: &cost, Turns: &turns, DurationMs: &claudeMs, DurationAPIMs: &apiMs,
 		Subagents: &subagents, PermissionDenials: &denied,
-		Usage:  claude.Usage{Input: 10, Output: 20, CacheRead: 30, CacheWrite: 40, Thinking: &thinking},
-		Models: map[string]claude.ModelUsage{"claude-x": {CostUSD: 0.5, Input: 10, Output: 20, CacheRead: 30, CacheWrite: 40}},
+		Usage:  agentrunner.Usage{Input: 10, Output: 20, CacheRead: 30, CacheWrite: 40, Thinking: &thinking},
+		Models: map[string]agentrunner.ModelUsage{"claude-x": {CostUSD: 0.5, Input: 10, Output: 20, CacheRead: 30, CacheWrite: 40}},
 	}
 	got := SessionLine(7, 2, "decidir-fase", "Planeando", start, 0, time.Second, s)
 	if got.SessionID == nil || *got.SessionID != "abc" || got.CostUSD != &cost || got.Turns != &turns {
-		t.Errorf("SessionLine no copia la salida de claude: %+v", got)
+		t.Errorf("SessionLine no copia la sesión: %+v", got)
 	}
 	wantTokens := &Tokens{Input: 10, Output: 20, CacheRead: 30, CacheWrite: 40, Thinking: &thinking}
 	if diff := cmp.Diff(wantTokens, got.Tokens); diff != "" {

@@ -90,7 +90,8 @@ Reglas al tocar el código:
 - **Reglas de capa de `depguard`** (ADR-05 de [ADR.md](ADR.md); qué prohíbe cada una, en
   [capas](arquitectura.md#cómo-se-cumple-y-se-vigila)): `capa-primitivas`, `capa-integraciones`,
   `capa-protocolos`, `capa-managers`, `nadie-importa-cmd` y `fakes-solo-en-pruebas`. La regla de
-  los protocolos de la SF se llama `protocolos` (y la de `protocolos/config`, `config`). Un
+  los protocolos de la SF se llama `protocolos` (y la de `protocolos/config`, `config`), y la que
+  prohíbe a la producción de `factory` importar integraciones, `factory` (ADR-06). Un
   paquete nuevo con imports de otra capa se arregla moviéndolo a su capa o cambiando el import, no
   la regla.
 - Una interfaz de más de 10 métodos solo vale en `integraciones/git/git.go`,
@@ -192,9 +193,11 @@ Con `go list` compara lo que importa cada paquete de `engine/` (y sus pruebas) c
 [`arquitectura_test.go`](/software-factory/engine/internal/arquitectura/arquitectura_test.go). Al
 añadir un paquete hay que ponerlo en esa tabla y en la carpeta de su capa: sin capa, o en otra
 carpeta, la prueba falla. Si falla, el mensaje dice qué paquete importa qué y de qué capa. Se arregla
-en el código (el import o la carpeta), no en la prueba. Lleva un
-caso negativo (`TestCheckDetectsViolations`) que comprueba que detecta cada violación; si se toca
-la prueba, se mantiene.
+en el código (el import o la carpeta), no en la prueba. Comprueba también que la producción de `factory`
+no importa `proc`, `lock` ni ningún paquete de `integraciones/` (si falla, lo que necesita lo tiene que
+reexportar el manager con un alias en su `types.go`, ADR-06 de [ADR.md](ADR.md)); sus pruebas sí pueden
+importarlas. Lleva casos negativos (`TestCheckDetectsViolations` y `TestCheckFactoryDetectsTools`) que
+comprueban que detecta cada violación; si se tocan las reglas, se mantienen.
 
 ## Probar una regla de `depguard` sobre una biblioteca que no está en `go.mod`
 

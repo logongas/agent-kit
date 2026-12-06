@@ -13,7 +13,11 @@ vuelta):
 
 - [`manager.go`](/software-factory/engine/internal/managers/workspace/manager.go): `Manager`, `Config`,
   las lecturas del clon (`Reader`: `RevParse`, `IsAncestor`, `HasCommit`, `Log`, `ChangedFiles`…) y
-  `IssueBranch`.
+  `IssueBranch`. Lanza git con `git.Runner` y el token es un `git.Token`, así que `workspace` no importa
+  `proc` ni `secret`.
+- [`types.go`](/software-factory/engine/internal/managers/workspace/types.go): los alias de `git.Commit`,
+  `git.Author` y `git.ErrEmptySquash`, que salen en las firmas del manager, para que `factory` no importe
+  `git` (ADR-06 de [`comun/ADR.md`](../../comun/ADR.md)). Son los mismos tipos y el mismo error.
 - [`clone.go`](/software-factory/engine/internal/managers/workspace/clone.go): `Prepare` (abrir, clonar y
   arreglar el clon), `FixCause` y `CleanClone`.
 - [`branches.go`](/software-factory/engine/internal/managers/workspace/branches.go): `Fetch`,
@@ -30,6 +34,10 @@ qué orden lo usa la vuelta está en el [tema del bucle](/agents_wiki/software-f
 
 ## Reglas al tocar el clon
 
+- **El `origin` del clon se compara con `Config.URL`** (la URL de la que se clona: la del repositorio o,
+  en las pruebas, el bare) con `sameURL`, función privada de `clone.go` que no distingue mayúsculas, como
+  GitHub, y quita el `.git` final. Si es otro repositorio, es un error fatal (la carpeta de trabajo es de
+  otro). `Config` no lleva el `github.Repo`: es lo que permite que `workspace` no importe `github`.
 - **Todo error de git sin clase al preparar el clon es un clon roto**, venga de la orden que venga,
   salvo el de `SwitchDev` (ADR-01 de [ADR.md](ADR.md)): `classifyClone` en `clone.go` lo decide, y
   `Prepare` es lo que arregla. Una orden nueva en ese paso que falle por algo del remoto tiene que

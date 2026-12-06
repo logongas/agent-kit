@@ -12,6 +12,9 @@ pueden importar los `*_test.go` (depguard y la prueba de arquitectura lo vigilan
 `startEnv` y los helpers que se apoyan en los fakes son de las pruebas de `factory`
 ([`env_test.go`](/software-factory/engine/internal/factory/env_test.go) y los demás `*_test.go`
 del paquete).
+Las pruebas de `factory` sí pueden importar las integraciones (ADR-06 de
+[`comun/ADR.md`](/agents_wiki/software-factory/comun/ADR.md): la regla es solo para su código de
+producción), y el entorno de las pruebas (`wiring.factory`, en `env_test.go`) arma los managers como `main` y pone `claude.Runner{}` en `Options.Runner` si la prueba no da otro.
 
 ## `fakes.GitHub`
 
@@ -82,7 +85,7 @@ Es `sandboxes.Sandboxes` (`NewSandboxes(t, repo, workspace)`).
   deja él con git en el clon.
 - **Antes de preparar un sandbox nuevo hace falta `SetTemplate`**, como en el real.
 - **Los nombres salen de `sandboxes.IssueName` o `sandboxes.VerifyName` con
-  `sandboxes.Prefix(repo)`**: `Prepare` rehúsa cualquier otro. Es una salvaguarda del fake, no del
+  `sandboxes.Prefix(config.Slug(repo))`**: `Prepare` rehúsa cualquier otro. Es una salvaguarda del fake, no del
   contrato: el `Prepare` real no mira el nombre.
 - **Errores**: `Errs[método]` es una cola de `error`, sin `Lost`. `RemoveByHand` es la persona con
   `sbx rm`: desde entonces sus órdenes dan `sbx.ErrUnavailable` y `Exists` da false. `Daemon` es la

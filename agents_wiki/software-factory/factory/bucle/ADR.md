@@ -73,7 +73,7 @@ las tablas de bash no lo conocen. Pasar a la clasificación el error de lectura 
 sesión vacía ya dice que no hubo objeto de resultado.
 **Consecuencias:** el motivo de la vuelta y el resultado de la línea pueden no coincidir. En las
 tablas de «Cerrado», una sesión con cuota sale como `sin esquema`. Un `subtype` con otro tipo, que
-queda vacío (ADR-03 de `integraciones/claude/ADR.md`), cuenta como `sin JSON`.
+queda vacío (ADR-03 de `protocolos/claude/ADR.md`), cuenta como `sin JSON`.
 
 ## ADR-04 · `land` escribe siempre la línea de la sesión y devuelve los commits de la sesión que ha subido también con error
 

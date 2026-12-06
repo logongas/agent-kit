@@ -8,8 +8,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
@@ -116,7 +114,7 @@ func (f *factory) resumeCut(ctx context.Context, t *turnCtx, r issues.Round, exi
 	}
 	if r.Closed == issues.ClosedUnmerged {
 		t.log.Info("descarte cortado: se termina")
-		return true, f.closeOut(ctx, t, github.CloseNotPlanned)
+		return true, f.closeOut(ctx, t, issues.CloseNotPlanned)
 	}
 	var squash, checked string
 	if exists && r.Valid && r.Marker.Kind == comment.RoundClose && r.Marker.Issue == t.issue.Number {
@@ -210,7 +208,7 @@ func (f *factory) pushedClose(ctx context.Context, t *turnCtx, roundSHA string) 
 }
 
 // closeCommits son los SHA de los feat(#n) de devLog, del más nuevo al más viejo, como devLog.
-func closeCommits(devLog []git.Commit, n int) []string {
+func closeCommits(devLog []workspace.Commit, n int) []string {
 	var shas []string
 	for _, c := range devLog {
 		if featIssue(c.Subject) == n {
@@ -243,7 +241,7 @@ func (f *factory) readRound(ctx context.Context, t *turnCtx, exists bool) (round
 	if r.head, r.descends, err = f.issueHead(ctx, t.issue.Number, r.Marker, exists); err != nil {
 		return round{}, err
 	}
-	after := slices.IndexFunc(comments, func(c github.Comment) bool { return c.ID == r.Comment.ID })
+	after := slices.IndexFunc(comments, func(c issues.Comment) bool { return c.ID == r.Comment.ID })
 	r.replies, err = f.replies(ctx, t, comments[after+1:])
 	return r, err
 }
@@ -333,7 +331,7 @@ func (f *factory) issueHead(ctx context.Context, n int, m comment.Marker, exists
 // replies son los comentarios de after, los posteriores a la ronda, que puede leer el agente: los
 // de cuentas con permiso de escritura que no son de la fábrica. Los de la cuenta del token sin la
 // marca son de la persona y sí entran. Sin ninguno, una lista vacía.
-func (f *factory) replies(ctx context.Context, t *turnCtx, after []github.Comment) ([]agent.Comment, error) {
+func (f *factory) replies(ctx context.Context, t *turnCtx, after []issues.Comment) ([]agent.Comment, error) {
 	out := []agent.Comment{}
 	for _, c := range after {
 		if comment.IsFactory(c.Body, c.Author, f.issues.Account().Login) {
@@ -402,7 +400,7 @@ func (f *factory) answer(ctx context.Context, t *turnCtx, r round) error {
 
 // applyAnswer publica el comentario de la respuesta a a la ronda r, si lo hay, con los commits ya
 // subidos, y sigue según act: mueve el issue, o lo cierra o lo descarta.
-func (f *factory) applyAnswer(ctx context.Context, t *turnCtx, r round, a agent.Answer, act next, commits []git.Commit) error {
+func (f *factory) applyAnswer(ctx context.Context, t *turnCtx, r round, a agent.Answer, act next, commits []workspace.Commit) error {
 	if a.Comment != "" {
 		if err := f.publishAnswer(ctx, t, f.texts.AnswerApplied(a.Comment, commentCommits(commits))); err != nil {
 			return err
@@ -426,7 +424,7 @@ func (f *factory) applyAnswer(ctx context.Context, t *turnCtx, r round, a agent.
 // el de runAgent o land, o el de la propia sesión (s.err). Con él no se publica ni se mueve nada, como
 // en decidePhase y runPhase, aunque land haya subido algo: devuelve lo subido también con error, por
 // ejemplo si falla devolver el sandbox al HEAD traído tras el push (ADR-04 de agents_wiki/software-factory/factory/bucle/ADR.md).
-func (f *factory) answerSession(ctx context.Context, t *turnCtx, r round, before string) (agent.Answer, next, []git.Commit, error) {
+func (f *factory) answerSession(ctx context.Context, t *turnCtx, r round, before string) (agent.Answer, next, []workspace.Commit, error) {
 	var a agent.Answer
 	kind := agent.AnswersDoubts
 	if r.Marker.Kind == comment.RoundClose {

@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
 
@@ -26,11 +25,10 @@ const (
 	KindVerify
 )
 
-// Prefix devuelve el prefijo de los sandboxes de repo, «<dueño>-<repo>-<hash>-». Si es largo, se
-// recorta «<dueño>-<repo>» y el hash se queda, así que dos repositorios siguen dando prefijos
-// distintos.
-func Prefix(repo github.Repo) string {
-	slug := config.Slug(repo)
+// Prefix devuelve el prefijo de los sandboxes del repositorio de slug (config.Slug),
+// «<dueño>-<repo>-<hash>-». Si es largo, se recorta «<dueño>-<repo>» y el hash se queda, así que dos
+// repositorios siguen dando prefijos distintos.
+func Prefix(slug string) string {
 	base, hash := slug[:len(slug)-config.SlugHashLen-1], slug[len(slug)-config.SlugHashLen:]
 	if maxBase := maxPrefix - len(hash) - 2; len(base) > maxBase {
 		base = base[:maxBase]

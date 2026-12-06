@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al escribir líneas de telemetria.jsonl (la de sesión, con su resultado (timeout, sin JSON, el subtype de claude, sin esquema o success) y los tokens de usage; la de la red de seguridad, con su fase y su duración como bash), tocar sus cuentas (constantes, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
+description: Qué hay que respetar al escribir líneas de telemetria.jsonl (la de sesión, con su resultado (timeout, sin JSON, el subtype de la sesión si acaba en error, sin esquema o success) y los tokens de usage; la de la red de seguridad, con su fase y su duración como bash), tocar sus cuentas (constantes, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
 ---
 
 # La telemetría de un issue (paquete `telemetry`)
@@ -32,8 +32,8 @@ se ve en el código.
   (ADR-05).
 - **Las cuentas siguen el orden del fichero**, nunca `inicio_ms`: el reloj puede ir hacia atrás.
 - **La línea de una sesión** la monta `SessionLine` ([`build.go`](/software-factory/engine/internal/protocolos/telemetry/build.go),
-  con la `claude.Session` que lee `integraciones/claude`) y la escribe `factory` (solo `land`, ver
-  [tema del bucle](../../factory/bucle/TEMA.md), página «bucle y vuelta»), que le pone el `resultado` tal cual (por este orden: `timeout`, `sin JSON`, el `subtype` de claude si no es `success`, `sin esquema` y `success`) y los `tokens` de
+  con la `agentrunner.Session` que da `Parse` del `Runner`, ver [agentrunner](../agentrunner/agentrunner.md)) y la escribe `factory` (solo `land`, ver
+  [tema del bucle](../../factory/bucle/TEMA.md), página «bucle y vuelta»), que le pone el `resultado` tal cual (por este orden: `timeout`, `sin JSON`, el `subtype` de la sesión si ha acabado en error (`StatusError`), `sin esquema` y `success`) y los `tokens` de
   `usage`, como bash, no la suma de `modelos` (ADR-03 de `factory/bucle/ADR.md`). El resultado va en `success` aunque el
   `rc` no sea 0: el código va en `rc`, y el motivo «rc N», en la línea de vuelta.
 - **La línea de la red de seguridad** la monta `SafetyNetLine` (`build.go`) y la escribe solo
@@ -47,7 +47,7 @@ se ve en el código.
 
 ## Qué se salta al leer
 
-`Lines` es estricta al revés que la lectura de la salida de claude (ADR-03 de `integraciones/claude/ADR.md`): salta lo que no es un
+`Lines` es estricta al revés que la lectura de la salida de claude (ADR-03 de [`protocolos/claude/ADR.md`](../claude/ADR.md)): salta lo que no es un
 objeto JSON y las líneas con un campo de otro tipo, y acepta campos desconocidos (ADR-04). Una
 línea saltada no cuenta para la vuelta, el tope ni los fallos.
 
@@ -82,8 +82,8 @@ go test ./engine/internal/protocolos/telemetry/...
 
 - `testdata/closed/bash-N.jsonl` (N = 15, 18, 21, 22, 23) son copias literales de
   `.factory/issue-N/telemetria.jsonl` de `prueba-bucle-ralph`, y `bash-N.golden` la salida de
-  `factory/telemetria.sh N agents_plans/N-…` lanzado desde esa carpeta (el 21 sin carpeta: no tiene
-  la suya en `agents_plans`). No se editan ni se regeneran: son lo que prueba que el formato y el
+  `factory/telemetria.sh N <carpeta>/N-…` con la carpeta del issue, lanzado desde esa carpeta (el 21 sin
+  carpeta: no tiene la suya). No se editan ni se regeneran: son lo que prueba que el formato y el
   bloque de «Cerrado» son los de bash. `bash-22.jsonl` es también el de la ida y vuelta de
   `Append`/`Lines`.
 - Los goldens propios (`resultados`, `vacio`, `grande`) cubren lo que bash no tiene (líneas de
@@ -101,7 +101,7 @@ go test ./engine/internal/protocolos/telemetry/...
   sed -n '/^def pad2/,/^JQ$/{/^JQ$/!p}' \
     /home/logongas/Documentos/desarrollo/bucle-ralph/prueba-bucle-ralph/factory/telemetria.sh \
     > /tmp/programa.jq
-  jq -nrR --arg carpeta agents_plans/7-resultados --argjson limite 60000 -f /tmp/programa.jq \
+  jq -nrR --arg carpeta planes/7-resultados --argjson limite 60000 -f /tmp/programa.jq \
     < testdata/closed/resultados.jsonl | cmp - testdata/closed/resultados.golden
   ```
 

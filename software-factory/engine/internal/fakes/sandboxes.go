@@ -20,6 +20,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
 
 // AgentFunc es lo que pasa dentro del sandbox name cuando factory lanza args con Run: el «agente» o
@@ -69,7 +70,7 @@ var _ sandboxes.Sandboxes = (*Sandboxes)(nil)
 func NewSandboxes(t *testing.T, repo github.Repo, workspace string) *Sandboxes {
 	t.Helper()
 	return &Sandboxes{
-		prefix:        sandboxes.Prefix(repo),
+		prefix:        sandboxes.Prefix(config.Slug(repo)),
 		workspace:     workspace,
 		root:          t.TempDir(),
 		Boxes:         map[string]*Box{},
