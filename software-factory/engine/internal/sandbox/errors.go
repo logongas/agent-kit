@@ -12,7 +12,7 @@ import (
 // del CLI de sbx o de docker (también su límite) o una salida suya que no se entiende, el 125 de la
 // orden de Run, cualquier código distinto de 0 de Copy y de los guiones de git, y en BuildTemplate
 // el tar de la imagen. factory lo reconoce con errors.Is y, en lo que trabaja sobre un sandbox,
-// pregunta a Exists si es infraestructura o un fallo del issue (arquitectura §3.11 y §7).
+// pregunta a Exists si es infraestructura o un fallo del issue.
 var ErrUnavailable = errors.New("sbx, docker o una orden del Engine en el sandbox ha fallado")
 
 // cliError da contexto al error de la orden cmd, de sbx o de docker. Con ctx cancelado es una

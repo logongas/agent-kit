@@ -678,7 +678,7 @@ func (c landCase) run(t *testing.T) landRun {
 	return r
 }
 
-// discardedSessions son sesiones cuyos commits descarta land (especificación §4.7).
+// discardedSessions son sesiones cuyos commits descarta land.
 func discardedSessions() []landCase {
 	return []landCase{
 		{

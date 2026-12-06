@@ -1,4 +1,4 @@
-// Package logging escribe el log del Engine con el formato de la especificación (§9.2), a la vez en
+// Package logging escribe el log del Engine a la vez en
 // un fichero rotado por día y en la salida estándar, y sin el token.
 //
 // No tiene interfaz: devuelve un *slog.Logger, que ya es la abstracción de la biblioteca estándar.

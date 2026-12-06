@@ -9,8 +9,8 @@ import (
 	"github.com/shurcooL/githubv4"
 )
 
-// specColumns son las columnas de especificación §5 con las fases del Brain java-angular: las que
-// pediría factory para prueba-bucle-ralph.
+// specColumns son las columnas del tablero de la fábrica con las fases del Brain java-angular: las
+// que pediría factory para prueba-bucle-ralph.
 func specColumns() []Column {
 	return []Column{
 		{"Backlog", "GRAY"},
@@ -141,8 +141,8 @@ func updateFieldReply(t *testing.T, options []statusOption) (string, []statusOpt
 	return body, created
 }
 
-// Contra el tablero que dejó bash, con las columnas de especificación §5: lo adopta tal cual, sin
-// escribir nada (tareas.md, decisión 14).
+// Contra el tablero que dejó bash, con las columnas de la fábrica: lo adopta tal cual, sin
+// escribir nada.
 func TestEnsureBoardComplete(t *testing.T) {
 	var reqs []gotRequest
 	var c Client = newTestClient(t, record(t, &reqs, replies(t,
@@ -356,7 +356,7 @@ func twoProjects(t *testing.T, linked [2]bool) http.HandlerFunc {
 	return replies(t, projectsPage(t, "repo", "Repo"), nodesBody(t, first, second))
 }
 
-// Un proyecto sin campo Status es un tablero roto, no culpa del issue (arquitectura, decisión 32).
+// Un proyecto sin campo Status es un tablero roto, no culpa del issue.
 func TestEnsureBoardWithoutStatus(t *testing.T) {
 	p := bashProject(t)
 	statusOf(p)["name"] = "Estado"

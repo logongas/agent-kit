@@ -38,8 +38,8 @@ import (
 //     de quitarla, con un item que ya no existe.
 //
 // Al acabar borra el proyecto y deja los dos issues cerrados como not planned, con su tarjeta en
-// Hecho. Si la prueba se corta sin llegar a la limpieza (Ctrl-C), los issues abiertos los recoge la
-// P0 de goal.md por el prefijo [e2e:, pero el proyecto [e2e:github] <RUN> hay que borrarlo a mano.
+// Hecho. Si la prueba se corta sin llegar a la limpieza (Ctrl-C), los issues abiertos se reconocen
+// por el prefijo [e2e:, pero el proyecto [e2e:github] <RUN> hay que borrarlo a mano.
 // No se lanza con un Engine ni la fábrica de bash en marcha sobre el repositorio: podrían tocar los
 // issues de la prueba.
 func TestE2E(t *testing.T) {
@@ -107,7 +107,7 @@ func e2ePermissions(t *testing.T, c *client, login, run string) {
 
 // e2eBoard llama dos veces a EnsureBoard: la primera adopta el tablero que hubiera con el nombre
 // del repositorio (con el mismo número) o lo crea; la segunda no escribe nada. Después comprueba
-// en GitHub las columnas, en su orden y con los colores de especificación §5.
+// en GitHub las columnas, en su orden y con los colores de la fábrica.
 func e2eBoard(t *testing.T, c *client) Board {
 	t.Helper()
 	repoID, _, before, err := c.namedProjects(t.Context())
@@ -356,7 +356,7 @@ func e2eCard(t *testing.T, c *client, b Board, issue *gogithub.Issue) {
 	e2eWaitCard(t, c, b, n, "la columna Humano", func(card Card) bool { return card.Column == "Humano" })
 
 	// Un id de opción que no es del campo: GitHub da un error GraphQL VALIDATION, que en el tablero
-	// es *BoardGoneError (arquitectura §3.10).
+	// es *BoardGoneError.
 	gone := b
 	gone.Options = map[string]string{"Humano": "00000000"}
 	wantBoardGone(t, "SetColumn con una opción ajena", c.SetColumn(ctx, gone, item, "Humano"))
@@ -378,8 +378,8 @@ func e2eWaitCard(t *testing.T, c *client, b Board, n int, what string, ok func(C
 }
 
 // eventually repite check, cada 2 s y durante 30 s como mucho, hasta que da true, y apunta cuánto
-// ha tardado: lo que se acaba de escribir en GitHub tarda en verse en sus lecturas (medido en la
-// tarea 19: OpenIssues y Cards no veían enseguida lo recién escrito).
+// ha tardado: lo que se acaba de escribir en GitHub tarda en verse en sus lecturas (medido en
+// GitHub: OpenIssues y Cards no veían enseguida lo recién escrito).
 func eventually(t *testing.T, what string, check func() bool) bool {
 	t.Helper()
 	start := time.Now()

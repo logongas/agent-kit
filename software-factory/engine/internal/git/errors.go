@@ -9,7 +9,7 @@ import (
 )
 
 // RemoteError es un fallo de red o de autenticación contra GitHub en una orden que habla con el
-// remoto: es infraestructura (arquitectura §7), y quien llama repite la operación.
+// remoto: es infraestructura, y quien llama repite la operación.
 type RemoteError struct {
 	Cmd string // la orden, sin el entorno
 	Err error
@@ -19,8 +19,8 @@ func (e *RemoteError) Error() string { return e.Cmd + ": " + e.Err.Error() }
 
 func (e *RemoteError) Unwrap() error { return e.Err }
 
-// ErrLimit es una orden git que ha pasado su límite (arquitectura §8): es infraestructura
-// (arquitectura §7, los límites de las órdenes cortas), también en las órdenes que hablan con el
+// ErrLimit es una orden git que ha pasado su límite: es infraestructura
+// (un límite de una orden corta), también en las órdenes que hablan con el
 // remoto. No es *RemoteError: un merge local colgado no es un fallo de la red ni del token.
 var ErrLimit = errors.New("pasó el límite")
 
@@ -28,13 +28,12 @@ var ErrLimit = errors.New("pasó el límite")
 // llama decide si vuelve a intentarlo desde el principio.
 var ErrRejected = errors.New("push rechazado")
 
-// ErrEmptySquash es un SquashCommit sin nada que fusionar: factory mira si es un cierre cortado
-// (especificación §6.5, paso 2).
+// ErrEmptySquash es un SquashCommit sin nada que fusionar: factory mira si es un cierre cortado.
 var ErrEmptySquash = errors.New("nada que fusionar")
 
 // PushRefusedError es un push que GitHub rehúsa por algo que no es el avance rápido: una
 // protección de rama, un hook pre-receive o un cambio en .github/workflows/ sin el scope workflow.
-// Repetirlo no lo arregla (especificación §6.9, decisión 45).
+// Repetirlo no lo arregla.
 type PushRefusedError struct {
 	Branch string
 	Msg    string // el mensaje de GitHub: las líneas remote: y el motivo del rechazo

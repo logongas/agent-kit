@@ -174,10 +174,10 @@ func newSkillsBench(t *testing.T) *skillsBench {
 }
 
 // holdDaemonLock coge, hasta que acaba la prueba, el cerrojo compartido del daemon de sbx de la
-// máquina, como una vuelta mientras usa sandboxes: así ninguna factoría lo reinicia en mitad del banco
-// (especificación §8.6). Se registra antes que el borrado del sandbox, así que se suelta después.
-// Las factorías de cada caso tienen sus cerrojos en s.locks y no en lock.Dir: si infra fuera a
-// reiniciar el daemon, su cerrojo exclusivo esperaría para siempre a este compartido.
+// máquina, como una vuelta mientras usa sandboxes: así ninguna factoría lo reinicia en mitad del
+// banco. Se registra antes que el borrado del sandbox, así que se suelta después. Las factorías de
+// cada caso tienen sus cerrojos en s.locks y no en lock.Dir: si infra fuera a reiniciar el daemon,
+// su cerrojo exclusivo esperaría para siempre a este compartido.
 func (s *skillsBench) holdDaemonLock(t *testing.T) {
 	t.Helper()
 	f := &factory{lockDir: lock.Dir}

@@ -18,14 +18,14 @@ func Publish(text string) string {
 }
 
 // Round es el comentario que abre la ronda m: Mark, la marca de ronda, "### <title>" y
-// "@<person>, <text>", recortado a MaxLen (especificación §6.6).
+// "@<person>, <text>", recortado a MaxLen.
 func Round(m Marker, title, person, text string) string {
 	return fit(Mark + "\n" + m.String() + "\n### " + title + "\n@" + person + ", " + text)
 }
 
-// Sanitize prepara un texto que no escribe el Engine para ir en un comentario: le quita todo "<!--",
-// para que nunca pueda parecer una marca, y lo recorta a limit caracteres (especificación §7).
-// Quita también los \r, que splitLines no ve: "<\r!--" sería una marca al leer el comentario.
+// Sanitize prepara un texto que no escribe el Engine para ir en un comentario: le quita todo
+// "<!--", para que nunca pueda parecer una marca, y lo recorta a limit caracteres. Quita también
+// los \r, que splitLines no ve: "<\r!--" sería una marca al leer el comentario.
 func Sanitize(text string, limit int) string {
 	out := make([]byte, 0, len(text))
 	for i := range len(text) {

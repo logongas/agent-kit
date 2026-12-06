@@ -10,7 +10,7 @@ import (
 // shortOptions es un grupo de opciones cortas, como -q o -fd.
 var shortOptions = regexp.MustCompile(`^-[A-Za-z]+$`)
 
-// forced dice por qué la orden git con args fuerza algo (arquitectura principio 12): -f o una
+// forced dice por qué la orden git con args fuerza algo: -f o una
 // opción que empiece por --force en cualquier subcomando, un refspec que empiece por +, branch -D,
 // switch -C, o traer de un sandbox sin --refmap=. Si no fuerza nada, "".
 func forced(args []string) string {

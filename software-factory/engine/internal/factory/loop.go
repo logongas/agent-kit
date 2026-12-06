@@ -19,7 +19,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
 )
 
-// factory es la factoría de un repositorio (arquitectura §3.12).
+// factory es la factoría de un repositorio.
 type factory struct {
 	cfg     config.Config
 	run     proc.Runner
@@ -35,7 +35,7 @@ type factory struct {
 	board   github.Board
 	fix     cloneFix
 	// backoff es el ritmo de las esperas de Run entre vueltas que acaban con error: cuánto dormir la
-	// próxima vez, no qué hacer con ningún issue (arquitectura §4).
+	// próxima vez, no qué hacer con ningún issue.
 	backoff backoff
 	shared  lock.Lock // el cerrojo compartido del daemon de sbx, mientras la vuelta lo tiene
 	current *turnCtx  // la vuelta del issue en curso, para abandon; nil sin issue elegido
@@ -44,28 +44,27 @@ type factory struct {
 	// las pruebas lo cambian por lo suyo.
 	url     string // el origin del clon
 	kvm     string
-	lockDir string // los cerrojos de la máquina (arquitectura §3.4)
+	lockDir string // los cerrojos de la máquina
 }
 
 var _ Factory = (*factory)(nil)
 
-// Options son las opciones de la línea de órdenes que cambian lo que hace la factoría
-// (especificación §2.1).
+// Options son las opciones de la línea de órdenes que cambian lo que hace la factoría.
 type Options struct {
 	RunOnce bool // lo que tendría que esperar acaba con errWouldWait
 	Filter  Filter
 }
 
-// errWouldWait es lo que devuelve la factoría con --run-once cuando tendría que esperar, envuelto con
-// el motivo: main lo apunta y sale con 1 (especificación §2.1, decisión 13 del plan de tareas).
+// errWouldWait es lo que devuelve la factoría con --run-once cuando tendría que esperar, envuelto
+// con el motivo: main lo apunta y sale con 1.
 var errWouldWait = errors.New("con --run-once no se espera")
 
-// errQuota es la cuota de Claude agotada (arquitectura §7, clase 3): la vuelta acaba con su línea
+// errQuota es la cuota de Claude agotada: la vuelta acaba con su línea
 // final cuota y Run espera antes de la siguiente.
 var errQuota = errors.New("cuota de Claude agotada")
 
 // New devuelve la factoría de cfg. No abre el clon: lo hace Start, cuando ya conoce el autor por
-// defecto de los commits (arquitectura, decisión 26).
+// defecto de los commits.
 func New(cfg config.Config, run proc.Runner, b brain.Brain, gh github.Client, boxes sandbox.Sandboxes, texts comment.Texts, log *slog.Logger, opts Options) Factory {
 	return &factory{
 		cfg:     cfg,
@@ -83,7 +82,7 @@ func New(cfg config.Config, run proc.Runner, b brain.Brain, gh github.Client, bo
 	}
 }
 
-// dirs son las carpetas de la carpeta de trabajo (especificación §9.1, arquitectura §11). Lo de
+// dirs son las carpetas de la carpeta de trabajo. Lo de
 // cada issue va en issues/<N>/, y sus sesiones en issues/<N>/sesiones/.
 type dirs struct {
 	root, clone, logs, issues string
@@ -115,10 +114,10 @@ func (d dirs) create() error {
 // antes de las escrituras de esta.
 const readDelay = 20 * time.Second
 
-// Run es el bucle (especificación §6.2, arquitectura §6 «Vuelta»): una vuelta tras otra hasta la
-// parada. Tras una vuelta que acaba con error, o cortada por la parada, abandon deshace lo que dejó a
-// medias; después, si no es --run-once, espera con backoff y empieza otra. Tras una vuelta que ha
-// trabajado espera readDelay, y sin issues, espera_min.
+// Run es el bucle: una vuelta tras otra hasta la parada. Tras una vuelta que acaba con error, o
+// cortada por la parada, abandon deshace lo que dejó a medias; después, si no es --run-once, espera
+// con backoff y empieza otra. Tras una vuelta que ha trabajado espera readDelay, y sin issues,
+// espera_min.
 func (f *factory) Run(ctx context.Context) error {
 	for !stopped(ctx) {
 		worked, err := f.turn(ctx)
@@ -128,7 +127,7 @@ func (f *factory) Run(ctx context.Context) error {
 		switch {
 		case stopped(ctx):
 			return nil
-		case err != nil && f.opts.RunOnce: // errWouldWait o errQuota: main sale con 1 (especificación §2.1)
+		case err != nil && f.opts.RunOnce: // errWouldWait o errQuota: main sale con 1
 			return err
 		case err != nil: // errQuota, o un error antes de elegir issue
 			d := f.backoff.next(err)
@@ -155,7 +154,7 @@ func stopped(ctx context.Context) bool {
 	return ctx.Err() != nil
 }
 
-// backoff son las esperas de infraestructura y de cuota (especificación §6.9): 1, 2, 5 y 10 minutos,
+// backoff son las esperas de infraestructura y de cuota: 1, 2, 5 y 10 minutos,
 // y después 10; con el cupo de GitHub agotado, hasta la hora que da GitHub y 5 s más. El vacío
 // empieza por 1.
 type backoff struct{ done int }

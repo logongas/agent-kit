@@ -13,7 +13,7 @@ import (
 
 const token = "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 
-// example es el ejemplo de especificación §2.2.
+// example es una configuración completa de ejemplo.
 func example() map[string]any {
 	return map[string]any{
 		"repositorio":     "logongas/prueba-bucle-ralph",

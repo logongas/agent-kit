@@ -35,7 +35,7 @@ func TestEmbeddedJavaAngular(t *testing.T) {
 	}
 }
 
-// El k-wiki del Brain es una copia del de agent-kit (arquitectura decisión 2): en el sandbox
+// El k-wiki del Brain es una copia del de agent-kit: en el sandbox
 // no hay agent-kit.
 func TestKWikiCopies(t *testing.T) {
 	for _, skill := range []string{"k-wiki"} {

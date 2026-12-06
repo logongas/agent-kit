@@ -13,7 +13,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
 )
 
-// Límites (arquitectura §8). Todas las órdenes salvo Run y docker build (las de sbx, Copy, los
+// Límites. Todas las órdenes salvo Run y docker build (las de sbx, Copy, los
 // guiones de git y docker image save) tienen el de todas las órdenes cortas, en el host: si vence,
 // lo de dentro puede seguir vivo, pero esas órdenes no esperan nada de fuera. En Run el límite va
 // dentro del sandbox (ver doc.go); el del host, con margen, es por si sbx se cuelga. docker build

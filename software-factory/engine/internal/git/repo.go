@@ -13,7 +13,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/proc"
 )
 
-// Límites de cada orden git (arquitectura §8): las órdenes son cortas, y git limpia sus ficheros
+// Límites de cada orden git: las órdenes son cortas, y git limpia sus ficheros
 // de bloqueo enseguida tras SIGTERM.
 const (
 	cmdLimit = 5 * time.Minute

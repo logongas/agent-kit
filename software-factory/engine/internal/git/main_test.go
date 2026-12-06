@@ -18,7 +18,7 @@ var realGit, recorded string
 
 // Las pruebas lanzan git real: sin quitar antes las variables heredadas, un go test lanzado desde
 // un gancho de git haría commits en ese repositorio. Después de todas las pruebas, falla si alguna
-// orden de Repo ha forzado algo (arquitectura §13, «Nada se fuerza»).
+// orden de Repo ha forzado algo («Nada se fuerza», ADR-65 de la wiki).
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
 }

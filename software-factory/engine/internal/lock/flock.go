@@ -15,7 +15,7 @@ import (
 // espera en enterarse de que se ha soltado o de que se ha cancelado ctx.
 const retryEvery = time.Second
 
-// Dir es la carpeta de los cerrojos de la máquina (arquitectura §3.4): un tmpfs que se vacía al
+// Dir es la carpeta de los cerrojos de la máquina: un tmpfs que se vacía al
 // reiniciar, así que nadie tiene que borrar sus ficheros.
 const Dir = "/run/lock"
 

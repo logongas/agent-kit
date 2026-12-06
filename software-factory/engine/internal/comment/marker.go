@@ -120,13 +120,13 @@ func allSHA(shas []string) bool {
 
 // IsFactory dice si un comentario es de la fábrica: de la cuenta del token (sin distinguir
 // mayúsculas, como los logins de GitHub) y con Mark en la primera línea. Los demás comentarios de
-// esa cuenta los ha escrito la persona con ella (especificación §2.2).
+// esa cuenta los ha escrito la persona con ella.
 func IsFactory(body, author, account string) bool {
 	return strings.EqualFold(author, account) && splitLines(body)[0] == Mark
 }
 
 // KeepsRound dice si el comentario deja abierta la ronda que lo precede: «Respuesta no recogida»,
-// «Falta algo en tu respuesta» o «Falta algo en tu conflicto» (especificación §6.3). Compara la
+// «Falta algo en tu respuesta» o «Falta algo en tu conflicto». Compara la
 // línea del título entera.
 func KeepsRound(body string) bool {
 	switch title(body) {

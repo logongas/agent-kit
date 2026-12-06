@@ -5,7 +5,7 @@ import "context"
 // Client es todo lo que el Engine hace en GitHub, por REST y GraphQL, con el token y sobre el
 // repositorio de la factoría. Lo usan main y factory.
 //
-// Sus errores quedan en tres clases (arquitectura §7): *RateLimitError, cupo agotado, se espera
+// Sus errores quedan en tres clases: *RateLimitError, cupo agotado, se espera
 // hasta Reset; *PermanentError, repetir no lo arregla, es un fallo de la vuelta del issue; y la
 // infraestructura (5xx, red, plazo vencido, 401), envuelta con ErrUnavailable y un 401 además con
 // ErrUnauthorized. EnsureBoard, Cards, AddCard y SetColumn dan además *BoardGoneError: el tablero,
@@ -17,7 +17,7 @@ type Client interface {
 	Account(ctx context.Context) (Account, error)
 
 	// OpenIssues devuelve los issues abiertos, sin las pull requests, del más antiguo al más nuevo:
-	// el orden en que se eligen (especificación §6.2 paso 5).
+	// el orden en que se eligen.
 	OpenIssues(ctx context.Context) ([]Issue, error)
 
 	// Issue devuelve el issue n, abierto o cerrado. Si no existe, *PermanentError.
@@ -43,7 +43,7 @@ type Client interface {
 	RemoveLabel(ctx context.Context, n int, name string) error
 
 	// RemoveLabelEverywhere quita la etiqueta name de todos los issues que la tienen, abiertos y
-	// cerrados (especificación §6.1.10).
+	// cerrados.
 	RemoveLabelEverywhere(ctx context.Context, name string) error
 
 	// Comment publica body como comentario del issue n y devuelve la URL del comentario. Si el
@@ -56,7 +56,7 @@ type Client interface {
 	// BranchExists dice si la rama branch existe en el repositorio. Que no exista (404) no es error.
 	BranchExists(ctx context.Context, branch string) (bool, error)
 
-	// EnsureBoard deja listo el tablero y lo devuelve (especificación §6.1, paso 7): el proyecto de
+	// EnsureBoard deja listo el tablero y lo devuelve: el proyecto de
 	// la cuenta dueña que se llama como el repositorio (lo crea si no hay ninguno), enlazado al
 	// repositorio, con una opción del campo Status por columna en el orden de columns y la vista de
 	// tablero Kanban. Las opciones que ya existen conservan su id y su color; las que sobran se
@@ -69,7 +69,7 @@ type Client interface {
 	EnsureBoard(ctx context.Context, columns []Column) (Board, error)
 
 	// Cards devuelve las tarjetas del tablero b que son issues de este repositorio, con una consulta
-	// GraphQL de bajo coste por cada 100 items (arquitectura §3.10).
+	// GraphQL de bajo coste por cada 100 items.
 	Cards(ctx context.Context, b Board) ([]Card, error)
 
 	// AddCard añade al tablero b el issue de node id issueNodeID y devuelve el id del item. Si ya

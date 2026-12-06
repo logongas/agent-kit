@@ -15,7 +15,7 @@ import (
 type Column struct{ Name, Color string }
 
 // kanbanView es la vista de tablero que EnsureBoard crea si el proyecto no tiene una con ese
-// nombre. La API solo crea vistas de tablero agrupadas por Status (especificación §5).
+// nombre. La API solo crea vistas de tablero agrupadas por Status.
 const kanbanView = "Kanban"
 
 // statusOption es una opción del campo Status tal como se lee y como se manda a
@@ -104,7 +104,7 @@ func (c *client) boardProject(ctx context.Context) (repoID string, p project, er
 // prepareBoard deja el proyecto p enlazado al repositorio repoID, con las columnas columns y la
 // vista Kanban, y lo devuelve como Board. Las peticiones son del tablero (classify con board): si
 // el proyecto o su campo Status desaparecen, o GitHub rechaza una escritura con un 404 o un 422,
-// *BoardGoneError, porque no es culpa del issue (arquitectura, decisión 32).
+// *BoardGoneError, porque no es culpa del issue.
 func (c *client) prepareBoard(ctx context.Context, p project, repoID string, columns []Column) (Board, error) {
 	field, ok := p.statusField()
 	if !ok {
@@ -273,8 +273,7 @@ func (c *client) ensureStatusOptions(ctx context.Context, number int, field stat
 // statusOptions son las opciones que tiene que tener el campo Status: las columnas pedidas, en su
 // orden, y detrás las que sobran (surplus, de surplusOptions) pero usa alguna tarjeta (inUse, por
 // id), en el orden que tenían. Una columna que ya existe conserva su id, su color y su descripción;
-// una nueva lleva el color pedido. Las que sobran y no usa ninguna tarjeta se borran (especificación
-// §6.1, paso 7).
+// una nueva lleva el color pedido. Las que sobran y no usa ninguna tarjeta se borran.
 func statusOptions(current []statusOption, columns []Column, surplus []statusOption, inUse map[string]bool) []statusOption {
 	want := make([]statusOption, 0, len(columns))
 	for _, col := range columns {

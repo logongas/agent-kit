@@ -166,7 +166,7 @@ func setIssueStatusCases(t *testing.T) []setIssueStatusCase {
 	return []setIssueStatusCase{
 		{"abierto con otro status", openIssueStatus(t, "Todo"), "In progress", "IS_kgAE", "nil"},
 		{"abierto sin status", openIssueStatus(t, nil), "In review", "IS_kgAI", "nil"},
-		// Un status abierto reabriría el issue (especificación §5).
+		// Un status abierto reabriría el issue.
 		{"cerrado", readTestdata(t, "issue-status.json"), "In progress", "", "nil"},
 		{"ya lo tiene", openIssueStatus(t, "In progress"), "In progress", "", "nil"},
 		{

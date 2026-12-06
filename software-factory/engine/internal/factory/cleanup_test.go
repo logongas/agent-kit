@@ -222,9 +222,8 @@ func TestCutTurnsDoNotCountAsFailures(t *testing.T) {
 // Una vuelta cortada por una caída (su iniciada sin final, con la etiqueta puesta) se recoge al
 // relanzar el Engine: el arranque quita la etiqueta, y la vuelta siguiente la cuenta como fallo
 // «vuelta cortada». Con fallos_max fallos seguidos y el último una caída, la vuelta siguiente no
-// lanza nada: su línea es fallo y abre la ronda fallos, con una fila por fallo y la suya
-// (especificación §6.2 paso 12). Si el último es una línea fallo, la ronda ya la intentó recordTurn,
-// y la vuelta se lanza como siempre.
+// lanza nada: su línea es fallo y abre la ronda fallos, con una fila por fallo y la suya. Si el
+// último es una línea fallo, la ronda ya la intentó recordTurn, y la vuelta se lanza como siempre.
 func TestTurnCutByACrash(t *testing.T) {
 	cut, failed := telemetry.ReasonCut, telemetry.ResultFailed
 	for _, tc := range []struct {

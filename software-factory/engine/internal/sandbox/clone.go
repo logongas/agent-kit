@@ -13,7 +13,7 @@ type GitState struct {
 }
 
 // Los guiones de git que se lanzan en la raíz del clon del sandbox. Los datos llegan siempre como
-// argumentos ("$1"...), nunca dentro del texto. Ninguno fuerza nada (arquitectura principio 12):
+// argumentos ("$1"...), nunca dentro del texto. Ninguno fuerza nada:
 // sin -f (tampoco el de test), --force*, + en un refspec, branch -D ni switch -C; por eso clean va
 // con clean.requireForce=false.
 const (

@@ -18,8 +18,8 @@ func testBoard() Board {
 	}
 }
 
-// cardsQuery son los trozos que debe llevar la consulta de Cards: la de bajo coste de arquitectura
-// §3.10, con el campo Status pedido por nombre para que uno borrado dé NOT_FOUND.
+// cardsQuery son los trozos que debe llevar la consulta de Cards: la de bajo coste, con el campo
+// Status pedido por nombre para que uno borrado dé NOT_FOUND.
 var cardsQuery = []string{
 	`repositoryOwner(login: $owner)`,
 	`... on ProjectV2Owner`,
@@ -102,7 +102,7 @@ func TestCards(t *testing.T) {
 }
 
 // Un tablero, un campo Status o una opción que ya no existen son *BoardGoneError, no
-// *PermanentError: factory rehace el tablero (arquitectura decisión 32).
+// *PermanentError: factory rehace el tablero.
 func TestCardsBoardGone(t *testing.T) {
 	otherField := fixture(t, "cards-1.json")
 	cardsProject(otherField)["field"] = map[string]any{"id": "PVTSSF_otro"}
@@ -146,8 +146,7 @@ func TestAddCard(t *testing.T) {
 	})
 }
 
-// Con board, cualquier NOT_FOUND es *BoardGoneError, también el de un issue que ya no existe
-// (tareas/task18.md, «Cambios respecto al plan»).
+// Con board, cualquier NOT_FOUND es *BoardGoneError, también el de un issue que ya no existe.
 func TestAddCardNotFound(t *testing.T) {
 	var c Client = newTestClient(t, replies(t, readTestdata(t, "node-not-found.json")))
 	_, err := c.AddCard(t.Context(), testBoard(), "I_noexiste")
@@ -189,7 +188,7 @@ func TestSetColumnErrors(t *testing.T) {
 			"Hecho", respond(http.StatusUnprocessableEntity, nil, `{"message": "opción de Status desconocida"}`), 1,
 			"tablero: opción de Status desconocida",
 		},
-		// La respuesta real de GitHub con un id de opción que no es del campo o que se ha borrado (tarea 19).
+		// La respuesta real de GitHub con un id de opción que no es del campo o que se ha borrado.
 		"VALIDATION con 200": {
 			"Hecho", respond(http.StatusOK, nil, `{"data": {"updateProjectV2ItemFieldValue": null}, "errors": [{"type": "VALIDATION", "path": ["updateProjectV2ItemFieldValue"], "message": "The single select option Id does not belong to the field"}]}`), 1,
 			"tablero: The single select option Id does not belong to the field",

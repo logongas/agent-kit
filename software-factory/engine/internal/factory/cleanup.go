@@ -13,16 +13,16 @@ import (
 )
 
 // abandonLimit es lo que puede tardar abandon: con la parada, lo que quede lo recoge el arranque
-// siguiente (arquitectura §8).
+// siguiente.
 const abandonLimit = 2 * time.Minute
 
-// abandon deshace lo que la vuelta ha dejado a medias, como una parada limpia (especificación
-// §6.10, arquitectura §8): deja el clon en la rama de desarrollo igual que origin/<rama> (un merge en
-// HEAD separado, un squash sin subir), para el sandbox del issue en curso, porque lo que corre dentro
-// no muere al matar sbx exec, y, si la vuelta tiene su línea iniciada sin final, escribe la final
-// cortada, que no cuenta. No sube nada: lo que quede en el sandbox lo tira el Prepare de la vuelta
-// siguiente o la limpieza del arranque. La etiqueta ya la ha quitado la vuelta. Run la llama siempre
-// que la vuelta acaba con error o la corta la parada, con un ctx que no se cancela.
+// abandon deshace lo que la vuelta ha dejado a medias, como una parada limpia: deja el clon en la
+// rama de desarrollo igual que origin/<rama> (un merge en HEAD separado, un squash sin subir), para
+// el sandbox del issue en curso, porque lo que corre dentro no muere al matar sbx exec, y, si la
+// vuelta tiene su línea iniciada sin final, escribe la final cortada, que no cuenta. No sube nada:
+// lo que quede en el sandbox lo tira el Prepare de la vuelta siguiente o la limpieza del arranque.
+// La etiqueta ya la ha quitado la vuelta. Run la llama siempre que la vuelta acaba con error o la
+// corta la parada, con un ctx que no se cancela.
 func (f *factory) abandon(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, abandonLimit)
 	defer cancel()
@@ -64,9 +64,9 @@ func inLoop(cards []github.Card, isPhase func(string) bool) map[int]bool {
 	return loop
 }
 
-// cleanAtStart recoge lo que dejó una caída (especificación §6.1 paso 10): con un solo Engine por
+// cleanAtStart recoge lo que dejó una caída: con un solo Engine por
 // repositorio, todo lo que haya es de una vuelta cortada. Quita la etiqueta de todos los issues y
-// deja los sandboxes de la factoría sin nada de esa vuelta, sin subir nada (§4.7, caso 4). La
+// deja los sandboxes de la factoría sin nada de esa vuelta, sin subir nada. La
 // telemetría no se toca: la iniciada sin final ya cuenta como fallo.
 func (f *factory) cleanAtStart(ctx context.Context) error {
 	unlabel := func(ctx context.Context) error { return f.gh.RemoveLabelEverywhere(ctx, workingLabel) }
@@ -121,8 +121,8 @@ func (f *factory) cleanSandboxes(ctx context.Context) error {
 }
 
 // removeOutOfLoop borra, sin subir nada, los sandboxes de los issues que ya no están en el bucle
-// según cards, la lectura del tablero de la vuelta (especificación §6.2 paso 4): fuera de una vuelta
-// un sandbox no tiene nada pendiente de subir, y lo que tenga es de una vuelta cortada (§4.7, caso 4).
+// según cards, la lectura del tablero de la vuelta: fuera de una vuelta
+// un sandbox no tiene nada pendiente de subir, y lo que tenga es de una vuelta cortada.
 // Los de la red de seguridad no se miran: los borra la red siguiente de su rama o el arranque.
 func (f *factory) removeOutOfLoop(ctx context.Context, cards []github.Card) error {
 	loop := inLoop(cards, f.brain.IsPhase)
@@ -163,10 +163,10 @@ func (f *factory) cleanedBox(ctx context.Context, name, what string, err error) 
 	return err
 }
 
-// closeCut cierra los issues abiertos con la tarjeta en Hecho cuyo último comentario de la fábrica es
-// «Cerrado» o «Cerrado sin fusionar»: un cierre o un descarte cortado justo antes de cerrar el issue,
-// que es lo último (especificación §6.2 paso 4, §6.5). Si el último es otro, la tarjeta la ha movido
-// la persona y no se toca. cards es la lectura del tablero de la vuelta.
+// closeCut cierra los issues abiertos con la tarjeta en Hecho cuyo último comentario de la fábrica
+// es «Cerrado» o «Cerrado sin fusionar»: un cierre o un descarte cortado justo antes de cerrar el
+// issue, que es lo último. Si el último es otro, la tarjeta la ha movido la persona y no se toca.
+// cards es la lectura del tablero de la vuelta.
 func (f *factory) closeCut(ctx context.Context, cards []github.Card) error {
 	for _, card := range cards {
 		if card.Column != colDone || card.Closed {

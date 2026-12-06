@@ -16,7 +16,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
 )
 
-// failure es el fallo de una vuelta en un issue (arquitectura §7, clase 1): lo que es culpa del issue
+// failure es el fallo de una vuelta en un issue: lo que es culpa del issue
 // y no de la máquina. Cuenta para fallos_max y no se reintenta en la vuelta.
 type failure struct {
 	reason string // el motivo de la línea de vuelta
@@ -25,8 +25,8 @@ type failure struct {
 func (e *failure) Error() string { return e.reason }
 
 // asFailure hace de err un *failure si no es infraestructura conocida, errQuota, errWouldWait ni la
-// parada: con el issue elegido, todo error sin clase es un fallo de la vuelta, y así ninguno deja el
-// issue repitiéndose para siempre fuera de la cuenta de fallos (especificación §6.9, decisión 41).
+// parada: con el issue elegido, todo error sin clase es un fallo de la vuelta, y así ninguno deja
+// el issue repitiéndose para siempre fuera de la cuenta de fallos.
 func asFailure(err error) error {
 	if err == nil || classify(err) != classIssue || errors.As(err, new(*failure)) {
 		return err
@@ -34,11 +34,11 @@ func asFailure(err error) error {
 	return &failure{reason: err.Error()}
 }
 
-// recordTurn escribe la línea final de la vuelta t, que ha acabado con err, ya pasado por asFailure
-// (especificación §6.2 paso 12, §6.9), y devuelve lo que ve Run: bien y nil si ha ido bien; fallo
-// con su motivo y nil con un *failure, porque para el bucle la vuelta ha terminado, después de abrir
-// la ronda fallos si el issue llega a fallos_max fallos seguidos; cuota y errQuota con la cuota
-// agotada. Con la parada o errWouldWait no escribe nada y devuelve err: abandon escribe cortada.
+// recordTurn escribe la línea final de la vuelta t, que ha acabado con err, ya pasado por
+// asFailure, y devuelve lo que ve Run: bien y nil si ha ido bien; fallo con su motivo y nil con un
+// *failure, porque para el bucle la vuelta ha terminado, después de abrir la ronda fallos si el
+// issue llega a fallos_max fallos seguidos; cuota y errQuota con la cuota agotada. Con la parada o
+// errWouldWait no escribe nada y devuelve err: abandon escribe cortada.
 func (f *factory) recordTurn(ctx context.Context, t *turnCtx, err error) error {
 	if err == nil {
 		return t.end(telemetry.ResultOK, "")
@@ -73,14 +73,14 @@ func (f *factory) recordTurn(ctx context.Context, t *turnCtx, err error) error {
 // vuelta siguiente vería otra vez una cortada al final y volvería a abrir la ronda.
 const reasonAfterCut = "no se lanza el agente: la vuelta anterior se cortó con fallos_max fallos seguidos"
 
-// afterCut da el fallo de la vuelta t si el issue lleva fallos_max fallos seguidos y el último es una
-// vuelta cortada por una caída (especificación §6.2 paso 12, decisión 49): esa vuelta nunca llegó a
-// recordTurn, que es quien abre la ronda fallos, y una vuelta que tumba el Engine cada vez se
-// repetiría para siempre. Con el fallo, recordTurn escribe la línea y abre la ronda sin agente. Tras
-// cualquier ronda fallos el último fallo es una línea fallo, así que la vuelta que aplica la
-// respuesta no la vuelve a abrir. Va antes que respond, también antes que resumeCut, por si lo que
-// tumba el Engine es terminar un cierre cortado; la línea es fallo y no bien, así que closedLater
-// sigue viendo el cierre como cortado.
+// afterCut da el fallo de la vuelta t si el issue lleva fallos_max fallos seguidos y el último es
+// una vuelta cortada por una caída: esa vuelta nunca llegó a recordTurn, que es quien abre la ronda
+// fallos, y una vuelta que tumba el Engine cada vez se repetiría para siempre. Con el fallo,
+// recordTurn escribe la línea y abre la ronda sin agente. Tras cualquier ronda fallos el último
+// fallo es una línea fallo, así que la vuelta que aplica la respuesta no la vuelve a abrir. Va
+// antes que respond, también antes que resumeCut, por si lo que tumba el Engine es terminar un
+// cierre cortado; la línea es fallo y no bien, así que closedLater sigue viendo el cierre como
+// cortado.
 func (f *factory) afterCut(t *turnCtx) error {
 	lines, err := t.tel.Lines()
 	if err != nil {
@@ -94,12 +94,11 @@ func (f *factory) afterCut(t *turnCtx) error {
 }
 
 // failuresRound abre la ronda fallos si el issue de la vuelta t, que acaba de escribir su línea
-// fallo, lleva fallos_max fallos seguidos según su telemetría (especificación §6.9): una fila por
-// fallo, lo último de la salida de la última sesión de esas vueltas y, si la vuelta aplicaba una
-// respuesta sin haber escrito nada de ella en GitHub, la ronda cuyas respuestas no se han aplicado
-// (t.roundURL). La marca lleva el SHA de issue-N en GitHub, que ya tiene todo lo subido en la vuelta,
-// o el de la rama de desarrollo si la persona la ha borrado: la vuelta siguiente la vuelve a crear
-// desde ahí (especificación §6.6).
+// fallo, lleva fallos_max fallos seguidos según su telemetría: una fila por fallo, lo último de la
+// salida de la última sesión de esas vueltas y, si la vuelta aplicaba una respuesta sin haber
+// escrito nada de ella en GitHub, la ronda cuyas respuestas no se han aplicado (t.roundURL). La
+// marca lleva el SHA de issue-N en GitHub, que ya tiene todo lo subido en la vuelta, o el de la
+// rama de desarrollo si la persona la ha borrado: la vuelta siguiente la vuelve a crear desde ahí.
 func (f *factory) failuresRound(ctx context.Context, t *turnCtx) error {
 	lines, err := t.tel.Lines()
 	if err != nil {
@@ -188,10 +187,10 @@ func sessionKind(name string) agent.Kind {
 }
 
 // topeRound abre la ronda del tope de vueltas si el issue de la vuelta t ha llegado a tope_vueltas
-// vueltas normales buenas desde la última respuesta, contadas con su telemetría (especificación
-// §6.8), y dice si la ha abierto: la vuelta acaba ahí, bien. Va después del Fetch del paso 7, así
-// que la marca lleva el SHA de origin/issue-N de ahora, también si la persona ha subido algo. La
-// fase y el motivo salen del último «### Fase» de la fábrica; sin ninguno, la fase es la columna.
+// vueltas normales buenas desde la última respuesta, contadas con su telemetría, y dice si la ha
+// abierto: la vuelta acaba ahí, bien. Va después del Fetch de ensureIssueBranch, así que la marca
+// lleva el SHA de origin/issue-N de ahora, también si la persona ha subido algo. La fase y el
+// motivo salen del último «### Fase» de la fábrica; sin ninguno, la fase es la columna.
 func (f *factory) topeRound(ctx context.Context, t *turnCtx) (bool, error) {
 	lines, err := t.tel.Lines()
 	if err != nil {
@@ -251,7 +250,7 @@ const (
 )
 
 // boxAnswer lee lo que ha marcado la persona en body, el comentario de una ronda fallos o
-// conflictos (arquitectura §6): proceed es la casilla de seguir (boxRetry o boxResolved), y la otra
+// conflictos: proceed es la casilla de seguir (boxRetry o boxResolved), y la otra
 // es boxDiscard. ok es solo proceed; discard, solo boxDiscard; con ninguna o con las dos, problem
 // dice cuál de los dos casos es (noBoxes o bothBoxes).
 func boxAnswer(body, proceed string) (ok, discard bool, problem string) {
@@ -272,7 +271,7 @@ func boxAnswer(body, proceed string) (ok, discard bool, problem string) {
 	return ok, discard, ""
 }
 
-// applyFailures aplica sin agente la respuesta a la ronda fallos r (especificación §6.9): con
+// applyFailures aplica sin agente la respuesta a la ronda fallos r: con
 // «Reintentar», el comentario Retry y Pendiente; con «Cerrarlo sin fusionar», el descarte; con
 // ninguna o las dos, «Falta algo en tu respuesta» y Humano con la misma ronda. La vuelta acaba bien
 // en los tres casos, así que la cuenta de fallos empieza de cero. Sin issue-N, con «Reintentar» la
@@ -294,7 +293,7 @@ func (f *factory) applyFailures(ctx context.Context, t *turnCtx, r round) error 
 
 // missingAnswer publica «Falta algo en tu respuesta» de la ronda r, fallos o conflictos, que tiene
 // ninguna casilla marcada o las dos (problem, de boxAnswer), y mueve el issue a Humano con la misma
-// ronda (especificación §6.7, §6.9).
+// ronda.
 func (f *factory) missingAnswer(ctx context.Context, t *turnCtx, r round, problem string) error {
 	t.log.Info("respuesta sin una sola casilla", "ronda", r.marker.Kind, "motivo", problem)
 	missing := f.texts.MissingAnswer(comment.MissingData{

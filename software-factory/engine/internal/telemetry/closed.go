@@ -11,7 +11,7 @@ import (
 )
 
 // El bloque de «Cerrado» sigue al pie de la letra a factory/telemetria.sh de la versión en bash
-// (formatos.md, «El bloque de "Cerrado"»): las mismas líneas dan los mismos bytes.
+// (ver formato-telemetria.md de la wiki): las mismas líneas dan los mismos bytes.
 const (
 	closedMarker = "<!-- factory:telemetria -->"
 	// closedLimit son los bytes que puede ocupar el bloque, para que el comentario no pase de los

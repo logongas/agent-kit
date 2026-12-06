@@ -13,14 +13,14 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
 )
 
-// mergeResolved es el resultado de fusionar que dice que ha terminado el merge (especificación §4.6).
+// mergeResolved es el resultado de fusionar que dice que ha terminado el merge.
 const mergeResolved = "resuelto"
 
-// bringDevBranch trae la rama de desarrollo a issue-N (especificación §6.2, paso 8): nada si ya está
-// dentro; si se fusiona sin conflictos, el merge se hace en el host; si no, lo intenta fusionar en
-// el sandbox de la vuelta. before es entonces el HEAD que deja en el sandbox, ya subido, del que parte
-// decidir-fase; "" si no lo ha preparado. stop dice que la vuelta acaba: fusionar no ha resuelto el
-// conflicto y el issue ha pasado a Humano con la ronda conflictos.
+// bringDevBranch trae la rama de desarrollo a issue-N: nada si ya está dentro; si se fusiona sin
+// conflictos, el merge se hace en el host; si no, lo intenta fusionar en el sandbox de la vuelta.
+// before es entonces el HEAD que deja en el sandbox, ya subido, del que parte decidir-fase; "" si
+// no lo ha preparado. stop dice que la vuelta acaba: fusionar no ha resuelto el conflicto y el
+// issue ha pasado a Humano con la ronda conflictos.
 func (f *factory) bringDevBranch(ctx context.Context, t *turnCtx) (before string, stop bool, err error) {
 	inside, files, err := f.devConflicts(ctx, t)
 	switch {
@@ -49,11 +49,11 @@ func (f *factory) devConflicts(ctx context.Context, t *turnCtx) (inside bool, fi
 }
 
 // mergeOnHost fusiona la rama de desarrollo en issue-N en el clon del Engine, con HEAD separado en
-// origin/issue-N porque el clon no tiene ramas issue-N (arquitectura §3.9), lo sube y vuelve a la
-// rama de desarrollo, donde se deja siempre el clon. Si GitHub rechaza el push, el merge se tira al
-// volver y es el *failure de pushIssue: nada se fuerza, y la vuelta siguiente (o, al cerrar, el
-// intento siguiente) lo intenta otra vez sobre lo que haya. Un merge que falla aunque MergeConflicts
-// lo daba por limpio se deshace y es un error sin clase, un fallo de la vuelta (decisión 41).
+// origin/issue-N porque el clon no tiene ramas issue-N, lo sube y vuelve a la rama de desarrollo,
+// donde se deja siempre el clon. Si GitHub rechaza el push, el merge se tira al volver y es el
+// *failure de pushIssue: nada se fuerza, y la vuelta siguiente (o, al cerrar, el intento siguiente)
+// lo intenta otra vez sobre lo que haya. Un merge que falla aunque MergeConflicts lo daba por
+// limpio se deshace y es un error sin clase, un fallo de la vuelta.
 func (f *factory) mergeOnHost(ctx context.Context, t *turnCtx) (err error) {
 	branch := issueBranch(t.issue.Number)
 	if err := f.repo.Detach(ctx, "origin/"+branch); err != nil {
@@ -87,13 +87,13 @@ func (f *factory) mergeOnHost(ctx context.Context, t *turnCtx) (err error) {
 	return f.fetchOrigin(ctx)
 }
 
-// mergeInBox prepara el sandbox de la vuelta, empieza en él el merge de la rama de desarrollo, que se
-// queda a medias con los conflictos de files, y lanza fusionar (especificación §6.2, paso 8). Lo que
-// deje se recoge siempre igual: un merge a medias se cancela, lo que quede sin commit va a un commit
-// de restos y land trae y sube sus commits. Si la sesión ha fallado o se ha quedado sin cuota, la
-// vuelta acaba con ello, sin informe. Si no, publica el informe de Fusionando y, si el conflicto
-// sigue sin resolver según git, abre la ronda conflictos y para la vuelta (stop); si está resuelto,
-// devuelve el HEAD subido, en el que queda el sandbox.
+// mergeInBox prepara el sandbox de la vuelta, empieza en él el merge de la rama de desarrollo, que
+// se queda a medias con los conflictos de files, y lanza fusionar. Lo que deje se recoge siempre
+// igual: un merge a medias se cancela, lo que quede sin commit va a un commit de restos y land trae
+// y sube sus commits. Si la sesión ha fallado o se ha quedado sin cuota, la vuelta acaba con ello,
+// sin informe. Si no, publica el informe de Fusionando y, si el conflicto sigue sin resolver según
+// git, abre la ronda conflictos y para la vuelta (stop); si está resuelto, devuelve el HEAD subido,
+// en el que queda el sandbox.
 func (f *factory) mergeInBox(ctx context.Context, t *turnCtx, files []string) (pushed string, stop bool, err error) {
 	dev := "origin/" + f.cfg.DevBranch
 	if t.devSHA, err = f.repo.RevParse(ctx, dev); err != nil {
@@ -135,7 +135,7 @@ func (f *factory) mergeInBox(ctx context.Context, t *turnCtx, files []string) (p
 		return "", false, fmt.Errorf("leer la salida de fusionar: %w", err)
 	}
 	pushed = head(commits, before)
-	// Manda git (especificación §4.6): un merge con bloques lo ha descartado land, así que lo subido
+	// Manda git: un merge con bloques lo ha descartado land, así que lo subido
 	// solo contiene devSHA si el merge se ha terminado sin ellos.
 	resolved := !pending
 	if resolved {
@@ -172,7 +172,7 @@ func mergeReason(reason string, pending bool, blocks []string) string {
 }
 
 // cancelMerge cancela el merge que fusionar haya dejado a medias en el sandbox, para que nunca se
-// haga el commit de un merge sin resolver (arquitectura §3.11), y dice si lo había.
+// haga el commit de un merge sin resolver, y dice si lo había.
 func (f *factory) cancelMerge(ctx context.Context, t *turnCtx) (bool, error) {
 	var pending bool
 	if err := f.infra(ctx, "mirar si queda el merge a medias en el sandbox", func(ctx context.Context) error {
@@ -188,11 +188,11 @@ func (f *factory) cancelMerge(ctx context.Context, t *turnCtx) (bool, error) {
 	})
 }
 
-// devInput es el campo desarrollo de la entrada de fusionar (especificación §4.5): el commit de la
-// rama de desarrollo que se trae y los issues M de los commits feat(#M) que trae, del más antiguo al
-// más nuevo, solo si su autor tiene permiso de escritura: el texto de los demás no puede llegar al
-// agente (especificación §2.2). Un M que GitHub no da (borrado, o un número que no es un issue) se
-// salta: no es algo del issue de la vuelta.
+// devInput es el campo desarrollo de la entrada de fusionar: el commit de la rama de desarrollo que
+// se trae y los issues M de los commits feat(#M) que trae, del más antiguo al más nuevo, solo si su
+// autor tiene permiso de escritura: el texto de los demás no puede llegar al agente. Un M que
+// GitHub no da (borrado, o un número que no es un issue) se salta: no es algo del issue de la
+// vuelta.
 func (f *factory) devInput(ctx context.Context, t *turnCtx) (*agent.DevInput, error) {
 	commits, err := f.repo.Log(ctx, "origin/"+issueBranch(t.issue.Number)+".."+t.devSHA)
 	if err != nil {
@@ -256,10 +256,10 @@ func (f *factory) devIssue(ctx context.Context, m int) (issue github.Issue, foun
 	return issue, found, err
 }
 
-// askConflict abre la ronda conflictos con la marca del HEAD head de issue-N, ya subido, y el commit
-// de la rama de desarrollo que se quería traer; mueve el issue a Humano y borra su sandbox
-// (especificación §6.6). Si land ha descartado un merge con bloques de conflicto, la ronda lista esos
-// ficheros; si no, remite a notas.md.
+// askConflict abre la ronda conflictos con la marca del HEAD head de issue-N, ya subido, y el
+// commit de la rama de desarrollo que se quería traer; mueve el issue a Humano y borra su sandbox.
+// Si land ha descartado un merge con bloques de conflicto, la ronda lista esos ficheros; si no,
+// remite a notas.md.
 func (f *factory) askConflict(ctx context.Context, t *turnCtx, head string) error {
 	round := f.texts.ConflictRound(comment.ConflictData{
 		Marker:    comment.Marker{Kind: comment.RoundConflicts, Issue: t.issue.Number, SHA: head, DevSHA: t.devSHA},

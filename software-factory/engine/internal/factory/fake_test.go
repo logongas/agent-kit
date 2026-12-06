@@ -74,7 +74,7 @@ type fakeGitHub struct {
 	editors map[string][]string // node id de un comentario → cuentas que lo han editado
 	board   github.Board        // el tablero actual, el del último EnsureBoard
 	// boardGone es que la persona ha borrado el proyecto del tablero: Cards, AddCard y SetColumn
-	// dan *github.BoardGoneError hasta que EnsureBoard crea uno nuevo (especificación §6.9). Un
+	// dan *github.BoardGoneError hasta que EnsureBoard crea uno nuevo. Un
 	// campo Status borrado y vuelto a crear dentro del mismo proyecto no se modela.
 	boardGone bool
 	project   int                   // número del proyecto actual; va en sus ids y en los de sus items

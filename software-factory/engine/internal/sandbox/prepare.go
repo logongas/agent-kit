@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// githubHosts son los que se deniegan en cada sandbox aunque la red los permita (especificación
-// §8.2): el agente no puede leer el issue sin filtrar ni traer del remoto.
+// githubHosts son los que se deniegan en cada sandbox aunque la red los permita: el agente no puede
+// leer el issue sin filtrar ni traer del remoto.
 func githubHosts() []string {
 	return []string{"github.com", "*.github.com", "*.githubusercontent.com", "api.github.com"}
 }

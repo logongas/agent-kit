@@ -14,7 +14,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
 )
 
-// errClass es lo que se hace con un error (arquitectura §7).
+// errClass es lo que se hace con un error.
 type errClass int
 
 const (
@@ -23,8 +23,8 @@ const (
 	classStop                  // la parada, errWouldWait o errQuota: sube tal cual
 )
 
-// classify dice de qué clase es err. La infraestructura es una lista cerrada (arquitectura §7, clase
-// 2): lo que no está en ella es del issue. Un plazo vencido de una petición a GitHub también cumple
+// classify dice de qué clase es err. La infraestructura es una lista cerrada: lo que no está en
+// ella es del issue. Un plazo vencido de una petición a GitHub también cumple
 // context.DeadlineExceeded, pero lleva github.ErrUnavailable y es infraestructura: si es la parada
 // lo decide quien tiene el ctx, mirando ctx.Err().
 func classify(err error) errClass {
@@ -47,11 +47,11 @@ func classify(err error) errClass {
 	return classIssue
 }
 
-// infra repite op hasta que sale, se acaba ctx o su error no es de infraestructura (arquitectura §7,
-// clase 2, decisión 13): la vuelta sigue donde estaba, sin vueltas perdidas. Entre dos intentos
-// espera 1, 2, 5, 10, 10... min (con *github.RateLimitError, hasta Reset + 5 s) y lo apunta con su
-// motivo. Con --run-once no espera: devuelve errWouldWait con el motivo, que apunta main. Un
-// *github.PermanentError o un *git.PushRefusedError, que repetir no arregla, sale como *failure.
+// infra repite op hasta que sale, se acaba ctx o su error no es de infraestructura: la vuelta sigue
+// donde estaba, sin vueltas perdidas. Entre dos intentos espera 1, 2, 5, 10, 10... min (con
+// *github.RateLimitError, hasta Reset + 5 s) y lo apunta con su motivo. Con --run-once no espera:
+// devuelve errWouldWait con el motivo, que apunta main. Un *github.PermanentError o un
+// *git.PushRefusedError, que repetir no arregla, sale como *failure.
 func (f *factory) infra(ctx context.Context, what string, op func(context.Context) error) error {
 	var r retry
 	for {
@@ -71,12 +71,12 @@ func (f *factory) infra(ctx context.Context, what string, op func(context.Contex
 	}
 }
 
-// boxErr es lo que hace factory con err, el error de una orden de f.boxes sobre el sandbox name
-// (arquitectura §3.11, decisión 9). Si sbx responde a Exists, exista el sandbox o no (alguien lo ha
-// borrado a mano, o no se puede usar), es un fallo del issue, *failure «sandbox: <err>», que infra
-// no repite y la vuelta siguiente arregla con Prepare. Si Exists también falla, sbx no responde: es
-// err, que infra toma por infraestructura y repite. Va dentro de la operación que se pasa a infra,
-// porque classify toma sandbox.ErrUnavailable siempre por infraestructura. Con la parada no pregunta.
+// boxErr es lo que hace factory con err, el error de una orden de f.boxes sobre el sandbox name. Si
+// sbx responde a Exists, exista el sandbox o no (alguien lo ha borrado a mano, o no se puede usar),
+// es un fallo del issue, *failure «sandbox: <err>», que infra no repite y la vuelta siguiente
+// arregla con Prepare. Si Exists también falla, sbx no responde: es err, que infra toma por
+// infraestructura y repite. Va dentro de la operación que se pasa a infra, porque classify toma
+// sandbox.ErrUnavailable siempre por infraestructura. Con la parada no pregunta.
 func (f *factory) boxErr(ctx context.Context, name string, err error) error {
 	if err == nil || ctx.Err() != nil {
 		return err
@@ -87,10 +87,9 @@ func (f *factory) boxErr(ctx context.Context, name string, err error) error {
 	return &failure{reason: "sandbox: " + err.Error()}
 }
 
-// publish publica body en el issue n dentro de infra (arquitectura §7, decisión 13): se repite hasta
-// que sale, y la vuelta sigue después. Se llama después de subir los commits que cita
-// (especificación §7) y nunca se guarda en disco. Antes de repetir mira si ya está: una respuesta
-// perdida tras crearlo no lo duplica.
+// publish publica body en el issue n dentro de infra: se repite hasta que sale, y la vuelta sigue
+// después. Se llama después de subir los commits que cita y nunca se guarda en disco. Antes de
+// repetir mira si ya está: una respuesta perdida tras crearlo no lo duplica.
 func (f *factory) publish(ctx context.Context, n int, body string) error {
 	since := time.Now().Add(-clockSkew)
 	tried := false
@@ -131,8 +130,8 @@ func normalized(text string) string {
 	return strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), " \t\n")
 }
 
-// unrepeatable da el *failure de un error de GitHub que repetir no arregla (especificación §6.9,
-// decisión 45), envuelto con la operación what para el log. Los demás errores salen tal cual.
+// unrepeatable da el *failure de un error de GitHub que repetir no arregla, envuelto con la
+// operación what para el log. Los demás errores salen tal cual.
 func unrepeatable(what string, err error) error {
 	if e, ok := errors.AsType[*github.PermanentError](err); ok {
 		return fmt.Errorf("%s: %w", what, &failure{reason: e.Error()})
@@ -154,9 +153,8 @@ type retry struct {
 
 // pause es lo que hace infra antes de repetir what, que ha fallado con cause. Suelta el cerrojo
 // compartido del daemon de sbx, si lo tiene, y lo vuelve a coger al acabar: tenerlo mientras espera
-// bloquearía el reinicio del daemon que la arreglaría (especificación §8.6, arquitectura decisión
-// 10). Si ha fallado una orden de sbx y el daemon pide reinicio, lo reinicia y, la primera vez, no
-// espera.
+// bloquearía el reinicio del daemon que la arreglaría. Si ha fallado una orden de sbx y el daemon
+// pide reinicio, lo reinicia y, la primera vez, no espera.
 func (f *factory) pause(ctx context.Context, what string, cause error, r *retry) error {
 	held := f.shared != nil
 	if err := f.releaseShared(); err != nil {

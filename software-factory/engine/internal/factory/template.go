@@ -12,14 +12,13 @@ import (
 )
 
 // templateMaxAge es la edad a la que se vuelve a construir la plantilla, para traer el Claude Code
-// del día (especificación §8.9).
+// del día.
 const templateMaxAge = 7 * 24 * time.Hour
 
 // ensureTemplate pone en los sandboxes la plantilla del Brain, software-factory-<brain>:<hash>, y
 // antes la construye si falta (también si ha cambiado el hash, que cambia la etiqueta) o si tiene
-// más de 7 días (especificación §8.9). Se llama sin ningún agente de esta factoría en marcha
-// (arquitectura, decisión 11). Si no se puede construir pero ya está, sigue con ella y lo apunta; si
-// no está, el error es de infraestructura.
+// más de 7 días. Se llama sin ningún agente de esta factoría en marcha. Si no se puede construir
+// pero ya está, sigue con ella y lo apunta; si no está, el error es de infraestructura.
 func (f *factory) ensureTemplate(ctx context.Context) error {
 	buildCtx, tag, err := template(f.brain)
 	if err != nil {
@@ -58,7 +57,7 @@ func (f *factory) templateFresh(ctx context.Context, tag string) (fresh, exists 
 }
 
 // buildTemplate construye la plantilla tag con el cerrojo de la plantilla del Brain, que es de la
-// máquina (arquitectura §8).
+// máquina.
 func (f *factory) buildTemplate(ctx context.Context, tag string, buildCtx fs.FS) (err error) {
 	l, err := lock.Exclusive(ctx, filepath.Join(f.lockDir, "software-factory-plantilla-"+f.brain.Name()+".lock"))
 	if err != nil {

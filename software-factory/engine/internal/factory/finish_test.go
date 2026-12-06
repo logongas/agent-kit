@@ -813,8 +813,8 @@ func TestCloseIssueAfterTheMergeWasPushed(t *testing.T) {
 	requireCloneClean(t, e)
 }
 
-// El cierre se corta tras subir la fusión, al publicar «Cerrado»: la vuelta siguiente solo termina el
-// paso 6, sin agente ni otro squash.
+// El cierre se corta tras subir la fusión, al publicar «Cerrado»: la vuelta siguiente solo termina
+// el final del cierre (finishClose), sin agente ni otro squash.
 func TestCloseCutAfterThePush(t *testing.T) {
 	e, f, n, _ := closeEnv(t, nil, passingNet(t))
 	e.gh.errs["Comment"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}

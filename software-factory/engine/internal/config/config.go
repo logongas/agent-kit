@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Config es la configuración de una factoría (especificación §2.2).
+// Config es la configuración de una factoría.
 type Config struct {
 	Repo        Repo
 	Token       Secret
@@ -74,7 +74,7 @@ func load(path string) (Config, error) {
 		return Config{}, err
 	}
 	// Un campo desconocido es un error: una errata en un campo opcional pasaría desapercibida
-	// con el valor por defecto (arquitectura, decisión 17).
+	// con el valor por defecto.
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var f file

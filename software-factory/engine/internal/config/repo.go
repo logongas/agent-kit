@@ -27,7 +27,7 @@ func (r Repo) SameURL(u string) bool {
 }
 
 // Slug devuelve "<dueño>-<repo>-<hash>", el nombre del cerrojo de la factoría y el prefijo de sus
-// sandboxes (especificación §8.1). Al sanear, dos repositorios distintos pueden dar el mismo
+// sandboxes. Al sanear, dos repositorios distintos pueden dar el mismo
 // nombre (a-b/c y a/b-c, my.repo y my-repo), así que lleva siempre 6 hexadecimales del SHA-256 de
 // dueño/repo. Ese hash va en minúsculas porque GitHub no las distingue: Owner/Repo y owner/repo son
 // el mismo repositorio y tienen que coger el mismo cerrojo.

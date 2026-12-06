@@ -32,9 +32,8 @@ if [ -f "$SF_FAKE_DIR/$name.code" ]; then exit "$(cat "$SF_FAKE_DIR/$name.code")
 exit 0
 `
 
-// fakeBins son un sbx y un docker falsos (fakeScript) por delante en el PATH: la arquitectura no
-// deja usar un proc falso, así que se lanzan de verdad con proc.New(). Así nunca se lanza el sbx
-// ni el docker de verdad.
+// fakeBins son un sbx y un docker falsos (fakeScript) por delante en el PATH: `proc` no se falsea,
+// así que se lanzan de verdad con proc.New(). Así nunca se lanza el sbx ni el docker de verdad.
 type fakeBins struct {
 	dir string // $SF_FAKE_DIR: las órdenes que se han lanzado y lo que tienen que hacer
 }

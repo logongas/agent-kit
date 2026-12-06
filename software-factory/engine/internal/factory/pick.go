@@ -9,7 +9,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/github"
 )
 
-// Filter es el filtro de -i (especificación §2.1): solo el issue Issue o, si es 0, solo los issues
+// Filter es el filtro de -i: solo el issue Issue o, si es 0, solo los issues
 // cuyo autor es Author, sin distinguir mayúsculas. El vacío no filtra nada.
 type Filter struct {
 	Issue  int
@@ -39,7 +39,7 @@ func (f Filter) match(issue github.Issue) bool {
 type choice struct {
 	issue  github.Issue
 	card   github.Card
-	answer bool // está en Respondido: vuelta de respuesta (especificación §6.3)
+	answer bool // está en Respondido: vuelta de respuesta
 }
 
 // skip es un issue que se saltaría aunque pasa el filtro y está fuera de Backlog, Humano y Hecho, con
@@ -50,12 +50,12 @@ type skip struct {
 }
 
 // pick elige el issue de la vuelta entre los abiertos, con las tarjetas de la misma lectura del
-// tablero (especificación §6.2, paso 5). Son candidatos, del más antiguo al más nuevo, los que pasan
-// f, están en Respondido, Pendiente o una fase (isPhase), no tienen bloqueos abiertos y su autor
-// tiene permiso de escritura (canWrite). Gana el primero en Respondido; si no hay, el primero de los
-// demás. Sin tarjeta es Backlog. Una tarjeta sin columna o en una columna que no es una fase ni de
-// la fábrica (una fase que ya no está en el Brain) se salta, como un bloqueo o la falta de permiso,
-// y va a los skip: no se coge hasta que la persona la mueva (especificación §6.1, paso 7).
+// tablero. Son candidatos, del más antiguo al más nuevo, los que pasan f, están en Respondido,
+// Pendiente o una fase (isPhase), no tienen bloqueos abiertos y su autor tiene permiso de escritura
+// (canWrite). Gana el primero en Respondido; si no hay, el primero de los demás. Sin tarjeta es
+// Backlog. Una tarjeta sin columna o en una columna que no es una fase ni de la fábrica (una fase
+// que ya no está en el Brain) se salta, como un bloqueo o la falta de permiso, y va a los skip: no
+// se coge hasta que la persona la mueva.
 func pick(cards []github.Card, issues []github.Issue, f Filter, canWrite func(string) bool, isPhase func(string) bool) (choice, []skip) {
 	byIssue := make(map[int]github.Card, len(cards))
 	for _, c := range cards {

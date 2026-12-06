@@ -11,7 +11,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/git"
 )
 
-// cloneFix es el arreglo del clon roto (especificación §6.1, paso 4): se vacía la carpeta del clon y
+// cloneFix es el arreglo del clon roto: se vacía la carpeta del clon y
 // se vuelve a clonar en ella. Dura todo Start: hay un solo arreglo por arranque.
 type cloneFix struct {
 	// cause es por qué no se podía usar el clon. Si no es nil tras waitReady, ha habido arreglo y
@@ -51,7 +51,7 @@ func classifyClone(err error, stopping bool) cloneClass {
 	}
 }
 
-// prepareClone es el paso del clon (especificación §6.1, paso 4) como comprobación de waitFor: se
+// prepareClone prepara el clon como comprobación de waitFor: se
 // espera mientras la rama de desarrollo no exista en GitHub, y con infra mientras git no llegue a
 // GitHub. Un clon roto se vacía y se vuelve a clonar, una vez por Start; lo que falle después es
 // fatal.
@@ -194,10 +194,10 @@ func emptyDir(dir string) error {
 }
 
 // cleanClone deja el clon en la rama de desarrollo igual que origin/<rama>, sin cambios ni merges a
-// medias: con un solo Engine por repositorio, lo que haya es de una caída (especificación §6.1,
-// paso 4) o de una vuelta que se ha cortado (abandon). Un merge a medias es de HEAD separado y se
-// deshace antes de volver a la rama; un squash sin subir se deshace con el reset. Si no se puede
-// volver a la rama, el reset falla y su error lleva el de la vuelta.
+// medias: con un solo Engine por repositorio, lo que haya es de una caída o de una vuelta que se ha
+// cortado (abandon). Un merge a medias es de HEAD separado y se deshace antes de volver a la rama;
+// un squash sin subir se deshace con el reset. Si no se puede volver a la rama, el reset falla y su
+// error lleva el de la vuelta.
 func (f *factory) cleanClone(ctx context.Context) error {
 	if f.repo.MergeInProgress() {
 		f.log.Warn("se deshace un merge a medias en el clon")

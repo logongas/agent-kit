@@ -98,7 +98,7 @@ func parseFlags(args []string) (options, error) {
 	return opts, nil
 }
 
-// engine monta el Engine a mano, en el orden de arquitectura §5, y lo arranca. Lo que falla antes
+// engine monta el Engine a mano y lo arranca. Lo que falla antes
 // de tener el log va en el mensaje para la salida de errores; lo demás, en el log.
 func engine(ctx context.Context, opts options, cleared []string, lockDir string, stdout io.Writer) (code int, msg string) {
 	cfg, err := config.Load(opts.config)
@@ -153,8 +153,8 @@ func engine(ctx context.Context, opts options, cleared []string, lockDir string,
 	return serve(ctx, f, log), ""
 }
 
-// warnConfigMode avisa si el fichero de configuración, que lleva el token, no tiene permisos 600
-// (especificación §2.2): solo avisa.
+// warnConfigMode avisa si el fichero de configuración, que lleva el token, no tiene permisos 600:
+// solo avisa.
 func warnConfigMode(log *slog.Logger, path string) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -180,7 +180,7 @@ func loadBrain(name, dir string) (brain.Brain, error) {
 
 // serve arranca f, lanza su bucle y devuelve el código de salida: 0 si se para por una señal o, con
 // --run-once, tras una vuelta; 1 con un error fatal del arranque o, con --run-once, si tendría que
-// esperar o se ha acabado la cuota de Claude (especificación §2.1).
+// esperar o se ha acabado la cuota de Claude.
 func serve(ctx context.Context, f factory.Factory, log *slog.Logger) int {
 	if err := f.Start(ctx); err != nil {
 		if ctx.Err() != nil {

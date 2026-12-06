@@ -106,7 +106,7 @@ func (c *client) SetIssueStatus(ctx context.Context, n int, status string) error
 		return fmt.Errorf("leer el issue status del issue %d: %w", n, err)
 	}
 	issue, statuses := q.Repository.Issue, q.Repository.PlanningStatuses.Nodes
-	// A un issue cerrado no se le pone: un status abierto lo reabriría (especificación §5). Si ya lo
+	// A un issue cerrado no se le pone: un status abierto lo reabriría. Si ya lo
 	// tiene, no se escribe (ADR-73).
 	if issue.State == githubv4.IssueStateClosed || issue.Status.Name == status {
 		return nil

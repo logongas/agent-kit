@@ -75,8 +75,8 @@ func (r *repo) DeleteRemoteBranch(ctx context.Context, branch string) error {
 
 func (r *repo) FetchSandbox(ctx context.Context, sandbox, branch string) (string, error) {
 	// Con --refmap= vacío lo traído solo queda en FETCH_HEAD. Sin él, git actualizaría también
-	// refs/remotes/sandbox-<n>/<rama> con el refspec del remoto, que lleva + (arquitectura decisión
-	// 27), y un descarte en el sandbox obligaría a forzar esa ref.
+	// refs/remotes/sandbox-<n>/<rama> con el refspec del remoto, que lleva +, y un descarte en el
+	// sandbox obligaría a forzar esa ref.
 	if _, err := r.remote(ctx, "fetch", "--refmap=", "sandbox-"+sandbox, "refs/heads/"+branch); err != nil {
 		return "", err
 	}

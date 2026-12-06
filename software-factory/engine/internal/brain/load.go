@@ -35,7 +35,7 @@ var _ Brain = (*brain)(nil)
 // (do-factory-fase-{fase}).
 const phaseMarker = "{fase}"
 
-// manifest es brain.json tal como viene (especificación §4.2).
+// manifest es brain.json tal como viene.
 type manifest struct {
 	Name           string                    `json:"nombre"`
 	Phases         []string                  `json:"fases"`

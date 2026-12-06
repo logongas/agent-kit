@@ -7,9 +7,9 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/comment"
 )
 
-// applyConflict aplica sin agente la respuesta a la ronda conflictos r (especificación §6.7, decisión
-// 48): con «Cerrarlo sin fusionar», el descarte; con ninguna casilla o las dos, «Falta algo en tu
-// respuesta» y Humano con la misma ronda; con «Ya está resuelto», checkConflict.
+// applyConflict aplica sin agente la respuesta a la ronda conflictos r: con «Cerrarlo sin
+// fusionar», el descarte; con ninguna casilla o las dos, «Falta algo en tu respuesta» y Humano con
+// la misma ronda; con «Ya está resuelto», checkConflict.
 func (f *factory) applyConflict(ctx context.Context, t *turnCtx, r round) error {
 	ok, discard, problem := boxAnswer(r.comment.Body, boxResolved)
 	switch {
@@ -22,12 +22,11 @@ func (f *factory) applyConflict(ctx context.Context, t *turnCtx, r round) error 
 }
 
 // checkConflict comprueba sin agente el merge que la persona dice haber subido a issue-N, que en el
-// clon ya traído por respond está en r.head (especificación §6.7): que issue-N parte del SHA de la
-// marca (no se ha reescrito), que contiene el commit de la rama de desarrollo de la marca y que no
-// quedan bloques de conflicto completos en lo que ha cambiado desde la ronda. No compila: lo hará
-// Depurando. Si está bien, «Conflicto recogido» y Pendiente; si no, «Falta algo en tu conflicto» con
-// lo que falta y Humano con la misma ronda. Las dos acaban bien: lo que falte no es un fallo de la
-// fábrica (arquitectura decisión 24).
+// clon ya traído por respond está en r.head: que issue-N parte del SHA de la marca (no se ha
+// reescrito), que contiene el commit de la rama de desarrollo de la marca y que no quedan bloques
+// de conflicto completos en lo que ha cambiado desde la ronda. No compila: lo hará Depurando. Si
+// está bien, «Conflicto recogido» y Pendiente; si no, «Falta algo en tu conflicto» con lo que falta
+// y Humano con la misma ronda. Las dos acaban bien: lo que falte no es un fallo de la fábrica.
 func (f *factory) checkConflict(ctx context.Context, t *turnCtx, r round) error {
 	m := r.marker
 	missing := comment.ConflictMissingData{

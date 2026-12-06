@@ -64,7 +64,7 @@ func contextTar(fsys fs.FS) (*bytes.Buffer, error) {
 
 // load pasa la imagen tag del Docker del host a sbx, que no lo ve, con un tar en tmpDir que borra
 // al acabar. Los fallos del tar son de la máquina (disco lleno, tmpDir que no existe): envuelven
-// ErrUnavailable como el resto de la construcción (especificación §8.9).
+// ErrUnavailable como el resto de la construcción.
 func (s *sandboxes) load(ctx context.Context, tag, tmpDir string) (err error) {
 	f, err := os.CreateTemp(tmpDir, TemplateTar)
 	if err != nil {

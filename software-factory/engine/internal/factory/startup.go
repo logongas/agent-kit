@@ -17,13 +17,15 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/sandbox"
 )
 
-// La etiqueta de los issues en los que trabaja un agente (especificación §6.1, paso 8).
+// La etiqueta de los issues en los que trabaja un agente.
 const (
 	workingLabel = "agente trabajando"
 	workingColor = "D93F0B"
 )
 
-// Start sigue la especificación §6.1, pasos 3-10 (arquitectura §6, «Arranque»).
+// Start prepara la factoría antes del bucle: comprueba la máquina y el token, deja el clon al día,
+// espera a que cuadre lo que se arregla sin relanzar, deja listos la etiqueta, la plantilla y el
+// tablero, y recoge lo que dejó una caída.
 func (f *factory) Start(ctx context.Context) error {
 	if err := f.dirs.create(); err != nil {
 		return err
@@ -138,7 +140,7 @@ func (f *factory) waitFor(ctx context.Context, check func(context.Context) error
 	}
 }
 
-// checkFatal hace las comprobaciones que paran el Engine (especificación §6.1, paso 3), salvo la del
+// checkFatal hace las comprobaciones que paran el Engine, salvo la del
 // Brain, que hace main. Con la cuenta del token completa persona y git_autor si no vienen.
 func (f *factory) checkFatal(ctx context.Context) error {
 	if err := unix.Access(f.kvm, unix.R_OK|unix.W_OK); err != nil {
@@ -153,7 +155,7 @@ func (f *factory) checkFatal(ctx context.Context) error {
 }
 
 // readAccount lee la cuenta del token y comprueba que es un token clásico con los scopes que hacen
-// falta (especificación §2.2, decisión 45). Si GitHub no responde, se espera; si dice que el token no
+// falta. Si GitHub no responde, se espera; si dice que el token no
 // vale, se para.
 func (f *factory) readAccount(ctx context.Context) error {
 	var account github.Account
@@ -195,8 +197,8 @@ func (f *factory) readAccount(ctx context.Context) error {
 	return nil
 }
 
-// waitReady es una comprobación de waitFor que hace el paso del clon (especificación §6.1, paso 4)
-// y, ya con el clon al día, las comprobaciones que esperan (paso 5). Cada intento trae otra vez el
+// waitReady es una comprobación de waitFor que prepara el clon
+// y, ya con el clon al día, hace las comprobaciones que esperan. Cada intento trae otra vez el
 // clon, así que un push que arregla algo se ve en el intento siguiente.
 func (f *factory) waitReady(ctx context.Context) error {
 	if err := f.prepareClone(ctx); err != nil {
@@ -205,8 +207,8 @@ func (f *factory) waitReady(ctx context.Context) error {
 	return f.checkReady(ctx)
 }
 
-// checkReady hace las comprobaciones que esperan (especificación §6.1, paso 5) con el clon ya al día
-// y prepara el tablero (paso 7, el que deja listo para después). Lo que no cuadra va junto en un
+// checkReady hace las comprobaciones que esperan con el clon ya al día
+// y prepara el tablero. Lo que no cuadra va junto en un
 // *waitError.
 func (f *factory) checkReady(ctx context.Context) error {
 	var problems []string
@@ -251,7 +253,7 @@ func (f *factory) sbxNotReady(ctx context.Context) string {
 	return ""
 }
 
-// missingDoProyecto devuelve los ficheros del skill do-proyecto (especificación §3) que no están en
+// missingDoProyecto devuelve los ficheros del skill do-proyecto que no están en
 // origin/<rama>. Si origin/<rama> no está en el clon, error.
 func (f *factory) missingDoProyecto(ctx context.Context) ([]string, error) {
 	var missing []string
@@ -267,8 +269,8 @@ func (f *factory) missingDoProyecto(ctx context.Context) ([]string, error) {
 	return missing, nil
 }
 
-// restartDaemon reinicia el daemon de sbx si lo pide, con el cerrojo exclusivo del daemon
-// (especificación §8.6, arquitectura §8), y dice si lo ha reiniciado.
+// restartDaemon reinicia el daemon de sbx si lo pide, con el cerrojo exclusivo del daemon, y dice
+// si lo ha reiniciado.
 func (f *factory) restartDaemon(ctx context.Context) (restarted bool, err error) {
 	needs, err := f.boxes.DaemonNeedsRestart(ctx)
 	if err != nil || !needs {
@@ -297,9 +299,8 @@ func (f *factory) daemonLock() string {
 	return filepath.Join(f.lockDir, "software-factory-sbx-daemon.lock")
 }
 
-// warn apunta lo que conviene arreglar pero no impide trabajar (especificación §6.1, paso 6). El
-// aviso por red con GitHub no hace falta: con sbx 0.55 la denegación de GitHub por sandbox funciona
-// (especificación §8.2).
+// warn apunta lo que conviene arreglar pero no impide trabajar. El aviso por red con GitHub no hace
+// falta: con sbx 0.55 la denegación de GitHub por sandbox funciona.
 func (f *factory) warn(ctx context.Context) {
 	secrets, err := f.boxes.Secrets(ctx)
 	switch {

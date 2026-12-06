@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Kind es el tipo de agente del Brain que lanza el Engine (especificación §4.3).
+// Kind es el tipo de agente del Brain que lanza el Engine.
 type Kind string
 
 // Los tipos de agente.
@@ -22,7 +22,7 @@ func Kinds() []Kind {
 	return []Kind{DecidePhase, Phase, Merge, AnswersDoubts, AnswersClose}
 }
 
-// Input es ~/factory/entrada.json: lo que el agente puede leer de su sesión (especificación §4.5).
+// Input es ~/factory/entrada.json: lo que el agente puede leer de su sesión.
 type Input struct {
 	Version     int         `json:"version"`
 	Kind        Kind        `json:"tipo"`

@@ -19,8 +19,7 @@ func (s *sandboxes) DaemonNeedsRestart(ctx context.Context) (bool, error) {
 	return false, err
 }
 
-// needsRestart dice si la salida out de una orden de sbx que ha fallado pide reiniciar el daemon
-// (especificación §8.6).
+// needsRestart dice si la salida out de una orden de sbx que ha fallado pide reiniciar el daemon.
 func needsRestart(out []byte) bool {
 	text := strings.ToLower(string(out))
 	return strings.Contains(text, "needs to restart") || strings.Contains(text, "sbx daemon restart")
@@ -28,7 +27,7 @@ func needsRestart(out []byte) bool {
 
 func (s *sandboxes) RestartDaemon(ctx context.Context) error {
 	// El daemon que arranca tiene su propia sesión y la entrada y las salidas en /dev/null (medido
-	// en la tarea 04): sobrevive al SIGKILL que proc manda al grupo de la orden al volver.
+	// con sbx): sobrevive al SIGKILL que proc manda al grupo de la orden al volver.
 	_, err := s.sbx(ctx, "daemon", "restart")
 	return err
 }

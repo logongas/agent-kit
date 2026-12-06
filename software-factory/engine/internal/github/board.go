@@ -50,8 +50,8 @@ func (c *client) Cards(ctx context.Context, b Board) ([]Card, error) {
 	return cards, nil
 }
 
-// boardItem es un item del tablero tal como lo lee la consulta de tarjetas de bajo coste
-// (arquitectura §3.10): de cualquier repositorio, y también los que no son issues.
+// boardItem es un item del tablero tal como lo lee la consulta de tarjetas de bajo coste: de
+// cualquier repositorio, y también los que no son issues.
 type boardItem struct {
 	ID               string
 	FieldValueByName struct {

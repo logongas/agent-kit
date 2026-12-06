@@ -19,7 +19,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/telemetry"
 )
 
-// turnCtx es lo que comparte la vuelta de un issue (arquitectura §6).
+// turnCtx es lo que comparte la vuelta de un issue.
 type turnCtx struct {
 	issue  github.Issue
 	box    string // el sandbox del issue
@@ -34,7 +34,7 @@ type turnCtx struct {
 	// folderFail antes de usarla.
 	folder string
 	// folderFail es el *failure de varias carpetas de planes que respond ha tolerado porque la ronda
-	// que aplica es fallos, que se aplica sin carpeta (especificación §6.9).
+	// que aplica es fallos, que se aplica sin carpeta.
 	folderFail *failure
 	// devSHA es el commit de la rama de desarrollo que trae fusionar, si hay conflicto. land lo usa
 	// para ver qué llega con el merge y si se ha hecho con bloques de conflicto.
@@ -66,9 +66,10 @@ func (t *turnCtx) end(result, reason string) error {
 	return nil
 }
 
-// turn es una vuelta (especificación §6.2): los pasos 1-5 y, con un issue elegido, su línea
-// iniciada, la etiqueta y work o respond. worked dice si ha elegido un issue. Tiene el cerrojo
-// compartido del daemon de sbx de principio a fin, salvo mientras infra espera.
+// turn es una vuelta: prepara el daemon de sbx y la plantilla, mira que el proyecto esté listo,
+// elige un issue y, con uno elegido, escribe su línea iniciada, pone la etiqueta y lanza work o
+// respond. worked dice si ha elegido un issue. Tiene el cerrojo compartido del daemon de sbx de
+// principio a fin, salvo mientras infra espera.
 func (f *factory) turn(ctx context.Context) (worked bool, err error) {
 	if err := f.holdDaemon(ctx); err != nil {
 		return false, err
@@ -78,7 +79,7 @@ func (f *factory) turn(ctx context.Context) (worked bool, err error) {
 			f.log.Warn("no se ha podido soltar el cerrojo del daemon de sbx", "err", err)
 		}
 	}()
-	// Al empezar la vuelta esta factoría no tiene agentes en marcha (arquitectura, decisión 11).
+	// Al empezar la vuelta esta factoría no tiene agentes en marcha.
 	if err := f.infra(ctx, "preparar la plantilla", f.ensureTemplate); err != nil {
 		return false, err
 	}
@@ -102,7 +103,7 @@ func (f *factory) turn(ctx context.Context) (worked bool, err error) {
 	return true, nil
 }
 
-// holdDaemon deja el daemon de sbx listo para la vuelta (especificación §8.6): sin ninguna orden de
+// holdDaemon deja el daemon de sbx listo para la vuelta: sin ninguna orden de
 // sbx en marcha, lo reinicia si lo pide, y después coge su cerrojo compartido.
 func (f *factory) holdDaemon(ctx context.Context) error {
 	err := f.infra(ctx, "mirar el daemon de sbx", func(ctx context.Context) error {
@@ -135,9 +136,8 @@ func (f *factory) releaseShared() error {
 	return err
 }
 
-// projectReady trae el clon y dice si el proyecto tiene el skill do-proyecto en origin/<rama>
-// (especificación §6.2, paso 2). Si no lo tiene, no se coge ningún issue: con --run-once,
-// errWouldWait.
+// projectReady trae el clon y dice si el proyecto tiene el skill do-proyecto en origin/<rama>. Si
+// no lo tiene, no se coge ningún issue: con --run-once, errWouldWait.
 func (f *factory) projectReady(ctx context.Context) (bool, error) {
 	if err := f.fetchOrigin(ctx); err != nil {
 		return false, err
@@ -155,9 +155,8 @@ func (f *factory) projectReady(ctx context.Context) (bool, error) {
 }
 
 // choose lee el tablero y los issues abiertos una sola vez, sincroniza el tablero, borra los
-// sandboxes de los issues fuera del bucle, cierra los cierres cortados y elige el issue de la vuelta
-// (especificación §6.2, pasos 3-5). Sin candidatos, el choice vacío. perms es la caché de permisos de
-// la vuelta.
+// sandboxes de los issues fuera del bucle, cierra los cierres cortados y elige el issue de la
+// vuelta. Sin candidatos, el choice vacío. perms es la caché de permisos de la vuelta.
 func (f *factory) choose(ctx context.Context) (c choice, perms map[string]bool, err error) {
 	var cards []github.Card
 	if err := f.infra(ctx, "leer el tablero", func(ctx context.Context) error {
@@ -224,8 +223,8 @@ func (f *factory) canWrite(ctx context.Context, perms map[string]bool, login str
 	return perms[login], nil
 }
 
-// startTurn empieza la vuelta del issue elegido: escribe su línea iniciada en issues/<N>/
-// (especificación §9.3) y la deja como la vuelta en curso.
+// startTurn empieza la vuelta del issue elegido: escribe su línea iniciada en issues/<N>/ y la deja
+// como la vuelta en curso.
 func (f *factory) startTurn(c choice, perms map[string]bool) (*turnCtx, error) {
 	n := c.issue.Number
 	dir := filepath.Join(f.dirs.issues, strconv.Itoa(n))
@@ -287,7 +286,7 @@ func (f *factory) labeled(ctx context.Context, t *turnCtx) error {
 	return f.recordTurn(ctx, t, err)
 }
 
-// work es la vuelta normal de un issue en el bucle (especificación §6.2, pasos 7-11), con el orden de
+// work es la vuelta normal de un issue en el bucle, con el orden de
 // efectos traer → comprobar → subir → comentar → mover. Devuelve cómo acaba, y la línea final la
 // escribe recordTurn.
 func (f *factory) work(ctx context.Context, t *turnCtx) error {
@@ -314,7 +313,7 @@ func (f *factory) work(ctx context.Context, t *turnCtx) error {
 		return err
 	}
 	if d.Phase == phaseError {
-		// Es un fallo de la vuelta, y un fallo no se comenta (especificación §6.9).
+		// Es un fallo de la vuelta, y un fallo no se comenta.
 		return &failure{reason: "Error: " + d.Reason}
 	}
 	change := f.texts.PhaseChange(comment.PhaseChangeData{Phase: d.Phase, Before: t.column, Reason: d.Reason})
@@ -330,11 +329,11 @@ func (f *factory) work(ctx context.Context, t *turnCtx) error {
 	return f.runPhase(ctx, t, d, pushed)
 }
 
-// ensureIssueBranch deja issue-N en GitHub y traída al clon (especificación §6.2, paso 7): si no
-// existe, la crea desde origin/<rama>. Va antes que todo lo que puede fallar en el issue, para que
-// una ronda, también la de fallos, tenga siempre un SHA de issue-N subido para su marca
-// (especificación §6.6). El Fetch va después del push: si su respuesta se pierde, git no mueve
-// origin/issue-N en el clon, y el intento siguiente ya ve la rama y no sube nada.
+// ensureIssueBranch deja issue-N en GitHub y traída al clon: si no existe, la crea desde
+// origin/<rama>. Va antes que todo lo que puede fallar en el issue, para que una ronda, también la
+// de fallos, tenga siempre un SHA de issue-N subido para su marca. El Fetch va después del push: si
+// su respuesta se pierde, git no mueve origin/issue-N en el clon, y el intento siguiente ya ve la
+// rama y no sube nada.
 func (f *factory) ensureIssueBranch(ctx context.Context, t *turnCtx) error {
 	branch := issueBranch(t.issue.Number)
 	err := f.infra(ctx, "crear "+branch, func(ctx context.Context) error {
@@ -359,8 +358,7 @@ func (f *factory) fetchOrigin(ctx context.Context) error {
 	return f.infra(ctx, "traer el clon", func(ctx context.Context) error { return f.repo.Fetch(ctx, "origin") })
 }
 
-// findFolder pone en t la carpeta_issue, la de planes del issue en origin/issue-N (especificación
-// §4.5).
+// findFolder pone en t la carpeta_issue, la de planes del issue en origin/issue-N.
 func (f *factory) findFolder(ctx context.Context, t *turnCtx) error {
 	rev := "origin/" + issueBranch(t.issue.Number)
 	dirs, err := f.repo.Dirs(ctx, rev, f.cfg.Plans)
@@ -372,7 +370,7 @@ func (f *factory) findFolder(ctx context.Context, t *turnCtx) error {
 }
 
 // prepareBox deja el sandbox de la vuelta listo para su primera sesión, exactamente en
-// origin/issue-N sea cual sea su estado (especificación §6.2 paso 9, decisión 42), y devuelve ese
+// origin/issue-N sea cual sea su estado, y devuelve ese
 // SHA, el de antes de la sesión.
 func (f *factory) prepareBox(ctx context.Context, t *turnCtx) (string, error) {
 	branch := issueBranch(t.issue.Number)
@@ -390,8 +388,8 @@ func (f *factory) prepareBox(ctx context.Context, t *turnCtx) (string, error) {
 	return sha, nil
 }
 
-// decidePhase lanza decidir-fase en el sandbox, que está en before, y trae y sube sus commits
-// (especificación §6.2, paso 9). Devuelve su decisión y el HEAD de issue-N ya subido.
+// decidePhase lanza decidir-fase en el sandbox, que está en before, y trae y sube sus commits.
+// Devuelve su decisión y el HEAD de issue-N ya subido.
 func (f *factory) decidePhase(ctx context.Context, t *turnCtx, before string) (agent.PhaseDecision, string, error) {
 	var d agent.PhaseDecision
 	s, err := f.runAgent(ctx, t, agent.DecidePhase, agent.Input{State: t.column, Phases: f.brain.Phases()})
@@ -412,7 +410,7 @@ func (f *factory) decidePhase(ctx context.Context, t *turnCtx, before string) (a
 }
 
 // askDoubts abre la ronda dudas con doubts y la marca del HEAD head de issue-N, ya subido, mueve el
-// issue a Humano y borra su sandbox (especificación §6.6).
+// issue a Humano y borra su sandbox.
 func (f *factory) askDoubts(ctx context.Context, t *turnCtx, doubts []agent.Doubt, head string) error {
 	round := f.texts.DoubtsRound(comment.DoubtsData{
 		Marker: comment.Marker{Kind: comment.RoundDoubts, Issue: t.issue.Number, SHA: head},
@@ -423,7 +421,7 @@ func (f *factory) askDoubts(ctx context.Context, t *turnCtx, doubts []agent.Doub
 }
 
 // openRound publica round, el comentario que abre una ronda, mueve el issue de la vuelta a Humano y
-// borra su sandbox (especificación §6.6, §8.8).
+// borra su sandbox.
 func (f *factory) openRound(ctx context.Context, t *turnCtx, round string) error {
 	if err := f.publish(ctx, t.issue.Number, round); err != nil {
 		return err
@@ -435,9 +433,9 @@ func (f *factory) openRound(ctx context.Context, t *turnCtx, round string) error
 }
 
 // runPhase lleva el issue a la fase de d, si no está ya, y lanza su agente en el sandbox, que está
-// en before (especificación §6.2, paso 11). Después guarda en commits lo que haya dejado, sube los
-// commits y, si la sesión ha ido bien, publica el informe de vuelta con ellos. Si ha fallado o se ha
-// quedado sin cuota, los commits se suben igual, sin informe (especificación §6.9).
+// en before. Después guarda en commits lo que haya dejado, sube los commits y, si la sesión ha ido
+// bien, publica el informe de vuelta con ellos. Si ha fallado o se ha quedado sin cuota, los
+// commits se suben igual, sin informe.
 func (f *factory) runPhase(ctx context.Context, t *turnCtx, d agent.PhaseDecision, before string) error {
 	if d.Phase != t.column {
 		if err := f.move(ctx, t, d.Phase); err != nil {
@@ -465,11 +463,11 @@ func (f *factory) runPhase(ctx context.Context, t *turnCtx, d agent.PhaseDecisio
 	return f.publish(ctx, t.issue.Number, f.texts.TurnReport(d.Phase, r, commentCommits(commits)))
 }
 
-// commitLeftovers hace en el sandbox, tras la sesión del agente de la fase phase (o de fusionar, con
-// Fusionando), el commit de lo que ha dejado sin commit y, con empty y sin ninguno desde before, uno
-// vacío, para que decidir-fase lo note (especificación §6.2, pasos 8 y 11). empty solo va tras una
-// sesión de fase que ha ido bien: tras un fallo o la cuota la sesión ya queda en la telemetría.
-// Con el estado de git inválido no hace nada: lo da land (arquitectura §6).
+// commitLeftovers hace en el sandbox, tras la sesión del agente de la fase phase (o de fusionar,
+// con Fusionando), el commit de lo que ha dejado sin commit y, con empty y sin ninguno desde
+// before, uno vacío, para que decidir-fase lo note. empty solo va tras una sesión de fase que ha
+// ido bien: tras un fallo o la cuota la sesión ya queda en la telemetría. Con el estado de git
+// inválido no hace nada: lo da land.
 func (f *factory) commitLeftovers(ctx context.Context, t *turnCtx, phase, before string, empty bool) error {
 	if _, ok, err := f.gitState(ctx, t); err != nil || !ok {
 		return err

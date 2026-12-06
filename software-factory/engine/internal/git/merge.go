@@ -139,7 +139,7 @@ func (r *repo) blobs(ctx context.Context, rev string, files []string) (map[strin
 
 // conflictBlocks devuelve la línea (desde 1) en que empieza cada bloque de conflicto completo de
 // content: una línea que empieza por "<<<<<<< ", después una "=======" y después una que empieza
-// por ">>>>>>> ", en ese orden (especificación §6.7). Una "=======" suelta, como el subrayado de un
+// por ">>>>>>> ", en ese orden. Una "=======" suelta, como el subrayado de un
 // título de Markdown, no lo es.
 func conflictBlocks(content []byte) []int {
 	var starts []int

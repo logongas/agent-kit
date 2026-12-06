@@ -978,7 +978,7 @@ func TestRetryOverAMergeThatDoesNotMatch(t *testing.T) {
 	}
 }
 
-// twoFolders son dos carpetas de planes del issue 1: más de una es un fallo de la vuelta (arquitectura §6).
+// twoFolders son dos carpetas de planes del issue 1: más de una es un fallo de la vuelta.
 var twoFolders = map[string]string{"agents_plans/1-a/plan.md": "a\n", "agents_plans/1-b/plan.md": "b\n"}
 
 // twoFoldersRound lleva el issue 1, con dos carpetas de planes en issue-1, por fallos_max vueltas
@@ -1002,7 +1002,7 @@ func twoFoldersRound(t *testing.T, boxes ...string) (e *startEnv, f *factory, n 
 }
 
 // La respuesta a una ronda fallos abierta por dos carpetas de planes se aplica sin carpeta: es así
-// como la persona sale de ese fallo sin tocar la rama (especificación §6.9). La vuelta acaba bien y
+// como la persona sale de ese fallo sin tocar la rama. La vuelta acaba bien y
 // pone la cuenta de fallos a cero, sin lanzar nada ni abrir otra ronda.
 func TestRespondToAFailuresRoundWithTwoPlanFolders(t *testing.T) {
 	missing := answerWrites("comment #1: ### Falta algo en tu respuesta", "column #1 Humano", "status #1 In review")

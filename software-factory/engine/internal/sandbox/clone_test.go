@@ -22,7 +22,7 @@ func gitScripts() map[string]string {
 	}
 }
 
-// Nada se fuerza (arquitectura principio 12 y §13): ningún guion de git lleva -f (tampoco dentro
+// Nada se fuerza: ningún guion de git lleva -f (tampoco dentro
 // de un grupo como -fd, ni el de test), una opción --force*, un + al principio de una palabra
 // (un refspec), branch -D ni switch -C.
 func TestGitScriptsForceNothing(t *testing.T) {
@@ -42,7 +42,7 @@ func TestGitScriptsForceNothing(t *testing.T) {
 	}
 }
 
-// clean, sin -f, borra también lo ignorado dentro del clon (arquitectura decisión 28).
+// clean, sin -f, borra también lo ignorado dentro del clon.
 func TestResetToCleansIgnored(t *testing.T) {
 	clean := regexp.MustCompile(`git -c clean\.requireForce=false clean( -q)? -dx\n`)
 	if !clean.MatchString(resetToScript) {

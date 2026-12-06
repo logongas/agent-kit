@@ -19,7 +19,7 @@ func (e *RateLimitError) Error() string {
 }
 
 // PermanentError es un error de GitHub que repetir no arregla (un 422, un 404 de algo que debe
-// existir): un fallo de la vuelta del issue, no infraestructura (especificación §6.9).
+// existir): un fallo de la vuelta del issue, no infraestructura.
 type PermanentError struct {
 	Status int
 	Msg    string
@@ -29,7 +29,7 @@ func (e *PermanentError) Error() string { return fmt.Sprintf("GitHub %d: %s", e.
 
 // BoardGoneError es que el tablero, su campo Status o una de sus opciones ya no existe (NOT_FOUND
 // de GraphQL del proyecto, o 422 por una opción desconocida). No es culpa del issue: factory
-// prepara otra vez el tablero y repite la operación una vez (especificación §6.9).
+// prepara otra vez el tablero y repite la operación una vez.
 type BoardGoneError struct{ Msg string }
 
 func (e *BoardGoneError) Error() string { return "el tablero ya no existe: " + e.Msg }
@@ -41,7 +41,7 @@ var ErrUnavailable = errors.New("GitHub no disponible")
 
 // ErrAmbiguousBoard es que varios proyectos de la cuenta dueña se llaman como el repositorio y no
 // hay uno solo enlazado a él: EnsureBoard no sabe cuál es el tablero. factory lo apunta y espera a
-// que la persona lo arregle (arquitectura §6, waitReady).
+// que la persona lo arregle (en waitReady).
 var ErrAmbiguousBoard = errors.New("tablero ambiguo")
 
 // ErrUnauthorized es un 401: infraestructura (se reintenta), pero el log dice que el token no es
@@ -63,8 +63,8 @@ func graphQLStatus(typ string) (status int, ok bool) {
 		return http.StatusForbidden, true
 	case "UNPROCESSABLE":
 		return http.StatusUnprocessableEntity, true
-	// Lo da updateProjectV2ItemFieldValue con un id de opción de Status que no es del campo o que se ha
-	// borrado (medido en la tarea 19).
+	// Lo da updateProjectV2ItemFieldValue con un id de opción de Status que no es del campo o que se
+	// ha borrado (medido en GitHub).
 	case "VALIDATION":
 		return http.StatusUnprocessableEntity, true
 	}
@@ -75,10 +75,10 @@ func graphQLStatus(typ string) (status int, ok bool) {
 // infraestructura (envuelto con ErrUnavailable; un 401, también con ErrUnauthorized). El ctx
 // cancelado, que es la parada, va tal cual. Con board, la petición es del tablero: un 404 o un 422
 // es *BoardGoneError, porque lo que falta es el tablero, su campo Status o una opción, y no es
-// culpa del issue (arquitectura decisión 32).
+// culpa del issue.
 //
-// Los límites secundarios de go-github (*AbuseRateLimitError) y su *RateLimitError, que solo sale si
-// la respuesta no dice hasta cuándo esperar, no son *ErrorResponse: quedan como infraestructura.
+// Los límites secundarios de go-github (*AbuseRateLimitError) y su *RateLimitError, que solo sale
+// si la respuesta no dice hasta cuándo esperar, no son *ErrorResponse: quedan como infraestructura.
 func classify(err error, board bool) error {
 	if err == nil {
 		return nil
