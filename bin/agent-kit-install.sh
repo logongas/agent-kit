@@ -1,24 +1,34 @@
 #!/usr/bin/env bash
 # agent-kit-install.sh — instala el agent-kit con enlaces simbólicos.
 #
-# 1. Siempre: enlaza skills/global/* en ~/.claude/skills (y quita los enlaces
-#    del kit que ya no existen).
+# El kit tiene dos tipos de elementos, repartidos en grupos (global, java,
+# angular…) con el mismo nombre en las dos carpetas:
+#   - skills/<grupo>/<skill>/SKILL.md  → se enlaza la carpeta en .claude/skills
+#   - agents/<grupo>/<agente>.md        → se enlaza el fichero en .claude/agents
+#     (AGENTS.md no es un agente: es la documentación de la carpeta)
+#   - <grupo>/<nombre>.instalar.sh (opcional) → lo que hay que instalar en el
+#     ordenador para que funcione el skill o agente <nombre> (ver requisitos())
+# Un grupo puede estar solo en una de las dos carpetas; si está en las dos,
+# se pregunta una sola vez y se instalan sus skills y sus agentes.
+#
+# 1. Siempre: enlaza el grupo global en ~/.claude/skills y ~/.claude/agents
+#    (y quita los enlaces del kit que ya no existen).
 # 2. En la carpeta desde la que se lanza (si no es $HOME ni el propio kit,
 #    donde avisa de que solo instala los globales): pregunta si instala
-#    los skills de proyecto y, si sí, qué grupos (java, angular…) enlazar en ./.claude/skills.
+#    los de proyecto y, si sí, qué grupos (java, angular…) enlazar en
+#    ./.claude/skills y ./.claude/agents.
 # 3. Si el proyecto no tiene agents.config.json (configuración que leen los skills),
 #    pregunta sus valores y lo crea.
 # 4. Si hay agents.config.json, crea las carpetas de la wiki (con un index.md
 #    inicial) y de los planes que digan si no existen.
 #
-# Solo toca enlaces que apuntan al kit: una carpeta real o un enlace a otro
-# sitio con el mismo nombre se respeta y se avisa.
+# Solo toca enlaces que apuntan al kit: una carpeta o fichero real o un enlace
+# a otro sitio con el mismo nombre se respeta y se avisa.
 
 set -euo pipefail
 
 KIT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
-SKILLS="$KIT/skills"
-GLOBAL_DEST="$HOME/.claude/skills"
+TIPOS=(skills agents)   # carpeta del kit = carpeta dentro de .claude
 MARCA_INI="# >>> agent-kit (lo gestiona agent-kit-install.sh, no editar) >>>"
 MARCA_FIN="# <<< agent-kit <<<"
 
@@ -32,7 +42,7 @@ Sin opciones pregunta qué grupos instalar en el proyecto de la carpeta actual.
                      Grupos a dejar instalados en el proyecto, sin preguntar
                      (--grupos "" quita todos). Disponibles: $(grupos_disponibles | tr '\n' ' ')
   --no-config        No crear agents.config.json si no existe
-  --solo-global      Solo actualizar ~/.claude/skills
+  --solo-global      Solo actualizar ~/.claude/skills y ~/.claude/agents
   -h, --help         Esta ayuda
 EOF
 }
@@ -40,22 +50,50 @@ EOF
 info() { printf '%s\n' "$*"; }
 aviso() { printf '⚠ %s\n' "$*" >&2; }
 
+# Grupos de skills/ y de agents/, sin repetir y sin global
 grupos_disponibles() {
-    local d
-    for d in "$SKILLS"/*/; do
-        [ "$(basename "$d")" = global ] || basename "$d"
-    done
-}
-
-skills_de_grupo() {
-    local d
-    for d in "$SKILLS/$1"/*/; do
-        [ -f "$d/SKILL.md" ] && printf '%s\n' "${d%/}"
-    done
+    local t d
+    for t in "${TIPOS[@]}"; do
+        for d in "$KIT/$t"/*/; do
+            [ -d "$d" ] && basename "$d"
+        done
+    done | grep -vx global | sort -u
     return 0
 }
 
-# Enlaza el skill $1 dentro de la carpeta $2. Devuelve 1 si no lo pudo enlazar.
+existe_grupo() {
+    local t
+    for t in "${TIPOS[@]}"; do [ -d "$KIT/$t/$1" ] && return 0; done
+    return 1
+}
+
+# Elementos del tipo $1 (skills o agents) del grupo $2, uno por línea
+elementos() {
+    local e
+    case "$1" in
+        skills)
+            for e in "$KIT/skills/$2"/*/; do
+                [ -f "$e/SKILL.md" ] && printf '%s\n' "${e%/}"
+            done ;;
+        agents)
+            for e in "$KIT/agents/$2"/*.md; do
+                [ -f "$e" ] && [ "$(basename "$e")" != AGENTS.md ] && printf '%s\n' "$e"
+            done ;;
+    esac
+    return 0
+}
+
+# "3 skills, 2 agentes" del grupo $1 (sin la parte que no tenga)
+resumen_grupo() {
+    local ns na r=""
+    ns="$(elementos skills "$1" | wc -l)"
+    na="$(elementos agents "$1" | wc -l)"
+    [ "$ns" -gt 0 ] && r="$ns skills"
+    [ "$na" -gt 0 ] && r="${r:+$r, }$na agentes"
+    printf '%s' "${r:-vacío}"
+}
+
+# Enlaza el skill o agente $1 dentro de la carpeta $2. Devuelve 1 si no lo pudo enlazar.
 enlazar() {
     local origen="$1" dest actual
     dest="$2/$(basename "$1")"
@@ -63,11 +101,11 @@ enlazar() {
         actual="$(readlink "$dest")"
         [ "$actual" = "$origen" ] && return 0
         case "$actual" in
-            "$KIT"/*) ln -sfn "$origen" "$dest"; info "  ~ $(basename "$origen") (ahora desde ${origen#"$SKILLS"/})" ;;
+            "$KIT"/*) ln -sfn "$origen" "$dest"; info "  ~ $(basename "$origen") (ahora desde ${origen#"$KIT"/})" ;;
             *) aviso "$dest es un enlace a $actual: no lo toco"; return 1 ;;
         esac
     elif [ -e "$dest" ]; then
-        aviso "$dest es una carpeta real (¿una copia antigua?): no la toco. Bórrala a mano si quieres usar la del kit"
+        aviso "$dest existe y no es un enlace (¿una copia antigua?): no lo toco. Bórralo a mano si quieres usar el del kit"
         return 1
     else
         ln -s "$origen" "$dest"
@@ -75,19 +113,54 @@ enlazar() {
     fi
 }
 
-# Quita de la carpeta $1 los enlaces al kit que no estén en la lista $2.
+# Quita de la carpeta $1 los enlaces a $3 (una carpeta del kit) que no estén en la lista $2.
 limpiar() {
-    local dir="$1" queridos="$2" l destino
+    local dir="$1" queridos="$2" base="$3" l destino
     [ -d "$dir" ] || return 0
     for l in "$dir"/*; do
         [ -L "$l" ] || continue
         destino="$(readlink "$l")"
-        case "$destino" in "$SKILLS"/*) ;; *) continue ;; esac
+        case "$destino" in "$base"/*) ;; *) continue ;; esac
         if ! grep -Fxq -- "$destino" <<<"$queridos"; then
             rm "$l"
             info "  - $(basename "$l")"
         fi
     done
+}
+
+# Si el skill o agente $1 necesita algo instalado en el ordenador, lo dice un
+# script al lado con su nombre y .instalar.sh (skills/global/playwright-cli.instalar.sh,
+# agents/<grupo>/<agente>.instalar.sh). Se lanza cada vez: tiene que comprobar
+# si ya está y no hacer nada en ese caso. Si falla, se avisa y se sigue.
+# Varios pueden compartir el mismo script con enlaces a él: se lanza una sola vez.
+REQUISITOS_LANZADOS=""
+requisitos() {
+    local req="${1%.md}.instalar.sh" real
+    [ -f "$req" ] || return 0
+    real="$(readlink -f "$req")"
+    grep -Fxq -- "$real" <<<"$REQUISITOS_LANZADOS" && return 0
+    REQUISITOS_LANZADOS+="$real"$'\n'
+    bash "$real" || aviso "Falló ${req#"$KIT"/}: $(basename "${1%.md}") puede no funcionar hasta que lo instales a mano"
+}
+
+# Deja en la carpeta $2 los enlaces a los elementos del tipo $1 de los grupos $3
+# (uno por línea) y quita los demás enlaces del kit de ese tipo.
+instalar() {
+    local tipo="$1" dest="$2" grupos="$3" g e n queridos="" nombres=""
+    while IFS= read -r g; do
+        [ -n "$g" ] || continue
+        while IFS= read -r e; do
+            [ -n "$e" ] || continue
+            n="$(basename "$e")"
+            if grep -Fxq -- "$n" <<<"$nombres"; then aviso "'$n' está en dos grupos de $tipo: se queda el primero"; continue; fi
+            [ "$g" != global ] && [ -e "$KIT/$tipo/global/$n" ] && aviso "'$n' es también global: sobra uno de los dos"
+            mkdir -p "$dest"
+            enlazar "$e" "$dest" || continue
+            queridos+="$e"$'\n'; nombres+="$n"$'\n'
+            requisitos "$e"
+        done < <(elementos "$tipo" "$g")
+    done <<<"$grupos"
+    limpiar "$dest" "$queridos" "$KIT/$tipo"
 }
 
 interactivo() { [ -t 0 ] && [ -t 1 ]; }
@@ -135,16 +208,12 @@ if [ "$SOLO_GLOBAL" = 1 ]; then SOLO_GLOBAL_MOTIVO=""
 elif [ "$PROJ" = "$(cd "$HOME" && pwd -P)" ]; then SOLO_GLOBAL=1; SOLO_GLOBAL_MOTIVO="Estás en \$HOME"
 else case "$PROJ/" in "$KIT"/*) SOLO_GLOBAL=1; SOLO_GLOBAL_MOTIVO="Estás en el repositorio del kit" ;; esac
 fi
-[ -z "${SOLO_GLOBAL_MOTIVO:-}" ] || info "$SOLO_GLOBAL_MOTIVO: se van a instalar solo los skills globales (no hay skills de proyecto)."
+[ -z "${SOLO_GLOBAL_MOTIVO:-}" ] || info "$SOLO_GLOBAL_MOTIVO: se van a instalar solo los skills y agentes globales (no hay de proyecto)."
 
-info "Skills globales en $GLOBAL_DEST"
-mkdir -p "$GLOBAL_DEST"
-queridos=""
-while IFS= read -r s; do
-    [ -n "$s" ] || continue
-    enlazar "$s" "$GLOBAL_DEST" && queridos+="$s"$'\n'
-done < <(skills_de_grupo global)
-limpiar "$GLOBAL_DEST" "$queridos"
+for t in "${TIPOS[@]}"; do
+    info "Globales en $HOME/.claude/$t"
+    instalar "$t" "$HOME/.claude/$t" global
+done
 
 # Tras cada git pull del kit se vuelven a sincronizar los globales.
 hook="$KIT/.git/hooks/post-merge"
@@ -182,25 +251,25 @@ fi
 
 if [ "$SOLO_GLOBAL" = 1 ]; then exit 0; fi
 
-# En otra carpeta: pregunta antes si se instalan los skills de proyecto
+# En otra carpeta: pregunta antes si se instalan los skills y agentes de proyecto
 # (con --grupos o sin terminal no se pregunta).
 if [ "$GRUPOS_SET" = 0 ] && interactivo; then
     echo
-    preguntar_si "¿Instalar también los skills de proyecto en $PROJ?" si || { info "Solo se han instalado los skills globales."; exit 0; }
+    preguntar_si "¿Instalar también los skills y agentes de proyecto en $PROJ?" si || { info "Solo se han instalado los globales."; exit 0; }
 fi
 
-DEST="$PROJ/.claude/skills"
 mapfile -t DISPONIBLES < <(grupos_disponibles)
 
-# Grupos que ya tiene instalados el proyecto
+# Grupos que ya tiene instalados el proyecto (en .claude/skills o en .claude/agents)
 instalados=""
-if [ -d "$DEST" ]; then
-    for l in "$DEST"/*; do
+for t in "${TIPOS[@]}"; do
+    [ -d "$PROJ/.claude/$t" ] || continue
+    for l in "$PROJ/.claude/$t"/*; do
         [ -L "$l" ] || continue
         d="$(readlink "$l")"
-        case "$d" in "$SKILLS"/*/*) g="${d#"$SKILLS"/}"; instalados+="${g%%/*}"$'\n' ;; esac
+        case "$d" in "$KIT/$t"/*/*) g="${d#"$KIT/$t"/}"; instalados+="${g%%/*}"$'\n' ;; esac
     done
-fi
+done
 instalados="$(sort -u <<<"$instalados")"
 esta_instalado() { grep -Fxq -- "$1" <<<"$instalados"; }
 
@@ -210,21 +279,20 @@ if [ "$GRUPOS_SET" = 1 ]; then
     elegidos="$(tr ', ' '\n\n' <<<"$GRUPOS_ARG" | sed '/^$/d')"
     while IFS= read -r g; do
         [ -n "$g" ] || continue
-        if [ "$g" = global ] || [ ! -d "$SKILLS/$g" ]; then aviso "El grupo '$g' no existe"; exit 1; fi
+        if [ "$g" = global ] || ! existe_grupo "$g"; then aviso "El grupo '$g' no existe"; exit 1; fi
     done <<<"$elegidos"
 elif interactivo; then
     if command -v whiptail >/dev/null; then
         args=()
         for g in "${DISPONIBLES[@]}"; do
-            n="$(skills_de_grupo "$g" | wc -l)"
-            args+=("$g" "$n skills" "$(esta_instalado "$g" && echo ON || echo OFF)")
+            args+=("$g" "$(resumen_grupo "$g")" "$(esta_instalado "$g" && echo ON || echo OFF)")
         done
-        elegidos="$(whiptail --title agent-kit --checklist "Grupos de skills para este proyecto\n(espacio marca, intro acepta)" 18 60 ${#DISPONIBLES[@]} "${args[@]}" 3>&1 1>&2 2>&3)" || { info "Cancelado."; exit 1; }
+        elegidos="$(whiptail --title agent-kit --checklist "Grupos de skills y agentes para este proyecto\n(espacio marca, intro acepta)" 18 60 ${#DISPONIBLES[@]} "${args[@]}" 3>&1 1>&2 2>&3)" || { info "Cancelado."; exit 1; }
         elegidos="$(tr -d '"' <<<"$elegidos" | tr ' ' '\n' | sed '/^$/d')"
     else
         elegidos=""
         for g in "${DISPONIBLES[@]}"; do
-            if preguntar_si "¿Instalar el grupo $g ($(skills_de_grupo "$g" | wc -l) skills)?" "$(esta_instalado "$g" && echo si || echo no)"; then
+            if preguntar_si "¿Instalar el grupo $g ($(resumen_grupo "$g"))?" "$(esta_instalado "$g" && echo si || echo no)"; then
                 elegidos+="$g"$'\n'
             fi
         done
@@ -234,20 +302,17 @@ else
     info "Sin terminal y sin --grupos: se mantienen los grupos instalados ($(tr '\n' ' ' <<<"$elegidos"))"
 fi
 
-info "Skills del proyecto en $DEST"
-queridos=""; nombres=""
-while IFS= read -r g; do
-    [ -n "$g" ] || continue
-    while IFS= read -r s; do
-        [ -n "$s" ] || continue
-        n="$(basename "$s")"
-        if grep -Fxq -- "$n" <<<"$nombres"; then aviso "'$n' está en dos grupos: se queda el primero"; continue; fi
-        [ -e "$SKILLS/global/$n" ] && aviso "'$n' es también global: sobra uno de los dos"
-        mkdir -p "$DEST"
-        enlazar "$s" "$DEST" && { queridos+="$s"$'\n'; nombres+="$n"$'\n'; }
-    done < <(skills_de_grupo "$g")
-done <<<"$elegidos"
-limpiar "$DEST" "$queridos"
+for t in "${TIPOS[@]}"; do
+    info "Del proyecto en $PROJ/.claude/$t"
+    instalar "$t" "$PROJ/.claude/$t" "$elegidos"
+done
+
+# ¿El enlace $1 apunta a un skill o agente del kit?
+enlace_al_kit() {
+    [ -L "$1" ] || return 1
+    case "$(readlink "$1")" in "$KIT"/skills/*|"$KIT"/agents/*) return 0 ;; esac
+    return 1
+}
 
 # Los enlaces apuntan a rutas de esta máquina: fuera del git del proyecto
 # (en .git/info/exclude, que no se commitea).
@@ -256,24 +321,22 @@ if git -C "$PROJ" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     exclude="$(cd "$PROJ" && realpath -m "$(git rev-parse --git-path info/exclude)")"
     mkdir -p "$(dirname "$exclude")"; touch "$exclude"
     entradas=""
-    if [ -d "$DEST" ]; then
-        for l in "$DEST"/*; do
-            [ -L "$l" ] || continue
-            case "$(readlink "$l")" in "$SKILLS"/*) ;; *) continue ;; esac
+    for t in "${TIPOS[@]}"; do
+        [ -d "$PROJ/.claude/$t" ] || continue
+        for l in "$PROJ/.claude/$t"/*; do
+            enlace_al_kit "$l" || continue
             rel="$(realpath -s --relative-to="$top" "$l")"
             entradas+="/$rel"$'\n'
             git -C "$top" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1 && aviso "$rel ya está commiteado en el proyecto: quítalo con git rm --cached $rel"
         done
-    fi
+    done
     # El exclude es común a todos los worktrees del repo: se conservan las entradas
     # de otras carpetas o worktrees que sigan siendo enlaces al kit.
     mapfile -t raices < <(git -C "$PROJ" worktree list --porcelain | sed -n 's/^worktree //p')
     while IFS= read -r e; do
         [ -n "$e" ] || continue
         for r in "${raices[@]}"; do
-            if [ -L "$r$e" ]; then
-                case "$(readlink "$r$e")" in "$SKILLS"/*) entradas+="$e"$'\n'; break ;; esac
-            fi
+            if enlace_al_kit "$r$e"; then entradas+="$e"$'\n'; break; fi
         done
     done < <(awk -v ini="$MARCA_INI" -v fin="$MARCA_FIN" '$0==ini{f=1;next} $0==fin{f=0;next} f' "$exclude")
     entradas="$(sort -u <<<"$entradas" | sed '/^$/d')"

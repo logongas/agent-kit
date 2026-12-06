@@ -10,15 +10,19 @@ skills/
 ├── java/       → enlazados en ./.claude/skills del proyecto que los elija
 ├── angular/
 └── nestjs/
+agents/
+└── global/     → enlazados en ~/.claude/agents (todos los proyectos)
 bin/
 └── agent-kit-install.sh
 ```
 
-Un grupo nuevo es una carpeta nueva en `skills/`. Un skill es una carpeta con su `SKILL.md`.
+Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos. Un skill es una carpeta con su `SKILL.md`; un agente es un fichero `.md` (el `AGENTS.md` de una carpeta es su documentación, no un agente). Si un grupo está en las dos carpetas, el instalador lo pregunta una sola vez e instala sus skills y sus agentes.
 
-- **Skills**: se **enlazan** (enlace simbólico). Si editas un skill aquí, se ve en todos los proyectos al momento.
+- **Skills y agentes**: se **enlazan** (enlace simbólico). Si editas uno aquí, se ve en todos los proyectos al momento.
+- **Requisitos**: si un skill o agente necesita algo instalado en el ordenador, se pone a su lado un `<nombre>.instalar.sh` (por ejemplo `skills/global/playwright-cli.instalar.sh`). El instalador lo lanza cada vez que enlaza ese skill o agente, así que tiene que comprobar si ya está instalado y no hacer nada en ese caso. Si falla, avisa y sigue.
+- **De terceros**: el `AGENTS.md` de cada grupo dice de dónde salen y cómo se actualizan (Playwright en `agents/global/AGENTS.md`).
 
-OpenCode lee `~/.claude/skills` y `.claude/skills`, así que no hay que configurar nada para él.
+OpenCode lee `~/.claude/skills` y `.claude/skills`, así que no hay que configurar nada para los skills.
 
 ## Instalación (una vez por máquina)
 
@@ -41,16 +45,18 @@ agent-kit-install.sh --no-config                   # no crea agents.config.json
 
 Cada vez que se lanza:
 
-1. Sincroniza `~/.claude/skills` con `skills/global/`: añade los nuevos y quita los enlaces a skills que ya no existen.
+1. Sincroniza `~/.claude/skills` con `skills/global/` y `~/.claude/agents` con `agents/global/`: añade los nuevos y quita los enlaces a los que ya no existen.
 2. En el proyecto:
-   - Enlaza en `./.claude/skills` los grupos elegidos, proponiendo marcados los que ya tiene, y quita los enlaces de los grupos desmarcados.
+   - Enlaza en `./.claude/skills` y `./.claude/agents` los grupos elegidos, proponiendo marcados los que ya tiene, y quita los enlaces de los grupos desmarcados.
    - Añade los enlaces a `.git/info/exclude`, para que no entren en el git del proyecto.
 3. Si el proyecto no tiene `agents.config.json`, pregunta sus valores y lo crea (ver abajo). Si ya lo tiene, no lo toca.
 4. Si hay `agents.config.json`, crea las carpetas de la wiki (con un `index.md` inicial) y de los planes (con un `.gitkeep`) que dice, si no existen.
 
-Solo toca enlaces que apuntan al kit. Una carpeta real o un enlace a otro sitio con el mismo nombre se deja como está y se avisa.
+Al enlazar un skill o agente, lanza su `<nombre>.instalar.sh` si lo tiene.
 
-Al lanzarse por primera vez instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los globales solos. En los proyectos, los skills editados ya se ven al momento por el enlace. Solo hay que volver a lanzar el script en un proyecto cuando se añade o se borra un skill de alguno de sus grupos.
+Solo toca enlaces que apuntan al kit. Una carpeta o fichero real o un enlace a otro sitio con el mismo nombre se deja como está y se avisa.
+
+Al lanzarse por primera vez instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los globales solos. En los proyectos, los skills editados ya se ven al momento por el enlace. Solo hay que volver a lanzar el script en un proyecto cuando se añade o se borra un skill o agente de alguno de sus grupos.
 
 ## `agents.config.json`
 
