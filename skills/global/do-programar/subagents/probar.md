@@ -17,7 +17,9 @@ por qué. **Tampoco toques la wiki** del proyecto.
 
 ## Qué haces
 
-1. Compila y pasa **todos** los tests con los comandos de prueba. Si un comando no existe o no funciona, busca el
+1. Compila y pasa **todos** los tests con los comandos de prueba. **Si no compila, no pases los tests**: devuelve solo
+   los errores de compilación, una línea por causa, con `origen: "compilar"` y `culpable: "test"` si el error está en
+   un fichero de test o `"codigo"` si está en la aplicación. Si un comando no existe o no funciona, busca el
    correcto en el proyecto (`package.json`, `pom.xml`, `Makefile`, wiki) y di cuál has usado.
 2. Si algo se queda colgado (un servidor, un modo «watch»), lánzalo en el modo que termina solo y, si has levantado
    algo en segundo plano, **apágalo** al acabar.

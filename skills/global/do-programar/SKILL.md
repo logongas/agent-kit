@@ -69,29 +69,60 @@ Cada vuelta, por este orden:
 
 1. **Programar**. En la vuelta 1, con la tarea. Desde la vuelta 2, con la tarea **y el JSONL de la vuelta anterior**,
    para que arregle cada línea (en el código o en el test, según su campo `culpable`). Devuelve los ficheros que ha
-   cambiado y qué ha hecho con cada problema.
+   cambiado, qué ha hecho con cada problema y si compila. Si dice que **no compila**, su error es el problema de la
+   vuelta (`origen: "compilar"`, `culpable: "codigo"`) y se salta directamente a **Decidir**.
 2. **Verificar**, con la tarea, los ficheros cambiados y el `git diff`. Si devuelve **algún problema**, esos son los
-   problemas de la vuelta y se salta directamente al paso 5: no se escriben ni se pasan tests sobre código que se va a
-   cambiar.
+   problemas de la vuelta y se salta directamente a **Decidir**: no se escriben ni se pasan tests sobre código
+   que se va a cambiar.
 3. **Escribir tests**, con la tarea y los ficheros cambiados. En las vueltas siguientes completa los tests que falten
-   por lo que se haya cambiado, sin rehacer los que ya hay.
+   por lo que se haya cambiado, sin rehacer los que ya hay. Si dice que **no compila**, su error es el problema de la
+   vuelta (`origen: "compilar"`, `culpable: "test"`) y se salta directamente a **Decidir**.
 4. **Probar**, con los comandos de prueba y los fallos de la línea base. Su JSONL son los problemas de la vuelta.
-5. **Contar y decidir** (ver «Cuándo se para»).
+5. **Decidir**, con los problemas de la vuelta (de quien sea):
+   - **Si hay alguno**: se empieza otra vuelta, es decir, se vuelve al punto 1 (Programar) con ese JSONL.
+   - **Si no hay ninguno**: la tarea está hecha. Se sale del bucle y se pasa a «5. Al terminar».
 
-### Cuándo se para
+### Ir contando los fallos
 
-`N` es el número de líneas del JSONL de la vuelta (de Verificar si ha encontrado algo; si no, de Probar).
+El usuario sigue el trabajo desde la consola, pero no ve lo que dicen los subagentes: solo ve lo que **escribe el
+agente principal como texto** (no dentro de una herramienta). Por eso, cada vez que vuelve **Verificar** o **Probar**,
+el principal escribe sus fallos, uno por línea, sacados de su JSONL:
 
-- **`N = 0`**: la tarea está hecha. Se pasa al paso 5.
-- **`N ≥ 3`**: solo se da otra vuelta si `N` es **menor** que el de la vuelta anterior (la vuelta 1 siempre puede
-  seguir). Si es igual o mayor, se para: no está mejorando.
-- **`N` es 1 o 2**: se da otra vuelta aunque no baje, pero **como mucho 5 vueltas con 1 o 2 problemas** (se cuentan
-  todas las vueltas que han acabado con 1 o 2). Al acabar la quinta con 1 o 2 problemas, se para.
+```
+Vuelta 2 · Probar → 3 fallos
+  T1 código  src/precio.ts:42       calcularTotal no aplica el IVA
+  T2 test    src/precio.spec.ts:18  espera un error con cantidad 0 y la tarea dice que devuelve 0
+  T3 código  src/precio.ts:57       redondea antes de sumar
+```
 
-Ejemplos: `7 → 4 → 2 → 2 → 1 → 0` termina bien; `5 → 5` se para en la vuelta 2; `6 → 2 → 1 → 1 → 2 → 1` se para en la
-vuelta 6 (quinta con 1 o 2); `2 → 4` se para en la vuelta 2 (ha subido).
+Si no hay ninguno: `Vuelta 3 · Probar → 0 fallos`.
 
-Llevar la cuenta en una tabla (vuelta, de quién son los problemas, `N`, vueltas con 1 o 2) para el resumen final.
+Si Programar o Escribir tests devuelven que no compila tras sus 3 intentos, también se escribe, con el error debajo:
+
+```
+Vuelta 2 · Programar → no compila tras 3 intentos
+  src/precio.ts:42  Cannot find name 'iva'
+```
+
+Si un fallo ya salió en la vuelta anterior (mismo fichero y misma causa), se marca al final de su línea con
+`(se repite)`: es la señal de que el bucle se ha atascado.
+
+En el resumen final va una tabla con los fallos de cada vuelta:
+
+| Vuelta | Verificar   | Probar               |
+|--------|-------------|----------------------|
+| 1      | 2 (falta 2) | —                    |
+| 2      | 0           | 3 (código 2, test 1) |
+| 3      | 0           | 0                    |
+
+El número de fallos va repartido por `culpable`, y `—` es que ese paso no se lanzó en esa vuelta (Verificar encontró
+fallos y no se pasaron los tests). Si la vuelta se cortó porque Programar o Escribir tests no consiguieron compilar,
+en la casilla del primer paso que no se lanzó va `no compila (Programar)` o `no compila (Escribir tests)`.
+
+### Máximo de vueltas
+
+El subagente Programar se lanza **como mucho 10 veces** en total. Antes de lanzarlo, si ya se ha lanzado 10 veces, no
+se lanza: se sale del bucle sin terminar y se pasa a «5. Al terminar».
 
 ## 5. Al terminar
 

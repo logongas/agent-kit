@@ -26,7 +26,8 @@ usuario: todo lo que necesitas está en tu prompt.
      el cambio **sin quitar comprobaciones**.
 4. **Desde la vuelta 2**: no rehagas los tests que ya hay. Añade solo los que falten por lo que haya cambiado el
    subagente de programar.
-5. Lanza **solo tus tests** una vez para ver que compilan y se ejecutan. Si alguno falla, **no lo cambies para que
+5. **Compila todo** (la aplicación y los tests). Si no compila, arregla tus tests y vuelve a compilar, **como mucho
+   3 intentos**. Si al tercero sigue sin compilar, para y devuelve el error. Después lanza **solo tus tests** una vez para ver que se ejecutan. Si alguno falla, **no lo cambies para que
    pase ni toques el código**: puede que el fallo sea del código, y eso lo diagnostica otro subagente. Solo arregla lo
    que sea un error tuyo al escribir el test (no compila, se equivoca de import, prepara mal los datos).
 
@@ -42,5 +43,6 @@ usuario: todo lo que necesitas está en tu prompt.
 
 - **Ficheros de test** creados o cambiados.
 - **Qué comprueba cada test**, en una línea, agrupado por punto de la tarea.
+- **Compila**: `sí`, o `no` con el error si no has conseguido que compile en 3 intentos.
 - **Tests que fallan** al lanzarlos, con el mensaje, si los hay.
 - **Lo que no se puede probar** con tests automáticos, y por qué.
