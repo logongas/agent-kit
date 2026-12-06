@@ -4,11 +4,13 @@ description: Qué hay que respetar al escribir líneas de telemetria.jsonl (la d
 
 # La telemetría de un issue (paquete `telemetry`)
 
-El formato de `telemetria.jsonl` es el de la versión en bash (versión 1), el de `Line` en
-[`line.go`](/software-factory/engine/internal/telemetry/line.go): lo que cambia es que hay una
-línea por sesión de agente, una por red de seguridad y dos por vuelta (`iniciada` y la final). Qué
-cuentan el tope y los fallos está en [`count.go`](/software-factory/engine/internal/telemetry/count.go).
-Aquí va lo que no se ve en el código.
+Qué líneas tiene `telemetria.jsonl`, qué significa cada campo, cómo se cuentan los fallos seguidos y
+cómo se arma el bloque de «Cerrado» está en [formato-telemetria.md](formato-telemetria.md); el tipo
+`Line` está en [`line.go`](/software-factory/engine/internal/telemetry/line.go) y las cuentas en
+[`count.go`](/software-factory/engine/internal/telemetry/count.go). El formato es el de la versión
+en bash (versión 1); lo que cambia es que hay una línea por sesión de agente, una por red de
+seguridad y dos por vuelta (`iniciada` y la final). Aquí va lo que hay que respetar al tocarlo y no
+se ve en el código.
 
 ## Reglas al escribir líneas
 
@@ -23,8 +25,7 @@ Aquí va lo que no se ve en el código.
   `Z` y no `+00:00`.
 - **Lo que no se sabe va a `null`** con un puntero sin `omitempty`. En `tokens` solo
   `razonamiento` puede ser `null` (ADR-34). `fase` y `duracion_ms` no son punteros: en las líneas de
-  vuelta salen `""` y `0`, no `null`; la línea final de la vuelta la monta `factory` y puede
-  rellenarlos.
+  vuelta salen `""` y `0`, no `null`.
 - **Las cuentas se piden con la `iniciada` de la vuelta en curso ya escrita**: la última `iniciada`
   del fichero sin final es la vuelta en curso y no cuenta; las demás sin final cuentan como fallo
   con `motivo: "vuelta cortada"`. Dan lo mismo con la vuelta en curso abierta o ya cerrada
@@ -32,9 +33,8 @@ Aquí va lo que no se ve en el código.
 - **Las cuentas siguen el orden del fichero**, nunca `inicio_ms`: el reloj puede ir hacia atrás.
 - **La línea de una sesión** la monta y la escribe `factory` (solo `land`, ver
   [factory.md](factory.md)), con el `resultado` tal cual (por este orden: `timeout`, `sin JSON`, el `subtype` de claude si no es `success`, `sin esquema` y `success`) y los `tokens` de
-  `usage`, como bash, no la suma de `modelos` (ADR-113). Una sesión con la cuota agotada queda en
-  `sin esquema`, y con rc 1 y JSON válido, en `success`: el código va en `rc`, y el motivo «rc N»,
-  en la línea de vuelta.
+  `usage`, como bash, no la suma de `modelos` (ADR-113). El resultado va en `success` aunque el
+  `rc` no sea 0: el código va en `rc`, y el motivo «rc N», en la línea de vuelta.
 - **La línea de la red de seguridad** la monta y la escribe solo `safetyNet` (ver
   [factory.md](factory.md)), con los valores y la fase de bash: `Terminado` en la vuelta normal y
   `Respondido` en la de respuesta, que es donde va la red del cierre. Su `duracion_ms` es, como en
@@ -62,7 +62,7 @@ línea saltada no cuenta para la vuelta, el tope ni los fallos.
 `ClosedBlock(lines, carpeta)` da, byte a byte, lo que daría `factory/telemetria.sh` de la versión en
 bash sobre el jsonl que escribiría `Append` con esas líneas (ADR-38). Al tocarlo:
 
-- **La referencia es el programa jq de `telemetria.sh`**, no `formatos.md`: ante una duda se mira
+- **La referencia es el programa jq de `telemetria.sh`**: ante una duda se mira
   qué hace jq y se copia, también en los casos raros (cifras, redondeos, desempates).
 - **Los números que el bloque calcula** (sumas, `round` a 6 decimales) van como `jqFloat` en el JSON
   plegado, nunca como `float64` (ADR-39). Los que jq lee y no toca los repite tal cual.

@@ -562,7 +562,7 @@ cosa que sin ellas, y las líneas de vuelta no tienen que cambiar el bloque.
 JSON plegado. `ClosedBlock` devuelve un `string` para un comentario que se publica igual.
 **Decisión:** si el JSON no se puede codificar, el bloque es la marca y
 `_(No se ha podido generar la telemetría.)_`, el aviso que pone `cerrar.sh` de la versión en bash
-(`formatos.md`, «El bloque de "Cerrado"») cuando `telemetria.sh` falla.
+cuando `telemetria.sh` falla.
 **Alternativas descartadas:** un `panic`: tumbaría el Engine por un dato de telemetría. Devolver un
 error: nadie lo trataría mejor que con ese aviso, y complica la firma.
 **Consecuencias:** `ClosedBlock` no falla; un dato imposible solo cuesta las tablas de ese issue.

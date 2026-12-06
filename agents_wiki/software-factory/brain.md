@@ -75,8 +75,9 @@ y descompone con NFKD (ADR-26). Lo que hay que saber al usarlo:
     copian ni se resumen).
   - `formatos.md`: la entrada, la carpeta del issue, los planes, `progreso.md`, `cambios-plan.md`,
     `dudas.md`, `notas.md`, los commits de la vuelta, los campos del informe y las rondas de Humano.
-    **No describe nada que haga el Engine** (dónde se trabaja en el host, la telemetría, el bloque de
-    «Cerrado», la publicación de los comentarios): lo poco que cuenta de la fábrica es para entender
+    **No describe nada que haga el Engine** (dónde se trabaja en el host, la telemetría, que está en
+    [formato-telemetria.md](formato-telemetria.md), el bloque de «Cerrado», la publicación de los
+    comentarios): lo poco que cuenta de la fábrica es para entender
     lo que el agente lee, y tiene que cuadrar con las plantillas de
     [`comment`](/software-factory/engine/internal/comment/) y los textos de los commits de la
     fábrica (`[<Fase>] restos sin commit`, `[<Fase>] sin commits`). Si cambian, se cambia también
