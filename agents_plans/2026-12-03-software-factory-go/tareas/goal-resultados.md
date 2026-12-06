@@ -123,3 +123,75 @@ Todos `[e2e:...]` y cerrados *not planned* (por la P0 o por el propio escenario)
 Observación sobre `goal.md`: la P0 no borra las ramas `issue-N` de issues ya cerrados (C7, D3 y los descartes de E4 las dejan). No molestan, pero se acumulan.
 
 Estado final: ningún issue abierto, ningún Engine vivo, ningún sandbox `logongas-prueba-bucle-ralph-c1ee8d-*`.
+
+## Ejecución 1 · lote F-H · 2026-12-06
+
+Binario compilado de nuevo desde `software-factory/` (commit 0f4d9a3) en `/tmp/sf-orq/sf`. Utilidades regeneradas a partir del bloque «Utilidades», la `p0` y la `z7` del `goal.md` actual (`/tmp/sf-orq/goal-env2.sh`, `/tmp/sf-orq/zz.sh`). P0 antes de cada escenario y Z1-Z8 después.
+
+Resumen: F1, F2, G y H pasan todas sus casillas, salvo dos que no se han podido comprobar (marcadas abajo): la última de F2 (no se monta el caso) y «el issue status es *In progress* en las fases» de H (no se ve a posteriori). Del código de salida de `parar_engine` en H solo se mide que sale en 1 s.
+
+### F · Parada por señal y caída (issue #42)
+
+| Casilla | Resultado |
+| --- | --- |
+| F1 sale con 0 en menos de 2 min y sin procesos hijos | pasa (`salida=0 en 2 s`; el `pgrep` de la orden `sbx --no-input exec -w … issue-42 timeout 7200 claude -p /do-factory-fase-planeando …` tenía una línea antes y ninguna después) |
+| F1 `sha issue-N` sigue siendo `S`; sin informe de vuelta nuevo | pasa (`8141d73…` antes y después; solo estaba `### Fase: Planeando`) |
+| F1 telemetría: la final de la vuelta es `cortada`; sin etiqueta | pasa (`{"vuelta":1,"sesion":"vuelta","resultado":"cortada"}`; sin etiqueta) |
+| F1.4 el log dice que la limpieza devuelve el sandbox a `origin/issue-N` y la vuelta se repite con número mayor; la cortada no cuenta como fallo | pasa (`sandbox limpio sin subir nada … operación="devolverlo a refs/remotes/origin/issue-42"`, `issue elegido vuelta=2`, vuelta 2 `bien`, commit subido) |
+| F2 la vuelta `V` (3) tiene `iniciada` y ninguna final | pasa (`{"vuelta":3,"sesion":"vuelta","resultado":"iniciada"}`; T=8 líneas) |
+| F2.2 el arranque quita la etiqueta y no sube nada: `sha issue-N` = `S` | pasa (etiqueta `agente trabajando` antes de `sf_once 999999`, ninguna después; `sha` igual) |
+| F2.2 no toca la telemetría: `T` líneas y `iniciada` de `V` sin final | pasa (8 y 8) |
+| F2.3 la vuelta nueva lleva número mayor que `V`; la `iniciada` de `V` sigue sin final | pasa (vuelta 4) |
+| F2.3 la cortada cuenta como fallo en la ronda `fallos` | **no comprobada**: el propio `goal.md` dice que solo se mira si se monta el caso de fallos seguidos con la caída dentro, y no se ha montado. |
+
+Z1-Z8 tras F1 y tras F2: limpios (Z3: queda `…-issue-42`, que es válido mientras el issue está en una fase; Z8 en F2 marca la vuelta 3 sin final, que es lo que rompe el escenario a propósito).
+
+Observación: en F2.3 la vuelta 4 acabó con `decidir-fase` → Humano (ronda `dudas`, «la lista de planes del issue pide task.md, que no es un plan de la fábrica»). Es criterio del agente; no tumba nada.
+
+### G · Seguridad del sandbox (issue #43)
+
+La vuelta de `sf_once` llegó a Planeando y el sandbox `…-issue-43` existía.
+
+| Casilla | Resultado |
+| --- | --- |
+| `curl https://api.github.com` dentro del sandbox imprime `403` | pasa (`403`, rc 0) |
+| `git ls-remote origin` dentro falla; `~/.config/gh` y `~/.git-credentials` no existen | pasa (`remote: Blocked by local rule for github.com:443`, `fatal … 403`, rc 128; `ls: cannot access` los dos) |
+| `~/.claude/skills` tiene los `do-factory-*` y existe `~/factory/entrada.json` | pasa (11 `do-factory-*` más `k-wiki` y `synced`; `/home/agent/factory/entrada.json`) |
+| `sbx secret ls -g` sin el secreto `github` | pasa (solo `anthropic`) |
+| ninguna sesión con `git push` ni respuesta de `api.github.com` | pasa (`grep -lE` sin ficheros) |
+| al acabar: cerrar y `sf_once 999999` borra el sandbox | pasa (`sandbox limpio sin subir nada … operación=borrarlo`) |
+
+Z1-Z8 limpios.
+
+### H · Recorrido completo y cierre (issue #44)
+
+No salió ninguna ronda `dudas`. Duración de pared de Pendiente a cierre: 18 min (09:26:57 a 09:45:06; ~4,5 min de ellos, la espera de `espera_min` tras mover a Respondido). Bloque «Cerrado»: **12 sesiones, 9 min 11 s, 6 vueltas, 4,17 $** (opus-5-5 2,77 $; sonnet-5-5 1,39 $; estimado a precio de lista).
+
+| Casilla | Resultado |
+| --- | --- |
+| Cada vuelta deja `### Fase` e `### Informe de vuelta · <Fase>` con los 7 campos; commits en `origin/issue-N`; publicado después del push | pasa (Planeando, Implementando, Creando tests y Depurando; 8307242, f45f951, 892580a, 759ea8d, todos antecesores de `issue-44`; Z7 limpio) |
+| La tarjeta solo pisa Pendiente, fases y Humano | pasa (log: Planeando, Implementando, Creando tests, Depurando, Humano; luego Hecho al cerrar) |
+| El issue status es *In progress* en las fases | **no comprobada**: el Engine lo pone dentro de `move` sin escribir nada en el log y el escenario no da modo de mirarlo a posteriori. Sí se vio *In review* en Humano y el log `issue status puesto status="In progress"` al coger Respondido. |
+| Los SHA de todos los informes siguen dentro de `issue-N` | pasa |
+| `### Verificación` antes de la ronda: **Rama** `issue-44 en 759ea8d`, **Resultado** bien | pasa |
+| Ronda `cerrar`: marca con el SHA de `issue-N`, `compare/developer...issue-44`, commits, `diff --stat`, mensaje de la fusión, las dos casillas, sin sandbox | pasa (`<!-- factory:humano:cerrar:44:759ea8d7… -->`; `sandboxes` vacío) |
+| Un solo commit `feat(#N): <título>` sobre `D1`, con autor de la cuenta del token y `telemetria.jsonl` | pasa (`d1a1b92 Lorenzo González <1575626+logongas@users.noreply.github.com> feat(#44): [e2e:H] 20261206-092653 Subtítulo en la página principal`; incluye `telemetria.jsonl`) |
+| `D0` y `D1` antecesores; la diferencia `B`..`developer` sin `e2e` es solo la telemetría | pasa (`1 file changed, 22 insertions(+)`: la telemetría) |
+| `### Cerrado` con **Fusionado en `developer`** y SHA, **Red de seguridad** bien, **Rama** borrada y bloque `<!-- factory:telemetria -->` con tablas por sesión, fase, modelo y JSON | pasa |
+| `issue-N` ya no existe; sin sandboxes; Hecho; cerrado como completado después del «Cerrado» | pasa (comentario 08:44:59Z, cierre 08:45:05Z, `closed completed`) |
+| Telemetría con una línea por sesión (`decidir-fase`, `do-factory-fase-*`, `respuestas-cerrar`), `red de seguridad` con `donde: verificar` y las de `vuelta` | pasa (24 líneas; 2 de `red de seguridad`, en las vueltas 5 y 6) |
+| `parar_engine` sale con 0 | **sin medir**: el Engine se lanzó en una orden de shell anterior, así que `wait` no vale; salió en 1 s tras el TERM, pero el código no se pudo leer. |
+
+Z1-Z8 limpios (Z5 con `issue-44` borrada: `git log $D0..origin/developer -- .claude/skills/do-proyecto` vacío; el primer `git log origin/developer..origin/issue-44` da `bad revision`, esperado).
+
+### Observaciones sobre `goal.md` y el Engine
+
+- Z5 en un issue cerrado: la primera orden falla con `bad revision` si la rama ya no existe. Está dicho en la regla, pero el `z` generado debería saltarla.
+- La casilla «issue status *In progress* en las fases» de H no se puede comprobar sin consultar durante la fase (por ejemplo con `gh api repos/$R/issues/$N --jq .status.name` en un bucle). Propuesta: añadir esa lectura a la espera.
+- F2.3, última casilla: el caso «dos fallos y después una caída» no se monta en el escenario. Si se quiere comprobar, hay que escribirlo (hoy es texto condicional).
+- El Engine no escribe ninguna línea de log al recibir la señal de parada (ni en F1 ni en H): solo se ve que el proceso sale.
+- `esperar_ronda` de `dudas` en H no se usó: la espera de la ronda `cerrar` necesitó un bucle propio porque H puede pasar por rondas `dudas` (como dice el paso 3).
+
+### Issues creados y estado final
+
+#42 (F) cerrado not planned por la P0; #43 (G) cerrado not planned por el propio escenario; #44 (H) cerrado completed por el Engine, fusionado en `developer` como `d1a1b92`. Ramas `issue-42`, `issue-43` y `issue-44` borradas. Quedan `developer`, `master` e `issue-12/13/21/22` (ajenas, no tocadas). Ningún issue abierto, ningún Engine vivo, ningún sandbox de la factoría.
