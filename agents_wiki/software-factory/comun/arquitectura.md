@@ -51,7 +51,8 @@ importan `agent`; `claude` y `telemetry` importan `agentrunner`; `sandboxes` imp
 - Los imports que quedan y se saltan una o más capas tienen su razón: `factory` a los protocolos, cada manager
   a su herramienta, `infra` a las tres para clasificar sus errores, `sandboxes` a `lock` y `config` a `git`,
   `github` y `secret` por los tipos de `Config`. De producción hay 37 imports entre paquetes de
-  `engine/internal/`; el diagrama los dibuja todos.
+  `engine/internal/`; el diagrama dibuja los de paquete a paquete y, hacia las primitivas, una flecha por
+  capa que las usa, con los paquetes que usa (`lock`, `secret`, `proc`).
 - Las capas estrictas (cada una solo usa la de justo debajo) se descartan: con `git`, `github` y
   `sbx` en Integraciones, las capas de encima tendrían que repetir unos 63 métodos de interfaz y
   unos 35 tipos y errores solo para pasarlos de largo. Tampoco el bash era estricto:
