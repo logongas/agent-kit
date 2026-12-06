@@ -212,8 +212,8 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   │   ├── diseno-api.md
   │   └── diseno-web.md
   ├── tareas.md                  <- sources: diseno/diseno-api.md y diseno/diseno-web.md
-  ├── tareas001.md               <- partes de tareas.md
-  └── tareas002.md
+  ├── tareas-001.md              <- partes de tareas.md
+  └── tareas-002.md
   ```
 
 - **Anexos**, opcionales: ficheros auxiliares de un plan en una subcarpeta con
@@ -222,8 +222,8 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   el plan principal enlaza a cada uno.
 - **Partes**, opcionales: si el plan es demasiado grande, porque el usuario lo
   pida o porque se le proponga y acepte, su cuerpo se reparte en ficheros
-  aparte con el mismo nombre que el plan seguido de un número de tres cifras,
-  en la misma carpeta: `tareas.md` → `tareas001.md`, `tareas002.md`... Cada
+  aparte con el mismo nombre que el plan seguido de un guion y un número de tres cifras,
+  en la misma carpeta: `tareas.md` → `tareas-001.md`, `tareas-002.md`... Cada
   parte lleva su cabecera YAML (solo `description`), un título y su trozo del
   cuerpo. El plan se queda con el esqueleto (intención, contexto, decisiones,
   documentación, dudas, descartado, fuera de alcance) y, en el cuerpo, un
@@ -232,7 +232,7 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   se repiten en el plan.
 - **Plan, parte o anexo** lo decide solo dónde está el fichero y cómo se
   llama: un `.md` directamente en la carpeta del proyecto es un plan, salvo que
-  se llame como otro plan seguido de tres cifras, que es una parte de ese plan;
+  se llame como otro plan seguido de un guion y tres cifras, que es una parte de ese plan;
   uno en una subcarpeta es un anexo. La cabecera no dice nada de eso.
 - **Tareas con check**, opcionales: si el plan se va a aplicar por pasos, cada
   paso puede ser una línea `- [ ] ...`. `/do-plan-aplicar` hace cada check en

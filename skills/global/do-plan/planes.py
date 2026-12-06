@@ -17,11 +17,11 @@ del repositorio (por defecto agents_plans), y la de la wiki, la entrada «wiki»
     ├── diseno/
     │   └── diseno-api.md            <- anexo: nunca es candidato a último plan
     ├── tareas.md
-    ├── tareas001.md                 <- partes de tareas.md: tampoco son planes
-    └── tareas002.md
+    ├── tareas-001.md                <- partes de tareas.md: tampoco son planes
+    └── tareas-002.md
 
 Un .md directamente en la carpeta del proyecto es un plan, salvo que se llame
-como otro plan seguido de tres cifras (tareas001.md con tareas.md al lado): eso
+como otro plan seguido de un guion y tres cifras (tareas-001.md con tareas.md al lado): eso
 es una parte de ese plan. Uno en una subcarpeta es un anexo. No hace falta
 nada en la cabecera para distinguirlos.
 
@@ -32,7 +32,7 @@ nada en la cabecera para distinguirlos.
   proyectos o la de uno solo.
 - cadena: lista el plan y todos sus antecesores siguiendo sources, del
   primero de la cadena al pedido, con el mismo formato. Tras cada plan salen
-  sus partes (plan001.md, plan002.md...), en orden. Las rutas de sources
+  sus partes (plan-001.md, plan-002.md...), en orden. Las rutas de sources
   que no existen se avisan por stderr y salen con «FALTA» en la fecha.
 - carpetas: escribe las carpetas de los planes y de la wiki, relativas a la
   raíz del repositorio, separadas por un tabulador.
@@ -142,21 +142,21 @@ def carpeta_proyecto(ruta):
     return d
 
 
-PARTE = re.compile(r"^(.+)\d{3}\.md$")
+PARTE = re.compile(r"^(.+)-\d{3}\.md$")
 
 
 def es_parte(ruta):
     """Si el fichero es una parte de un plan: se llama como un plan de su misma
-    carpeta seguido de tres cifras (tareas001.md junto a tareas.md)."""
+    carpeta seguido de un guion y tres cifras (tareas-001.md junto a tareas.md)."""
     m = PARTE.match(os.path.basename(ruta))
     return bool(m) and os.path.isfile(os.path.join(os.path.dirname(ruta), m.group(1) + ".md"))
 
 
 def partes(ruta):
-    """Las partes de un plan (plan001.md, plan002.md...), en orden."""
+    """Las partes de un plan (plan-001.md, plan-002.md...), en orden."""
     carpeta = os.path.dirname(os.path.abspath(ruta))
     base = os.path.splitext(os.path.basename(ruta))[0]
-    patron = re.compile(re.escape(base) + r"\d{3}\.md$")
+    patron = re.compile(re.escape(base) + r"-\d{3}\.md$")
     return [os.path.join(carpeta, n) for n in sorted(os.listdir(carpeta))
             if patron.match(n) and os.path.isfile(os.path.join(carpeta, n))]
 

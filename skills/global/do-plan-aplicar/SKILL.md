@@ -11,8 +11,8 @@ Ejecuta un plan que se escribió antes, con `/do-plan` o con cualquier otro
 skill. Los planes de un proyecto viven juntos en
 `<planes>/AAAA-MM-DD-slug/`, un fichero por plan (`diseno.md`,
 `tareas.md`...), con anexos opcionales en subcarpetas (`diseno/`) y, si es
-muy grande, partes con el mismo nombre y tres cifras (`tareas001.md`,
-`tareas002.md`...), enlazadas desde el plan: un `.md` directamente en la
+muy grande, partes con el mismo nombre, un guion y tres cifras (`tareas-001.md`,
+`tareas-002.md`...), enlazadas desde el plan: un `.md` directamente en la
 carpeta del proyecto es un plan (salvo las partes), y uno en una subcarpeta,
 un anexo. Cada plan lleva en su cabecera YAML una `description` y, si parte de
 otro, un `sources` que lo nombra (una entrada `- resource: <ruta>` por
