@@ -147,7 +147,7 @@ func TestAddCard(t *testing.T) {
 }
 
 // Con board, cualquier NOT_FOUND es *BoardGoneError, también el de un issue que ya no existe
-// (task18.md, «Cambios respecto al plan»).
+// (tareas/task18.md, «Cambios respecto al plan»).
 func TestAddCardNotFound(t *testing.T) {
 	var c Client = newTestClient(t, replies(t, readTestdata(t, "node-not-found.json")))
 	_, err := c.AddCard(t.Context(), testBoard(), "I_noexiste")

@@ -142,7 +142,7 @@ func updateFieldReply(t *testing.T, options []statusOption) (string, []statusOpt
 }
 
 // Contra el tablero que dejó bash, con las columnas de especificación §5: lo adopta tal cual, sin
-// escribir nada (task.md, decisión 14).
+// escribir nada (tareas.md, decisión 14).
 func TestEnsureBoardComplete(t *testing.T) {
 	var reqs []gotRequest
 	var c Client = newTestClient(t, record(t, &reqs, replies(t,

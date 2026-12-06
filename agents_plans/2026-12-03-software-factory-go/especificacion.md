@@ -6,7 +6,7 @@ description: Qué hace la fábrica portada a Go con la arquitectura Engine + Bra
 
 # Especificación funcional de la Software Factory en Go
 
-Describe qué hace la fábrica de software una vez portada de bash a Go y partida en tres piezas (Engine, Brain y repositorio del proyecto), y los contratos entre ellas. No dice cómo se programa (paquetes, tipos de Go): eso es del plan siguiente, `arquitectura.md`.
+Describe qué hace la fábrica de software una vez portada de bash a Go y partida en tres piezas (Engine, Brain y repositorio del proyecto), y los contratos entre ellas. No dice cómo se programa (paquetes, tipos de Go): eso es del plan siguiente, `diseno.md`.
 
 ## Intención
 
@@ -788,7 +788,7 @@ Todas tomadas por el usuario. Las 33–38 y los cambios en las 7, 9, 13, 21, 23,
 26. **Planes desfasados** (`revisado-contra`): los calcula el Brain dentro del sandbox.
 27. **Carpeta de trabajo y telemetría**: la estructura de 9.1; telemetría en el mismo formato, versión 1, con los cambios de 9.3 (nombres de sesión por tipo de agente, `donde` = `sandbox`, `dentro_de_sesion` se conserva y va siempre a `false`, `sin esquema`, dos líneas nuevas por vuelta con `sesion: "vuelta"` y `tipo` `normal|respuesta`: `iniciada` al empezar y la final con `resultado` `bien|fallo|cuota|cortada`, que las tablas no cuentan como sesión; una `iniciada` sin final cuenta como fallo, decisión 49).
 28. **El Brain** documenta la plantilla de issue como opcional, sigue aceptando el formato antiguo de `Planes` y trae `k-wiki-read`/`k-wiki-update` si los usa.
-29. **Textos nuevos o cambiados** de los comentarios: se redactan en el diseño del Engine (arquitectura §12) y la persona los ha aceptado.
+29. **Textos nuevos o cambiados** de los comentarios: se redactan en el diseño del Engine (diseno §12) y la persona los ha aceptado.
 30. **Se mantiene**: tope de 30 vueltas → Humano; rondas con marca y SHA; filtro de autores con permiso y de `userContentEdits`; bloqueos `blocked_by`; issue status como reflejo; columnas Backlog/Pendiente/fases/Hecho/Humano/Respondido; Respondido con preferencia; rondas `dudas`/`cerrar`/`conflictos`; «Acepto cerrar» / «Que la fábrica siga»; cierre = traer desarrollo, squash `feat(#N): título`, red antes del push, push con reintentos, comprobar fusión, «Cerrado», borrar ramas y sandbox, Hecho y cerrar el issue lo último (decisión 46); descarte; telemetría con el mismo formato y tablas.
 31. **Commits que se descartan** en vez de subirse (el sandbox se devuelve al HEAD de antes de la sesión o se borra): ficheros prohibidos o historia reescrita (4.7); respuesta `Humano` o `Cerrar` con commits; cualquier fallo de una sesión de `respuestas-*` o de `decidir-fase`; todo lo que quede sin subir de una vuelta cortada; y los de una sesión cuyo push de `issue-N` rechaza GitHub (decisión 39). Solo los commits de una sesión fallida de `fase` o `fusionar` se suben sin informe. Prima el menor riesgo: nada sin comprobar llega a GitHub y ninguna ronda se invalida por un fallo.
 32. **Marca de la ronda `conflictos`** con el SHA de la rama de desarrollo: `<!-- factory:humano:conflictos:N:<SHA issue>:<SHA rama> -->`. Es la única fuente fiable para la comprobación de 6.7 sin estado propio del Engine.
@@ -856,6 +856,6 @@ Ninguna.
 
 - Del PDF: instalación como servicio de systemd y los subcomandos `install`, `uninstall`, `list`; autoactualización; reclamaciones y logs en la rama `factory-logs`; varias máquinas sobre el mismo proyecto; interruptor de parada remota; patrón «mejor de n»; paralelismo de varios issues dentro de un Engine.
 - Agentes que crean issues.
-- El diseño del Engine en Go (paquetes, interfaces, tests): es de `arquitectura.md`.
+- El diseño del Engine en Go (paquetes, interfaces, tests): es de `diseno.md`.
 - Reescribir los skills del Brain `java-angular`: aquí solo se fija su contrato con el Engine y el proyecto.
 - Las mejoras de `prd2.md` que no se han decidido aquí (plantilla con dependencias descargadas, e2e con Playwright, fases Refactorizando y Revisión, tipo del commit de fusión, comentarios más ricos, GitHub Actions).
