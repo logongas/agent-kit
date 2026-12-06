@@ -1,5 +1,5 @@
 ---
-description: Cómo se compila, se lanza a mano y se prueba el módulo Go (el uso, en el README del Engine; aquí, el cerrojo, la parada con un segundo Ctrl-C, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills, sin_do_proyecto, checkOptions, checkCommands, checkSkills con la transcripción de Claude Code, checkMerged en fusionar con los commits ya filtrados, checkAnswerOutput en respuestas-*, los textos de comment.New(), la salida con -v, bases solo en ramas remotas de la copia, cómo se montan los casos de fase, de fusionar y de respuestas-* y cuánto tardan), qué reglas del linter no se tocan y las trampas de golangci-lint v2 que condicionan su configuración.
+description: Cómo se compila, se lanza a mano y se prueba el módulo Go (el uso, en el README del Engine; aquí, el cerrojo, la parada con un segundo Ctrl-C, --brain, comprobar que el token no se filtra, el banco de pruebas de skills con el tag skills, sin_do_proyecto, checkOptions, checkCommands, checkSkills con la transcripción de Claude Code, checkMerged en fusionar con los commits ya filtrados, checkAnswerOutput en respuestas-*, los textos de comment.New(), la salida con -v, bases solo en ramas remotas de la copia, cómo se montan los casos de fase, de fusionar y de respuestas-* y cuánto tardan), cómo se lanza la e2e del Engine (la orden con -timeout 90m y por qué no ./..., qué necesita y qué deja), qué reglas del linter no se tocan (depguard también en las pruebas, que por eso hablan con GitHub por gh) y las trampas de golangci-lint v2 que condicionan su configuración.
 ---
 
 # Compilar, lanzar, probar y pasar el linter en la Software Factory
@@ -52,7 +52,9 @@ Reglas al tocar el código:
 - Un aviso del linter se arregla en el código: nada de `//nolint` ni de cambiar `.golangci.yml`
   para que pase, salvo que lo pida el plan o la arquitectura.
 - Las reglas de `depguard` (`$all`) miran también los `_test.go`: un test que lance un proceso lo
-  hace con `proc`, no con `os/exec`.
+  hace con `proc`, no con `os/exec`. Tampoco pueden importar
+  go-github ni githubv4 fuera de `engine/internal/github`: las pruebas de `cmd/` que escriben en
+  GitHub lo hacen con el CLI `gh` y `GH_TOKEN` (ADR-153 de [ADR.md](ADR.md)).
 - Una interfaz de más de 10 métodos solo vale en `git/git.go`, `github/github.go`,
   `sandbox/sandbox.go` y `comment/comment.go` de `engine/internal/`, hasta 25 (ADR-03). Una
   interfaz de borde nueva en otro fichero obliga a cambiar la ruta de esa exclusión.
@@ -104,6 +106,25 @@ Reglas al tocar el código:
   no las ven. Se comprueba que compilan con `go vet -tags e2e ./...` y
   `golangci-lint run --build-tags e2e`, y solo las lanza la persona, porque escriben en GitHub. Cómo
   se lanzan y qué dejan, en [el cliente de GitHub](github.md#prueba-contra-github-e2e).
+- **La e2e del Engine** está en
+  [`engine/cmd/software-factory/e2e_test.go`](/software-factory/engine/cmd/software-factory/e2e_test.go),
+  también con `//go:build e2e`, y gasta cuota de Claude (dos sesiones). Se lanza desde
+  `/software-factory/` con:
+
+  ```bash
+  SF_E2E_CONFIG=$HOME/factorias/prueba-bucle-ralph.json go test -tags e2e -count=1 -v -timeout 90m ./engine/cmd/software-factory/...
+  ```
+
+  - **`-timeout 90m`**: sin él, `go test` corta a los 10 minutos y la vuelta con Claude no cabe;
+    además, cuando vence el `-timeout`, `go test` no corre los `t.Cleanup`.
+  - **`./engine/cmd/software-factory/...` y no `./...`**: con `./...` correrían a la vez las dos
+    e2e (la del cliente de GitHub y la del Engine) contra el mismo repositorio y el mismo tablero.
+  - Necesita `gh` en el `PATH`, el tablero ya creado por el Engine, el workflow Auto-add apagado y
+    ningún Engine en marcha. Deja el issue cerrado como not planned y en Backlog, `issue-N`
+    borrada y el sandbox vivo hasta el siguiente arranque del Engine. La vuelta entera tarda unos
+    2 minutos. Qué comprueba, qué hacer si se mata con `kill` y por qué la prueba habla con GitHub
+    por `gh` (la regla de `depguard` de abajo), en
+    [github](github.md#prueba-del-engine-contra-github-sbx-y-claude-e2e).
 - **Las pruebas contra sbx real llevan `//go:build integration`** y solo corren con
   `SF_IT_SBX=1`: `SF_IT_SBX=1 go test -tags integration ./engine/internal/sandbox/...` (unos
   165 s el paquete entero; qué test se lleva el tiempo, en [sandbox](sandbox.md#pruebas)).

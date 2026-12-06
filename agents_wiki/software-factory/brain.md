@@ -196,6 +196,13 @@ el `SKILL.md`.
 - **Planeando no cargó `do-factory-planes-desfasados`** y aun así contestó `desfasados: 0`.
 - **Depurando lanzó `do-factory-decidir` una vez sí y otra no**, aunque el skill pide buscar la causa
   con él; la vez que no, lo dijo en `hecho`, porque el plan ya nombraba la causa.
+- **Planeando acabó `success` cortada, una vez**: en un recorrido real con la factoría de prueba, la
+  sesión de Planeando de una vuelta terminó con `stop_reason` `tool_use` a los 13 turnos y 60 s, y su
+  informe decía que la sesión se cortó antes de terminar el patrón y que `tareas.md` no estaba
+  escrito (se sospechó que fue a mitad del patrón de `do-factory-decidir`, sin confirmar). En las
+  demás vueltas de Planeando de ese recorrido (la de la e2e del Engine y la de un issue de cuatro
+  fases) fue bien. Sin explicar. Qué es `stop_reason` y qué hace el Engine con él, en
+  [agent](agent.md#la-salida-de-claude--p---output-format-json).
 - Creando tests puso una vez `compila` `si` con la orden de `test` y otra `no_probado`: las dos
   valen, porque la orden es de `proyecto.sh`.
 

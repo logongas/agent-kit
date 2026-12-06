@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar el paquete sandbox (--no-input en sbx, stdin solo en Copy y en el tar de docker build, límite corto salvo en Run y en docker build, ErrUnavailable en todo fallo salvo en Run, también de docker y del tar de la imagen, nunca un sandbox que no sea Ours, Prepare todo o nada, --skills off, Remove con el listado global, guiones de git sin forzar nada, plantilla, daemon y secretos), cómo se comportan de verdad sbx 0.55, Docker 29 y git dentro del sandbox (nombres, códigos y stdout de exec, SIGTERM, reglas de red y denegación de GitHub, clon de --clone, sandboxes parados, clon del host vuelto a clonar, aborts que fallan, template ls, secret ls, aviso del daemon, sandbox-kit-assembled, save y load, tiempos y tamaños de la plantilla real) y cómo se prueban con sbx y docker falsos y con integración.
+description: Qué hay que respetar al tocar el paquete sandbox (--no-input en sbx, stdin solo en Copy y en el tar de docker build, límite corto salvo en Run y en docker build, ErrUnavailable en todo fallo salvo en Run, también de docker y del tar de la imagen, nunca un sandbox que no sea Ours, Prepare todo o nada, --skills off, Remove con el listado global, guiones de git sin forzar nada, plantilla, daemon y secretos), cómo se comportan de verdad sbx 0.55, Docker 29 y git dentro del sandbox (nombres, códigos y stdout de exec, SIGTERM, reglas de red, denegación de GitHub y la variable GH_TOKEN del sandbox, clon de --clone, sandboxes parados, clon del host vuelto a clonar, aborts que fallan, template ls, secret ls, aviso del daemon, sandbox-kit-assembled, save y load, tiempos y tamaños de la plantilla real) y cómo se prueban con sbx y docker falsos y con integración.
 ---
 
 # Los sandboxes del Engine (paquete sandbox)
@@ -144,7 +144,18 @@ Medido con las pruebas de integración y con órdenes a mano.
     sí llega a GitHub.
   - Lo denegado lo responde el proxy con `403 Forbidden` y «Blocked by local rule for
     api.github.com:443», pero **`curl -sS` sale con 0**: se reconoce por el texto, no por el
-    código.
+    código. Con `curl -sS -o /dev/null -w '%{http_code}'` sale `403`.
+  - **Medido dentro del sandbox de un issue** en un recorrido real, con la factoría de prueba (con
+    `red: ["**"]`): `git ls-remote origin` responde «Blocked by local rule for github.com:443»
+    con 403 y sale con 128; no hay `~/.config/gh` ni `~/.git-credentials`; `sbx secret ls` solo
+    tiene el global `anthropic`; los `do-factory-*` están en `~/.claude/skills` y `entrada.json`
+    en `/home/agent/factory`, fuera del clon. En las transcripciones de las sesiones de dos
+    issues (31 ficheros) no hay ningún `git push`, ni `api.github.com`, ni órdenes `gh` o `curl`.
+  - **Hay una variable de entorno `GH_TOKEN` de 40 caracteres que no es el token de la
+    configuración** (se comparó sin imprimirla: ninguna coincidencia) y que la persona comparó con
+    el token activo de `gh` de la máquina (por hashes) sin que coincidiera. Se toma por un marcador
+    de sbx, **sin confirmar del todo**: no se sabe de dónde viene. No da acceso a GitHub porque la
+    red lo bloquea; el código del Engine no define `GH_TOKEN` en ningún sitio (solo lo hace la e2e, para `gh` en el host).
   - Un `allow` del mismo recurso que un `deny` del mismo sandbox falla con rc 1.
   - Una regla repetida sale con 0 («Already covered») y no se duplica.
   - sbx guarda los hosts en minúsculas: `Prepare` los compara así.
@@ -158,7 +169,8 @@ Medido con las pruebas de integración y con órdenes a mano.
   `last_used_at`, `mounts`, `workspaces` y `created_at`. Con `--clone`, `workspaces` es la ruta del
   host y el montaje es `<ws>:/run/sandbox/source:ro`. Hay un ejemplo en
   [`testdata/sbx-ls.json`](/software-factory/engine/internal/sandbox/testdata/sbx-ls.json), con
-  rutas inventadas.
+  rutas inventadas. Una vez, `sbx ls` enseñó «6h» de antigüedad en un sandbox de pocos minutos (el
+  reloj o la zona horaria de sbx; sin confirmar).
 - **Almacén de skills**: sin `--skills off` (por defecto es `readonly`), sbx monta uno compartido
   de solo lectura en `/home/agent/.claude/skills`, con los skills de la persona: `touch` da
   «Read-only file system» y `rm -rf` da «busy» (ADR-87).

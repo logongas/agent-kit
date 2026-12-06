@@ -15,8 +15,13 @@ del proyecto.
 La carpeta de la wiki es la entrada `wiki` del `agents.config.json` de la raíz del repositorio; si
 el fichero o la entrada no existen, es `agents_wiki`. En lo que sigue, `<wiki>` es esa carpeta.
 
-**Si `<wiki>` no existe, el proyecto no tiene wiki**: al leer, no hay nada que leer y se sigue
-con la tarea; al escribir, se crea con la primera página, junto con su `index.md`.
+**Si `<wiki>/index.md` no existe, el proyecto no tiene wiki**: al leer, no hay nada que leer y se
+sigue con la tarea; al escribir, se crea con la primera página, junto con su `index.md`.
+
+**Si `index.md` existe, el proyecto tiene wiki**, aunque aún no tenga ninguna página: el
+instalador del kit la crea con un `index.md` que solo lleva el título. Al leer, si no lista
+ninguna página, no hay nada más que leer; al escribir la primera página se completa ese
+`index.md` con el resumen.
 
 ## Cómo está organizada
 
@@ -308,5 +313,5 @@ Resumen del proyecto.
 ```
 
 Al crear, mover o borrar una página, o al cambiar su `description`, se actualiza `index.md`. Si
-no existe, se crea con el resumen sacado del código; lo que no se pueda saber del código se le
-pregunta al usuario.
+no existe o aún no tiene el resumen, se escribe con el resumen sacado del código; lo que no se
+pueda saber del código se le pregunta al usuario.

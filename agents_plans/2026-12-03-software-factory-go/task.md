@@ -105,7 +105,7 @@ Cada tarea depende solo de las anteriores (lo dice en «Depende de»).
 **Cierre**
 
 - [✓] [38 · Documentación para el proyecto y README del Engine](task/task38.md)
-- [ ] [39 · Prueba de punta a punta en prueba-bucle-ralph](task/task39.md)
+- [✓] [39 · Prueba de punta a punta en prueba-bucle-ralph](task/task39.md)
 
 ### Puntos «a comprobar al implementar» y dónde se comprueban
 

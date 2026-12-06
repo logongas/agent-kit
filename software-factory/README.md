@@ -448,7 +448,7 @@ done
     [`skills_test.go`](engine/internal/factory/skills_test.go)). No escribe nunca en él.
   - Necesita la plantilla real ya cargada en sbx: la construye el Engine al arrancar; el banco no.
   - Un caso solo: `-run Skills/<carpeta del caso>`. Con `-v` se ve la salida de cada sesión.
-- **`e2e`**: el cliente de GitHub contra GitHub de verdad. **Escribe en el repositorio** de la
+- **`e2e`, el cliente de GitHub**: el paquete `github` contra GitHub de verdad. **Escribe en el repositorio** de la
   configuración que se le da (crea y cierra dos issues `[e2e:github] …`, usa su tablero y crea y
   borra un proyecto de usar y tirar), así que se lanza solo contra un repositorio de pruebas, sin
   ningún Engine en marcha sobre él:
@@ -465,6 +465,26 @@ done
   - Si el repositorio no tiene tablero, lo crea, como el Engine.
   - Si se corta antes de acabar (Ctrl+C), el proyecto `[e2e:github] <fecha>` hay que borrarlo a
     mano.
+- **`e2e`, el Engine**: una vuelta del Engine compilado, con GitHub, sbx y Claude de verdad (gasta
+  cuota: dos sesiones, `decidir-fase` y Planeando). Crea un issue `[e2e:engine] <fecha> …` con una
+  lista de planes, lo pone en Pendiente con `gh` y la cuenta del token, y lanza
+  `software-factory --config <fichero> --run-once -i <N>`. Comprueba la salida 0, los comentarios
+  `### Fase: Planeando` y su informe de vuelta, los commits de `issue-N` y la telemetría:
+
+  ```bash
+  SF_E2E_CONFIG=<configuración de una factoría de pruebas> \
+    go test -tags e2e -count=1 -v -timeout 90m ./engine/cmd/software-factory/...
+  ```
+
+  - `SF_E2E_CONFIG` es la configuración completa de la factoría, la que se le da al Engine; sin la
+    variable, la prueba se salta. Necesita `gh` en el `PATH`, además de lo que necesita el Engine.
+  - Antes: el tablero ya existe (el Engine ha arrancado alguna vez sobre el repositorio), ningún
+    Engine en marcha sobre él, el workflow «Auto-add» del tablero apagado y ningún issue abierto que
+    no sea de una prueba.
+  - Siempre con `-timeout`: sin él, `go test` corta a los 10 minutos sin limpiar. La prueba para el
+    Engine unos minutos antes de ese plazo, para que dé tiempo a la limpieza.
+  - Al acabar, también si falla, deja la tarjeta en Backlog, cierra el issue como not planned y borra
+    su rama `issue-N`. El sandbox del issue lo borra el Engine la próxima vez que arranque.
 
 Las pruebas no se lanzan nunca con variables `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` u otras que
 digan a git qué repositorio usar: las pruebas con git real escribirían en ese repositorio.

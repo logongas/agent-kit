@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar los esquemas JSON de los agentes y sus structs (todo required, sin $schema ni allOf en la raíz, if con required, la plantilla de decidir-fase, las description como instrucciones al modelo con opciones sin «Otra» ni «(recomendada)»), cómo se comportan jsonschema/v6, --json-schema y la salida de claude -p (cuota agotada incluida) y cómo se sacan sus testdata.
+description: Qué hay que respetar al tocar los esquemas JSON de los agentes y sus structs (todo required, sin $schema ni allOf en la raíz, if con required, la plantilla de decidir-fase, las description como instrucciones al modelo con opciones sin «Otra» ni «(recomendada)»), cómo se comportan jsonschema/v6, --json-schema y la salida de claude -p (cuota agotada incluida, y una sesión success con stop_reason tool_use) y cómo se sacan sus testdata.
 ---
 
 # El contrato con los agentes (paquete `agent`)
@@ -103,6 +103,13 @@ Code»). Reglas para quien toque un esquema:
 - Telemetría: el razonamiento está en `usage.output_tokens_details.thinking_tokens`, los subagentes
   en `subagent_stats.spawned` y las denegaciones son la longitud de `permission_denials`.
   `modelUsage` incluye lo que gastan los subagentes y no cuadra con `usage`.
+- **Una sesión puede acabar con `subtype` `success` y `stop_reason` `tool_use`**, es decir, cortada
+  tras una llamada a una herramienta sin haber terminado: se vio una vez, en una sesión de
+  Planeando (13 turnos, 60 s), cuyo informe dijo que se cortó antes de terminar el patrón y que
+  `tareas.md` no estaba escrito. Sin explicar; en las demás sesiones de Planeando de ese recorrido
+  no pasó. El Engine no mira `stop_reason` (no está en el código): esa vuelta acabó `bien` y publicó su
+  informe, que era el que decía que la sesión se había cortado (ver
+  [brain](brain.md#lo-visto-en-las-sesiones-reales)).
 - Un campo que llega con otro tipo (otra versión de claude) no tira la sesión: se queda a cero,
   y si es un puntero apunta a cero en vez de quedar `nil`, así que en la telemetría sale `0` y no
   `null` (ADR-22). Un campo que no viene sí queda `nil`.

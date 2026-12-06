@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al añadir llamadas a GitHub (GraphQL por client.query y client.mutate, tipos de $input, etiquetas de shurcooL, graphQLInt, errores por classify, 404 que no son error, ErrUnavailable, sin estado de cupo, el token solo en el transporte y su host, plazo por petición, nombres escapados en la ruta, nada de GetBranch) y al tocar EnsureBoard, el retraso de las lecturas tras escribir (entre vueltas y dentro de una vuelta, con los casos vistos y el riesgo de dos EnsureBoard seguidos), cómo se comportan de verdad go-github v93, githubv4 y la API (bloqueos, issue status, permisos, errores GraphQL con 200, VALIDATION, mutaciones del tablero, cupo), y cómo se prueba con httptest, respuestas grabadas y la prueba e2e contra GitHub.
+description: Qué hay que respetar al añadir llamadas a GitHub (GraphQL por client.query y client.mutate, tipos de $input, etiquetas de shurcooL, graphQLInt, errores por classify, 404 que no son error, ErrUnavailable, sin estado de cupo, el token solo en el transporte y su host, plazo por petición, nombres escapados en la ruta, nada de GetBranch) y al tocar EnsureBoard, el retraso de las lecturas tras escribir (entre vueltas y dentro de una vuelta, con los casos vistos y el riesgo de dos EnsureBoard seguidos), cómo se comportan de verdad go-github v93, githubv4 y la API (bloqueos, issue status, permisos, errores GraphQL con 200, VALIDATION, mutaciones del tablero, cupo), y cómo se prueba con httptest, respuestas grabadas, la prueba e2e del paquete contra GitHub y la e2e del Engine (la orden con -timeout 90m, lo que necesita, lo que deja, el SIGTERM por el contexto, el plazo que descuenta Grace y la limpieza, gh por depguard y lo medido).
 ---
 
 # El cliente de GitHub (paquete github)
@@ -282,4 +282,56 @@ comentario y en ADR-82.
 - **En la salida**, las líneas «…: se ve tras Ns» dan el retraso de cada lectura, y la de `Cards`,
   los puntos gastados. «no se ve tras 30s» es un fallo de verdad.
 - Para ver que compila sin lanzarla: `go vet -tags e2e ./engine/internal/github/...` y
+  `golangci-lint run --build-tags e2e`.
+
+## Prueba del Engine contra GitHub, sbx y Claude (e2e)
+
+[`e2e_test.go`](/software-factory/engine/cmd/software-factory/e2e_test.go) (`TestE2E`, con
+`//go:build e2e`) lleva una vuelta del Engine compilado, con GitHub, sbx y Claude de verdad, sobre
+la factoría de `SF_E2E_CONFIG` (gasta cuota: dos sesiones, `decidir-fase` y Planeando). Por qué
+compila el binario y por qué hace lo de la persona con `gh`, en ADR-152 y ADR-153 de
+[ADR.md](ADR.md); por qué no borra el sandbox, en ADR-154. Las reglas de ADR-82 (issues propios,
+parar si ya tiene tarjeta, leer repitiendo) valen también aquí.
+
+- **Solo la lanza la persona**, desde `/software-factory/`:
+
+  ```bash
+  SF_E2E_CONFIG=$HOME/factorias/prueba-bucle-ralph.json go test -tags e2e -count=1 -v -timeout 90m ./engine/cmd/software-factory/...
+  ```
+
+  - **Siempre con `-timeout`**: sin él, `go test` corta a los 10 minutos y la vuelta con Claude no
+    cabe. Corta sin pasar por los `t.Cleanup`.
+  - **Con esa ruta y no con `./...`**: con `./...` correrían a la vez la e2e del paquete `github` y
+    esta, contra el mismo repositorio y el mismo tablero.
+- **Qué necesita**: `gh` en el `PATH` (la prueba lo lanza con `GH_TOKEN` puesto con el token de la
+  configuración; ver ADR-153), el tablero ya creado por el Engine (si no hay exactamente uno de la
+  cuenta dueña con el nombre del repositorio, la prueba falla y dice que se arranque antes el
+  Engine), el workflow Auto-add del tablero apagado, ningún Engine en marcha sobre el repositorio
+  y lo que necesita el Engine (sbx, el login de Claude).
+- **Qué hace**: crea el issue `[e2e:engine] <RUN> …` con `### Planes` y una lista de un plan que
+  aún no existe (`- [x] tareas.md`), para que la primera vuelta vaya a Planeando; lo mueve a
+  Pendiente y espera a verlo allí; lanza `software-factory --config <F> --run-once -i <N>`, y
+  comprueba la salida 0, el comentario `### Fase: Planeando` de la fábrica y su informe de vuelta
+  (con SHA cortos sin comillas invertidas que son commits de `<rama de desarrollo>...issue-N`), que
+  `issue-N` tiene commits y la telemetría (`decidir-fase` y `do-factory-fase-planeando` una vez
+  cada una, y dos líneas de vuelta de tipo `normal`, `iniciada` y `bien`).
+- **Al acabar**, también si falla, el `t.Cleanup` deja la tarjeta en Backlog, cierra el issue como
+  not planned y borra la rama `issue-N`. El sandbox sigue vivo hasta que el Engine arranque otra
+  vez (su limpieza lo borra; ADR-154), así que `sbx ls` lo enseña después de la prueba.
+- **Si se mata con `kill`** no corre la limpieza: el issue `[e2e:engine]` hay que cerrarlo a mano
+  como not planned y borrar su rama `issue-N`.
+- **El Engine va en su propio grupo de procesos** (`proc`), y el Ctrl-C de la terminal no le llega:
+  la prueba coge SIGINT y SIGTERM con `signal.NotifyContext` y los pasa por el contexto, con lo que
+  `proc` manda SIGTERM al Engine y le da `engineGrace` (4 minutos: el `runGrace` de 1 minuto de
+  sandbox, el `abandonLimit` de 2 de factory y margen) para parar limpio.
+- **El plazo del contexto descuenta del `-timeout`** `engineGrace` y el plazo de la limpieza
+  (`cleanupLimit`, 3 minutos), porque cuando vence el `-timeout` `go test` no corre los
+  `t.Cleanup`. Un `-timeout` más corto que esos 7 minutos falla al empezar con un mensaje claro.
+- **Regla de `depguard`**: las pruebas de `cmd/` no pueden importar go-github, githubv4 ni
+  `os/exec`, así que hablan con GitHub por `gh` y lanzan procesos con `proc`.
+- **Medido**: la vuelta del Engine entera tarda de 1 min 45 s a 2 min 25 s (`decidir-fase` unos
+  7 u 8 s y Planeando de 1 min 7 s a 1 min 44 s), y la prueba entera de 119 a 158 s. GitHub enseñó
+  la tarjeta en Pendiente al cabo de 1 s, y los comentarios ya estaban a la vista al salir el
+  Engine.
+- Para ver que compila sin lanzarla: `go vet -tags e2e ./engine/cmd/software-factory/...` y
   `golangci-lint run --build-tags e2e`.

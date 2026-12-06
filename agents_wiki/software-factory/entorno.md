@@ -33,7 +33,8 @@ dice `command not found`, falta esto. No se instala nada.
   defecto de sbx**, no con la de la fábrica: el arranque espera al login (`waitReady`, dentro de
   `Start` en [`startup.go`](/software-factory/engine/internal/factory/startup.go)) antes de
   construir la plantilla (`ensureTemplate`), así que en una máquina nueva aún no la hay. **Sin
-  probar**: esa orden no se ha lanzado todavía; queda para la prueba de punta a punta del Engine.
+  probar**: esa orden no se ha lanzado nunca. En la prueba de punta a punta del Engine la máquina
+  ya tenía el login (`sbx secret ls -g` enseñaba el servicio `anthropic`) y no se hizo.
 
 ## Sandboxes de usar y tirar para pruebas a mano
 
