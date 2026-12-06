@@ -13,15 +13,18 @@ del repositorio (por defecto agents_plans), y la de la wiki, la entrada «wiki»
 
     <planes>/AAAA-MM-DD-slug/        <- carpeta del proyecto
     ├── especificacion.md            <- un plan por fichero, con cabecera YAML
-    ├── diseno.md                       (type: plan, title, description,
-    ├── diseno/                          sources)
+    ├── diseno.md                       (description y, si parte de algo, sources)
+    ├── diseno/
     │   └── diseno-api.md            <- anexo: nunca es candidato a último plan
     └── tareas.md
 
+Un .md directamente en la carpeta del proyecto es un plan; uno en una
+subcarpeta es un anexo. No hace falta nada en la cabecera para distinguirlos.
+
 - hojas: lista los planes que ningún otro nombra en su sources (las hojas),
   del modificado más recientemente al más antiguo. Una línea por hoja, con los
-  campos separados por tabuladores: ruta, fecha de modificación, title y
-  description. La carpeta (por defecto <planes>) puede ser la de todos los
+  campos separados por tabuladores: ruta, fecha de modificación, título (el
+  primer «# » del cuerpo o, si no hay, el nombre del fichero) y description. La carpeta (por defecto <planes>) puede ser la de todos los
   proyectos o la de uno solo.
 - cadena: lista el plan y todos sus antecesores siguiendo sources, del
   primero de la cadena al pedido, con el mismo formato. Las rutas de sources
@@ -134,15 +137,32 @@ def carpeta_proyecto(ruta):
     return d
 
 
-def es_plan(ruta):
-    return cabecera(ruta).get("type") == "plan"
-
-
 def planes_raiz(proyecto):
-    """Los .md con type: plan de la raíz del proyecto (no los anexos)."""
+    """Los planes del proyecto: los .md de su raíz (los de las subcarpetas son
+    anexos)."""
     return [os.path.join(proyecto, n) for n in sorted(os.listdir(proyecto))
-            if n.endswith(".md") and os.path.isfile(os.path.join(proyecto, n))
-            and es_plan(os.path.join(proyecto, n))]
+            if n.endswith(".md") and os.path.isfile(os.path.join(proyecto, n))]
+
+
+def titulo(ruta):
+    """El primer encabezado «# » del cuerpo (tras la cabecera YAML) o, si no
+    hay, el nombre del fichero sin .md."""
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            lineas = f.read().splitlines()
+    except OSError:
+        lineas = []
+    inicio = 0
+    if lineas and lineas[0].strip() == "---":
+        for i, l in enumerate(lineas[1:], 1):
+            if l.strip() == "---":
+                inicio = i + 1
+                break
+    for l in lineas[inicio:]:
+        m = re.match(r"^#\s+(.*?)\s*#*\s*$", l)
+        if m and m.group(1):
+            return m.group(1)
+    return os.path.splitext(os.path.basename(ruta))[0]
 
 
 def nombrados(proyecto):
@@ -156,11 +176,11 @@ def nombrados(proyecto):
 
 
 def linea(ruta, fecha=None):
-    datos = cabecera(ruta) if fecha is None else {}
-    if fecha is None:
-        fecha = datetime.fromtimestamp(os.path.getmtime(ruta)).strftime("%Y-%m-%d %H:%M")
+    if fecha is not None:
+        return "\t".join([os.path.relpath(ruta), fecha, "", ""])
+    fecha = datetime.fromtimestamp(os.path.getmtime(ruta)).strftime("%Y-%m-%d %H:%M")
     return "\t".join([os.path.relpath(ruta), fecha,
-                      datos.get("title", ""), datos.get("description", "")])
+                      titulo(ruta), cabecera(ruta).get("description", "")])
 
 
 def hojas(carpeta):

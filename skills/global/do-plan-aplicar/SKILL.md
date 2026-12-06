@@ -1,6 +1,6 @@
 ---
 name: do-plan-aplicar
-description: Aplica un plan guardado en la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans), en AAAA-MM-DD-slug/, sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su title y description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
+description: Aplica un plan guardado en la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans), en AAAA-MM-DD-slug/, sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su título y su description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
 argument-hint: "[ruta del plan .md, carpeta del proyecto o slug]"
 disable-model-invocation: true
 ---
@@ -10,10 +10,11 @@ disable-model-invocation: true
 Ejecuta un plan que se escribió antes, con `/do-plan` o con cualquier otro
 skill. Los planes de un proyecto viven juntos en
 `<planes>/AAAA-MM-DD-slug/`, un fichero por plan (`diseno.md`,
-`tareas.md`...), con anexos opcionales en subcarpetas (`diseno/`). Cada plan
-lleva `type: plan` en su cabecera YAML y, si parte de otro, un `sources` que lo
-nombra (una entrada `- resource: <ruta>` por fuente; con `/` inicial, la ruta
-parte de la raíz del repositorio).
+`tareas.md`...), con anexos opcionales en subcarpetas (`diseno/`): un `.md`
+directamente en la carpeta del proyecto es un plan, y uno en una subcarpeta,
+un anexo. Cada plan lleva en su cabecera YAML una `description` y, si parte de
+otro, un `sources` que lo nombra (una entrada `- resource: <ruta>` por
+fuente; con `/` inicial, la ruta parte de la raíz del repositorio).
 
 `<planes>` y `<wiki>` son las entradas `planes` y `wiki` del `agents.config.json`
 de la raíz del repositorio (por defecto `agents_plans` y `agents_wiki`). Las da
@@ -31,7 +32,8 @@ python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
 - `hojas`: los planes que ningún otro nombra en su `sources` (las **hojas**: el
   último plan de cada rama), del modificado más recientemente al más antiguo.
   Sin carpeta mira todo `<planes>`; con la carpeta de un proyecto, solo ese.
-  Una línea por hoja: ruta, fecha, `title` y `description`, separados por
+  Una línea por hoja: ruta, fecha, título (el primer `# ` del plan o, si no
+  tiene, el nombre del fichero) y `description`, separados por
   tabuladores. Los anexos nunca salen.
 - `cadena`: el plan y todos sus antecesores siguiendo `sources`, del primero
   al pedido, con el mismo formato; avisa de las rutas que no existen. Si un
@@ -54,7 +56,7 @@ python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
   - Si no hay ningún plan, decirlo y pedir la ruta del plan en texto. Parar
     hasta que la dé.
   - Preguntar con **`AskUserQuestion`** si es ese. La pregunta lleva la ruta y
-    **un resumen del plan en dos líneas**, sacado de su `title` y su
+    **un resumen del plan en dos líneas**, sacado de su título y su
     `description`. Por ejemplo:
 
     > ¿Aplico el plan `<planes>/2026-11-22-exportar-a-csv/diseno.md`?

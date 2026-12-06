@@ -101,10 +101,11 @@ proyecto viven en la misma carpeta (ver «Guardar el plan»).
   ```
 
   Da las **hojas** (los planes que ningún otro nombra en su `sources`), de la
-  modificada más recientemente a la más antigua: ruta, fecha, `title` y
-  `description`, separados por tabuladores.
+  modificada más recientemente a la más antigua: ruta, fecha, título (el
+  primer `# ` del plan o, si no tiene, el nombre del fichero) y `description`,
+  separados por tabuladores.
 - Si hay alguna, preguntar con **`AskUserQuestion`** si el plan nuevo
-  **continúa el último proyecto**, nombrando su hoja (ruta y `title`), o si es
+  **continúa el último proyecto**, nombrando su hoja (ruta y título), o si es
   un **proyecto nuevo**. Si el proyecto tiene varias hojas, se ofrecen como
   opciones. Si no hay ningún plan, es un proyecto nuevo sin preguntar.
 - Si lo continúa, esa hoja va en su `sources` (o las que diga el usuario, que
@@ -217,24 +218,24 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   su mismo nombre sin `.md` (`diseno.md` → `diseno/`). Ahí van también varios
   documentos del mismo tipo (`diseno/diseno-api.md`, `diseno/diseno-web.md`);
   el plan principal enlaza a cada uno.
-- **Cabecera YAML**: todo plan empieza por esta cabecera, y nada más:
+- **Plan o anexo** lo decide solo dónde está el fichero: un `.md`
+  directamente en la carpeta del proyecto es un plan; uno en una subcarpeta
+  es un anexo. La cabecera no dice nada de eso.
+- **Cabecera YAML**: todo plan y todo anexo empieza por esta cabecera, con el
+  mismo formato que las páginas de la wiki, y nada más:
 
   ```yaml
   ---
-  type: plan
-  title: Diseño de la exportación a CSV
   description: Columnas, formato del fichero y botón de descarga en el listado.
   sources:
     - resource: analisis.md
   ---
   ```
 
-  - `type: plan`: siempre, y solo en los planes. Un anexo lleva la misma
-    cabecera pero sin `type`, para que no cuente como plan.
-  - `title` y `description` (una frase): con ellos se resume el plan sin
-    abrirlo.
-  - `sources`: el plan o planes de los que parte, que pueden ser anexos; con
-    él se forma la cadena. Puede nombrar además otras fuentes en las que se
+  - `description` (una frase): con ella y con el título (el `# ` del
+    contenido) se resume el plan sin abrirlo.
+  - `sources`, opcional: el plan o planes de los que parte, que pueden ser
+    anexos; con él se forma la cadena. Puede nombrar además otras fuentes en las que se
     apoya el plan, como una página de la wiki (`/<wiki>/front/bem/TEMA.md`), que
     se leerá como parte de la cadena. Si el plan no parte de nada, no lo
     lleva. Una entrada `- resource: <ruta>` por fuente; una ruta sin `/`
