@@ -3,11 +3,13 @@
 #
 # 1. Siempre: enlaza skills/global/* en ~/.claude/skills (y quita los enlaces
 #    del kit que ya no existen).
-# 2. En la carpeta desde la que se lanza (si no es $HOME ni el propio kit):
-#    pregunta qué grupos (java, angular…) enlazar en ./.claude/skills
-#    y, si no existe, si se crea AGENTS.md desde la plantilla.
+# 2. En la carpeta desde la que se lanza (si no es $HOME ni el propio kit,
+#    donde avisa de que solo instala los globales): pregunta si instala
+#    los skills de proyecto y, si sí, qué grupos (java, angular…) enlazar en ./.claude/skills.
 # 3. Si el proyecto no tiene agents.config.json (configuración que leen los skills),
 #    pregunta sus valores y lo crea.
+# 4. Si hay agents.config.json, crea las carpetas de la wiki (con un index.md
+#    inicial) y de los planes que digan si no existen.
 #
 # Solo toca enlaces que apuntan al kit: una carpeta real o un enlace a otro
 # sitio con el mismo nombre se respeta y se avisa.
@@ -29,8 +31,6 @@ Sin opciones pregunta qué grupos instalar en el proyecto de la carpeta actual.
   --grupos java,angular
                      Grupos a dejar instalados en el proyecto, sin preguntar
                      (--grupos "" quita todos). Disponibles: $(grupos_disponibles | tr '\n' ' ')
-  --agents-md | --no-agents-md
-                     Crear o no AGENTS.md desde la plantilla si no existe, sin preguntar
   --no-config        No crear agents.config.json si no existe
   --solo-global      Solo actualizar ~/.claude/skills
   -h, --help         Esta ayuda
@@ -116,13 +116,11 @@ preguntar_si() { # $1 pregunta, $2 valor por defecto (si|no)
 
 # ---------- opciones ----------
 
-GRUPOS_SET=0; GRUPOS_ARG=""; AGENTS_MD_ARG=""; SOLO_GLOBAL=0; CONFIG=1
+GRUPOS_SET=0; GRUPOS_ARG=""; SOLO_GLOBAL=0; CONFIG=1
 while [ $# -gt 0 ]; do
     case "$1" in
         --grupos) [ $# -ge 2 ] || { uso >&2; exit 1; }; GRUPOS_SET=1; GRUPOS_ARG="$2"; shift 2 ;;
         --grupos=*) GRUPOS_SET=1; GRUPOS_ARG="${1#*=}"; shift ;;
-        --agents-md) AGENTS_MD_ARG=si; shift ;;
-        --no-agents-md) AGENTS_MD_ARG=no; shift ;;
         --no-config) CONFIG=0; shift ;;
         --solo-global) SOLO_GLOBAL=1; shift ;;
         -h|--help) uso; exit 0 ;;
@@ -131,6 +129,13 @@ while [ $# -gt 0 ]; do
 done
 
 # ---------- 1. globales ----------
+
+PROJ="$(pwd -P)"
+if [ "$SOLO_GLOBAL" = 1 ]; then SOLO_GLOBAL_MOTIVO=""
+elif [ "$PROJ" = "$(cd "$HOME" && pwd -P)" ]; then SOLO_GLOBAL=1; SOLO_GLOBAL_MOTIVO="Estás en \$HOME"
+else case "$PROJ/" in "$KIT"/*) SOLO_GLOBAL=1; SOLO_GLOBAL_MOTIVO="Estás en el repositorio del kit" ;; esac
+fi
+[ -z "${SOLO_GLOBAL_MOTIVO:-}" ] || info "$SOLO_GLOBAL_MOTIVO: se van a instalar solo los skills globales (no hay skills de proyecto)."
 
 info "Skills globales en $GLOBAL_DEST"
 mkdir -p "$GLOBAL_DEST"
@@ -149,12 +154,40 @@ if [ -d "$KIT/.git/hooks" ] && [ ! -e "$hook" ]; then
     info "  (instalado el hook post-merge del kit: git pull resincroniza los globales)"
 fi
 
+# Primera vez: deja el propio script en el PATH (enlace en ~/.local/bin).
+ruta_script="$KIT/bin/agent-kit-install.sh"
+en_path="$(command -v agent-kit-install.sh 2>/dev/null || true)"
+if [ -z "$en_path" ] || [ "$(readlink -f "$en_path")" != "$ruta_script" ]; then
+    bin_dir="$HOME/.local/bin"
+    if [ -e "$bin_dir/agent-kit-install.sh" ] && [ ! -L "$bin_dir/agent-kit-install.sh" ]; then
+        aviso "$bin_dir/agent-kit-install.sh existe y no es un enlace: lo dejo como está"
+    else
+        mkdir -p "$bin_dir"
+        ln -sfn "$ruta_script" "$bin_dir/agent-kit-install.sh"
+        info "  + agent-kit-install.sh enlazado en $bin_dir"
+        case ":$PATH:" in
+            *":$bin_dir:"*) ;;
+            *)
+                for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
+                    [ -f "$rc" ] || continue
+                    grep -Fxq -- "$MARCA_INI" "$rc" && continue
+                    printf '\n%s\nexport PATH="$HOME/.local/bin:$PATH"\n%s\n' "$MARCA_INI" "$MARCA_FIN" >> "$rc"
+                    info "  + $bin_dir añadido al PATH en $rc (abre una terminal nueva)"
+                done ;;
+        esac
+    fi
+fi
+
 # ---------- 2. proyecto ----------
 
-PROJ="$(pwd -P)"
 if [ "$SOLO_GLOBAL" = 1 ]; then exit 0; fi
-if [ "$PROJ" = "$(cd "$HOME" && pwd -P)" ]; then info "Estás en \$HOME: solo se actualizan los globales."; exit 0; fi
-case "$PROJ/" in "$KIT"/*) info "Estás dentro del kit: solo se actualizan los globales."; exit 0 ;; esac
+
+# En otra carpeta: pregunta antes si se instalan los skills de proyecto
+# (con --grupos o sin terminal no se pregunta).
+if [ "$GRUPOS_SET" = 0 ] && interactivo; then
+    echo
+    preguntar_si "¿Instalar también los skills de proyecto en $PROJ?" si || { info "Solo se han instalado los skills globales."; exit 0; }
+fi
 
 DEST="$PROJ/.claude/skills"
 mapfile -t DISPONIBLES < <(grupos_disponibles)
@@ -251,22 +284,7 @@ if git -C "$PROJ" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     cat "$tmp" > "$exclude"; rm "$tmp"
 fi
 
-# ---------- 3. AGENTS.md ----------
-
-if [ -e "$PROJ/AGENTS.md" ]; then
-    info "AGENTS.md ya existe: no se toca."
-else
-    crear="$AGENTS_MD_ARG"
-    if [ -z "$crear" ]; then
-        if interactivo && preguntar_si "¿Crear AGENTS.md desde la plantilla?" no; then crear=si; else crear=no; fi
-    fi
-    if [ "$crear" = si ]; then
-        cp "$KIT/templates/AGENTS.md" "$PROJ/AGENTS.md"
-        info "  + AGENTS.md (rellena RESUMEN, Órdenes y Convenciones)"
-    fi
-fi
-
-# ---------- 4. agents.config.json ----------
+# ---------- 3. agents.config.json ----------
 
 CONFIG_JSON="$PROJ/agents.config.json"
 if [ -e "$CONFIG_JSON" ]; then
@@ -289,4 +307,29 @@ else
     printf '{\n    "repositorio": "%s",\n    "ramaPrincipalDesarrollo": "%s",\n    "wiki": "%s",\n    "planes": "%s"\n}\n' \
         "$repo" "$rama" "$wiki" "$planes" > "$CONFIG_JSON"
     info "  + agents.config.json (commitéalo: es la configuración de los skills para este proyecto)"
+fi
+
+# ---------- 4. Carpetas de la wiki y de los planes ----------
+
+# Valor de una entrada de agents.config.json ("clave": "valor"), o el de por defecto si no está
+valor_config() {
+    local v
+    v="$(sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CONFIG_JSON" | head -n1)"
+    printf '%s' "${v:-$2}"
+}
+
+if [ -e "$CONFIG_JSON" ]; then
+    wiki="$(valor_config wiki agents_wiki)"
+    planes="$(valor_config planes agents_plans)"
+    if [ ! -e "$PROJ/$wiki/index.md" ]; then
+        mkdir -p "$PROJ/$wiki"
+        printf '# Wiki de %s\n\n<!-- Resumen del proyecto y lista de páginas: los escribe el skill k-wiki con la primera página. -->\n' \
+            "$(basename "$PROJ")" > "$PROJ/$wiki/index.md"
+        info "  + $wiki/index.md"
+    fi
+    if [ ! -d "$PROJ/$planes" ]; then
+        mkdir -p "$PROJ/$planes"
+        touch "$PROJ/$planes/.gitkeep"
+        info "  + $planes/ (con .gitkeep para que git la guarde vacía)"
+    fi
 fi

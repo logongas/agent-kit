@@ -8,9 +8,8 @@ Skills y herramientas para ser usados por los agentes de IA (Claude Code y OpenC
 skills/
 ├── global/     → enlazados en ~/.claude/skills (todos los proyectos)
 ├── java/       → enlazados en ./.claude/skills del proyecto que los elija
-└── angular/
-templates/
-└── AGENTS.md   → se copia al proyecto si no tiene
+├── angular/
+└── nestjs/
 bin/
 └── agent-kit-install.sh
 ```
@@ -18,7 +17,6 @@ bin/
 Un grupo nuevo es una carpeta nueva en `skills/`. Un skill es una carpeta con su `SKILL.md`.
 
 - **Skills**: se **enlazan** (enlace simbólico). Si editas un skill aquí, se ve en todos los proyectos al momento.
-- **Plantillas**: se **copian** una vez y cada proyecto las rellena. No se sobrescriben nunca.
 
 OpenCode lee `~/.claude/skills` y `.claude/skills`, así que no hay que configurar nada para él.
 
@@ -35,8 +33,8 @@ agent-kit-install.sh --solo-global
 Desde la carpeta de un proyecto:
 
 ```bash
-agent-kit-install.sh                               # pregunta grupos, AGENTS.md y agents.config.json
-agent-kit-install.sh --grupos java --agents-md     # sin preguntar grupos ni AGENTS.md
+agent-kit-install.sh                               # pregunta grupos y agents.config.json
+agent-kit-install.sh --grupos java                 # sin preguntar los grupos
 agent-kit-install.sh --grupos ""                   # quita los grupos del proyecto
 agent-kit-install.sh --no-config                   # no crea agents.config.json
 ```
@@ -47,8 +45,8 @@ Cada vez que se lanza:
 2. En el proyecto:
    - Enlaza en `./.claude/skills` los grupos elegidos, proponiendo marcados los que ya tiene, y quita los enlaces de los grupos desmarcados.
    - Añade los enlaces a `.git/info/exclude`, para que no entren en el git del proyecto.
-3. Si el proyecto no tiene `AGENTS.md`, pregunta si crearlo desde la plantilla.
-4. Si el proyecto no tiene `agents.config.json`, pregunta sus valores y lo crea (ver abajo). Si ya lo tiene, no lo toca.
+3. Si el proyecto no tiene `agents.config.json`, pregunta sus valores y lo crea (ver abajo). Si ya lo tiene, no lo toca.
+4. Si hay `agents.config.json`, crea las carpetas de la wiki (con un `index.md` inicial) y de los planes (con un `.gitkeep`) que dice, si no existen.
 
 Solo toca enlaces que apuntan al kit. Una carpeta real o un enlace a otro sitio con el mismo nombre se deja como está y se avisa.
 
@@ -76,4 +74,4 @@ El instalador propone como valores por defecto la plataforma que dice la URL de 
 
 ## Wiki y planes
 
-La wiki es una carpeta normal de Markdown que empieza vacía: no hay plantilla. Cómo se lee y cómo se escribe lo dice el skill global `k-wiki`, y su descripción dice cuándo se usan, así que el `AGENTS.md` del proyecto no tiene que decir nada de la wiki. Los planes los escriben y aplican `do-plan` y `do-plan-aplicar`. En los dos, una ruta con `/` inicial parte de la raíz del repositorio.
+La wiki es una carpeta normal de Markdown que empieza solo con un `index.md` con el título, que crea el instalador: no hay plantilla. Cómo se lee y cómo se escribe lo dice el skill global `k-wiki`, y su descripción dice cuándo se usan, así que el `AGENTS.md` del proyecto no tiene que decir nada de la wiki. Los planes los escriben y aplican `do-plan` y `do-plan-aplicar`. En los dos, una ruta con `/` inicial parte de la raíz del repositorio.
