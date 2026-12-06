@@ -29,7 +29,13 @@ type turnCtx struct {
 	item   string
 	kind   string // telemetry.KindNormal o telemetry.KindAnswer
 	number int    // el número de la vuelta
-	folder string // carpeta_issue: la carpeta de planes del issue, que calculan work y respond
+	// folder es la carpeta_issue, la de planes del issue, que calculan work y respond. Vacía sin
+	// issue-N o con folderFail: discard lo tolera (ClosedBlock sin carpeta) y pushedClose devuelve
+	// folderFail antes de usarla.
+	folder string
+	// folderFail es el *failure de varias carpetas de planes que respond ha tolerado porque la ronda
+	// que aplica es fallos, que se aplica sin carpeta (especificación §6.9).
+	folderFail *failure
 	// devSHA es el commit de la rama de desarrollo que trae fusionar, si hay conflicto. land lo usa
 	// para ver qué llega con el merge y si se ha hecho con bloques de conflicto.
 	devSHA string

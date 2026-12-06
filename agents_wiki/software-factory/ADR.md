@@ -2107,7 +2107,8 @@ fallo del clon pase por «no existe»: eso acabaría en «Respuesta no recogida�
 **Consecuencias:** queda la carrera al revés: si se borra `issue-N` entre `BranchExists` y el `Fetch`
 (que lleva `--prune`), la carpeta falla y la vuelta acaba en `fallo`. Solo la borran la persona o el
 cierre del propio issue. Una ronda `fallos` sin `issue-N` llega sin carpeta: quien la aplique y la
-necesite la saca de otro sitio.
+necesite la saca de otro sitio. El fallo de varias carpetas de planes con una ronda `fallos` se trata
+en ADR-155.
 
 ## ADR-125 · Un commit de ronda que el clon no tiene no desciende: se mira con `HasCommit` antes de `IsAncestor`, que sigue dando error con un rev que no existe
 
@@ -2849,3 +2850,46 @@ es frágil justo cuando la prueba falla por culpa del Engine.
 **Consecuencias:** después de la e2e hay un sandbox vivo (`sbx ls`) hasta el siguiente arranque, y
 quien lo vea no tiene que borrarlo a mano. Un corte con `kill`, que no pasa por `t.Cleanup`,
 deja además el issue `[e2e:engine]` abierto y su rama `issue-N`: se cierran y se borran a mano.
+
+## ADR-155 · En la vuelta de respuesta, el fallo de varias carpetas de planes se aplaza hasta leer la ronda y solo se tolera con una ronda `fallos` válida
+
+**Contexto:** `respond` calculaba la carpeta del issue antes de leer la ronda (ADR-124). Con dos
+carpetas `<planes>/<N>-*` en `issue-N`, `findFolder` devolvía el fallo «varias carpetas de planes»
+y la respuesta a una ronda `fallos` causada por ese mismo fallo no se leía nunca: cada vuelta de
+respuesta fallaba, contaba para `fallos_max` y abría otra ronda `fallos` idéntica. La persona no
+podía salir ni con «Cerrarlo sin fusionar» ni con «Falta algo en tu respuesta».
+**Decisión** ([`respond.go`](/software-factory/engine/internal/factory/respond.go),
+[`turn.go`](/software-factory/engine/internal/factory/turn.go)): extiende ADR-124, que ya salta la
+carpeta cuando no existe `issue-N`.
+- `respond` mantiene su orden (`BranchExists`, `fetchOrigin`, la carpeta, `readRound`), pero el
+  `*failure` de varias carpetas se aplaza hasta leer la ronda.
+- Solo se tolera si la última ronda es `fallos` y vale: `t.folder` queda `""` y `t.folderFail`
+  guarda el fallo. Con cualquier otra ronda (`dudas`, `cerrar`, `conflictos` o inválida) se devuelve
+  el fallo como antes, sin lanzar nada. Un error de la carpeta que no sea ese `*failure` falla
+  enseguida.
+- Bajo `fallos` no necesitan la carpeta «Reintentar», «Falta algo en tu respuesta» ni el descarte
+  (`ClosedBlock` admite `""`).
+- `pushedClose` devuelve `t.folderFail` si hay un `feat(#N)` posterior a la ronda `cerrar`: sin
+  carpeta no sabe qué copia de la telemetría ignorar, y «Reintentar» podría llevar a Pendiente un
+  issue ya fusionado.
+- Las vueltas de respuesta que fallan siguen contando para `fallos_max`; el bucle desaparece porque
+  la respuesta a `fallos` ahora acaba en `bien`.
+
+**Alternativas descartadas:**
+- No llamar nunca a `findFolder` con una ronda `fallos`: se pierde la carpeta cuando es única.
+- Leer la ronda antes de la carpeta: mueve el cálculo del sitio que fija el orden de la vuelta de
+  respuesta, como ya se descartó en ADR-124.
+- Una carpeta perezosa, `planFolder() (string, error)`: toca ocho sitios y obliga a `folder, _ :=`
+  en `discard`.
+- Tolerar solo si la ronda cortada de debajo no es `cerrar`: bloquearía un `cerrar` viejo cuyo
+  resultado fue «Que la fábrica siga».
+- Filtrar la copia de la telemetría por patrón en vez de por carpeta: sería un segundo criterio y
+  obligaría a tocar `mergeDiff` para un caso casi imposible.
+- Extender la excepción a `conflictos`: la salida ya existe por `fallos`.
+- Dejar de contar las respuestas fallidas para `fallos_max`: volvería el riesgo de repetir un
+  issue para siempre fuera de la cuenta de fallos.
+
+**Consecuencias:** con «Cerrado» ya publicado y un `feat(#N)` posterior a la ronda, `pushedClose`
+falla aunque `finishClose` no necesitara la carpeta. Con un cierre ya subido bajo la ronda `fallos`
+y dos carpetas, la vuelta de respuesta falla hasta que la persona deje una sola carpeta en
+`issue-N`.

@@ -37,9 +37,15 @@ func roundBody(kind comment.RoundKind, n int, sha string) string {
 // GitHub. Devuelve el commit de issue-1.
 func answerEnv(t *testing.T, opts Options, kind comment.RoundKind) (e *startEnv, f *factory, n int, sha string) {
 	t.Helper()
+	return answerEnvWith(t, opts, kind, map[string]string{testFolder + "/plan.md": "plan\n"})
+}
+
+// answerEnvWith es answerEnv con files, y no el plan de testFolder, en el commit de issue-1.
+func answerEnvWith(t *testing.T, opts Options, kind comment.RoundKind, files map[string]string) (e *startEnv, f *factory, n int, sha string) {
+	t.Helper()
 	e = newStartEnv(t)
 	n = e.issueIn(colAnswered)
-	sha = e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "plan", map[string]string{testFolder + "/plan.md": "plan\n"})
+	sha = e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "plan", files)
 	if kind != "" {
 		e.gh.addComment(n, "fabrica", roundBody(kind, n, sha))
 	}

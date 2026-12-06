@@ -221,7 +221,7 @@ Antes de cada sesión, el Engine deja en el sandbox, **fuera del clon** (para qu
 | `estado`: columna actual | `decidir-fase` | Pendiente, una fase... |
 | `fases`: las del Brain, en orden | `decidir-fase` | |
 | `fase` y `motivo` | `fase` | El motivo de `decidir-fase`, tal cual |
-| `carpeta_issue`: carpeta de planes del issue (`<planes>/<N>-<slug>`) | todos | La que exista en `issue-N` o, si no hay ninguna, la del título con slug (sin acentos, minúsculas, guiones). Si existe más de una `<planes>/<N>-*`, es un fallo de la vuelta (el Engine no elige) |
+| `carpeta_issue`: carpeta de planes del issue (`<planes>/<N>-<slug>`) | todos | La que exista en `issue-N` o, si no hay ninguna, la del título con slug (sin acentos, minúsculas, guiones). Si existe más de una `<planes>/<N>-*`, es un fallo de la vuelta (el Engine no elige), salvo en la vuelta de respuesta a una ronda `fallos` (6.3), que no usa la carpeta. *Cambiado en la fase 2 por decisión de la persona* |
 | `rama` (de desarrollo), `rama_issue`, `wiki`, `planes` | todos | |
 | `persona`: cuenta a mencionar | `respuestas-*` | Sección 2.2 |
 | `ronda`: tipo, SHA, URL, texto actual del comentario (con las casillas marcadas, sin marcas) y comentarios posteriores de cuentas con `write`/`admin` que no son de la fábrica (fecha, autor, texto; también los de la cuenta del token sin la marca, 2.2) | `respuestas-*` | Lo que hoy es `respuestas.md` |
@@ -419,7 +419,7 @@ Con el issue elegido, la vuelta escribe en su telemetría la línea `iniciada` (
 
 No cuenta para el tope ni trae la rama de desarrollo.
 
-Empieza con `fetch` y la carpeta del issue (4.5), como el paso 7 de 6.2 (sin crear la rama: si `issue-N` no existe, la ronda no cuadra).
+Empieza con `fetch` y la carpeta del issue (4.5), como el paso 7 de 6.2 (sin crear la rama: si `issue-N` no existe, la ronda no cuadra). Si hay más de una carpeta del issue, la vuelta falla (4.5), salvo que la última ronda sea `fallos`: esa se aplica sin carpeta (6.9), para que la persona pueda salir de ese fallo con «Cerrarlo sin fusionar» o «Falta algo en tu respuesta». Si debajo de la ronda `fallos` hay un cierre cuya fusión ya se subió, que sí necesita la carpeta, la vuelta falla. *Cambiado en la fase 2 por decisión de la persona*.
 
 1. **Leer la ronda**: el último comentario de la fábrica cuya **segunda línea** es una marca de ronda (6.6). Si esa línea empieza por `<!-- factory:humano:` pero no se entiende, la marca está mal formada. Vale si su `N` es el del issue, si **todas** sus ediciones (`userContentEdits`) son de cuentas con `write`/`admin`, si **sigue abierta** y si su SHA cuadra con `issue-N`:
    - **Abierta**: después de ella la fábrica no ha publicado ningún comentario salvo «Respuesta no recogida», «Falta algo en tu respuesta» y «Falta algo en tu conflicto» (los que dejan la misma ronda). Cualquier otro comentario de la fábrica (la respuesta aplicada, «Reintentar», «Conflicto recogido», `### Verificación` de un cierre que falla...) la da por usada: una ronda ya aplicada no vuelve a valer aunque la persona mueva la tarjeta otra vez a Respondido.
@@ -538,7 +538,7 @@ Cuando un issue con ronda `conflictos` llega a Respondido, el Engine, sin agente
 
 #### 6.9 Fallos y reintentos
 
-**Fallo de una vuelta en un issue**: lo que es culpa del issue y no de la máquina: la sesión del agente se pasa de tiempo, Claude sale con código ≠ 0, su salida no cumple el esquema, `decidir-fase` devuelve `Error`, sus commits tocan lo que no debe o reescriben la historia (4.7), la sesión deja un estado de git inválido (4.7), hay más de una carpeta de planes del issue (4.5), el push de `issue-N` rechazado (8.4; sus commits se descartan), un push rechazado por una protección de rama o un hook (con el mensaje de GitHub; no se reintenta), tres pushes rechazados en el cierre (6.5), nada que fusionar en el cierre, el sandbox del issue o de la red de seguridad no se puede crear o ha desaparecido mientras sbx funciona (abajo), y la vuelta cortada por una caída del Engine (9.3).
+**Fallo de una vuelta en un issue**: lo que es culpa del issue y no de la máquina: la sesión del agente se pasa de tiempo, Claude sale con código ≠ 0, su salida no cumple el esquema, `decidir-fase` devuelve `Error`, sus commits tocan lo que no debe o reescriben la historia (4.7), la sesión deja un estado de git inválido (4.7), hay más de una carpeta de planes del issue (4.5; no en la vuelta de respuesta a una ronda `fallos`, 6.3; *cambiado en la fase 2 por decisión de la persona*), el push de `issue-N` rechazado (8.4; sus commits se descartan), un push rechazado por una protección de rama o un hook (con el mensaje de GitHub; no se reintenta), tres pushes rechazados en el cierre (6.5), nada que fusionar en el cierre, el sandbox del issue o de la red de seguridad no se puede crear o ha desaparecido mientras sbx funciona (abajo), y la vuelta cortada por una caída del Engine (9.3).
 
 **Regla general**: una vez elegido el issue (6.2, paso 5), **todo error que no sea de infraestructura conocida** (abajo), cuota de Claude o parada es un fallo de la vuelta de ese issue, aunque no esté en la lista: un error inesperado de git en el host (por ejemplo, un merge que falla aunque se sabía limpio, o leer una carpeta), un dato que no cuadra... Así ningún error deja el issue repitiéndose para siempre sin pasar por la cuenta de fallos. Entonces:
 

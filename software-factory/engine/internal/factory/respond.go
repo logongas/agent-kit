@@ -75,15 +75,25 @@ func (f *factory) respond(ctx context.Context, t *turnCtx) error {
 	if err := f.fetchOrigin(ctx); err != nil {
 		return err
 	}
-	// Sin issue-N no hay carpeta: la ronda no cuadra.
+	// Sin issue-N no hay carpeta: la ronda no cuadra. El fallo de varias carpetas de planes se aplaza
+	// hasta leer la ronda: una ronda fallos se aplica sin carpeta, y es así como la persona sale de
+	// ese mismo fallo (especificación §6.9). Cualquier otro error de la carpeta falla ya.
+	var folderFail *failure
 	if exists {
-		if err := f.findFolder(ctx, t); err != nil {
+		if err := f.findFolder(ctx, t); err != nil && !errors.As(err, &folderFail) {
 			return err
 		}
 	}
 	r, err := f.readRound(ctx, t, exists)
 	if err != nil {
 		return err
+	}
+	if folderFail != nil {
+		if !r.valid || r.marker.Kind != comment.RoundFailures {
+			return folderFail
+		}
+		t.log.Info("la ronda fallos se aplica sin carpeta del issue", "motivo", folderFail.reason)
+		t.folderFail = folderFail
 	}
 	// Antes que nada más, el cierre o el descarte cortado, sin agente ni respuestas: issue-N puede
 	// estar ya borrada.
@@ -184,6 +194,11 @@ func (f *factory) pushedClose(ctx context.Context, t *turnCtx, roundSHA string) 
 	feats := closeCommits(devLog, n)
 	if len(feats) == 0 {
 		return "", "", nil
+	}
+	// Sin carpeta no se sabe qué copia de la telemetría ignorar, y un cierre subido podría pasar por
+	// no subido: «Reintentar» llevaría a Pendiente un issue ya fusionado.
+	if t.folderFail != nil {
+		return "", "", t.folderFail
 	}
 	revs := slices.Clone(feats)
 	if devLog[0].SHA != feats[0] {

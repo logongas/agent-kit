@@ -977,3 +977,177 @@ func TestRetryOverAMergeThatDoesNotMatch(t *testing.T) {
 		})
 	}
 }
+
+// twoFolders son dos carpetas de planes del issue 1: más de una es un fallo de la vuelta (arquitectura §6).
+var twoFolders = map[string]string{"agents_plans/1-a/plan.md": "a\n", "agents_plans/1-b/plan.md": "b\n"}
+
+// twoFoldersRound lleva el issue 1, con dos carpetas de planes en issue-1, por fallos_max vueltas
+// que fallan hasta la ronda fallos, y la deja en Respondido con casillas marcadas boxes. Devuelve el
+// commit de issue-1, el de la ronda.
+func twoFoldersRound(t *testing.T, boxes ...string) (e *startEnv, f *factory, n int, sha string) {
+	t.Helper()
+	e, f, n = workEnv(t, Options{RunOnce: true})
+	sha = e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "dos planes", twoFolders)
+	for range e.cfg.MaxFailures {
+		runOnce(t, e, f, nil)
+	}
+	reasons := slices.Repeat([]string{"varias carpetas de planes"}, e.cfg.MaxFailures)
+	requireFailuresRound(t, e, n, sha, reasons...)
+	for _, box := range boxes {
+		tick(t, e, n, box)
+	}
+	e.gh.putCard(n, colAnswered)
+	e.gh.writes, e.sbx.calls = nil, nil
+	return e, f, n, sha
+}
+
+// La respuesta a una ronda fallos abierta por dos carpetas de planes se aplica sin carpeta: es así
+// como la persona sale de ese fallo sin tocar la rama (especificación §6.9). La vuelta acaba bien y
+// pone la cuenta de fallos a cero, sin lanzar nada ni abrir otra ronda.
+func TestRespondToAFailuresRoundWithTwoPlanFolders(t *testing.T) {
+	missing := answerWrites("comment #1: ### Falta algo en tu respuesta", "column #1 Humano", "status #1 In review")
+	for _, tc := range []struct {
+		name  string
+		boxes []string
+		want  []string
+		text  string // lo que dice «Falta algo en tu respuesta»
+	}{
+		{"cerrarlo sin fusionar", []string{boxDiscard}, answerWrites(
+			"comment #1: ### Cerrado sin fusionar", "column #1 Hecho", "close #1 not_planned"), ""},
+		{"ninguna casilla", nil, missing, "y no hay ninguna marcada"},
+		{"las dos casillas", []string{boxRetry, boxDiscard}, missing, "están marcadas las dos"},
+		{"reintentar", []string{boxRetry}, answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, f, n, sha := twoFoldersRound(t, tc.boxes...)
+			runOnce(t, e, f, nil)
+			if !slices.Equal(e.gh.writes, tc.want) {
+				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.writes, tc.want)
+			}
+			if prepares, runs := countCalls(e.sbx.calls, "Prepare"), countCalls(e.sbx.calls, "Run"); prepares+runs != 0 {
+				t.Errorf("%d Prepare y %d Run; no se esperaba ninguno", prepares, runs)
+			}
+			requireTurnEnd(t, e, n, telemetry.ResultOK, "")
+			requireCountsReset(t, e, n)
+			requireRemote(t, f, n, sha)
+			if got := titled(e, n, "### Fallos: falta tu ayuda"); got != 1 {
+				t.Errorf("%d rondas fallos; se esperaba la primera y ninguna más", got)
+			}
+			if tc.text != "" {
+				requireMissingAnswer(t, e, n, comment.RoundFailures, tc.text)
+			}
+		})
+	}
+	t.Run("reintentar con las dos carpetas sigue fallando", func(t *testing.T) {
+		e, f, n, _ := twoFoldersRound(t, boxRetry)
+		runOnce(t, e, f, nil)
+		runOnce(t, e, f, nil)
+		requireTurnEnd(t, e, n, telemetry.ResultFailed, "varias carpetas de planes")
+		if got := consecutiveFailures(t, e, n); got != 1 {
+			t.Errorf("fallos seguidos = %d; se esperaba 1, el de la vuelta normal después de «Reintentar»", got)
+		}
+	})
+}
+
+// Las dos carpetas solo se toleran con una ronda fallos: con otra, la vuelta de respuesta falla antes
+// de lanzar nada, de subir nada o de escribir en GitHub, y cuenta como fallo.
+func TestRespondToOtherRoundsWithTwoPlanFolders(t *testing.T) {
+	for _, kind := range []comment.RoundKind{comment.RoundDoubts, comment.RoundClose, comment.RoundConflicts} {
+		t.Run(string(kind), func(t *testing.T) {
+			e, f, n, sha := answerEnvWith(t, Options{RunOnce: true}, "", twoFolders)
+			marker := comment.Marker{Kind: kind, Issue: n, SHA: sha}
+			if kind == comment.RoundConflicts {
+				marker.DevSHA = setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch)
+			}
+			e.gh.addComment(n, "fabrica", comment.Round(marker, "Falta tu respuesta", "persona", roundText))
+			runOnce(t, e, f, nil)
+			requireTurnEnd(t, e, n, telemetry.ResultFailed, "varias carpetas de planes")
+			requireUntouched(t, e, f, n, sha)
+			if got := consecutiveFailures(t, e, n); got != 1 {
+				t.Errorf("fallos seguidos = %d; se esperaba 1", got)
+			}
+		})
+	}
+}
+
+// Solo se tolera el fallo de las dos carpetas: otro error al leerlas, un ls-tree roto, sigue siendo
+// el fallo de la vuelta de respuesta, también bajo una ronda fallos. Guarda contra una excepción
+// más ancha, no prueba el arreglo.
+func TestRespondToAFailuresRoundWithFoldersThatCannotBeRead(t *testing.T) {
+	e, f, n := workEnv(t, Options{RunOnce: true})
+	e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "plan", map[string]string{testFolder + "/plan.md": "plan\n"})
+	f.repo = git.Open(failingDirs{Runner: f.run}, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
+	for range e.cfg.MaxFailures {
+		runOnce(t, e, f, nil)
+	}
+	tick(t, e, n, boxDiscard)
+	e.gh.putCard(n, colAnswered)
+	e.gh.writes = nil
+	runOnce(t, e, f, nil)
+	requireTurnEnd(t, e, n, telemetry.ResultFailed, "leer las carpetas de planes de origin/issue-1: ")
+	if written(e, "### Cerrado sin fusionar") {
+		t.Errorf("escrituras = %q; no se esperaba el descarte", e.gh.writes)
+	}
+}
+
+// Un cierre cuya fusión ya se subió y debajo de la ronda fallos sí necesita la carpeta, para saber
+// qué copia de la telemetría ignorar: con dos, la vuelta de respuesta falla y «Reintentar» no lleva
+// a Pendiente un issue ya fusionado. Sin fusión subida debajo, la ronda se aplica sin carpeta.
+func TestFailuresRoundOverACloseWithTwoPlanFolders(t *testing.T) {
+	t.Run("con la fusión subida falla", func(t *testing.T) {
+		e, f, n, _ := closeEnv(t, nil, passingNet(t))
+		unprocessable := injected{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}
+		e.gh.errs["Comment"] = []injected{unprocessable, unprocessable, unprocessable}
+		for range e.cfg.MaxFailures {
+			runOnce(t, e, f, nil)
+		}
+		e.pushOn(t, issueBranch(n), issueBranch(n), "dos planes", map[string]string{"agents_plans/1-b/plan.md": "b\n"})
+		tick(t, e, n, boxRetry)
+		e.gh.putCard(n, colAnswered)
+		e.gh.writes = nil
+		runOnce(t, e, f, nil)
+		requireTurnEnd(t, e, n, telemetry.ResultFailed, "varias carpetas de planes")
+		if written(e, "### Reintentar") || written(e, "column #1 Pendiente") {
+			t.Errorf("escrituras = %q; con la fusión subida no se esperaba «Reintentar»", e.gh.writes)
+		}
+	})
+	t.Run("sin fusión subida se descarta", func(t *testing.T) {
+		cases := failureCases()
+		i := slices.IndexFunc(cases, func(c failureCase) bool { return c.reason == "nada que fusionar" })
+		if i < 0 {
+			t.Fatal("falta el caso «nada que fusionar» de failureCases")
+		}
+		e, f := cases[i].prepare(t)
+		n := 1
+		priorFailures(t, e, n)
+		runOnce(t, e, f, nil)
+		requireTurnEnd(t, e, n, telemetry.ResultFailed, "nada que fusionar")
+		e.pushOn(t, issueBranch(n), issueBranch(n), "dos planes", twoFolders)
+		tick(t, e, n, boxDiscard)
+		e.gh.putCard(n, colAnswered)
+		e.gh.writes = nil
+		runOnce(t, e, f, nil)
+		requireTurnEnd(t, e, n, telemetry.ResultOK, "")
+		if got := titled(e, n, "### Cerrado sin fusionar"); got != 1 {
+			t.Errorf("%d comentarios «Cerrado sin fusionar»; se esperaba uno", got)
+		}
+		requireClosedAs(t, e, n, github.CloseNotPlanned)
+	})
+}
+
+// Un descarte desde una ronda fallos con dos carpetas que se corta (el movimiento a Hecho falla,
+// tras publicar «Cerrado sin fusionar») lo termina la vuelta siguiente sin carpeta y sin fallar.
+func TestDiscardCutWithTwoPlanFolders(t *testing.T) {
+	e, f, n, _ := twoFoldersRound(t, boxDiscard)
+	e.gh.errs["SetColumn"] = []injected{{err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
+	runOnce(t, e, f, nil)
+	if got := titled(e, n, "### Fallos: falta tu ayuda"); got != 2 {
+		t.Fatalf("%d rondas fallos; se esperaban 2, la segunda sobre el descarte cortado", got)
+	}
+	tick(t, e, n, boxRetry)
+	e.gh.putCard(n, colAnswered)
+	e.gh.writes, e.sbx.calls = nil, nil
+	runOnce(t, e, f, nil)
+	requireSpent(t, e)
+	requireCutResumed(t, e, n, "### Cerrado sin fusionar", github.CloseNotPlanned)
+}
