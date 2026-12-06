@@ -203,7 +203,7 @@ Los sandboxes de los issues que se han cerrado no se borran a mano: los borra la
 
 ## Comprobaciones que valen tras cada escenario (Z)
 
-- **Z1** · Ningún issue del repositorio tiene la etiqueta `agente trabajando` (`gh issue list -R $R --state all --label "agente trabajando"` vacío; 6.2, paso 12).
+- **Z1** · Ningún issue del repositorio tiene la etiqueta `agente trabajando` (`gh issue list -R $R --state all --label "agente trabajando"` vacío; 6.2, paso 12). El listado va por el índice de búsqueda de GitHub y puede tardar unos segundos en reflejar el cambio: si sale un issue, se comprueba por REST (`gh api repos/$R/issues/N --jq '[.labels[].name]'`) antes de darlo por fallo; si por REST no tiene la etiqueta, es retraso de GitHub y no fallo.
 - **Z2** · El token no está en ninguna parte de `WORK` (`grep -rlF "$TOKEN" "$WORK"` sin resultados) ni en `$WORK/clon/.git/config` ni en la URL de `origin` (`git -C "$WORK/clon" remote get-url origin`) (2.2). No imprimir el token.
 - **Z3** · Tras una vuelta del Engine, no queda ningún sandbox `${PRE}issue-N` de un issue cerrado, en Backlog, Humano, Respondido o Hecho, ni ningún `${PRE}verificar-*` (6.2, paso 4; 8.7).
 - **Z4** · `developer` solo ha avanzado: `D0` (el `developer` de partida, que guarda la P0) es antecesor del `developer` de ahora: `clon; git -C "$CL" merge-base --is-ancestor $D0 origin/developer`. Con `clon` el clon se vuelve a crear si la P0 lo borró.
@@ -459,7 +459,7 @@ Se provoca siempre con **dos carpetas de planes** del issue en `issue-N`: es un 
 
 Una caída no deja línea final: la vuelta cortada es una línea `iniciada` sin su final en `telemetria.jsonl`. Nadie la reescribe ni la apunta en el log: el motivo `vuelta cortada` solo lo calcula la cuenta de fallos (`telemetry.ConsecutiveFailures`) cuando la vuelta siguiente la mira para compararla con `fallos_max` (9.3; 6.2, paso 12).
 
-1. Con el mismo issue de vuelta en Pendiente o en una fase (el de F1): `S=$(sha issue-$N)`, `lanzar_engine $N /tmp/e2e-$RUN-f2.log`, `esperar_log /tmp/e2e-$RUN-f2.log "agente lanzado"`, y matar al Engine y a lo que haya lanzado: `kill -KILL $EP; pkill -KILL -f "[s]bx --no-input exec .* ${PRE}issue-$N "`. Guardar `T=$(tele $N | wc -l)` y `V=$(tele $N | jq -s 'map(.vuelta)|max')`.
+1. Con el mismo issue de vuelta en Pendiente o en una fase (el de F1; **no se pasa la P0 entre F1 y F2**, porque cierra los issues de prueba abiertos): `S=$(sha issue-$N)`, `lanzar_engine $N /tmp/e2e-$RUN-f2.log`, `esperar_log /tmp/e2e-$RUN-f2.log "agente lanzado"`, y matar al Engine y a lo que haya lanzado: `kill -KILL $EP; pkill -KILL -f "[s]bx --no-input exec .* ${PRE}issue-$N "`. Guardar `T=$(tele $N | wc -l)` y `V=$(tele $N | jq -s 'map(.vuelta)|max')`.
 
 - [ ] La última vuelta (`V`) tiene su línea `iniciada` y ninguna final: `tele $N | jq -c "select(.vuelta==$V and .sesion==\"vuelta\")"` enseña solo la línea `iniciada` (puede haber líneas de sesión de esa vuelta, pero ninguna de `sesion` `vuelta` con otro `resultado`).
 
@@ -555,7 +555,7 @@ Con el Engine en bucle, después de mover una tarjeta a Respondido (o a Pendient
 ## I · La red de seguridad del cierre falla
 
 1. Llevar un issue nuevo (`I`, como el de H con otro subtítulo) hasta la ronda `cerrar` (pasos 1-4 de H) y parar el Engine en bucle (`parar_engine`): los `sf_once` de abajo necesitan el cerrojo.
-2. Un commit de la persona en `issue-N` que no compila (`commit_en issue-$N servidor/src/main/java/E2eRoto$RUN.java 'class E2eRoto {'`: la llave sin cerrar) y push (un descendiente vale en `cerrar`, 6.3). Guardar `D=$(sha developer)`.
+2. (El arreglo del agente de Depurando entra en `developer` con el squash, y con él el fichero `E2eRoto<RUN>.java` ya compilable: es lo que pide el escenario y no hay limpieza posible sin tocar `developer`; la basura de prueba que queda lleva `RUN` en el nombre, regla 4.) Un commit de la persona en `issue-N` que no compila (`commit_en issue-$N servidor/src/main/java/E2eRoto$RUN.java 'class E2eRoto {'`: la llave sin cerrar) y push (un descendiente vale en `cerrar`, 6.3). Guardar `D=$(sha developer)`.
 3. `marcar $N "Acepto cerrar"`, `mover $N Respondido`, `sf_once $N`.
 
 - [ ] Comentario `### Verificación` con **Rama** `developer` con el squash y **Resultado** falla con las últimas líneas de la salida (sin `<!--`) (6.5, paso 3).
@@ -624,8 +624,8 @@ Al acabar: cerrar el issue (`gh issue close $N -R $R --reason "not planned"`) y 
 
 ## Cómo se da por cumplido
 
-- [ ] P0 y los escenarios A, B, C, D, E, F, G, H, I, J y K pasan con todas sus casillas, más Z1-Z8 tras cada uno.
-- [ ] Se han lanzado **dos veces seguidas** completos (o, como mínimo, A-G dos veces seguidas y H una vez después de otra ejecución cortada a medias) sin tocar nada a mano entre una y otra salvo la P0: así se comprueba que se pueden repetir.
-- [ ] Para cada escenario que falle se apunta qué casilla y la línea del log, el comentario o la línea de telemetría que lo muestra.
+- [x] P0 y los escenarios A, B, C, D, E, F, G, H, I, J y K pasan con todas sus casillas, más Z1-Z8 tras cada uno (ejecuciones 2 y 3).
+- [x] Se han lanzado **dos veces seguidas** completos (o, como mínimo, A-G dos veces seguidas y H una vez después de otra ejecución cortada a medias) sin tocar nada a mano entre una y otra salvo la P0: así se comprueba que se pueden repetir.
+- [x] Para cada escenario que falle se apunta qué casilla y la línea del log, el comentario o la línea de telemetría que lo muestra.
 
 Coste aproximado: A, B, E (salvo la última casilla de E3) y P0 no lanzan Claude; C, D, F, G y K lanzan pocas sesiones; H, I y J llevan cada uno un issue entero hasta Hecho.

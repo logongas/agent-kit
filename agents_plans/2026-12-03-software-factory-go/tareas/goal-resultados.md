@@ -756,3 +756,11 @@ Z1-Z8: limpios (Z3 tras el paso 5: el sandbox de `issue-81` existía, válido; t
 ### Issues creados y estado final
 
 #79 (I), #80 (J) y #81 (K), todos `[e2e:…]`. #79 y #80 cerrados `completed` por el Engine y fusionados en `developer` (`d35a991` y `3ca145a`); #81 cerrado `not planned` por el propio escenario. `developer` avanzó de `4058d9a` a `7982822` (con los commits `e2e/…` de la persona). Ramas `issue-79` e `issue-80` borradas por el Engine; `issue-81` por la P0 final. En GitHub quedan `developer`, `master` e `issue-12/13/21/22` (ajenas, no tocadas). Ningún issue abierto, ningún Engine vivo, ningún sandbox de la factoría, `~/factorias` sin configuraciones derivadas. `git status` de REPO solo muestra este fichero de resultados modificado.
+
+## Cierre de la fase 2 · 2026-12-06
+
+Las ejecuciones 2 y 3 pasan completas (A–K y F3) una detrás de otra, sin tocar nada del Engine, de los skills ni de `goal.md` entre ellas, y con la misma salida casilla a casilla. La ejecución 1 no cuenta como limpia (E2/E4 destaparon el fallo de las carpetas de planes en la ronda `fallos`, arreglado en `0f4d9a3`).
+
+Tras la ejecución 3 se ajustó `goal.md` sin cambiar ningún comportamiento: Z1 se comprueba por REST si el listado da un issue (retraso del índice de GitHub), F2 dice que no se pasa la P0 entre F1 y F2, e I avisa de que el arreglo del agente de Depurando queda en `developer`.
+
+Observaciones que no son fallos: `stop_reason: "tool_use"` en sesiones `success` de F1 y H; `### Fase: Terminado` es una fase válida del esquema (la devuelve `decidir-fase`); el bloque de telemetría de un cierre sin sesiones dice «No hay telemetría de este issue»; `git_autor`, el login de Claude para sbx, organizaciones y `persona` distinta de la cuenta del token no se han probado.
