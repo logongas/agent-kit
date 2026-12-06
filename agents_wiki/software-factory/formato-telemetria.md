@@ -5,8 +5,8 @@ description: El formato de telemetria.jsonl, la telemetría de un issue (dónde 
 # El formato de `telemetria.jsonl`
 
 Cada issue tiene su `telemetria.jsonl` en la carpeta de trabajo de la factoría:
-`issues/<N>/telemetria.jsonl` (ver «La carpeta de trabajo» en el
-[README del Engine](/software-factory/README.md)). Es **la única memoria entre vueltas**: el número
+`issues/<N>/telemetria.jsonl` (ver «La carpeta de trabajo» en los
+[detalles del Engine](/software-factory/DETALLES.md#la-carpeta-de-trabajo)). Es **la única memoria entre vueltas**: el número
 de la vuelta siguiente, los fallos seguidos y el tope de vueltas salen de él, y el bloque de
 telemetría del comentario de cierre también. Una línea es un objeto JSON y solo se añade al final.
 

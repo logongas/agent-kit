@@ -10,7 +10,7 @@ La wiki documenta lo que no se ve en el código: por qué es así, qué se desca
 ## Software Factory
 
 Cómo se instala, se configura y se lanza una factoría está en el
-[README del Engine](/software-factory/README.md), y qué tiene que tener un proyecto para usarla, en
+[README del Engine](/software-factory/README.md) (y sus [detalles](/software-factory/DETALLES.md)), y qué tiene que tener un proyecto para usarla, en
 [`proyecto/README.md`](/software-factory/brain/java-angular/proyecto/README.md) del Brain. Las
 páginas de aquí no lo repiten.
 

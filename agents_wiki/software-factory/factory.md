@@ -99,7 +99,7 @@ ve ahí.
   [`main.go`](/software-factory/engine/cmd/software-factory/main.go), sigue cogiendo SIGINT y SIGTERM
   hasta que `run` vuelve (su `stop` va en un `defer`), así que la segunda señal no hace nada. Solo un
   `kill -9` corta los 2 minutos de `abandonLimit`, y cuenta como caída: la vuelta a medias es un
-  fallo del issue. El [README del Engine](/software-factory/README.md#parar) lo dice así.
+  fallo del issue. Los [detalles del Engine](/software-factory/DETALLES.md#parar) lo dice así.
 - **`f.current` es la vuelta en curso y se vacía en cuanto acaba**: `turn` lo vacía cuando `labeled`
   acaba sin error, y `abandon` cuando acaba con error. Si una vuelta buena lo dejara puesto, una
   parada en la espera de `Run` o una vuelta siguiente que falla antes de elegir pararían el sandbox

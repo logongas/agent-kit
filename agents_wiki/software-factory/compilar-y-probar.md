@@ -4,7 +4,7 @@ description: Cómo se compila, se lanza a mano y se prueba el módulo Go (el uso
 
 # Compilar, lanzar, probar y pasar el linter en la Software Factory
 
-Las órdenes están en [`/software-factory/README.md`](/software-factory/README.md) y se lanzan desde
+Las órdenes de compilar y probar están en [`/software-factory/DETALLES.md`](/software-factory/DETALLES.md#cómo-se-prueba) y se lanzan desde
 `/software-factory/` después de `source ~/.profile` (ver [entorno](entorno.md)). La configuración
 del linter es [`/software-factory/.golangci.yml`](/software-factory/.golangci.yml) y lo que vigila
 se cuenta en [Linter](#linter).
@@ -21,7 +21,7 @@ se cuenta en [Linter](#linter).
 
 Cómo se lanza una factoría (opciones, códigos de salida, dónde va el log, qué hace al arrancar y
 cómo se para) está en el [README del Engine](/software-factory/README.md#lanzar-una-factoría), que
-es la guía de uso; aquí no se repite. Lo que sirve además al desarrollar:
+es la guía de uso, y en sus [detalles](/software-factory/DETALLES.md); aquí no se repite. Lo que sirve además al desarrollar:
 
 - `go build -o <binario> ./engine/cmd/software-factory` y `<binario> --config <factoría>.json`. Las
   opciones están en `usage`, en

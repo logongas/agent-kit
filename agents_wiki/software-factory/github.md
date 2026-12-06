@@ -71,7 +71,7 @@ Qué hace el paquete y en qué clases quedan sus errores está en
 
 ## Reglas al tocar `EnsureBoard`
 
-Qué hace con el tablero lo cuenta el [README del Engine](/software-factory/README.md#qué-hace-al-arrancar)
+Qué hace con el tablero lo cuenta el [detalles del Engine](/software-factory/DETALLES.md#qué-hace-al-arrancar)
 (paso 4) y cómo, `EnsureBoard` en
 [`ensureboard.go`](/software-factory/engine/internal/github/ensureboard.go); por qué se hace así,
 ADR-79 a ADR-81.
@@ -198,7 +198,7 @@ Lo de GitHub se midió contra prueba-bucle-ralph: con lecturas, y con escrituras
     los workflows del proyecto se leen (`name`, `enabled`) pero solo se pueden borrar, y ninguno es
     esa sincronización. `EnsureBoard` no la toca: la apaga la persona a mano en la web al preparar
     el tablero (decisión de la persona; lo dice el
-    [README del Engine](/software-factory/README.md#qué-hace-al-arrancar)).
+    [detalles del Engine](/software-factory/DETALLES.md#qué-hace-al-arrancar)).
   - **Cupo**: `Cards` gastó 3 puntos de GraphQL con 22 tarjetas en una página, según
     `X-RateLimit-Remaining`. `GET /rate_limit`, antes y después, dio el mismo número: no refleja el
     gasto al momento.
