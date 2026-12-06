@@ -70,10 +70,10 @@ def cabecera(ruta):
         with open(ruta, encoding="utf-8") as f:
             lineas = f.read().splitlines()
     except OSError:
-        return {}
-    if not lineas or lineas[0].strip() != "---":
-        return {}
+        lineas = []
     datos = {"sources": []}
+    if not lineas or lineas[0].strip() != "---":
+        return datos
     clave = None
     for linea in lineas[1:]:
         if linea.strip() == "---":
@@ -123,7 +123,7 @@ def config(clave, raiz):
 def sources(ruta, raiz):
     """Rutas absolutas de los ficheros que nombra el sources de un fichero."""
     rutas = []
-    for ref in cabecera(ruta)["sources"]:
+    for ref in cabecera(ruta).get("sources", []):
         if URL.match(ref):
             continue
         base = raiz if ref.startswith("/") else os.path.dirname(os.path.abspath(ruta))
