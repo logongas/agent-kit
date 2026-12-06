@@ -16,10 +16,14 @@ del repositorio (por defecto agents_plans), y la de la wiki, la entrada «wiki»
     ├── diseno.md                       (description y, si parte de algo, sources)
     ├── diseno/
     │   └── diseno-api.md            <- anexo: nunca es candidato a último plan
-    └── tareas.md
+    ├── tareas.md
+    ├── tareas001.md                 <- partes de tareas.md: tampoco son planes
+    └── tareas002.md
 
-Un .md directamente en la carpeta del proyecto es un plan; uno en una
-subcarpeta es un anexo. No hace falta nada en la cabecera para distinguirlos.
+Un .md directamente en la carpeta del proyecto es un plan, salvo que se llame
+como otro plan seguido de tres cifras (tareas001.md con tareas.md al lado): eso
+es una parte de ese plan. Uno en una subcarpeta es un anexo. No hace falta
+nada en la cabecera para distinguirlos.
 
 - hojas: lista los planes que ningún otro nombra en su sources (las hojas),
   del modificado más recientemente al más antiguo. Una línea por hoja, con los
@@ -27,7 +31,8 @@ subcarpeta es un anexo. No hace falta nada en la cabecera para distinguirlos.
   primer «# » del cuerpo o, si no hay, el nombre del fichero) y description. La carpeta (por defecto <planes>) puede ser la de todos los
   proyectos o la de uno solo.
 - cadena: lista el plan y todos sus antecesores siguiendo sources, del
-  primero de la cadena al pedido, con el mismo formato. Las rutas de sources
+  primero de la cadena al pedido, con el mismo formato. Tras cada plan salen
+  sus partes (plan001.md, plan002.md...), en orden. Las rutas de sources
   que no existen se avisan por stderr y salen con «FALTA» en la fecha.
 - carpetas: escribe las carpetas de los planes y de la wiki, relativas a la
   raíz del repositorio, separadas por un tabulador.
@@ -137,11 +142,30 @@ def carpeta_proyecto(ruta):
     return d
 
 
+PARTE = re.compile(r"^(.+)\d{3}\.md$")
+
+
+def es_parte(ruta):
+    """Si el fichero es una parte de un plan: se llama como un plan de su misma
+    carpeta seguido de tres cifras (tareas001.md junto a tareas.md)."""
+    m = PARTE.match(os.path.basename(ruta))
+    return bool(m) and os.path.isfile(os.path.join(os.path.dirname(ruta), m.group(1) + ".md"))
+
+
+def partes(ruta):
+    """Las partes de un plan (plan001.md, plan002.md...), en orden."""
+    carpeta = os.path.dirname(os.path.abspath(ruta))
+    base = os.path.splitext(os.path.basename(ruta))[0]
+    patron = re.compile(re.escape(base) + r"\d{3}\.md$")
+    return [os.path.join(carpeta, n) for n in sorted(os.listdir(carpeta))
+            if patron.match(n) and os.path.isfile(os.path.join(carpeta, n))]
+
+
 def planes_raiz(proyecto):
-    """Los planes del proyecto: los .md de su raíz (los de las subcarpetas son
-    anexos)."""
-    return [os.path.join(proyecto, n) for n in sorted(os.listdir(proyecto))
-            if n.endswith(".md") and os.path.isfile(os.path.join(proyecto, n))]
+    """Los planes del proyecto: los .md de su raíz que no son partes de otro
+    (los de las subcarpetas son anexos)."""
+    return [r for r in (os.path.join(proyecto, n) for n in sorted(os.listdir(proyecto)))
+            if r.endswith(".md") and os.path.isfile(r) and not es_parte(r)]
 
 
 def titulo(ruta):
@@ -220,6 +244,11 @@ def cadena(ruta):
         for ref in sources(r, raiz):
             visitar(ref)
         orden.append((r, None))
+        if not es_parte(r):
+            for p in partes(r):
+                if os.path.normpath(p) not in vistos:
+                    vistos.add(os.path.normpath(p))
+                    orden.append((p, None))
 
     visitar(ruta)
     for r, fecha in orden:

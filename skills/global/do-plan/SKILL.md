@@ -33,7 +33,7 @@ python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
 
 **No se modifica nada en ningún sitio hasta que el usuario lo diga**: ni el
 código, ni la documentación, ni ningún otro fichero, ni los servicios externos
-del proyecto, ni git, ni la configuración. Lo único que se puede escribir es el plan y sus anexos (ver
+del proyecto, ni git, ni la configuración. Lo único que se puede escribir es el plan, sus partes y sus anexos (ver
 «Guardar el plan»), y solo cuando toca.
 
 Sí se puede, y se debe, **investigar** todo lo que haga falta:
@@ -63,7 +63,7 @@ devuelva los ficheros y líneas en los que se basa. Si son varias cuestiones
 independientes, un subagente por cada una, lanzados a la vez.
 
 Un hook (`guardia.py`) deniega `Edit`, `Write` y `NotebookEdit` fuera de los
-planes de `<planes>/AAAA-MM-DD-slug/` (y sus anexos) y las órdenes de
+planes de `<planes>/AAAA-MM-DD-slug/` (y sus partes y anexos) y las órdenes de
 `Bash` que modifican ficheros o git, además de las que prohíba el proyecto en
 `.claude/do-plan-prohibido.txt` (una expresión regular por línea, por ejemplo
 los métodos de una API que escriben). El hook es una red, no el límite: aunque
@@ -211,16 +211,36 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   ├── diseno/                    <- anexos de diseno.md
   │   ├── diseno-api.md
   │   └── diseno-web.md
-  └── tareas.md                  <- sources: diseno/diseno-api.md y diseno/diseno-web.md
+  ├── tareas.md                  <- sources: diseno/diseno-api.md y diseno/diseno-web.md
+  ├── tareas001.md               <- partes de tareas.md
+  └── tareas002.md
   ```
 
 - **Anexos**, opcionales: ficheros auxiliares de un plan en una subcarpeta con
   su mismo nombre sin `.md` (`diseno.md` → `diseno/`). Ahí van también varios
   documentos del mismo tipo (`diseno/diseno-api.md`, `diseno/diseno-web.md`);
   el plan principal enlaza a cada uno.
-- **Plan o anexo** lo decide solo dónde está el fichero: un `.md`
-  directamente en la carpeta del proyecto es un plan; uno en una subcarpeta
-  es un anexo. La cabecera no dice nada de eso.
+- **Partes**, opcionales: si el plan es demasiado grande, porque el usuario lo
+  pida o porque se le proponga y acepte, su cuerpo se reparte en ficheros
+  aparte con el mismo nombre que el plan seguido de un número de tres cifras,
+  en la misma carpeta: `tareas.md` → `tareas001.md`, `tareas002.md`... Cada
+  parte lleva su cabecera YAML (solo `description`), un título y su trozo del
+  cuerpo. El plan se queda con el esqueleto (intención, contexto, decisiones,
+  documentación, dudas, descartado, fuera de alcance) y, en el cuerpo, un
+  enlace a cada parte, en orden, con una línea de lo que contiene. Si el
+  plan tiene tareas con check (ver abajo), los checks van en las partes y no
+  se repiten en el plan.
+- **Plan, parte o anexo** lo decide solo dónde está el fichero y cómo se
+  llama: un `.md` directamente en la carpeta del proyecto es un plan, salvo que
+  se llame como otro plan seguido de tres cifras, que es una parte de ese plan;
+  uno en una subcarpeta es un anexo. La cabecera no dice nada de eso.
+- **Tareas con check**, opcionales: si el plan se va a aplicar por pasos, cada
+  paso puede ser una línea `- [ ] ...`. `/do-plan-aplicar` hace cada check en
+  un subagente, así que cada una tiene que poder hacerse leyendo solo su
+  texto, el plan y la cadena: qué hay que
+  hacer, sobre qué y cómo se sabe que está hecho. Si necesita más detalle que
+  una línea, se pone debajo, sangrado, o en un anexo enlazado. Los checks se
+  escriben siempre sin marcar.
 - **Cabecera YAML**: todo plan y todo anexo empieza por esta cabecera, con el
   mismo formato que las páginas de la wiki, y nada más:
 

@@ -1,6 +1,6 @@
 ---
 name: do-plan-aplicar
-description: Aplica un plan guardado en la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans), en AAAA-MM-DD-slug/, sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su título y su description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
+description: Aplica un plan guardado en la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans), en AAAA-MM-DD-slug/, sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su título y su description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Si el plan tiene tareas con check (- [ ]), hace cada una pendiente en un subagente, sin reintentos, y la marca con ✅ si acaba bien o con ❌ si acaba mal; si alguna queda en ❌ (también si ya lo estaba al empezar) se para y no hace nada más. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
 argument-hint: "[ruta del plan .md, carpeta del proyecto o slug]"
 disable-model-invocation: true
 ---
@@ -10,8 +10,10 @@ disable-model-invocation: true
 Ejecuta un plan que se escribió antes, con `/do-plan` o con cualquier otro
 skill. Los planes de un proyecto viven juntos en
 `<planes>/AAAA-MM-DD-slug/`, un fichero por plan (`diseno.md`,
-`tareas.md`...), con anexos opcionales en subcarpetas (`diseno/`): un `.md`
-directamente en la carpeta del proyecto es un plan, y uno en una subcarpeta,
+`tareas.md`...), con anexos opcionales en subcarpetas (`diseno/`) y, si es
+muy grande, partes con el mismo nombre y tres cifras (`tareas001.md`,
+`tareas002.md`...), enlazadas desde el plan: un `.md` directamente en la
+carpeta del proyecto es un plan (salvo las partes), y uno en una subcarpeta,
 un anexo. Cada plan lleva en su cabecera YAML una `description` y, si parte de
 otro, un `sources` que lo nombra (una entrada `- resource: <ruta>` por
 fuente; con `/` inicial, la ruta parte de la raíz del repositorio).
@@ -34,9 +36,9 @@ python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
   Sin carpeta mira todo `<planes>`; con la carpeta de un proyecto, solo ese.
   Una línea por hoja: ruta, fecha, título (el primer `# ` del plan o, si no
   tiene, el nombre del fichero) y `description`, separados por
-  tabuladores. Los anexos nunca salen.
+  tabuladores. Los anexos y las partes nunca salen.
 - `cadena`: el plan y todos sus antecesores siguiendo `sources`, del primero
-  al pedido, con el mismo formato; avisa de las rutas que no existen. Si un
+  al pedido, con el mismo formato y cada plan seguido de sus partes; avisa de las rutas que no existen. Si un
   `sources` nombra un fichero que no es un plan (un anexo, una página de la
   wiki), sale también en la lista; las URLs no se siguen.
 - `carpetas`: `<planes>` y `<wiki>`, separadas por un tabulador.
@@ -76,6 +78,11 @@ python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
 
 ## 2. Antes de empezar
 
+- **Lo primero, buscar checks con ❌** en el plan y en sus partes (ver
+  «Tareas con check»). Si hay alguno, **se para y no se hace nada más**: ni
+  leer la cadena, ni aplicar nada, ni actualizar la documentación. Solo se
+  dice qué tareas están en ❌ (fichero y texto) y que, para seguir, hay que
+  arreglar lo que falla y volver a dejarlas como `- [ ]`.
 - **Se aplica el plan que se pida, sea de la clase que sea**: saber si un plan
   se puede aplicar es cosa del usuario.
 - **Leer la cadena entera**: `planes.py cadena <plan>` y leer cada fichero de
@@ -90,6 +97,9 @@ python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
 - Leer los ficheros y enlaces que cita el **Contexto** y comprobar que
   siguen como dice el plan. Si algo ha cambiado tanto que el plan ya no vale,
   decirlo y preguntar antes de seguir.
+- **Checks ya empezados**: si el plan o sus partes tienen tareas en ✅ (o
+  `x`), el plan se empezó a aplicar antes. Lo que está en ✅
+  **no se vuelve a hacer**: se sigue por la primera tarea pendiente.
 - **Dudas pendientes**: si el plan tiene alguna sin resolver, preguntarla antes
   de empezar (con `AskUserQuestion` si las respuestas son cerradas). No se
   resuelve suponiendo.
@@ -107,7 +117,46 @@ python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
 - Si aparece una decisión que el plan no prevé y que solo puede tomar el
   usuario, preguntarla; lo que tenga una respuesta obvia a la luz de la
   intención, se decide y se cuenta al final.
-- El plan no se modifica, ni los anteriores de su cadena.
+- El plan no se modifica, ni sus partes ni los anteriores de su cadena,
+  salvo para marcar sus checks (ver «Tareas con check»).
+
+### Tareas con check
+
+Si el plan o sus partes tienen líneas `- [ ] ...`, cada una es una tarea. Lo
+que hay entre los corchetes dice cómo está:
+
+| Check | Estado |
+|---|---|
+| `- [ ]` | Pendiente. |
+| `- [✅]` | Hecha. También `- [x]`, de planes anteriores a este formato. |
+| `- [❌]` | Ha fallado. |
+
+Las tareas se hacen en el orden en que aparecen (primero las del plan y luego
+las de cada parte, de `001` en adelante), sin tocar las que están en ✅:
+
+- **Cada tarea, siempre en un subagente** (`general-purpose`), una detrás de
+  otra. Un subagente no ve esta conversación: su prompt lleva el texto de la
+  tarea (con lo que tenga debajo sangrado y los anexos que enlace), la ruta del
+  plan y la lista de la cadena (`planes.py cadena <plan>`) para que lea la
+  intención, las decisiones, lo descartado y lo fuera de alcance, las
+  instrucciones del proyecto que le afecten, lo que hicieron las tareas
+  anteriores si le hace falta, y que:
+  - Haga solo esa tarea.
+  - No toque los planes ni sus partes, ni marque checks, ni haga commits.
+  - Devuelva si la ha terminado o no, qué ha hecho y, si no ha podido, por qué.
+- **Al volver**, comprobar que la tarea está hecha (lo que dice que ha
+  cambiado y, si la tarea dice cómo saberlo, eso). Si lo está, **su check pasa
+  a `- [✅]`** en el plan o en su parte, antes de pasar a la siguiente.
+- **Si falla** (no la ha terminado, o la comprobación no pasa), **su check
+  pasa a `- [❌]` y se para: no se reintenta ni se hace nada más**, ni las
+  tareas siguientes ni la documentación (paso 4). Solo se cuenta qué tarea ha
+  fallado y qué falla. Las que están en ✅ se quedan así.
+- Si una tarea choca con la realidad o con la intención del plan, o aparece una
+  decisión que solo puede tomar el usuario, se le pregunta antes de lanzarla,
+  como en el resto del plan.
+
+Si el plan no tiene checks, se aplica como hasta ahora, sin subagentes
+obligatorios.
 
 ## 4. Actualizar la documentación
 
@@ -184,6 +233,8 @@ Resumen breve:
 - Qué se ha hecho, paso por paso del plan, y lo que se haya cambiado.
 - Qué páginas de la documentación se han actualizado y qué ADR son nuevos o se
   han reescrito.
-- Lo que no se ha podido hacer o se ha hecho distinto del plan, y por qué.
+- Lo que no se ha podido hacer o se ha hecho distinto del plan, y por qué. Si
+  el plan tiene checks, cuántas tareas han acabado en ✅ y cuáles quedan
+  pendientes.
 - Lo que se haya visto fuera de alcance que convendría hacer otro día.
 - Si se han cambiado muchas cosas, sugerir commit.
