@@ -447,3 +447,66 @@ Z1-Z8 limpios (Z5 con `issue-62` borrada: la rama de `D0..developer` no toca `do
 ### Issues creados y estado final
 
 #58 (F1), #59 (F2), #60 (F3), #61 (G) y #62 (H), todos `[e2e:…]`. #62 cerrado `completed` por el Engine y fusionado en `developer` como `1af7461` (`developer` avanzó de `5b0258f` a `1af7461` pasando por `8c6dfec`, el commit `e2e/…-h.txt` de la persona); #58, #59 y #60 los cerró la P0; #61 lo cerró el propio escenario. Ramas `issue-58…62` borradas por la P0 o por el Engine. En GitHub quedan `developer`, `master` e `issue-12/13/21/22` (ajenas, no tocadas). Ningún issue abierto, ningún Engine vivo, ningún sandbox de la factoría, `~/factorias` sin configuraciones derivadas.
+
+## Ejecución 2 · lote I-K · 2026-12-06
+
+Binario compilado de nuevo desde `software-factory/` (commit 805cea4) en `/tmp/sf-orq/sf`. Utilidades: las de `/tmp/sf-orq/goal-env5.sh` copiadas a `goal-env6.sh`, con el `gh` con reintentos (`e6.sh`); `zz` agrupa Z1-Z8. P0 antes de cada escenario y Z1-Z8 después. Sin cambios en código, `goal.md`, skills ni plan.
+
+Resumen: **I, J y K pasan todas sus casillas** y Z1-Z8 salen limpios tras cada uno. No hay ningún fallo del Engine. Esta vez no hubo ningún cuelgue de `decidir-fase` (en la ejecución 1 de I hubo uno de 15 min). K volvió a acabar en «sin resolver».
+
+### I · La red de seguridad del cierre falla (issue #63)
+
+| Casilla | Resultado |
+| --- | --- |
+| Pasos 1-4 de H hasta la ronda `cerrar`; `parar_engine` | pasa (`salida=0 en 1 s`; sin rondas `dudas`; informes con los 7 campos y sus 4 SHA antecesores de `issue-63`; `### Verificación` bien en `issue-63 en 12748d6`; `$ST`: Planeando 8, Implementando 7, Creando tests 12, Depurando 16, Humano 1 con `In review`, Pendiente 3; las fases siempre `In progress`; `sandboxes` vacío) |
+| `### Verificación` con **Rama** `developer` con el squash y **Resultado** falla con las últimas líneas de la salida, sin `<!--` | pasa (`[ERROR] …E2eRoto20261206-122813.java:[1,16] reached end of file while parsing`; la única `<!--` del comentario es la marca `<!-- factory -->`) |
+| `sha developer` sigue siendo `D`; `$WORK/clon` en `developer` igual que `origin/developer` | pasa (`1af7461` antes y después; `## developer...origin/developer`) |
+| Issue abierto, en Pendiente, con la rama `issue-N` | pasa (log «la red de seguridad del cierre falla: no se sube nada y el issue vuelve a Pendiente»; rama en `a250432`) |
+| Paso 4: `### Respuesta no recogida` («la última ronda ya se aplicó») | pasa (Humano) |
+| Paso 5: la fábrica arregla la compilación y vuelve a `### Verificación` bien y a la ronda `cerrar` | pasa (`decidir-fase` → Depurando, `7c2332f [Depurando] compilación del servidor: cierra y renombra la clase de E2eRoto…`; `### Verificación` en `issue-63 en 7c2332f` bien; nueva ronda `cerrar` con ese SHA y la lista de 6 commits; 7 min 40 s desde `mover Pendiente`) |
+| Paso 6: las comprobaciones del paso 6 de H | pasa: cierre 116 s tras mover a Respondido; un solo commit `62ea01d feat(#63): <título exacto>` encima de `D1` (`f181681`), autor de la cuenta del token con correo `noreply`, con `telemetria.jsonl`; `D0` y `D1` antecesores; la diferencia `B`..`developer` sin `e2e` es solo la telemetría (36 líneas); `### Cerrado` con **Fusionado en `developer`**, **Red de seguridad** bien, **Rama** borrada y bloque de telemetría; rama borrada; sin sandboxes; Hecho; cerrado `completed` a las 11:48:14Z, después del comentario (11:48:08Z); telemetría con `decidir-fase`, `do-factory-fase-*`, `respuestas-cerrar` (vueltas 6 y 10), `red de seguridad` `donde: verificar` (`mal` en la 6, `bien` en 5, 9 y 10) y 10 vueltas sin fallo |
+| `parar_engine` final | pasa (`salida=0 en 1 s`) |
+
+Z1-Z8: limpios (Z8: 10 vueltas con `iniciada` y final).
+
+### J · Conflicto al cerrar y ronda `conflictos` (issue #64)
+
+| Casilla | Resultado |
+| --- | --- |
+| Pasos 1-4 de H hasta la ronda `cerrar` (con `e2e/<RUN>-j.txt` creado antes) y `parar_engine` | pasa (`salida=0 en 1 s`; `$ST` sin incidencias: fases `In progress`, `Humano|In review`) |
+| Ronda `### Conflicto: falta tu ayuda` con marca `conflictos:64:<SHA issue-N completo>:<DJ completo>`, el fichero en la lista, `git merge <DJ>`, `Ya está resuelto` y `Cerrarlo sin fusionar` | pasa (marca `conflictos:64:b51d0b40…:5b36978e…`, `sha issue-64` = `b51d0b4…`, `DJ` = `5b36978…`; log «conflicto al traer la rama de desarrollo para cerrar ficheros=[e2e/20261206-124936-j.txt]») |
+| `developer` sigue en `DJ`; issue en Humano y abierto | pasa |
+| Paso 5, sin marcar nada: `### Falta algo en tu respuesta`; Humano; misma ronda | pasa (log «respuesta sin una sola casilla ronda=conflictos»; sesiones 40 antes y después; misma marca) |
+| Paso 6, conflicto sin resolver: `### Falta algo en tu conflicto` con las marcas de conflicto; Humano; misma ronda; sin agente | pasa (log «conflicto sin recoger reescrita=false sinmerge=false bloques=1»; «quedan marcas de conflicto en `e2e/20261206-124936-j.txt` (líneas 1)»; sesiones 40) |
+| Paso 7, resuelto bien: `### Conflicto recogido`; Pendiente; sin agente | pasa (`conflicto recogido commit=cec0336`; 0 «agente lanzado»; sesiones 40; `issue-64` contiene `DJ`) |
+| Paso 8: las comprobaciones de H; `e2e/<RUN>-j.txt` en `developer` como lo resolvió la persona | pasa: cierre 115 s tras mover; un solo commit `821044d feat(#64): <título>` encima de `D1` (`ca2bbbe`), autor de la cuenta del token, con `telemetria.jsonl`; el fichero en `developer` contiene `resuelto`; la diferencia con `B` (`3c35fe8`) sin `e2e` es solo la telemetría (39 líneas); `### Cerrado` completo; rama borrada; cerrado `completed` a las 12:08:55Z, después del comentario (12:08:49Z); Hecho; sin sandboxes; telemetría con 12 vueltas |
+
+Z1-Z8: limpios.
+
+### K · Conflicto al traer la rama de desarrollo, con agente `fusionar` (issue #65)
+
+El agente lo dejó **sin resolver** (los dos lados cambian la única línea del fichero con valores contradictorios), como en la ejecución 1.
+
+| Casilla | Resultado |
+| --- | --- |
+| Se lanza una sesión `fusionar` | pasa (`agente lanzado tipo=fusionar`, 19,2 s, 0,42 $; telemetría `fusionar` `donde: sandbox`; los cuatro ficheros en `sesiones/`) |
+| O resuelto | no aplica |
+| O sin resolver: `### Informe de vuelta · Fusionando` con «conflicto sin resolver», ronda `conflictos` con los dos SHA en la marca; `origin/issue-N` sin merge a medias ni bloques de conflicto; sin sandbox | pasa (`**Ha surgido**: conflicto sin resolver: e2e/20261206-131038-k.txt (…)`; marca `conflictos:65:6a60b9f7…:3200203d…`; `issue-65` = `927b081` de la persona + `6a60b9f` de la fábrica, que solo añade 4 líneas a `notas.md`; el fichero sigue valiendo `issue`; `issue-65` no contiene `3200203`; sin sandbox; Humano, `In review`) |
+| En los dos casos, `.claude/skills/do-proyecto/` sin cambios (Z5) | pasa (`z5` sin salida, también tras la vuelta del paso 5) |
+| Paso 5: tras resolver como en J 6-7 (`### Falta algo en tu conflicto` con «líneas 1» y `### Conflicto recogido`, tarjeta en Pendiente), con un commit nuevo en `developer` (`k2`), `sf_once` hace el merge en el host y sin `fusionar` | pasa (log «rama de desarrollo fusionada en el host commit=4ea81be»; commit `Merge branch 'developer' into issue-65` con autor de la cuenta del token; `issue-65` contiene el `developer` de `k2` (`0546656`); la telemetría sigue con una sola sesión `fusionar`; la vuelta siguió con `decidir-fase` y Planeando) |
+| Al acabar: cerrar y `sf_once 999999` | pasa (`sandbox limpio sin subir nada … operación=borrarlo`) |
+
+Z1-Z8: limpios (Z3 tras el paso 5: el sandbox de `issue-65` existía y era válido, el issue estaba en Planeando; tras cerrar y `sf_once 999999`, ninguno).
+
+### Cosas raras (no tumban casillas)
+
+- **Sin cuelgues esta vez**: ningún `decidir-fase` pasó de 40 s; I tardó unos 25 min de reloj en total, J unos 20 min, K unos 5 min.
+- **`developer` sigue acumulando basura de prueba**: ficheros `e2e/*` de cada ejecución y, por I, `servidor/src/main/java/E2eRoto20261206-122813.java` (el agente de `Depurando` «cierra y renombra la clase» en vez de borrar el fichero, y el squash `62ea01d` lo lleva a `developer`). La propuesta de la ejecución 1 (que el fichero roto lo cree la persona en una ruta que se pueda quitar) sigue sin aplicarse en `goal.md`.
+- **En K el informe `### Informe de vuelta · Fusionando` sigue sin `### Fase:` previo ni `### Fase: Humano`**: la ronda `conflictos` sale tras el informe (coherente con 6.2, paso 8).
+- **Tiempos de cierre**: con el Engine en bucle, el cierre llegó 115-116 s después de mover a Respondido en I y J (menos que los 5 min de `espera_min`).
+- **Errores míos de arnés** (sin efecto en el resultado): `p0 | tail` corre en un subshell y no deja `RUN`/`D0` en el shell, así que los fijé a mano desde su salida; en J olvidé guardar `B` y mi clon `/tmp/e2e-$RUN` no tenía ese commit (la rama estaba ya borrada), así que la comprobación de la diferencia `B`..`developer` la hice en `$WORK/clon` (donde el Engine sí lo tenía, tras un `git fetch origin developer` de solo lectura sobre el remoto). Una espera mía de J usó mal `esperar_ronda` y la repetí.
+- Z1 no dio falsos positivos (se espera 15 s antes de `zz`, y `gh api …/issues?labels=agente trabajando` dio 0).
+
+### Issues creados y estado final
+
+#63 (I), #64 (J) y #65 (K), todos `[e2e:…]`. #63 y #64 cerrados `completed` por el Engine y fusionados en `developer` (`62ea01d` y `821044d`); #65 cerrado `not planned` por el propio escenario. `developer` avanzó de `1af7461` a `0546656` (con los commits `e2e/…` de la persona). Ramas `issue-63` e `issue-64` borradas por el Engine; `issue-65` por la P0 final. En GitHub quedan `developer`, `master` e `issue-12/13/21/22` (ajenas, no tocadas). Ningún issue abierto, ningún Engine vivo, ningún sandbox de la factoría, `~/factorias` sin configuraciones derivadas.
