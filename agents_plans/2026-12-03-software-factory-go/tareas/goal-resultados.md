@@ -510,3 +510,108 @@ Z1-Z8: limpios (Z3 tras el paso 5: el sandbox de `issue-65` existía y era váli
 ### Issues creados y estado final
 
 #63 (I), #64 (J) y #65 (K), todos `[e2e:…]`. #63 y #64 cerrados `completed` por el Engine y fusionados en `developer` (`62ea01d` y `821044d`); #65 cerrado `not planned` por el propio escenario. `developer` avanzó de `1af7461` a `0546656` (con los commits `e2e/…` de la persona). Ramas `issue-63` e `issue-64` borradas por el Engine; `issue-65` por la P0 final. En GitHub quedan `developer`, `master` e `issue-12/13/21/22` (ajenas, no tocadas). Ningún issue abierto, ningún Engine vivo, ningún sandbox de la factoría, `~/factorias` sin configuraciones derivadas.
+
+## Ejecución 3 · lote A-E · 2026-12-06
+
+Binario compilado de nuevo desde `software-factory/` (commit 1ca4c2b) en `/tmp/sf-orq/sf`. Utilidades copiadas tal cual de la ejecución 2 (`/tmp/sf-orq/goal-env7.sh`, con `p0`, `z5`, `z7` y `zz`; `e7.sh` añade el `gh` con reintentos y una función `p0run` que ejecuta `p0` y guarda `RUN` y `D0` en un fichero de estado, para no perderlos entre órdenes de shell). P0 antes de cada escenario y Z1-Z8 después. Sin cambios en código, `goal.md`, skills ni plan. GraphQL no limitó en ningún momento (4.743 de 5.000 al empezar).
+
+Resumen: **A1-A4, B1-B3, C1-C7, D y E1-E4 pasan todas sus casillas**, igual que en la ejecución 2. La única anomalía es el falso positivo de Z1 tras C2 (índice de búsqueda de GitHub), que se comprobó por REST. `developer` no cambió en todo el lote (`0546656` = D0).
+
+### A · Arranque y configuración
+
+| Casilla | Resultado |
+| --- | --- |
+| A1.1 sin `rama`: sale ≠ 0 y dice «falta el campo obligatorio rama» | pasa (salida=1) |
+| A1.3 permisos 644: avisa y sigue; salida 0 | pasa (`la configuración lleva el token y no tiene permisos 600 … permisos=0644`; «no hay issues»; salida=0) |
+| A1.4 token inventado: sale ≠ 0 «token no válido» | pasa (salida=1, `GitHub no disponible, token no válido: GET /user: 401 Bad credentials`) |
+| A2 el segundo sale enseguida ≠ 0 con cerrojo ocupado | pasa (salida=1 en 0,007 s, «ya hay una factoría de logongas/prueba-bucle-ralph en esta máquina … cerrojo ocupado») |
+| A2 el primero sale con 0 en < 30 s | pasa (`salida=0 en 1 s`; su log acaba en «parada durante el arranque»: la señal llegó antes de «factoría lista») |
+| A2 después `sf_once 999999` sale con 0 | pasa |
+| A3 dos arranques con 0 y «no hay issues» | pasa |
+| A3 tablero n.º 2 enlazado al repositorio, 9 columnas en orden, ids y colores iguales (`OPC1` = `OPC2`) | pasa (GRAY, GRAY, BLUE, YELLOW, ORANGE, PURPLE, GREEN, RED, PINK) |
+| A3 etiqueta `agente trabajando` color D93F0B | pasa |
+| A3 `$WORK/clon` en `developer` = origin, limpio, sin `issue-*` | pasa |
+| A3 plantilla `software-factory-java-angular:390fd1967d62`; la 2.ª no la reconstruye | pasa (0 «construyendo la plantilla» en los dos logs) |
+| A3 aviso «persona es la cuenta del token» | pasa |
+| A4 sale con 1 y dice que falta `do-proyecto` en `origin/e2e-sin-proyecto` | pasa (#66; mismo mensaje que en la ejecución 2) |
+| A4 el issue intacto: Pendiente, 0 comentarios, sin etiqueta, sin `issue-N` | pasa |
+| A4 limpieza: issue cerrado, `e2e-sin-proyecto` borrada, `rm -rf` de la config | pasa (push normal; la rama no existía de antes) |
+
+Z1-Z8 tras A1, A2, A3 y A4: limpios.
+
+### B · Sincronización y elección
+
+| Casilla | Resultado |
+| --- | --- |
+| B1 sale 0; Backlog y issue status Backlog | pasa (#67) |
+| B1 sin comentarios, rama, sandbox ni telemetría | pasa |
+| B1 2.ª `sf_once` sin «issue en Backlog» ni «issue status puesto» | pasa (0 coincidencias) |
+| B2 sale 0 y «issue saltado … bloqueado por 1 issues abiertos» | pasa (#68 bloqueante, #69 bloqueado) |
+| B2 X sigue en Pendiente, sin comentarios ni rama | pasa |
+| B3 `### Respuesta no recogida` con `@persona` y motivo, sin marca de ronda | pasa (#70) |
+| B3 Humano; sin `sesiones/`; telemetría vuelta `respuesta` `iniciada` y `bien` | pasa |
+
+Z1-Z8: limpios.
+
+### C · Ronda de dudas (#71)
+
+| Casilla | Resultado |
+| --- | --- |
+| C1 sale 0; `issue-N` sale de `developer` | pasa (merge-base = `developer` = 0546656) |
+| C1 commit `[Humano] …` que solo toca `agents_plans/71-…/dudas.md` | pasa (367e1c7) |
+| C1 orden: `### Fase: Humano` (Antes, Motivo) y ronda | pasa |
+| C1 ronda: marca con SHA completo, título, mención, pasos numerados, casillas, recomendada primera, «Otra» última | pasa |
+| C1 Humano, *In review*, sin etiqueta, sin sandbox | pasa |
+| C1 telemetría `iniciada`, `decidir-fase` `donde: sandbox`, final `bien`; 4 ficheros en `sesiones/`; `entrada.json` con `"comentarios":[]` | pasa |
+| C2 `### Falta algo en tu respuesta`; sesión `respuestas-dudas` (7 s); `sha` igual; Humano; sin sandbox | pasa |
+| C3 `### Respuesta no recogida` por rama cambiada; Humano; sin commits ni agente | pasa |
+| C4 nueva ronda `dudas` con el SHA actual (915f929) | pasa |
+| C5 sale 0; commit `[Humano] Dudas resueltas…` solo en `agents_plans/71-…/` | pasa (7e1beaf) |
+| C5 comentario sin «Falta algo», con `- **Commits**:`, publicado tras el push | pasa |
+| C5 Pendiente; el sandbox sigue | pasa |
+| C5 telemetría `respuesta` `bien` + `respuestas-dudas` | pasa (16 s) |
+| C6 sandbox existe antes y tras `gh issue close`; tras `sf_once 999999` ya no existe («sandbox limpio sin subir nada … operación=borrarlo»); reglas de red | pasa (2 reglas con `issue-71` antes, 0 después en `sbx policy ls`) |
+| C7 `### Respuesta no recogida` «la última ronda ya se aplicó»; Humano; sin agentes ni commits; sin sandbox | pasa |
+
+Z1-Z8 tras C: limpios salvo el falso positivo de Z1 tras C2 (abajo). Z3 tras C5: el sandbox de `issue-71` en Pendiente, válido.
+
+### D · Tope de vueltas y descarte (#72)
+
+| Casilla | Resultado |
+| --- | --- |
+| D1 `### Fase: Planeando`, tarjeta en Planeando (status In progress), `### Informe de vuelta · Planeando` con campos fijos y SHA enlazable | pasa (7a33463 está en `origin/issue-72`; la vuelta duró ~2,5 min) |
+| D2 ronda `### Tope de vueltas` (marca `dudas`), `D-tope` con 4 opciones, cita fase y motivo | pasa |
+| D2 sin sesiones nuevas (8 ficheros antes y después), final `normal`/`bien`, Humano, sin sandbox | pasa |
+| D2 `D-tope` no está en `dudas.md` | pasa (la carpeta del issue solo tiene `notas.md`, `progreso.md` y `tareas.md`) |
+| D3 `### Cerrado sin fusionar` con `<!-- factory:telemetria -->` y tablas | pasa (3 sesiones, 1,75 $ estimados) |
+| D3 Hecho; cerrado *not planned*; `issue-N` conservada; sin sandbox; `developer` sin cambios | pasa (`issue-72` en 7a33463; `developer` = D0) |
+
+Z1-Z8: limpios.
+
+### E · Fallos y ronda `fallos`
+
+| Casilla | Resultado |
+| --- | --- |
+| E1 todas salen con 0 | pasa (#73) |
+| E1 tras la 1.ª y la 2.ª: sin comentario nuevo, Pendiente, final `fallo` con motivo de carpetas, el log lo dice | pasa (`vuelta fallida motivo="varias carpetas de planes"`) |
+| E1 3.ª: ronda `### Fallos: falta tu ayuda` (marca `fallos`) con tabla de 3 fallos, `Reintentar` y `Cerrarlo sin fusionar`; Humano | pasa (log «fallos seguidos: se abre la ronda fallos fallos=3») |
+| E1 ninguna sesión de agente | pasa (solo `telemetria.jsonl`) |
+| E2 `### Falta algo en tu respuesta`; Humano; misma ronda | pasa (log «la ronda fallos se aplica sin carpeta del issue» y «respuesta sin una sola casilla ronda=fallos»; 2 comentarios de la fábrica, 1 ronda) |
+| E3 `### Reintentar`; Pendiente; vuelta `respuesta` `bien` | pasa |
+| E3 la siguiente `sf_once` ya no falla por las carpetas (lanza `decidir-fase` y luego Planeando) | pasa (vuelta 6, Planeando, commit 43055c3; ~1,5 min) |
+| E4 `### Cerrado sin fusionar` con bloque de telemetría; Hecho; *not planned*; `issue-N` conservada | pasa (#74; `issue-74` en ad8cb9e, `developer` = D0; el bloque dice «_(No hay telemetría de este issue.)_», como ya se anotó) |
+
+Z1-Z8 tras E1-E4: limpios (Z3 tras E3: el sandbox de `issue-73` en Planeando es válido).
+
+### Cosas raras (no tumban casillas)
+
+- **Z1 dio un falso positivo una vez**: justo tras C2, `gh issue list --label "agente trabajando"` devolvió #71 y `gh api repos/$R/issues/71 --jq '[.labels[].name]'` ya daba `[]`; en la siguiente comprobación el listado ya salía vacío. Mismo retraso del índice de búsqueda que en la ejecución 2 (B3, C2, C3, C7, E3 entonces); esta vez solo ocurrió una vez, porque el resto de comprobaciones llevaban unos segundos de margen.
+- **D2: el motivo citado en la ronda de tope** es el del último `### Fase` («falta tareas.md … la carpeta del issue aún no existe»), que era cierto al decidir la fase pero ya no al abrir la ronda (el plan se escribió en esa misma vuelta). Es lo que pide la casilla («cita la fase y el motivo del último `### Fase`»), pero queda un texto algo desfasado para la persona.
+- **A2**: el primer Engine acaba con «parada durante el arranque» porque el `esperar_log` coincide con «arranca la factoría», que sale antes de «factoría lista». Salida 0 en 1 s.
+- C2, C5 y D3 lanzan una sesión `respuestas-dudas` (7-16 s), como en ejecuciones anteriores.
+- Un error mío del arnés (una redirección con ruta relativa dejó un `state7.sh` suelto en `software-factory/`) se detectó y se borró enseguida; el git de REPO no tuvo cambios ajenos a esta sección.
+- Fábrica reproducible: las dos ejecuciones dan los mismos resultados casilla a casilla; solo cambian los números de issue, los SHA y las duraciones.
+
+### Issues creados y estado final
+
+#66 (A4), #67 (B1), #68 y #69 (B2), #70 (B3), #71 (C), #72 (D), #73 (E1-E3) y #74 (E4), todos `[e2e:…]` y cerrados *not planned* (por la P0, el propio escenario o el Engine). Ramas `issue-71` a `issue-74` borradas por la P0; `e2e-sin-proyecto` borrada por A4. Quedan en GitHub `developer` (sin cambios, `0546656` = D0), `master` e `issue-12/13/21/22` (ajenas, no tocadas). Ningún issue abierto, ningún Engine vivo, ningún sandbox de la factoría (solo `claude-educaflow`, ajeno y parado), `~/factorias` sin configuraciones derivadas.
