@@ -1,7 +1,7 @@
 <mlt-cabecera (menuPulsado)="abierto.set(!abierto())" />
 <mat-sidenav-container class="c-main-layout">
   <mat-sidenav [mode]="modo()" [opened]="escritorio() || abierto()" (closedStart)="abierto.set(false)">
-    <mlt-recurso [recurso]="spec.recurso">
+    <mlt-recurso class="c-main-layout__menu" [recurso]="spec.recurso">
       @if (spec.modelo()) {
         <mlt-menu-lateral />
       }

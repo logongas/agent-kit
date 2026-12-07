@@ -14,6 +14,11 @@
     flex-direction: column;
   }
 
+  // Sin caja propia: así el menú lateral ocupa todo el alto del sidenav y su leyenda queda abajo
+  &__menu {
+    display: contents;
+  }
+
   &__pagina {
     flex: 1 0 auto;
     min-width: 0; // el relleno de la página lo pone `mlt-pagina` (cada vista empieza por ella): aquí no se duplica

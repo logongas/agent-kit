@@ -9,6 +9,8 @@ import { Mensajes } from '../mensajes/mensajes';
   selector: 'mlt-cargando',
   imports: [MatProgressBar, Mensajes, Pagina],
   templateUrl: './cargando.html',
+  // Solo envuelve: sin caja propia, para que lo que lleva dentro pueda ocupar el alto de su contenedor (el menú lateral)
+  styles: ':host { display: contents; }',
 })
 export class Cargando {
   readonly cargando = input(false, { transform: booleanAttribute });

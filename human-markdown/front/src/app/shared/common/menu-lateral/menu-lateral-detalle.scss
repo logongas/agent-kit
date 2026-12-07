@@ -61,9 +61,14 @@
     }
   }
 
+  // La separación mínima entre las opciones y la leyenda
+  mat-nav-list {
+    margin-bottom: var(--menu-lateral-leyenda-margen-superior);
+  }
+
   &__leyenda {
-    // El menú no tiene la altura de la ventana (lo envuelve mlt-recurso), así que la leyenda no se pega al fondo con margin-top: auto
-    margin-top: var(--menu-lateral-leyenda-margen-superior);
+    // Abajo del todo del menú (ocupa el alto del sidenav, ver :host en menu-lateral.scss)
+    margin-top: auto;
     padding: var(--menu-lateral-leyenda-padding);
     font-size: var(--menu-lateral-leyenda-font-size);
     line-height: var(--menu-lateral-leyenda-line-height);

@@ -2,7 +2,18 @@
 
 // Los contadores de cada opción y la leyenda están en menu-lateral-detalle.scss: el presupuesto de 4 kB por hoja no cabe en una.
 // El fondo oscuro y el ancho del menú salen de mat.sidenav-overrides y las opciones de mat.list-overrides (styles/s02_vendor/material).
+:host {
+  // Excepción justificada a «el flex y el grid solo en los l-*»: el menú ocupa todo el alto del sidenav para dejar la leyenda abajo del todo
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
 .c-menu-lateral {
+  // Excepción justificada (ver :host): las opciones arriba y la leyenda abajo
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   // Tokens de diseño
   --menu-lateral-padding-vertical: var(--mlt-sys-padding-8);
   --menu-lateral-padding-horizontal: var(--mlt-sys-padding-4);
