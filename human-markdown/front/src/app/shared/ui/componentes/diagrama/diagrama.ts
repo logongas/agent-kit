@@ -128,11 +128,33 @@ export class Diagrama {
       .map((n) => n.id)
       .join('\n'),
   );
+  /** `true` desde que se sueltan unas posiciones hasta que vuelven por la entrada (el eco de guardarlas). */
+  private ecoPendiente = false;
+  /**
+   * Cada vez que cambian el diagrama (sus ids) o las posiciones de la entrada: `propia` es que sea el mismo diagrama y
+   * las posiciones sean el eco de lo que se acaba de soltar aquí. Otro diagrama, o unas posiciones que llegan de fuera
+   * (p. ej. «Centrar», aunque traigan los mismos valores), dan `false` y sueltan el anclaje y el zoom.
+   */
+  private readonly entradaPosiciones = linkedSignal<
+    { claves: string; guardadas: Record<string, Punto> | null },
+    { claves: string; propia: boolean }
+  >({
+    source: () => ({ claves: this.clavesNodos(), guardadas: this.posicionesGuardadas() }),
+    computation: (actual, previo) => {
+      const propia = this.ecoPendiente && !!previo && previo.value.claves === actual.claves;
+      this.ecoPendiente = false;
+      return { claves: actual.claves, propia };
+    },
+  });
   /** Margen izquierdo (px del lienzo) que fija el escenario mientras hay cajas arrastradas; `null` es centrado. */
-  private readonly anclaje = linkedSignal<string, number | null>({
-    source: this.clavesNodos,
-    // otro conjunto de ids es otro diagrama: se suelta el anclaje (la misma clave no lo reinicia)
-    computation: () => null,
+  private readonly anclaje = linkedSignal({
+    source: this.entradaPosiciones,
+    computation: (entrada, previo?: { value: number | null }) => (entrada.propia && previo ? previo.value : null),
+  });
+  /** `true` cuando ya se ha calculado el zoom de ajuste; se vuelve a calcular con otro diagrama u otras posiciones. */
+  private readonly zoomAjustado = linkedSignal({
+    source: this.entradaPosiciones,
+    computation: (entrada, previo?: { value: boolean }) => (entrada.propia && previo ? previo.value : false),
   });
   /** Margen izquierdo del escenario: el anclaje si hay posiciones personalizadas, y `null` (centrado) si no. */
   protected readonly margenIzquierdo = computed(() =>
@@ -197,7 +219,6 @@ export class Diagrama {
 
   private readonly observados = new Set<Element>();
   private observador?: ResizeObserver;
-  private zoomAjustado = false;
   private cancelarArrastre: (() => void) | null = null;
 
   constructor() {
@@ -221,14 +242,14 @@ export class Diagrama {
       });
     });
 
-    // el zoom de ajuste se calcula una sola vez, con las medidas reales
+    // el zoom de ajuste se calcula con las medidas reales, una vez por diagrama y por posiciones que llegan de fuera
     effect(() => {
-      if (this.zoomAjustado || !this.medido()) return;
+      if (this.zoomAjustado() || !this.medido()) return;
       const calculo = this.calculo();
       if (!Object.values(this.medidas()).some((m) => m.w > 0)) return;
       const disponible = this.contenedor().nativeElement.clientWidth - MARGEN_ZOOM;
       if (disponible <= 0) return;
-      this.zoomAjustado = true;
+      this.zoomAjustado.set(true);
       this.zoom.set(calcularZoom(calculo.ancho, disponible, this.ajustar()));
     });
   }
@@ -387,6 +408,9 @@ export class Diagrama {
       if (!movido) return;
       this.arrastrando.set(null);
       this.guardadas.set(aPuntos(pos));
+      // lee la entrada antes, para que el eco sea el siguiente cambio y no se junte con uno anterior sin leer
+      this.entradaPosiciones();
+      this.ecoPendiente = true;
       this.posicionesCambiadas.emit(normalizarPosiciones(pos));
       // el clic que sigue a soltar la caja no debe pulsarla
       const tragar = (c: Event) => {

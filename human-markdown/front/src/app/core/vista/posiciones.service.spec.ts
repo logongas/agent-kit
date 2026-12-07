@@ -58,7 +58,7 @@ describe('PosicionesService', () => {
     try {
       const s = servicio({ a: { N: { x: 1, y: 1 } } });
       await s.guardar('b', { N: { x: 2, y: 2 } });
-      await s.automatica('a');
+      await s.centrar('a');
       expect(leer).not.toHaveBeenCalled();
       expect(escribir).not.toHaveBeenCalled();
     } finally {
@@ -207,30 +207,27 @@ describe('PosicionesService', () => {
     });
   });
 
-  describe('automatica y personalizada', () => {
-    it('automatica manda null para ese diagrama, una sola vez, y anota la versión', async () => {
-      const s = servicio({ d: { A: { x: 1, y: 1 } } });
-      expect(s.personalizada('d')).toBe(true);
-      await s.automatica('d');
-      expect(s.posiciones('d')).toBeNull();
-      expect(s.personalizada('d')).toBe(false);
+  describe('centrar y personalizada', () => {
+    it('centrar mueve todas lo mismo hasta dejar la de más a la izquierda a 30 y la más alta a 80, y lo guarda', async () => {
+      const s = servicio({ d: { A: { x: 200, y: 110 }, B: { x: 450, y: 180 } } });
+      await s.centrar('d');
+      expect(s.posiciones('d')).toEqual({ A: { x: 30, y: 80 }, B: { x: 280, y: 150 } });
       expect(guardarApi).toHaveBeenCalledTimes(1);
-      expect(guardarApi).toHaveBeenCalledWith({ posiciones: { d: null } });
+      expect(guardarApi).toHaveBeenCalledWith({ posiciones: { d: { A: { x: 30, y: 80 }, B: { x: 280, y: 150 } } } });
       expect(anotarVersion).toHaveBeenCalledWith('v2');
     });
 
-    it('automatica no toca los demás diagramas', async () => {
-      const s = servicio({ a: { N: { x: 1, y: 1 } }, b: { N: { x: 2, y: 2 } } });
-      await s.automatica('a');
+    it('centrar no toca los demás diagramas', async () => {
+      const s = servicio({ a: { N: { x: 100, y: 1 } }, b: { N: { x: 2, y: 2 } } });
+      await s.centrar('a');
       expect(s.posiciones('b')).toEqual({ N: { x: 2, y: 2 } });
     });
 
-    it('si automatica falla, avisa y se queda en automática', async () => {
-      const s = servicio({ d: { A: { x: 1, y: 1 } } });
-      guardarApi.mockRejectedValue(new Error('red caída'));
-      await s.automatica('d');
+    it('centrar sin posiciones no guarda nada', async () => {
+      const s = servicio();
+      await s.centrar('d');
       expect(s.posiciones('d')).toBeNull();
-      expect(abrirAviso.mock.calls[0][0]).toContain('red caída');
+      expect(guardarApi).not.toHaveBeenCalled();
     });
 
     it('personalizada es false sin posiciones y true con alguna', async () => {

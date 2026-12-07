@@ -3,32 +3,32 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { PosicionesService } from '../../../core/vista/posiciones.service';
-import { ColocacionAutomatica } from './colocacion-automatica';
+import { CentrarDiagrama } from './centrar-diagrama';
 
-describe('ColocacionAutomatica', () => {
+describe('CentrarDiagrama', () => {
   const personalizada = signal(true);
   const consultadas: string[] = [];
-  const automatica = vi.fn();
+  const centrar = vi.fn();
   const posicionesFalso = {
     personalizada: (clave: string) => {
       consultadas.push(clave);
       return personalizada();
     },
-    automatica: (clave: string) => automatica(clave),
+    centrar: (clave: string) => centrar(clave),
   };
 
   beforeEach(async () => {
     personalizada.set(true);
     consultadas.length = 0;
-    automatica.mockReset();
+    centrar.mockReset();
     await TestBed.configureTestingModule({
-      imports: [ColocacionAutomatica],
+      imports: [CentrarDiagrama],
       providers: [provideRouter([]), { provide: PosicionesService, useValue: posicionesFalso }],
     }).compileComponents();
   });
 
   async function crear(clave = 'diagramas-entidades/Cuentas') {
-    const fixture = TestBed.createComponent(ColocacionAutomatica);
+    const fixture = TestBed.createComponent(CentrarDiagrama);
     fixture.componentRef.setInput('clave', clave);
     await fixture.whenStable();
     return fixture;
@@ -41,8 +41,8 @@ describe('ColocacionAutomatica', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('el host lleva la clase c-colocacion-automatica', async () => {
-    expect(raiz(await crear()).classList.contains('c-colocacion-automatica')).toBe(true);
+  it('el host lleva la clase c-centrar-diagrama', async () => {
+    expect(raiz(await crear()).classList.contains('c-centrar-diagrama')).toBe(true);
   });
 
   it('con posiciones personalizadas se ve y pinta un button con el texto', async () => {
@@ -50,7 +50,7 @@ describe('ColocacionAutomatica', () => {
     expect(el.hidden).toBe(false);
     const boton = el.querySelector('button')!;
     expect(boton).not.toBeNull();
-    expect(boton.textContent).toContain('Colocación automática');
+    expect(boton.textContent).toContain('Centrar');
   });
 
   it('sin posiciones personalizadas el host está oculto', async () => {
@@ -73,10 +73,10 @@ describe('ColocacionAutomatica', () => {
     expect(raiz(fixture).hidden).toBe(false);
   });
 
-  it('al pulsar el button llama a automatica con la clave', async () => {
+  it('al pulsar el button llama a centrar con la clave', async () => {
     const fixture = await crear('diagramas-entidades/Cuentas');
     raiz(fixture).querySelector('button')!.click();
-    expect(automatica).toHaveBeenCalledTimes(1);
-    expect(automatica).toHaveBeenCalledWith('diagramas-entidades/Cuentas');
+    expect(centrar).toHaveBeenCalledTimes(1);
+    expect(centrar).toHaveBeenCalledWith('diagramas-entidades/Cuentas');
   });
 });

@@ -816,7 +816,7 @@ describe('Diagrama', () => {
       expect(margen(fixture)).toBe('');
     });
 
-    it('cambiar solo las posiciones guardadas no reinicia el margen', async () => {
+    it('unas posiciones guardadas que llegan de fuera (p. ej. «Centrar») sueltan el margen', async () => {
       simularMedidas();
       simularDesfase();
       const fixture = await montar((a) => {
@@ -827,7 +827,41 @@ describe('Diagrama', () => {
       fixture.componentInstance.guardadas.set({ a: { x: 600, y: 350 }, b: { x: 700, y: 50 } });
       await fixture.whenStable();
       expect(fixture.componentInstance.diagrama().personalizado()).toBe(true);
+      expect(margen(fixture)).toBe('');
+    });
+
+    it('las posiciones que vuelven tras guardar lo que se acaba de soltar no reinician el margen', async () => {
+      simularMedidas();
+      simularDesfase(100);
+      const fixture = await montar((a) => a.draggable.set(true));
+      let emitidas: Record<string, { x: number; y: number }> | null = null;
+      fixture.componentInstance.diagrama().posicionesCambiadas.subscribe((p) => (emitidas = p));
+      caja(fixture, 'a').dispatchEvent(puntero('pointerdown', 10, 10));
+      window.dispatchEvent(puntero('pointermove', 60, 60));
+      window.dispatchEvent(puntero('pointerup', 60, 60));
+      await fixture.whenStable();
+      expect(emitidas).not.toBeNull();
+      fixture.componentInstance.guardadas.set(structuredClone(emitidas));
+      await fixture.whenStable();
       expect(margen(fixture)).toBe('100px');
+    });
+
+    it('tras el eco, unas posiciones de fuera con los mismos valores (p. ej. «Centrar» sin nada que mover) sueltan el margen', async () => {
+      simularMedidas();
+      simularDesfase(100);
+      const fixture = await montar((a) => a.draggable.set(true));
+      let emitidas: Record<string, { x: number; y: number }> | null = null;
+      fixture.componentInstance.diagrama().posicionesCambiadas.subscribe((p) => (emitidas = p));
+      caja(fixture, 'a').dispatchEvent(puntero('pointerdown', 10, 10));
+      window.dispatchEvent(puntero('pointermove', 60, 60));
+      window.dispatchEvent(puntero('pointerup', 60, 60));
+      await fixture.whenStable();
+      fixture.componentInstance.guardadas.set(structuredClone(emitidas));
+      await fixture.whenStable();
+      expect(margen(fixture)).toBe('100px');
+      fixture.componentInstance.guardadas.set(structuredClone(emitidas));
+      await fixture.whenStable();
+      expect(margen(fixture)).toBe('');
     });
 
     it('un array de nodos nuevo con los mismos ids no reinicia el margen', async () => {

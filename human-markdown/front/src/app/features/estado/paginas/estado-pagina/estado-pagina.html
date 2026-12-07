@@ -14,7 +14,7 @@
     }
     @if (activo(); as st) {
       <mlt-cabecera-panel [titulo]="'Estados de ' + st.entidad" [clave]="'estados:' + st.entidad" [ask]="'estados de ' + st.entidad">
-        <mlt-colocacion-automatica [clave]="clavePosicionesEstados(st.entidad)" />
+        <mlt-centrar-diagrama [clave]="clavePosicionesEstados(st.entidad)" />
       </mlt-cabecera-panel>
       <mlt-diagrama-estados [entidad]="st.entidad" />
     } @else {

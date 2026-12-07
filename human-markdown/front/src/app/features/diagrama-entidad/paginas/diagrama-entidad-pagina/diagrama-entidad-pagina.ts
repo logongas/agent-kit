@@ -8,7 +8,7 @@ import { diagramaActivo } from '../../../../core/spec/seleccion';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { clavePosicionesDiagrama } from '../../../../core/vista/claves-posiciones';
 import { CabeceraPanel } from '../../../../shared/common/cabecera-panel/cabecera-panel';
-import { ColocacionAutomatica } from '../../../../shared/common/colocacion-automatica/colocacion-automatica';
+import { CentrarDiagrama } from '../../../../shared/common/centrar-diagrama/centrar-diagrama';
 import { RevisionProgreso } from '../../../../shared/common/revision-progreso/revision-progreso';
 import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
 import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partida-item/vista-partida-item';
@@ -19,7 +19,7 @@ import { DiagramaEntidades } from '../../componentes/diagrama-entidades/diagrama
 
 /** Vista Diagramas de entidades: la lista de diagramas y, a la derecha, el elegido; pulsar una entidad navega a `?entidad=` y se abre el diálogo con su ficha. */
 @Component({
-  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, CabeceraPanel, ColocacionAutomatica, DiagramaEntidades],
+  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, CabeceraPanel, CentrarDiagrama, DiagramaEntidades],
   templateUrl: './diagrama-entidad-pagina.html',
 })
 export class DiagramaEntidadPagina {

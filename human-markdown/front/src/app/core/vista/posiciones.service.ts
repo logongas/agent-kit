@@ -4,6 +4,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { mensajesError } from '../../api/api';
 import { SpecPosicion } from '../../api/spec/spec.model';
 import { VistaApi } from '../../api/vista/vista-api';
+import { centrarPosiciones } from '../../shared/ui/componentes/diagrama/diagrama-layout';
 import { Especificacion } from '../spec/modelo';
 import { SpecService } from '../spec/spec.service';
 
@@ -46,14 +47,11 @@ export class PosicionesService {
     return this.enviar(clave, redondeadas);
   }
 
-  /** Vuelve a la colocación automática: el back borra la entrada (`null`) y aquí se olvida. */
-  automatica(clave: string): Promise<void> {
-    this.guardadas.update((g) => {
-      const nuevo = { ...g };
-      delete nuevo[clave];
-      return nuevo;
-    });
-    return this.enviar(clave, null);
+  /** Centra el diagrama en horizontal y lo sube arriba sin cambiar las posiciones relativas de sus cajas, y lo guarda. */
+  centrar(clave: string): Promise<void> {
+    const actuales = this.posiciones(clave);
+    if (!actuales || Object.keys(actuales).length === 0) return Promise.resolve();
+    return this.guardar(clave, centrarPosiciones(actuales));
   }
 
   /** `true` si el diagrama tiene alguna posición efectiva. */

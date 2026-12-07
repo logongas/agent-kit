@@ -53,7 +53,7 @@ describe('EstadoPagina', () => {
     posiciones: vi.fn<(clave: string) => null>(() => null),
     personalizada: vi.fn(() => false),
     guardar: vi.fn(),
-    automatica: vi.fn(),
+    centrar: vi.fn(),
   };
 
   async function configurar(modelo: Especificacion) {
@@ -139,10 +139,10 @@ describe('EstadoPagina', () => {
 
   it('la colocación automática se ve solo si hay posiciones personalizadas', async () => {
     const sin = await crear('Cuenta');
-    expect(raiz(sin).querySelector<HTMLElement>('mlt-colocacion-automatica')!.hidden).toBe(true);
+    expect(raiz(sin).querySelector<HTMLElement>('mlt-centrar-diagrama')!.hidden).toBe(true);
     posiciones.personalizada.mockReturnValue(true);
     const con = await crear('Cuenta');
-    expect(raiz(con).querySelector<HTMLElement>('mlt-colocacion-automatica')!.hidden).toBe(false);
+    expect(raiz(con).querySelector<HTMLElement>('mlt-centrar-diagrama')!.hidden).toBe(false);
   });
 
   it('sin entidades con estados enseña «No hay entidades con estados.»', async () => {

@@ -16,6 +16,7 @@ import {
   longitudRuta,
   moverCaja,
   normalizarPosiciones,
+  centrarPosiciones,
   posicionEtiquetas,
   Posiciones,
   puedeRutaPorDebajo,
@@ -891,6 +892,26 @@ describe('moverCaja', () => {
     moverCaja(pos, 'a', origen, { x: -40, y: -40 }, 1);
     expect(pos).toEqual(copia);
     expect(origen).toEqual({ x: 10, y: 10 });
+  });
+});
+
+describe('centrarPosiciones', () => {
+  it('mueve todas lo mismo: la de más a la izquierda a pad y la más alta a arriba', () => {
+    expect(centrarPosiciones({ A: { x: 200, y: 150 }, B: { x: 410.4, y: 90 } }, 30, 40)).toEqual({
+      A: { x: 30, y: 100 },
+      B: { x: 240, y: 40 },
+    });
+  });
+
+  it('también acerca al borde si alguna se ha salido por la izquierda o por arriba', () => {
+    expect(centrarPosiciones({ A: { x: -20, y: -10 }, B: { x: 100, y: 50 } })).toEqual({
+      A: { x: 30, y: 80 },
+      B: { x: 150, y: 140 },
+    });
+  });
+
+  it('sin posiciones devuelve un objeto vacío', () => {
+    expect(centrarPosiciones({})).toEqual({});
   });
 });
 

@@ -5,7 +5,7 @@ import { elegir } from '../../../../core/spec/seleccion';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { clavePosicionesEstados } from '../../../../core/vista/claves-posiciones';
 import { CabeceraPanel } from '../../../../shared/common/cabecera-panel/cabecera-panel';
-import { ColocacionAutomatica } from '../../../../shared/common/colocacion-automatica/colocacion-automatica';
+import { CentrarDiagrama } from '../../../../shared/common/centrar-diagrama/centrar-diagrama';
 import { RevisionProgreso } from '../../../../shared/common/revision-progreso/revision-progreso';
 import { Nota } from '../../../../shared/ui/componentes/nota/nota';
 import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
@@ -17,7 +17,7 @@ import { resumenDeEstados } from './resumen-estados';
 
 /** Vista Estados: la lista de entidades con ciclo de vida y, a la derecha, su diagrama de estados. */
 @Component({
-  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, CabeceraPanel, ColocacionAutomatica, DiagramaEstados, Nota],
+  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, CabeceraPanel, CentrarDiagrama, DiagramaEstados, Nota],
   templateUrl: './estado-pagina.html',
 })
 export class EstadoPagina {

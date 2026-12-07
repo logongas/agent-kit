@@ -18,7 +18,7 @@
       </mlt-vista-partida-item>
     }
     <mlt-cabecera-panel [titulo]="activo().nombre" [clave]="claveDiagrama('entidades', activo())" [sinTotal]="true">
-      <mlt-colocacion-automatica [clave]="clavePosiciones()" />
+      <mlt-centrar-diagrama [clave]="clavePosiciones()" />
     </mlt-cabecera-panel>
     <mlt-diagrama-entidades [diagrama]="activo()" (entidadPulsada)="abrirDetalle($event)" />
   </mlt-vista-partida>

@@ -205,11 +205,11 @@ describe('DiagramaPantallaPagina', () => {
 
   it('el botón de colocación automática solo se ve con posiciones personalizadas', async () => {
     const oculto = await crear({ diagrama: 'Resto' });
-    expect(raiz(oculto).querySelector<HTMLElement>('mlt-colocacion-automatica')!.hidden).toBe(true);
+    expect(raiz(oculto).querySelector<HTMLElement>('mlt-centrar-diagrama')!.hidden).toBe(true);
 
     personalizada.mockReturnValue(true);
     const visible = await crear({ diagrama: 'Resto' });
-    expect(raiz(visible).querySelector<HTMLElement>('mlt-colocacion-automatica')!.hidden).toBe(false);
+    expect(raiz(visible).querySelector<HTMLElement>('mlt-centrar-diagrama')!.hidden).toBe(false);
   });
 
   describe('abrirDetalle', () => {

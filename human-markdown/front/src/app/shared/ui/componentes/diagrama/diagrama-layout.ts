@@ -117,6 +117,8 @@ const DESPLAZAMIENTO_MULTIPLICIDAD = 11;
 const BORDE_AUTOSCROLL = 50;
 const PASO_AUTOSCROLL = 14;
 const ZOOM_MINIMO = 0.6;
+/** Margen del lienzo alrededor del dibujo, si no se pide otro. */
+export const PAD_DIAGRAMA = 30;
 
 const LADOS_POR_RELACION: Record<Relacion, [Lado, Lado]> = {
   right: ['R', 'L'],
@@ -667,6 +669,28 @@ export function normalizarPosiciones(pos: Posiciones): Record<string, Punto> {
   return salida;
 }
 
+/** Distancia (px del lienzo) de la caja más alta al borde de arriba tras «Centrar». */
+export const ARRIBA_CENTRAR = 80;
+
+/**
+ * «Centrar»: mueve todas las cajas lo mismo para que la de más a la izquierda quede a `pad` del borde (como el lienzo
+ * acaba `pad` después de la de más a la derecha, el dibujo queda centrado en horizontal) y la más alta a `arriba` del
+ * borde de arriba. No cambia las posiciones relativas.
+ */
+export function centrarPosiciones(
+  pos: Record<string, Punto>,
+  pad = PAD_DIAGRAMA,
+  arriba = ARRIBA_CENTRAR,
+): Record<string, Punto> {
+  const puntos = Object.values(pos);
+  if (puntos.length === 0) return { ...pos };
+  const dx = pad - Math.min(...puntos.map((p) => p.x));
+  const dy = arriba - Math.min(...puntos.map((p) => p.y));
+  return Object.fromEntries(
+    Object.entries(pos).map(([id, p]) => [id, { x: Math.round(p.x + dx), y: Math.round(p.y + dy) }]),
+  );
+}
+
 /** Hacia dónde desplazarse al arrastrar cerca de un borde: horizontal en el contenedor, vertical en la ventana. */
 export function direccionAutoScroll(
   cx: number,
@@ -732,7 +756,7 @@ export function calcularDiagrama(entrada: EntradaDiagrama): DiagramaCalculado {
   const op = entrada.opciones ?? {};
   const colGap = op.colGap ?? 90;
   const rowGap = op.rowGap ?? 28;
-  const pad = op.pad ?? 30;
+  const pad = op.pad ?? PAD_DIAGRAMA;
   const vertical = !!op.vertical;
   const medirEtiqueta = entrada.medirEtiqueta ?? (() => ({ w: 0, h: 0 }));
 
