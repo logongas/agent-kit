@@ -848,6 +848,7 @@ VISA
 ```wireframe
 P-01 Mis cuentas
 datos: Cuenta
+accion: Cuenta.Leer · al cargar
 fila: [titulo "Mis cuentas"] [boton "Abrir cuenta" -> P-03]
 fila: [tarjeta "ES91 1234 … 3456" "Saldo 1.200,00 €" "Disponible 900,00 €" -> P-02]
 fila: [tarjeta "ES12 1234 … 7781" "Saldo 15,30 €" "Disponible 15,30 €" -> P-02]
@@ -859,18 +860,22 @@ ui: RUI-02 · Las cuentas cerradas se ven en gris, al final de la lista (S-02)
 ```wireframe
 P-02 Detalle de cuenta
 datos: Cuenta, Movimiento, Retencion, Transferencia, Tarjeta
+accion: Cuenta.Leer · al cargar
 fila: [enlace "← Mis cuentas" -> P-01] [titulo "ES91 1234 0000 1100 0012 3456"]
 fila: [dato "Saldo" "1.200,00 €"] [dato "Disponible" "900,00 €"] [boton "Transferir" -> P-04] [boton "Cerrar cuenta" -> P-07]
 fila: [pestanas "Movimientos" "Retenciones" "Transferencias" "Tarjetas"]
 pestana: Movimientos
-fila: [campo "Desde"] [campo "Hasta"] [boton "Buscar"]
+fila: [campo "Desde"] [campo "Hasta"] [boton "Buscar" lanza=Movimiento.Leer]
 fila: [tabla "Fecha" "Concepto" "Importe" "Saldo" alto=5 -> P-06]
 pestana: Retenciones
+accion: Retencion.Leer · al abrir la pestaña Retenciones
 fila: [nota "Solo las pendientes: restan del disponible hasta que VISA las cobra (CC-03)"]
 fila: [tabla "Fecha" "Comercio" "Importe" alto=4]
 pestana: Transferencias
+accion: Transferencia.Leer · al abrir la pestaña Transferencias
 fila: [tabla "Fecha" "Destinatario" "IBAN destino" "Importe" "Concepto" alto=4]
 pestana: Tarjetas
+accion: Tarjeta.Leer · al abrir la pestaña Tarjetas
 fila: [tabla "Número" "Estado" alto=3]
 ui: RUI-03 · Si Desde es posterior a Hasta, se avisa «La fecha Desde no puede ser posterior a Hasta» y no se busca
 ui: RUI-04 · Si no hay movimientos entre esas fechas, la tabla muestra «No hay movimientos entre esas fechas»
@@ -882,7 +887,7 @@ P-03 Abrir cuenta
 datos: Cuenta, Movimiento
 dialogo: Abrir una cuenta nueva
 fila: [texto "La cuenta se abre al momento con 1.000,00 € de regalo."]
-fila: [boton "Cancelar" -> P-01] [boton "Confirmar" -> P-02]
+fila: [boton "Cancelar" -> P-01] [boton "Confirmar" lanza=Cuenta.Crear -> P-02]
 ```
 
 ```wireframe
@@ -893,7 +898,7 @@ fila: [nota "Desde ES91 1234 … 3456 · Disponible 900,00 €"]
 fila: [campo "IBAN destino"]
 fila: [campo "Nombre del destinatario"] | [campo "Importe"]
 fila: [area "Concepto"]
-fila: [boton "Cancelar" -> P-02] [boton "Enviar" -> P-05]
+fila: [boton "Cancelar" -> P-02] [boton "Enviar" lanza=Transferencia.Crear -> P-05]
 ui: RUI-06 · Si Enviar falla, el mensaje de la validación sale junto al campo que la provoca (IBAN o importe) y lo escrito se conserva
 ```
 
@@ -908,6 +913,7 @@ fila: [boton "Volver a la cuenta" -> P-02]
 ```wireframe
 P-06 Detalle de movimiento
 datos: Movimiento
+accion: Movimiento.Leer · al cargar
 fila: [enlace "← Movimientos" -> P-02] [titulo "Movimiento"]
 fila: [dato "Fecha" "03/12/2026 10:14"] [dato "Importe" "−150,00 €"]
 fila: [dato "Concepto" "Alquiler diciembre"] [dato "Saldo resultante" "1.200,00 €"]
@@ -920,7 +926,7 @@ datos: Cuenta, Tarjeta
 dialogo: ¿Cerrar la cuenta ES12 … 7781?
 fila: [texto "Sus 2 tarjetas pasarán a CANCELADA. Esto no se puede deshacer."]
 fila: [nota "Saldo actual 15,30 €: solo se puede cerrar una cuenta con saldo 0 € (VAL-02)"]
-fila: [boton "Cancelar" -> P-02] [boton "Cerrar definitivamente" -> P-01]
+fila: [boton "Cancelar" -> P-02] [boton "Cerrar definitivamente" lanza=Cuenta.Cerrar -> P-01]
 ui: RUI-07 · Si el saldo no es 0 € o hay retenciones pendientes, se explica el motivo y Cerrar definitivamente no se puede pulsar (refleja VAL-02 y VAL-03)
 ```
 
@@ -929,6 +935,8 @@ P-08 Cola de peticiones de VISA
 sistema: VISA
 datos: Retencion
 fila: [cola "Retener 45,00 € · Mercadona" "Cobrar OP-8812" "Retener 12,50 € · Renfe" "Cobrar OP-8790"]
+accion: Retencion.Crear · al llegar una petición «Retener»
+accion: Retencion.Cobrar · al llegar una petición «Cobrar»
 ```
 
 ## Supuestos

@@ -5,6 +5,7 @@ import {
   SpecComponente,
   SpecFilas,
   SpecJson,
+  SpecPaso,
   SpecRegla,
   SpecVista,
 } from '../../api/spec/spec.model';
@@ -83,9 +84,12 @@ export interface Operacion {
 export interface Paso {
   n: string;
   text: string;
-  screen: string | null;
+  /** Pantalla a la que lleva el paso (`-> P-nn`); no confundir con `ocurreEn`. */
+  llevaA: string | null;
   rules: string[];
   accion: { entidad: string; nombre: string } | null;
+  /** Pantalla en la que ocurre (la calcula el back); `null` si no se sabe. */
+  ocurreEn: string | null;
 }
 
 export interface Escenario {
@@ -127,6 +131,19 @@ export interface Affordance {
   destino: string | null;
 }
 
+/** Una línea de las acciones que declara el wireframe: qué operación se lanza y cuándo (puede repetirse la operación). */
+export interface DeclaracionAccion {
+  entidad: string;
+  nombre: string;
+  cuando: string;
+}
+
+/** Acción de pantalla (glosario): una operación que se lanza desde la pantalla, con todos los «cuándo» que declara. */
+export interface AccionDePantalla {
+  operacion: Operacion;
+  cuando: string[];
+}
+
 export interface Pantalla {
   id: string;
   tipo: 'P';
@@ -140,6 +157,8 @@ export interface Pantalla {
   /** Pestaña que enseña este boceto (en las vistas por pestaña). */
   pestana?: string;
   ui: Regla[];
+  /** Operaciones que declara el wireframe, en su orden, con cuándo se lanzan (puede repetirse una operación). */
+  acciones: DeclaracionAccion[];
   affs: Affordance[];
   /** Tiene boceto (si no, solo sale en el breadboard). */
   conBoceto: boolean;
@@ -213,7 +232,6 @@ export interface Revisable {
 }
 
 export const CRUD = ['Crear', 'Leer', 'Modificar', 'Borrar'];
-const ACCION_PANTALLA = /\b(pulsa|toca|selecciona)\b/i;
 
 const lista = <T>(x: T[] | undefined | null): T[] => x ?? [];
 
@@ -305,7 +323,7 @@ export class Especificacion {
           prueba: lista(x.prueba),
           partida: x.partida ?? '',
           pasos: lista(x.pasos).map(pasoDe),
-          espera: lista(x.espera).map((e) => ({ n: '', text: e.texto, screen: e.pantalla ?? null, rules: [], accion: null })),
+          espera: lista(x.espera).map((e) => ({ n: '', text: e.texto, llevaA: e.pantalla ?? null, rules: [], accion: null, ocurreEn: null })),
           raw: x,
         });
       }
@@ -336,6 +354,7 @@ export class Especificacion {
         filasComunes: comunes,
         pestanas,
         ui: lista(p.ui).map((r) => reglaDe(r, { pantalla: p.id })),
+        acciones: lista(p.acciones).map((a) => ({ entidad: a.entidad, nombre: a.nombre, cuando: a.cuando })),
         affs: lista(p.affordances).map(
           (a: SpecAffordance): Affordance => ({ nombre: a.nombre, campo: !!a.campo, extra: a.detalle ?? '', destino: a.destino ?? null }),
         ),
@@ -420,53 +439,30 @@ export class Especificacion {
   reglasDeReq = (rid: string) => this.reglas.filter((r) => r.requisitos.includes(rid));
   casosDePantalla = (pid: string) => this.casos.filter((c) => c.pantallas.includes(pid));
 
-  /* pantallas: dónde ocurre cada paso y todo lo que pasa en una pantalla */
-
-  /** «Pulsa Transferir -> P-04» ocurre en la pantalla anterior y lleva a P-04; «Ve la cuenta nueva -> P-02» ya ocurre en P-02. */
-  pantallaDelPaso(c: CasoUso, i: number): string {
-    let s = c.pantallas[0];
-    i = Math.max(0, i);
-    for (let k = 0; k < Math.min(i, c.pasos.length); k++) if (c.pasos[k].screen) s = c.pasos[k].screen!;
-    const p = c.pasos[i];
-    return p?.screen && !ACCION_PANTALLA.test(p.text) ? p.screen : s;
-  }
-  /** Una alternativa «3b» ocurre en la pantalla del paso 3. */
-  pantallaDeAlternativa = (c: CasoUso, a: Paso) => this.pantallaDelPaso(c, Math.max(0, parseInt(a.n, 10) - 1 || 0));
+  /* pantallas */
 
   breadboard(): Pantalla[] {
     return this.pantallas;
   }
 
-  /** Qué se hace en una pantalla: cada paso que ocurre en ella, con sus alternativas y todas sus reglas. */
-  accionesEnPantalla(pid: string) {
-    return this.casos.flatMap((c) =>
-      c.pasos
-        .filter((_, i) => this.pantallaDelPaso(c, i) === pid)
-        .map((paso) => {
-          const alts = c.alternativas.filter((a) => parseInt(a.n, 10) === parseInt(paso.n, 10));
-          const reglas = [...new Set([...paso.rules, ...alts.flatMap((a) => a.rules)])].map((id) => this.regla(id)).filter((r): r is Regla => !!r);
-          const accion = paso.accion ? this.accion(paso.accion.entidad, paso.accion.nombre) ?? null : null;
-          return { caso: c, paso, alts, reglas, accion };
-        }),
-    );
+  /** Acciones de una pantalla, en orden de primera aparición, una por operación con todos sus «cuándo». */
+  accionesDePantalla(pid: string): AccionDePantalla[] {
+    const porKey = new Map<string, AccionDePantalla>();
+    for (const a of this.pantalla(pid)?.acciones ?? []) {
+      const operacion = this.accion(a.entidad, a.nombre);
+      if (!operacion) continue;
+      const x = porKey.get(operacion.key) ?? porKey.set(operacion.key, { operacion, cuando: [] }).get(operacion.key)!;
+      if (!x.cuando.includes(a.cuando)) x.cuando.push(a.cuando);
+    }
+    return [...porKey.values()];
   }
 
-  /** Operaciones que se lanzan desde una pantalla: las que disparan los pasos de casos de uso que ocurren en ella, sin repetir. */
-  operacionesEnPantalla(pid: string): Operacion[] {
-    const ops = this.accionesEnPantalla(pid)
-      .map((a) => a.accion)
-      .filter((o): o is Operacion => !!o);
-    return [...new Map(ops.map((o) => [o.key, o])).values()];
-  }
-
-  /** Entidades que usa una pantalla: la línea «datos» del boceto o, si no está, lo que «afecta» cada regla de sus acciones. */
+  /** Entidades que usa una pantalla: la línea «datos» del boceto o, si no está, las de las operaciones de sus acciones. */
   datosDePantalla(pid: string): Entidad[] {
     const explicit = this.pantalla(pid)?.datos ?? [];
     const nombres = explicit.length
       ? explicit
-      : this.accionesEnPantalla(pid)
-          .flatMap((a) => [a.accion?.entidad, ...a.reglas.map((r) => r.entidad)])
-          .filter((x): x is string => !!x);
+      : this.accionesDePantalla(pid).map(({ operacion }) => operacion.entidad);
     return [...new Set(nombres)].map((n) => this.entidad(n)).filter((e): e is Entidad => !!e);
   }
 
@@ -594,13 +590,13 @@ export class Especificacion {
     });
     this.estados.forEach((st) => add(`estados:${st.entidad}`, `los estados de ${st.entidad} y sus transiciones`, st.raw));
     this.pantallas.forEach((p) =>
-      add(p.id, `la pantalla ${p.id}: qué hay, dónde, pestañas, datos y adónde lleva cada botón (no sus RUI ni lo que se hace en ella)`, p.raw, p.ui.map((r) => r.id)),
+      add(p.id, `la pantalla ${p.id}: qué hay, dónde, pestañas, datos y adónde lleva cada botón y qué acciones declara y cuándo (no sus RUI ni las validaciones y reglas de esas operaciones)`, p.raw, p.ui.map((r) => r.id)),
     );
-    this.escenarios.forEach((x) => add(x.id, `el escenario ${x.id}: partida, pasos, lo que se espera y lo que prueba`, x.raw));
+    this.escenarios.forEach((x) => add(x.id, `el escenario ${x.id}: partida, pasos, lo que se espera y lo que prueba`, sinOcurreEn(x.raw)));
     this.casos.forEach((c) => {
-      const scrs = [...new Set([...c.pantallas, ...c.pasos.map((p) => p.screen), ...c.alternativas.map((p) => p.screen)].filter((x): x is string => !!x))];
+      const scrs = [...new Set([...c.pantallas, ...c.pasos.map((p) => p.llevaA), ...c.alternativas.map((p) => p.llevaA)].filter((x): x is string => !!x))];
       add(`flujo:${c.id}`, `el dibujo del flujo de ${c.id}`, [c.raw, ...scrs.map(h)]);
-      add(c.id, `el caso de uso ${c.id}: actor, pantallas, pasos, alternativas y operaciones que dispara (no sus reglas ni escenarios)`, c.raw, [
+      add(c.id, `el caso de uso ${c.id}: actor, pantallas, pasos, alternativas y operaciones que dispara (no sus reglas ni escenarios)`, sinOcurreEn(c.raw), [
         `flujo:${c.id}`,
         ...this.escenariosDe(c.id).map((x) => x.id),
       ]);
@@ -643,13 +639,24 @@ function campoDe(c: SpecCampo): Campo {
   return { nombre: c.nombre, tipo, mods, nota: c.nota ?? '', obligatorio: !!c.obligatorio, calculado: !!c.calculado, raw: c };
 }
 
-function pasoDe(p: { n: string; texto: string; pantalla?: string; operacion?: { entidad: string; operacion: string }; reglas?: string[] }): Paso {
+/**
+ * El JSON de un caso de uso o escenario sin el `ocurreEn` de sus pasos, para su huella: lo calcula el back,
+ * no lo escribe la persona, y si cambia la regla no debe invalidar lo revisado (el dibujo del flujo sí lo usa).
+ */
+function sinOcurreEn(raw: unknown): unknown {
+  const sin = (pasos: SpecPaso[] | undefined) => pasos?.map(({ ocurreEn: _, ...p }) => p);
+  const r = raw as { pasos?: SpecPaso[]; alternativas?: SpecPaso[] };
+  return { ...r, pasos: sin(r.pasos), alternativas: sin(r.alternativas) };
+}
+
+function pasoDe(p: SpecPaso): Paso {
   return {
     n: p.n,
     text: p.texto,
-    screen: p.pantalla ?? null,
+    llevaA: p.pantalla ?? null,
     rules: lista(p.reglas),
     accion: p.operacion ? { entidad: p.operacion.entidad, nombre: p.operacion.operacion } : null,
+    ocurreEn: p.ocurreEn ?? null,
   };
 }
 

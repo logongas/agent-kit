@@ -23,6 +23,9 @@
   --ficha-pantalla-boceto-margin-top: var(--mlt-sys-margin-7);
   --ficha-pantalla-pendiente-font-size: var(--mlt-sys-font-size-5);
   --ficha-pantalla-pendiente-line-height: var(--mlt-sys-line-height-normal);
+  --ficha-pantalla-cuando-font-size: var(--mlt-sys-font-size-4);
+  --ficha-pantalla-cuando-color: var(--mlt-sys-color-pizarra-4);
+  --ficha-pantalla-cuando-font-style: italic;
 
   // Estado privado: una sola columna, la separación de los datos va debajo
   --ficha-pantalla-privateState-datos-borde: 0 0 var(--ficha-pantalla-borde-ancho) 0;
@@ -82,6 +85,13 @@
     &:first-child {
       margin-top: 0;
     }
+  }
+
+  // Cuándo se lanza la operación, encima de su caja
+  &__cuando {
+    font-size: var(--ficha-pantalla-cuando-font-size);
+    font-style: var(--ficha-pantalla-cuando-font-style);
+    color: var(--ficha-pantalla-cuando-color);
   }
 
   &__pendiente {

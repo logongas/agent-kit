@@ -3,7 +3,7 @@ import type { CasoUso, Paso } from '../../../../core/spec/modelo';
 /** Un paso como en `spec.md`: `3. Pulsa «Registrarse» [Cliente.Crear] -> P-23`. */
 function lineaDePaso(p: Paso): string {
   const accion = p.accion ? ` [${p.accion.entidad}.${p.accion.nombre}]` : '';
-  const pantalla = p.screen ? ` -> ${p.screen}` : '';
+  const pantalla = p.llevaA ? ` -> ${p.llevaA}` : '';
   return `    ${p.n}. ${p.text}${accion}${pantalla}`;
 }
 

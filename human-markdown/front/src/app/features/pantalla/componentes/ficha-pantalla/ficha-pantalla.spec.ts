@@ -62,6 +62,10 @@ const json: SpecJson = {
           { nombre: 'Retenciones', filas: [[[{ tipo: 'tabla', textos: ['Importe'], alto: 3 }]]] },
         ],
         ui: [{ id: 'RUI-01', texto: 'Si no hay movimientos se avisa' }],
+        acciones: [
+          { entidad: 'Cuenta', nombre: 'Cerrar', cuando: 'al cargar' },
+          { entidad: 'Cuenta', nombre: 'Cerrar', cuando: 'al pulsar un elemento' },
+        ],
       },
       { id: 'P-03', nombre: 'Sin dibujar' },
     ],
@@ -136,7 +140,7 @@ describe('FichaPantalla', () => {
       expect(raiz(fixture).querySelector('[data-ask="datos de P-03"]')).toBeNull();
     });
 
-    it('sin la línea de datos usa las entidades de las reglas de lo que se hace en la pantalla', async () => {
+    it('sin la línea de datos usa las entidades de las operaciones que declara la pantalla', async () => {
       const fixture = await crear('P-02');
       const enlaces = [...raiz(fixture).querySelectorAll('[data-ask="datos de P-02"] a')];
       expect(enlaces.map((a) => a.textContent!.replace('arrow_forward', '').trim())).toEqual(['Cuenta']);
@@ -192,20 +196,28 @@ describe('FichaPantalla', () => {
       expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones')!.getAttribute('data-ask')).toBe('acciones en P-01');
     });
 
-    it('pinta una acción por cada paso de un caso de uso que ocurre en la pantalla', async () => {
-      const fixture = await crear('P-01');
-      const acciones = raiz(fixture).querySelectorAll('mlt-accion-pantalla');
-      expect(acciones.length).toBe(m.accionesEnPantalla('P-01').length);
-      expect(acciones.length).toBeGreaterThan(0);
-      expect(acciones[acciones.length - 1].textContent).toContain('Pulsa Cerrar cuenta');
-      expect(raiz(fixture).textContent).not.toContain('Ningún caso de uso pasa por esta pantalla.');
+    it('cada acción lleva su data-ask con la operación, la pantalla y cuándo', async () => {
+      const fixture = await crear('P-02');
+      expect(raiz(fixture).querySelector('.c-ficha-pantalla__accion')!.getAttribute('data-ask')).toBe(
+        'acción Cuenta.Cerrar de P-02 (al cargar · al pulsar un elemento)',
+      );
     });
 
-    it('sin ningún caso de uso enseña la nota', async () => {
-      const fixture = await crear('P-03');
-      expect(raiz(fixture).querySelector('mlt-accion-pantalla')).toBeNull();
+    it('pinta una caja por operación declarada, con sus «cuándo» encima', async () => {
+      const fixture = await crear('P-02');
+      const acciones = [...raiz(fixture).querySelectorAll('.c-ficha-pantalla__accion')];
+      expect(acciones).toHaveLength(1);
+      expect(acciones[0].querySelector('.c-ficha-pantalla__cuando')!.textContent!.trim()).toBe('al cargar · al pulsar un elemento');
+      expect(acciones[0].querySelectorAll('mlt-operacion')).toHaveLength(1);
+      expect(acciones[0].querySelector('mlt-operacion')!.textContent).toContain('Cerrar');
+      expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones mlt-nota')).toBeNull();
+    });
+
+    it('sin acciones declaradas enseña la nota', async () => {
+      const fixture = await crear('P-01');
+      expect(raiz(fixture).querySelector('mlt-operacion')).toBeNull();
       expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones mlt-nota')!.textContent!.trim()).toBe(
-        'Ningún caso de uso pasa por esta pantalla.',
+        'Esta pantalla no declara ninguna acción.',
       );
     });
   });

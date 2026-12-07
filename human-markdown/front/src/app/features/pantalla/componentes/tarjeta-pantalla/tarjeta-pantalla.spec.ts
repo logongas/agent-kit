@@ -23,6 +23,7 @@ function pantalla(extra: Partial<Pantalla> = {}): Pantalla {
       { nombre: 'Historial', filas: [[[comp('tabla', ['Fecha'])]]] },
     ],
     ui: [],
+    acciones: [],
     affs: [],
     conBoceto: true,
     raw: null,

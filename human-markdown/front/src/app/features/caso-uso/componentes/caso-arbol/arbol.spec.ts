@@ -13,9 +13,12 @@ import {
   unirRects,
 } from './arbol';
 
-const pasoModelo = (texto: string): Paso => ({ n: '1', text: texto, screen: null, rules: [], accion: null });
+const pasoModelo = (texto: string): Paso => ({ n: '1', text: texto, llevaA: null, rules: [], accion: null, ocurreEn: null });
 
 const paso = (n: string, texto: string, pantalla?: string): SpecPaso => ({ n, texto, ...(pantalla ? { pantalla } : {}) });
+
+/** Paso con el `ocurreEn` que manda el back escrito a mano: la regla está solo en el back (ADR-05). */
+const pasoEn = (ocurreEn: string, n: string, texto: string, pantalla?: string): SpecPaso => ({ ...paso(n, texto, pantalla), ocurreEn });
 
 function crear(casos: SpecCasoUso[]): Especificacion {
   const json: SpecJson = {
@@ -105,7 +108,7 @@ describe('pestanaDelPaso', () => {
 
 describe('construirArbol', () => {
   it('caso lineal en una pantalla: un nodo con una nota por paso y sin ramas', () => {
-    const m = crear([caso('CU-01', ['P-01'], [paso('1', 'Escribe el nombre'), paso('2', 'Pulsa Guardar'), paso('3', 'Ve el aviso')])]);
+    const m = crear([caso('CU-01', ['P-01'], [pasoEn('P-01', '1', 'Escribe el nombre'), pasoEn('P-01', '2', 'Pulsa Guardar'), pasoEn('P-01', '3', 'Ve el aviso')])]);
     const raiz = construirArbol(m, m.caso('CU-01')!);
     expect(raiz.pantalla).toBe('P-01');
     expect(raiz.pestana).toBeNull();
@@ -118,7 +121,7 @@ describe('construirArbol', () => {
   });
 
   it('un paso que lleva a otra pantalla abre una rama con ese paso', () => {
-    const m = crear([caso('CU-01', ['P-01', 'P-02'], [paso('1', 'Pulsa Abrir', 'P-02'), paso('2', 'Ve el detalle', 'P-02')])]);
+    const m = crear([caso('CU-01', ['P-01', 'P-02'], [pasoEn('P-01', '1', 'Pulsa Abrir', 'P-02'), pasoEn('P-02', '2', 'Ve el detalle', 'P-02')])]);
     const raiz = construirArbol(m, m.caso('CU-01')!);
     expect(raiz.pantalla).toBe('P-01');
     expect(raiz.notas).toHaveLength(1);
@@ -132,7 +135,7 @@ describe('construirArbol', () => {
   });
 
   it('un paso de lo que se ve en otra pantalla abre una rama sin paso', () => {
-    const m = crear([caso('CU-01', ['P-01', 'P-02'], [paso('1', 'Ve la lista', 'P-01'), paso('2', 'Ve el detalle', 'P-02')])]);
+    const m = crear([caso('CU-01', ['P-01', 'P-02'], [pasoEn('P-01', '1', 'Ve la lista', 'P-01'), pasoEn('P-02', '2', 'Ve el detalle', 'P-02')])]);
     const raiz = construirArbol(m, m.caso('CU-01')!);
     expect(raiz.ramas).toHaveLength(1);
     expect(raiz.ramas[0].paso).toBeNull();
@@ -140,14 +143,14 @@ describe('construirArbol', () => {
   });
 
   it('un paso que no es acción es una nota «entera» sin destino', () => {
-    const m = crear([caso('CU-01', ['P-01'], [paso('1', 'La cuenta se crea')])]);
+    const m = crear([caso('CU-01', ['P-01'], [pasoEn('P-01', '1', 'La cuenta se crea')])]);
     expect(construirArbol(m, m.caso('CU-01')!).notas[0]).toMatchObject({ entera: true, destino: null });
   });
 
   it('el último paso de acción sin siguiente apunta a su pantalla (o a donde está)', () => {
     const m = crear([
-      caso('CU-01', ['P-01'], [paso('1', 'Pulsa Abrir', 'P-02')]),
-      caso('CU-02', ['P-01'], [paso('1', 'Pulsa Guardar')]),
+      caso('CU-01', ['P-01'], [pasoEn('P-01', '1', 'Pulsa Abrir', 'P-02')]),
+      caso('CU-02', ['P-01'], [pasoEn('P-01', '1', 'Pulsa Guardar')]),
     ]);
     const a = construirArbol(m, m.caso('CU-01')!);
     expect(a.notas[0].destino).toBe('P-02');
@@ -163,8 +166,38 @@ describe('construirArbol', () => {
     expect(raiz).toEqual({ pantalla: 'P-03', pestana: null, notas: [], ramas: [] });
   });
 
+  describe('ocurreEn', () => {
+    it('manda ocurreEn aunque el texto diga otra cosa', () => {
+      // Por el texto («Pulsa …») ocurriría en P-01, pero el back dice que en P-02
+      const m = crear([caso('CU-01', ['P-01', 'P-02'], [pasoEn('P-02', '1', 'Pulsa Abrir', 'P-02')])]);
+      const raiz = construirArbol(m, m.caso('CU-01')!);
+      expect(raiz.pantalla).toBe('P-02');
+      expect(raiz.notas.map((n) => n.paso.n)).toEqual(['1']);
+      expect(raiz.ramas).toEqual([]);
+    });
+
+    it('un paso sin ocurreEn se queda en la pantalla en la que se está', () => {
+      const m = crear([caso('CU-01', ['P-01', 'P-02'], [pasoEn('P-01', '1', 'Ve la lista'), paso('2', 'Ve el total'), pasoEn('P-02', '3', 'Ve el detalle')])]);
+      const raiz = construirArbol(m, m.caso('CU-01')!);
+      expect(raiz.notas.map((n) => n.paso.n)).toEqual(['1', '2']);
+      expect(raiz.ramas[0].nodo.pantalla).toBe('P-02');
+    });
+
+    it('sin ocurreEn en el primer paso, la raíz es la primera pantalla del caso', () => {
+      const m = crear([caso('CU-01', ['P-03'], [paso('1', 'Ve la confirmación')])]);
+      expect(construirArbol(m, m.caso('CU-01')!).pantalla).toBe('P-03');
+    });
+
+    it('una acción sin ocurreEn en el paso siguiente apunta a donde lleva', () => {
+      const m = crear([caso('CU-01', ['P-01'], [pasoEn('P-01', '1', 'Pulsa Abrir', 'P-02'), paso('2', 'Ve el detalle')])]);
+      const raiz = construirArbol(m, m.caso('CU-01')!);
+      expect(raiz.notas[0].destino).toBe('P-02');
+      expect(raiz.ramas[0].nodo.notas.map((n) => n.paso.n)).toEqual(['2']);
+    });
+  });
+
   describe('alternativas', () => {
-    const base = [paso('1', 'Pulsa Abrir', 'P-02'), paso('2', 'Pulsa Confirmar', 'P-03'), paso('3', 'Ve la confirmación', 'P-03')];
+    const base = [pasoEn('P-01', '1', 'Pulsa Abrir', 'P-02'), pasoEn('P-02', '2', 'Pulsa Confirmar', 'P-03'), pasoEn('P-03', '3', 'Ve la confirmación', 'P-03')];
 
     it('una alternativa a otra pantalla va en las ramas antes que la normal, y deja su nota', () => {
       const m = crear([caso('CU-01', ['P-01', 'P-02', 'P-03'], base, [paso('2b', 'Saldo insuficiente -> P-01', 'P-01')])]);
@@ -197,7 +230,7 @@ describe('construirArbol', () => {
     });
 
     it('una alternativa de un paso que no existe cuelga de la raíz', () => {
-      const m = crear([caso('CU-01', ['P-01'], [paso('1', 'Pulsa Guardar')], [paso('9z', 'Raro -> P-03', 'P-03')])]);
+      const m = crear([caso('CU-01', ['P-01'], [pasoEn('P-01', '1', 'Pulsa Guardar')], [paso('9z', 'Raro -> P-03', 'P-03')])]);
       const raiz = construirArbol(m, m.caso('CU-01')!);
       expect(raiz.ramas.map((r) => [r.alternativa, r.nodo.pantalla])).toEqual([[true, 'P-03']]);
     });
@@ -205,7 +238,7 @@ describe('construirArbol', () => {
 
   describe('pestañas', () => {
     it('elegir otra pestaña de la misma pantalla abre una rama con la pestaña', () => {
-      const m = crear([caso('CU-01', ['P-02'], [paso('1', 'Selecciona la pestaña Retenciones'), paso('2', 'Ve las retenciones')])]);
+      const m = crear([caso('CU-01', ['P-02'], [pasoEn('P-02', '1', 'Selecciona la pestaña Retenciones'), pasoEn('P-02', '2', 'Ve las retenciones')])]);
       const raiz = construirArbol(m, m.caso('CU-01')!);
       expect(raiz.pantalla).toBe('P-02');
       expect(raiz.pestana).toBeNull();
@@ -217,16 +250,16 @@ describe('construirArbol', () => {
     });
 
     it('elegir la primera pestaña estando ya en ella no abre rama', () => {
-      const m = crear([caso('CU-01', ['P-02'], [paso('1', 'Selecciona la pestaña Datos'), paso('2', 'Ve los datos')])]);
+      const m = crear([caso('CU-01', ['P-02'], [pasoEn('P-02', '1', 'Selecciona la pestaña Datos'), pasoEn('P-02', '2', 'Ve los datos')])]);
       expect(construirArbol(m, m.caso('CU-01')!).ramas).toEqual([]);
     });
 
     it('volver a la primera pestaña deja pestaña null en el nodo', () => {
       const m = crear([
         caso('CU-01', ['P-02'], [
-          paso('1', 'Selecciona la pestaña Retenciones'),
-          paso('2', 'Selecciona la pestaña Datos'),
-          paso('3', 'Ve los datos'),
+          pasoEn('P-02', '1', 'Selecciona la pestaña Retenciones'),
+          pasoEn('P-02', '2', 'Selecciona la pestaña Datos'),
+          pasoEn('P-02', '3', 'Ve los datos'),
         ]),
       ]);
       const segunda = construirArbol(m, m.caso('CU-01')!).ramas[0].nodo;
@@ -236,7 +269,7 @@ describe('construirArbol', () => {
 
     it('seguir en la pestaña ya elegida no abre otra rama', () => {
       const m = crear([
-        caso('CU-01', ['P-02'], [paso('1', 'Selecciona la pestaña Retenciones'), paso('2', 'Marca retenciones en Retenciones')]),
+        caso('CU-01', ['P-02'], [pasoEn('P-02', '1', 'Selecciona la pestaña Retenciones'), pasoEn('P-02', '2', 'Marca retenciones en Retenciones')]),
       ]);
       const segunda = construirArbol(m, m.caso('CU-01')!).ramas[0].nodo;
       expect(segunda.ramas).toEqual([]);

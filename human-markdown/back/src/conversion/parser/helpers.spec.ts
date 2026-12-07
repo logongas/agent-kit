@@ -17,6 +17,8 @@ import {
   tree,
   unquote,
   type NodoArbol,
+  leerEntidadOperacion,
+  PATRON_ENTIDAD_OPERACION,
 } from './helpers.js';
 
 const FIXTURE = join(
@@ -1024,5 +1026,42 @@ describe('claveSeccion', () => {
         'casos-de-uso',
       ]),
     );
+  });
+});
+
+describe('leerEntidadOperacion y PATRON_ENTIDAD_OPERACION', () => {
+  it('lee Entidad.Operación entero, con espacios en la operación y recortado', () => {
+    expect(leerEntidadOperacion(' Cuenta.Crear ')).toEqual({
+      entidad: 'Cuenta',
+      nombre: 'Crear',
+    });
+    expect(leerEntidadOperacion('Cuenta.Dar de baja')).toEqual({
+      entidad: 'Cuenta',
+      nombre: 'Dar de baja',
+    });
+    expect(leerEntidadOperacion('Retención.Leer')).toBeNull();
+    expect(leerEntidadOperacion('Ñu.Óptimo')).toEqual({
+      entidad: 'Ñu',
+      nombre: 'Óptimo',
+    });
+  });
+
+  it('null si no es todo Entidad.Operación', () => {
+    for (const t of [
+      '',
+      'Cuenta',
+      'cuenta.Crear',
+      'Cuenta.crear',
+      '[Cuenta.Crear]',
+      'Cuenta.Crear -> P-01',
+    ])
+      expect(leerEntidadOperacion(t), t).toBeNull();
+  });
+
+  it('el patrón tiene dos grupos: entidad y operación', () => {
+    const m = 'x [A.B c] y'.match(
+      new RegExp(`\\[${PATRON_ENTIDAD_OPERACION}\\]`),
+    );
+    expect([m?.[1], m?.[2]]).toEqual(['A', 'B c']);
   });
 });

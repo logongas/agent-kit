@@ -45,6 +45,10 @@ const PROTOTIPO = JSON.parse(
   readFileSync(join(FIXTURES, 'prototipo-bloques.json'), 'utf8'),
 ) as { pantallas: { id: string; nombre: string }[] };
 
+/** Pantalla sin `acciones`, que no existía en el prototipo. */
+const sinAcciones = (p: object) =>
+  Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'acciones'));
+
 const parseDelFixture = (cabecera: string) => {
   const { lines, linea } = bloque('wireframe', cabecera);
   return parseWireframe(lines, linea);
@@ -55,7 +59,9 @@ describe('parseWireframe: bloques reales de banco-cuentas (modelo del prototipo,
     expect(PROTOTIPO.pantallas).toHaveLength(8);
     for (const esperada of PROTOTIPO.pantallas)
       expect(
-        sinLineas(parseDelFixture(`${esperada.id} ${esperada.nombre}`)),
+        sinLineas(
+          sinAcciones(parseDelFixture(`${esperada.id} ${esperada.nombre}`)),
+        ),
         esperada.id,
       ).toEqual(esperada);
   });
@@ -75,14 +81,14 @@ describe('parseWireframe: bloques reales de banco-cuentas (modelo del prototipo,
           textos: ['Mis cuentas'],
           alto: 0,
           destino: null,
-          linea: 851,
+          linea: 852,
         },
         {
           tipo: 'boton',
           textos: ['Abrir cuenta'],
           alto: 0,
           destino: 'P-03',
-          linea: 851,
+          linea: 852,
         },
       ],
     ]);
@@ -91,7 +97,7 @@ describe('parseWireframe: bloques reales de banco-cuentas (modelo del prototipo,
       textos: ['ES91 1234 … 3456', 'Saldo 1.200,00 €', 'Disponible 900,00 €'],
       alto: 0,
       destino: 'P-02',
-      linea: 852,
+      linea: 853,
     });
     expect(p.ui.map((r) => [r.id, r.tipo, r.pantalla])).toEqual([
       ['RUI-01', 'RUI', 'P-01'],
@@ -104,7 +110,7 @@ describe('parseWireframe: bloques reales de banco-cuentas (modelo del prototipo,
       ejemplos: [],
       requisitos: [],
       pantalla: 'P-01',
-      linea: 856,
+      linea: 857,
       nombre:
         'Las cuentas cerradas se ven en gris, al final de la lista (S-02)',
     });
@@ -130,7 +136,7 @@ describe('parseWireframe: bloques reales de banco-cuentas (modelo del prototipo,
       textos: ['Fecha', 'Concepto', 'Importe', 'Saldo'],
       alto: 5,
       destino: 'P-06',
-      linea: 867,
+      linea: 869,
     });
     expect(p.ui.map((r) => r.id)).toEqual(['RUI-03', 'RUI-04', 'RUI-05']);
   });
@@ -151,7 +157,7 @@ describe('parseWireframe: bloques reales de banco-cuentas (modelo del prototipo,
           textos: ['Nombre del destinatario'],
           alto: 0,
           destino: null,
-          linea: 894,
+          linea: 899,
         },
       ],
       [
@@ -160,7 +166,7 @@ describe('parseWireframe: bloques reales de banco-cuentas (modelo del prototipo,
           textos: ['Importe'],
           alto: 0,
           destino: null,
-          linea: 894,
+          linea: 899,
         },
       ],
     ]);
@@ -185,6 +191,7 @@ describe('parseWireframe: casos límite', () => {
       filas: [],
       ui: [],
       pestanas: [],
+      acciones: [],
       linea: 1,
       lineaSistema: undefined,
       lineaDatos: undefined,
@@ -407,6 +414,234 @@ describe('parseWireframe: errores', () => {
     const e = error(() => parseWireframe(roto, linea));
     expect(e.linea).toBe(linea + 10);
     expect(e.mensaje).toMatch(/pestan:/);
+  });
+});
+
+describe('parseWireframe: acciones de pantalla', () => {
+  const acciones = (...filas: string[]) =>
+    parseWireframe(['P-09 V', ...filas], 1).acciones;
+
+  it('sin lanza= ni accion: no hay acciones', () => {
+    expect(acciones('fila: [boton "A" -> P-02]')).toEqual([]);
+  });
+
+  it('lanza= en un componente: la operación, el cuándo de su tipo y la línea de la fila', () => {
+    expect(acciones('fila: [boton "Buscar" lanza=Movimiento.Leer]')).toEqual([
+      {
+        entidad: 'Movimiento',
+        nombre: 'Leer',
+        cuando: 'al pulsar «Buscar»',
+        linea: 2,
+      },
+    ]);
+  });
+
+  it('lanza= no cambia el resto del componente', () => {
+    const p = parseWireframe(
+      ['P-09 V', 'fila: [tabla "A" "B" lanza=Retencion.Leer -> P-07 alto=3]'],
+      1,
+    );
+    expect(p.filas[0][0][0]).toEqual({
+      tipo: 'tabla',
+      textos: ['A', 'B'],
+      alto: 3,
+      destino: 'P-07',
+      linea: 2,
+    });
+  });
+
+  it('lanza= en cualquier posición después del tipo', () => {
+    for (const comp of [
+      '[boton lanza=Cuenta.Cerrar "X" -> P-02]',
+      '[boton "X" lanza=Cuenta.Cerrar -> P-02]',
+      '[boton "X" -> P-02 lanza=Cuenta.Cerrar]',
+      '[boton "X" alto=2 lanza=Cuenta.Cerrar]',
+    ])
+      expect(acciones(`fila: ${comp}`), comp).toEqual([
+        {
+          entidad: 'Cuenta',
+          nombre: 'Cerrar',
+          cuando: 'al pulsar «X»',
+          linea: 2,
+        },
+      ]);
+  });
+
+  it('el cuándo de cada tipo, con texto (el primero) y sin él', () => {
+    const casos: [string, string, string][] = [
+      ['boton', 'al pulsar «X»', 'al pulsar'],
+      ['enlace', 'al pulsar «X»', 'al pulsar'],
+      ['menu', 'al pulsar «X»', 'al pulsar'],
+      ['titulo', 'al pulsar «X»', 'al pulsar'],
+      ['texto', 'al pulsar «X»', 'al pulsar'],
+      ['nota', 'al pulsar «X»', 'al pulsar'],
+      ['dato', 'al pulsar «X»', 'al pulsar'],
+      ['imagen', 'al pulsar «X»', 'al pulsar'],
+      ['campo', 'al cambiar «X»', 'al cambiar'],
+      ['area', 'al cambiar «X»', 'al cambiar'],
+      ['editor', 'al cambiar «X»', 'al cambiar'],
+      ['selector', 'al cambiar «X»', 'al cambiar'],
+      ['check', 'al cambiar «X»', 'al cambiar'],
+      ['dialogo', 'al abrir «X»', 'al abrir'],
+    ];
+    for (const [tipo, conTexto, sinTexto] of casos) {
+      expect(
+        acciones(`fila: [${tipo} "X" "Y" lanza=A.B]`)[0].cuando,
+        tipo,
+      ).toBe(conTexto);
+      expect(acciones(`fila: [${tipo} lanza=A.B]`)[0].cuando, tipo).toBe(
+        sinTexto,
+      );
+    }
+  });
+
+  it('tabla, lista, tarjeta, pestanas y cola nunca nombran un texto', () => {
+    const casos: [string, string][] = [
+      ['tabla', 'al pulsar un elemento'],
+      ['lista', 'al pulsar un elemento'],
+      ['tarjeta', 'al pulsar un elemento'],
+      ['pestanas', 'al cambiar de pestaña'],
+      ['cola', 'al llegar una petición'],
+    ];
+    for (const [tipo, cuando] of casos) {
+      expect(acciones(`fila: [${tipo} "X" "Y" lanza=A.B]`)[0].cuando).toBe(
+        cuando,
+      );
+      expect(acciones(`fila: [${tipo} lanza=A.B]`)[0].cuando).toBe(cuando);
+    }
+  });
+
+  it('línea accion: con su cuándo, que puede llevar «·»; la operación puede llevar espacios', () => {
+    expect(
+      acciones(
+        'accion: Cuenta.Leer · al cargar',
+        'accion:  Cuenta.Dar de baja  ·  al volver · desde P-03 ',
+      ),
+    ).toEqual([
+      { entidad: 'Cuenta', nombre: 'Leer', cuando: 'al cargar', linea: 2 },
+      {
+        entidad: 'Cuenta',
+        nombre: 'Dar de baja',
+        cuando: 'al volver · desde P-03',
+        linea: 3,
+      },
+    ]);
+  });
+
+  it('las acciones salen en orden: de arriba abajo, de izquierda a derecha, filas y accion: mezcladas', () => {
+    const r = acciones(
+      'fila: [titulo "T"] [boton "A" lanza=E.Uno] | [boton "B" lanza=E.Dos]',
+      'accion: E.Tres · al cargar',
+      'fila: [campo "C" lanza=E.Cuatro]',
+    );
+    expect(r.map((a) => [a.nombre, a.linea])).toEqual([
+      ['Uno', 2],
+      ['Dos', 2],
+      ['Tres', 3],
+      ['Cuatro', 4],
+    ]);
+  });
+
+  it('una misma operación puede salir varias veces', () => {
+    expect(
+      acciones('fila: [boton "A" lanza=E.X]', 'accion: E.X · al cargar').map(
+        (a) => a.cuando,
+      ),
+    ).toEqual(['al pulsar «A»', 'al cargar']);
+  });
+
+  it('en una pestaña: la acción es de la pantalla, no de la pestaña', () => {
+    const p = parseWireframe(
+      [
+        'P-09 V',
+        'fila: [titulo "T"]',
+        'pestana: Uno',
+        'fila: [boton "A" lanza=E.Uno]',
+        'pestana: Dos',
+        'accion: E.Dos · al cargar la pestaña',
+        'fila: [boton "B" lanza=E.Tres]',
+      ],
+      1,
+    );
+    expect(p.acciones.map((a) => a.nombre)).toEqual(['Uno', 'Dos', 'Tres']);
+    expect(p.pestanas[0]).not.toHaveProperty('acciones');
+  });
+
+  it('vale en un diálogo y en una cola de peticiones', () => {
+    const d = parseWireframe(
+      ['P-09 V', 'dialogo: Confirmar', 'fila: [boton "Sí" lanza=E.Borrar]'],
+      1,
+    );
+    expect(d.acciones.map((a) => a.nombre)).toEqual(['Borrar']);
+    const s = parseWireframe(
+      [
+        'P-09 V',
+        'sistema: VISA',
+        'fila: [cola "Retener" "Cobrar" lanza=Retencion.Crear]',
+        'accion: Retencion.Cobrar · al llegar una petición de cobro',
+      ],
+      1,
+    );
+    expect(s.acciones.map((a) => [a.nombre, a.cuando])).toEqual([
+      ['Crear', 'al llegar una petición'],
+      ['Cobrar', 'al llegar una petición de cobro'],
+    ]);
+  });
+
+  it('error: un componente con dos lanza=', () => {
+    const e = error(() =>
+      parseWireframe(['P-01 A', 'fila: [boton "X" lanza=A.B lanza=A.C]'], 5),
+    );
+    expect(e.linea).toBe(6);
+    expect(e.mensaje).toMatch(/más de un «lanza=»/);
+  });
+
+  it('error: lanza= que no es Entidad.Operación', () => {
+    for (const malo of [
+      'lanza=',
+      'lanza=Cuenta',
+      'lanza=cuenta.Leer',
+      'lanza=Cuenta.leer',
+      'lanza=Cuenta.Leer->P-02',
+      'lanza=[Cuenta.Leer',
+    ]) {
+      const e = error(() =>
+        parseWireframe(['P-01 A', 'datos: X', `fila: [boton "X" ${malo}]`], 5),
+      );
+      expect(e.linea, malo).toBe(7);
+      expect(e.mensaje, malo).toMatch(/lanza=Entidad\.Operación/);
+    }
+  });
+
+  it('error: accion: sin cuándo o con el cuándo vacío', () => {
+    for (const malo of [
+      'accion: Cuenta.Leer',
+      'accion: Cuenta.Leer ·',
+      'accion: Cuenta.Leer ·   ',
+      'accion:',
+    ]) {
+      const e = error(() => parseWireframe(['P-01 A', malo], 5));
+      expect(e.linea, malo).toBe(6);
+      expect(e.mensaje, malo).toMatch(/falta cuándo/);
+    }
+  });
+
+  it('error: accion: que no es Entidad.Operación', () => {
+    for (const malo of [
+      'accion: Cuenta · al cargar',
+      'accion: · al cargar',
+      'accion: [Cuenta.Leer] · al cargar',
+      'accion: cuenta.leer · al cargar',
+    ]) {
+      const e = error(() => parseWireframe(['P-01 A', malo], 5));
+      expect(e.linea, malo).toBe(6);
+      expect(e.mensaje, malo).toMatch(/Entidad\.Operación/);
+    }
+  });
+
+  it('el error de línea no reconocida nombra accion:', () => {
+    const e = error(() => parseWireframe(['P-01 A', 'acciones: X'], 5));
+    expect(e.mensaje).toMatch(/accion:/);
   });
 });
 

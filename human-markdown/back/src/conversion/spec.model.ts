@@ -157,6 +157,11 @@ export interface SpecPaso {
   texto: string;
   /** `P-nn`. */
   pantalla?: string;
+  /**
+   * `P-nn` en la que ocurre el paso, calculada por el back
+   * (`pantalla-del-paso.ts`). Falta si el caso de uso no tiene pantallas.
+   */
+  ocurreEn?: string;
   operacion?: { entidad: string; operacion: string };
   /** `[VAL-nn]` explícitas en el paso. */
   reglas?: string[];
@@ -229,6 +234,15 @@ export interface SpecAffordance {
   destino?: string;
 }
 
+/** Operación de entidad que se lanza desde una pantalla y cuándo. */
+export interface SpecAccionPantalla {
+  entidad: string;
+  /** Nombre de la operación. */
+  nombre: string;
+  /** «al cargar», «al pulsar «Buscar»»… */
+  cuando: string;
+}
+
 export interface SpecPantalla {
   id: string;
   nombre: string;
@@ -237,6 +251,8 @@ export interface SpecPantalla {
   /** Si está, la pantalla es un diálogo con este título. */
   dialogo?: string;
   datos?: string[];
+  /** Operaciones que declara el wireframe (`lanza=` o `accion:`), en orden. */
+  acciones?: SpecAccionPantalla[];
   affordances?: SpecAffordance[];
   filas?: SpecFila[];
   pestanas?: { nombre: string; filas: SpecFila[] }[];

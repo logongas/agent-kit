@@ -4,12 +4,13 @@ description: Las palabras de human-markdown (especificación, entidad, regla, re
 
 # Glosario
 
+- **Acción de pantalla**: una operación de entidad que se hace en una pantalla, con cuándo se lanza (al cargar, al pulsar «Buscar»…). La declara el boceto de la pantalla; la operación sigue siendo de su entidad, con sus validaciones y reglas. Un paso de un caso de uso solo puede disparar las acciones de la pantalla en la que ocurre.
 - **Actor**: quien usa el sistema que se especifica. Puede ser una persona o un sistema externo sin pantallas (como VISA).
 - **Agente**: Claude Code abierto en un panel de herdr. Escribe la especificación y el diseño y atiende las peticiones de cambio.
 - **Alternativa**: camino de un caso de uso que no es el principal ni el fallo de una regla (cancelar, volver…). Se numera con el paso del que sale y una letra desde la b (`2b`).
 - **Breadboard**: flujo entre pantallas: qué lugares hay, qué se puede hacer en cada uno y adónde lleva. No dice nada del aspecto.
 - **Campo calculado (`CC`)**: valor de una entidad que pone el sistema y nadie escribe.
-- **Caso de uso (`CU-nn`)**: lo que hace un actor paso a paso, con las pantallas por las que pasa y la operación que dispara cada paso.
+- **Caso de uso (`CU-nn`)**: lo que hace un actor paso a paso, con las pantallas por las que pasa y la operación que dispara cada paso. Cada paso ocurre en una pantalla y solo dispara una acción de esa pantalla.
 - **Cola**: lo que tiene en lugar de pantalla un actor sin pantallas: las peticiones que deja, atendidas una tras otra.
 - **Diagrama parcial**: subconjunto con nombre de las entidades o de las pantallas, para cuando el diagrama completo no se entiende.
 - **Diseño**: `design/design.md`. Cuenta cómo se construye lo especificado: tecnologías, C4, clases, datos, secuencias, estados, decisiones y cobertura de requisitos.
@@ -21,7 +22,7 @@ description: Las palabras de human-markdown (especificación, entidad, regla, re
 - **Intención**: `intent.md`. Lo que escribe la persona, sin formato, para que el agente haga la especificación.
 - **Operación**: lo que se puede hacer con una entidad (`Cuenta · Crear`). Las básicas son Crear, Leer, Modificar y Borrar; lo que no se declara no se permite.
 - **Panel**: el sitio de herdr donde está abierto un agente. Se identifica con un id como `w11:p2`.
-- **Pantalla (`P-nn`)**: boceto de baja fidelidad (wireframe) de una pantalla del sistema que se especifica, con adónde lleva cada botón.
+- **Pantalla (`P-nn`)**: boceto de baja fidelidad (wireframe) de una pantalla del sistema que se especifica, con adónde lleva cada botón y sus acciones de pantalla.
 - **Pendiente**: los supuestos y las preguntas abiertas que la persona aún tiene que decidir.
 - **Persona**: quien usa la app: escribe la intención, revisa y pide cambios.
 - **Petición de cambio**: lo que la persona pide al agente desde la app sobre una pieza concreta, con la ruta de esa pieza.

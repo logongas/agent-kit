@@ -310,6 +310,7 @@
         "n": { "type": "string", "pattern": "^\\d+[b-z]?$", "description": "1, 2, 3… En las alternativas, el paso del que salen y una letra desde la b (2b). La rama principal «2a» la deduce la vista." },
         "texto": { "$ref": "#/$defs/texto" },
         "pantalla": { "$ref": "#/$defs/idP", "description": "-> P-nn: a qué pantalla lleva (o en cuál ocurre, si el paso no es pulsar/tocar/seleccionar)." },
+        "ocurreEn": { "$ref": "#/$defs/idP", "description": "Pantalla en la que ocurre el paso, calculada por el back. Falta si el caso de uso no tiene pantallas." },
         "operacion": { "$ref": "#/$defs/refOperacion" },
         "reglas": { "type": "array", "items": { "$ref": "#/$defs/idRegla" }, "description": "[VAL-nn] explícitas en el paso." }
       }
@@ -374,7 +375,21 @@
         "nombre": { "$ref": "#/$defs/texto" },
         "sistema": { "type": "string", "description": "Si está, no es una pantalla sino la cola de peticiones de ese actor (VISA): se dibuja sin marco de ventana." },
         "dialogo": { "type": "string", "description": "Si está, la pantalla es un diálogo con este título." },
-        "datos": { "type": "array", "items": { "$ref": "#/$defs/nombreEntidad" }, "description": "Entidades que usa. Si falta, se deducen de las reglas de sus pasos." },
+        "datos": { "type": "array", "items": { "$ref": "#/$defs/nombreEntidad" }, "description": "Entidades que usa. Si falta, se deducen de las operaciones que declara la pantalla y de sus reglas." },
+        "acciones": {
+          "type": "array",
+          "description": "Operaciones de entidad que se lanzan desde la pantalla (lanza= o accion: del wireframe), en orden, con cuándo se lanzan.",
+          "items": {
+            "type": "object",
+            "required": ["entidad", "nombre", "cuando"],
+            "additionalProperties": false,
+            "properties": {
+              "entidad": { "type": "string" },
+              "nombre": { "type": "string" },
+              "cuando": { "type": "string" }
+            }
+          }
+        },
         "affordances": { "type": "array", "items": { "$ref": "#/$defs/affordance" }, "description": "Lo que el usuario puede hacer (breadboard)." },
         "filas": { "type": "array", "items": { "$ref": "#/$defs/fila" }, "description": "Boceto (wireframe). Si hay pestañas, lo común a todas." },
         "pestanas": {

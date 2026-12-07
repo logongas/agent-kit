@@ -21,6 +21,7 @@ function pantalla(extra: Partial<Pantalla> = {}): Pantalla {
     filasComunes: [],
     pestanas: [],
     ui: [],
+    acciones: [],
     affs: [],
     conBoceto: true,
     raw: null,

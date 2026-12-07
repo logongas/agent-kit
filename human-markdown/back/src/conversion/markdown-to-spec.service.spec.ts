@@ -608,13 +608,14 @@ describe('MarkdownToSpecService: casos de uso y escenarios', () => {
     });
   });
 
-  it('los pasos llevan n, texto, pantalla y operación; el paso con alternativas pierde la letra a', () => {
+  it('los pasos llevan n, texto, pantalla, ocurreEn y operación; el paso con alternativas pierde la letra a', () => {
     const [cu1] = casos();
     expect(cu1.pasos).toEqual([
-      { n: '1', texto: 'Entra', pantalla: 'P-01' },
+      { n: '1', texto: 'Entra', pantalla: 'P-01', ocurreEn: 'P-01' },
       {
         n: '2',
         texto: 'Confirma',
+        ocurreEn: 'P-01',
         operacion: { entidad: 'Cuenta', operacion: 'Crear' },
       },
     ]);
@@ -623,7 +624,7 @@ describe('MarkdownToSpecService: casos de uso y escenarios', () => {
   it('las alternativas conservan su letra (2b)', () => {
     const [cu1] = casos();
     expect(cu1.alternativas).toEqual([
-      { n: '2b', texto: 'Cancela', pantalla: 'P-01' },
+      { n: '2b', texto: 'Cancela', pantalla: 'P-01', ocurreEn: 'P-01' },
     ]);
   });
 
@@ -648,10 +649,11 @@ describe('MarkdownToSpecService: casos de uso y escenarios', () => {
       prueba: ['RN-01', 'CC-01'],
       partida: 'Ana sin cuentas',
       pasos: [
-        { n: '1', texto: 'Ana entra', pantalla: 'P-01' },
+        { n: '1', texto: 'Ana entra', pantalla: 'P-01', ocurreEn: 'P-01' },
         {
           n: '2',
           texto: 'Pulsa Confirmar',
+          ocurreEn: 'P-01',
           operacion: { entidad: 'Cuenta', operacion: 'Crear' },
         },
       ],
@@ -682,6 +684,80 @@ describe('MarkdownToSpecService: casos de uso y escenarios', () => {
       ),
     );
     expect(json.casosUso[0]).not.toHaveProperty('escenarios');
+  });
+
+  it('ocurreEn sigue la regla de pantalla-del-paso en pasos, alternativas y escenarios', () => {
+    const json = convertir(
+      doc(
+        CABECERA,
+        bloque(
+          'caso-uso',
+          'CU-05 · Navegar',
+          '  actor: A',
+          '  pantallas: P-01, P-02, P-03',
+          '  pasos:',
+          '    1. Entra',
+          '    2. Pulsa «Ver» -> P-02',
+          '    3. Va al detalle -> P-03',
+          '    4. Mira',
+          '  alternativas:',
+          '    2b. Cancela',
+          '    4b. Vuelve',
+        ),
+        bloque(
+          'escenario',
+          'ESC-05 · Navega',
+          '  caso: CU-05',
+          '  tipo: feliz',
+          '  partida: Sin nada',
+          '  pasos:',
+          '    1. Toca «Ver» -> P-02',
+          '    2. Mira',
+          '  espera:',
+          '    - Ve el detalle',
+        ),
+      ),
+    );
+    const [cu] = json.casosUso;
+    expect(cu.pasos.map((p: any) => p.ocurreEn)).toEqual([
+      'P-01',
+      'P-01',
+      'P-03',
+      'P-03',
+    ]);
+    expect(cu.alternativas.map((p: any) => [p.n, p.ocurreEn])).toEqual([
+      ['2b', 'P-01'],
+      ['4b', 'P-03'],
+    ]);
+    expect(cu.escenarios[0].pasos.map((p: any) => p.ocurreEn)).toEqual([
+      'P-01',
+      'P-02',
+    ]); // y el JSON, con ocurreEn en los tres sitios, valida con el schema
+    expect(new SpecValidatorService().validar(json)).toEqual([]);
+  });
+
+  it('sin pantallas en el caso de uso, ni sus pasos ni sus alternativas ni sus escenarios llevan ocurreEn', () => {
+    const cu2 = casos()[1];
+    expect(cu2.pasos[0]).not.toHaveProperty('ocurreEn');
+    expect(cu2.escenarios[0].pasos[0]).not.toHaveProperty('ocurreEn');
+    const json = convertir(
+      doc(
+        CABECERA,
+        bloque(
+          'caso-uso',
+          'CU-06 · Sin pantallas',
+          '  actor: A',
+          '  pasos:',
+          '    1. Hace -> P-01',
+          '    2. Sigue',
+          '  alternativas:',
+          '    2b. Cancela',
+        ),
+      ),
+    );
+    const cu = json.casosUso[0];
+    for (const p of [...cu.pasos, ...cu.alternativas])
+      expect(p).not.toHaveProperty('ocurreEn');
   });
 });
 
@@ -724,8 +800,9 @@ const PANTALLAS = doc(
     'wireframe',
     'P-01 Mis cuentas',
     'datos: Cuenta',
-    'fila: [titulo "Mis cuentas"] [boton "Abrir" -> P-03]',
-    'fila: [tabla "Fecha" "Importe" alto=5 -> P-02]',
+    'fila: [titulo "Mis cuentas"] [boton "Abrir" lanza=Cuenta.Crear -> P-03]',
+    'accion: Cuenta.Leer · al cargar',
+    'fila: [tabla "Fecha" "Importe" alto=5 -> P-02 lanza=Movimiento.Leer]',
     'ui: RUI-01 · Si no hay cuentas se avisa',
   ),
   bloque(
@@ -839,6 +916,29 @@ describe('MarkdownToSpecService: pantallas', () => {
       [[{ tipo: 'campo', textos: ['Desde'] }]],
     ]);
     expect(lista[2].sistema).toBe('VISA');
+  });
+
+  it('acciones: entidad, nombre y cuándo, en orden de aparición y sin línea', () => {
+    expect(pantallas().lista[0].acciones).toEqual([
+      { entidad: 'Cuenta', nombre: 'Crear', cuando: 'al pulsar «Abrir»' },
+      { entidad: 'Cuenta', nombre: 'Leer', cuando: 'al cargar' },
+      {
+        entidad: 'Movimiento',
+        nombre: 'Leer',
+        cuando: 'al pulsar un elemento',
+      },
+    ]);
+  });
+
+  it('una pantalla sin acciones (o solo del breadboard) no emite la clave acciones', () => {
+    const lista = pantallas().lista;
+    expect(lista[1]).not.toHaveProperty('acciones');
+    expect(lista[3]).not.toHaveProperty('acciones');
+  });
+
+  it('las pantallas con acciones validan con el schema', () => {
+    const { json } = servicioArmado.convertir(doc(CABECERA, PANTALLAS));
+    expect(new SpecValidatorService().validar(json)).toEqual([]);
   });
 
   it('texto del breadboard y diagramas de pantallas', () => {
@@ -1198,6 +1298,7 @@ describe('MarkdownToSpecService: validaciones semánticas', () => {
         'P-01 Inicio',
         'datos: Cuenta',
         'fila: [boton "Ir" -> P-01]',
+        'accion: Cuenta.Leer · al cargar',
         'ui: RUI-01 · Aviso',
       ),
     );

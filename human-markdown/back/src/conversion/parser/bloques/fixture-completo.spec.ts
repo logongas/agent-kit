@@ -90,7 +90,11 @@ describe('banco-cuentas completo con el registro por defecto de parseSpec', () =
   });
 
   it('las pantallas (wireframes) coinciden con las del prototipo', () => {
-    expect(sinLineas(modelo.pantallas)).toEqual(PROTOTIPO.pantallas);
+    // `acciones` (acciones de pantalla) no existía en el prototipo
+    const sinAcciones = modelo.pantallas.map((p) =>
+      Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'acciones')),
+    );
+    expect(sinLineas(sinAcciones)).toEqual(PROTOTIPO.pantallas);
   });
 
   it('todo escenario apunta a un caso de uso que existe', () => {

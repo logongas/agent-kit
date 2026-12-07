@@ -29,6 +29,11 @@ import type {
   PasoIntermedio,
   ReglaIntermedia,
 } from './parser/helpers.js';
+import {
+  pantallasDeAlternativas,
+  pantallasDeEscenario,
+  pantallasDePasos,
+} from './pantalla-del-paso.js';
 import { parseSpec } from './parser/parse-spec.js';
 import { SpecSemanticaService } from './spec-semantica.service.js';
 import type { SpecJson, SpecVista } from './spec.model.js';
@@ -172,16 +177,25 @@ function operacion(a: AccionIntermedia) {
   return o;
 }
 
-const paso = (p: PasoIntermedio) => ({
+/**
+ * Paso del JSON. `ocurreEn` es la pantalla en la que ocurre (de
+ * `pantalla-del-paso.ts`); `null` si no se puede calcular, y `limpiar` la quita.
+ */
+const paso = (p: PasoIntermedio, ocurreEn: string | null) => ({
   n: p.n.replace(/a$/, ''),
   texto: p.text,
   pantalla: p.screen,
+  ocurreEn,
   operacion: p.accion && {
     entidad: p.accion.entidad,
     operacion: p.accion.nombre,
   },
   reglas: p.rules,
 });
+
+/** Pasos del JSON con la pantalla en la que ocurre cada uno (mismo orden). */
+const zip = (pasos: PasoIntermedio[], ocurren: (string | null)[]) =>
+  pasos.map((p, i) => paso(p, ocurren[i]));
 
 const fila = (cols: FilaIntermedia) =>
   cols.map((col) =>
@@ -287,15 +301,15 @@ export class MarkdownToSpecService {
         actor: c.actor,
         requisitos: c.requisitos,
         pantallas: c.pantallas,
-        pasos: c.pasos.map(paso),
-        alternativas: c.alternativas.map(paso),
+        pasos: zip(c.pasos, pantallasDePasos(c)),
+        alternativas: zip(c.alternativas, pantallasDeAlternativas(c)),
         escenarios: escenariosDe(c.id).map((x) => ({
           id: x.id,
           nombre: x.nombre,
           tipo: x.tipo,
           prueba: x.prueba,
           partida: x.partida,
-          pasos: x.pasos.map(paso),
+          pasos: zip(x.pasos, pantallasDeEscenario(c, x)),
           espera: x.espera.map((p) => ({ texto: p.text, pantalla: p.screen })),
         })),
       })),
@@ -314,6 +328,11 @@ export class MarkdownToSpecService {
             sistema: wf?.sistema,
             dialogo: wf?.dialogo,
             datos: wf?.datos,
+            acciones: wf?.acciones.map((a) => ({
+              entidad: a.entidad,
+              nombre: a.nombre,
+              cuando: a.cuando,
+            })),
             affordances: (bb?.affs ?? []).map((a) => ({
               nombre: a.nombre,
               campo: a.campo,

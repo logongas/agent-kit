@@ -50,12 +50,13 @@ const nodo = (pantalla: string, pestana: string | null = null): NodoArbol => ({ 
 /** El caso de uso como árbol de pantallas (y pestañas) con las notas de cada una; las alternativas van primero en las ramas. */
 export function construirArbol(m: Especificacion, caso: CasoUso): NodoArbol {
   const primeraPestana = (pantalla: string): string | null => m.pantalla(pantalla)?.pestanas[0]?.nombre ?? null;
-  const raiz = nodo(caso.pasos.length ? m.pantallaDelPaso(caso, 0) : caso.pantallas[0]);
+  // En qué pantalla ocurre cada paso lo calcula el back (`ocurreEn`); si no lo sabe, la vigente
+  const raiz = nodo(caso.pasos[0]?.ocurreEn ?? caso.pantallas[0]);
   const pasoEn: Record<number, NodoArbol> = {};
   let cur = raiz;
 
   caso.pasos.forEach((p, i) => {
-    const en = m.pantallaDelPaso(caso, i);
+    const en = p.ocurreEn ?? cur.pantalla;
     if (en !== cur.pantalla) {
       const nx = nodo(en);
       cur.ramas.push({ paso: null, alternativa: false, nodo: nx });
@@ -68,7 +69,7 @@ export function construirArbol(m: Especificacion, caso: CasoUso): NodoArbol {
       return;
     }
 
-    const despues = i + 1 < caso.pasos.length ? m.pantallaDelPaso(caso, i + 1) : (p.screen ?? en);
+    const despues = i + 1 < caso.pasos.length ? (caso.pasos[i + 1].ocurreEn ?? p.llevaA ?? en) : (p.llevaA ?? en);
     cur.notas.push({ paso: p, alternativa: false, entera: false, destino: despues });
     if (despues !== cur.pantalla) {
       const nx = nodo(despues);
@@ -88,7 +89,7 @@ export function construirArbol(m: Especificacion, caso: CasoUso): NodoArbol {
 
   caso.alternativas.forEach((a) => {
     const desde = pasoEn[parseInt(a.n, 10)] ?? raiz;
-    const hacia = a.screen ?? desde.pantalla;
+    const hacia = a.llevaA ?? desde.pantalla;
     desde.notas.push({ paso: a, alternativa: true, entera: false, destino: hacia });
     if (hacia !== desde.pantalla) desde.ramas.unshift({ paso: a, alternativa: true, nodo: nodo(hacia) });
   });

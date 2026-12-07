@@ -315,6 +315,27 @@ export interface AccionPaso {
   nombre: string;
 }
 
+/**
+ * Patrón (fuente de una regex) de `Entidad.Operación`, con dos grupos: la
+ * entidad y la operación. La operación puede llevar espacios (al final también:
+ * quien la use la recorta). Lo comparten los pasos (`[Entidad.Operación]`) y
+ * las acciones de pantalla del wireframe (`lanza=` y `accion:`), para que
+ * acepten los mismos nombres.
+ */
+export const PATRON_ENTIDAD_OPERACION =
+  '([A-ZÁÉÍÓÚÑ]\\w*)\\.([A-ZÁÉÍÓÚÑ][\\wáéíóúñ ]*)';
+
+const RE_ENTIDAD_OPERACION_ENTERA = new RegExp(`^${PATRON_ENTIDAD_OPERACION}$`);
+
+/**
+ * `texto` entero (sin los espacios de los lados) como `Entidad.Operación`, o
+ * `null` si no lo es (`"Cuenta.Crear"` → `{ entidad: 'Cuenta', nombre: 'Crear' }`).
+ */
+export function leerEntidadOperacion(texto: string): AccionPaso | null {
+  const m = texto.trim().match(RE_ENTIDAD_OPERACION_ENTERA);
+  return m ? { entidad: m[1], nombre: m[2].trim() } : null;
+}
+
 /** Paso tal como lo produce `parseStep` (forma intermedia), sin la línea: la pone quien lo llama. */
 export interface PasoLeido {
   /** `1`, `2`, `2b`…; `''` si la línea no empieza por `n. `. */
@@ -362,7 +383,7 @@ export function parseStep(line: string): PasoLeido {
     .trim();
   // "[Transferencia.Enviar]": el paso dispara esa acción de la entidad
   // (con sus validaciones y reglas)
-  const acc = text.match(/\s*\[([A-ZÁÉÍÓÚÑ]\w*)\.([A-ZÁÉÍÓÚÑ][\wáéíóúñ ]*)\]/);
+  const acc = text.match(new RegExp(`\\s*\\[${PATRON_ENTIDAD_OPERACION}\\]`));
   let accion: AccionPaso | null = null;
   if (acc) {
     accion = { entidad: acc[1], nombre: acc[2].trim() };

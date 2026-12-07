@@ -21,6 +21,13 @@
  *   sitio (`VAL` bajo `valida:`, `RUI` bajo `ui:`…), que una `VAL` tenga mensaje
  *   y que los estados de un bloque `estados` coincidan con los valores de un
  *   campo `enum` de su entidad (sin contar mayúsculas ni tildes).
+ * - **operaciones de pantalla**: que las operaciones que declara un wireframe
+ *   (`lanza=` y `accion:`) existan y se permitan (sin `no:`), que un paso (de un
+ *   caso de uso, una alternativa o un escenario) no dispare una operación con
+ *   `no:` y que la pantalla en la que ocurre (`pantalla-del-paso.ts`) declare la
+ *   operación que dispara. Esto último no se comprueba si la operación ya ha
+ *   dado error, si no se sabe en qué pantalla ocurre (caso de uso sin
+ *   pantallas) o si esa pantalla no tiene wireframe (solo breadboard).
  *
  * No comprueba el `actor` de una acción: el schema admite en él un texto libre
  * («el sistema, nunca el cliente»). El `actor` de un caso de uso vale si es un
@@ -35,6 +42,11 @@ import type { EntidadIntermedia } from './parser/bloques/entidad.js';
 import { ErrorConversion, type ReglaIntermedia } from './parser/helpers.js';
 import type { PasoIntermedio } from './parser/helpers.js';
 import type { ModeloIntermedio } from './parser/parse-spec.js';
+import {
+  pantallasDeAlternativas,
+  pantallasDeEscenario,
+  pantallasDePasos,
+} from './pantalla-del-paso.js';
 
 const ICONOS = ['persona', 'empresa', 'sistema'];
 const PRIORIDADES = ['imprescindible', 'deseable', 'fuera de alcance'];
@@ -159,6 +171,16 @@ export class SpecSemanticaService {
     ]);
     const entidades = new Map(m.entidades.map((e) => [e.nombre, e]));
     const acciones = new Set(m.acciones.map((a) => a.key));
+    const noPermitidas = new Set(
+      m.acciones.filter((a) => a.no !== undefined).map((a) => a.key),
+    );
+    /** Operaciones (`E.Op`) que declara cada pantalla con wireframe. */
+    const declaradasEn = new Map<string, Set<string>>();
+    for (const p of m.pantallas) {
+      const ops = declaradasEn.get(p.id) ?? new Set<string>();
+      for (const a of p.acciones) ops.add(`${a.entidad}.${a.nombre}`);
+      declaradasEn.set(p.id, ops);
+    }
     const nombresActor = m.actores.map((a) => normalizar(a.nombre));
 
     const reglasEnSitio: ReglaEnSitio[] = [
@@ -215,22 +237,57 @@ export class SpecSemanticaService {
         error(linea, `${donde} cita la entidad ${nombre}, que no existe`);
     };
 
-    /** Paso de un caso de uso o de un escenario. */
-    const validarPaso = (p: PasoIntermedio, sujeto: string, donde: string) => {
+    /**
+     * Que exista la operación `E.Op` que cita `quien` (con `que`: `dispara
+     * [E.Op]`, `declara E.Op`) y que se permita (sin `no:`). Da el primer error
+     * que encuentra; `true` si no hay ninguno.
+     */
+    const refOperacion = (
+      entidad: string,
+      nombre: string,
+      linea: number,
+      quien: string,
+      que: string,
+    ): boolean => {
+      if (!entidades.has(entidad))
+        error(linea, `${quien} ${que}, pero la entidad ${entidad} no existe`);
+      else if (!acciones.has(`${entidad}.${nombre}`))
+        error(
+          linea,
+          `${quien} ${que}, pero la entidad ${entidad} no tiene la operación «${nombre}» (falta su bloque accion «${entidad} · ${nombre}»)`,
+        );
+      else if (noPermitidas.has(`${entidad}.${nombre}`))
+        error(linea, `${quien} ${que}, pero esa operación no se permite`);
+      else return true;
+      return false;
+    };
+
+    /**
+     * Paso de un caso de uso o de un escenario. Si su operación existe y se
+     * permite, comprueba que la declare la pantalla en la que ocurre
+     * (`ocurreEn`), salvo que no se sepa o que esa pantalla no tenga wireframe.
+     */
+    const validarPaso = (
+      p: PasoIntermedio,
+      sujeto: string,
+      donde: string,
+      ocurreEn: string | null,
+    ) => {
       const quien = `${sujeto} ${donde}`;
       if (p.screen) refPantalla(p.screen, p.linea, quien);
       for (const id of p.rules) refRegla(id, p.linea, quien);
       if (p.accion) {
         const { entidad, nombre } = p.accion;
-        if (!entidades.has(entidad))
+        const op = `${entidad}.${nombre}`;
+        const declaradas = ocurreEn ? declaradasEn.get(ocurreEn) : undefined;
+        if (
+          refOperacion(entidad, nombre, p.linea, quien, `dispara [${op}]`) &&
+          declaradas &&
+          !declaradas.has(op)
+        )
           error(
             p.linea,
-            `${quien} dispara [${entidad}.${nombre}], pero la entidad ${entidad} no existe`,
-          );
-        else if (!acciones.has(`${entidad}.${nombre}`))
-          error(
-            p.linea,
-            `${quien} dispara [${entidad}.${nombre}], pero la entidad ${entidad} no tiene la operación «${nombre}» (falta su bloque accion «${entidad} · ${nombre}»)`,
+            `${quien} dispara [${op}] en ${ocurreEn}, pero ${ocurreEn} no la declara (añade lanza=${op} a un componente o una línea «accion: ${op} · cuándo» en su wireframe)`,
           );
       }
     };
@@ -538,14 +595,24 @@ export class SpecSemanticaService {
             `${donde} tiene como actor «${c.actor}», que no existe (no hay ningún bloque actor con ese nombre)`,
           );
       }
-      for (const p of c.pasos)
+      const enPasos = pantallasDePasos(c);
+      c.pasos.forEach((p, i) =>
         validarPaso(
           p,
           `El paso ${p.n.replace(/a$/, '')}`,
           `del caso de uso ${c.id}`,
-        );
-      for (const p of c.alternativas)
-        validarPaso(p, `La alternativa ${p.n}`, `del caso de uso ${c.id}`);
+          enPasos[i],
+        ),
+      );
+      const enAlternativas = pantallasDeAlternativas(c);
+      c.alternativas.forEach((p, i) =>
+        validarPaso(
+          p,
+          `La alternativa ${p.n}`,
+          `del caso de uso ${c.id}`,
+          enAlternativas[i],
+        ),
+      );
     }
 
     for (const e of m.escenarios) {
@@ -562,10 +629,15 @@ export class SpecSemanticaService {
         );
       for (const id of e.prueba)
         refRegla(id, e.lineaPrueba ?? e.linea, `${donde} (prueba)`);
-      for (const p of e.pasos)
-        validarPaso(p, `El paso ${p.n}`, `del escenario ${e.id}`);
+      const enPasos = pantallasDeEscenario(
+        m.casos.find((c) => c.id === e.caso),
+        e,
+      );
+      e.pasos.forEach((p, i) =>
+        validarPaso(p, `El paso ${p.n}`, `del escenario ${e.id}`, enPasos[i]),
+      );
       for (const p of e.espera)
-        validarPaso(p, 'Una línea de «espera»', `del escenario ${e.id}`);
+        validarPaso(p, 'Una línea de «espera»', `del escenario ${e.id}`, null);
     }
 
     // ---- Diagramas -----------------------------------------------------------------
@@ -640,6 +712,14 @@ export class SpecSemanticaService {
                 `El componente [${comp.tipo}] de la pantalla ${p.id}`,
               );
           }
+      for (const a of p.acciones)
+        refOperacion(
+          a.entidad,
+          a.nombre,
+          a.linea,
+          donde,
+          `declara ${a.entidad}.${a.nombre}`,
+        );
     }
 
     return errores

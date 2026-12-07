@@ -104,6 +104,8 @@ export interface SpecPaso {
   pantalla?: string;
   operacion?: { entidad: string; operacion: string };
   reglas?: string[];
+  /** Pantalla en la que ocurre el paso (la calcula el back); no sale si no se puede calcular. */
+  ocurreEn?: string;
 }
 
 export interface SpecEspera {
@@ -149,6 +151,13 @@ export interface SpecAffordance {
   destino?: string;
 }
 
+/** Operación de entidad que declara una pantalla, con cuándo se lanza. */
+export interface SpecAccionPantalla {
+  entidad: string;
+  nombre: string;
+  cuando: string;
+}
+
 export interface SpecPantalla {
   id: string;
   nombre: string;
@@ -159,6 +168,8 @@ export interface SpecPantalla {
   filas?: SpecFilas;
   pestanas?: { nombre: string; filas: SpecFilas }[];
   ui?: SpecRegla[];
+  /** Operaciones que declara el wireframe, en su orden; no sale si no hay. */
+  acciones?: SpecAccionPantalla[];
 }
 
 export interface SpecPendiente {

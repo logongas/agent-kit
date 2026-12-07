@@ -1,5 +1,5 @@
 ---
-description: Decisiones del back - el front detecta los cambios de spec.json por polling de una versión, el back es el único que escribe la vista (lo que hace la persona) en spec.json, spec.json lo genera un comando que ejecuta Claude con el parser portado a TypeScript, y ese comando valida con el schema, no escribe si hay errores y es estricto con bloques y atributos desconocidos
+description: Decisiones del back - el front detecta los cambios de spec.json por polling de una versión, el back es el único que escribe la vista (lo que hace la persona) en spec.json, spec.json lo genera un comando que ejecuta Claude con el parser portado a TypeScript, ese comando valida con el schema, no escribe si hay errores y es estricto con bloques y atributos desconocidos, y la pantalla declara sus operaciones en el wireframe y los pasos solo usan las de la pantalla en la que ocurren, que calcula el back
 ---
 
 # Decisiones del back
@@ -86,3 +86,44 @@ se queda como estaba y el front nunca recibe uno roto. Además es estricto:
 nuevo del formato obliga a cambiar el parser y el schema a la vez. Una `vista` previa con una forma
 que el schema no admite también impide escribir, para no perder el trabajo de la persona. Ver
 [Comandos](cli.md).
+
+## ADR-05 · La pantalla declara sus operaciones y los pasos solo usan las de su pantalla
+
+**Contexto:** la ficha de pantalla enseñaba los pasos de los casos de uso que ocurren en ella, sueltos
+y sin contexto, porque la pantalla no sabía qué operaciones se hacen en ella: la única unión era el
+paso que dispara `[Entidad.Operación]`. Así faltaban las operaciones que ningún caso de uso lanza
+desde la pantalla, no se sabía cuándo se lanza cada una, y en qué pantalla ocurre un paso solo lo
+sabía el front.
+**Decisión:** el wireframe declara las operaciones de la pantalla, con `lanza=Entidad.Operación` en
+un componente (el «cuándo» sale del tipo del componente) o con una línea
+`accion: Entidad.Operación · cuándo`. La operación sigue siendo de la entidad, con sus VAL y RN: la
+pantalla solo la referencia. La acción es de la pantalla entera, aunque esté en una pestaña, y un
+componente lanza una operación como mucho. El back calcula en qué pantalla ocurre cada paso
+(`conversion/pantalla-del-paso.ts`) y lo escribe en `spec.json` (`ocurreEn`); el front solo lo lee.
+`build` da error si un paso de un caso de uso, una alternativa o un escenario dispara una operación
+que no se permite (`no:`) o que no declara la pantalla en la que ocurre, o si una pantalla declara
+una operación que no existe o no se permite.
+**Alternativas descartadas:**
+- Deducir las operaciones de la pantalla de los pasos de los casos de uso: faltan las que ningún
+  caso de uso lanza y no dice cuándo se lanzan.
+- Solo la línea `accion:`: el atributo en el componente dice qué lo lanza.
+- `[Entidad.Operación]` dentro del componente: el parser corta el componente en el primer `]`.
+  Tampoco `Entidad.Operación` suelto, que es otra notación sin ganar nada frente a un atributo.
+- Escribir el «cuándo» dentro del componente: es más largo y se deduce del tipo. En `tabla`,
+  `lista`, `tarjeta`, `pestanas` y `cola` el «cuándo» no nombra ningún texto, porque sus textos son
+  columnas, líneas, pestañas o peticiones.
+- Varias operaciones por componente, o acciones por pestaña: la acción es de la pantalla.
+- Que cada paso diga su pantalla: cambia todos los casos de uso para algo que ya se deduce.
+- Calcular la pantalla del paso en el back y en el front: la misma regla en dos sitios que tienen
+  que cambiar juntos. Tampoco simplificarla al pasarla al back: cambiaría lo que ya enseñaba el
+  front.
+- Que un paso con una operación con `no:` dé el error de que su pantalla no la declara: confunde,
+  porque la pantalla no puede declararla. Por eso da su propio error y no el otro.
+- Avisar de las operaciones declaradas que ningún paso usa: una pantalla puede ofrecer acciones que
+  ningún caso de uso recorre, y `build` no tiene avisos.
+**Consecuencias:** las especificaciones que ya existían dejan de pasar `build` hasta que sus
+pantallas declaren las operaciones de sus pasos. La regla de en qué pantalla ocurre un paso está
+solo en `conversion/pantalla-del-paso.ts`. La operación de `lanza=` no puede llevar espacios (llega
+hasta el primer espacio, porque detrás van otros atributos); si los lleva, se declara con `accion:`.
+La ficha de pantalla enseña una caja por operación con todos sus «cuándo». Ver
+[Conversión](conversion.md).

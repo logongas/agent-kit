@@ -61,10 +61,13 @@
   </div>
   <div derecha class="c-ficha-pantalla__acciones l-flex l-flex--direction-column l-flex--gap-4" [attr.data-ask]="askAcciones()">
     <mlt-etiqueta-seccion>Qué puedes hacer aquí</mlt-etiqueta-seccion>
-    @for (operacion of operaciones(); track operacion.key) {
-      <mlt-operacion [operacion]="operacion" [conEntidad]="true" [sinId]="true" />
+    @for (item of acciones(); track item.operacion.key) {
+      <div class="c-ficha-pantalla__accion l-flex l-flex--direction-column l-flex--gap-1" [attr.data-ask]="askAccion(item)">
+        <span class="c-ficha-pantalla__cuando">{{ item.cuando.join(' · ') }}</span>
+        <mlt-operacion [operacion]="item.operacion" [conEntidad]="true" [sinId]="true" />
+      </div>
     } @empty {
-      <mlt-nota>Ningún caso de uso lanza una operación desde esta pantalla.</mlt-nota>
+      <mlt-nota>Esta pantalla no declara ninguna acción.</mlt-nota>
     }
   </div>
 </mlt-dos-paneles>

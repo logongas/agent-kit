@@ -1,7 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 
 import { rutaDeEntidad } from '../../../../core/spec/enlaces';
-import { Pantalla, vistasDePestanas } from '../../../../core/spec/modelo';
+import { AccionDePantalla, Pantalla, vistasDePestanas } from '../../../../core/spec/modelo';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { Chip } from '../../../../shared/ui/componentes/chip/chip';
@@ -15,7 +15,7 @@ import { ReglaFila } from '../../../regla/componentes/regla-fila/regla-fila';
 import { OperacionFicha } from '../../../entidad/componentes/operacion/operacion';
 import { Wireframe } from '../wireframe/wireframe';
 
-/** La ficha de una pantalla: sus datos, un boceto por pestaña, lo pendiente, qué se puede hacer en ella y cómo se comporta. */
+/** La ficha de una pantalla: sus datos, un boceto por pestaña, lo pendiente, sus acciones (qué operación se lanza y cuándo) y cómo se comporta. */
 @Component({
   selector: 'mlt-ficha-pantalla',
   imports: [
@@ -51,5 +51,10 @@ export class FichaPantalla {
   protected readonly casos = computed(() => this.spec.m.casosDePantalla(this.pantalla().id));
   protected readonly vistas = computed(() => vistasDePestanas(this.pantalla()));
   protected readonly pendientes = computed(() => this.spec.m.pendienteDePantalla(this.pantalla().id));
-  protected readonly operaciones = computed(() => this.spec.m.operacionesEnPantalla(this.pantalla().id));
+  protected readonly acciones = computed(() => this.spec.m.accionesDePantalla(this.pantalla().id));
+
+  /** Para pedir un cambio sobre una acción: qué operación, desde qué pantalla y cuándo. */
+  protected askAccion(a: AccionDePantalla): string {
+    return `acción ${a.operacion.entidad}.${a.operacion.nombre} de ${this.pantalla().id} (${a.cuando.join(' · ')})`;
+  }
 }

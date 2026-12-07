@@ -33,14 +33,24 @@ que ha hecho la persona en la app (ver [Revisado](revisado.md)).
   entidad.
 - **Pantalla** (`P-nn`): un boceto de baja fidelidad (wireframe) que dice qué hay y dónde, no cómo
   se ve, y a qué pantalla lleva cada botón (breadboard). Un actor sin pantallas tiene en su lugar
-  una **cola** de peticiones.
+  una **cola** de peticiones. El boceto declara además las **acciones de la pantalla**: qué
+  operaciones de entidad se hacen en ella y cuándo se lanza cada una (al cargar, al pulsar
+  «Buscar», al pulsar un elemento de una tabla…). La operación sigue siendo de su entidad, con sus
+  validaciones y reglas; la pantalla solo dice que se hace allí. Las acciones son de la pantalla
+  entera, también si tiene pestañas, y una pantalla puede declarar operaciones que ningún caso de
+  uso recorre.
 - **Caso de uso** (`CU-nn`): lo que hace un actor, paso a paso, con las pantallas por las que pasa
-  y la operación que dispara cada paso (`[Transferencia.Crear]`). Las alternativas (`2b`, `2c`…)
-  son solo lo que no es el fallo de una regla: cancelar, volver…
+  y la operación que dispara cada paso (`[Transferencia.Crear]`). Cada paso **ocurre en una
+  pantalla**: en la que se está cuando se da (la última a la que han llevado los pasos anteriores),
+  salvo que el paso sea llegar a otra; una alternativa ocurre en la pantalla del paso del que sale.
+  Un paso solo puede disparar una operación que se permita y que declare la pantalla en la que
+  ocurre. Las alternativas (`2b`, `2c`…) son solo lo que no es el fallo de una regla: cancelar,
+  volver…
 - **Escenario** (`ESC-nn`): un caso de uso contado con datos concretos (de qué se parte, qué
   escribe y pulsa el usuario y qué ve al final). Son la definición de «hecho»: entre todos prueban
   las reglas y la navegación de su caso de uso. Su tipo es `feliz`, `error`, `alternativa` o
-  `pantalla`.
+  `pantalla`. Sus pasos cumplen lo mismo que los de su caso de uso: solo disparan operaciones de la
+  pantalla en la que ocurren.
 - **Diagrama parcial**: un subconjunto con nombre de las entidades o de las pantallas, para cuando
   el diagrama completo es demasiado grande.
 - **Supuesto** (`S-nn`): algo que el agente decidió sin preguntar. La persona lo confirma o lo
@@ -67,7 +77,7 @@ La especificación se recorre por vistas, todas enlazadas entre sí:
 | Requisitos | Los requisitos y qué los cubre |
 | Actores | Cada actor y los casos de uso que hace |
 | Datos | El diagrama de entidades (completo y parciales) y la ficha de cada entidad con sus operaciones y reglas |
-| Pantallas | El mapa de navegación con los bocetos. Al abrir una pantalla se ve qué se puede hacer en ella: cada paso de caso de uso que ocurre allí, con sus reglas y sus alternativas |
+| Pantallas | El mapa de navegación con los bocetos. Al abrir una pantalla se ve su boceto, los datos, los casos de uso en los que está y, sobre todo, qué se puede hacer en ella: las operaciones que declara, cada una con cuándo se lanza, sus validaciones y sus reglas de negocio |
 | Casos de uso | El flujo dibujado y sus escenarios |
 | Reglas y validaciones | Todas las reglas |
 | Estados | El diagrama de estados de cada entidad que tiene ciclo de vida |

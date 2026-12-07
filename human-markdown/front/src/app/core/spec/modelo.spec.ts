@@ -69,11 +69,11 @@ function jsonMinimo(): SpecJson {
         requisitos: ['R-04'],
         pantallas: ['P-01', 'P-02'],
         pasos: [
-          { n: '1', texto: 'Pulsa Cerrar', pantalla: 'P-02', operacion: { entidad: 'Cuenta', operacion: 'Cerrar' }, reglas: ['RN-01'] },
-          { n: '2', texto: 'Ve la cuenta cerrada', pantalla: 'P-02' },
-          { n: '3', texto: 'Revisa el saldo' },
+          { n: '1', texto: 'Pulsa Cerrar', pantalla: 'P-02', ocurreEn: 'P-01', operacion: { entidad: 'Cuenta', operacion: 'Cerrar' }, reglas: ['RN-01'] },
+          { n: '2', texto: 'Ve la cuenta cerrada', pantalla: 'P-02', ocurreEn: 'P-02' },
+          { n: '3', texto: 'Revisa el saldo', ocurreEn: 'P-02' },
         ],
-        alternativas: [{ n: '1b', texto: 'Saldo pendiente -> P-01 muestra error', pantalla: 'P-01', reglas: ['RES-01'] }],
+        alternativas: [{ n: '1b', texto: 'Saldo pendiente -> P-01 muestra error', pantalla: 'P-01', ocurreEn: 'P-01', reglas: ['RES-01'] }],
         escenarios: [{ id: 'ESC-01', nombre: 'Feliz', tipo: 'feliz', prueba: ['RN-01'], pasos: [], espera: [{ texto: 'Cerrada' }] }],
       },
       { id: 'CU-02', nombre: 'Supervisar', actor: 'Banco', pantallas: ['P-01'], pasos: [{ n: '1', texto: 'Ve la lista', pantalla: 'P-01' }] },
@@ -86,6 +86,12 @@ function jsonMinimo(): SpecJson {
           nombre: 'Cuentas',
           filas: [[[{ tipo: 'boton', textos: ['Ir'], destino: 'P-02' }, { tipo: 'campo', textos: ['IBAN'] }], [{ tipo: 'tabla', textos: ['a'] }]]],
           ui: [{ id: 'RUI-01', texto: 'Se oculta' }],
+          acciones: [
+            { entidad: 'Cuenta', nombre: 'Cerrar', cuando: 'al cargar' },
+            { entidad: 'Cuenta', nombre: 'Crear', cuando: 'al pulsar «Ir»' },
+            { entidad: 'Transferencia', nombre: 'Enviar', cuando: 'al pulsar un elemento' },
+            { entidad: 'Cuenta', nombre: 'Crear', cuando: 'al cambiar «IBAN»' },
+          ],
           affordances: [{ nombre: 'Ir', destino: 'P-02' }],
         },
         {
@@ -226,87 +232,41 @@ describe('Especificacion · índices y búsquedas', () => {
   });
 });
 
-describe('Especificacion · pantallaDelPaso y pantallas', () => {
+describe('Especificacion · pantallas', () => {
   const m = crear();
-  const cu01 = m.caso('CU-01')!;
 
-  it('un paso de acción de pantalla ocurre en la pantalla anterior y lleva a la suya', () => {
-    expect(m.pantallaDelPaso(cu01, 0)).toBe('P-01');
+  it('los pasos leen ocurreEn de spec.json (null si no viene)', () => {
+    const cu01 = m.caso('CU-01')!;
+    expect(cu01.pasos.map((p) => p.ocurreEn)).toEqual(['P-01', 'P-02', 'P-02']);
+    expect(cu01.alternativas[0].ocurreEn).toBe('P-01');
+    expect(m.caso('CU-02')!.pasos[0].ocurreEn).toBeNull();
   });
 
-  it('un paso con pantalla que no es una acción ocurre en esa pantalla', () => {
-    expect(m.pantallaDelPaso(cu01, 1)).toBe('P-02');
-  });
-
-  it('un paso sin pantalla hereda la última pantalla vista', () => {
-    expect(m.pantallaDelPaso(cu01, 2)).toBe('P-02');
-  });
-
-  it('el índice justo detrás del último paso devuelve la pantalla vigente', () => {
-    expect(m.pantallaDelPaso(cu01, cu01.pasos.length)).toBe('P-02');
-  });
-
-  it('un índice por encima de pasos.length no lanza y devuelve la pantalla vigente', () => {
-    expect(() => m.pantallaDelPaso(cu01, cu01.pasos.length + 4)).not.toThrow();
-    expect(m.pantallaDelPaso(cu01, cu01.pasos.length + 4)).toBe('P-02');
-    expect(m.pantallaDelPaso(cu01, 99)).toBe(m.pantallaDelPaso(cu01, cu01.pasos.length));
-  });
-
-  it('un índice negativo no lanza y devuelve la pantalla inicial del caso', () => {
-    expect(() => m.pantallaDelPaso(cu01, -1)).not.toThrow();
-    expect(m.pantallaDelPaso(cu01, -1)).toBe('P-01');
-    expect(m.pantallaDelPaso(cu01, -5)).toBe('P-01');
-  });
-
-  it('un caso sin pasos devuelve su primera pantalla con cualquier índice', () => {
-    const vacio = m.caso('CU-03')!;
-    expect(vacio.pasos).toHaveLength(0);
-    for (const i of [-1, 0, 1, 7]) expect(m.pantallaDelPaso(vacio, i), String(i)).toBe('P-01');
-  });
-
-  it('los índices válidos siguen igual que antes', () => {
-    expect([0, 1, 2].map((i) => m.pantallaDelPaso(cu01, i))).toEqual(['P-01', 'P-02', 'P-02']);
-    const cu02 = m.caso('CU-02')!;
-    expect(m.pantallaDelPaso(cu02, 0)).toBe('P-01');
-    expect(m.pantallaDelPaso(cu02, 1)).toBe('P-01');
-  });
-
-  it('los verbos «toca» y «selecciona» también son acción de pantalla', () => {
-    const v = crear((j) => {
-      j.casosUso[1].pasos = [
-        { n: '1', texto: 'Toca el botón', pantalla: 'P-02' },
-        { n: '2', texto: 'Selecciona otra', pantalla: 'P-01' },
-      ];
-    });
-    const c = v.caso('CU-02')!;
-    expect(v.pantallaDelPaso(c, 0)).toBe('P-01');
-    expect(v.pantallaDelPaso(c, 1)).toBe('P-02');
-  });
-
-  it('pantallaDeAlternativa usa la pantalla del paso al que alterna', () => {
-    expect(m.pantallaDeAlternativa(cu01, cu01.alternativas[0])).toBe('P-01');
+  it('la pantalla lee sus acciones declaradas (vacías si no hay)', () => {
+    expect(m.pantalla('P-01')!.acciones).toEqual([
+      { entidad: 'Cuenta', nombre: 'Cerrar', cuando: 'al cargar' },
+      { entidad: 'Cuenta', nombre: 'Crear', cuando: 'al pulsar «Ir»' },
+      { entidad: 'Transferencia', nombre: 'Enviar', cuando: 'al pulsar un elemento' },
+      { entidad: 'Cuenta', nombre: 'Crear', cuando: 'al cambiar «IBAN»' },
+    ]);
+    expect(m.pantalla('P-02')!.acciones).toEqual([]);
   });
 
   it('breadboard devuelve todas las pantallas', () => {
     expect(m.breadboard().map((p) => p.id)).toEqual(['P-01', 'P-02']);
   });
 
-  it('accionesEnPantalla recoge los pasos de cada pantalla con sus alternativas, reglas y operación', () => {
-    const enP01 = m.accionesEnPantalla('P-01');
-    const delCaso = enP01.find((a) => a.caso.id === 'CU-01')!;
-    expect(delCaso.paso.text).toBe('Pulsa Cerrar');
-    expect(delCaso.alts.map((a) => a.n)).toEqual(['1b']);
-    expect(ids(delCaso.reglas).sort()).toEqual(['RES-01', 'RN-01']);
-    expect(delCaso.accion?.key).toBe('Cuenta.Cerrar');
-    expect(enP01.map((a) => a.caso.id)).toContain('CU-02');
-    const enP02 = m.accionesEnPantalla('P-02');
-    expect(enP02.filter((a) => a.caso.id === 'CU-01')).toHaveLength(2);
-    expect(enP02.every((a) => a.accion === null)).toBe(true);
+  it('accionesDePantalla da una por operación, en orden de primera aparición, con todos sus «cuándo»', () => {
+    const ops = m.accionesDePantalla('P-01');
+    expect(ops.map((x) => x.operacion.key)).toEqual(['Cuenta.Cerrar', 'Cuenta.Crear', 'Transferencia.Enviar']);
+    expect(ops.map((x) => x.cuando)).toEqual([['al cargar'], ['al pulsar «Ir»', 'al cambiar «IBAN»'], ['al pulsar un elemento']]);
+    expect(m.accionesDePantalla('P-02')).toEqual([]);
+    expect(m.accionesDePantalla('P-99')).toEqual([]);
   });
 
-  it('datosDePantalla usa la línea «datos» o, si no, las entidades de sus acciones', () => {
+  it('datosDePantalla usa la línea «datos» o, si no, las entidades de las operaciones de sus acciones', () => {
     expect(m.datosDePantalla('P-02').map((e) => e.nombre)).toEqual(['Cuenta']);
-    expect(m.datosDePantalla('P-01').map((e) => e.nombre)).toEqual(['Cuenta']);
+    expect(m.datosDePantalla('P-01').map((e) => e.nombre)).toEqual(['Cuenta', 'Transferencia']);
   });
 
   it('pendienteDePantalla busca por id y por nombre', () => {
@@ -527,5 +487,27 @@ describe('Especificacion · revisables', () => {
     });
     expect(otro.revisables.get('R-01')!.huella).not.toBe(m.revisables.get('R-01')!.huella);
     expect(otro.revisables.get('R-02')!.huella).toBe(m.revisables.get('R-02')!.huella);
+  });
+
+  it('cambiar ocurreEn (lo calcula el back) no cambia la huella del caso de uso ni del escenario, pero sí la del dibujo', () => {
+    const otro = crear((j) => {
+      j.casosUso[0].pasos[2].ocurreEn = 'P-01';
+      j.casosUso[0].alternativas![0].ocurreEn = 'P-02';
+      j.casosUso[0].escenarios![0].pasos = [{ n: '1', texto: 'Pulsa Cerrar', ocurreEn: 'P-02' }];
+    });
+    const conEscenario = crear((j) => {
+      j.casosUso[0].escenarios![0].pasos = [{ n: '1', texto: 'Pulsa Cerrar', ocurreEn: 'P-01' }];
+    });
+    expect(otro.revisables.get('CU-01')!.huella).toBe(m.revisables.get('CU-01')!.huella);
+    expect(otro.revisables.get('ESC-01')!.huella).toBe(conEscenario.revisables.get('ESC-01')!.huella);
+    expect(otro.revisables.get('flujo:CU-01')!.huella).not.toBe(m.revisables.get('flujo:CU-01')!.huella);
+  });
+
+  it('las acciones que declara la pantalla cuentan en su huella y lo dice el texto del check', () => {
+    const otro = crear((j) => {
+      j.pantallas.lista[0].acciones![0].cuando = 'al pulsar «Ir»';
+    });
+    expect(otro.revisables.get('P-01')!.huella).not.toBe(m.revisables.get('P-01')!.huella);
+    expect(m.revisables.get('P-01')!.que).toContain('qué acciones declara y cuándo');
   });
 });

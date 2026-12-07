@@ -3,9 +3,9 @@
   @if (paso.accion; as accion) {
     <mlt-operacion-enlace [entidad]="accion.entidad" [nombre]="accion.nombre" />
   }
-  @if (paso.screen && !paso.text.includes(paso.screen)) {
+  @if (paso.llevaA && !paso.text.includes(paso.llevaA)) {
     →
-    <mlt-ref [id]="paso.screen" />
+    <mlt-ref [id]="paso.llevaA" />
   }
 </ng-template>
 

@@ -176,6 +176,8 @@ const BASE = doc(
   'P-02 Detalle',
   'datos: Cuenta, Cliente',
   'fila: [enlace "Volver" -> P-01]',
+  'fila: [boton "Cerrar" lanza=Cuenta.Cerrar]',
+  'accion: Cuenta.Leer · al cargar',
   F,
   '',
   F + 'wireframe',
@@ -1077,6 +1079,261 @@ describe('SpecSemanticaService: valores', () => {
       ),
     );
     unico(validar(md), linea + 1, 'Cliente', 'Abierta');
+  });
+});
+
+/** BASE con la operación `Cuenta · Borrar`, que no se permite (`no:`). */
+const CON_NO = anadir(
+  BASE,
+  ...bloque(
+    'accion',
+    'Cuenta · Borrar',
+    '  actor: Cliente particular',
+    '  no: Las cuentas no se borran, se cierran',
+  ),
+).md;
+
+describe('SpecSemanticaService: operaciones de pantalla', () => {
+  it('el spec.md con la operación con no: sin usar no da errores', () => {
+    expect(validar(CON_NO)).toEqual([]);
+  });
+
+  it('accion: de un wireframe con una entidad inexistente', () => {
+    const c = insertar(
+      BASE,
+      'fila: [titulo "Mis cuentas"]',
+      'accion: Fantasma.Leer · al cargar',
+    );
+    unico(
+      validar(c.md),
+      c.linea,
+      'La pantalla P-01 declara Fantasma.Leer, pero la entidad Fantasma no existe',
+    );
+  });
+
+  it('lanza= de un componente con una operación inexistente', () => {
+    const c = insertar(
+      BASE,
+      'fila: [titulo "Mis cuentas"]',
+      'fila: [boton "Borrar" lanza=Cuenta.Borrar]',
+    );
+    unico(
+      validar(c.md),
+      c.linea,
+      'La pantalla P-01 declara Cuenta.Borrar, pero la entidad Cuenta no tiene la operación «Borrar» (falta su bloque accion «Cuenta · Borrar»)',
+    );
+  });
+
+  it('lanza= de un componente de una pestaña con una operación inexistente', () => {
+    const c = anadir(
+      BASE,
+      ...bloque(
+        'wireframe',
+        'P-04 Con pestañas',
+        'fila: [titulo "Arriba"]',
+        'pestana: Una',
+        'fila: [texto "a"]',
+        'pestana: Otra',
+        'fila: [boton "Borrar" lanza=Cuenta.Borrar]',
+      ),
+    );
+    unico(
+      validar(c.md),
+      c.linea + 6,
+      'La pantalla P-04 declara Cuenta.Borrar',
+      'no tiene la operación',
+    );
+  });
+
+  it('una pantalla que declara una operación con no:', () => {
+    const c = insertar(
+      CON_NO,
+      'fila: [titulo "Mis cuentas"]',
+      'accion: Cuenta.Borrar · al cargar',
+    );
+    unico(
+      validar(c.md),
+      c.linea,
+      'La pantalla P-01 declara Cuenta.Borrar, pero esa operación no se permite',
+    );
+  });
+
+  it('una operación declarada que ningún paso usa no da error', () => {
+    const c = insertar(
+      BASE,
+      'fila: [titulo "Mis cuentas"]',
+      'accion: Cuenta.Cerrar · al cargar',
+    );
+    expect(validar(c.md)).toEqual([]);
+  });
+
+  it('paso de un caso de uso que dispara una operación con no: (y no da además el de no la declara)', () => {
+    const c = editar(
+      CON_NO,
+      'CU-01 · Consultar',
+      '[Cuenta.Leer]',
+      '[Cuenta.Borrar]',
+    );
+    unico(
+      validar(c.md),
+      c.linea,
+      'El paso 2 del caso de uso CU-01 dispara [Cuenta.Borrar], pero esa operación no se permite',
+    );
+  });
+
+  it('alternativa que dispara una operación con no:', () => {
+    const c = editar(
+      CON_NO,
+      'CU-01 · Consultar',
+      '3b. Se arrepiente -> P-01',
+      '3b. Se arrepiente [Cuenta.Borrar] -> P-01',
+    );
+    unico(
+      validar(c.md),
+      c.linea,
+      'La alternativa 3b del caso de uso CU-01 dispara [Cuenta.Borrar], pero esa operación no se permite',
+    );
+  });
+
+  it('paso de un escenario que dispara una operación con no:', () => {
+    const c = editar(
+      CON_NO,
+      'ESC-01',
+      '1. Ana entra -> P-01',
+      '1. Ana entra [Cuenta.Borrar] -> P-01',
+    );
+    unico(
+      validar(c.md),
+      c.linea,
+      'El paso 1 del escenario ESC-01 dispara [Cuenta.Borrar], pero esa operación no se permite',
+    );
+  });
+
+  it('paso de un caso de uso que dispara una operación que su pantalla no declara', () => {
+    const c = editar(
+      BASE,
+      'CU-01 · Consultar',
+      '1. Entra en cuentas -> P-01',
+      '1. Entra en cuentas [Cuenta.Leer] -> P-01',
+    );
+    unico(
+      validar(c.md),
+      c.linea,
+      'El paso 1 del caso de uso CU-01 dispara [Cuenta.Leer] en P-01, pero P-01 no la declara (añade lanza=Cuenta.Leer a un componente o una línea «accion: Cuenta.Leer · cuándo» en su wireframe)',
+    );
+  });
+
+  it('un paso con «pulsa» ocurre en la pantalla en la que está, no en la de su -> P-nn', () => {
+    const c = editar(
+      BASE,
+      'CU-01 · Consultar',
+      '1. Entra en cuentas -> P-01',
+      '1. Pulsa «Ver» [Cuenta.Leer] -> P-02',
+    );
+    unico(validar(c.md), c.linea, 'dispara [Cuenta.Leer] en P-01');
+  });
+
+  it('el número del paso sale sin la letra de letraPrincipal', () => {
+    const c = editar(
+      BASE,
+      'CU-01 · Consultar',
+      '3. Cierra la cuenta [VAL-01] [Cuenta.Cerrar]',
+      '3. Cierra la cuenta [VAL-01] [Cuenta.Cerrar] -> P-01',
+    );
+    unico(
+      validar(c.md),
+      c.linea,
+      'El paso 3 del caso de uso CU-01 dispara [Cuenta.Cerrar] en P-01',
+    );
+  });
+
+  it('alternativa que dispara una operación que no declara la pantalla del paso del que sale', () => {
+    const c = editar(
+      BASE,
+      'CU-01 · Consultar',
+      '3b. Se arrepiente -> P-01',
+      '1b. Se arrepiente [Cuenta.Leer] -> P-01',
+    );
+    unico(
+      validar(c.md),
+      c.linea,
+      'La alternativa 1b del caso de uso CU-01 dispara [Cuenta.Leer] en P-01, pero P-01 no la declara',
+    );
+  });
+
+  it('alternativa que dispara una operación que sí declara la pantalla del paso del que sale', () => {
+    const c = editar(
+      BASE,
+      'CU-01 · Consultar',
+      '3b. Se arrepiente -> P-01',
+      '3b. Se arrepiente [Cuenta.Leer] -> P-01',
+    );
+    expect(validar(c.md)).toEqual([]);
+  });
+
+  it('paso de un escenario que dispara una operación que su pantalla no declara', () => {
+    const c = editar(
+      BASE,
+      'ESC-01',
+      '1. Ana entra -> P-01',
+      '1. Ana entra [Cuenta.Cerrar] -> P-01',
+    );
+    unico(
+      validar(c.md),
+      c.linea,
+      'El paso 1 del escenario ESC-01 dispara [Cuenta.Cerrar] en P-01, pero P-01 no la declara',
+    );
+  });
+
+  it('paso de un escenario en una pantalla que sí declara la operación', () => {
+    const c = editar(
+      BASE,
+      'ESC-01',
+      '1. Ana entra -> P-01',
+      '1. Ana entra [Cuenta.Leer] -> P-02',
+    );
+    expect(validar(c.md)).toEqual([]);
+  });
+
+  it('no se comprueba si la pantalla en la que ocurre el paso no tiene wireframe (solo breadboard)', () => {
+    const a = insertar(
+      BASE,
+      '  - [Atender]',
+      '',
+      'P-04 Solo boceto',
+      '  - [Ir]',
+    );
+    const c = editar(
+      a.md,
+      'CU-01 · Consultar',
+      '1. Entra en cuentas -> P-01',
+      '1. Entra en cuentas [Cuenta.Leer] -> P-04',
+    );
+    expect(validar(c.md)).toEqual([]);
+  });
+
+  it('no se comprueba si el caso de uso no tiene pantallas (ni en sus escenarios)', () => {
+    const c = anadir(
+      BASE,
+      ...bloque(
+        'caso-uso',
+        'CU-02 · Sin pantallas',
+        '  pasos:',
+        '    1. Ve su cuenta [Cuenta.Leer]',
+        '  alternativas:',
+        '    1b. Cierra [Cuenta.Cerrar]',
+      ),
+      '',
+      ...bloque(
+        'escenario',
+        'ESC-02 · Sin pantallas',
+        '  caso: CU-02',
+        '  tipo: feliz',
+        '  pasos:',
+        '    1. Cierra [Cuenta.Cerrar]',
+      ),
+    );
+    expect(validar(c.md)).toEqual([]);
   });
 });
 

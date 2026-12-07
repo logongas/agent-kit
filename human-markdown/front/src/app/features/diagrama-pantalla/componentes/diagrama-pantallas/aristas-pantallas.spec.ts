@@ -12,6 +12,7 @@ const pantalla = (id: string, affs: [string, string | null][] = []): Pantalla =>
   filasComunes: [],
   pestanas: [],
   ui: [],
+  acciones: [],
   affs: affs.map(([nombre, destino]): Affordance => ({ nombre, campo: false, extra: '', destino })),
   conBoceto: true,
   raw: null,

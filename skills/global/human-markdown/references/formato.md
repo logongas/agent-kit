@@ -227,7 +227,9 @@ Movimiento · Borrar
   todo en Leer). `no`: por qué no se permite.
 - `valida:` reglas `VAL` (lo que se comprueba antes; si falla una, no cambia nada y se ve su mensaje).
 - `hace:` reglas `RN` (lo que hace el sistema después).
-- Un paso de un caso de uso dispara la operación con `[Transferencia.Crear]`.
+- Un paso de un caso de uso dispara la operación con `[Transferencia.Crear]`, y la pantalla en la que ocurre el
+  paso la tiene que declarar en su `wireframe` (ver el bloque `wireframe`). Una operación con `no:` no se puede
+  disparar ni declarar.
 
 ### `diagrama` (opcional)
 
@@ -281,10 +283,23 @@ CU-04 · Hacer una transferencia
 - `requisitos` (`R-nn`) y `pantallas` (`P-nn`) que existen.
 - `pasos:` y `alternativas:`, un paso por línea, **empezando por su número** (`1. `, `2b. `). En el paso:
   - `-> P-nn` al final: la pantalla a la que lleva;
-  - `[Entidad.Operación]`: la operación que dispara (tiene que existir su bloque `accion`);
+  - `[Entidad.Operación]`: la operación que dispara. Tiene que existir su bloque `accion`, sin `no:`, y la
+    tiene que declarar la pantalla en la que ocurre el paso (`lanza=` o `accion:` en su `wireframe`); si no,
+    `build` da error en la línea del paso;
   - `[VAL-nn]` (o cualquier regla): la regla que entra en juego.
 - Una alternativa `2b` sale del paso `2` (que pasa a ser `2a`). Las alternativas son solo lo que **no** es el
   fallo de una regla (cancelar, volver…): los fallos ya están en las `VAL` con su mensaje.
+- **En qué pantalla ocurre un paso** (no confundir con `-> P-nn`, que es a la que lleva):
+  - en la última pantalla a la que han llevado los pasos anteriores; al principio, la primera de `pantallas:`;
+  - salvo que el paso lleve `-> P-nn` y no diga `pulsa`, `toca` ni `selecciona` (la palabra entera, en
+    mayúsculas o minúsculas): entonces ocurre en esa `P-nn` (es lo que pasa al llegar a ella);
+  - una alternativa ocurre en la pantalla del paso del que sale (`2b`, en la del paso `2`); su `-> P-nn` no
+    cuenta.
+
+  En el ejemplo, el paso 1 ocurre en P-02 (dice «pulsa»); el 2, en P-04, que es la que declara
+  `lanza=Transferencia.Crear`; el 3, en P-05; y la alternativa `2b`, en P-04, como el paso 2.
+- Si el caso de uso no tiene `pantallas:`, no se sabe en qué pantalla ocurren sus pasos y no se comprueba que
+  la declaren. Tampoco si la pantalla solo tiene `breadboard`.
 
 ### `escenario` (en `## Casos de uso`, detrás de su caso de uso)
 
@@ -309,6 +324,9 @@ ESC-07 · Transferencia mayor que el disponible
 - `partida`: los datos de los que se parte, concretos.
 - `pasos:` como en los casos de uso, con datos concretos; `espera:` una línea `- texto` por cada cosa que se ve
   al final.
+- Un paso solo puede disparar una operación permitida que declare la pantalla en la que ocurre. Se sabe con la
+  misma regla que en los casos de uso, sobre los pasos del escenario y empezando por la primera pantalla de
+  `pantallas:` de su caso de uso (`caso:`). En el ejemplo, el paso 1 ocurre en P-02 y el 2, en P-04.
 - Los escenarios son la definición de «hecho»: entre todos prueban las reglas y la navegación de su caso de uso.
 
 ### `breadboard` (en `## Breadboards`)
@@ -344,7 +362,8 @@ datos: Cuenta, Transferencia
 fila: [titulo "Nueva transferencia"]
 fila: [campo "IBAN destino"] | [campo "Importe"]
 fila: [area "Concepto" alto=2]
-fila: [boton "Cancelar" -> P-02] [boton "Enviar" -> P-05]
+fila: [boton "Cancelar" -> P-02] [boton "Enviar" lanza=Transferencia.Crear -> P-05]
+accion: Cuenta.Leer · al cargar
 ui: RUI-05 · Mientras se envía, el botón Enviar se desactiva
 ```
 ````
@@ -355,11 +374,44 @@ ui: RUI-05 · Mientras se envía, el botón Enviar se desactiva
   - `dialogo: Título` si es un diálogo y no una pantalla;
   - `sistema: Actor` si no es una pantalla sino la cola de peticiones de un actor externo;
   - `fila:` columnas separadas por ` | ` (con espacios); cada columna, uno o más componentes
-    `[tipo "texto" "otro texto" alto=N -> P-nn]` (los textos entre comillas dobles; `alto` y `->` opcionales);
+    `[tipo "texto" "otro texto" alto=N -> P-nn lanza=Entidad.Operación]` (los textos entre comillas dobles;
+    `alto`, `->` y `lanza=` opcionales y en cualquier orden después del tipo);
+  - `accion: Entidad.Operación · cuándo`: una operación que se hace en la pantalla y no la lanza un componente
+    (ver abajo);
   - `pestana: Nombre`: las filas siguientes solo se ven con esa pestaña (las anteriores a la primera, siempre);
   - `ui: RUI-nn · texto`: una regla de la pantalla, en una sola línea.
 - Tipos de componente: `titulo`, `texto`, `nota`, `boton`, `enlace`, `campo`, `area`, `editor`, `selector`,
   `check`, `dato`, `tabla`, `lista`, `tarjeta`, `imagen`, `menu`, `pestanas`, `dialogo`, `cola`.
+
+**Acciones de la pantalla.** El wireframe declara las operaciones de entidad que se hacen en la pantalla. Un
+paso de un caso de uso o de un escenario solo puede disparar las que declara la pantalla en la que ocurre
+(ver `caso-uso`). Hay dos formas, y se pueden mezclar:
+
+- **En un componente**, el atributo `lanza=Entidad.Operación`: `[boton "Buscar" lanza=Movimiento.Leer]`.
+  Vale en cualquier tipo de componente, pero **uno como mucho** por componente. La operación va hasta el
+  primer espacio, así que **no puede llevar espacios** (si los lleva, usa la línea `accion:`), y lo que va
+  detrás se separa con un espacio (`lanza=Cuenta.Crear -> P-02`, no `lanza=Cuenta.Crear->P-02`).
+- **Con una línea** `accion: Entidad.Operación · cuándo`, para lo que no lanza un componente: al cargar, al
+  abrir una pestaña, al llegar una petición… El «cuándo» es texto libre y **obligatorio**; aquí la operación sí
+  puede llevar espacios. Puede haber varias líneas `accion:`. Por ejemplo, `accion: Cuenta.Leer · al cargar` o
+  `accion: Retencion.Crear · al llegar una petición «Retener»`.
+
+El «cuándo» de un componente no se escribe: sale de su tipo. «X» es su primer texto; si no tiene, se dice sin él
+(«al pulsar», «al cambiar»…).
+
+| Tipo de componente | «cuándo» |
+|---|---|
+| `boton`, `enlace`, `menu`, `titulo`, `texto`, `nota`, `dato`, `imagen` | al pulsar «X» |
+| `tabla`, `lista`, `tarjeta` | al pulsar un elemento |
+| `campo`, `area`, `editor`, `selector`, `check` | al cambiar «X» |
+| `pestanas` | al cambiar de pestaña |
+| `dialogo` | al abrir «X» |
+| `cola` | al llegar una petición |
+
+- La acción es **de toda la pantalla**, aunque esté escrita después de un `pestana:`. Vale igual en los
+  wireframes con `dialogo:` (un diálogo) y con `sistema:` (una cola).
+- La operación tiene que existir (su bloque `accion`; una básica que no se escribe no existe) y no llevar `no:`.
+- Una pantalla puede declarar operaciones que ningún paso usa.
 
 ## Reglas
 

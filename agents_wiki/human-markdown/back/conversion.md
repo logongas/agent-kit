@@ -1,5 +1,5 @@
 ---
-description: Cómo se convierte spec.md en spec.json (back/src/conversion) - el parser con un fichero por tipo de bloque, el modelo intermedio con líneas, las validaciones de ids, referencias y valores, el armado del JSON con la vista migrada, el schema con ajv y cómo se prueba con banco-cuentas
+description: Cómo se convierte spec.md en spec.json (back/src/conversion) - el parser con un fichero por tipo de bloque, las acciones de pantalla del wireframe (lanza= y accion:, con su «cuándo»), el modelo intermedio con líneas, en qué pantalla ocurre un paso (pantalla-del-paso.ts), las validaciones de ids, referencias, valores y operaciones de pantalla, el armado del JSON con acciones, ocurreEn y la vista migrada, el schema con ajv y cómo se prueba con banco-cuentas
 ---
 
 # Conversión de spec.md a spec.json
@@ -38,8 +38,29 @@ Cada bloque ```` ```tipo ```` lo despacha al parser de su tipo.
   (`parse-spec.ts`); un tipo nuevo es un fichero nuevo y una entrada en el registro. Ningún parser
   depende de otro.
 - **`parser/helpers.ts`**: las piezas que comparten (`splitTop`, `list`, `kvBlock`, `tree`,
-  `ruleNode`, `parseStep`…) y `ErrorConversion`, el error con la línea de `spec.md`.
+  `ruleNode`, `parseStep`…) y `ErrorConversion`, el error con la línea de `spec.md`. El patrón
+  `Entidad.Operación` (`PATRON_ENTIDAD_OPERACION` y `leerEntidadOperacion`) es uno solo para el
+  `[Entidad.Operación]` de los pasos y el `lanza=` y el `accion:` del wireframe, para que las tres
+  formas acepten los mismos nombres.
 - Un `diagrama` va a las entidades o a las pantallas según la sección en la que está.
+- **Acciones de pantalla** (`parser/bloques/wireframe.ts`): las operaciones que declara el
+  wireframe (ADR-05 de [ADR.md](ADR.md)) van en `WireframeIntermedio.acciones`
+  (`{ entidad, nombre, cuando, linea }`), siempre presente, de la pantalla entera aunque estén
+  después de un `pestana:`, y en el orden en que aparecen (de arriba abajo y de izquierda a
+  derecha, componentes y líneas mezclados). Salen de dos sitios:
+  - El atributo `lanza=Entidad.Operación` de un componente, en cualquier posición después del
+    tipo. La operación llega hasta el primer espacio, así que no puede llevar espacios, y
+    `lanza=X.Y->P-02` pegado es un error. Su «cuándo» lo da `cuandoDelComponente(tipo, textos)`
+    según el tipo: «al pulsar «X»» (y un tipo desconocido, que rechaza la semántica), «al pulsar un
+    elemento» en `tabla`, `lista` y `tarjeta`, «al cambiar «X»» en `campo`, `area`, `editor`, `selector` y `check`, «al
+    cambiar de pestaña», «al abrir «X»» en `dialogo` y «al llegar una petición» en `cola`; «X» es el
+    primer texto, y sin texto se dice sin él.
+  - Una línea `accion: Entidad.Operación · cuándo`, partida en el primer `·`. Aquí la operación sí
+    puede llevar espacios.
+
+  Son error del parser, con su línea: un componente con más de un `lanza=`, un `lanza=` o un
+  `accion:` que no es `Entidad.Operación` y un `accion:` sin cuándo. Que la operación exista y se
+  permita lo comprueba la [semántica](#semántica).
 - **Los errores se juntan, no se para en el primero.** Con un error en un bloque se salta su
   contenido y se sigue. Son error, con la línea de la valla de apertura: un bloque de tipo
   desconocido o sin tipo, un bloque `regla` suelto (las reglas van dentro de una entidad, una acción
@@ -55,6 +76,25 @@ Cada bloque ```` ```tipo ```` lo despacha al parser de su tipo.
 Lo que devuelve `parseSpec` (`ModeloIntermedio`) y los parsers de cada bloque (`ActorIntermedio`,
 `EntidadIntermedia`…) conserva la línea de `spec.md` de cada pieza (`linea`, `lineaActor`…). El
 conversor las usa para los errores de la semántica y las descarta al armar el JSON.
+
+## En qué pantalla ocurre un paso
+
+`pantalla-del-paso.ts` (puro, sobre el modelo intermedio) es el único sitio con la regla de en qué
+pantalla ocurre un paso (ADR-05 de [ADR.md](ADR.md)); la usan la semántica y el armado, y el front
+solo lee el resultado (`ocurreEn`). No es la pantalla a la que lleva el paso (`-> P-nn`, `llevaA` en el front):
+
+- Un paso de un caso de uso ocurre en la última pantalla a la que han llevado los anteriores (al
+  principio, la primera de `pantallas:`), salvo que lleve `-> P-nn` y no diga `pulsa`, `toca` ni
+  `selecciona` (`ACCION_PANTALLA`): entonces ocurre en esa.
+- Una alternativa ocurre en la pantalla del paso del que sale (`2b`, en la del `2`, que en el modelo
+  intermedio es `2a`), buscado por su número. Si no hay paso con ese número, se toma el de la
+  posición `número - 1`.
+- Un paso de un escenario: la misma regla sobre los pasos del escenario, empezando por la primera
+  pantalla de su caso de uso (`caso:`).
+- Si el caso de uso no tiene pantallas, es `null`.
+
+Se usa por listas: `pantallasDePasos`, `pantallasDeAlternativas` y `pantallasDeEscenario` dan una
+pantalla por paso, en el mismo orden.
 
 ## Semántica
 
@@ -72,6 +112,20 @@ errores. Comprueba:
   valores…), cardinalidad, tipo de componente, formato de los ids, que el tipo de una regla case
   con su sitio (`VAL` bajo `valida:`, `RUI` bajo `ui:`…), que una `VAL` tenga mensaje y que los
   estados de un bloque `estados` coincidan con los valores del `enum` de su entidad.
+- **Operaciones** (`refOperacion`, la misma para pasos y pantallas): que exista la entidad, que
+  exista su operación (su bloque `accion`; una básica que no se escribe no existe) y que no lleve
+  `no:`. La comprueba cada paso, alternativa y paso de escenario que dispara `[E.Op]` («… dispara
+  [E.Op], pero esa operación no se permite») y cada acción de un wireframe («La pantalla P-nn
+  declara E.Op, pero esa operación no se permite»).
+- **Operaciones de la pantalla del paso**: un paso, una alternativa o un paso de escenario que
+  dispara `[E.Op]` y ocurre en una pantalla que no declara `E.Op` da «… dispara [E.Op] en P-nn,
+  pero P-nn no la declara (añade lanza=E.Op …)». No se comprueba si la operación ya ha dado error
+  (un solo error por línea), si no se sabe en qué pantalla ocurre (caso de uso sin pantallas) o si
+  esa pantalla no tiene wireframe (solo breadboard). Una operación declarada que ningún paso usa no
+  es error.
+
+Quién da cada mensaje lo dice su principio: «El paso 2 del caso de uso CU-01» (sin la `a` de la
+rama principal), «La alternativa 3b del caso de uso CU-01», «El paso 1 del escenario ESC-01».
 
 Los errores salen ordenados por línea. Qué no se comprueba está explicado en la cabecera del fichero
 (por ejemplo, el `actor` de una acción es texto libre).
@@ -90,7 +144,12 @@ El resto de `convertir` (porte de `mdToJson` del prototipo) pasa el modelo a `Sp
   vacías; el resto de claves vacías (`''`, `false`, listas vacías salvo `campos`, `filas`, `pasos`
   y `transiciones`) se quitan. Ver ADR-04.
 - Las pantallas fusionan el wireframe y el breadboard de cada `P-nn`; los escenarios van dentro de
-  su caso de uso; las acciones, dentro de su entidad.
+  su caso de uso; las acciones (bloques `accion`), dentro de su entidad.
+- Cada pantalla lleva `acciones` (`{ entidad, nombre, cuando }`, sin la línea), las operaciones que
+  declara su wireframe, en su orden; sin ninguna, `limpiar` quita la clave.
+- Cada paso de un caso de uso, alternativa o escenario lleva `ocurreEn`, la pantalla en la que
+  ocurre ([arriba](#en-qué-pantalla-ocurre-un-paso)); si es `null`, la clave no sale. Las líneas de
+  `espera` no la llevan.
 - **`vista`**: la `vistaAnterior` pasa por `migrarVista` (`migrar-vista.ts`) y, si no hay, es `{}`.
   `spec.md` nunca la lleva: es lo que ha hecho la persona, y regenerar el fichero no la pierde.
   `migrarVista` renombra las claves antiguas: en `posiciones`, `datos` pasa a `diagramas-entidades`
@@ -114,5 +173,5 @@ ruido de las ramas `if` se quitan. Se desactiva `strictTypes` porque el schema u
   además `prototipo-bloques.json`, el modelo intermedio que daba el parser del prototipo para ese
   `spec.md`, con el que comparan los tests de los parsers de bloque; `test/helpers/sin-lineas.ts` quita del
   modelo las claves de línea para poder compararlo.
-- Cada parser, `helpers.ts`, la semántica, el validador y `migrarVista` tienen su `*.spec.ts` al
-  lado.
+- Cada parser, `helpers.ts`, `pantalla-del-paso.ts`, la semántica, el validador y `migrarVista`
+  tienen su `*.spec.ts` al lado.

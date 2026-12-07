@@ -1169,18 +1169,18 @@ describe('parseSpec: fixture banco-cuentas (recuento exacto)', () => {
       {
         id: 'Q-01',
         texto: '¿Hay un número máximo de cuentas por cliente?',
-        linea: 944,
+        linea: 952,
       },
       {
         id: 'Q-02',
         texto: '¿Una cuenta cerrada se puede volver a abrir?',
-        linea: 945,
+        linea: 953,
       },
       {
         id: 'Q-03',
         texto:
           '¿Las transferencias entre cuentas del mismo cliente se muestran de forma especial?',
-        linea: 946,
+        linea: 954,
       },
     ]);
   });
