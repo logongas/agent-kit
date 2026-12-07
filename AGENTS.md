@@ -14,6 +14,7 @@ agents/
 └── global/     → enlazados en ~/.claude/agents (todos los proyectos)
 bin/
 └── agent-kit-install.sh
+software-factory/   → la Software Factory (ver software-factory/README.md)
 ```
 
 Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos. Un skill es una carpeta con su `SKILL.md`; un agente es un fichero `.md` (el `AGENTS.md` de una carpeta es su documentación, no un agente). Si un grupo está en las dos carpetas, el instalador lo pregunta una sola vez e instala sus skills y sus agentes.
@@ -21,6 +22,7 @@ Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos. Un 
 - **Skills y agentes**: se **enlazan** (enlace simbólico). Si editas uno aquí, se ve en todos los proyectos al momento.
 - **Requisitos**: si un skill o agente necesita algo instalado en el ordenador, se pone a su lado un `<nombre>.instalar.sh` (por ejemplo `skills/global/playwright-cli.instalar.sh`). El instalador lo lanza cada vez que enlaza ese skill o agente, así que tiene que comprobar si ya está instalado y no hacer nada en ese caso. Si falla, avisa y sigue.
 - **De terceros**: el `AGENTS.md` de cada grupo dice de dónde salen y cómo se actualizan (Playwright en `agents/global/AGENTS.md`).
+- **Software Factory**: el instalador también deja el comando `software-factory`. Baja el Engine de la última release de GitHub a `~/.local/share/software-factory/engine` (solo si hay una nueva) y enlaza en `~/.local/bin` el lanzador `software-factory/bin/software-factory`, que sin argumentos pregunta si se lanza una factoría guardada en `~/.config/software-factory/` o una nueva. `--sin-factory` lo salta. Cómo se usa, en `software-factory/README.md`.
 
 OpenCode lee `~/.claude/skills` y `.claude/skills`, así que no hay que configurar nada para los skills.
 

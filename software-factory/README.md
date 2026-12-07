@@ -12,7 +12,7 @@ Tiene tres partes:
 | --- | --- | --- |
 | **Engine** | [`engine/`](engine/), el binario `software-factory` | El bucle. Es lo único que toca GitHub (issues, comentarios, tablero, etiquetas), hace el git del host (clon propio, push, fusión) y maneja los sandboxes, la red de seguridad, la telemetría y el log. No ejecuta Claude Code en el host |
 | **Brain** | [`brain/<tipo>/`](brain/), embebido en el binario | El proceso para un tipo de proyecto: las fases, los skills de los agentes y la plantilla del sandbox. El primero es [`java-angular`](brain/java-angular/) |
-| **Proyecto** | El repositorio de GitHub | El código, su wiki, los planes que escribe la fábrica y el skill obligatorio `do-proyecto`. No sabe nada de la fábrica |
+| **Proyecto** | El repositorio de GitHub | El código, su wiki, los planes que escribe la fábrica y el skill obligatorio `do-software-factory-build`. No sabe nada de la fábrica |
 
 Desde el sandbox solo se programa: no tiene acceso a GitHub ni token. Los agentes hacen commits en
 su clon y el Engine comprueba lo que tocan, los sube y comenta.
@@ -42,50 +42,32 @@ En orden; cada paso enlaza con su sección.
 3. **Hacer el login de Claude en sbx**, una vez por máquina, a mano
    ([cómo](#el-login-de-claude-en-sbx)). `sbx secret ls -g` tiene que enseñar `anthropic` y no
    `github` ([por qué](#sin-secreto-github-en-sbx)).
-4. **Instalar el Engine**: un comando que baja la última
-   [release](https://github.com/logongas/agent-kit/releases) y la instala en
-   `~/.local/bin` ([Instalar el Engine](#instalar-el-engine)):
+4. **Instalar el agent-kit**, que trae la Software Factory: baja el Engine y deja el comando
+   `software-factory` ([Instalar](#instalar)):
 
    ```bash
-   mkdir -p ~/.local/bin && curl -fsSL https://github.com/logongas/agent-kit/releases/latest/download/software-factory_linux_amd64.tar.gz | tar xz -C ~/.local/bin software-factory
-   software-factory --help
+   git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
+   ~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh --solo-global
    ```
-5. **Preparar el proyecto**: la rama de desarrollo en GitHub y el skill `do-proyecto` en ella
+
+   Si avisa de algo que falta en el equipo (KVM, Docker, `sbx`, el login de Claude), se arregla con los pasos 1 a 3 y se
+   vuelve a lanzar.
+5. **Preparar el proyecto**: la rama de desarrollo en GitHub y el skill `do-software-factory-build` en ella
    ([Preparar el proyecto](#preparar-el-proyecto)).
 6. **Crear el token clásico de GitHub** ([El token de GitHub](#el-token-de-github)).
-7. **Escribir la configuración** de la factoría, fuera del repositorio, con permisos 600
-   ([El fichero de configuración](#el-fichero-de-configuración)). Cambiar `dueño/nombre`, el token
-   y la ruta de `carpeta_trabajo` (es absoluta: `$HOME` ya la deja puesta):
-
-   ```bash
-   mkdir -p ~/factorias/tienda
-   install -m 600 /dev/null ~/factorias/tienda.json
-   cat > ~/factorias/tienda.json <<EOF
-   {
-     "repositorio": "dueño/nombre",
-     "token": "ghp_...",
-     "brain": "java-angular",
-     "rama": "develop",
-     "wiki": "agents_wiki",
-     "planes": "agents_plans",
-     "red": ["**"],
-     "carpeta_trabajo": "$HOME/factorias/tienda"
-   }
-   EOF
-   ```
-
-8. **Lanzarla** y dejarla en marcha en una terminal o en `tmux`
+7. **Lanzar una factoría**, sin argumentos: `software-factory` pregunta lo que necesita (repositorio,
+   token…), guarda la configuración y la arranca. Dejarla en marcha en una terminal o en `tmux`
    ([Lanzar una factoría](#lanzar-una-factoría)):
 
    ```bash
-   software-factory --config ~/factorias/tienda.json
+   software-factory
    ```
 
    La primera vez crea el tablero del proyecto y construye la plantilla del sandbox, y eso tarda unos
    minutos. Mientras no pueda arrancar del todo, el log dice qué le falta. Opcional, una vez creado
    el tablero: desactivar en su web la actualización automática del estado de los issues
    ([explicación](#una-vez-en-la-web-del-tablero-opcional)).
-9. **Trabajar con ella**: abrir un issue, que entra en Backlog, y mover su tarjeta a **Pendiente**
+8. **Trabajar con ella**: abrir un issue, que entra en Backlog, y mover su tarjeta a **Pendiente**
    ([Trabajar con la fábrica](#trabajar-con-la-fábrica)).
 
 ## Requisitos del host
@@ -113,21 +95,32 @@ el Engine o va dentro del sandbox.
 Disco: la plantilla de `java-angular` ocupa unos 3,2 GB en Docker y otros 3,7 GB en sbx, y mientras
 se construye deja un tar temporal de más de 3 GB en la carpeta de trabajo.
 
-## Instalar el Engine
+## Instalar
 
-El Engine es un único binario estático de Linux x86-64: no necesita Go ni nada más, y los Brains van
-dentro. Se baja de la página de [releases](https://github.com/logongas/agent-kit/releases). Este
-comando baja la última y la instala en `~/.local/bin`:
+El instalador del kit, `agent-kit-install.sh`, deja la Software Factory lista junto con los skills y
+agentes globales (con `--sin-factory` no la toca):
+
+- **El Engine**: un binario estático de Linux x86-64, sin dependencias (los Brains van dentro). Baja la
+  última [release](https://github.com/logongas/agent-kit/releases) a
+  `~/.local/share/software-factory/engine`, y solo si no es ya la que tiene.
+- **El comando `software-factory`**: un enlace en `~/.local/bin` al lanzador del kit
+  ([`bin/software-factory`](bin/software-factory)), que es el que pregunta y guarda las
+  configuraciones, y pasa al Engine lo demás. Es un script de bash: no hace falta compilar nada.
+- **Avisos** de lo que falta en el equipo (`/dev/kvm`, Docker, `sbx`, `git` 2.38, `/run/lock`, el
+  login de Claude en sbx). Solo avisa: no instala nada de eso.
 
 ```bash
-mkdir -p ~/.local/bin && curl -fsSL https://github.com/logongas/agent-kit/releases/latest/download/software-factory_linux_amd64.tar.gz | tar xz -C ~/.local/bin software-factory
-software-factory --help
+git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
+~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh --solo-global
 ```
 
-- Si `software-factory --help` dice que no encuentra la orden, `~/.local/bin` no está en el `PATH`:
-  `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc` y abrir una terminal nueva.
-- **Actualizar** es repetir el mismo comando: se para la factoría (Ctrl+C), se reinstala el binario y
-  se vuelve a lanzar. La configuración y la carpeta de trabajo no cambian.
+- Si `software-factory` dice que no encuentra la orden, `~/.local/bin` no está en el `PATH`: el
+  instalador lo añade a `~/.bashrc` y `~/.zshrc`, así que basta con abrir una terminal nueva.
+- **Actualizar**: `git pull` en el kit. El hook que instala el kit vuelve a lanzar el instalador, que
+  baja el Engine si hay uno nuevo. Con la factoría en marcha, el Engine nuevo se usa al pararla
+  (Ctrl+C) y volver a lanzarla. Las configuraciones y las carpetas de trabajo no cambian.
+- Si en `~/.local/bin` hay un `software-factory` que es un binario de una instalación antigua, el
+  instalador no lo toca y lo avisa: se borra y se vuelve a lanzar.
 
 ## Preparar sbx
 
@@ -162,7 +155,7 @@ sandboxes de la máquina, y el agente podría escribir en GitHub. El Engine avis
 
 - **La rama de desarrollo** (la del campo `rama`) tiene que existir en GitHub: de ella salen las
   ramas `issue-N` y en ella se fusionan. No tiene que ser la rama principal del repositorio.
-- **El skill `do-proyecto`** en `.claude/skills/do-proyecto/` de la rama de desarrollo: sin él, la
+- **El skill `do-software-factory-build`** en `.claude/skills/do-software-factory-build/` de la rama de desarrollo: sin él, la
   fábrica no coge issues. Qué es y cómo se escribe, con un ejemplo para Java + Angular, en
   [`brain/java-angular/proyecto/README.md`](brain/java-angular/proyecto/README.md).
 - **Opcional**: la plantilla de issue «Trabajo para la fábrica», en
@@ -193,11 +186,13 @@ guarda en `.git/config` ni en la URL del remoto).
 
 ## El fichero de configuración
 
-Un JSON por factoría, fuera del repositorio del proyecto, con permisos **600** porque lleva el token:
-
-```bash
-chmod 600 ~/factorias/tienda.json
-```
+Un JSON por factoría, fuera del repositorio del proyecto y con permisos **600** porque lleva el
+token. **No hace falta escribirlo**: `software-factory` sin argumentos lo crea preguntando los
+valores (por defecto, los del repositorio y el `agents.config.json` de la carpeta donde se lanza) y
+lo guarda en `~/.config/software-factory/<nombre>.json`. Su `carpeta_trabajo` es
+`~/.local/share/software-factory/factorias/<nombre>`. Para cambiar un valor después, o para los
+campos opcionales que no pregunta (`espera_min`, `tope_vueltas`, `fallos_max`, `git_autor`), se edita
+ese fichero.
 
 Si no tiene 600, el Engine arranca igual pero lo avisa en el log («la configuración lleva el token y
 no tiene permisos 600»).
@@ -238,7 +233,7 @@ Ejemplo, con datos inventados:
 }
 ```
 
-`red` depende de lo que necesite el proyecto: el `do-proyecto` de ejemplo de `java-angular`, por
+`red` depende de lo que necesite el proyecto: el `do-software-factory-build` de ejemplo de `java-angular`, por
 ejemplo, descarga en el build del cliente una hoja de estilos de `fonts.googleapis.com`. Con
 `["**"]` no hay que pensarlo. El número del tablero no va en la configuración: el Engine lo
 busca por el nombre del repositorio.
@@ -257,23 +252,28 @@ busca por el nombre del repositorio.
 ## Lanzar una factoría
 
 ```
+software-factory                       # pregunta cuál de las guardadas o una nueva
+software-factory <nombre> [opciones]   # la guardada con ese nombre
 software-factory --config <fichero> [--brain <carpeta>] [--run-once] [-i|--issue-filter N|LOGIN]
 ```
 
-| Opción | Qué hace |
+- **Sin argumentos**: si ya hay configuraciones en `~/.config/software-factory/`, enseña una lista
+  numerada con su repositorio y la opción «Una factoría nueva»; si no hay ninguna, va directo a la
+  nueva. Para una nueva pregunta el repositorio, el nombre con el que se guarda, el token, el Brain, la
+  rama de desarrollo, las carpetas de la wiki y los planes, la red y la persona; enseña un resumen,
+  guarda el fichero con permisos 600 y pregunta si la lanza ya.
+- **Con un nombre** que no empiece por `-`: lanza esa factoría guardada, y el resto de opciones pasan
+  al Engine (`software-factory tienda --run-once`).
+- **Con una opción** (`--config`, `--help`…): pasa todo al Engine tal cual, sin preguntar nada.
+
+| Opción del Engine | Qué hace |
 | --- | --- |
 | `--config <fichero>` | Obligatoria: la configuración de la factoría |
 | `--brain <carpeta>` | Usa el Brain de esa carpeta en vez del embebido que dice la configuración. Es para desarrollar un Brain |
 | `--run-once` | Una sola vuelta y sale ([detalles](DETALLES.md#--run-once)) |
 | `-i`, `--issue-filter N\|LOGIN` | Solo el issue `N` o, si no es un número, los issues cuyo autor es esa cuenta (sin distinguir mayúsculas). Los demás requisitos para coger un issue siguen |
 
-Por ejemplo:
-
-```bash
-software-factory --config ~/factorias/tienda.json
-```
-
-No tiene subcomandos ni órdenes a mano: el Engine prepara todo lo que necesita y se recupera solo de
+El Engine no tiene subcomandos ni órdenes a mano: prepara todo lo que necesita y se recupera solo de
 los errores. Lo normal es dejarlo en marcha en una terminal (o en `tmux`).
 
 **Dónde mirar**: el log sale por la salida estándar y en `<carpeta_trabajo>/logs/engine.log`, una

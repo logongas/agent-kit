@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# software-factory — lanzador del Engine de la Software Factory.
+#
+# Lo enlaza agent-kit-install.sh en ~/.local/bin. El binario del Engine (que baja
+# también el instalador) está en ~/.local/share/software-factory/engine.
+#
+#   software-factory                  Pregunta cuál de las factorías guardadas se lanza o
+#                                     si se crea una nueva (y pregunta lo que haga falta).
+#   software-factory <nombre> [...]   Lanza la factoría guardada <nombre> (más opciones del Engine).
+#   software-factory --opción [...]   Lo demás pasa tal cual al Engine (--help, --config <fichero>…).
+#
+# Las configuraciones están en ~/.config/software-factory/<nombre>.json (permisos 600, llevan el
+# token) y la carpeta de trabajo de cada una en ~/.local/share/software-factory/factorias/<nombre>.
+
+set -euo pipefail
+
+DATOS="${XDG_DATA_HOME:-$HOME/.local/share}/software-factory"
+CONFIGS="${XDG_CONFIG_HOME:-$HOME/.config}/software-factory"
+ENGINE="${SOFTWARE_FACTORY_ENGINE:-$DATOS/engine}"
+
+error() { printf 'software-factory: %s\n' "$*" >&2; exit 1; }
+
+[ -x "$ENGINE" ] || error "no está el Engine ($ENGINE). Ejecuta agent-kit-install.sh --solo-global para instalarlo."
+
+# Con argumentos no pregunta nada
+if [ $# -gt 0 ]; then
+    case "$1" in
+        -*) exec "$ENGINE" "$@" ;;
+        *)  [ -f "$CONFIGS/$1.json" ] || error "no hay ninguna factoría guardada que se llame «$1» ($CONFIGS/$1.json)"
+            nombre="$1"; shift
+            exec "$ENGINE" --config "$CONFIGS/$nombre.json" "$@" ;;
+    esac
+fi
+
+[ -t 0 ] && [ -t 1 ] || error "sin argumentos pregunta por la factoría y necesita una terminal. Usa: software-factory <nombre> o software-factory --config <fichero>"
+
+# ---------- utilidades ----------
+
+# Valor de una entrada de texto de un JSON ("clave": "valor")
+valor_json() { sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$2" 2>/dev/null | head -n1; }
+
+# Texto como cadena JSON (sin las comillas de alrededor)
+escapar() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+# Pregunta $1 con valor por defecto $2 (puede ser vacío). Escribe la respuesta en $REPLY_VALOR
+preguntar() {
+    local r
+    if [ -n "$2" ]; then read -r -p "$1 [$2]: " r; else read -r -p "$1: " r; fi
+    REPLY_VALOR="${r:-$2}"
+}
+
+# Igual, pero repite hasta que la respuesta cumple la expresión regular $3 (mensaje de error $4)
+preguntar_valido() {
+    while :; do
+        preguntar "$1" "$2"
+        [[ "$REPLY_VALOR" =~ $3 ]] && return
+        echo "  ✗ $4" >&2
+    done
+}
+
+# ---------- 1. ¿una de las guardadas o una nueva? ----------
+
+shopt -s nullglob
+guardadas=("$CONFIGS"/*.json)
+shopt -u nullglob
+
+if [ ${#guardadas[@]} -gt 0 ]; then
+    echo "Factorías guardadas (en $CONFIGS):"
+    i=1
+    for f in "${guardadas[@]}"; do
+        printf '  %d) %s  (%s)\n' "$i" "$(basename "$f" .json)" "$(valor_json repositorio "$f")"
+        i=$((i + 1))
+    done
+    printf '  %d) Una factoría nueva\n' "$i"
+    while :; do
+        read -r -p "¿Cuál? [1]: " n
+        n="${n:-1}"
+        if [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le "$i" ]; then break; fi
+        echo "  ✗ Escribe un número del 1 al $i" >&2
+    done
+    if [ "$n" -lt "$i" ]; then
+        exec "$ENGINE" --config "${guardadas[$((n - 1))]}"
+    fi
+    echo
+fi
+
+# ---------- 2. Una factoría nueva ----------
+
+echo "Nueva factoría. Intro deja el valor que sale entre corchetes."
+echo
+
+# Valores por defecto: el origin de la carpeta actual y su agents.config.json, si los hay
+repo_def=""
+origen="$(git remote get-url origin 2>/dev/null || true)"
+case "$origen" in
+    *github.com[:/]*) repo_def="${origen#*github.com[:/]}"; repo_def="${repo_def%.git}" ;;
+esac
+rama_def="$(valor_json ramaPrincipalDesarrollo agents.config.json)"
+wiki_def="$(valor_json wiki agents.config.json)"
+planes_def="$(valor_json planes agents.config.json)"
+
+preguntar_valido "Repositorio de GitHub (dueño/nombre)" "$repo_def" '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' "Tiene que ser dueño/nombre"
+repositorio="$REPLY_VALOR"
+
+while :; do
+    preguntar_valido "Nombre de la factoría (para guardarla y lanzarla)" "${repositorio#*/}" '^[A-Za-z0-9_.-]+$' "Solo letras, números, punto, guion y guion bajo"
+    nombre="$REPLY_VALOR"
+    [ ! -e "$CONFIGS/$nombre.json" ] && break
+    echo "  ✗ Ya hay una factoría que se llama «$nombre»" >&2
+done
+
+echo "Token clásico de GitHub, con los scopes repo, project y workflow (no se ve al escribirlo)."
+while :; do
+    read -r -s -p "Token: " token; echo
+    [[ "$token" =~ ^[^[:space:]]+$ ]] && break
+    echo "  ✗ El token no puede estar vacío ni llevar espacios" >&2
+done
+
+preguntar "Brain (el proceso: java-angular)" "java-angular"; brain="$REPLY_VALOR"
+preguntar "Rama de desarrollo (de ella salen las issue-N y en ella se fusionan)" "${rama_def:-develop}"; rama="$REPLY_VALOR"
+preguntar "Carpeta de la wiki en el proyecto" "${wiki_def:-agents_wiki}"; wiki="$REPLY_VALOR"
+preguntar "Carpeta de los planes en el proyecto" "${planes_def:-agents_plans}"; planes="$REPLY_VALOR"
+echo "A dónde pueden conectarse los sandboxes (además de lo que ya deja sbx): dominios separados"
+echo "por comas, \"**\" para todo. GitHub queda siempre fuera."
+preguntar "Red" "**"
+red=""
+IFS=',' read -r -a destinos <<<"$REPLY_VALOR"
+for d in "${destinos[@]}"; do
+    d="${d//[[:space:]]/}"
+    [ -n "$d" ] || continue
+    red+="${red:+, }\"$(escapar "$d")\""
+done
+echo "Cuenta de GitHub a la que mencionar cuando la fábrica pregunte. Si es la del token, GitHub no"
+echo "le avisa de sus propias menciones: mejor otra cuenta con permiso de escritura."
+preguntar "Persona (vacío = la cuenta del token)" ""; persona="$REPLY_VALOR"
+
+carpeta="$DATOS/factorias/$nombre"
+
+echo
+echo "Se guarda en $CONFIGS/$nombre.json:"
+echo "  repositorio:     $repositorio"
+echo "  token:           ${token:0:4}…(oculto)"
+echo "  brain:           $brain"
+echo "  rama:            $rama"
+echo "  wiki / planes:   $wiki / $planes"
+echo "  red:             [${red}]"
+echo "  persona:         ${persona:-(la cuenta del token)}"
+echo "  carpeta_trabajo: $carpeta"
+read -r -p "¿Guardarla? [S/n]: " r
+[[ "${r:-s}" =~ ^[sSyY] ]] || { echo "Cancelado."; exit 1; }
+
+mkdir -p "$CONFIGS" "$carpeta"
+(
+    umask 077
+    {
+        printf '{\n'
+        printf '    "repositorio": "%s",\n' "$(escapar "$repositorio")"
+        printf '    "token": "%s",\n' "$(escapar "$token")"
+        printf '    "brain": "%s",\n' "$(escapar "$brain")"
+        printf '    "rama": "%s",\n' "$(escapar "$rama")"
+        printf '    "wiki": "%s",\n' "$(escapar "$wiki")"
+        printf '    "planes": "%s",\n' "$(escapar "$planes")"
+        printf '    "red": [%s],\n' "$red"
+        [ -z "$persona" ] || printf '    "persona": "%s",\n' "$(escapar "$persona")"
+        printf '    "carpeta_trabajo": "%s"\n' "$(escapar "$carpeta")"
+        printf '}\n'
+    } > "$CONFIGS/$nombre.json"
+)
+chmod 600 "$CONFIGS/$nombre.json"
+echo "  + $CONFIGS/$nombre.json (permisos 600)"
+
+echo
+read -r -p "¿Lanzarla ahora? [S/n]: " r
+if [[ "${r:-s}" =~ ^[sSyY] ]]; then
+    exec "$ENGINE" --config "$CONFIGS/$nombre.json"
+fi
+echo "Para lanzarla más tarde: software-factory $nombre"

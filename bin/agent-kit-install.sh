@@ -21,6 +21,8 @@
 #    pregunta sus valores y lo crea.
 # 4. Si hay agents.config.json, crea las carpetas de la wiki (con un index.md
 #    inicial) y de los planes que digan si no existen.
+# Además, siempre: baja el Engine de la Software Factory (la última release de GitHub, si no
+# la tiene ya) y enlaza su lanzador en ~/.local/bin (ver instalar_software_factory()).
 #
 # Solo toca enlaces que apuntan al kit: una carpeta o fichero real o un enlace
 # a otro sitio con el mismo nombre se respeta y se avisa.
@@ -42,7 +44,8 @@ Sin opciones pregunta qué grupos instalar en el proyecto de la carpeta actual.
                      Grupos a dejar instalados en el proyecto, sin preguntar
                      (--grupos "" quita todos). Disponibles: $(grupos_disponibles | tr '\n' ' ')
   --no-config        No crear agents.config.json si no existe
-  --solo-global      Solo actualizar ~/.claude/skills y ~/.claude/agents
+  --solo-global      Solo actualizar ~/.claude/skills y ~/.claude/agents (y la Software Factory)
+  --sin-factory      No instalar ni actualizar la Software Factory
   -h, --help         Esta ayuda
 EOF
 }
@@ -187,15 +190,85 @@ preguntar_si() { # $1 pregunta, $2 valor por defecto (si|no)
     [[ "$r" =~ ^[sSyY] ]]
 }
 
+# ---------- Software Factory ----------
+
+# Deja instalada la Software Factory:
+#   - el Engine (binario) de la última release de GitHub, en ~/.local/share/software-factory/engine,
+#     solo si no es ya la versión instalada (se mira con una petición, sin bajar nada);
+#   - su lanzador (software-factory/bin/software-factory del kit) enlazado en ~/.local/bin.
+# Si no hay red o falla algo, avisa y sigue.
+RELEASES="https://github.com/logongas/agent-kit/releases"
+
+instalar_software_factory() {
+    local datos="${XDG_DATA_HOME:-$HOME/.local/share}/software-factory"
+    local bin_dir="$HOME/.local/bin" lanzador="$KIT/software-factory/bin/software-factory"
+    local ultima instalada="" tmp
+
+    if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
+        aviso "Software Factory: solo hay Engine para Linux x86-64: no se instala"
+        return 0
+    fi
+    info "Software Factory"
+
+    # El Engine
+    ultima="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$RELEASES/latest" 2>/dev/null | sed 's|.*/||')" || ultima=""
+    [[ "$ultima" =~ ^v[0-9] ]] || ultima=""
+    [ ! -f "$datos/engine.version" ] || instalada="$(cat "$datos/engine.version")"
+    if [ -z "$ultima" ]; then
+        if [ -x "$datos/engine" ]; then aviso "  no se pudo mirar la última versión del Engine (sin red): sigue la $instalada"
+        else aviso "  no se pudo bajar el Engine (sin red). Vuelve a lanzar agent-kit-install.sh --solo-global"; fi
+    elif [ ! -x "$datos/engine" ] || [ "$instalada" != "$ultima" ]; then
+        tmp="$(mktemp -d)"
+        if curl -fsSL "$RELEASES/download/$ultima/software-factory_linux_amd64.tar.gz" | tar xz -C "$tmp" software-factory 2>/dev/null; then
+            mkdir -p "$datos"
+            mv -f "$tmp/software-factory" "$datos/engine"   # mv (rename): vale aunque el Engine esté en marcha
+            printf '%s\n' "$ultima" > "$datos/engine.version"
+            info "  + Engine $ultima en $datos/engine"
+        else
+            aviso "  no se pudo bajar el Engine $ultima de $RELEASES"
+        fi
+        rm -rf "$tmp"
+    else
+        info "  Engine $instalada (ya es la última)"
+    fi
+
+    # El lanzador
+    if [ "$(readlink -f "$bin_dir/software-factory" 2>/dev/null)" = "$lanzador" ]; then
+        :
+    elif [ -e "$bin_dir/software-factory" ] && [ ! -L "$bin_dir/software-factory" ]; then
+        aviso "  $bin_dir/software-factory existe y no es un enlace (¿el binario de una instalación antigua?): bórralo y vuelve a lanzar esto"
+    else
+        mkdir -p "$bin_dir"
+        ln -sfn "$lanzador" "$bin_dir/software-factory"
+        info "  + software-factory enlazado en $bin_dir"
+    fi
+
+    # Lo que tiene que tener el ordenador (solo avisa)
+    local v
+    { [ -r /dev/kvm ] && [ -w /dev/kvm ]; } || aviso "  /dev/kvm no accesible: sudo usermod -aG kvm \$USER y vuelve a iniciar sesión"
+    command -v docker >/dev/null || aviso "  falta Docker Engine (y sbx): curl -fsSL https://get.docker.com | sudo SBX=1 sh"
+    command -v sbx >/dev/null || aviso "  falta sbx: curl -fsSL https://get.docker.com | sudo SBX=1 sh"
+    if command -v git >/dev/null; then
+        v="$(git --version | sed -n 's/[^0-9]*\([0-9]*\.[0-9]*\).*/\1/p')"
+        [ "$(printf '%s\n2.38\n' "$v" | sort -V | head -n1)" = "2.38" ] || aviso "  git $v: hace falta la 2.38 o posterior"
+    fi
+    [ "$(id -u)" != 0 ] || aviso "  eres root: la Software Factory tiene que usarla un usuario normal"
+    { [ -d /run/lock ] && [ -w /run/lock ]; } || aviso "  /run/lock no es escribible por tu usuario"
+    if command -v sbx >/dev/null && ! sbx secret ls -g 2>/dev/null | grep -qw anthropic; then
+        aviso "  sbx no tiene el login de Claude (ver software-factory/README.md, «El login de Claude en sbx»)"
+    fi
+}
+
 # ---------- opciones ----------
 
-GRUPOS_SET=0; GRUPOS_ARG=""; SOLO_GLOBAL=0; CONFIG=1
+GRUPOS_SET=0; GRUPOS_ARG=""; SOLO_GLOBAL=0; CONFIG=1; FACTORY=1
 while [ $# -gt 0 ]; do
     case "$1" in
         --grupos) [ $# -ge 2 ] || { uso >&2; exit 1; }; GRUPOS_SET=1; GRUPOS_ARG="$2"; shift 2 ;;
         --grupos=*) GRUPOS_SET=1; GRUPOS_ARG="${1#*=}"; shift ;;
         --no-config) CONFIG=0; shift ;;
         --solo-global) SOLO_GLOBAL=1; shift ;;
+        --sin-factory) FACTORY=0; shift ;;
         -h|--help) uso; exit 0 ;;
         *) aviso "Opción desconocida: $1"; uso >&2; exit 1 ;;
     esac
@@ -246,6 +319,8 @@ if [ -z "$en_path" ] || [ "$(readlink -f "$en_path")" != "$ruta_script" ]; then
         esac
     fi
 fi
+
+if [ "$FACTORY" = 1 ]; then instalar_software_factory; fi
 
 # ---------- 2. proyecto ----------
 
