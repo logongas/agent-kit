@@ -19,7 +19,18 @@
         "modulo": { "type": "string" },
         "version": { "type": "string" },
         "estado": { "type": "string" },
-        "origen": { "type": "string", "description": "Fichero de intención del que sale (intent.md)." }
+        "origen": { "type": "string", "description": "Fichero de intención del que sale (intent.md)." },
+        "description": { "type": "string", "description": "Una frase que resume la especificación (cabecera de los planes de /do-plan)." },
+        "sources": {
+          "description": "Planes o ficheros de los que parte (cabecera de los planes de /do-plan): una entrada - resource: <ruta> por fuente.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["resource"],
+            "additionalProperties": false,
+            "properties": { "resource": { "type": "string" } }
+          }
+        }
       }
     },
     "titulo": { "type": "string", "description": "El título # de spec.md." },

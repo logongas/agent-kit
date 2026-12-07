@@ -242,7 +242,8 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   una línea, se pone debajo, sangrado, o en un anexo enlazado. Los checks se
   escriben siempre sin marcar.
 - **Cabecera YAML**: todo plan y todo anexo empieza por esta cabecera, con el
-  mismo formato que las páginas de la wiki, y nada más:
+  mismo formato que las páginas de la wiki, y nada más (salvo en una
+  especificación de human-markdown, ver abajo):
 
   ```yaml
   ---
@@ -261,6 +262,14 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
     lleva. Una entrada `- resource: <ruta>` por fuente; una ruta sin `/`
     inicial es relativa a la carpeta del plan, y con `/` inicial, a la raíz
     del repositorio.
+- **Especificación de human-markdown**: si el plan es una especificación que
+  una persona va a revisar en human-markdown (con entidades, casos de uso,
+  pantallas...), se carga antes el skill `human-markdown` y se escribe en su
+  formato, siguiendo «La especificación como plan de `/do-plan`» de su
+  `references/formato.md`: se llama `spec.md`, su cabecera lleva además
+  `proyecto` y `modulo`, y lleva sus secciones y, además, las del esqueleto
+  de abajo. Se comprueba con `human-markdown build`, que solo escribe el
+  `spec.json` junto al plan.
 - **Contenido**, en Markdown, tras la cabecera. Tiene un esqueleto fijo y un
   cuerpo que depende del tipo de documento (ver «El cuerpo depende de lo que
   se esté haciendo»). En este orden:

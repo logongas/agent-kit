@@ -6,6 +6,8 @@ export interface SpecMeta {
   version?: string;
   estado?: string;
   origen?: string;
+  description?: string;
+  sources?: { resource: string }[];
 }
 
 export interface SpecActor {

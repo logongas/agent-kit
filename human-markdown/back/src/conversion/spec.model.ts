@@ -14,6 +14,10 @@ export interface SpecMeta {
   estado?: string;
   /** Fichero de intención del que sale (`intent.md`). */
   origen?: string;
+  /** Una frase que resume la especificación (cabecera de los planes de `/do-plan`). */
+  description?: string;
+  /** Planes o ficheros de los que parte (cabecera de los planes de `/do-plan`). */
+  sources?: { resource: string }[];
 }
 
 export interface SpecActor {

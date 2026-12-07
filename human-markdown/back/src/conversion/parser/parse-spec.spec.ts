@@ -36,6 +36,39 @@ describe('parseSpec: documento', () => {
     expect(errores).toEqual([]);
   });
 
+  it('lee sources como la lista de sus resource, sin las comillas de la ruta', () => {
+    const { modelo, errores } = parseSpec(
+      [
+        '---',
+        'description: Columnas: formato y botón',
+        'sources:',
+        '  - resource: analisis.md',
+        "  - resource: '/agents_wiki/front/TEMA.md'",
+        '  - otra cosa',
+        'proyecto: Banco',
+        '---',
+        '# T',
+        '',
+      ].join('\n'),
+    );
+    expect(modelo.meta).toEqual({
+      description: 'Columnas: formato y botón',
+      sources: [
+        { resource: 'analisis.md' },
+        { resource: '/agents_wiki/front/TEMA.md' },
+      ],
+      proyecto: 'Banco',
+    });
+    expect(errores).toEqual([]);
+  });
+
+  it('sources vacío es una lista vacía; las líneas sangradas fuera de sources se ignoran', () => {
+    const { modelo } = parseSpec(
+      '---\nsources:\nproyecto: B\n  - resource: x.md\n---\n# T\n',
+    );
+    expect(modelo.meta).toEqual({ sources: [], proyecto: 'B' });
+  });
+
   it('sin front-matter deja meta vacío; solo vale si la primera línea es ---', () => {
     expect(parseSpec('# T\n').modelo.meta).toEqual({});
     const { modelo } = parseSpec('\n---\na: b\n---\n');

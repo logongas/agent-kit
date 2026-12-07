@@ -83,10 +83,30 @@ export interface PendienteIntermedio {
   linea: number;
 }
 
+/** Entrada `- resource: <ruta>` de `sources` en el front-matter. */
+export interface FuenteIntermedia {
+  resource: string;
+}
+
+/** Quita las comillas (simples o dobles) que rodean una ruta de `sources`. */
+function sinComillas(valor: string): string {
+  const v = valor.trim();
+  return v.length >= 2 &&
+    v[0] === v[v.length - 1] &&
+    (v[0] === '"' || v[0] === "'")
+    ? v.slice(1, -1)
+    : v;
+}
+
 /** Modelo intermedio de un `spec.md`; cada lista es lo que devuelve el parser de su bloque. */
 export interface ModeloIntermedio {
-  /** Front-matter: todos los valores son texto (`version: 0.4` → `'0.4'`). */
-  meta: Record<string, string>;
+  /**
+   * Front-matter: todos los valores son texto, tal cual (`version: 0.4` →
+   * `'0.4'`), salvo `sources` (la cabecera de los planes de `/do-plan`), que es
+   * la lista de sus entradas `- resource: <ruta>`, sin las comillas que rodeen
+   * la ruta.
+   */
+  meta: Record<string, string | FuenteIntermedia[]>;
   /** `# Título`. */
   titulo: string;
   /** Texto de cada sección (clave de `claveSeccion`) en párrafos; `''` es lo anterior al primer `##`. */
@@ -168,9 +188,23 @@ export function parseSpec(
     if (fin < 0) {
       errores.push(new ErrorConversion(1, 'Front-matter sin cerrar'));
     } else {
+      // `sources:` vacío abre una lista: sus líneas `- resource: <ruta>` (sangradas) son sus entradas
+      let fuentes: FuenteIntermedia[] | null = null;
       for (const l of lineas.slice(1, fin)) {
         const m = l.match(/^(\w+):\s*(.*)$/);
-        if (m) modelo.meta[m[1]] = m[2];
+        if (m) {
+          fuentes = null;
+          if (m[1] === 'sources' && m[2].trim() === '') {
+            fuentes = [];
+            modelo.meta.sources = fuentes;
+          } else {
+            modelo.meta[m[1]] = m[2];
+          }
+          continue;
+        }
+        const r = fuentes && l.match(/^\s+(?:-\s*)?resource:\s*(.*)$/);
+        if (fuentes && r && sinComillas(r[1]))
+          fuentes.push({ resource: sinComillas(r[1]) });
       }
       inicio = fin + 1;
     }

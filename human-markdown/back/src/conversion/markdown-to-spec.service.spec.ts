@@ -132,6 +132,36 @@ describe('MarkdownToSpecService: documento mínimo', () => {
     expect(json.titulo).toBe('Mi spec');
   });
 
+  it('acepta la cabecera de los planes de /do-plan (description y sources) y valida', () => {
+    const r = servicioArmado.convertir(
+      doc(
+        '---',
+        'description: Cuentas del cliente: alta, consulta y cierre.',
+        'sources:',
+        '  - resource: intencion.md',
+        "  - resource: '/agents_wiki/dominio/cuentas.md'",
+        'proyecto: Banco',
+        'modulo: Cuentas',
+        '---',
+        '',
+        '# Mi spec',
+        '',
+      ),
+    );
+    expect(r.errores).toEqual([]);
+    const json = r.json as unknown as Record<string, any>;
+    expect(json.meta).toEqual({
+      description: 'Cuentas del cliente: alta, consulta y cierre.',
+      sources: [
+        { resource: 'intencion.md' },
+        { resource: '/agents_wiki/dominio/cuentas.md' },
+      ],
+      proyecto: 'Banco',
+      modulo: 'Cuentas',
+    });
+    expect(new SpecValidatorService().validar(json)).toEqual([]);
+  });
+
   it('las claves salen en el orden de human-spec/spec@1', () => {
     expect(Object.keys(convertir(CABECERA))).toEqual([
       'formato',

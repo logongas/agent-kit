@@ -25,8 +25,9 @@ fichero, `build`, sobre el JSON ya armado.
 
 ## Parser
 
-`parseSpec(md)` recorre el documento y se ocupa de su estructura: front-matter (todos sus valores
-son texto), `# Título`, secciones `##` (su clave se normaliza con `claveSeccion`), texto libre en
+`parseSpec(md)` recorre el documento y se ocupa de su estructura: front-matter (sus valores son
+texto, tal cual, salvo `sources`, la lista de las líneas `- resource: <ruta>` de la cabecera de los
+planes de `/do-plan`, para que una especificación pueda ser uno de ellos), `# Título`, secciones `##` (su clave se normaliza con `claveSeccion`), texto libre en
 párrafos, la tabla de requisitos y las listas `- S-nn · …` y `- Q-nn · …` de supuestos y preguntas.
 Cada bloque ```` ```tipo ```` lo despacha al parser de su tipo.
 
