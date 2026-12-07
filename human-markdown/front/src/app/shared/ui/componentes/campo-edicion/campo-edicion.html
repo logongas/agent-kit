@@ -1,0 +1,25 @@
+<mat-form-field class="c-campo-edicion" appearance="outline" [attr.data-ask]="ask()">
+  <mat-label>{{ etiqueta() }}</mat-label>
+  @if (tipo() === 'area') {
+    <textarea
+      matInput
+      class="c-campo-edicion__area"
+      [rows]="filas()"
+      [value]="valor()"
+      [placeholder]="marcador() ?? ''"
+      [disabled]="deshabilitado()"
+      (input)="alEscribir($event)"
+      (keydown)="alPulsarTecla($event)"
+    ></textarea>
+  } @else {
+    <input
+      matInput
+      class="c-campo-edicion__texto"
+      type="text"
+      [value]="valor()"
+      [placeholder]="marcador() ?? ''"
+      [disabled]="deshabilitado()"
+      (input)="alEscribir($event)"
+    />
+  }
+</mat-form-field>

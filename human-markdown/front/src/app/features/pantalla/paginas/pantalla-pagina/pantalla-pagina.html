@@ -1,0 +1,18 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Pantallas"
+    ><b>Elige una pantalla en la lista</b> para ver su boceto, los datos que usa y, sobre todo, <b>qué se puede hacer en ella</b>: cada paso de caso de uso que ocurre en ella, con sus reglas y sus alternativas. Para ver cómo se va de una a otra, ve a «Diagramas de pantallas».</mlt-titulo
+  >
+  <mlt-vista-partida [seleccion]="activa()?.id ?? null" ask="lista de pantallas">
+    @for (p of spec.m.pantallas; track p.id) {
+      <mlt-vista-partida-item [clave]="p.id" [titulo]="p.nombre" [sub]="resumen(p)" [enlace]="rutaDePantalla(p.id)" [ask]="'pantalla ' + p.id + ' · ' + p.nombre">
+        <mlt-revision-progreso progreso [claves]="[p.id]" />
+        <mlt-chip-tipo tipo="P">{{ p.id }}</mlt-chip-tipo>
+      </mlt-vista-partida-item>
+    }
+    @if (activa(); as p) {
+      <mlt-ficha-pantalla [pantalla]="p" />
+    } @else {
+      <mlt-nota>No hay nada que mostrar.</mlt-nota>
+    }
+  </mlt-vista-partida>
+</mlt-pagina>

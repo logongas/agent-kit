@@ -1,0 +1,2709 @@
+{
+  "formato": "human-spec/spec@1",
+  "meta": {
+    "proyecto": "Banco Mislata",
+    "modulo": "Cuentas bancarias del cliente",
+    "version": "0.4",
+    "estado": "en revisión",
+    "origen": "intent.md"
+  },
+  "titulo": "Banco Mislata · Cuentas del cliente",
+  "resumen": "Banca online para que un **cliente** (particular o empresa) abra cuentas, vea su saldo y lo que tiene **disponible**, consulte sus movimientos y retenciones, haga transferencias desde una cuenta y la cierre cuando ya no la necesite. Todo ocurre al momento: no hay aprobaciones ni estados intermedios en las transferencias.",
+  "problema": "Hoy el cliente no distingue entre *saldo* y *disponible*: ve dinero en la cuenta pero un pago con tarjeta se le rechaza porque hay importes retenidos. Además, para saber qué ha pasado en una cuenta tiene que pedir un extracto en la oficina.",
+  "actores": [
+    {
+      "nombre": "Cliente particular",
+      "icono": "persona",
+      "identifica": "DNI",
+      "puede": [
+        "CU-01",
+        "CU-02",
+        "CU-03",
+        "CU-04",
+        "CU-05",
+        "CU-06"
+      ]
+    },
+    {
+      "nombre": "Cliente empresa",
+      "icono": "empresa",
+      "identifica": "CIF",
+      "puede": [
+        "CU-01",
+        "CU-02",
+        "CU-03",
+        "CU-04",
+        "CU-05",
+        "CU-06"
+      ],
+      "nota": "además usa la API, fuera de este módulo"
+    },
+    {
+      "nombre": "VISA",
+      "icono": "sistema",
+      "externo": true,
+      "puede": [
+        "CU-07",
+        "CU-08"
+      ],
+      "nota": "no tiene pantallas; sus peticiones llegan a una cola (P-08)"
+    }
+  ],
+  "requisitos": [
+    {
+      "id": "R-01",
+      "texto": "El cliente ve todas sus cuentas con IBAN, saldo y disponible.",
+      "prioridad": "imprescindible"
+    },
+    {
+      "id": "R-02",
+      "texto": "El cliente abre una cuenta nueva sin aprobación; empieza con 1.000 €.",
+      "prioridad": "imprescindible"
+    },
+    {
+      "id": "R-03",
+      "texto": "El cliente consulta los movimientos de una cuenta filtrando por fechas.",
+      "prioridad": "imprescindible"
+    },
+    {
+      "id": "R-04",
+      "texto": "El cliente ve el detalle de un movimiento y lo descarga en PDF.",
+      "prioridad": "deseable"
+    },
+    {
+      "id": "R-05",
+      "texto": "El cliente ve las retenciones pendientes de una cuenta.",
+      "prioridad": "imprescindible"
+    },
+    {
+      "id": "R-06",
+      "texto": "El cliente ordena una transferencia desde una cuenta.",
+      "prioridad": "imprescindible"
+    },
+    {
+      "id": "R-07",
+      "texto": "Una cuenta nunca queda en negativo.",
+      "prioridad": "imprescindible"
+    },
+    {
+      "id": "R-08",
+      "texto": "El cliente cierra una cuenta.",
+      "prioridad": "imprescindible"
+    },
+    {
+      "id": "R-09",
+      "texto": "El cliente exporta los movimientos a Excel.",
+      "prioridad": "fuera de alcance"
+    }
+  ],
+  "datos": {
+    "texto": "Cada entidad es un modelo con sus operaciones. Lleva lo que **siempre** se cumple en ella (restricciones, `RES`) y los valores que pone el sistema (campos calculados, `CC`). Debajo, un bloque por operación: las cuatro básicas (**Crear, Leer, Modificar, Borrar**) y las propias del dominio (Cerrar, Cobrar…). Cada una dice quién la hace, lo que puede enviar la pantalla, lo que se comprueba antes (validaciones, `VAL`: si falla una, no cambia nada y se muestra su mensaje) y lo que el sistema hace después (reglas de negocio, `RN`). Una operación básica que no aparece **no se permite**.",
+    "entidades": [
+      {
+        "nombre": "Cliente",
+        "descripcion": "Persona o empresa que tiene cuentas en el banco. Aquí solo están los campos que usa Cuentas.",
+        "campos": [
+          {
+            "nombre": "id",
+            "tipo": "entero",
+            "autogenerado": true
+          },
+          {
+            "nombre": "tipo",
+            "tipo": "enum",
+            "valores": [
+              "PARTICULAR",
+              "EMPRESA"
+            ],
+            "obligatorio": true
+          },
+          {
+            "nombre": "nombre",
+            "tipo": "texto",
+            "tamano": 100,
+            "obligatorio": true
+          },
+          {
+            "nombre": "documento",
+            "tipo": "texto",
+            "tamano": 9,
+            "obligatorio": true,
+            "unico": true,
+            "nota": "DNI o CIF"
+          }
+        ],
+        "relaciones": [
+          {
+            "verbo": "tiene",
+            "cardinalidad": "0..N",
+            "destino": "Cuenta"
+          }
+        ]
+      },
+      {
+        "nombre": "Cuenta",
+        "descripcion": "Donde se guarda el dinero del cliente.",
+        "campos": [
+          {
+            "nombre": "id",
+            "tipo": "entero",
+            "autogenerado": true
+          },
+          {
+            "nombre": "iban",
+            "tipo": "texto",
+            "tamano": 24,
+            "calculado": true,
+            "unico": true
+          },
+          {
+            "nombre": "saldo",
+            "tipo": "decimal",
+            "tamano": 2,
+            "calculado": true
+          },
+          {
+            "nombre": "disponible",
+            "tipo": "decimal",
+            "tamano": 2,
+            "calculado": true,
+            "nota": "no se guarda"
+          },
+          {
+            "nombre": "estado",
+            "tipo": "enum",
+            "valores": [
+              "ABIERTA",
+              "CERRADA"
+            ],
+            "obligatorio": true
+          },
+          {
+            "nombre": "fechaApertura",
+            "tipo": "fecha",
+            "calculado": true
+          }
+        ],
+        "relaciones": [
+          {
+            "verbo": "pertenece a",
+            "cardinalidad": "1",
+            "destino": "Cliente"
+          },
+          {
+            "verbo": "tiene",
+            "cardinalidad": "0..N",
+            "destino": "Movimiento"
+          },
+          {
+            "verbo": "tiene",
+            "cardinalidad": "0..N",
+            "destino": "Retencion"
+          },
+          {
+            "verbo": "tiene",
+            "cardinalidad": "0..N",
+            "destino": "Tarjeta"
+          },
+          {
+            "verbo": "origina",
+            "cardinalidad": "0..N",
+            "destino": "Transferencia"
+          }
+        ],
+        "restricciones": [
+          {
+            "id": "RES-01",
+            "texto": "El disponible nunca es negativo: lo garantizan VAL-04 y VAL-09",
+            "requisitos": [
+              "R-07"
+            ]
+          }
+        ],
+        "calculados": [
+          {
+            "id": "CC-01",
+            "texto": "iban",
+            "cuando": "al abrir la cuenta",
+            "calculo": "ES + 2 dígitos de control + 1234 (código de Banco Mislata) + número de cuenta; 24 caracteres",
+            "ejemplos": [
+              "ES91 1234 0000 1100 0012 3456"
+            ],
+            "requisitos": [
+              "R-02"
+            ]
+          },
+          {
+            "id": "CC-02",
+            "texto": "saldo",
+            "cuando": "al abrir la cuenta y con cada movimiento",
+            "calculo": "empieza en 1.000 € y suma el importe de cada movimiento (negativo si sale dinero)",
+            "ejemplos": [
+              "abre con 1.000 € y paga 150 € con tarjeta → 850 €"
+            ],
+            "requisitos": [
+              "R-02"
+            ]
+          },
+          {
+            "id": "CC-03",
+            "texto": "disponible",
+            "cuando": "cada vez que se muestra o se comprueba",
+            "calculo": "saldo − suma de las retenciones pendientes",
+            "ejemplos": [
+              "saldo 1.200 €, retenciones 300 € → disponible 900 €"
+            ],
+            "requisitos": [
+              "R-01",
+              "R-05"
+            ]
+          },
+          {
+            "id": "CC-04",
+            "texto": "fechaApertura",
+            "cuando": "al abrir la cuenta",
+            "calculo": "el día en que se abre"
+          }
+        ],
+        "operaciones": [
+          {
+            "nombre": "Crear",
+            "actor": "Cliente",
+            "requisitos": [
+              "R-02"
+            ],
+            "envia": {
+              "campos": [],
+              "nota": "todos los datos los pone el banco"
+            },
+            "hace": [
+              {
+                "id": "RN-01",
+                "texto": "Crea la cuenta al momento, sin que nadie la apruebe"
+              },
+              {
+                "id": "RN-02",
+                "texto": "Crea el movimiento «Regalo de bienvenida» de +1.000 €",
+                "ejemplos": [
+                  "Ana abre su 2ª cuenta → aparece en el listado con 1.000,00 €"
+                ]
+              }
+            ]
+          },
+          {
+            "nombre": "Leer",
+            "actor": "Cliente",
+            "requisitos": [
+              "R-01"
+            ],
+            "alcance": "solo sus cuentas, también las cerradas"
+          },
+          {
+            "nombre": "Borrar",
+            "noSePermite": "una cuenta no se borra; se cierra (Cerrar) y sigue en el listado"
+          },
+          {
+            "nombre": "Cerrar",
+            "actor": "Cliente",
+            "requisitos": [
+              "R-08"
+            ],
+            "envia": {
+              "campos": []
+            },
+            "valida": [
+              {
+                "id": "VAL-01",
+                "texto": "La cuenta está abierta",
+                "mensaje": "La cuenta ya está cerrada"
+              },
+              {
+                "id": "VAL-02",
+                "texto": "El saldo es 0 €",
+                "campo": "saldo",
+                "mensaje": "Solo se puede cerrar una cuenta con saldo 0 €",
+                "ejemplos": [
+                  "saldo 0 €, sin retenciones → se cierra",
+                  "saldo 15 € → no se cierra"
+                ]
+              },
+              {
+                "id": "VAL-03",
+                "texto": "No hay retenciones pendientes",
+                "mensaje": "No se puede cerrar: hay retenciones pendientes de cobro"
+              }
+            ],
+            "hace": [
+              {
+                "id": "RN-03",
+                "texto": "Sus tarjetas pasan a CANCELADA"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "Movimiento",
+        "descripcion": "Cada cambio del saldo. Nunca se modifica ni se borra.",
+        "campos": [
+          {
+            "nombre": "id",
+            "tipo": "entero",
+            "autogenerado": true
+          },
+          {
+            "nombre": "fecha",
+            "tipo": "fecha-hora",
+            "calculado": true
+          },
+          {
+            "nombre": "concepto",
+            "tipo": "texto",
+            "tamano": 140,
+            "obligatorio": true
+          },
+          {
+            "nombre": "importe",
+            "tipo": "decimal",
+            "tamano": 2,
+            "obligatorio": true,
+            "nota": "negativo si sale dinero"
+          },
+          {
+            "nombre": "saldoResultante",
+            "tipo": "decimal",
+            "tamano": 2,
+            "calculado": true
+          },
+          {
+            "nombre": "comercio",
+            "tipo": "texto",
+            "tamano": 100,
+            "nota": "si viene de una tarjeta"
+          }
+        ],
+        "relaciones": [
+          {
+            "verbo": "pertenece a",
+            "cardinalidad": "1",
+            "destino": "Cuenta"
+          },
+          {
+            "verbo": "viene de",
+            "cardinalidad": "0..1",
+            "destino": "Transferencia"
+          },
+          {
+            "verbo": "viene de",
+            "cardinalidad": "0..1",
+            "destino": "Tarjeta"
+          }
+        ],
+        "restricciones": [
+          {
+            "id": "RES-02",
+            "texto": "Un movimiento no se modifica ni se borra; los errores se corrigen con otro movimiento",
+            "requisitos": [
+              "R-03"
+            ]
+          }
+        ],
+        "calculados": [
+          {
+            "id": "CC-05",
+            "texto": "fecha",
+            "cuando": "al crearse",
+            "calculo": "el momento en que se produce"
+          },
+          {
+            "id": "CC-06",
+            "texto": "saldoResultante",
+            "cuando": "al crearse",
+            "calculo": "saldo de la cuenta después de aplicar el importe",
+            "ejemplos": [
+              "saldo 1.200 €, movimiento de −150 € → 1.050 €"
+            ]
+          }
+        ],
+        "operaciones": [
+          {
+            "nombre": "Crear",
+            "actor": "el sistema, nunca el cliente (RN-02, RN-04, RN-06)"
+          },
+          {
+            "nombre": "Leer",
+            "actor": "Cliente",
+            "requisitos": [
+              "R-03",
+              "R-04"
+            ],
+            "alcance": "solo los de sus cuentas"
+          },
+          {
+            "nombre": "Modificar",
+            "noSePermite": "los movimientos no se tocan (RES-02)"
+          },
+          {
+            "nombre": "Borrar",
+            "noSePermite": "los movimientos no se tocan (RES-02)"
+          }
+        ]
+      },
+      {
+        "nombre": "Retencion",
+        "descripcion": "Dinero apartado por un pago con tarjeta que aún no se ha cobrado.",
+        "campos": [
+          {
+            "nombre": "id",
+            "tipo": "entero",
+            "autogenerado": true
+          },
+          {
+            "nombre": "idOperacion",
+            "tipo": "texto",
+            "tamano": 40,
+            "obligatorio": true,
+            "unico": true,
+            "nota": "lo da VISA"
+          },
+          {
+            "nombre": "fecha",
+            "tipo": "fecha-hora",
+            "calculado": true
+          },
+          {
+            "nombre": "importe",
+            "tipo": "decimal",
+            "tamano": 2,
+            "obligatorio": true,
+            "condiciones": [
+              "> 0"
+            ]
+          },
+          {
+            "nombre": "comercio",
+            "tipo": "texto",
+            "tamano": 100,
+            "obligatorio": true
+          },
+          {
+            "nombre": "estado",
+            "tipo": "enum",
+            "valores": [
+              "PENDIENTE",
+              "COBRADA"
+            ],
+            "obligatorio": true
+          }
+        ],
+        "relaciones": [
+          {
+            "verbo": "pertenece a",
+            "cardinalidad": "1",
+            "destino": "Cuenta"
+          },
+          {
+            "verbo": "hecha con",
+            "cardinalidad": "1",
+            "destino": "Tarjeta"
+          }
+        ],
+        "calculados": [
+          {
+            "id": "CC-07",
+            "texto": "fecha",
+            "cuando": "al crearse",
+            "calculo": "el momento en que VISA la pide"
+          }
+        ],
+        "operaciones": [
+          {
+            "nombre": "Crear",
+            "actor": "VISA",
+            "requisitos": [
+              "R-05",
+              "R-07"
+            ],
+            "envia": {
+              "campos": [
+                "idOperacion",
+                "importe",
+                "comercio",
+                "tarjeta"
+              ]
+            },
+            "valida": [
+              {
+                "id": "VAL-04",
+                "texto": "El importe no supera el disponible de la cuenta",
+                "campo": "importe",
+                "mensaje": "SALDO_INSUFICIENTE",
+                "ejemplos": [
+                  "disponible 900 €, retención de 1.000 € → rechazada aunque el saldo sea 1.200 €"
+                ]
+              }
+            ]
+          },
+          {
+            "nombre": "Leer",
+            "actor": "Cliente",
+            "requisitos": [
+              "R-05"
+            ],
+            "alcance": "solo las pendientes de sus cuentas"
+          },
+          {
+            "nombre": "Cobrar",
+            "actor": "VISA",
+            "requisitos": [
+              "R-05"
+            ],
+            "envia": {
+              "campos": [
+                "idOperacion"
+              ]
+            },
+            "valida": [
+              {
+                "id": "VAL-05",
+                "texto": "Hay una retención pendiente con ese idOperacion",
+                "campo": "idOperacion",
+                "mensaje": "OPERACION_DESCONOCIDA"
+              }
+            ],
+            "hace": [
+              {
+                "id": "RN-04",
+                "texto": "Crea el movimiento con el importe (en negativo) y el comercio de la retención, y baja el saldo"
+              },
+              {
+                "id": "RN-05",
+                "texto": "La retención pasa a Cobrada y deja de restar del disponible"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "Transferencia",
+        "descripcion": "Orden de mover dinero a otra cuenta. Se ejecuta al momento o se rechaza.",
+        "campos": [
+          {
+            "nombre": "id",
+            "tipo": "entero",
+            "autogenerado": true
+          },
+          {
+            "nombre": "fecha",
+            "tipo": "fecha-hora",
+            "calculado": true
+          },
+          {
+            "nombre": "ibanDestino",
+            "tipo": "texto",
+            "tamano": 24,
+            "obligatorio": true
+          },
+          {
+            "nombre": "nombreDestino",
+            "tipo": "texto",
+            "tamano": 100,
+            "obligatorio": true
+          },
+          {
+            "nombre": "importe",
+            "tipo": "decimal",
+            "tamano": 2,
+            "obligatorio": true
+          },
+          {
+            "nombre": "concepto",
+            "tipo": "texto",
+            "tamano": 140
+          }
+        ],
+        "relaciones": [
+          {
+            "verbo": "sale de",
+            "cardinalidad": "1",
+            "destino": "Cuenta"
+          },
+          {
+            "verbo": "genera",
+            "cardinalidad": "1..2",
+            "destino": "Movimiento"
+          }
+        ],
+        "calculados": [
+          {
+            "id": "CC-08",
+            "texto": "fecha",
+            "cuando": "al enviarse",
+            "calculo": "el momento en que el cliente pulsa Enviar"
+          }
+        ],
+        "operaciones": [
+          {
+            "nombre": "Crear",
+            "actor": "Cliente",
+            "requisitos": [
+              "R-06",
+              "R-07"
+            ],
+            "envia": {
+              "campos": [
+                "ibanDestino",
+                "nombreDestino",
+                "importe",
+                "concepto"
+              ]
+            },
+            "valida": [
+              {
+                "id": "VAL-06",
+                "texto": "El IBAN destino tiene 24 caracteres, empieza por ES y los dígitos 5 a 8 son un código de banco",
+                "campo": "ibanDestino",
+                "mensaje": "El IBAN debe tener 24 caracteres",
+                "ejemplos": [
+                  "ES91 1234 0000 1100 0012 3456 → válido",
+                  "ES91 1234 0000 → rechazado"
+                ]
+              },
+              {
+                "id": "VAL-07",
+                "texto": "El nombre del destinatario está escrito",
+                "campo": "nombreDestino",
+                "mensaje": "Escribe el nombre del destinatario"
+              },
+              {
+                "id": "VAL-08",
+                "texto": "El importe es mayor que 0",
+                "campo": "importe",
+                "mensaje": "El importe debe ser mayor que 0"
+              },
+              {
+                "id": "VAL-09",
+                "texto": "El importe no supera el disponible de la cuenta (no el saldo)",
+                "campo": "importe",
+                "mensaje": "Solo tienes {disponible} disponibles",
+                "ejemplos": [
+                  "disponible 900 €, transferencia de 1.000 € → rechazada aunque el saldo sea 1.200 €: \"Solo tienes 900,00 € disponibles\""
+                ]
+              },
+              {
+                "id": "VAL-10",
+                "texto": "La cuenta de origen está abierta",
+                "mensaje": "No se puede transferir desde una cuenta cerrada"
+              }
+            ],
+            "hace": [
+              {
+                "id": "RN-06",
+                "texto": "Se ejecuta al momento: baja el saldo y crea el movimiento con el importe en negativo; no hay estado «pendiente»",
+                "ejemplos": [
+                  "saldo 1.200 €, transferencia de 150 € → saldo 1.050 € y movimiento de −150 €"
+                ]
+              },
+              {
+                "id": "RN-07",
+                "texto": "Si el banco destino no es Banco Mislata, se da por recibida (simulado)"
+              }
+            ]
+          },
+          {
+            "nombre": "Leer",
+            "actor": "Cliente",
+            "requisitos": [
+              "R-06"
+            ],
+            "alcance": "solo las que salen de sus cuentas"
+          }
+        ]
+      },
+      {
+        "nombre": "Tarjeta",
+        "descripcion": "Tarjeta asociada a una cuenta.",
+        "campos": [
+          {
+            "nombre": "id",
+            "tipo": "entero",
+            "autogenerado": true
+          },
+          {
+            "nombre": "numero",
+            "tipo": "texto",
+            "tamano": 16,
+            "obligatorio": true
+          },
+          {
+            "nombre": "estado",
+            "tipo": "enum",
+            "valores": [
+              "ACTIVA",
+              "BLOQUEADA",
+              "CANCELADA"
+            ],
+            "obligatorio": true
+          }
+        ],
+        "relaciones": [
+          {
+            "verbo": "asociada a",
+            "cardinalidad": "1",
+            "destino": "Cuenta"
+          }
+        ],
+        "operaciones": [
+          {
+            "nombre": "Leer",
+            "actor": "Cliente",
+            "requisitos": [
+              "R-01"
+            ],
+            "alcance": "solo las de sus cuentas"
+          }
+        ]
+      }
+    ],
+    "textoDiagramas": "Diagramas de datos: las entidades se reparten en varios diagramas para que se lean mejor (además del diagrama completo, que siempre está).",
+    "diagramas": [
+      {
+        "nombre": "Cuentas y transferencias",
+        "entidades": [
+          "Cliente",
+          "Cuenta",
+          "Transferencia",
+          "Movimiento"
+        ]
+      },
+      {
+        "nombre": "Tarjetas y retenciones",
+        "entidades": [
+          "Cliente",
+          "Cuenta",
+          "Tarjeta",
+          "Movimiento",
+          "Retencion"
+        ]
+      }
+    ]
+  },
+  "estados": [
+    {
+      "entidad": "Cuenta",
+      "transiciones": [
+        {
+          "desde": "[*]",
+          "hasta": "Abierta",
+          "etiqueta": "crear cuenta (CU-02)"
+        },
+        {
+          "desde": "Abierta",
+          "hasta": "Abierta",
+          "etiqueta": "transferencia / movimiento"
+        },
+        {
+          "desde": "Abierta",
+          "hasta": "Cerrada",
+          "etiqueta": "cerrar cuenta (CU-05)",
+          "guarda": "saldo = 0 y sin retenciones"
+        },
+        {
+          "desde": "Cerrada",
+          "hasta": "[*]"
+        }
+      ]
+    },
+    {
+      "entidad": "Retencion",
+      "transiciones": [
+        {
+          "desde": "[*]",
+          "hasta": "Pendiente",
+          "etiqueta": "VISA pide retención"
+        },
+        {
+          "desde": "Pendiente",
+          "hasta": "Cobrada",
+          "etiqueta": "llega el cargo con el mismo idOperacion"
+        },
+        {
+          "desde": "Cobrada",
+          "hasta": "[*]",
+          "etiqueta": "se convierte en Movimiento"
+        }
+      ]
+    }
+  ],
+  "casosUso": [
+    {
+      "id": "CU-01",
+      "nombre": "Consultar mis cuentas",
+      "actor": "Cliente",
+      "requisitos": [
+        "R-01"
+      ],
+      "pantallas": [
+        "P-01",
+        "P-02"
+      ],
+      "pasos": [
+        {
+          "n": "1",
+          "texto": "El cliente entra en \"Cuentas\"",
+          "pantalla": "P-01"
+        },
+        {
+          "n": "2",
+          "texto": "Ve sus cuentas con IBAN, saldo y disponible (CC-03)",
+          "operacion": {
+            "entidad": "Cuenta",
+            "operacion": "Leer"
+          }
+        },
+        {
+          "n": "3",
+          "texto": "Pulsa una cuenta",
+          "pantalla": "P-02"
+        },
+        {
+          "n": "4",
+          "texto": "Ve las pestañas Movimientos, Retenciones, Transferencias y Tarjetas"
+        }
+      ],
+      "escenarios": [
+        {
+          "id": "ESC-01",
+          "nombre": "Ve sus cuentas con saldo y disponible",
+          "tipo": "feliz",
+          "prueba": [
+            "CC-03"
+          ],
+          "partida": "Ana tiene la cuenta ES91 1234 0000 1100 0012 3456 con saldo 1.200 € y una retención pendiente de 300 €",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana entra en «Cuentas»",
+              "pantalla": "P-01"
+            },
+            {
+              "n": "2",
+              "texto": "Pulsa la cuenta ES91 … 3456",
+              "pantalla": "P-02"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "En «Mis cuentas» la cuenta sale con saldo 1.200,00 € y disponible 900,00 €"
+            },
+            {
+              "texto": "En el detalle se ven las pestañas Movimientos, Retenciones, Transferencias y Tarjetas"
+            }
+          ]
+        },
+        {
+          "id": "ESC-02",
+          "nombre": "Cliente sin cuentas",
+          "tipo": "pantalla",
+          "prueba": [
+            "RUI-01"
+          ],
+          "partida": "Luis es cliente y no tiene ninguna cuenta",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Luis entra en «Cuentas»",
+              "pantalla": "P-01"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "En lugar de la lista ve «Aún no tienes cuentas» y el botón Abrir cuenta"
+            }
+          ]
+        },
+        {
+          "id": "ESC-03",
+          "nombre": "Una cuenta cerrada sale en gris al final",
+          "tipo": "pantalla",
+          "prueba": [
+            "RUI-02"
+          ],
+          "partida": "Ana tiene abierta ES91 … 3456 y cerrada ES12 … 7781",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana entra en «Cuentas»",
+              "pantalla": "P-01"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "ES12 … 7781 sale en gris, después de ES91 … 3456"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CU-02",
+      "nombre": "Abrir una cuenta",
+      "actor": "Cliente",
+      "requisitos": [
+        "R-02"
+      ],
+      "pantallas": [
+        "P-01",
+        "P-03",
+        "P-02"
+      ],
+      "pasos": [
+        {
+          "n": "1",
+          "texto": "En \"Mis cuentas\" pulsa Abrir cuenta",
+          "pantalla": "P-03"
+        },
+        {
+          "n": "2",
+          "texto": "Lee que la cuenta empieza con 1.000 € y pulsa Confirmar",
+          "operacion": {
+            "entidad": "Cuenta",
+            "operacion": "Crear"
+          }
+        },
+        {
+          "n": "3",
+          "texto": "Ve la cuenta nueva, con su IBAN y 1.000,00 €",
+          "pantalla": "P-02"
+        }
+      ],
+      "alternativas": [
+        {
+          "n": "2b",
+          "texto": "Pulsa Cancelar",
+          "pantalla": "P-01"
+        }
+      ],
+      "escenarios": [
+        {
+          "id": "ESC-04",
+          "nombre": "Abre una cuenta y recibe 1.000 €",
+          "tipo": "feliz",
+          "prueba": [
+            "RN-01",
+            "RN-02",
+            "CC-01",
+            "CC-02",
+            "CC-04"
+          ],
+          "partida": "Ana tiene una cuenta, ES91 … 3456",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana entra en «Cuentas»",
+              "pantalla": "P-01"
+            },
+            {
+              "n": "2",
+              "texto": "Pulsa Abrir cuenta",
+              "pantalla": "P-03"
+            },
+            {
+              "n": "3",
+              "texto": "Pulsa Confirmar",
+              "operacion": {
+                "entidad": "Cuenta",
+                "operacion": "Crear"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Ve el detalle de la cuenta nueva, con un IBAN de 24 caracteres que empieza por ES y lleva 1234 en las posiciones 5 a 8",
+              "pantalla": "P-02"
+            },
+            {
+              "texto": "Saldo y disponible: 1.000,00 €"
+            },
+            {
+              "texto": "En Movimientos hay uno solo: «Regalo de bienvenida», +1.000,00 €, con fecha de hoy"
+            },
+            {
+              "texto": "En «Mis cuentas» ahora salen dos cuentas"
+            }
+          ]
+        },
+        {
+          "id": "ESC-05",
+          "nombre": "Se arrepiente y cancela",
+          "tipo": "alternativa",
+          "partida": "Ana tiene una cuenta, ES91 … 3456",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana entra en «Cuentas»",
+              "pantalla": "P-01"
+            },
+            {
+              "n": "2",
+              "texto": "Pulsa Abrir cuenta",
+              "pantalla": "P-03"
+            },
+            {
+              "n": "3",
+              "texto": "Pulsa Cancelar",
+              "pantalla": "P-01"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Vuelve a «Mis cuentas» y sigue teniendo una sola cuenta"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CU-03",
+      "nombre": "Consultar movimientos",
+      "actor": "Cliente",
+      "requisitos": [
+        "R-03",
+        "R-04"
+      ],
+      "pantallas": [
+        "P-02",
+        "P-06"
+      ],
+      "pasos": [
+        {
+          "n": "1",
+          "texto": "En el detalle de cuenta, pestaña Movimientos",
+          "pantalla": "P-02"
+        },
+        {
+          "n": "2",
+          "texto": "Elige fechas Desde y Hasta y pulsa Buscar",
+          "operacion": {
+            "entidad": "Movimiento",
+            "operacion": "Leer"
+          }
+        },
+        {
+          "n": "3",
+          "texto": "Pulsa un movimiento",
+          "pantalla": "P-06"
+        },
+        {
+          "n": "4",
+          "texto": "Pulsa Descargar PDF"
+        }
+      ],
+      "escenarios": [
+        {
+          "id": "ESC-06",
+          "nombre": "Busca movimientos por fechas y descarga uno",
+          "tipo": "feliz",
+          "prueba": [
+            "CC-06"
+          ],
+          "partida": "En ES91 … 3456 hay un movimiento «Alquiler diciembre» de −150,00 € el 03/12/2026, que dejó el saldo en 1.200,00 €, y otro del 15/10/2026",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456, pestaña Movimientos",
+              "pantalla": "P-02"
+            },
+            {
+              "n": "2",
+              "texto": "Escribe Desde «01/12/2026» y Hasta «31/12/2026» y pulsa Buscar",
+              "operacion": {
+                "entidad": "Movimiento",
+                "operacion": "Leer"
+              }
+            },
+            {
+              "n": "3",
+              "texto": "Pulsa «Alquiler diciembre»",
+              "pantalla": "P-06"
+            },
+            {
+              "n": "4",
+              "texto": "Pulsa Descargar PDF"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "La tabla muestra solo «Alquiler diciembre», no el de octubre"
+            },
+            {
+              "texto": "El detalle muestra fecha 03/12/2026, importe −150,00 € y saldo resultante 1.200,00 €"
+            },
+            {
+              "texto": "Se descarga un PDF con esos mismos datos"
+            }
+          ]
+        },
+        {
+          "id": "ESC-07",
+          "nombre": "Fecha Desde posterior a Hasta",
+          "tipo": "pantalla",
+          "prueba": [
+            "RUI-03"
+          ],
+          "partida": "Ana tiene la cuenta ES91 … 3456",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456, pestaña Movimientos",
+              "pantalla": "P-02"
+            },
+            {
+              "n": "2",
+              "texto": "Escribe Desde «31/12/2026» y Hasta «01/12/2026» y pulsa Buscar"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Ve «La fecha Desde no puede ser posterior a Hasta» y la tabla no cambia"
+            }
+          ]
+        },
+        {
+          "id": "ESC-08",
+          "nombre": "No hay movimientos entre esas fechas",
+          "tipo": "pantalla",
+          "prueba": [
+            "RUI-04"
+          ],
+          "partida": "ES91 … 3456 no tiene movimientos en noviembre de 2026",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456, pestaña Movimientos",
+              "pantalla": "P-02"
+            },
+            {
+              "n": "2",
+              "texto": "Escribe Desde «01/11/2026» y Hasta «30/11/2026» y pulsa Buscar",
+              "operacion": {
+                "entidad": "Movimiento",
+                "operacion": "Leer"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "La tabla muestra «No hay movimientos entre esas fechas»"
+            }
+          ]
+        },
+        {
+          "id": "ESC-09",
+          "nombre": "Un movimiento no se puede modificar ni borrar",
+          "tipo": "pantalla",
+          "prueba": [
+            "RES-02"
+          ],
+          "partida": "En ES91 … 3456 hay un movimiento «Alquiler diciembre» de −150,00 €",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456, pestaña Movimientos",
+              "pantalla": "P-02"
+            },
+            {
+              "n": "2",
+              "texto": "Pulsa «Alquiler diciembre»",
+              "pantalla": "P-06"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "El detalle no tiene ningún botón para modificar ni borrar el movimiento; solo Descargar PDF"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CU-04",
+      "nombre": "Hacer una transferencia",
+      "actor": "Cliente",
+      "requisitos": [
+        "R-06",
+        "R-07"
+      ],
+      "pantallas": [
+        "P-02",
+        "P-04",
+        "P-05"
+      ],
+      "pasos": [
+        {
+          "n": "1",
+          "texto": "En el detalle de cuenta pulsa Transferir",
+          "pantalla": "P-04"
+        },
+        {
+          "n": "2",
+          "texto": "Escribe IBAN destino, nombre, importe y concepto"
+        },
+        {
+          "n": "3",
+          "texto": "Pulsa Enviar",
+          "operacion": {
+            "entidad": "Transferencia",
+            "operacion": "Crear"
+          }
+        },
+        {
+          "n": "4",
+          "texto": "La transferencia se ejecuta al momento",
+          "pantalla": "P-05"
+        },
+        {
+          "n": "5",
+          "texto": "Pulsa Volver a la cuenta y ve el movimiento nuevo",
+          "pantalla": "P-02"
+        }
+      ],
+      "escenarios": [
+        {
+          "id": "ESC-10",
+          "nombre": "Transferencia correcta",
+          "tipo": "feliz",
+          "prueba": [
+            "RN-06",
+            "CC-06",
+            "CC-08"
+          ],
+          "partida": "ES91 … 3456 tiene saldo 1.200 € y ninguna retención",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
+              "pantalla": "P-04"
+            },
+            {
+              "n": "2",
+              "texto": "Escribe IBAN «ES76 1234 0000 4400 0011 2233», nombre «Luis Pérez», importe «150» y concepto «Cena»"
+            },
+            {
+              "n": "3",
+              "texto": "Pulsa Enviar",
+              "operacion": {
+                "entidad": "Transferencia",
+                "operacion": "Crear"
+              }
+            },
+            {
+              "n": "4",
+              "texto": "Pulsa Volver a la cuenta",
+              "pantalla": "P-02"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Ve «✓ Transferencia enviada» y «Has enviado 150,00 € a Luis Pérez.»",
+              "pantalla": "P-05"
+            },
+            {
+              "texto": "De vuelta en la cuenta, el saldo es 1.050,00 €"
+            },
+            {
+              "texto": "En Movimientos hay uno nuevo «Cena» de −150,00 € con saldo resultante 1.050,00 €"
+            },
+            {
+              "texto": "En Transferencias sale la de Luis Pérez con fecha de hoy"
+            }
+          ]
+        },
+        {
+          "id": "ESC-11",
+          "nombre": "Transferencia por más del disponible, pero menos que el saldo",
+          "tipo": "error",
+          "prueba": [
+            "VAL-09",
+            "RUI-06"
+          ],
+          "partida": "ES91 … 3456 tiene saldo 1.200 € y una retención pendiente de 300 € (disponible 900 €)",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
+              "pantalla": "P-04"
+            },
+            {
+              "n": "2",
+              "texto": "Escribe IBAN «ES76 1234 0000 4400 0011 2233», nombre «Luis Pérez» e importe «1.000»"
+            },
+            {
+              "n": "3",
+              "texto": "Pulsa Enviar",
+              "operacion": {
+                "entidad": "Transferencia",
+                "operacion": "Crear"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Sigue en «Nueva transferencia» con lo escrito, y junto al importe ve «Solo tienes 900,00 € disponibles»"
+            },
+            {
+              "texto": "El saldo sigue en 1.200,00 € y no hay ningún movimiento nuevo"
+            }
+          ]
+        },
+        {
+          "id": "ESC-12",
+          "nombre": "IBAN incompleto",
+          "tipo": "error",
+          "prueba": [
+            "VAL-06",
+            "RUI-06"
+          ],
+          "partida": "ES91 … 3456 tiene saldo 1.200 €",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
+              "pantalla": "P-04"
+            },
+            {
+              "n": "2",
+              "texto": "Escribe IBAN «ES91 1234 0000», nombre «Luis Pérez» e importe «50»"
+            },
+            {
+              "n": "3",
+              "texto": "Pulsa Enviar",
+              "operacion": {
+                "entidad": "Transferencia",
+                "operacion": "Crear"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Junto al IBAN ve «El IBAN debe tener 24 caracteres» y no se envía nada"
+            }
+          ]
+        },
+        {
+          "id": "ESC-13",
+          "nombre": "Sin nombre del destinatario",
+          "tipo": "error",
+          "prueba": [
+            "VAL-07"
+          ],
+          "partida": "ES91 … 3456 tiene saldo 1.200 €",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
+              "pantalla": "P-04"
+            },
+            {
+              "n": "2",
+              "texto": "Escribe IBAN «ES76 1234 0000 4400 0011 2233» e importe «50» y deja el nombre vacío"
+            },
+            {
+              "n": "3",
+              "texto": "Pulsa Enviar",
+              "operacion": {
+                "entidad": "Transferencia",
+                "operacion": "Crear"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Junto al nombre ve «Escribe el nombre del destinatario» y no se envía nada"
+            }
+          ]
+        },
+        {
+          "id": "ESC-14",
+          "nombre": "Importe cero",
+          "tipo": "error",
+          "prueba": [
+            "VAL-08"
+          ],
+          "partida": "ES91 … 3456 tiene saldo 1.200 €",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
+              "pantalla": "P-04"
+            },
+            {
+              "n": "2",
+              "texto": "Escribe IBAN «ES76 1234 0000 4400 0011 2233», nombre «Luis Pérez» e importe «0»"
+            },
+            {
+              "n": "3",
+              "texto": "Pulsa Enviar",
+              "operacion": {
+                "entidad": "Transferencia",
+                "operacion": "Crear"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Junto al importe ve «El importe debe ser mayor que 0» y no se envía nada"
+            }
+          ]
+        },
+        {
+          "id": "ESC-15",
+          "nombre": "Transferencia a otro banco",
+          "tipo": "feliz",
+          "prueba": [
+            "RN-07"
+          ],
+          "partida": "ES91 … 3456 tiene saldo 1.200 € y ninguna retención",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
+              "pantalla": "P-04"
+            },
+            {
+              "n": "2",
+              "texto": "Escribe IBAN «ES21 0049 0001 5000 1234 5678» (otro banco), nombre «Marta Gil» e importe «100»"
+            },
+            {
+              "n": "3",
+              "texto": "Pulsa Enviar",
+              "operacion": {
+                "entidad": "Transferencia",
+                "operacion": "Crear"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Ve «Has enviado 100,00 € a Marta Gil.»",
+              "pantalla": "P-05"
+            },
+            {
+              "texto": "El saldo de ES91 … 3456 baja a 1.100,00 €"
+            }
+          ]
+        },
+        {
+          "id": "ESC-16",
+          "nombre": "Desde una cuenta cerrada no se puede transferir",
+          "tipo": "pantalla",
+          "prueba": [
+            "RUI-05",
+            "VAL-10"
+          ],
+          "partida": "Ana tiene cerrada la cuenta ES12 … 7781",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES12 … 7781",
+              "pantalla": "P-02"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "No aparecen los botones Transferir ni Cerrar cuenta"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CU-05",
+      "nombre": "Cerrar una cuenta",
+      "actor": "Cliente",
+      "requisitos": [
+        "R-08"
+      ],
+      "pantallas": [
+        "P-02",
+        "P-07",
+        "P-01"
+      ],
+      "pasos": [
+        {
+          "n": "1",
+          "texto": "En el detalle de cuenta pulsa Cerrar cuenta",
+          "pantalla": "P-07"
+        },
+        {
+          "n": "2",
+          "texto": "Ve que se cancelarán sus tarjetas y pulsa Cerrar definitivamente",
+          "operacion": {
+            "entidad": "Cuenta",
+            "operacion": "Cerrar"
+          }
+        },
+        {
+          "n": "3",
+          "texto": "Vuelve al listado; la cuenta aparece como cerrada",
+          "pantalla": "P-01"
+        }
+      ],
+      "escenarios": [
+        {
+          "id": "ESC-17",
+          "nombre": "Cierra una cuenta con saldo 0",
+          "tipo": "feliz",
+          "prueba": [
+            "VAL-01",
+            "VAL-02",
+            "VAL-03",
+            "RN-03"
+          ],
+          "partida": "Ana tiene la cuenta ES55 1234 0000 3300 0045 6612 abierta, con saldo 0 €, sin retenciones y con 2 tarjetas activas",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES55 … 6612 y pulsa Cerrar cuenta",
+              "pantalla": "P-07"
+            },
+            {
+              "n": "2",
+              "texto": "Pulsa Cerrar definitivamente",
+              "operacion": {
+                "entidad": "Cuenta",
+                "operacion": "Cerrar"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Vuelve a «Mis cuentas» y ES55 … 6612 sale en gris, al final",
+              "pantalla": "P-01"
+            },
+            {
+              "texto": "En su pestaña Tarjetas, las 2 tarjetas están CANCELADA"
+            }
+          ]
+        },
+        {
+          "id": "ESC-18",
+          "nombre": "No se cierra con saldo",
+          "tipo": "error",
+          "prueba": [
+            "VAL-02",
+            "RUI-07"
+          ],
+          "partida": "Ana tiene la cuenta ES12 … 7781 abierta, con saldo 15,30 € y sin retenciones",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES12 … 7781 y pulsa Cerrar cuenta",
+              "pantalla": "P-07"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Ve «Solo se puede cerrar una cuenta con saldo 0 €» y Cerrar definitivamente no se puede pulsar"
+            },
+            {
+              "texto": "La cuenta sigue abierta"
+            }
+          ]
+        },
+        {
+          "id": "ESC-19",
+          "nombre": "No se cierra con una retención pendiente",
+          "tipo": "error",
+          "prueba": [
+            "VAL-03",
+            "RUI-07"
+          ],
+          "partida": "ES55 … 6612 tiene saldo 0 € y una retención pendiente de 0,50 €",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES55 … 6612 y pulsa Cerrar cuenta",
+              "pantalla": "P-07"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Ve «No se puede cerrar: hay retenciones pendientes de cobro» y Cerrar definitivamente no se puede pulsar"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CU-06",
+      "nombre": "Ver retenciones",
+      "actor": "Cliente",
+      "requisitos": [
+        "R-05"
+      ],
+      "pantallas": [
+        "P-02"
+      ],
+      "pasos": [
+        {
+          "n": "1",
+          "texto": "En el detalle de cuenta, pestaña Retenciones",
+          "pantalla": "P-02"
+        },
+        {
+          "n": "2",
+          "texto": "Ve cada retención con fecha, comercio e importe",
+          "operacion": {
+            "entidad": "Retencion",
+            "operacion": "Leer"
+          }
+        }
+      ],
+      "escenarios": [
+        {
+          "id": "ESC-20",
+          "nombre": "Solo ve las retenciones pendientes",
+          "tipo": "feliz",
+          "prueba": [
+            "CC-03"
+          ],
+          "partida": "ES91 … 3456 tiene saldo 1.200 €, una retención pendiente de 300 € en «Mercadona» y otra ya cobrada de 20 € en «Renfe»",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Ana abre ES91 … 3456, pestaña Retenciones",
+              "pantalla": "P-02"
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Sale solo la de Mercadona, con su fecha y 300,00 €"
+            },
+            {
+              "texto": "El disponible es 900,00 €"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CU-07",
+      "nombre": "Retener un pago con tarjeta",
+      "actor": "VISA",
+      "requisitos": [
+        "R-05",
+        "R-07"
+      ],
+      "pantallas": [
+        "P-08"
+      ],
+      "pasos": [
+        {
+          "n": "1",
+          "texto": "Llega a la cola una petición de retención y se lanza la acción",
+          "pantalla": "P-08",
+          "operacion": {
+            "entidad": "Retencion",
+            "operacion": "Crear"
+          }
+        }
+      ],
+      "escenarios": [
+        {
+          "id": "ESC-21",
+          "nombre": "VISA retiene un pago",
+          "tipo": "feliz",
+          "prueba": [
+            "CC-03",
+            "CC-07"
+          ],
+          "partida": "ES91 … 3456 tiene saldo 1.200 €, ninguna retención y la tarjeta 4111 … 1111 activa",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Llega la petición «Retener 45,00 € · Mercadona», operación OP-8812, de la tarjeta 4111 … 1111",
+              "pantalla": "P-08",
+              "operacion": {
+                "entidad": "Retencion",
+                "operacion": "Crear"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "Ana ve en Retenciones una de 45,00 € en Mercadona"
+            },
+            {
+              "texto": "El saldo sigue en 1.200,00 € y el disponible baja a 1.155,00 €"
+            }
+          ]
+        },
+        {
+          "id": "ESC-22",
+          "nombre": "VISA pide retener más del disponible",
+          "tipo": "error",
+          "prueba": [
+            "VAL-04"
+          ],
+          "partida": "ES91 … 3456 tiene saldo 1.200 € y una retención pendiente de 300 € (disponible 900 €)",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Llega la petición «Retener 1.000,00 € · El Corte Inglés», operación OP-9001",
+              "pantalla": "P-08",
+              "operacion": {
+                "entidad": "Retencion",
+                "operacion": "Crear"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "VISA recibe SALDO_INSUFICIENTE"
+            },
+            {
+              "texto": "No se crea ninguna retención y el disponible sigue en 900,00 €"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CU-08",
+      "nombre": "Cobrar una retención",
+      "actor": "VISA",
+      "requisitos": [
+        "R-05"
+      ],
+      "pantallas": [
+        "P-08"
+      ],
+      "pasos": [
+        {
+          "n": "1",
+          "texto": "Llega a la cola una petición de cobro y se lanza la acción",
+          "pantalla": "P-08",
+          "operacion": {
+            "entidad": "Retencion",
+            "operacion": "Cobrar"
+          }
+        }
+      ],
+      "escenarios": [
+        {
+          "id": "ESC-23",
+          "nombre": "VISA cobra una retención",
+          "tipo": "feliz",
+          "prueba": [
+            "RN-04",
+            "RN-05",
+            "CC-06"
+          ],
+          "partida": "ES91 … 3456 tiene saldo 1.200 € y la retención OP-8812 de 45 € en Mercadona pendiente",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Llega la petición «Cobrar OP-8812»",
+              "pantalla": "P-08",
+              "operacion": {
+                "entidad": "Retencion",
+                "operacion": "Cobrar"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "En Movimientos aparece «Mercadona» de −45,00 € con saldo resultante 1.155,00 €"
+            },
+            {
+              "texto": "La retención ya no sale en Retenciones"
+            },
+            {
+              "texto": "Saldo y disponible: 1.155,00 €"
+            }
+          ]
+        },
+        {
+          "id": "ESC-24",
+          "nombre": "VISA cobra una operación que no existe",
+          "tipo": "error",
+          "prueba": [
+            "VAL-05"
+          ],
+          "partida": "No hay ninguna retención pendiente con la operación OP-0000",
+          "pasos": [
+            {
+              "n": "1",
+              "texto": "Llega la petición «Cobrar OP-0000»",
+              "pantalla": "P-08",
+              "operacion": {
+                "entidad": "Retencion",
+                "operacion": "Cobrar"
+              }
+            }
+          ],
+          "espera": [
+            {
+              "texto": "VISA recibe OPERACION_DESCONOCIDA"
+            },
+            {
+              "texto": "No cambia ningún saldo ni se crea ningún movimiento"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "pantallas": {
+    "lista": [
+      {
+        "id": "P-01",
+        "nombre": "Mis cuentas",
+        "datos": [
+          "Cuenta"
+        ],
+        "affordances": [
+          {
+            "nombre": "Abrir cuenta",
+            "destino": "P-03"
+          },
+          {
+            "nombre": "Abrir una cuenta de la lista",
+            "destino": "P-02"
+          }
+        ],
+        "filas": [
+          [
+            [
+              {
+                "tipo": "titulo",
+                "textos": [
+                  "Mis cuentas"
+                ]
+              },
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Abrir cuenta"
+                ],
+                "destino": "P-03"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "tarjeta",
+                "textos": [
+                  "ES91 1234 … 3456",
+                  "Saldo 1.200,00 €",
+                  "Disponible 900,00 €"
+                ],
+                "destino": "P-02"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "tarjeta",
+                "textos": [
+                  "ES12 1234 … 7781",
+                  "Saldo 15,30 €",
+                  "Disponible 15,30 €"
+                ],
+                "destino": "P-02"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "nota",
+                "textos": [
+                  "Disponible = saldo − retenciones (CC-03)"
+                ]
+              }
+            ]
+          ]
+        ],
+        "ui": [
+          {
+            "id": "RUI-01",
+            "texto": "Si el cliente no tiene cuentas, en lugar de la lista se ve «Aún no tienes cuentas» y el botón Abrir cuenta"
+          },
+          {
+            "id": "RUI-02",
+            "texto": "Las cuentas cerradas se ven en gris, al final de la lista (S-02)"
+          }
+        ]
+      },
+      {
+        "id": "P-02",
+        "nombre": "Detalle de cuenta",
+        "datos": [
+          "Cuenta",
+          "Movimiento",
+          "Retencion",
+          "Transferencia",
+          "Tarjeta"
+        ],
+        "affordances": [
+          {
+            "nombre": "Pestañas",
+            "detalle": "Movimientos · Retenciones · Transferencias · Tarjetas"
+          },
+          {
+            "nombre": "Desde / Hasta",
+            "campo": true
+          },
+          {
+            "nombre": "Buscar"
+          },
+          {
+            "nombre": "Abrir movimiento",
+            "destino": "P-06"
+          },
+          {
+            "nombre": "Transferir",
+            "destino": "P-04"
+          },
+          {
+            "nombre": "Cerrar cuenta",
+            "destino": "P-07"
+          },
+          {
+            "nombre": "Volver",
+            "destino": "P-01"
+          }
+        ],
+        "filas": [
+          [
+            [
+              {
+                "tipo": "enlace",
+                "textos": [
+                  "← Mis cuentas"
+                ],
+                "destino": "P-01"
+              },
+              {
+                "tipo": "titulo",
+                "textos": [
+                  "ES91 1234 0000 1100 0012 3456"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "dato",
+                "textos": [
+                  "Saldo",
+                  "1.200,00 €"
+                ]
+              },
+              {
+                "tipo": "dato",
+                "textos": [
+                  "Disponible",
+                  "900,00 €"
+                ]
+              },
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Transferir"
+                ],
+                "destino": "P-04"
+              },
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Cerrar cuenta"
+                ],
+                "destino": "P-07"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "pestanas",
+                "textos": [
+                  "Movimientos",
+                  "Retenciones",
+                  "Transferencias",
+                  "Tarjetas"
+                ]
+              }
+            ]
+          ]
+        ],
+        "pestanas": [
+          {
+            "nombre": "Movimientos",
+            "filas": [
+              [
+                [
+                  {
+                    "tipo": "campo",
+                    "textos": [
+                      "Desde"
+                    ]
+                  },
+                  {
+                    "tipo": "campo",
+                    "textos": [
+                      "Hasta"
+                    ]
+                  },
+                  {
+                    "tipo": "boton",
+                    "textos": [
+                      "Buscar"
+                    ]
+                  }
+                ]
+              ],
+              [
+                [
+                  {
+                    "tipo": "tabla",
+                    "textos": [
+                      "Fecha",
+                      "Concepto",
+                      "Importe",
+                      "Saldo"
+                    ],
+                    "alto": 5,
+                    "destino": "P-06"
+                  }
+                ]
+              ]
+            ]
+          },
+          {
+            "nombre": "Retenciones",
+            "filas": [
+              [
+                [
+                  {
+                    "tipo": "nota",
+                    "textos": [
+                      "Solo las pendientes: restan del disponible hasta que VISA las cobra (CC-03)"
+                    ]
+                  }
+                ]
+              ],
+              [
+                [
+                  {
+                    "tipo": "tabla",
+                    "textos": [
+                      "Fecha",
+                      "Comercio",
+                      "Importe"
+                    ],
+                    "alto": 4
+                  }
+                ]
+              ]
+            ]
+          },
+          {
+            "nombre": "Transferencias",
+            "filas": [
+              [
+                [
+                  {
+                    "tipo": "tabla",
+                    "textos": [
+                      "Fecha",
+                      "Destinatario",
+                      "IBAN destino",
+                      "Importe",
+                      "Concepto"
+                    ],
+                    "alto": 4
+                  }
+                ]
+              ]
+            ]
+          },
+          {
+            "nombre": "Tarjetas",
+            "filas": [
+              [
+                [
+                  {
+                    "tipo": "tabla",
+                    "textos": [
+                      "Número",
+                      "Estado"
+                    ],
+                    "alto": 3
+                  }
+                ]
+              ]
+            ]
+          }
+        ],
+        "ui": [
+          {
+            "id": "RUI-03",
+            "texto": "Si Desde es posterior a Hasta, se avisa «La fecha Desde no puede ser posterior a Hasta» y no se busca"
+          },
+          {
+            "id": "RUI-04",
+            "texto": "Si no hay movimientos entre esas fechas, la tabla muestra «No hay movimientos entre esas fechas»"
+          },
+          {
+            "id": "RUI-05",
+            "texto": "En una cuenta cerrada no aparecen Transferir ni Cerrar cuenta (refleja VAL-10 y VAL-01)"
+          }
+        ]
+      },
+      {
+        "id": "P-03",
+        "nombre": "Abrir cuenta",
+        "dialogo": "Abrir una cuenta nueva",
+        "datos": [
+          "Cuenta",
+          "Movimiento"
+        ],
+        "affordances": [
+          {
+            "nombre": "Confirmar",
+            "destino": "P-02"
+          },
+          {
+            "nombre": "Cancelar",
+            "destino": "P-01"
+          }
+        ],
+        "filas": [
+          [
+            [
+              {
+                "tipo": "texto",
+                "textos": [
+                  "La cuenta se abre al momento con 1.000,00 € de regalo."
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Cancelar"
+                ],
+                "destino": "P-01"
+              },
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Confirmar"
+                ],
+                "destino": "P-02"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "id": "P-04",
+        "nombre": "Nueva transferencia",
+        "datos": [
+          "Cuenta",
+          "Transferencia"
+        ],
+        "affordances": [
+          {
+            "nombre": "IBAN destino",
+            "campo": true
+          },
+          {
+            "nombre": "Nombre",
+            "campo": true
+          },
+          {
+            "nombre": "Importe",
+            "campo": true
+          },
+          {
+            "nombre": "Concepto",
+            "campo": true
+          },
+          {
+            "nombre": "Enviar",
+            "destino": "P-05"
+          },
+          {
+            "nombre": "Cancelar",
+            "destino": "P-02"
+          }
+        ],
+        "filas": [
+          [
+            [
+              {
+                "tipo": "enlace",
+                "textos": [
+                  "← Volver"
+                ],
+                "destino": "P-02"
+              },
+              {
+                "tipo": "titulo",
+                "textos": [
+                  "Nueva transferencia"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "nota",
+                "textos": [
+                  "Desde ES91 1234 … 3456 · Disponible 900,00 €"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "campo",
+                "textos": [
+                  "IBAN destino"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "campo",
+                "textos": [
+                  "Nombre del destinatario"
+                ]
+              }
+            ],
+            [
+              {
+                "tipo": "campo",
+                "textos": [
+                  "Importe"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "area",
+                "textos": [
+                  "Concepto"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Cancelar"
+                ],
+                "destino": "P-02"
+              },
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Enviar"
+                ],
+                "destino": "P-05"
+              }
+            ]
+          ]
+        ],
+        "ui": [
+          {
+            "id": "RUI-06",
+            "texto": "Si Enviar falla, el mensaje de la validación sale junto al campo que la provoca (IBAN o importe) y lo escrito se conserva"
+          }
+        ]
+      },
+      {
+        "id": "P-05",
+        "nombre": "Transferencia hecha",
+        "datos": [
+          "Transferencia"
+        ],
+        "affordances": [
+          {
+            "nombre": "Volver a la cuenta",
+            "destino": "P-02"
+          }
+        ],
+        "filas": [
+          [
+            [
+              {
+                "tipo": "titulo",
+                "textos": [
+                  "✓ Transferencia enviada"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "texto",
+                "textos": [
+                  "Has enviado 150,00 € a Luis Pérez."
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Volver a la cuenta"
+                ],
+                "destino": "P-02"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "id": "P-06",
+        "nombre": "Detalle de movimiento",
+        "datos": [
+          "Movimiento"
+        ],
+        "affordances": [
+          {
+            "nombre": "Descargar PDF"
+          },
+          {
+            "nombre": "Volver",
+            "destino": "P-02"
+          }
+        ],
+        "filas": [
+          [
+            [
+              {
+                "tipo": "enlace",
+                "textos": [
+                  "← Movimientos"
+                ],
+                "destino": "P-02"
+              },
+              {
+                "tipo": "titulo",
+                "textos": [
+                  "Movimiento"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "dato",
+                "textos": [
+                  "Fecha",
+                  "03/12/2026 10:14"
+                ]
+              },
+              {
+                "tipo": "dato",
+                "textos": [
+                  "Importe",
+                  "−150,00 €"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "dato",
+                "textos": [
+                  "Concepto",
+                  "Alquiler diciembre"
+                ]
+              },
+              {
+                "tipo": "dato",
+                "textos": [
+                  "Saldo resultante",
+                  "1.200,00 €"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Descargar PDF"
+                ]
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "id": "P-07",
+        "nombre": "Cerrar cuenta",
+        "dialogo": "¿Cerrar la cuenta ES12 … 7781?",
+        "datos": [
+          "Cuenta",
+          "Tarjeta"
+        ],
+        "affordances": [
+          {
+            "nombre": "Cerrar definitivamente",
+            "destino": "P-01"
+          },
+          {
+            "nombre": "Cancelar",
+            "destino": "P-02"
+          }
+        ],
+        "filas": [
+          [
+            [
+              {
+                "tipo": "texto",
+                "textos": [
+                  "Sus 2 tarjetas pasarán a CANCELADA. Esto no se puede deshacer."
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "nota",
+                "textos": [
+                  "Saldo actual 15,30 €: solo se puede cerrar una cuenta con saldo 0 € (VAL-02)"
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Cancelar"
+                ],
+                "destino": "P-02"
+              },
+              {
+                "tipo": "boton",
+                "textos": [
+                  "Cerrar definitivamente"
+                ],
+                "destino": "P-01"
+              }
+            ]
+          ]
+        ],
+        "ui": [
+          {
+            "id": "RUI-07",
+            "texto": "Si el saldo no es 0 € o hay retenciones pendientes, se explica el motivo y Cerrar definitivamente no se puede pulsar (refleja VAL-02 y VAL-03)"
+          }
+        ]
+      },
+      {
+        "id": "P-08",
+        "nombre": "Cola de peticiones de VISA",
+        "sistema": "VISA",
+        "datos": [
+          "Retencion"
+        ],
+        "affordances": [
+          {
+            "nombre": "Atender la siguiente petición"
+          }
+        ],
+        "filas": [
+          [
+            [
+              {
+                "tipo": "cola",
+                "textos": [
+                  "Retener 45,00 € · Mercadona",
+                  "Cobrar OP-8812",
+                  "Retener 12,50 € · Renfe",
+                  "Cobrar OP-8790"
+                ]
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    "textoDiagramas": "Diagramas de pantallas: la navegación se reparte en varios diagramas (además del completo).",
+    "diagramas": [
+      {
+        "nombre": "Cuentas",
+        "pantallas": [
+          "P-01",
+          "P-03",
+          "P-07",
+          "P-02",
+          "P-06"
+        ]
+      },
+      {
+        "nombre": "Transferencias",
+        "pantallas": [
+          "P-02",
+          "P-04",
+          "P-05"
+        ]
+      },
+      {
+        "nombre": "VISA",
+        "pantallas": [
+          "P-08"
+        ]
+      }
+    ]
+  },
+  "supuestos": [
+    {
+      "id": "S-01",
+      "texto": "Al cerrar una cuenta sus tarjetas se cancelan automáticamente (RN-03; el enunciado no lo dice)."
+    },
+    {
+      "id": "S-02",
+      "texto": "Una cuenta cerrada sigue apareciendo en el listado, en gris, para consultar su historial."
+    },
+    {
+      "id": "S-03",
+      "texto": "El PDF de un movimiento solo lleva los datos del movimiento, sin logotipo."
+    },
+    {
+      "id": "S-04",
+      "texto": "He añadido validaciones evidentes que el enunciado no decía (VAL-01, VAL-03, VAL-05, VAL-07, VAL-08, VAL-10) y he redactado sus mensajes, igual que los de RUI-03 y RUI-05."
+    },
+    {
+      "id": "S-05",
+      "texto": "VISA no tiene pantallas: P-08 no es una pantalla sino el dibujo de la cola por la que llegan sus peticiones, para que sus casos de uso se lean igual que los del cliente."
+    }
+  ],
+  "preguntas": [
+    {
+      "id": "Q-01",
+      "texto": "¿Hay un número máximo de cuentas por cliente?"
+    },
+    {
+      "id": "Q-02",
+      "texto": "¿Una cuenta cerrada se puede volver a abrir?"
+    },
+    {
+      "id": "Q-03",
+      "texto": "¿Las transferencias entre cuentas del mismo cliente se muestran de forma especial?"
+    }
+  ],
+  "vista": {
+    "posiciones": {
+      "diagramas-entidades/Cuentas y transferencias": {
+        "Cliente": {
+          "x": 0,
+          "y": 40
+        },
+        "Cuenta": {
+          "x": 260,
+          "y": 40
+        },
+        "Transferencia": {
+          "x": 540,
+          "y": 0
+        },
+        "Movimiento": {
+          "x": 540,
+          "y": 220
+        }
+      },
+      "estados/Cuenta": {
+        "__start": {
+          "x": 120,
+          "y": 0
+        },
+        "Abierta": {
+          "x": 80,
+          "y": 110
+        },
+        "Cerrada": {
+          "x": 80,
+          "y": 260
+        },
+        "__end": {
+          "x": 120,
+          "y": 380
+        }
+      }
+    },
+    "revisado": {
+      "CU-04": {
+        "huella": "7a9cd5ed",
+        "fecha": "2026-12-05"
+      },
+      "P-04": {
+        "huella": "ea2adab5",
+        "fecha": "2026-12-05"
+      },
+      "VAL-09": {
+        "huella": "bed8892b",
+        "fecha": "2026-12-05"
+      },
+      "accion:Cuenta.Borrar": {
+        "huella": "5ebec667",
+        "fecha": "2026-12-05"
+      },
+      "diagrama:entidades/Cuentas y transferencias": {
+        "huella": "a8061739",
+        "fecha": "2026-12-05"
+      },
+      "entidad:Cuenta": {
+        "huella": "609d37d9",
+        "fecha": "2026-12-05"
+      },
+      "seccion:Resumen": {
+        "huella": "daac28d3",
+        "fecha": "2026-12-05"
+      }
+    },
+    "pendiente": {
+      "S-01": {
+        "huella": "fa506686",
+        "decision": "confirmado"
+      },
+      "Q-02": {
+        "huella": "d6108e3f",
+        "decision": "respondido",
+        "texto": "No: una cuenta cerrada no se reabre"
+      }
+    }
+  }
+}

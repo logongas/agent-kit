@@ -1,0 +1,5 @@
+<mlt-dialogo [titulo]="datos.titulo">
+  @if (datos.entidad(); as e) {
+    <mlt-ficha-entidad [entidad]="e" [diagrama]="datos.diagrama()" />
+  }
+</mlt-dialogo>

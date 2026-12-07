@@ -1,0 +1,25 @@
+// Pestañas subrayadas (`.cu-tabs` y `.cu-tab` del prototipo). El indicador, el divisor y los colores de la barra
+// salen de `mat.tabs-overrides` (styles/s02_vendor/material); aquí solo el contador y el panel.
+// El bloque tiene dos raíces (la barra y el panel), por eso los tokens van en `:host`.
+:host {
+  // Tokens de diseño
+  --pestanas-contador-font-size: var(--mlt-sys-font-size-3);
+  --pestanas-contador-font-weight: var(--mlt-sys-font-weight-medium);
+  --pestanas-contador-margin-left: var(--mlt-sys-margin-2);
+  --pestanas-panel-padding-top: var(--mlt-sys-padding-6);
+
+  display: block;
+}
+
+.c-pestanas {
+  &__contador {
+    margin-left: var(--pestanas-contador-margin-left);
+    font-size: var(--pestanas-contador-font-size);
+    font-weight: var(--pestanas-contador-font-weight);
+  }
+
+  &__panel {
+    display: block;
+    padding-top: var(--pestanas-panel-padding-top);
+  }
+}

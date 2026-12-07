@@ -1,0 +1,54 @@
+// La caja de una entidad dentro del diagrama: cabecera oscura con el nombre y el progreso, y la lista de campos
+// (nombre · tipo) en monoespaciada. El resaltado (`near`/`sel`) lo pone `mlt-diagrama` en la caja contenedora.
+// Las cajas se pintan dentro de `mlt-diagrama` pero son de esta plantilla: heredan los tokens de `.c-diagrama-entidades`.
+.c-diagrama-entidades {
+  // Tokens de diseño
+  --diagrama-entidades-entidad-width: var(--mlt-sys-ancho-caja-diagrama);
+  --diagrama-entidades-entidad-background: var(--mlt-sys-color-blanco-9);
+  --diagrama-entidades-entidad-border-width: var(--mlt-sys-border-width-fino);
+  --diagrama-entidades-entidad-border-color: var(--mlt-sys-color-pizarra-7);
+  --diagrama-entidades-entidad-border-color-hover: var(--mlt-sys-color-principal-4);
+  --diagrama-entidades-entidad-border-radius: var(--mlt-sys-border-radius-6);
+  --diagrama-entidades-entidad-box-shadow: var(--mlt-sys-box-shadow-2);
+  --diagrama-entidades-entidad-transicion: var(--mlt-sys-transicion-rapida);
+  --diagrama-entidades-cabecera-background: var(--mlt-sys-color-pizarra-2);
+  --diagrama-entidades-cabecera-color: var(--mlt-sys-color-blanco-9);
+  --diagrama-entidades-cabecera-padding-vertical: var(--mlt-sys-padding-4);
+  --diagrama-entidades-cabecera-padding-horizontal: var(--mlt-sys-padding-6);
+  --diagrama-entidades-cabecera-font-weight: var(--mlt-sys-font-weight-bold);
+  --diagrama-entidades-progreso-fondo: var(--mlt-sys-color-pizarra-3);
+  --diagrama-entidades-progreso-texto: var(--mlt-sys-color-blanco-9);
+
+  // Estado privado: por defecto, la caja sin el ratón encima
+  --diagrama-entidades-privateState-entidad-border-color: var(--diagrama-entidades-entidad-border-color);
+
+  &__entidad {
+    box-sizing: border-box;
+    width: var(--diagrama-entidades-entidad-width);
+    overflow: hidden;
+    border: var(--diagrama-entidades-entidad-border-width) solid var(--diagrama-entidades-privateState-entidad-border-color);
+    border-radius: var(--diagrama-entidades-entidad-border-radius);
+    background: var(--diagrama-entidades-entidad-background);
+    box-shadow: var(--diagrama-entidades-entidad-box-shadow);
+    cursor: pointer;
+    transition: border-color var(--diagrama-entidades-entidad-transicion);
+
+    &:hover {
+      --diagrama-entidades-privateState-entidad-border-color: var(--diagrama-entidades-entidad-border-color-hover);
+    }
+  }
+
+  &__cabecera {
+    padding: var(--diagrama-entidades-cabecera-padding-vertical) var(--diagrama-entidades-cabecera-padding-horizontal);
+    background: var(--diagrama-entidades-cabecera-background);
+    color: var(--diagrama-entidades-cabecera-color);
+    font-weight: var(--diagrama-entidades-cabecera-font-weight);
+
+    // El contador de progreso sobre fondo oscuro: se redefinen los tokens del contador que reenvía mlt-revision-progreso
+    mlt-revision-progreso {
+      --revision-progreso-texto: var(--diagrama-entidades-progreso-texto);
+      --revision-progreso-fondo: var(--diagrama-entidades-progreso-fondo);
+      --revision-progreso-borde: var(--diagrama-entidades-progreso-fondo);
+    }
+  }
+}

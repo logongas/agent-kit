@@ -1,0 +1,21 @@
+<span class="c-check" [class.c-check--automatico]="automatico()">
+  <button
+    type="button"
+    role="checkbox"
+    class="c-check__boton"
+    [class.c-check__boton--ok]="estado() === 'ok'"
+    [class.c-check__boton--cambio]="estado() === 'cambio'"
+    [attr.aria-checked]="ariaChecked()"
+    [attr.aria-label]="titulo()"
+    [attr.title]="titulo()"
+    [attr.data-ask]="ask()"
+    [disabled]="deshabilitado() || automatico()"
+    (click)="pulsar($event)"
+  >
+    @switch (estado()) {
+      @case ('ok') { ✓ }
+      @case ('cambio') { ! }
+    }
+  </button>
+  <ng-content />
+</span>

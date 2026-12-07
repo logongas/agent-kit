@@ -1,0 +1,74 @@
+@use '../../../../../styles/s01_utilities/index' as u;
+
+// Cabecera de sección en mayúsculas pequeñas (h3, h4 o p), con tono, icono y nota.
+:host {
+  // Los márgenes van en el host para que el contenedor pueda redefinirlos (el primero de un panel no lleva margen superior)
+  --etiqueta-seccion-margin-top: var(--mlt-sys-margin-8);
+  --etiqueta-seccion-margin-bottom: var(--mlt-sys-margin-3);
+}
+
+.c-etiqueta-seccion {
+  // Tokens de diseño
+  --etiqueta-seccion-font-family: var(--mlt-sys-font-default);
+  --etiqueta-seccion-font-size: var(--mlt-sys-font-size-3);
+  --etiqueta-seccion-font-weight: var(--mlt-sys-font-weight-bold);
+  --etiqueta-seccion-letter-spacing: var(--mlt-sys-letter-spacing-ancho);
+  --etiqueta-seccion-icono-size: var(--mlt-sys-icon-size-2);
+  --etiqueta-seccion-icono-margin-right: var(--mlt-sys-margin-2);
+  --etiqueta-seccion-nota-font-size: var(--mlt-sys-font-size-3);
+  --etiqueta-seccion-nota-font-weight: var(--mlt-sys-font-weight-medium);
+  --etiqueta-seccion-nota-letter-spacing: var(--mlt-sys-letter-spacing-normal);
+  --etiqueta-seccion-nota-margin-left: var(--mlt-sys-margin-2);
+  --etiqueta-seccion-font-weight-minusculas: var(--mlt-sys-font-weight-normal);
+  --etiqueta-seccion-letter-spacing-minusculas: var(--mlt-sys-letter-spacing-normal);
+
+  // Estado privado: tono neutro
+  --etiqueta-seccion-privateState-texto: var(--mlt-sys-tono-neutro-texto);
+  --etiqueta-seccion-privateState-font-weight: var(--etiqueta-seccion-font-weight);
+  --etiqueta-seccion-privateState-letter-spacing: var(--etiqueta-seccion-letter-spacing);
+  --etiqueta-seccion-privateState-text-transform: uppercase;
+  --etiqueta-seccion-privateState-margin-top: var(--etiqueta-seccion-margin-top);
+  --etiqueta-seccion-privateState-margin-bottom: var(--etiqueta-seccion-margin-bottom);
+
+  // Propiedades CSS. El primero de un panel no lleva margen superior: lo quita su contenedor.
+  margin: var(--etiqueta-seccion-privateState-margin-top) 0 var(--etiqueta-seccion-privateState-margin-bottom);
+  font-family: var(--etiqueta-seccion-font-family);
+  font-size: var(--etiqueta-seccion-font-size);
+  font-weight: var(--etiqueta-seccion-privateState-font-weight);
+  letter-spacing: var(--etiqueta-seccion-privateState-letter-spacing);
+  text-transform: var(--etiqueta-seccion-privateState-text-transform);
+  color: var(--etiqueta-seccion-privateState-texto);
+
+  // Los tonos (el neutro es el de por defecto)
+  @include u.tonos-estado('etiqueta-seccion', ('texto',), ('neutro',));
+
+  // El componente no tiene fondo propio y el texto del tono oscuro es blanco: sobre la página no se vería. Se queda con el texto oscuro del tono neutro.
+  &--oscuro {
+    --etiqueta-seccion-privateState-texto: var(--mlt-sys-color-pizarra-1);
+  }
+
+  // Rótulo discreto en línea con otras piezas: sin mayúsculas, sin negrita, sin separación entre letras y sin márgenes
+  &--minusculas {
+    --etiqueta-seccion-privateState-margin-top: 0;
+    --etiqueta-seccion-privateState-margin-bottom: 0;
+    --etiqueta-seccion-privateState-font-weight: var(--etiqueta-seccion-font-weight-minusculas);
+    --etiqueta-seccion-privateState-letter-spacing: var(--etiqueta-seccion-letter-spacing-minusculas);
+    --etiqueta-seccion-privateState-text-transform: none;
+  }
+
+  &__icono {
+    width: var(--etiqueta-seccion-icono-size);
+    height: var(--etiqueta-seccion-icono-size);
+    margin-right: var(--etiqueta-seccion-icono-margin-right);
+    font-size: var(--etiqueta-seccion-icono-size);
+    vertical-align: middle;
+  }
+
+  &__nota {
+    margin-left: var(--etiqueta-seccion-nota-margin-left);
+    font-size: var(--etiqueta-seccion-nota-font-size);
+    font-weight: var(--etiqueta-seccion-nota-font-weight);
+    letter-spacing: var(--etiqueta-seccion-nota-letter-spacing);
+    text-transform: none;
+  }
+}

@@ -1,0 +1,37 @@
+// Segunda hoja del árbol de casos (el presupuesto de 4 kB por hoja no cabe en una): las notas de cada paso.
+// Comparte con caso-arbol.scss el bloque `.c-caso-arbol`; aquí solo los tokens y el estado de la nota.
+.c-caso-arbol {
+  // Tokens de diseño de la nota
+  --caso-arbol-nota-padding: var(--mlt-sys-padding-3) var(--mlt-sys-padding-5);
+  --caso-arbol-nota-radius: var(--mlt-sys-border-radius-5);
+  --caso-arbol-nota-fondo: var(--mlt-sys-color-blanco-9);
+  --caso-arbol-nota-borde: var(--mlt-sys-color-peligroso-8);
+  --caso-arbol-nota-borde-neutro: var(--mlt-sys-color-pizarra-8);
+  --caso-arbol-nota-borde-grosor: var(--mlt-sys-border-width-fino);
+  --caso-arbol-nota-font-size: var(--mlt-sys-font-size-3);
+  --caso-arbol-nota-line-height: var(--mlt-sys-line-height-normal);
+  --caso-arbol-nota-sombra: var(--mlt-sys-box-shadow-2);
+
+  &__nota {
+    // Estado privado
+    --caso-arbol-privateState-nota-borde-color: var(--caso-arbol-nota-borde);
+    --caso-arbol-privateState-nota-borde-estilo: solid;
+
+    padding: var(--caso-arbol-nota-padding);
+    border: var(--caso-arbol-nota-borde-grosor) var(--caso-arbol-privateState-nota-borde-estilo) var(--caso-arbol-privateState-nota-borde-color);
+    border-radius: var(--caso-arbol-nota-radius);
+    background: var(--caso-arbol-nota-fondo);
+    box-shadow: var(--caso-arbol-nota-sombra);
+    font-size: var(--caso-arbol-nota-font-size);
+    line-height: var(--caso-arbol-nota-line-height);
+
+    &--alternativa {
+      --caso-arbol-privateState-nota-borde-estilo: dashed;
+    }
+
+    &--alternativa,
+    &--entera {
+      --caso-arbol-privateState-nota-borde-color: var(--caso-arbol-nota-borde-neutro);
+    }
+  }
+}

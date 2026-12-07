@@ -1,0 +1,46 @@
+// Layout: solo posición y tamaño de las áreas, nunca colores ni fuentes.
+// `:host` es el padre `l-vista-partida` (con encapsulación emulada la clase del host no casa con `.l-vista-partida`).
+@use "sass:map";
+@use "../../../../../styles/s01_utilities/index" as u;
+
+:host {
+  // Tokens de diseño
+  --vista-partida-ancho-lista: var(--mlt-sys-ancho-lista);
+  --vista-partida-gap: var(--mlt-sys-margin-7);
+  --vista-partida-lista-gap: var(--mlt-sys-margin-3);
+  --vista-partida-sticky-top: var(--mlt-sys-margin-8);
+
+  // Estado privado: por defecto (pantalla estrecha) una sola columna y la lista no es sticky
+  --vista-partida-privateState-columnas: minmax(0, 1fr);
+  --vista-partida-privateState-lista-position: static;
+
+  // Propiedades
+  display: grid;
+  grid-template-columns: var(--vista-partida-privateState-columnas);
+  gap: var(--vista-partida-gap);
+  align-items: start;
+
+  .l-vista-partida__area-lista {
+    position: var(--vista-partida-privateState-lista-position);
+    top: var(--vista-partida-sticky-top);
+    display: flex;
+    flex-direction: column;
+    gap: var(--vista-partida-lista-gap);
+    min-width: 0;
+  }
+
+  .l-vista-partida__area-panel {
+    min-width: 0;
+  }
+}
+
+// A partir de `fulldesktop` (992 px), lista a la izquierda (sticky) y panel a la derecha; por debajo se apilan.
+// El prototipo apila por debajo de 900 px (`.split`), pero con el menú ya fijo; aquí el menú flota hasta 900 px y entre 900 y `fulldesktop`
+// el menú fijo deja al panel menos de 450 px junto a la lista, así que se apila hasta `fulldesktop` (los breakpoints del sistema no tienen 900).
+// (Un @media no admite var(), por eso se lee el breakpoint de SASS.)
+@media (min-width: map.get(u.$breakpoints, 'fulldesktop')) {
+  :host {
+    --vista-partida-privateState-columnas: var(--vista-partida-ancho-lista) minmax(0, 1fr);
+    --vista-partida-privateState-lista-position: sticky;
+  }
+}

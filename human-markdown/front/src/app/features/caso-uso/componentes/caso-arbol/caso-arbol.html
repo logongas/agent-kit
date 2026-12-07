@@ -1,0 +1,90 @@
+<div #raiz class="c-caso-arbol">
+  <ng-container [ngTemplateOutlet]="nodoTpl" [ngTemplateOutletContext]="{ $implicit: vista().raiz }" />
+</div>
+
+<ng-template #nodoTpl let-v>
+  <div class="c-caso-arbol__sub l-flex l-flex--direction-column l-flex--align-items-center">
+    <div class="c-caso-arbol__nodo" [attr.data-nodo]="v.id">
+      <div class="c-caso-arbol__lado c-caso-arbol__lado--izquierda l-flex l-flex--direction-column l-flex--gap-4">
+        @for (n of v.izquierda; track n.id) {
+          <ng-container [ngTemplateOutlet]="notaTpl" [ngTemplateOutletContext]="{ $implicit: n }" />
+        }
+      </div>
+      <div class="c-caso-arbol__centro">
+        @if (v.pantalla) {
+          <mlt-tarjeta-pantalla [pantalla]="v.pantalla" [pestana]="v.nodo.pestana" [enlace]="rutaDePantalla(v.nodo.pantalla)" />
+        }
+      </div>
+      <div class="c-caso-arbol__lado c-caso-arbol__lado--derecha l-flex l-flex--direction-column l-flex--gap-4">
+        @for (n of v.derecha; track n.id) {
+          <ng-container [ngTemplateOutlet]="notaTpl" [ngTemplateOutletContext]="{ $implicit: n }" />
+        }
+      </div>
+      <svg class="c-caso-arbol__flechas">
+        <defs>
+          <marker
+            [attr.id]="idMarcador + '-' + v.id"
+            viewBox="0 0 10 10"
+            refX="9"
+            refY="5"
+            markerWidth="7"
+            markerHeight="7"
+            orient="auto"
+          >
+            <path class="c-caso-arbol__punta" d="M0,0 L10,5 L0,10 z" />
+          </marker>
+        </defs>
+        @for (n of v.notas; track n.id) {
+          @if (flechas()[n.id]; as f) {
+            <path
+              class="c-caso-arbol__flecha"
+              [attr.d]="'M' + f.x0 + ',' + f.y0 + ' L' + f.x1 + ',' + f.y1"
+              [attr.marker-end]="'url(#' + idMarcador + '-' + v.id + ')'"
+            />
+            <circle class="c-caso-arbol__origen" [attr.cx]="f.x0" [attr.cy]="f.y0" r="2.5" />
+          }
+        }
+      </svg>
+    </div>
+
+    @if (v.ramas.length) {
+      <div class="c-caso-arbol__ramas l-flex l-flex--align-items-flex-start">
+        @for (r of v.ramas; track $index) {
+          <div class="c-caso-arbol__bloque l-flex l-flex--direction-column l-flex--align-items-center">
+            <div class="c-caso-arbol__rama l-flex l-flex--direction-column l-flex--align-items-center" [class.c-caso-arbol__rama--alternativa]="r.rama.alternativa">
+              @if (v.bifurca && r.rama.paso) {
+                <mlt-contador [valor]="r.rama.paso.n" [tono]="r.rama.alternativa ? 'neutro' : 'peligro'" [forma]="'circulo'" invertido />
+              }
+              <span class="c-caso-arbol__rama-punta">↓</span>
+            </div>
+            <ng-container [ngTemplateOutlet]="nodoTpl" [ngTemplateOutletContext]="{ $implicit: r.hijo }" />
+          </div>
+        }
+      </div>
+    }
+  </div>
+</ng-template>
+
+<ng-template #notaTpl let-n>
+  <div
+    class="c-caso-arbol__nota"
+    [class.c-caso-arbol__nota--alternativa]="n.nota.alternativa"
+    [class.c-caso-arbol__nota--entera]="n.nota.entera"
+    [attr.data-nota]="n.id"
+    [attr.data-ask]="(n.nota.alternativa ? 'alternativa ' : 'paso ') + n.nota.paso.n"
+  >
+    <div class="l-flex l-flex--wrap l-flex--align-items-center l-flex--gap-2">
+      @if (n.nota.alternativa) {
+        <mlt-chip tono="aviso" tamano="pequeno">Alternativa</mlt-chip>
+      }
+      <mlt-contador [valor]="n.nota.paso.n" [tono]="n.nota.alternativa ? 'neutro' : 'peligro'" [forma]="'circulo'" invertido />
+      <mlt-texto-enlazado [texto]="n.nota.paso.text" />
+      @for (regla of n.nota.paso.rules; track $index) {
+        <mlt-ref [id]="regla" />
+      }
+      @if (n.operacion) {
+        <mlt-operacion-enlace [entidad]="n.operacion.entidad" [nombre]="n.operacion.nombre" />
+      }
+    </div>
+  </div>
+</ng-template>

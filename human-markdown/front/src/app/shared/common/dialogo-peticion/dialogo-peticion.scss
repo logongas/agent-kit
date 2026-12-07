@@ -1,0 +1,65 @@
+// El aspecto de los botones, los chips y los campos es de sus componentes y de los overrides de Material; aquí solo lo propio del diálogo.
+.c-dialogo-peticion {
+  // Tokens de diseño
+  --dialogo-peticion-alto-vista-previa: 240px; // medida del prototipo, sin token de sistema
+  --dialogo-peticion-separador-color: var(--mlt-sys-color-pizarra-5);
+  --dialogo-peticion-resumen-font-size: var(--mlt-sys-font-size-3);
+  --dialogo-peticion-resumen-color: var(--mlt-sys-color-pizarra-5);
+  --dialogo-peticion-resumen-color-hover: var(--mlt-sys-color-pizarra-1);
+  --dialogo-peticion-resumen-foco-grosor: var(--mlt-sys-border-width-medio);
+  --dialogo-peticion-resumen-foco-color: var(--mlt-sys-color-principal-4);
+  --dialogo-peticion-resumen-margin-bottom: var(--mlt-sys-margin-4);
+  --dialogo-peticion-vista-previa-font-family: var(--mlt-sys-font-monospace);
+  --dialogo-peticion-vista-previa-font-size: var(--mlt-sys-font-size-3);
+  --dialogo-peticion-vista-previa-line-height: var(--mlt-sys-line-height-normal);
+  --dialogo-peticion-vista-previa-color: var(--mlt-sys-color-pizarra-1);
+  --dialogo-peticion-vista-previa-fondo: var(--mlt-sys-color-pizarra-9);
+  --dialogo-peticion-vista-previa-borde-ancho: var(--mlt-sys-border-width-fino);
+  --dialogo-peticion-vista-previa-borde-color: var(--mlt-sys-color-pizarra-8);
+  --dialogo-peticion-vista-previa-border-radius: var(--mlt-sys-border-radius-5);
+  --dialogo-peticion-vista-previa-padding: var(--mlt-sys-padding-6);
+
+  // El › entre los chips de «Sobre qué»
+  &__separador {
+    color: var(--dialogo-peticion-separador-color);
+  }
+
+  // «Ver el texto que se enviará»: un `<details>` discreto (texto pequeño y apagado, sin caja), como el del prototipo
+  &__resumen {
+    --dialogo-peticion-privateState-resumen-color: var(--dialogo-peticion-resumen-color);
+    --dialogo-peticion-privateState-resumen-foco-grosor: 0;
+
+    margin-bottom: var(--dialogo-peticion-resumen-margin-bottom);
+    font-size: var(--dialogo-peticion-resumen-font-size);
+    color: var(--dialogo-peticion-privateState-resumen-color);
+    outline: var(--dialogo-peticion-privateState-resumen-foco-grosor) solid
+      var(--dialogo-peticion-resumen-foco-color);
+    cursor: pointer;
+
+    &:hover {
+      --dialogo-peticion-privateState-resumen-color: var(--dialogo-peticion-resumen-color-hover);
+    }
+
+    &:focus-visible {
+      --dialogo-peticion-privateState-resumen-foco-grosor: var(
+        --dialogo-peticion-resumen-foco-grosor
+      );
+    }
+  }
+
+  &__vista-previa {
+    margin: 0;
+    max-height: var(--dialogo-peticion-alto-vista-previa);
+    padding: var(--dialogo-peticion-vista-previa-padding);
+    overflow: auto;
+    white-space: pre-wrap;
+    border: var(--dialogo-peticion-vista-previa-borde-ancho) solid
+      var(--dialogo-peticion-vista-previa-borde-color);
+    border-radius: var(--dialogo-peticion-vista-previa-border-radius);
+    background: var(--dialogo-peticion-vista-previa-fondo);
+    font-family: var(--dialogo-peticion-vista-previa-font-family);
+    font-size: var(--dialogo-peticion-vista-previa-font-size);
+    line-height: var(--dialogo-peticion-vista-previa-line-height);
+    color: var(--dialogo-peticion-vista-previa-color);
+  }
+}

@@ -1,0 +1,23 @@
+// Sección del contexto: los párrafos de la tarjeta se separan entre sí. El borde y el tono los pone `mlt-tarjeta`.
+.c-contexto-seccion {
+  // Tokens de diseño
+  --contexto-seccion-parrafo-gap: var(--mlt-sys-margin-4);
+  --contexto-seccion-cabecera-gap: var(--mlt-sys-margin-4);
+  --contexto-seccion-barra-color: var(--mlt-sys-color-pizarra-8);
+  --contexto-seccion-texto-font-size: var(--mlt-sys-font-size-6);
+
+  // Separación entre el check y el título (`.rev-h` del prototipo) y párrafo normal de 16 px (el `<p>` del prototipo)
+  --tarjeta-cabecera-gap: var(--contexto-seccion-cabecera-gap);
+  // La barra de «Qué duele hoy» es del color de la línea, no del rojo ni del gris oscuro (`.pain` del prototipo)
+  --tarjeta-tono-neutro-fuerte: var(--contexto-seccion-barra-color);
+
+  // Los `mlt-texto` van proyectados desde la plantilla de este componente, por eso se alcanzan desde aquí
+  mlt-texto {
+    --texto-font-size-normal: var(--contexto-seccion-texto-font-size);
+    display: block;
+  }
+
+  mlt-texto + mlt-texto {
+    margin-top: var(--contexto-seccion-parrafo-gap);
+  }
+}

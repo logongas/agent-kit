@@ -1,0 +1,28 @@
+// Texto de la spec con negrita, cursiva y referencias. Hereda la tipografía y el color de donde se use.
+:host {
+  // El margen de las referencias va en el host para que un padre pueda redefinirlo (p. ej. una lista donde la coma va pegada al chip)
+  --texto-enlazado-ref-margin: var(--mlt-sys-margin-1);
+}
+
+.c-texto-enlazado {
+  // Tokens de diseño
+  --texto-enlazado-negrita-font-weight: var(--mlt-sys-font-weight-bold);
+  --texto-enlazado-cursiva-font-style: italic;
+
+  // Propiedades
+  font: inherit;
+  color: inherit;
+
+  &__negrita {
+    font-weight: var(--texto-enlazado-negrita-font-weight);
+  }
+
+  &__cursiva {
+    font-style: var(--texto-enlazado-cursiva-font-style);
+  }
+
+  // Las referencias no se pegan a las palabras de al lado (host del hijo: se alcanza con la emulación)
+  mlt-ref {
+    margin: 0 var(--texto-enlazado-ref-margin);
+  }
+}

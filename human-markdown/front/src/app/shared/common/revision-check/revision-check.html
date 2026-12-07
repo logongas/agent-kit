@@ -1,0 +1,5 @@
+<mlt-check [estado]="estado()" [titulo]="titulo()" (alternado)="alternar($event)">
+  @if (conHijos()) {
+    <mlt-revision-progreso [claves]="clave()" />
+  }
+</mlt-check>

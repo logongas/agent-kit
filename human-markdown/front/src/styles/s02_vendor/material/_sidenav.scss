@@ -1,0 +1,17 @@
+// El sidenav de Material para toda la app: menú oscuro y contenido claro (ADR-02).
+// El scrim (fondo del menú en modo over) se deja el de Material: un var() opaco taparía la página.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.sidenav-overrides(
+    (
+      container-background-color: var(--mlt-sys-color-pizarra-1),
+      container-text-color: var(--mlt-sys-color-pizarra-7),
+      container-width: var(--mlt-sys-ancho-menu),
+      container-shape: 0,
+      content-background-color: var(--mlt-sys-color-pizarra-9),
+      content-text-color: var(--mlt-sys-color-pizarra-1),
+      container-divider-color: var(--mlt-sys-color-pizarra-2),
+    )
+  );
+}

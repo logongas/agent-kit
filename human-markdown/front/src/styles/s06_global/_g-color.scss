@@ -1,0 +1,11 @@
+@use "sass:list";
+@use "sass:map";
+@use "../s01_utilities/index" as u;
+
+@each $nombre in map.keys(u.$colores), map.keys(u.$colores-semanticos) {
+  @for $i from 1 through 9 {
+    .g--color-#{$nombre}-#{$i} { color: var(--mlt-sys-color-#{$nombre}-#{$i}) !important; }
+    .g--background-color-#{$nombre}-#{$i} { background-color: var(--mlt-sys-color-#{$nombre}-#{$i}) !important; }
+    .g--border-color-#{$nombre}-#{$i} { border-color: var(--mlt-sys-color-#{$nombre}-#{$i}) !important; }
+  }
+}

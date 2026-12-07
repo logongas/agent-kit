@@ -1,0 +1,70 @@
+@use '../../../../../styles/s01_utilities/index' as u;
+
+// Píldora (o círculo) con un número o una fracción, como «3/12».
+// Los tokens de diseño van en `:host` (el `.c-contador` es el span de dentro) para que quien proyecta un contador pueda redefinirlos,
+// p. ej. `--contador-tono-neutro-fondo` sobre un fondo oscuro.
+:host {
+  // Tokens de diseño
+  --contador-font-family: var(--mlt-sys-font-monospace);
+  --contador-font-size: var(--mlt-sys-font-size-3);
+  --contador-font-weight: var(--mlt-sys-font-weight-semibold);
+  --contador-line-height: var(--mlt-sys-line-height-tight);
+  --contador-padding-vertical-pildora: var(--mlt-sys-padding-1);
+  --contador-padding-horizontal-pildora: var(--mlt-sys-padding-3);
+  --contador-padding-circulo: 0;
+  --contador-border-radius: var(--mlt-sys-border-radius-8);
+  --contador-border-width: var(--mlt-sys-border-width-fino);
+  --contador-tamano-circulo: var(--mlt-sys-width-6);
+  --contador-color-invertido: var(--mlt-sys-tono-neutro-sobre-fuerte); // texto sobre el relleno sólido: blanco en todos los tonos
+  @include u.tonos-tokens('contador', ('texto', 'fondo', 'borde', 'fuerte'), ('neutro',));
+}
+
+.c-contador {
+  // Estado privado: tono neutro y forma de píldora
+  --contador-privateState-texto: var(--contador-tono-neutro-texto);
+  --contador-privateState-fondo: var(--contador-tono-neutro-fondo);
+  --contador-privateState-borde: var(--contador-tono-neutro-borde);
+  --contador-privateState-fuerte: var(--contador-tono-neutro-fuerte);
+  --contador-privateState-padding-vertical: var(--contador-padding-vertical-pildora);
+  --contador-privateState-padding-horizontal: var(--contador-padding-horizontal-pildora);
+  --contador-privateState-tamano-minimo: auto;
+
+  // Propiedades CSS
+  display: inline-grid; // en rejilla de una celda para centrar el número en el círculo
+  place-items: center;
+  box-sizing: border-box;
+  min-width: var(--contador-privateState-tamano-minimo);
+  height: var(--contador-privateState-tamano-minimo);
+  padding: var(--contador-privateState-padding-vertical) var(--contador-privateState-padding-horizontal);
+  border-width: var(--contador-border-width);
+  border-style: solid;
+  border-color: var(--contador-privateState-borde);
+  border-radius: var(--contador-border-radius);
+  background-color: var(--contador-privateState-fondo);
+  color: var(--contador-privateState-texto);
+  font-family: var(--contador-font-family);
+  font-size: var(--contador-font-size);
+  font-weight: var(--contador-font-weight);
+  line-height: var(--contador-line-height);
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: middle;
+
+  // Los tonos (el neutro es el de por defecto)
+  @include u.tonos-estado('contador', ('texto', 'fondo', 'borde', 'fuerte'), ('neutro',));
+
+  // Relleno sólido del tono (sobre un fondo oscuro o activo); `exito` es siempre así: el «hecho» verde con texto blanco
+  &--invertido,
+  &--exito {
+    --contador-privateState-texto: var(--contador-color-invertido);
+    --contador-privateState-fondo: var(--contador-privateState-fuerte);
+    --contador-privateState-borde: var(--contador-privateState-fuerte);
+  }
+
+  // Círculo con el número centrado
+  &--circulo {
+    --contador-privateState-padding-vertical: var(--contador-padding-circulo);
+    --contador-privateState-padding-horizontal: var(--contador-padding-circulo);
+    --contador-privateState-tamano-minimo: var(--contador-tamano-circulo);
+  }
+}

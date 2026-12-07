@@ -1,0 +1,19 @@
+<div class="c-progreso-total">
+  <div class="c-progreso-total__fila l-flex l-flex--wrap l-flex--align-items-center l-flex--gap-7">
+    <div class="c-progreso-total__falta l-flex__area--none">
+      <mlt-texto [destacado]="true"><b class="c-progreso-total__numero">{{ total().falta }}</b></mlt-texto>
+      <mlt-nota>de {{ total().total }} piezas por revisar</mlt-nota>
+    </div>
+    <div class="c-progreso-total__barra l-flex__area--grow">
+      <mlt-progreso-barra [valor]="total().ok" [total]="total().total" [alto]="'grande'" />
+    </div>
+    @if (total().cambio > 0) {
+      <mlt-chip [tono]="'aviso'" [titulo]="'Las revisaste, pero han cambiado desde entonces'">⚠ {{ cuantos(total().cambio, 'cambiada') }}</mlt-chip>
+    }
+  </div>
+  <div class="c-progreso-total__leyenda l-flex l-flex--wrap l-flex--gap-6">
+    <span class="c-progreso-total__leyenda-item l-flex l-flex--align-items-center l-flex--gap-2"><mlt-punto [tono]="'exito'" [forma]="'cuadrado'" />revisado</span>
+    <span class="c-progreso-total__leyenda-item l-flex l-flex--align-items-center l-flex--gap-2"><mlt-punto [tono]="'aviso'" [forma]="'cuadrado'" />cambió desde que lo revisaste</span>
+    <span class="c-progreso-total__leyenda-item l-flex l-flex--align-items-center l-flex--gap-2"><mlt-punto [tono]="'neutro'" [forma]="'cuadrado'" />sin revisar</span>
+  </div>
+</div>

@@ -1,0 +1,33 @@
+<mlt-tarjeta>
+  <div class="c-caso-pane__cabecera l-extremo">
+    <div class="l-extremo__area-izquierda l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
+      <mlt-revision-check [clave]="caso().id" />
+      <mlt-ref [id]="caso().id" />
+      <mlt-titulo class="c-caso-pane__titulo" [nivel]="2" [titulo]="caso().nombre" />
+    </div>
+    <div class="l-extremo__area-derecha l-flex l-flex--wrap l-flex--gap-2">
+      @for (id of caso().requisitos; track $index) {
+        <mlt-ref [id]="id" />
+      }
+    </div>
+  </div>
+  <mlt-pestanas [pestanas]="pestanas()" [activa]="pestana()" (activaChange)="elegir($event)">
+    @if (pestana() === 'flujo') {
+      <div class="c-caso-pane__flujo l-flex l-flex--direction-column l-flex--gap-2">
+        <div class="c-caso-pane__revision l-flex l-flex--gap-2 l-flex--align-items-center">
+          <mlt-revision-check [clave]="'flujo:' + caso().id" />
+          <mlt-nota>Dibujo revisado <span>· Actor: {{ caso().actor }}</span></mlt-nota>
+        </div>
+        <mlt-caso-arbol [caso]="caso()" />
+      </div>
+    } @else {
+      <div class="c-caso-pane__escenarios l-flex l-flex--direction-column l-flex--gap-4" [attr.data-ask]="askEscenarios()">
+        @for (escenario of escenarios(); track escenario.id) {
+          <mlt-escenario [escenario]="escenario" />
+        } @empty {
+          <mlt-nota>Este caso de uso todavía no tiene escenarios.</mlt-nota>
+        }
+      </div>
+    }
+  </mlt-pestanas>
+</mlt-tarjeta>

@@ -1,0 +1,34 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Reglas y validaciones">
+    Todas las reglas de la spec en una lista, por tipo. Cada una vive en un sitio: en la <b>entidad</b> (<mlt-chip-tipo tipo="RES" />,
+    <mlt-chip-tipo tipo="CC" />), en una <b>acción</b> de la entidad (<mlt-chip-tipo tipo="VAL" />, <mlt-chip-tipo tipo="RN" />) o en una
+    <b>pantalla</b> (<mlt-chip-tipo tipo="RUI" />); pulsa ese sitio para verla en su contexto. Elige un tipo en la lista.
+  </mlt-titulo>
+
+  @let grupo = resolucion().grupo;
+  <mlt-vista-partida [seleccion]="grupo.tipo" ask="lista de tipos de regla">
+    @for (g of grupos(); track g.tipo) {
+      <mlt-vista-partida-item
+        [clave]="g.tipo"
+        [titulo]="g.nombre"
+        [sub]="cuantos(g.reglas.length, 'regla') + ' · ' + g.que"
+        [enlace]="['/reglas', g.tipo]"
+        [ask]="g.nombre.toLowerCase() + ' (' + g.tipo + ')'"
+      >
+        <mlt-revision-progreso progreso [claves]="idsDe(g)" />
+        <mlt-chip-tipo [tipo]="g.tipo" />
+      </mlt-vista-partida-item>
+    }
+
+    <mlt-cabecera-panel [titulo]="grupo.nombre" [ask]="grupo.nombre.toLowerCase() + ' (' + grupo.tipo + ')'" />
+    @if (grupo.reglas.length) {
+      <mlt-tarjeta>
+        @for (r of grupo.reglas; track r.id) {
+          <mlt-regla-fila [regla]="r" [conPropietario]="true" />
+        }
+      </mlt-tarjeta>
+    } @else {
+      <mlt-nota>No hay reglas de este tipo.</mlt-nota>
+    }
+  </mlt-vista-partida>
+</mlt-pagina>

@@ -1,0 +1,95 @@
+// Lienzo punteado, cajas (cercanas, seleccionada y arrastrada) y resaltado por cercanía del diagrama genérico. Las aristas, sus etiquetas y las multiplicidades están en diagrama-aristas.scss
+// (el estilo de un componente tiene un presupuesto de 4 kB).
+:host {
+  // En el host para que quien use el diagrama pueda redefinirlo: el radio de la caja es el de su contenido y así el anillo de la seleccionada y la sombra lo siguen
+  --diagrama-caja-radio: var(--mlt-sys-border-radius-6);
+
+  display: block;
+}
+
+.c-diagrama {
+  // Tokens de diseño
+  --diagrama-apagada: var(--mlt-sys-opacity-apagado);
+  --diagrama-fantasma: var(--mlt-sys-opacity-fantasma);
+  --diagrama-sombra-sel: 0 0 0 var(--mlt-sys-border-width-grueso) var(--mlt-sys-color-principal-4), var(--mlt-sys-box-shadow-3);
+  --diagrama-sombra-arrastre: var(--mlt-sys-box-shadow-4);
+  --diagrama-z-arrastre: var(--mlt-sys-z-index-arrastre);
+  --diagrama-transicion: var(--mlt-sys-transicion-normal);
+  --diagrama-lienzo-fondo: var(--mlt-sys-color-pizarra-9);
+  --diagrama-lienzo-puntos: radial-gradient(circle, var(--mlt-sys-color-pizarra-7) var(--mlt-sys-border-width-fino), transparent var(--mlt-sys-border-width-fino));
+  --diagrama-lienzo-paso: var(--mlt-sys-margin-8);
+  --diagrama-lienzo-borde: var(--mlt-sys-border-width-fino) solid var(--mlt-sys-color-pizarra-8);
+  --diagrama-lienzo-radio: var(--mlt-sys-border-radius-4);
+
+  // Estado privado: nada resaltado y sin poder arrastrar. `op-aristas` lo usan las aristas y sus textos (diagrama-aristas.scss)
+  --diagrama-privateState-op-aristas: 1;
+  --diagrama-privateState-op-caja: 1;
+  --diagrama-privateState-cursor: auto;
+  --diagrama-privateState-touch: auto;
+  --diagrama-privateState-select: auto;
+
+  position: relative;
+  overflow: auto;
+  border: var(--diagrama-lienzo-borde);
+  border-radius: var(--diagrama-lienzo-radio);
+  background: var(--diagrama-lienzo-puntos) var(--diagrama-lienzo-fondo);
+  background-size: var(--diagrama-lienzo-paso) var(--diagrama-lienzo-paso);
+
+  // Con algo resaltado, lo que no es vecino se apaga y las aristas y sus textos casi desaparecen
+  &--foco {
+    --diagrama-privateState-op-aristas: var(--diagrama-fantasma);
+    --diagrama-privateState-op-caja: var(--diagrama-apagada);
+  }
+
+  &--arrastrable {
+    --diagrama-privateState-cursor: grab;
+    --diagrama-privateState-touch: none;
+    --diagrama-privateState-select: none;
+  }
+
+  &__stage {
+    --diagrama-privateState-visible: visible;
+
+    position: relative;
+    margin: 0 auto;
+    visibility: var(--diagrama-privateState-visible);
+
+    // Hasta medir las cajas no se sabe dónde van
+    &--sin-medir {
+      --diagrama-privateState-visible: hidden;
+    }
+  }
+
+  &__caja {
+    --diagrama-privateState-sombra: none;
+    --diagrama-privateState-z: auto;
+
+    position: absolute;
+    z-index: var(--diagrama-privateState-z);
+    width: max-content;
+    border-radius: var(--diagrama-caja-radio);
+    cursor: var(--diagrama-privateState-cursor);
+    touch-action: var(--diagrama-privateState-touch);
+    user-select: var(--diagrama-privateState-select);
+    opacity: var(--diagrama-privateState-op-caja);
+    box-shadow: var(--diagrama-privateState-sombra);
+    transition:
+      opacity var(--diagrama-transicion),
+      box-shadow var(--diagrama-transicion);
+
+    &--near {
+      --diagrama-privateState-op-caja: 1;
+    }
+
+    // El anillo y la sombra de la caja seleccionada
+    &--sel {
+      --diagrama-privateState-sombra: var(--diagrama-sombra-sel);
+    }
+
+    &--arrastrando {
+      --diagrama-privateState-sombra: var(--diagrama-sombra-arrastre);
+      --diagrama-privateState-z: var(--diagrama-z-arrastre);
+      --diagrama-privateState-cursor: grabbing;
+    }
+  }
+}

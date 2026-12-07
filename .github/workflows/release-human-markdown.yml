@@ -1,0 +1,48 @@
+# Publica human-markdown compilado (back con el front dentro y sus dependencias de producción)
+# como una release de GitHub al subir una etiqueta hm-vX.Y.Z. La release no se marca como la
+# última: «latest» es siempre la del Engine de la Software Factory (etiquetas vX.Y.Z), que es la
+# que baja agent-kit-install.sh por esa URL. human-markdown la busca por el prefijo hm-v.
+name: release-human-markdown
+
+on:
+  push:
+    tags:
+      - "hm-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Compilar el front (en back/public)
+        working-directory: human-markdown/front
+        run: npm ci && npx ng build
+
+      - name: Compilar y probar el back
+        working-directory: human-markdown/back
+        run: npm ci && npm run build && npm test
+
+      - name: Empaquetar
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/app"
+          mkdir -p "$app/back"
+          cp -r human-markdown/back/{dist,public,schema,package.json,package-lock.json} "$app/back/"
+          (cd "$app/back" && npm ci --omit=dev --ignore-scripts)
+          printf '%s\n' "$GITHUB_REF_NAME" > "$app/VERSION"
+          tar czf "$RUNNER_TEMP/human-markdown.tar.gz" -C "$app" .
+
+      - name: Publicar la release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/human-markdown.tar.gz"
+          --title "human-markdown $GITHUB_REF_NAME" --notes "human-markdown $GITHUB_REF_NAME" --latest=false

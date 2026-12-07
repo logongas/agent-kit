@@ -1,0 +1,13 @@
+<span class="c-texto-enlazado">
+  @for (s of segmentos(); track $index) {
+    @if (s.tipo === 'ref') {
+      <mlt-ref [id]="s.id" />
+    } @else if (s.negrita) {
+      <strong class="c-texto-enlazado__negrita">{{ s.texto }}</strong>
+    } @else if (s.cursiva) {
+      <em class="c-texto-enlazado__cursiva">{{ s.texto }}</em>
+    } @else {
+      <ng-container>{{ s.texto }}</ng-container>
+    }
+  }
+</span>

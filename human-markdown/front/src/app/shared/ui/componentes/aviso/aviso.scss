@@ -1,0 +1,32 @@
+// Aviso: caja con el fondo, el borde y el texto de su tono.
+@use '../../../../../styles/s01_utilities/index' as u;
+
+.c-aviso {
+  // Tokens de diseño
+  --aviso-padding-vertical: var(--mlt-sys-padding-3);
+  --aviso-padding-horizontal: var(--mlt-sys-padding-6);
+  --aviso-border-width: var(--mlt-sys-border-width-fino);
+  --aviso-border-radius: var(--mlt-sys-border-radius-5);
+  --aviso-font-family: var(--mlt-sys-font-default);
+  --aviso-font-size: var(--mlt-sys-font-size-5);
+  --aviso-line-height: var(--mlt-sys-line-height-normal);
+
+  // Estado privado: por defecto, el tono aviso
+  --aviso-privateState-texto: var(--mlt-sys-tono-aviso-texto);
+  --aviso-privateState-fondo: var(--mlt-sys-tono-aviso-fondo);
+  --aviso-privateState-borde: var(--mlt-sys-tono-aviso-borde);
+
+  // Propiedades
+  margin: 0;
+  padding: var(--aviso-padding-vertical) var(--aviso-padding-horizontal);
+  border: var(--aviso-border-width) solid var(--aviso-privateState-borde);
+  border-radius: var(--aviso-border-radius);
+  background-color: var(--aviso-privateState-fondo);
+  color: var(--aviso-privateState-texto);
+  font-family: var(--aviso-font-family);
+  font-size: var(--aviso-font-size);
+  line-height: var(--aviso-line-height);
+
+  // Modificadores: un tono cada uno (el aviso es el de por defecto)
+  @include u.tonos-estado('aviso', ('texto', 'fondo', 'borde'), ('aviso',));
+}

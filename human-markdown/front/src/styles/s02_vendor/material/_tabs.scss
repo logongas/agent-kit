@@ -1,0 +1,20 @@
+// Las pestañas de Material para toda la app (ADR-02).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.tabs-overrides(
+    (
+      active-indicator-color: var(--mlt-sys-color-principal-4),
+      active-indicator-height: var(--mlt-sys-border-width-medio),
+      active-label-text-color: var(--mlt-sys-color-principal-4),
+      inactive-label-text-color: var(--mlt-sys-color-pizarra-5),
+      active-hover-label-text-color: var(--mlt-sys-color-principal-4),
+      inactive-hover-label-text-color: var(--mlt-sys-color-pizarra-1),
+      divider-color: var(--mlt-sys-color-pizarra-8),
+      divider-height: var(--mlt-sys-border-width-fino),
+      label-text-size: var(--mlt-sys-font-size-5),
+      label-text-weight: var(--mlt-sys-font-weight-bold),
+      container-height: var(--mlt-sys-width-10),
+    )
+  );
+}

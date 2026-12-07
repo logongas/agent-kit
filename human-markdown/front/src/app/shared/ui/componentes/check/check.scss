@@ -1,0 +1,89 @@
+// El check de revisado: cuadrado con tres estados (sin marcar, ok, ha cambiado).
+.c-check {
+  // Tokens de diseño
+  --check-tamano: var(--mlt-sys-width-6);
+  --check-border-radius: var(--mlt-sys-border-radius-3);
+  --check-border-width: var(--mlt-sys-border-width-fino);
+  --check-font-family: var(--mlt-sys-font-default);
+  --check-font-size: var(--mlt-sys-font-size-3);
+  --check-font-weight: var(--mlt-sys-font-weight-bold);
+  --check-line-height: var(--mlt-sys-line-height-tight);
+  --check-gap: var(--mlt-sys-margin-2);
+  --check-transicion: var(--mlt-sys-transicion-rapida);
+  --check-opacity-deshabilitado: var(--mlt-sys-opacity-deshabilitado);
+  --check-color-fondo: var(--mlt-sys-color-blanco-9);
+  --check-color-borde: var(--mlt-sys-color-pizarra-7);
+  --check-color-borde-hover: var(--mlt-sys-color-correcto-4);
+  --check-color-ok: var(--mlt-sys-color-correcto-3);
+  --check-color-glifo-ok: var(--mlt-sys-color-blanco-9);
+  --check-color-cambio-fondo: var(--mlt-sys-color-aviso-9);
+  --check-color-cambio-borde: var(--mlt-sys-color-aviso-4);
+  --check-color-cambio-glifo: var(--mlt-sys-color-aviso-3);
+
+  // Estado privado: sin marcar y pulsable
+  --check-privateState-fondo: var(--check-color-fondo);
+  --check-privateState-borde: var(--check-color-borde);
+  --check-privateState-glifo: var(--check-color-glifo-ok);
+  --check-privateState-cursor: pointer;
+  --check-privateState-opacity: 1;
+
+  // Propiedades CSS. Es inline-flex para dejar el contenido proyectado (p. ej. el contador) junto al botón, como `.hs-rev-w`.
+  display: inline-flex;
+  align-items: center;
+  gap: var(--check-gap);
+  vertical-align: middle;
+
+  &__boton {
+    // inline-grid solo para centrar el glifo ✓ / ! en el cuadrado
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
+    width: var(--check-tamano);
+    height: var(--check-tamano);
+    padding: 0;
+    border-width: var(--check-border-width);
+    border-style: solid;
+    border-color: var(--check-privateState-borde);
+    border-radius: var(--check-border-radius);
+    background-color: var(--check-privateState-fondo);
+    color: var(--check-privateState-glifo);
+    font-family: var(--check-font-family);
+    font-size: var(--check-font-size);
+    font-weight: var(--check-font-weight);
+    line-height: var(--check-line-height);
+    opacity: var(--check-privateState-opacity);
+    cursor: var(--check-privateState-cursor);
+    transition:
+      background-color var(--check-transicion),
+      border-color var(--check-transicion);
+
+    // Solo sin marcar: ok y cambio conservan su borde
+    &:hover:not(:disabled, .c-check__boton--ok, .c-check__boton--cambio) {
+      --check-privateState-borde: var(--check-color-borde-hover);
+    }
+
+    &:disabled {
+      --check-privateState-cursor: not-allowed;
+      --check-privateState-opacity: var(--check-opacity-deshabilitado);
+    }
+
+    &--ok {
+      --check-privateState-fondo: var(--check-color-ok);
+      --check-privateState-borde: var(--check-color-ok);
+      --check-privateState-glifo: var(--check-color-glifo-ok);
+    }
+
+    &--cambio {
+      --check-privateState-fondo: var(--check-color-cambio-fondo);
+      --check-privateState-borde: var(--check-color-cambio-borde);
+      --check-privateState-glifo: var(--check-color-cambio-glifo);
+    }
+  }
+
+  // Lo marca el sistema: está deshabilitado para no pulsarse, pero se ve entero y sin cursor de pulsar
+  &--automatico &__boton:disabled {
+    --check-privateState-cursor: default;
+    --check-privateState-opacity: 1;
+  }
+}

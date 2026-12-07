@@ -1,0 +1,33 @@
+// Resumen de toda la spec (.pg-total del prototipo): cifra grande y barra gruesa.
+.c-progreso-total {
+  // Tokens de diseño
+  --progreso-total-margin-bottom: var(--mlt-sys-margin-7);
+  --progreso-total-fila-margin-bottom: var(--mlt-sys-margin-6);
+  --progreso-total-leyenda-font-size: var(--mlt-sys-font-size-3);
+  --progreso-total-leyenda-color: var(--mlt-sys-color-pizarra-5);
+  --progreso-total-falta-font-size: var(--mlt-sys-font-size-5);
+  --progreso-total-numero-font-size: var(--mlt-sys-font-size-10);
+  --progreso-total-numero-font-weight: var(--mlt-sys-font-weight-bold);
+
+  // Propiedades
+  margin-bottom: var(--progreso-total-margin-bottom);
+
+  &__fila {
+    margin-bottom: var(--progreso-total-fila-margin-bottom);
+  }
+
+  // La leyenda de colores de la barra (`.pg-key` del prototipo)
+  &__leyenda {
+    font-size: var(--progreso-total-leyenda-font-size);
+    color: var(--progreso-total-leyenda-color);
+  }
+
+  &__falta {
+    font-size: var(--progreso-total-falta-font-size);
+  }
+
+  &__numero {
+    font-size: var(--progreso-total-numero-font-size);
+    font-weight: var(--progreso-total-numero-font-weight);
+  }
+}

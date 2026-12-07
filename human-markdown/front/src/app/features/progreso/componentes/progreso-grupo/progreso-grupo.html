@@ -1,0 +1,16 @@
+<mlt-tarjeta class="c-progreso-grupo" [titulo]="grupo().nombre">
+  <mlt-nota acciones>{{ textoProgreso(grupo().cuenta) }}</mlt-nota>
+  <mlt-rejilla [anchoMinimo]="'estrecho'">
+    @for (tipo of grupo().tipos; track tipo.nombre) {
+      <a class="c-progreso-grupo__tipo l-flex l-flex--direction-column l-flex--align-items-center l-flex--gap-2" [routerLink]="rutaDeVista(tipo.vista)" [title]="textoProgreso(tipo.cuenta)">
+        <mlt-progreso-rueda [valor]="tipo.cuenta.ok" [total]="tipo.cuenta.total" [titulo]="textoProgreso(tipo.cuenta)" />
+        <mlt-nota class="c-progreso-grupo__nombre">{{ tipo.nombre }}</mlt-nota>
+        @if (tipo.cuenta.cambio > 0) {
+          <mlt-chip [tono]="'aviso'" [tamano]="'pequeno'" [titulo]="'Las revisaste, pero han cambiado desde entonces'">
+            ⚠ {{ cuantos(tipo.cuenta.cambio, 'cambiada') }}
+          </mlt-chip>
+        }
+      </a>
+    }
+  </mlt-rejilla>
+</mlt-tarjeta>

@@ -1,0 +1,52 @@
+// Una fila de la vista Requisitos (el `.req` del prototipo): clave, texto y cobertura.
+:host {
+  display: block;
+}
+
+.c-requisito-fila {
+  // Tokens de diseño
+  --requisito-fila-padding: var(--mlt-sys-padding-5) var(--mlt-sys-padding-2);
+  --requisito-fila-borde-ancho: var(--mlt-sys-border-width-fino);
+  --requisito-fila-borde-ancho-ultima: var(--mlt-sys-border-width-ninguno);
+  --requisito-fila-borde-color: var(--mlt-sys-color-pizarra-8);
+  --requisito-fila-opacity-fuera: var(--mlt-sys-opacity-fuera);
+  --requisito-fila-opacity-normal: 1;
+  --requisito-fila-texto-font-size: var(--mlt-sys-font-size-6);
+  --requisito-fila-texto-ancho-base: 240px; // medida del prototipo, sin token de sistema
+  --requisito-fila-cobertura-font-size: var(--mlt-sys-font-size-3);
+  --requisito-fila-cobertura-color: var(--mlt-sys-color-pizarra-5);
+  --requisito-fila-cobertura-ancho-maximo: 45%;
+
+  // Estado privado: por defecto, una fila dentro de alcance con borde inferior
+  --requisito-fila-privateState-borde-ancho: var(--requisito-fila-borde-ancho);
+  --requisito-fila-privateState-opacity: var(--requisito-fila-opacity-normal);
+
+  // Propiedades
+  padding: var(--requisito-fila-padding);
+  border-bottom: var(--requisito-fila-privateState-borde-ancho) solid var(--requisito-fila-borde-color);
+  opacity: var(--requisito-fila-privateState-opacity);
+
+  &__texto {
+    flex-basis: var(--requisito-fila-texto-ancho-base);
+    font-size: var(--requisito-fila-texto-font-size);
+    overflow-wrap: anywhere;
+  }
+
+  &__cobertura {
+    max-width: var(--requisito-fila-cobertura-ancho-maximo);
+    margin-left: auto;
+    font-size: var(--requisito-fila-cobertura-font-size);
+    color: var(--requisito-fila-cobertura-color);
+    text-align: right;
+  }
+
+  // Modificadores
+  &--fuera {
+    --requisito-fila-privateState-opacity: var(--requisito-fila-opacity-fuera);
+  }
+}
+
+// La última fila de la lista no lleva línea debajo
+:host(:last-child) .c-requisito-fila {
+  --requisito-fila-privateState-borde-ancho: var(--requisito-fila-borde-ancho-ultima);
+}

@@ -1,0 +1,14 @@
+// front/src/styles/s02_vendor/material/_card.scss
+// La tarjeta de Material para toda la app, sin borde y con sombra.
+// Nunca se tocan las clases internas .mdc-* ni .mat-mdc-*.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.card-overrides(
+    (
+      outlined-outline-color: transparent,
+      outlined-outline-width: var(--mlt-sys-border-width-ninguno),
+      outlined-container-elevation: var(--mlt-sys-box-shadow-2),
+    )
+  );
+}

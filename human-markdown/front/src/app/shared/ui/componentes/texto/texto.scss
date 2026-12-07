@@ -1,0 +1,27 @@
+// Párrafo de texto, normal o destacado (el `.lead` del prototipo).
+:host {
+  // Tokens de diseño (en el host para que un padre pueda redefinirlos, p. ej. el tamaño del texto normal)
+  --texto-font-family: var(--mlt-sys-font-default);
+  --texto-font-size-normal: var(--mlt-sys-font-size-6);
+  --texto-font-size-destacado: var(--mlt-sys-font-size-7);
+  --texto-line-height-normal: var(--mlt-sys-line-height-normal);
+  --texto-line-height-destacado: var(--mlt-sys-line-height-relaxed);
+}
+
+.c-texto {
+  // Estado privado: por defecto, normal
+  --texto-privateState-font-size: var(--texto-font-size-normal);
+  --texto-privateState-line-height: var(--texto-line-height-normal);
+
+  // Propiedades
+  margin: 0;
+  font-family: var(--texto-font-family);
+  font-size: var(--texto-privateState-font-size);
+  line-height: var(--texto-privateState-line-height);
+
+  // Modificadores
+  &--destacado {
+    --texto-privateState-font-size: var(--texto-font-size-destacado);
+    --texto-privateState-line-height: var(--texto-line-height-destacado);
+  }
+}

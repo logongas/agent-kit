@@ -1,0 +1,29 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Pendiente de decidir">Lo que Claude ha <b>supuesto</b> sin preguntarte y lo que necesita que <b>respondas</b>. Mientras quede algo aquí, la spec no está cerrada. Cada decisión se envía a Claude, que la lleva a su sitio en la spec y la quita de esta lista.</mlt-titulo>
+
+  <section class="l-flex l-flex--direction-column l-flex--gap-6">
+    <mlt-titulo [nivel]="2" titulo="Supuestos" />
+    @if (spec.m.supuestos.length) {
+      <mlt-tarjeta>
+        @for (s of spec.m.supuestos; track s.id) {
+          <mlt-pendiente-item [pendiente]="s" />
+        }
+      </mlt-tarjeta>
+    } @else {
+      <mlt-nota>No queda ningún supuesto por confirmar.</mlt-nota>
+    }
+  </section>
+
+  <section class="l-flex l-flex--direction-column l-flex--gap-6">
+    <mlt-titulo [nivel]="2" titulo="Preguntas abiertas" />
+    @if (spec.m.preguntas.length) {
+      <mlt-tarjeta>
+        @for (q of spec.m.preguntas; track q.id) {
+          <mlt-pendiente-item [pendiente]="q" />
+        }
+      </mlt-tarjeta>
+    } @else {
+      <mlt-nota>No queda ninguna pregunta por responder.</mlt-nota>
+    }
+  </section>
+</mlt-pagina>

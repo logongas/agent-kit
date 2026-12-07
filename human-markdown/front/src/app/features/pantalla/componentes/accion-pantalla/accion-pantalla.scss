@@ -1,0 +1,45 @@
+// Una acción de la pantalla («Qué puedes hacer aquí»): el texto del paso con su caso de uso, la operación, las reglas de interfaz y las alternativas.
+// La caja la pone `mlt-tarjeta` (el bloque está en su host): aquí se le quita (la acción no es una tarjeta: es una fila separada de la siguiente por un filete, como `.acc` del prototipo; la operación de dentro ya es una tarjeta) y se ajusta lo de dentro.
+// La separación (relleno vertical y filete inferior) va en el host de `mlt-accion-pantalla`; la última acción de su grupo no lleva filete.
+:host {
+  // Tokens de diseño
+  --accion-pantalla-padding-top: var(--mlt-sys-padding-6);
+  --accion-pantalla-padding-bottom: var(--mlt-sys-padding-7);
+  --accion-pantalla-separador-color: var(--mlt-sys-color-pizarra-8);
+  --accion-pantalla-separador-grosor: var(--mlt-sys-border-width-fino);
+
+  // Estado privado: con filete inferior
+  --accion-pantalla-privateState-separador-grosor: var(--accion-pantalla-separador-grosor);
+
+  display: block;
+  padding: var(--accion-pantalla-padding-top) 0 var(--accion-pantalla-padding-bottom);
+  border-bottom: var(--accion-pantalla-privateState-separador-grosor) solid var(--accion-pantalla-separador-color);
+}
+
+:host(:last-of-type) {
+  --accion-pantalla-privateState-separador-grosor: 0;
+}
+
+.c-accion-pantalla {
+  // Tokens de diseño
+  --accion-pantalla-cabecera-font-size: var(--mlt-sys-font-size-6);
+  --accion-pantalla-cabecera-font-weight: var(--mlt-sys-font-weight-semibold);
+  --accion-pantalla-cabecera-line-height: var(--mlt-sys-line-height-normal);
+  --accion-pantalla-reglas-margin-left: var(--mlt-sys-margin-6);
+
+  // Tokens de `mlt-tarjeta` redefinidos: sin fondo, borde, sombra ni relleno
+  --tarjeta-fondo: transparent;
+  --tarjeta-border-width: 0;
+  --tarjeta-padding: 0;
+  --tarjeta-sombra: none;
+
+  &__cabecera {
+    font-size: var(--accion-pantalla-cabecera-font-size);
+    font-weight: var(--accion-pantalla-cabecera-font-weight);
+    line-height: var(--accion-pantalla-cabecera-line-height);
+  }
+
+  &__reglas {
+    margin-left: var(--accion-pantalla-reglas-margin-left);
+  }
+}

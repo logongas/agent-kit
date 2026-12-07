@@ -1,0 +1,13 @@
+<mlt-tarjeta
+  class="c-contexto-seccion"
+  [titulo]="titulo()"
+  [ask]="ask()"
+  [borde]="dolor() ? 'izquierdo' : 'ninguno'"
+>
+  <mlt-revision-check inicio [clave]="clave()" />
+  @for (parrafo of parrafos(); track $index) {
+    <mlt-texto [destacado]="destacado()"><mlt-texto-enlazado [texto]="parrafo" /></mlt-texto>
+  } @empty {
+    <mlt-nota>Sin texto.</mlt-nota>
+  }
+</mlt-tarjeta>

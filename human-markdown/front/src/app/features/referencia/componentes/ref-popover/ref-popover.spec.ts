@@ -1,0 +1,316 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+
+import { SpecJson } from '../../../../api/spec/spec.model';
+import { Especificacion } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
+// `Ref` antes que `RefPopover`: los dos se importan entre sí y, si no, el orden de carga puede dar TDZ.
+import { Ref } from '../ref/ref';
+import { RefPopover } from './ref-popover';
+
+const JSON_MINIMO: SpecJson = {
+  formato: 'human-spec/spec@1',
+  meta: { proyecto: 'Banco', modulo: 'Cuentas' },
+  titulo: 'Cuentas',
+  resumen: '',
+  problema: '',
+  actores: [{ nombre: 'Cliente', icono: 'persona' }],
+  requisitos: [
+    { id: 'R-01', texto: 'El cliente transfiere dinero respetando VAL-04.', prioridad: 'imprescindible' },
+    { id: 'R-02', texto: 'El cliente ve su saldo.', prioridad: 'deseable' },
+    { id: 'R-03', texto: 'Pagos con cripto.', prioridad: 'fuera de alcance' },
+  ],
+  datos: {
+    entidades: [
+      {
+        nombre: 'Cuenta',
+        campos: [{ nombre: 'saldo', tipo: 'decimal' }],
+        restricciones: [{ id: 'RES-01', texto: 'El saldo no baja de cero.', requisitos: ['R-02'] }],
+        calculados: [{ id: 'CC-01', texto: 'saldo', cuando: 'Cuando hay un movimiento', calculo: 'Suma de los movimientos' }],
+        operaciones: [
+          {
+            nombre: 'Transferir',
+            requisitos: ['R-01'],
+            valida: [
+              {
+                id: 'VAL-04',
+                texto: 'El importe es mayor que cero.',
+                mensaje: 'El importe debe ser mayor que 0',
+                ejemplos: ['5 vale', '0 no vale'],
+                requisitos: ['R-01'],
+              },
+            ],
+            hace: [{ id: 'RN-01', texto: 'Se descuenta del origen según RES-01.' }],
+          },
+        ],
+      },
+    ],
+  },
+  casosUso: [
+    {
+      id: 'CU-01',
+      nombre: 'Transferir dinero',
+      actor: 'Cliente',
+      requisitos: ['R-01'],
+      pantallas: ['P-01'],
+      pasos: [
+        { n: '1', texto: 'El cliente abre P-01', pantalla: 'P-01' },
+        { n: '2', texto: 'El cliente confirma' },
+      ],
+      escenarios: [
+        {
+          id: 'ESC-01',
+          nombre: 'Importe cero',
+          tipo: 'error',
+          prueba: ['VAL-04'],
+          partida: 'Una cuenta con saldo',
+          pasos: [],
+          espera: [{ texto: 'Se muestra el error de VAL-04' }, { texto: 'No cambia el saldo' }],
+        },
+      ],
+    },
+  ],
+  pantallas: {
+    lista: [
+      {
+        id: 'P-01',
+        nombre: 'Transferencia',
+        filas: [[[{ tipo: 'titulo', textos: ['Transferir'] }, { tipo: 'boton', textos: ['Enviar'] }]]],
+        ui: [{ id: 'RUI-01', texto: 'El botón se activa con importe válido.' }],
+      },
+      { id: 'P-02', nombre: 'Sistema de colas', sistema: 'Cola' },
+    ],
+  },
+  supuestos: [{ id: 'S-01', texto: 'Solo cuentas en euros.' }],
+  preguntas: [{ id: 'Q-01', texto: '¿Hay límite diario?' }],
+};
+
+describe('RefPopover', () => {
+  const m = new Especificacion(JSON_MINIMO);
+  let navigateByUrl: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [RefPopover, Ref],
+      providers: [provideRouter([]), { provide: SpecService, useValue: { m, modelo: () => m } }],
+    }).compileComponents();
+    navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+  });
+
+  async function crear(id: string) {
+    const fixture = TestBed.createComponent(RefPopover);
+    fixture.componentRef.setInput('id', id);
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  const raiz = (f: { nativeElement: unknown }) => f.nativeElement as HTMLElement;
+  const texto = (el: Element | null) => el!.textContent!.replace(/\s+/g, ' ').trim();
+  const etiquetas = (el: HTMLElement) => Array.from(el.querySelectorAll('mlt-etiqueta-seccion')).map((e) => texto(e));
+  /** Ids de las `mlt-ref` que cuelgan directamente de un bloque con la etiqueta dada. */
+  const refsTras = (el: HTMLElement, etiqueta: string) => {
+    const e = Array.from(el.querySelectorAll('mlt-etiqueta-seccion')).find((x) => texto(x) === etiqueta)!;
+    return Array.from(e.parentElement!.querySelectorAll(':scope > mlt-ref [data-ref]')).map((r) => r.getAttribute('data-ref'));
+  };
+  const irA = (el: HTMLElement) => el.querySelector('mlt-chip a.c-chip') as HTMLAnchorElement | null;
+
+  it('se crea', async () => {
+    const fixture = await crear('R-01');
+    expect(fixture.componentInstance).toBeTruthy();
+  });
+
+  it('la cabecera lleva la referencia como mlt-ref', async () => {
+    const el = raiz(await crear('R-01'));
+    expect(el.querySelector('.c-ref-popover__cabecera mlt-ref [data-ref="R-01"]')).not.toBeNull();
+  });
+
+  describe('requisito (R)', () => {
+    it('enseña el tipo, el texto con sus referencias y la prioridad', async () => {
+      const el = raiz(await crear('R-01'));
+      expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Requisito');
+      expect(texto(el)).toContain('El cliente transfiere dinero respetando');
+      expect(el.querySelector('mlt-texto mlt-ref [data-ref="VAL-04"]')).not.toBeNull();
+      expect(etiquetas(el)).toContain('Prioridad:');
+      expect(texto(el.querySelector('mlt-etiqueta-seccion + mlt-chip'))).toBe('imprescindible');
+    });
+
+    it('la prioridad imprescindible tiene tono peligro, deseable aviso y las demás neutro', async () => {
+      const tono = async (id: string) => {
+        const el = raiz(await crear(id));
+        return el.querySelector('mlt-etiqueta-seccion + mlt-chip .c-chip')!.className;
+      };
+      expect(await tono('R-01')).toContain('c-chip--peligro');
+      expect(await tono('R-02')).toContain('c-chip--aviso');
+      expect(await tono('R-03')).toContain('c-chip--neutro');
+    });
+
+    it('«Lo cubren» lista los casos de uso y las reglas que lo cubren', async () => {
+      const el = raiz(await crear('R-01'));
+      expect(etiquetas(el)).toContain('Lo cubren:');
+      expect(refsTras(el, 'Lo cubren:')).toEqual(['CU-01', 'VAL-04']);
+    });
+
+    it('sin cobertura no enseña «Lo cubren»', async () => {
+      const el = raiz(await crear('R-03'));
+      expect(etiquetas(el)).not.toContain('Lo cubren:');
+    });
+
+    it('«Ir a» apunta a /requisitos/R-01', async () => {
+      const a = irA(raiz(await crear('R-01')))!;
+      expect(a.getAttribute('href')).toBe('/requisitos/R-01');
+      expect(texto(a)).toContain('Ir a R-01');
+    });
+  });
+
+  describe('reglas', () => {
+    it('VAL: texto destacado, propietario, mensaje, ejemplos y escenarios', async () => {
+      const el = raiz(await crear('VAL-04'));
+      expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Validación · Cuenta › Transferir');
+      expect(texto(el.querySelector('.c-ref-popover__cabecera p.c-texto--destacado'))).toBe('El importe es mayor que cero.');
+      expect(etiquetas(el)).toContain('Si no se cumple');
+      expect(el.textContent).toContain('«El importe debe ser mayor que 0»');
+      expect(Array.from(el.querySelectorAll('.c-ref-popover__ejemplos li')).map((l) => texto(l))).toEqual(['5 vale', '0 no vale']);
+      expect(refsTras(el, 'Escenarios:')).toEqual(['ESC-01']);
+      expect(irA(el)!.getAttribute('href')).toBe('/reglas/VAL-04');
+    });
+
+    it('RN sin mensaje no enseña «Si no se cumple» ni ejemplos ni escenarios', async () => {
+      const el = raiz(await crear('RN-01'));
+      expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Regla de negocio · Cuenta › Transferir');
+      expect(etiquetas(el)).not.toContain('Si no se cumple');
+      expect(el.querySelector('.c-ref-popover__ejemplos')).toBeNull();
+      expect(etiquetas(el)).not.toContain('Escenarios:');
+      expect(el.querySelector('mlt-texto mlt-ref [data-ref="RES-01"]')).not.toBeNull();
+    });
+
+    it('RES: propietario es la entidad', async () => {
+      const el = raiz(await crear('RES-01'));
+      expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Restricción · Cuenta');
+    });
+
+    it('RUI: propietario es la pantalla', async () => {
+      const el = raiz(await crear('RUI-01'));
+      expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Regla de pantalla · P-01');
+      expect(irA(el)!.getAttribute('href')).toBe('/reglas/RUI-01');
+    });
+
+    it('CC: el campo en la cabecera y «Cuándo» y «Cálculo» en el cuerpo', async () => {
+      const el = raiz(await crear('CC-01'));
+      expect(texto(el.querySelector('.c-ref-popover__cabecera p.c-texto--destacado'))).toBe('saldo');
+      expect(etiquetas(el)).toEqual(expect.arrayContaining(['Cuándo', 'Cálculo']));
+      expect(etiquetas(el)).not.toContain('Escenarios:');
+      expect(texto(el)).toContain('Cuando hay un movimiento');
+      expect(texto(el)).toContain('Suma de los movimientos');
+      expect(irA(el)!.getAttribute('href')).toBe('/reglas/CC-01');
+    });
+  });
+
+  describe('caso de uso (CU)', () => {
+    it('enseña el nombre, sus pasos numerados y sus escenarios', async () => {
+      const el = raiz(await crear('CU-01'));
+      expect(texto(el.querySelector('.c-ref-popover__cabecera p.c-texto--destacado'))).toBe('Transferir dinero');
+      expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Caso de uso');
+      const pasos = Array.from(el.querySelectorAll('ol.c-ref-popover__pasos li'));
+      expect(pasos.length).toBe(2);
+      expect(texto(pasos[1])).toBe('El cliente confirma');
+      expect(pasos[0].querySelector('mlt-ref [data-ref="P-01"]')).not.toBeNull();
+      expect(refsTras(el, 'Escenarios:')).toEqual(['ESC-01']);
+      expect(irA(el)!.getAttribute('href')).toBe('/casos/CU-01');
+    });
+  });
+
+  describe('escenario (ESC)', () => {
+    it('enseña el caso, el tipo, la partida, lo que se espera y la prueba', async () => {
+      const el = raiz(await crear('ESC-01'));
+      expect(texto(el.querySelector('.c-ref-popover__cabecera p.c-texto--destacado'))).toBe('Importe cero');
+      expect(Array.from(el.querySelectorAll('.c-ref-popover__tipo')).map((t) => texto(t))).toEqual(['Escenario', 'error']);
+      expect(el.querySelector('mlt-ref [data-ref="CU-01"]')).not.toBeNull();
+      expect(etiquetas(el)).toEqual(expect.arrayContaining(['Partida', 'Se espera', 'Prueba:']));
+      expect(texto(el)).toContain('Una cuenta con saldo');
+      expect(Array.from(el.querySelectorAll('.c-ref-popover__espera li')).map((l) => texto(l))).toEqual([
+        'Se muestra el error de VAL-04',
+        'No cambia el saldo',
+      ]);
+      expect(refsTras(el, 'Prueba:')).toEqual(['VAL-04']);
+      expect(irA(el)!.getAttribute('href')).toBe('/casos/ESC-01');
+    });
+  });
+
+  describe('pantalla (P)', () => {
+    it('con boceto enseña el nombre y un wireframe mini', async () => {
+      const el = raiz(await crear('P-01'));
+      expect(texto(el.querySelector('.c-ref-popover__cabecera p.c-texto--destacado'))).toBe('Transferencia');
+      expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Pantalla');
+      const wf = el.querySelector('mlt-wireframe')!;
+      expect(wf).not.toBeNull();
+      expect(wf.querySelector('.c-wireframe--mini')).not.toBeNull();
+      expect(wf.querySelector('[data-wf="0.0.1"]')).not.toBeNull();
+      expect(irA(el)!.getAttribute('href')).toBe('/pantallas/P-01');
+    });
+
+    it('sin filas no enseña wireframe', async () => {
+      const el = raiz(await crear('P-02'));
+      expect(el.querySelector('mlt-wireframe')).toBeNull();
+      expect(irA(el)).not.toBeNull();
+    });
+  });
+
+  describe('supuesto y pregunta (S, Q)', () => {
+    it.each([
+      ['S-01', 'Supuesto', 'Solo cuentas en euros.'],
+      ['Q-01', 'Pregunta abierta', '¿Hay límite diario?'],
+    ])('%s enseña su texto y va a /pendiente', async (id, tipo, contenido) => {
+      const el = raiz(await crear(id));
+      expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe(tipo);
+      expect(texto(el)).toContain(contenido);
+      expect(irA(el)!.getAttribute('href')).toBe(`/pendiente/${id}`);
+    });
+  });
+
+  describe('id inexistente', () => {
+    it('avisa de que no existe y no enseña «Ir a»', async () => {
+      const el = raiz(await crear('R-99'));
+      expect(texto(el.querySelector('mlt-aviso'))).toContain('No existe en la spec');
+      expect(el.querySelector('.c-ref-popover__tipo')).toBeNull();
+      expect(irA(el)).toBeNull();
+      expect(el.querySelector('mlt-chip a')).toBeNull();
+      expect(etiquetas(el)).toEqual([]);
+    });
+
+    it('un tipo desconocido también avisa y no lleva «Ir a»', async () => {
+      const el = raiz(await crear('X-01'));
+      expect(el.querySelector('mlt-aviso')).not.toBeNull();
+      expect(el.querySelector('mlt-chip a')).toBeNull();
+    });
+
+    it('un id que existe no enseña el aviso', async () => {
+      expect(raiz(await crear('R-01')).querySelector('mlt-aviso')).toBeNull();
+    });
+  });
+
+  describe('ir', () => {
+    it('se emite al pulsar el chip «Ir a»', async () => {
+      const fixture = await crear('VAL-04');
+      const emitidas: void[] = [];
+      fixture.componentInstance.ir.subscribe(() => emitidas.push(undefined));
+      irA(raiz(fixture))!.click();
+      expect(emitidas.length).toBe(1);
+      expect(navigateByUrl).toHaveBeenCalledTimes(1);
+    });
+
+    it('no se emite sin pulsar', async () => {
+      const fixture = await crear('VAL-04');
+      const emitidas: void[] = [];
+      fixture.componentInstance.ir.subscribe(() => emitidas.push(undefined));
+      await fixture.whenStable();
+      expect(emitidas.length).toBe(0);
+    });
+  });
+
+  it('se actualiza al cambiar el id', async () => {
+    const fixture = await crear('R-01');
+    fixture.componentRef.setInput('id', 'CU-01');
+    await fixture.whenStable();
+    expect(texto(raiz(fixture).querySelector('.c-ref-popover__tipo'))).toBe('Caso de uso');
+  });
+});

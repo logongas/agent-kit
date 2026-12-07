@@ -1,0 +1,51 @@
+@use '@angular/material' as mat;
+
+// Fila de la vista Pendiente (.todo del prototipo): check, texto, caja de respuesta y botones.
+.c-pendiente-item {
+  // Tokens de diseño
+  --pendiente-item-padding: var(--mlt-sys-padding-6);
+  --pendiente-item-borde-ancho: var(--mlt-sys-border-width-fino);
+  --pendiente-item-borde-color: var(--mlt-sys-color-pizarra-8);
+  --pendiente-item-texto-font-size: var(--mlt-sys-font-size-6);
+  --pendiente-item-texto-line-height: var(--mlt-sys-line-height-normal);
+  --pendiente-item-texto-color: var(--mlt-sys-color-pizarra-1);
+  --pendiente-item-texto-color-enviado: var(--mlt-sys-color-pizarra-5);
+  --pendiente-item-ref-margin: 0; // la coma y el paréntesis van pegados al chip de referencia
+  --pendiente-item-deshabilitado-porcentaje: calc(var(--mlt-sys-opacity-deshabilitado) * 100%); // `.go:disabled` del prototipo: el relleno al 45% sobre blanco
+
+  // Estado privado: por defecto, pendiente de decidir
+  --pendiente-item-privateState-texto-color: var(--pendiente-item-texto-color);
+
+  // Propiedades
+  padding-block: var(--pendiente-item-padding);
+  border-bottom: var(--pendiente-item-borde-ancho) solid var(--pendiente-item-borde-color);
+
+  // «Enviar» desactivado: indigo claro, no gris (`filled` global; solo cambian los colores de desactivado, ADR-02)
+  @include mat.button-overrides(
+    (
+      filled-disabled-container-color: color-mix(in srgb, var(--mlt-sys-color-principal-4) var(--pendiente-item-deshabilitado-porcentaje), var(--mlt-sys-color-blanco-9)),
+      filled-disabled-label-text-color: var(--mlt-sys-color-blanco-9),
+    )
+  );
+
+  mlt-texto-enlazado {
+    --texto-enlazado-ref-margin: var(--pendiente-item-ref-margin);
+  }
+
+  &__texto {
+    font-size: var(--pendiente-item-texto-font-size);
+    line-height: var(--pendiente-item-texto-line-height);
+    color: var(--pendiente-item-privateState-texto-color);
+  }
+
+  // Texto decidido: sigue dentro de `mlt-nota` pero con el tamaño y el color del texto de la fila, no el de una nota
+  &__decidido {
+    font-size: var(--pendiente-item-texto-font-size);
+    color: var(--pendiente-item-privateState-texto-color);
+  }
+
+  // Modificadores
+  &--enviado {
+    --pendiente-item-privateState-texto-color: var(--pendiente-item-texto-color-enviado);
+  }
+}

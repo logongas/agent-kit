@@ -1,0 +1,50 @@
+@if (grafo(); as g) {
+  <div class="c-diagrama-estados l-flex l-flex--direction-column l-flex--gap-4">
+    @if (campo(); as campo) {
+      <mlt-nota>
+        Se guarda en el campo
+        <mlt-chip [enlace]="rutaDeEntidad(entidad())">{{ entidad() }}.{{ campo }}</mlt-chip>
+      </mlt-nota>
+    } @else {
+      <mlt-aviso>⚠️ {{ entidad() }} no tiene un campo enum con estos estados</mlt-aviso>
+    }
+    <mlt-diagrama
+      [nodos]="g.nodos"
+      [aristas]="g.aristas"
+      [vertical]="true"
+      [colGap]="70"
+      [rowGap]="60"
+      [roots]="[inicio]"
+      [fitLabels]="true"
+      [draggable]="true"
+      [ask]="'estados de ' + entidad()"
+      [posicionesGuardadas]="posiciones.posiciones(clave())"
+      (posicionesCambiadas)="posiciones.guardar(clave(), $event)"
+    >
+      <ng-template #caja let-id>
+        @switch (id) {
+          @case (inicio) {
+            <span class="c-diagrama-estados__inicio" data-ask="estado inicial"><mlt-punto tono="oscuro" /></span>
+          }
+          @case (fin) {
+            <span class="c-diagrama-estados__fin" data-ask="estado final"><mlt-punto tono="oscuro" [halo]="true" /></span>
+          }
+          @default {
+            <mlt-chip forma="pildora" tono="neutro" tamano="grande" contorno [ask]="'estado ' + id">{{ id }}</mlt-chip>
+          }
+        }
+      </ng-template>
+      <ng-template #etiqueta let-texto>
+        @let partes = partirEtiqueta(texto);
+        <span class="c-diagrama-estados__etiqueta l-flex l-flex--direction-column">
+          <mlt-texto-enlazado [texto]="partes.texto" />
+          @if (partes.guarda) {
+            <em class="c-diagrama-estados__guarda">[{{ partes.guarda }}]</em>
+          }
+        </span>
+      </ng-template>
+    </mlt-diagrama>
+  </div>
+} @else {
+  <mlt-nota>No hay entidades con estados.</mlt-nota>
+}

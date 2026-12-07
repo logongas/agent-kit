@@ -1,0 +1,21 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Casos de uso"
+    >Lo que hace cada usuario, pantalla a pantalla. En <b>Flujo</b>, a la derecha de cada pantalla, en orden, una nota por paso dice qué hace el usuario (o qué ve) y una
+    <b>flecha roja</b> señala dónde: un elemento concreto o la pantalla entera; la flecha gris lleva a la pantalla en la que queda. Las <b>alternativas</b> (en gris) salen
+    como ramas con flecha discontinua; cuando hay una bifurcación, su nota va a la izquierda. Pulsa una pantalla para verla en grande. En <b>Escenarios</b>, el caso de uso con
+    datos concretos: de qué se parte, qué hace el usuario y qué tiene que ver; entre todos prueban sus reglas y su navegación.</mlt-titulo
+  >
+  <mlt-vista-partida [seleccion]="resolucion().caso?.id ?? null" ask="lista de casos de uso">
+    @for (c of spec.m.casos; track c.id) {
+      <mlt-vista-partida-item [clave]="c.id" [titulo]="c.nombre" [sub]="resumen(c)" [enlace]="rutaDeCaso(c.id, recordada())" [ask]="'caso de uso ' + c.id + ' · ' + c.nombre">
+        <mlt-revision-progreso progreso [claves]="[c.id]" />
+        <mlt-chip-tipo tipo="CU">{{ c.id }}</mlt-chip-tipo>
+      </mlt-vista-partida-item>
+    }
+    @if (resolucion().caso; as c) {
+      <mlt-caso-pane [caso]="c" [pestana]="activa()" (pestanaChange)="elegirPestana($event)" />
+    } @else {
+      <mlt-nota>No hay nada que mostrar.</mlt-nota>
+    }
+  </mlt-vista-partida>
+</mlt-pagina>

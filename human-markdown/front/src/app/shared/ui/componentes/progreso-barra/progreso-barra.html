@@ -1,0 +1,14 @@
+<div class="c-progreso-barra" [class.c-progreso-barra--grande]="alto() === 'grande'">
+  <div
+    class="c-progreso-barra__pista"
+    role="progressbar"
+    aria-valuemin="0"
+    [attr.aria-valuemax]="total()"
+    [attr.aria-valuenow]="valor()"
+    [attr.aria-label]="titulo()"
+    [attr.title]="titulo()"
+    [style.background-color]="color().pista"
+  >
+    <div class="c-progreso-barra__relleno" [style.width.%]="porcentaje()" [style.background-color]="color().trazo"></div>
+  </div>
+</div>

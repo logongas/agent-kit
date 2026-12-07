@@ -1,0 +1,170 @@
+<ng-template #textoEtiqueta let-texto>
+  @if (etiqueta(); as plantilla) {
+    <ng-container [ngTemplateOutlet]="plantilla" [ngTemplateOutletContext]="{ $implicit: texto }" />
+  } @else {
+    {{ texto }}
+  }
+</ng-template>
+
+<div
+  #contenedor
+  class="c-diagrama"
+  [class.c-diagrama--arrastrable]="draggable()"
+  [class.c-diagrama--arrastrando]="arrastrando() !== null"
+  [class.c-diagrama--foco]="seleccionado() !== null"
+  [class.c-diagrama--etiquetas-al-resaltar]="etiquetasAlResaltar()"
+  [attr.data-ask]="ask()"
+>
+  <div
+    class="c-diagrama__stage"
+    [class.c-diagrama__stage--sin-medir]="!medido()"
+    [style.width.px]="calculo().ancho"
+    [style.height.px]="calculo().alto"
+    [style.margin-left.px]="margenIzquierdo()"
+    [style.zoom]="zoom()"
+  >
+    <svg class="c-diagrama__aristas" [attr.width]="calculo().ancho" [attr.height]="calculo().alto">
+      <defs>
+        <marker
+          [attr.id]="idMarcador"
+          viewBox="0 0 10 10"
+          refX="9"
+          refY="5"
+          markerUnits="userSpaceOnUse"
+          markerWidth="11"
+          markerHeight="11"
+          orient="auto-start-reverse"
+        >
+          <path class="c-diagrama__flecha" d="M0,0 L10,5 L0,10 z" />
+        </marker>
+        <marker
+          [attr.id]="idMarcador + '-on'"
+          viewBox="0 0 10 10"
+          refX="9"
+          refY="5"
+          markerUnits="userSpaceOnUse"
+          markerWidth="11"
+          markerHeight="11"
+          orient="auto-start-reverse"
+        >
+          <path class="c-diagrama__flecha c-diagrama__flecha--on" d="M0,0 L10,5 L0,10 z" />
+        </marker>
+      </defs>
+      @for (vista of vistaRutas(); track vista.ruta.indice) {
+        <g
+          class="c-diagrama__arista"
+          [class]="vista.ruta.arista.cls"
+          [class.c-diagrama__arista--both]="vista.ruta.arista.both"
+          [class.c-diagrama__arista--on]="vista.on"
+          [class.c-diagrama__arista--dir-fwd]="vista.dir === 'fwd'"
+          [class.c-diagrama__arista--dir-rev]="vista.dir === 'rev'"
+        >
+          <path
+            [attr.d]="vista.ruta.d"
+            [attr.marker-end]="vista.markerEnd && vista.on ? 'url(#' + idMarcador + '-on)' : vista.markerEnd"
+            [attr.marker-start]="vista.markerStart && vista.on ? 'url(#' + idMarcador + '-on)' : vista.markerStart"
+          />
+        </g>
+      }
+    </svg>
+
+    @for (nodo of nodos(); track nodo.id) {
+      <div
+        #cajaEl
+        class="c-diagrama__caja"
+        [attr.data-id]="nodo.id"
+        [class.c-diagrama__caja--near]="cercanos().has(nodo.id)"
+        [class.c-diagrama__caja--sel]="seleccionado() === nodo.id"
+        [class.c-diagrama__caja--arrastrando]="arrastrando() === nodo.id"
+        [style.left.px]="posiciones()[nodo.id]?.x"
+        [style.top.px]="posiciones()[nodo.id]?.y"
+        (pointerdown)="iniciarArrastre($event, nodo.id)"
+        (click)="nodoPulsado.emit(nodo.id)"
+        (mouseenter)="alEntrar(nodo.id)"
+        (mouseleave)="alSalir()"
+      >
+        <ng-container
+          [ngTemplateOutlet]="caja()"
+          [ngTemplateOutletContext]="{ $implicit: nodo.id }"
+        />
+      </div>
+    }
+
+    @for (vista of vistaRutas(); track vista.ruta.indice) {
+      @let arista = vista.ruta.arista;
+      @if (vista.ruta.etiqueta; as punto) {
+        <div
+          class="c-diagrama__etiqueta"
+          [class]="arista.cls"
+          [class.c-diagrama__etiqueta--both]="arista.both"
+          [class.c-diagrama__etiqueta--lateral]="vista.ruta.etiquetaLateral"
+          [class.c-diagrama__etiqueta--on]="vista.on"
+          [class.c-diagrama__etiqueta--dir-fwd]="vista.dir === 'fwd'"
+          [class.c-diagrama__etiqueta--dir-rev]="vista.dir === 'rev'"
+          [style.left.px]="punto.x"
+          [style.top.px]="punto.y"
+        >
+          @if (arista.both && arista.labelBack) {
+            <span class="c-diagrama__etiqueta-fwd">
+              <ng-container
+                [ngTemplateOutlet]="textoEtiqueta"
+                [ngTemplateOutletContext]="{ $implicit: arista.label }"
+              />
+            </span>
+            <span class="c-diagrama__etiqueta-sep"> / </span>
+            <span class="c-diagrama__etiqueta-back">
+              <ng-container
+                [ngTemplateOutlet]="textoEtiqueta"
+                [ngTemplateOutletContext]="{ $implicit: arista.labelBack }"
+              />
+            </span>
+          } @else {
+            <ng-container
+              [ngTemplateOutlet]="textoEtiqueta"
+              [ngTemplateOutletContext]="{ $implicit: arista.label }"
+            />
+          }
+        </div>
+      }
+      @if (vista.ruta.extremos; as extremos) {
+        @if (arista.ends?.from; as texto) {
+          <div
+            class="c-diagrama__multiplicidad"
+            [class.c-diagrama__multiplicidad--on]="vista.on"
+            [style.left.px]="extremos[0].x"
+            [style.top.px]="extremos[0].y"
+          >
+            {{ texto }}
+          </div>
+        }
+        @if (arista.ends?.to; as texto) {
+          <div
+            class="c-diagrama__multiplicidad"
+            [class.c-diagrama__multiplicidad--on]="vista.on"
+            [style.left.px]="extremos[1].x"
+            [style.top.px]="extremos[1].y"
+          >
+            {{ texto }}
+          </div>
+        }
+      }
+    }
+
+    @if (medirEtiquetas()) {
+      @for (arista of aristas(); track $index) {
+        @if (arista.label) {
+          <div
+            #etiquetaMedidaEl
+            class="c-diagrama__etiqueta c-diagrama__etiqueta--medida"
+            [attr.data-arista]="$index"
+          >
+            <ng-container
+              [ngTemplateOutlet]="textoEtiqueta"
+              [ngTemplateOutletContext]="{ $implicit: arista.label }"
+            />
+          </div>
+        }
+      }
+    }
+  </div>
+</div>

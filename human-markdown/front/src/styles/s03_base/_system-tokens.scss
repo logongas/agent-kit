@@ -1,0 +1,92 @@
+@use "sass:list";
+@use "sass:map";
+@use "sass:meta";
+@use "../s01_utilities/index" as u;
+
+:root {
+  @each $nombre, $tonos in u.$colores {
+    @for $i from 1 through list.length($tonos) {
+      --mlt-sys-color-#{$nombre}-#{$i}: #{list.nth($tonos, $i)};
+    }
+  }
+
+  // Cada tono de un color semántico apunta al mismo tono de su gama
+  @each $nombre, $gama in u.$colores-semanticos {
+    @for $i from 1 through list.length(map.get(u.$colores, $gama)) {
+      --mlt-sys-color-#{$nombre}-#{$i}: var(--mlt-sys-color-#{$gama}-#{$i});
+    }
+  }
+
+  @each $nombre, $fuente in u.$fuentes {
+    --mlt-sys-font-#{$nombre}: #{meta.inspect($fuente)};
+  }
+  --mlt-sys-font-default: var(--mlt-sys-font-sans-serif);
+
+  @for $i from 1 through list.length(u.$font-sizes) {
+    --mlt-sys-font-size-#{$i}: #{list.nth(u.$font-sizes, $i)};
+  }
+
+  @each $nombre, $valor in u.$font-weights {
+    --mlt-sys-font-weight-#{$nombre}: #{$valor};
+  }
+
+  @each $nombre, $valor in u.$line-heights {
+    --mlt-sys-line-height-#{$nombre}: #{$valor};
+  }
+
+  // Los margins, paddings y anchos empiezan en 0
+  @for $i from 0 through list.length(u.$margins) - 1 {
+    --mlt-sys-margin-#{$i}: #{list.nth(u.$margins, $i + 1)};
+  }
+
+  @for $i from 0 through list.length(u.$paddings) - 1 {
+    --mlt-sys-padding-#{$i}: #{list.nth(u.$paddings, $i + 1)};
+  }
+
+  @for $i from 1 through list.length(u.$border-radius) {
+    --mlt-sys-border-radius-#{$i}: #{list.nth(u.$border-radius, $i)};
+  }
+
+  @each $nombre, $valor in u.$border-widths {
+    --mlt-sys-border-width-#{$nombre}: #{$valor};
+  }
+
+  @each $nombre, $valor in u.$box-shadows {
+    --mlt-sys-box-shadow-#{$nombre}: #{$valor};
+  }
+
+  @for $i from 0 through list.length(u.$widths) - 1 {
+    --mlt-sys-width-#{$i}: #{list.nth(u.$widths, $i + 1)};
+  }
+
+  @each $nombre, $valor in u.$z-indexes {
+    --mlt-sys-z-index-#{$nombre}: #{$valor};
+  }
+
+  @each $nombre, $valor in u.$transiciones {
+    --mlt-sys-transicion-#{$nombre}: #{$valor};
+  }
+
+  @each $nombre, $valor in u.$opacidades {
+    --mlt-sys-opacity-#{$nombre}: #{$valor};
+  }
+
+  @for $i from 1 through list.length(u.$icon-sizes) {
+    --mlt-sys-icon-size-#{$i}: #{list.nth(u.$icon-sizes, $i)};
+  }
+
+  @each $nombre, $valor in u.$letter-spacings {
+    --mlt-sys-letter-spacing-#{$nombre}: #{$valor};
+  }
+
+  @each $nombre, $valor in u.$anchos {
+    --mlt-sys-ancho-#{$nombre}: #{$valor};
+  }
+
+  // Cada rol de cada tono apunta a un color del sistema
+  @each $tono, $roles in u.$tonos {
+    @each $rol, $color in $roles {
+      --mlt-sys-tono-#{$tono}-#{$rol}: var(--mlt-sys-color-#{$color});
+    }
+  }
+}

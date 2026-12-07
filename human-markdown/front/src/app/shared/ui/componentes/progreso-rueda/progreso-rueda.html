@@ -1,0 +1,20 @@
+<span class="c-progreso-rueda" [class.c-progreso-rueda--grande]="tamano() === 'grande'" role="img" [attr.aria-label]="etiqueta()" [attr.title]="etiqueta()">
+  <svg class="c-progreso-rueda__svg" viewBox="0 0 100 100" aria-hidden="true">
+    <circle class="c-progreso-rueda__pista" cx="50" cy="50" r="40" fill="none" stroke-width="10" [attr.stroke]="color().pista" />
+    @if (valor() > 0) {
+      <circle
+        class="c-progreso-rueda__arco"
+        cx="50"
+        cy="50"
+        r="40"
+        fill="none"
+        stroke-width="10"
+        stroke-linecap="round"
+        transform="rotate(-90 50 50)"
+        [attr.stroke]="color().trazo"
+        [attr.stroke-dasharray]="arco()"
+      />
+    }
+  </svg>
+  <span class="c-progreso-rueda__centro" [style.color]="color().trazo"><ng-content>{{ centro() }}</ng-content></span>
+</span>

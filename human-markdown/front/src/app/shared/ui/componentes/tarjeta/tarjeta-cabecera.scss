@@ -1,0 +1,58 @@
+// Segunda hoja de la tarjeta (el presupuesto de 4 kB por hoja no cabe en una): la cabecera, con el título, el icono y el botón de plegar.
+// Comparte con tarjeta.scss el bloque `.c-tarjeta` y el `:host` (mismo elemento): aquí van los tokens de diseño de la cabecera, que se
+// redefinen igual desde fuera (`--tarjeta-titulo-*`); los tokens de la caja y su estado privado están en tarjeta.scss.
+:host {
+  // Tokens de diseño
+  --tarjeta-cabecera-margin-bottom: var(--mlt-sys-margin-4);
+  --tarjeta-cabecera-gap: 0;
+  --tarjeta-titulo-font-size: var(--mlt-sys-font-size-5);
+  --tarjeta-titulo-font-weight: var(--mlt-sys-font-weight-bold);
+  --tarjeta-titulo-letter-spacing: var(--mlt-sys-letter-spacing-ancho);
+  --tarjeta-titulo-color: var(--mlt-sys-color-pizarra-5);
+  --tarjeta-icono-size: var(--mlt-sys-icon-size-3);
+  --tarjeta-icono-margin-right: var(--mlt-sys-margin-2);
+  --tarjeta-plegar-icono-size: var(--mlt-sys-icon-size-4);
+  --tarjeta-plegar-padding: var(--mlt-sys-padding-1);
+  --tarjeta-plegar-border-radius: var(--mlt-sys-border-radius-3);
+}
+
+.c-tarjeta {
+  &__cabecera {
+    gap: var(--tarjeta-cabecera-gap);
+    margin-bottom: var(--tarjeta-cabecera-margin-bottom);
+  }
+
+  &__titulo {
+    font-size: var(--tarjeta-titulo-font-size);
+    font-weight: var(--tarjeta-titulo-font-weight);
+    letter-spacing: var(--tarjeta-titulo-letter-spacing);
+    text-transform: uppercase;
+    color: var(--tarjeta-titulo-color);
+  }
+
+  &__icono {
+    width: var(--tarjeta-icono-size);
+    height: var(--tarjeta-icono-size);
+    margin-right: var(--tarjeta-icono-margin-right);
+    font-size: var(--tarjeta-icono-size);
+    color: var(--tarjeta-titulo-color);
+  }
+
+  // Botón de plegar: un botón de icono sin fondo; el contorno de foco es el global
+  // `inline-flex` es una excepción de layout justificada: centra el icono dentro del botón sin un l-* (no coloca hijos)
+  &__plegar {
+    display: inline-flex;
+    padding: var(--tarjeta-plegar-padding);
+    border: 0;
+    border-radius: var(--tarjeta-plegar-border-radius);
+    background: none;
+    color: var(--tarjeta-titulo-color);
+    cursor: pointer;
+
+    mat-icon {
+      width: var(--tarjeta-plegar-icono-size);
+      height: var(--tarjeta-plegar-icono-size);
+      font-size: var(--tarjeta-plegar-icono-size);
+    }
+  }
+}

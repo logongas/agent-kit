@@ -1,0 +1,30 @@
+// Los botones de Material para toda la app (ADR-02). No hay botón propio: todos son matButton o matIconButton.
+// Relleno (matButton="filled"), con borde (matButton="outlined") y de texto (matButton).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.button-overrides(
+    (
+      filled-container-color: var(--mlt-sys-color-principal-4),
+      filled-label-text-color: var(--mlt-sys-color-blanco-9),
+      filled-container-shape: var(--mlt-sys-border-radius-5),
+      filled-container-height: var(--mlt-sys-width-9),
+      filled-horizontal-padding: var(--mlt-sys-padding-7),
+      filled-label-text-size: var(--mlt-sys-font-size-4),
+      filled-label-text-weight: var(--mlt-sys-font-weight-semibold),
+      outlined-label-text-color: var(--mlt-sys-color-pizarra-1),
+      outlined-outline-color: var(--mlt-sys-color-pizarra-8),
+      outlined-outline-width: var(--mlt-sys-border-width-fino),
+      outlined-container-shape: var(--mlt-sys-border-radius-5),
+      outlined-container-height: var(--mlt-sys-width-9),
+      outlined-horizontal-padding: var(--mlt-sys-padding-7),
+      outlined-label-text-size: var(--mlt-sys-font-size-4),
+      outlined-label-text-weight: var(--mlt-sys-font-weight-medium),
+      text-label-text-color: var(--mlt-sys-color-principal-4),
+      text-container-shape: var(--mlt-sys-border-radius-5),
+      text-container-height: var(--mlt-sys-width-9),
+      text-label-text-size: var(--mlt-sys-font-size-4),
+      text-label-text-weight: var(--mlt-sys-font-weight-medium),
+    )
+  );
+}

@@ -1,0 +1,93 @@
+// Tarjeta blanca con borde fino y sombra (`.card` del prototipo). Con `borde` lleva una barra gruesa del color del tono.
+// Los tokens de diseño van en `:host` (no en `.c-tarjeta`) para que un componente que proyecta tarjetas pueda
+// redefinirlos desde su .scss: `--tarjeta-padding`, `--tarjeta-fondo`, `--tarjeta-border-color-hover` y
+// el tono neutro, el de por defecto: `--tarjeta-tono-neutro-borde` y `--tarjeta-tono-neutro-fuerte`.
+// La cabecera (título, icono, plegar) y sus tokens `--tarjeta-titulo-*` están en tarjeta-cabecera.scss: el presupuesto de 4 kB no cabe en una hoja.
+@use '../../../../../styles/s01_utilities/index' as u;
+
+:host {
+  // Tokens de diseño
+  --tarjeta-fondo: var(--mlt-sys-color-blanco-9);
+  --tarjeta-color-texto: var(--mlt-sys-color-pizarra-1);
+  --tarjeta-color-texto-discontinua: var(--mlt-sys-color-pizarra-5);
+  --tarjeta-border-color-hover: var(--mlt-sys-color-principal-4);
+  --tarjeta-border-width: var(--mlt-sys-border-width-fino);
+  --tarjeta-border-width-barra: var(--mlt-sys-border-width-grueso);
+  --tarjeta-border-radius: var(--mlt-sys-border-radius-6);
+  --tarjeta-padding: var(--mlt-sys-padding-8);
+  --tarjeta-sombra: var(--mlt-sys-box-shadow-2);
+  --tarjeta-sombra-hover: var(--mlt-sys-box-shadow-3);
+  --tarjeta-transicion: var(--mlt-sys-transicion-rapida);
+  @include u.tonos-tokens('tarjeta', ('borde', 'fuerte'), ('neutro',));
+
+  display: block;
+  // El contorno de foco de una tarjeta pulsable (el foco lo tiene el host) sigue la esquina redondeada
+  border-radius: var(--tarjeta-border-radius);
+}
+
+.c-tarjeta {
+  // Estado privado: tarjeta continua, de tono neutro, con borde en los cuatro lados y sin hover
+  --tarjeta-privateState-borde: var(--tarjeta-tono-neutro-borde);
+  --tarjeta-privateState-fuerte: var(--tarjeta-tono-neutro-fuerte);
+  --tarjeta-privateState-border-style: solid;
+  --tarjeta-privateState-border-width: var(--tarjeta-border-width);
+  --tarjeta-privateState-border-color: var(--tarjeta-privateState-borde);
+  --tarjeta-privateState-background-color: var(--tarjeta-fondo);
+  --tarjeta-privateState-text-color: var(--tarjeta-color-texto);
+  --tarjeta-privateState-box-shadow: var(--tarjeta-sombra);
+  --tarjeta-privateState-cursor: default;
+
+  // Propiedades CSS (pisan al mat-card, que no lleva borde ni padding propios)
+  padding: var(--tarjeta-padding);
+  border-style: var(--tarjeta-privateState-border-style);
+  border-width: var(--tarjeta-privateState-border-width);
+  border-color: var(--tarjeta-privateState-border-color);
+  border-radius: var(--tarjeta-border-radius);
+  background-color: var(--tarjeta-privateState-background-color);
+  color: var(--tarjeta-privateState-text-color);
+  box-shadow: var(--tarjeta-privateState-box-shadow);
+  cursor: var(--tarjeta-privateState-cursor);
+  transition:
+    border-color var(--tarjeta-transicion),
+    box-shadow var(--tarjeta-transicion);
+
+  // Material da a mat-card-content su propio padding: el de la tarjeta ya está en .c-tarjeta
+  .c-tarjeta__contenido {
+    padding: 0;
+  }
+
+  // Los modificadores solo cambian el estado privado (los tonos distintos del neutro leen los tokens de sistema)
+  @include u.tonos-estado('tarjeta', ('borde', 'fuerte'), ('neutro',));
+
+  // Una sola barra (o la izquierda o la superior): sus lados son, en orden, arriba, derecha, abajo e izquierda
+  &--borde-izquierdo {
+    --tarjeta-privateState-border-width: var(--tarjeta-border-width) var(--tarjeta-border-width) var(--tarjeta-border-width) var(--tarjeta-border-width-barra);
+    --tarjeta-privateState-border-color: var(--tarjeta-privateState-borde) var(--tarjeta-privateState-borde) var(--tarjeta-privateState-borde) var(--tarjeta-privateState-fuerte);
+  }
+
+  &--borde-superior {
+    --tarjeta-privateState-border-width: var(--tarjeta-border-width-barra) var(--tarjeta-border-width) var(--tarjeta-border-width) var(--tarjeta-border-width);
+    --tarjeta-privateState-border-color: var(--tarjeta-privateState-fuerte) var(--tarjeta-privateState-borde) var(--tarjeta-privateState-borde) var(--tarjeta-privateState-borde);
+  }
+
+  &--discontinua {
+    --tarjeta-privateState-border-style: dashed;
+    --tarjeta-privateState-background-color: transparent;
+    --tarjeta-privateState-text-color: var(--tarjeta-color-texto-discontinua);
+  }
+
+  &--pulsable {
+    --tarjeta-privateState-cursor: pointer;
+  }
+
+  &--pulsable:hover {
+    --tarjeta-privateState-borde: var(--tarjeta-border-color-hover);
+    --tarjeta-privateState-box-shadow: var(--tarjeta-sombra-hover);
+  }
+}
+
+// El foco está en el host (`mlt-tarjeta` con tabindex): la tarjeta se ve como en hover
+:host(:focus-visible) .c-tarjeta--pulsable {
+  --tarjeta-privateState-borde: var(--tarjeta-border-color-hover);
+  --tarjeta-privateState-box-shadow: var(--tarjeta-sombra-hover);
+}

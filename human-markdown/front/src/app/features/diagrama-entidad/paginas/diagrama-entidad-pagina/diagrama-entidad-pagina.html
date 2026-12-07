@@ -1,0 +1,25 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Diagramas de entidades"
+    >Qué información guarda el sistema y cómo se relaciona. Si hay muchas entidades, se reparten en varios diagramas: <b>elige uno en la lista</b>.
+    <b>Pasa el ratón</b> por una entidad para resaltar sus relaciones (en cada extremo, cuántos puede haber); <b>púlsala</b> para ver sus campos, sus reglas y
+    qué se puede hacer con ella; <b>arrástrala</b> para colocarla donde se entienda mejor. El punto indica que el campo tiene una regla (se calcula o se
+    valida).</mlt-titulo
+  >
+  <mlt-vista-partida [seleccion]="activo().nombre" ask="lista de diagramas de entidades">
+    @for (d of diagramas(); track d.nombre) {
+      <mlt-vista-partida-item
+        [clave]="d.nombre"
+        [titulo]="d.nombre"
+        [sub]="d.sub"
+        [enlace]="rutaDeDiagrama('entidades', d.nombre)"
+        [ask]="'diagrama «' + d.nombre + '»'"
+      >
+        <mlt-revision-progreso progreso [claves]="clavesDeDiagrama('entidades', d)" />
+      </mlt-vista-partida-item>
+    }
+    <mlt-cabecera-panel [titulo]="activo().nombre" [clave]="claveDiagrama('entidades', activo())" [sinTotal]="true">
+      <mlt-colocacion-automatica [clave]="clavePosiciones()" />
+    </mlt-cabecera-panel>
+    <mlt-diagrama-entidades [diagrama]="activo()" (entidadPulsada)="abrirDetalle($event)" />
+  </mlt-vista-partida>
+</mlt-pagina>

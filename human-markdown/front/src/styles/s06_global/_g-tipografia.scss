@@ -1,0 +1,18 @@
+@use "sass:list";
+@use "../s01_utilities/index" as u;
+
+@for $i from 1 through list.length(u.$font-sizes) {
+  .g--font-size-#{$i} { font-size: var(--mlt-sys-font-size-#{$i}) !important; }
+}
+
+@each $nombre, $fuente in u.$fuentes {
+  .g--font-#{$nombre} { font-family: var(--mlt-sys-font-#{$nombre}) !important; }
+}
+
+@each $nombre, $ancho in u.$breakpoints {
+  @media (min-width: $ancho) {
+    @for $i from 1 through list.length(u.$font-sizes) {
+      .g--font-size-#{$i}\@#{$nombre} { font-size: var(--mlt-sys-font-size-#{$i}) !important; }
+    }
+  }
+}

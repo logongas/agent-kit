@@ -1,0 +1,14 @@
+// La tarjeta de Material para toda la app (ADR-02): solo con sus overrides, sin tocar las clases internas de Material.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.card-overrides(
+    (
+      elevated-container-color: var(--mlt-sys-color-blanco-9),
+      elevated-container-shape: var(--mlt-sys-border-radius-6),
+      elevated-container-elevation: var(--mlt-sys-box-shadow-2),
+      outlined-outline-color: var(--mlt-sys-color-pizarra-8),
+      outlined-container-shape: var(--mlt-sys-border-radius-6),
+    )
+  );
+}

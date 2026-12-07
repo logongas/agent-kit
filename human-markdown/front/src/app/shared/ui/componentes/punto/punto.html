@@ -1,0 +1,5 @@
+@if (titulo(); as texto) {
+  <span [class]="clases()" role="img" [attr.aria-label]="texto" [attr.title]="texto"></span>
+} @else {
+  <span [class]="clases()" aria-hidden="true"></span>
+}

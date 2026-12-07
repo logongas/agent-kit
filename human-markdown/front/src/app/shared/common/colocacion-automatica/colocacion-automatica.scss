@@ -1,0 +1,5 @@
+// El bloque es el host (`c-colocacion-automatica`), por eso se escribe con :host. El aspecto de píldora es del mlt-chip de dentro.
+// Cuando no hay posiciones personalizadas el host lleva [hidden] y el reset global lo oculta.
+:host {
+  display: inline-block;
+}

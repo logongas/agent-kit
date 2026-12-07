@@ -1,0 +1,31 @@
+// Una regla en una fila (el `.rr` del prototipo). El separador entre filas lo pone `mlt-grupo-reglas`.
+:host {
+  display: block;
+}
+
+.c-regla-fila {
+  // Tokens de diseño
+  --regla-fila-padding: var(--mlt-sys-padding-2) 0;
+  --regla-fila-font-size: var(--mlt-sys-font-size-5);
+  --regla-fila-line-height: var(--mlt-sys-line-height-normal);
+  --regla-fila-ancho-clave: 88px; // medida del prototipo, sin token de sistema
+  --regla-fila-propietario-font-size: var(--mlt-sys-font-size-3);
+
+  // Propiedades
+  padding: var(--regla-fila-padding);
+  font-size: var(--regla-fila-font-size);
+  line-height: var(--regla-fila-line-height);
+
+  // La clave (check y referencia) tiene un ancho fijo para que los textos de todas las filas se alineen
+  &__clave {
+    min-width: var(--regla-fila-ancho-clave);
+  }
+
+  &__texto {
+    overflow-wrap: anywhere;
+  }
+
+  &__propietario {
+    font-size: var(--regla-fila-propietario-font-size);
+  }
+}

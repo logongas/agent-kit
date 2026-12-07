@@ -1,0 +1,10 @@
+<mat-toolbar class="c-cabecera">
+  <button matIconButton type="button" class="c-cabecera__menu" aria-label="Abrir el menú" (click)="menuPulsado.emit()">
+    <mat-icon>menu</mat-icon>
+  </button>
+  @if (spec.modelo(); as m) {
+    <span class="c-cabecera__titulo">{{ m.meta.proyecto }}</span>
+    <span class="c-cabecera__sub">{{ m.meta.modulo }} · v{{ m.meta.version }}</span>
+    <span class="c-cabecera__estado">{{ m.meta.estado }}</span>
+  }
+</mat-toolbar>

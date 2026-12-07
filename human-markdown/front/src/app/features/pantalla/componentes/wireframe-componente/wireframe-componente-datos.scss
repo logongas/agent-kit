@@ -1,0 +1,100 @@
+// Piezas de datos del boceto: menú, tarjeta, tabla, lista, imagen y casilla. Segunda hoja de `mlt-wireframe-componente` (ver wireframe-componente.scss).
+@use 'wireframe-comun';
+
+:host {
+  // Tokens de diseño
+  --wireframe-radio-2: var(--mlt-sys-border-radius-2);
+  --wireframe-alto-imagen: 80px; // medida del prototipo, sin token de sistema
+  --wireframe-alto-barra: var(--mlt-sys-width-3);
+  --wireframe-caja-tamano: var(--mlt-sys-icon-size-1);
+}
+
+.c-wireframe {
+  &__menu {
+    @extend %columna;
+    gap: var(--wireframe-espacio-2);
+  }
+
+  &__opcion {
+    padding: var(--wireframe-espacio-2) var(--wireframe-espacio-5);
+    background: var(--wireframe-caja);
+    border-radius: var(--wireframe-radio-3);
+  }
+
+  &__tarjeta {
+    @extend %caja;
+    display: flex;
+    align-items: baseline;
+    gap: var(--wireframe-espacio-6);
+    padding: var(--wireframe-espacio-5) var(--wireframe-espacio-6);
+    border-radius: var(--wireframe-radio-4);
+  }
+
+  &__tarjeta-titulo {
+    flex: 1;
+    color: var(--wireframe-intenso);
+    font-family: var(--wireframe-font-mono);
+  }
+
+  &__tabla {
+    @extend %caja;
+    overflow: hidden;
+    border-radius: var(--wireframe-radio-4);
+  }
+
+  &__fila-tabla {
+    // Estado privado: la cabecera es gris
+    --wireframe-privateState-fondo-fila: transparent;
+    --wireframe-privateState-color-fila: currentColor;
+
+    display: flex;
+    background: var(--wireframe-privateState-fondo-fila);
+    border-top: var(--wireframe-borde-suave);
+    color: var(--wireframe-privateState-color-fila);
+
+    &--cabecera {
+      --wireframe-privateState-fondo-fila: var(--wireframe-suave);
+      --wireframe-privateState-color-fila: var(--wireframe-tenue);
+    }
+  }
+
+  &__celda {
+    flex: 1;
+    padding: var(--wireframe-espacio-3) var(--wireframe-espacio-5);
+  }
+
+  &__barra {
+    display: block;
+    height: var(--wireframe-alto-barra);
+    background: var(--wireframe-caja);
+    border-radius: var(--wireframe-radio-3);
+  }
+
+  &__elemento {
+    padding: var(--wireframe-espacio-3);
+    border-bottom: var(--wireframe-borde-suave);
+  }
+
+  // Centra el texto «imagen» sobre el recuadro gris
+  &__imagen {
+    display: grid;
+    place-items: center;
+    min-height: var(--wireframe-alto-imagen);
+    background: var(--wireframe-caja);
+    border-radius: var(--wireframe-radio-4);
+    color: var(--wireframe-tenue);
+  }
+
+  &__check {
+    display: flex;
+    align-items: center;
+    gap: var(--wireframe-espacio-3);
+  }
+
+  &__caja {
+    width: var(--wireframe-caja-tamano);
+    height: var(--wireframe-caja-tamano);
+    border: var(--wireframe-borde-fino) solid var(--wireframe-tenue);
+    border-radius: var(--wireframe-radio-2);
+  }
+}

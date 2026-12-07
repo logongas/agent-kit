@@ -1,0 +1,60 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin-top: 0;
+}
+
+// Los enlaces sin clase heredan el color y no se subrayan
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+ul,
+ol {
+  margin-top: 0;
+  padding-left: var(--mlt-sys-padding-8);
+}
+
+table {
+  border-collapse: collapse;
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--mlt-sys-font-monospace);
+}
+
+// Solo img: el svg de las aristas de mlt-diagrama es position:absolute y no debe limitarse
+img {
+  max-width: 100%;
+}
+
+// Un único contorno de foco para toda la app
+:focus-visible {
+  outline: var(--mlt-sys-border-width-medio) solid var(--mlt-sys-color-principal-4);
+  outline-offset: var(--mlt-sys-border-width-medio);
+}
+
+// Varios hosts usan [hidden] y su display lo pisaría
+[hidden] {
+  display: none !important;
+}

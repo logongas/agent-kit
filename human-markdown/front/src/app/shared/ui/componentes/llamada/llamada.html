@@ -1,0 +1,12 @@
+<ng-template #contenido><ng-content /></ng-template>
+
+<div [class]="clases()" role="note">
+  @if (prefijo(); as texto) {
+    <span class="c-llamada__prefijo">{{ texto }}</span>
+  }
+  @if (cita()) {
+    <span class="c-llamada__comilla">«</span><ng-container [ngTemplateOutlet]="contenido" /><span class="c-llamada__comilla">»</span>
+  } @else {
+    <ng-container [ngTemplateOutlet]="contenido" />
+  }
+</div>

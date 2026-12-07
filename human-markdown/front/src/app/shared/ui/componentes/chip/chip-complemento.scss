@@ -1,0 +1,63 @@
+@use '../../../../../styles/s01_utilities/index' as u;
+
+// Segunda hoja del chip (el presupuesto de 4 kB por hoja no cabe en una): los modificadores de tono y el icono final.
+// Comparte con chip.scss el bloque `.c-chip`, sus tokens de diseño y su estado privado; aquí solo se añaden los tokens del icono
+// y el estado de cada tono.
+// En el host para que un padre pueda redefinirlos (p. ej. el botón «Ir a…» de un popover ocupa todo el ancho)
+:host {
+  --chip-ancho: auto;
+  --chip-text-align: inherit;
+}
+
+.c-chip {
+  // Tokens de diseño del icono final
+  --chip-icono-size: var(--mlt-sys-icon-size-1);
+  --chip-icono-margin-left: var(--mlt-sys-margin-2);
+  --chip-icono-opacity: var(--mlt-sys-opacity-fuera);
+
+  // Tamaño grande y contorno (los estados de un diagrama): letra grande en negrita, borde grueso y fondo blanco con el color fuerte del tono
+  --chip-font-size-grande: var(--mlt-sys-font-size-6);
+  --chip-font-weight-grande: var(--mlt-sys-font-weight-bold);
+  --chip-padding-vertical-grande: var(--mlt-sys-padding-5);
+  --chip-padding-horizontal-grande: var(--mlt-sys-padding-8);
+  --chip-border-width-grande: var(--mlt-sys-border-width-medio);
+  --chip-color-contorno-texto: var(--mlt-sys-color-pizarra-1);
+  --chip-color-contorno-fondo: var(--mlt-sys-color-blanco-9);
+
+  box-sizing: border-box;
+  width: var(--chip-ancho);
+  text-align: var(--chip-text-align);
+
+  @include u.tonos-estado('chip', ('texto', 'fondo', 'borde', 'fuerte'), ('neutro',));
+
+  &--grande {
+    --chip-privateState-font-size: var(--chip-font-size-grande);
+    --chip-privateState-font-weight: var(--chip-font-weight-grande);
+    --chip-privateState-padding-vertical: var(--chip-padding-vertical-grande);
+    --chip-privateState-padding-horizontal: var(--chip-padding-horizontal-grande);
+    --chip-privateState-border-width: var(--chip-border-width-grande);
+  }
+
+  &--contorno {
+    --chip-privateState-texto: var(--chip-color-contorno-texto);
+    --chip-privateState-fondo: var(--chip-color-contorno-fondo);
+    --chip-privateState-borde: var(--chip-privateState-fuerte);
+  }
+
+  // Va después de los tonos (misma especificidad): si no, el tono pisaría el relleno sólido. Para un fondo oscuro o un elemento activo: relleno sólido del tono
+  &--invertido {
+    --chip-privateState-texto: var(--chip-color-invertido);
+    --chip-privateState-fondo: var(--chip-privateState-fuerte);
+    --chip-privateState-borde: var(--chip-privateState-fuerte);
+    --chip-privateState-hover-color: var(--chip-hover-color-invertido);
+  }
+
+  &__icono {
+    width: var(--chip-icono-size);
+    height: var(--chip-icono-size);
+    margin-left: var(--chip-icono-margin-left);
+    font-size: var(--chip-icono-size);
+    opacity: var(--chip-icono-opacity);
+    vertical-align: middle;
+  }
+}

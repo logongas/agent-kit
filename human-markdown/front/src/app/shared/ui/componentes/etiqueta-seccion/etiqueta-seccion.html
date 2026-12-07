@@ -1,0 +1,27 @@
+<ng-template #contenido>
+  @if (icono(); as nombre) {
+    <mat-icon class="c-etiqueta-seccion__icono">{{ nombre }}</mat-icon>
+  }
+  <ng-content />
+  @if (nota(); as texto) {
+    <small class="c-etiqueta-seccion__nota">{{ texto }}</small>
+  }
+</ng-template>
+
+@switch (como()) {
+  @case ('h4') {
+    <h4 class="c-etiqueta-seccion" [class]="'c-etiqueta-seccion--' + tono()" [class.c-etiqueta-seccion--minusculas]="!mayusculas()">
+      <ng-container [ngTemplateOutlet]="contenido" />
+    </h4>
+  }
+  @case ('p') {
+    <p class="c-etiqueta-seccion" [class]="'c-etiqueta-seccion--' + tono()" [class.c-etiqueta-seccion--minusculas]="!mayusculas()">
+      <ng-container [ngTemplateOutlet]="contenido" />
+    </p>
+  }
+  @default {
+    <h3 class="c-etiqueta-seccion" [class]="'c-etiqueta-seccion--' + tono()" [class.c-etiqueta-seccion--minusculas]="!mayusculas()">
+      <ng-container [ngTemplateOutlet]="contenido" />
+    </h3>
+  }
+}

@@ -1,0 +1,18 @@
+// Lista de reglas de un tipo: las filas se separan con una línea fina.
+:host {
+  display: block;
+}
+
+.c-grupo-reglas {
+  // Tokens de diseño
+  --grupo-reglas-separador-borde: var(--mlt-sys-border-width-fino) solid var(--mlt-sys-color-pizarra-8);
+  --grupo-reglas-separador-margin-top: var(--mlt-sys-margin-2);
+  --grupo-reglas-separador-padding-top: var(--mlt-sys-padding-2);
+
+  // El host de cada fila va en la plantilla de este componente, por eso se alcanza desde aquí
+  mlt-regla-fila + mlt-regla-fila {
+    margin-top: var(--grupo-reglas-separador-margin-top);
+    padding-top: var(--grupo-reglas-separador-padding-top);
+    border-top: var(--grupo-reglas-separador-borde);
+  }
+}

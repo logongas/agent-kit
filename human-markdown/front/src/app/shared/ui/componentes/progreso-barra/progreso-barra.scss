@@ -1,0 +1,27 @@
+// Barra de progreso (.pg-bar del prototipo). Los colores de la pista y del relleno los pone la plantilla en línea (vienen del dato, no del diseño).
+.c-progreso-barra {
+  // Tokens de diseño
+  --progreso-barra-alto-normal: var(--mlt-sys-width-3);
+  --progreso-barra-alto-grande: var(--mlt-sys-width-5);
+  --progreso-barra-radio: var(--mlt-sys-border-radius-8);
+  --progreso-barra-transicion: var(--mlt-sys-transicion-normal);
+
+  // Estado privado
+  --progreso-barra-privateState-alto: var(--progreso-barra-alto-normal);
+
+  &--grande {
+    --progreso-barra-privateState-alto: var(--progreso-barra-alto-grande);
+  }
+
+  &__pista {
+    display: block;
+    height: var(--progreso-barra-privateState-alto);
+    overflow: hidden;
+    border-radius: var(--progreso-barra-radio);
+  }
+
+  &__relleno {
+    height: 100%;
+    transition: width var(--progreso-barra-transicion);
+  }
+}

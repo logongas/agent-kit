@@ -1,0 +1,43 @@
+<ng-template #tabla>
+  <table mat-table class="c-tabla" [dataSource]="datos()">
+    @for (columna of columnas(); track columna) {
+      <ng-container [matColumnDef]="columna.campo()">
+        <th mat-header-cell *matHeaderCellDef
+            class="c-tabla__celda"
+            [class.c-tabla__celda--numerica]="columna.numerica()">
+          {{ columna.titulo() }}
+        </th>
+        <td mat-cell *matCellDef="let fila"
+            class="c-tabla__celda"
+            [class.c-tabla__celda--destacada]="columna.destacada()"
+            [class.c-tabla__celda--numerica]="columna.numerica()">
+          @if (columna.celda(); as celda) {
+            <ng-container [ngTemplateOutlet]="celda" [ngTemplateOutletContext]="{ $implicit: fila }" />
+          } @else {
+            {{ valor(fila, columna.campo()) }}
+          }
+        </td>
+      </ng-container>
+    }
+    <tr mat-header-row *matHeaderRowDef="campos()"></tr>
+    <tr mat-row *matRowDef="let fila; columns: campos()"
+        class="c-tabla__fila"
+        [class]="claseDe(fila)"
+        [attr.data-ask]="askDe(fila)"
+        [class.c-tabla__fila--pulsable]="pulsable()"
+        [attr.tabindex]="pulsable() ? 0 : null"
+        (click)="pulsar(fila)"
+        (keydown.enter)="pulsar(fila)"
+        (keydown.space)="pulsar(fila); $event.preventDefault()"></tr>
+  </table>
+</ng-template>
+
+@if (conTarjeta()) {
+  <mat-card class="c-tabla__tarjeta">
+    <mat-card-content class="c-tabla__contenido">
+      <ng-container [ngTemplateOutlet]="tabla" />
+    </mat-card-content>
+  </mat-card>
+} @else {
+  <ng-container [ngTemplateOutlet]="tabla" />
+}

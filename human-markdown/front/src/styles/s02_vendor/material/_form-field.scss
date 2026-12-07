@@ -1,0 +1,20 @@
+// El campo de formulario de Material (apariencia outline) para toda la app (ADR-02).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.form-field-overrides(
+    (
+      outlined-outline-color: var(--mlt-sys-color-pizarra-8),
+      outlined-hover-outline-color: var(--mlt-sys-color-pizarra-6),
+      outlined-focus-outline-color: var(--mlt-sys-color-principal-4),
+      outlined-outline-width: var(--mlt-sys-border-width-fino),
+      outlined-focus-outline-width: var(--mlt-sys-border-width-medio),
+      outlined-container-shape: var(--mlt-sys-border-radius-5),
+      outlined-input-text-color: var(--mlt-sys-color-pizarra-1),
+      outlined-label-text-color: var(--mlt-sys-color-pizarra-5),
+      outlined-focus-label-text-color: var(--mlt-sys-color-principal-4),
+      outlined-caret-color: var(--mlt-sys-color-principal-4),
+      container-text-size: var(--mlt-sys-font-size-5),
+    )
+  );
+}

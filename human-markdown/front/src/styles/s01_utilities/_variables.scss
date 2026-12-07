@@ -1,0 +1,90 @@
+// Las escalas del sistema. Los tokens --mlt-sys-* y los globales g-- se generan desde aquí.
+@use "sass:map";
+
+$colores: (
+  'gris': (#171717, #262626, #404040, #525252, #737373, #A1A1A1, #D4D4D4, #E5E5E5, #F5F5F5),
+  'blanco': (#EBEBEB, #EDEDED, #F0F0F0, #F2F2F2, #F5F5F5, #F7F7F7, #FAFAFA, #FCFCFC, #FFFFFF),
+  'rojo': (#82181A, #9F0712, #C10007, #E7000B, #FB2C36, #FF6467, #FFA2A2, #FFC9C9, #FFE2E2),
+  'naranja': (#7E2A0C, #9F2D00, #CA3500, #F54900, #FF6900, #FF8904, #FFB86A, #FFD6A7, #FFEDD4),
+  'verde': (#0D542B, #016630, #008236, #00A63E, #00C950, #05DF72, #7BF1A8, #B9F8CF, #DCFCE7),
+  'azul': (#1C398E, #193CB8, #1447E6, #155DFC, #2B7FFF, #51A2FF, #8EC5FF, #BEDBFF, #DBEAFE),
+  'amarillo': (#733E0A, #894B00, #A65F00, #D08700, #F0B100, #FDC700, #FFDF20, #FFF085, #FEF9C2),
+  'indigo': (#312C85, #3C3A9E, #432DD7, #4F39F6, #615FFF, #7C86FF, #A3B3FF, #C6D2FF, #E0E7FF),
+  'pizarra': (#0F172B, #1D293D, #314158, #45556C, #62748E, #90A1B9, #CAD5E2, #E2E8F0, #F1F5F9)
+);
+
+// Cada color semántico apunta a una gama de $colores
+$colores-semanticos: (
+  'principal': 'indigo',
+  'alternativo': 'naranja',
+  'peligroso': 'rojo',
+  'correcto': 'verde',
+  'aviso': 'amarillo'
+);
+
+$fuentes: (
+  'sans-serif': (-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif),
+  'monospace': (ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace),
+  'serif': (Palatino, "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", Times, serif)
+);
+
+// La usa mat.theme en styles.scss
+$familia-sans: map.get($fuentes, 'sans-serif');
+
+// Escalas de espacio (margin, padding y gap) y de letra: los pasos son finos al principio (donde 2 px se nota) y cada vez más grandes (donde no)
+$font-sizes: (10px, 11px, 12px, 13px, 14px, 16px, 18px, 20px, 24px, 28px, 32px);
+$font-weights: ('normal': 400, 'medium': 500, 'semibold': 600, 'bold': 700, 'black': 800);
+$line-heights: ('tight': 1.2, 'normal': 1.45, 'relaxed': 1.6);
+$margins: (0px, 2px, 4px, 6px, 8px, 10px, 12px, 16px, 20px, 24px, 32px, 40px, 48px, 64px);
+$paddings: (0px, 2px, 4px, 6px, 8px, 10px, 12px, 16px, 20px, 24px, 32px, 40px, 48px, 64px);
+$border-radius: (1px, 2px, 4px, 6px, 8px, 12px, 16px, 999px);
+$border-widths: ('ninguno': 0px, 'fino': 1px, 'medio': 2px, 'grueso': 4px);
+$box-shadows: (
+  1: 0 1px 2px rgba(20, 24, 40, .06),
+  2: (0 1px 2px rgba(20, 24, 40, .06), 0 4px 16px rgba(20, 24, 40, .06)),
+  3: 0 8px 24px rgba(20, 24, 40, .1),
+  4: 0 14px 40px rgba(20, 24, 40, .22),
+  5: 0 24px 80px rgba(15, 20, 35, .35)
+);
+$widths: (0px, 1px, 4px, 8px, 12px, 16px, 20px, 24px, 28px, 32px, 36px, 40px);
+
+// Capas (z-index): lo que se arrastra, el botón fijo (bajo el fondo del diálogo de Material, que es 1000) y el robot (sobre él)
+$z-indexes: ('arrastre': 5, 'fijo': 900, 'robot': 1100);
+// Transiciones de los efectos de interacción (hover, foco, selección)
+$transiciones: ('rapida': 120ms ease, 'normal': 200ms ease);
+// Opacidades: tinte casi invisible, apagado, medio fuera de foco y deshabilitado
+$opacidades: ('fantasma': .12, 'apagado': .25, 'fuera': .55, 'deshabilitado': .45);
+// Tamaños de icono, de menor a mayor
+$icon-sizes: (14px, 16px, 18px, 20px, 24px);
+// Separación entre letras
+$letter-spacings: ('normal': 0, 'medio': .03em, 'ancho': .05em);
+// Anchos de las piezas de layout: menú lateral, lista de una vista partida, página, popover, cajas de los diagramas y columnas de la rejilla
+$anchos: (
+  'menu': 232px,
+  'lista': 240px,
+  'pagina': 1100px,
+  'popover': 360px,
+  'caja-diagrama': 210px,
+  'caja-diagrama-ancha': 320px,
+  'rejilla-estrecha': 180px,
+  'rejilla-normal': 260px,
+  'rejilla-ancha': 360px
+);
+
+// Tonos: tono -> rol -> color de $colores-semanticos o de $colores (nombre-índice). Roles: texto (legible sobre fondo),
+// fondo (tinte suave), borde, fuerte (color sólido: relleno, punto, barra lateral) y sobre-fuerte (texto sobre fuerte).
+// En aviso la franja fuerte es aviso-3 y no aviso-4: con blanco encima aviso-4 solo da 2.9:1 y aviso-3 da 4.9:1.
+$tonos: (
+  'neutro': ('texto': 'pizarra-4', 'fondo': 'pizarra-9', 'borde': 'pizarra-8', 'fuerte': 'pizarra-5', 'sobre-fuerte': 'blanco-9'),
+  'acento': ('texto': 'principal-4', 'fondo': 'principal-9', 'borde': 'principal-7', 'fuerte': 'principal-4', 'sobre-fuerte': 'blanco-9'),
+  'peligro': ('texto': 'peligroso-3', 'fondo': 'peligroso-9', 'borde': 'peligroso-8', 'fuerte': 'peligroso-4', 'sobre-fuerte': 'blanco-9'),
+  'exito': ('texto': 'correcto-2', 'fondo': 'correcto-9', 'borde': 'correcto-8', 'fuerte': 'correcto-3', 'sobre-fuerte': 'blanco-9'),
+  'aviso': ('texto': 'aviso-3', 'fondo': 'aviso-9', 'borde': 'aviso-6', 'fuerte': 'aviso-3', 'sobre-fuerte': 'blanco-9'),
+  'oscuro': ('texto': 'blanco-9', 'fondo': 'pizarra-2', 'borde': 'pizarra-2', 'fuerte': 'pizarra-2', 'sobre-fuerte': 'blanco-9')
+);
+
+$breakpoints: (
+  'tablet': 576px,
+  'desktop': 768px,
+  'fulldesktop': 992px
+);

@@ -1,0 +1,15 @@
+<nav mat-tab-nav-bar class="c-pestanas" [mat-stretch-tabs]="false" [tabPanel]="panel">
+  @for (pestana of pestanas(); track pestana.id) {
+    <a mat-tab-link
+       [active]="pestana.id === activa()"
+       (click)="activa.set(pestana.id)">
+      {{ pestana.titulo }}
+      @if (pestana.contador !== undefined) {
+        <small class="c-pestanas__contador">{{ pestana.contador }}</small>
+      }
+    </a>
+  }
+</nav>
+<mat-tab-nav-panel #panel class="c-pestanas__panel">
+  <ng-content />
+</mat-tab-nav-panel>

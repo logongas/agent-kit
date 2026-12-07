@@ -1,0 +1,5 @@
+<div [class]="clases()">
+  <span class="c-fila-dato__etiqueta">{{ etiqueta() }}</span>
+  <span class="c-fila-dato__valor"><ng-content /></span>
+  <ng-content select="[extra]" />
+</div>

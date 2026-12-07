@@ -1,0 +1,20 @@
+<ng-template #contenido>
+  <ng-content />
+  @if (iconoFinal(); as icono) {
+    <mat-icon class="c-chip__icono">{{ icono }}</mat-icon>
+  }
+</ng-template>
+
+@if (enlace(); as destino) {
+  <a [class]="clases()" [routerLink]="destino" [queryParams]="parametros()" [attr.title]="titulo()" [attr.data-ask]="ask()">
+    <ng-container [ngTemplateOutlet]="contenido" />
+  </a>
+} @else if (pulsable()) {
+  <button type="button" [class]="clases()" [attr.title]="titulo()" [attr.data-ask]="ask()">
+    <ng-container [ngTemplateOutlet]="contenido" />
+  </button>
+} @else {
+  <span [class]="clases()" [attr.title]="titulo()" [attr.data-ask]="ask()">
+    <ng-container [ngTemplateOutlet]="contenido" />
+  </span>
+}

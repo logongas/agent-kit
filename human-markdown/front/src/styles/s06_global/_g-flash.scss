@@ -1,0 +1,7 @@
+// Destacado temporal de un elemento al llegar por URL (FlashService): un halo de 4px que se desvanece en 1,2 s.
+@keyframes g-flash {
+  from { box-shadow: 0 0 0 4px var(--mlt-sys-color-principal-5); }
+  to { box-shadow: 0 0 0 4px transparent; }
+}
+
+.g--flash { animation: g-flash 1.2s ease-out !important; }

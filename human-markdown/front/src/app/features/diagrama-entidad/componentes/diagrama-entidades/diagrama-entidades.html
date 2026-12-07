@@ -1,0 +1,50 @@
+<div class="c-diagrama-entidades l-flex l-flex--direction-column l-flex--gap-4">
+  @if (diagrama().faltan.length) {
+    <mlt-aviso>⚠️ No existe en la spec: {{ diagrama().faltan.join(', ') }}</mlt-aviso>
+  }
+  <mlt-diagrama
+    [nodos]="nodos()"
+    [aristas]="aristas()"
+    [longest]="true"
+    [arrows]="false"
+    [colGap]="90"
+    [rowGap]="22"
+    [draggable]="true"
+    [etiquetasAlResaltar]="true"
+    [ask]="ask()"
+    [posicionesGuardadas]="posiciones.posiciones(clave())"
+    (posicionesCambiadas)="posiciones.guardar(clave(), $event)"
+    (nodoPulsado)="entidadPulsada.emit($event)"
+  >
+    <ng-template #caja let-id>
+      @if (spec.m.entidad(id); as entidad) {
+        <div class="c-diagrama-entidades__entidad" [attr.data-ask]="'entidad ' + entidad.nombre">
+          <div class="c-diagrama-entidades__cabecera l-extremo">
+            <b class="l-extremo__area-izquierda">{{ entidad.nombre }}</b>
+            <mlt-revision-progreso class="l-extremo__area-derecha" [claves]="['entidad:' + entidad.nombre]" />
+          </div>
+          <ul class="c-diagrama-entidades__campos">
+            @for (campo of entidad.campos; track campo.nombre) {
+              <li
+                class="c-diagrama-entidades__campo l-extremo"
+                [class.c-diagrama-entidades__campo--calculado]="campo.calculado"
+              >
+                <span class="l-extremo__area-izquierda l-flex l-flex--align-items-center l-flex--gap-2">
+                  @if (campo.calculado) {
+                    <i class="c-diagrama-entidades__nombre">{{ campo.nombre }}</i>
+                  } @else {
+                    <b class="c-diagrama-entidades__nombre">{{ campo.nombre }}</b>
+                  }
+                  @if (spec.m.reglasDe(entidad.nombre, campo.nombre).length > 0) {
+                    <mlt-punto [tono]="'acento'" [tamano]="'pequeno'" [titulo]="'Tiene una regla'" />
+                  }
+                </span>
+                <span class="c-diagrama-entidades__tipo l-extremo__area-derecha g--font-monospace">{{ campo.tipo }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </ng-template>
+  </mlt-diagrama>
+</div>

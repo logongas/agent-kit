@@ -1,0 +1,19 @@
+// La ficha va en un solo marco con el diálogo: sin borde, sombra ni radio propios, y la X de cerrar sobre la cabecera de la ficha
+// (el título del diálogo se oculta: el diálogo ya lleva su `ariaLabel` y la ficha trae su propio título).
+// Se redefinen los tokens de diseño de `mlt-dialogo` y de `mlt-ficha-pantalla` desde aquí (nunca ::ng-deep).
+mlt-dialogo {
+  --dialogo-padding: 0;
+  --dialogo-gap: 0;
+  --dialogo-cabecera-position: absolute;
+  --dialogo-cabecera-top: var(--mlt-sys-margin-2);
+  --dialogo-cabecera-right: var(--mlt-sys-margin-5);
+  --dialogo-cabecera-padding-bottom: 0;
+  --dialogo-cabecera-borde-ancho: 0;
+  --dialogo-titulo-display: none;
+}
+
+mlt-ficha-pantalla {
+  --ficha-pantalla-marco-borde-ancho: 0;
+  --ficha-pantalla-border-radius: 0;
+  --ficha-pantalla-box-shadow: none;
+}

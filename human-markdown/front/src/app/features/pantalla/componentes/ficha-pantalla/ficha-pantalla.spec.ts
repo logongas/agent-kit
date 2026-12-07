@@ -1,0 +1,228 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { SpecJson } from '../../../../api/spec/spec.model';
+import { RevisionService } from '../../../../core/revision/revision.service';
+import { Especificacion } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
+import { FichaPantalla } from './ficha-pantalla';
+
+const json: SpecJson = {
+  formato: 'human-spec/spec@1',
+  meta: { proyecto: 'Banco', modulo: 'Cuentas' },
+  titulo: 'Cuentas',
+  resumen: '',
+  problema: '',
+  actores: [],
+  requisitos: [],
+  datos: {
+    entidades: [
+      {
+        nombre: 'Cuenta',
+        campos: [{ nombre: 'id', tipo: 'entero' }],
+        operaciones: [{ nombre: 'Cerrar', valida: [{ id: 'VAL-01', texto: 'El saldo es cero' }] }],
+      },
+      { nombre: 'Movimiento', campos: [{ nombre: 'id', tipo: 'entero' }] },
+    ],
+  },
+  casosUso: [
+    {
+      id: 'CU-05',
+      nombre: 'Cerrar cuenta',
+      actor: 'Cliente',
+      pantallas: ['P-01', 'P-02'],
+      pasos: [
+        { n: '1', texto: 'El cliente entra en Cuentas', pantalla: 'P-01' },
+        {
+          n: '2',
+          texto: 'Pulsa Cerrar cuenta -> P-02',
+          pantalla: 'P-02',
+          operacion: { entidad: 'Cuenta', operacion: 'Cerrar' },
+          reglas: ['VAL-01'],
+        },
+        { n: '3', texto: 'Ve la cuenta cerrada', reglas: ['VAL-01'] },
+      ],
+    },
+  ],
+  pantallas: {
+    lista: [
+      {
+        id: 'P-01',
+        nombre: 'Mis cuentas',
+        datos: ['Cuenta', 'Movimiento'],
+        filas: [[[{ tipo: 'titulo', textos: ['Mis cuentas'] }]]],
+      },
+      {
+        id: 'P-02',
+        nombre: 'Detalle',
+        filas: [[[{ tipo: 'pestanas', textos: ['Movimientos', 'Retenciones'] }]]],
+        pestanas: [
+          { nombre: 'Movimientos', filas: [[[{ tipo: 'tabla', textos: ['Fecha'], alto: 3 }]]] },
+          { nombre: 'Retenciones', filas: [[[{ tipo: 'tabla', textos: ['Importe'], alto: 3 }]]] },
+        ],
+        ui: [{ id: 'RUI-01', texto: 'Si no hay movimientos se avisa' }],
+      },
+      { id: 'P-03', nombre: 'Sin dibujar' },
+    ],
+  },
+  supuestos: [{ id: 'S-01', texto: 'P-01 solo enseña las cuentas abiertas' }],
+};
+
+describe('FichaPantalla', () => {
+  const m = new Especificacion(json);
+  const revisionFalsa = {
+    has: () => true,
+    estado: () => 'no',
+    que: (k: string) => k,
+    fecha: () => '',
+    progreso: () => ({ hechos: 0, total: 1 }),
+    toggle: () => undefined,
+  };
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [FichaPantalla],
+      providers: [
+        provideRouter([]),
+        { provide: SpecService, useValue: { m, modelo: signal(m) } },
+        { provide: RevisionService, useValue: revisionFalsa },
+      ],
+    }).compileComponents();
+  });
+
+  async function crear(id: string) {
+    const fixture = TestBed.createComponent(FichaPantalla);
+    fixture.componentRef.setInput('pantalla', m.pantalla(id));
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  const raiz = (f: { nativeElement: unknown }) => f.nativeElement as HTMLElement;
+  const askDe = (f: { nativeElement: unknown }, selector: string) => [...raiz(f).querySelectorAll(selector)].map((e) => e.getAttribute('data-ask'));
+
+  it('se crea', async () => {
+    const fixture = await crear('P-01');
+    expect(fixture.componentInstance).toBeTruthy();
+  });
+
+  it('el host lleva data-ask con el id y el nombre de la pantalla', async () => {
+    const fixture = await crear('P-01');
+    expect(raiz(fixture).getAttribute('data-ask')).toBe('pantalla P-01 · Mis cuentas');
+  });
+
+  it('la cabecera tiene el check de revisado, la referencia y el nombre como título', async () => {
+    const fixture = await crear('P-01');
+    const cabecera = raiz(fixture).querySelector('.c-ficha-pantalla__cabecera')!;
+    expect(cabecera.querySelector('mlt-revision-check')).not.toBeNull();
+    expect(cabecera.querySelector('mlt-ref [data-ref]')!.getAttribute('data-ref')).toBe('P-01');
+    expect(cabecera.querySelector('h2')!.textContent!.trim()).toBe('Mis cuentas');
+  });
+
+  describe('datos', () => {
+    it('enseña una chip con enlace por cada entidad y su data-ask', async () => {
+      const fixture = await crear('P-01');
+      const bloque = raiz(fixture).querySelector('[data-ask="datos de P-01"]')!;
+      const enlaces = [...bloque.querySelectorAll('a')];
+      expect(enlaces.map((a) => a.textContent!.replace('arrow_forward', '').trim())).toEqual(['Cuenta', 'Movimiento']);
+      expect(enlaces[0].querySelector('mat-icon')!.textContent).toBe('arrow_forward');
+      expect(enlaces[0].getAttribute('href')).toBe('/entidades/Cuenta');
+      expect(enlaces[0].getAttribute('title')).toBe('Ver la entidad Cuenta');
+      expect(enlaces[0].getAttribute('data-ask')).toBe('entidad Cuenta');
+    });
+
+    it('sin datos no pinta el bloque', async () => {
+      const fixture = await crear('P-03');
+      expect(raiz(fixture).querySelector('[data-ask="datos de P-03"]')).toBeNull();
+    });
+
+    it('sin la línea de datos usa las entidades de las reglas de lo que se hace en la pantalla', async () => {
+      const fixture = await crear('P-02');
+      const enlaces = [...raiz(fixture).querySelectorAll('[data-ask="datos de P-02"] a')];
+      expect(enlaces.map((a) => a.textContent!.replace('arrow_forward', '').trim())).toEqual(['Cuenta']);
+    });
+  });
+
+  describe('boceto', () => {
+    it('una pantalla sin pestañas tiene un solo boceto, sin data-ask', async () => {
+      const fixture = await crear('P-01');
+      const bocetos = [...raiz(fixture).querySelectorAll('.c-ficha-pantalla__boceto')];
+      expect(bocetos.length).toBe(1);
+      expect(bocetos[0].hasAttribute('data-ask')).toBe(false);
+      expect(bocetos[0].querySelector('mlt-wireframe')).not.toBeNull();
+    });
+
+    it('una pantalla con pestañas tiene un boceto por pestaña, con su data-ask', async () => {
+      const fixture = await crear('P-02');
+      const bocetos = [...raiz(fixture).querySelectorAll('.c-ficha-pantalla__boceto')];
+      expect(bocetos.length).toBe(2);
+      expect(bocetos.map((b) => b.getAttribute('data-ask'))).toEqual(['pestaña Movimientos', 'pestaña Retenciones']);
+      expect(bocetos.every((b) => b.querySelector('mlt-wireframe') !== null)).toBe(true);
+      expect(bocetos[1].textContent).toContain('Retenciones');
+    });
+
+    it('una pantalla sin filas enseña «Sin boceto» y no el boceto', async () => {
+      const fixture = await crear('P-03');
+      const boceto = raiz(fixture).querySelector('.c-ficha-pantalla__boceto')!;
+      expect(boceto.querySelector('mlt-nota')!.textContent!.trim()).toBe('Sin boceto');
+      expect(boceto.querySelector('mlt-wireframe')).toBeNull();
+    });
+  });
+
+  describe('pendiente', () => {
+    it('enseña lo pendiente que nombra la pantalla, con su data-ask', async () => {
+      const fixture = await crear('P-01');
+      expect(raiz(fixture).querySelector('[data-ask="pendiente de P-01"]')).not.toBeNull();
+      const items = raiz(fixture).querySelectorAll('.c-ficha-pantalla__pendiente');
+      expect(items.length).toBe(1);
+      expect(items[0].getAttribute('data-ask')).toBe('S-01');
+      expect(items[0].textContent).toContain('solo enseña las cuentas abiertas');
+    });
+
+    it('sin pendientes no pinta el bloque', async () => {
+      const fixture = await crear('P-02');
+      expect(raiz(fixture).querySelector('[data-ask="pendiente de P-02"]')).toBeNull();
+      expect(raiz(fixture).querySelector('.c-ficha-pantalla__pendiente')).toBeNull();
+    });
+  });
+
+  describe('qué puedes hacer aquí', () => {
+    it('el bloque de acciones lleva su data-ask', async () => {
+      const fixture = await crear('P-01');
+      expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones')!.getAttribute('data-ask')).toBe('acciones en P-01');
+    });
+
+    it('pinta una acción por cada paso de un caso de uso que ocurre en la pantalla', async () => {
+      const fixture = await crear('P-01');
+      const acciones = raiz(fixture).querySelectorAll('mlt-accion-pantalla');
+      expect(acciones.length).toBe(m.accionesEnPantalla('P-01').length);
+      expect(acciones.length).toBeGreaterThan(0);
+      expect(acciones[acciones.length - 1].textContent).toContain('Pulsa Cerrar cuenta');
+      expect(raiz(fixture).textContent).not.toContain('Ningún caso de uso pasa por esta pantalla.');
+    });
+
+    it('sin ningún caso de uso enseña la nota', async () => {
+      const fixture = await crear('P-03');
+      expect(raiz(fixture).querySelector('mlt-accion-pantalla')).toBeNull();
+      expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones mlt-nota')!.textContent!.trim()).toBe(
+        'Ningún caso de uso pasa por esta pantalla.',
+      );
+    });
+  });
+
+  describe('cómo se comporta (reglas RUI)', () => {
+    it('con reglas de pantalla pinta el bloque con una fila por regla', async () => {
+      const fixture = await crear('P-02');
+      const bloque = raiz(fixture).querySelector('[data-ask="reglas de la pantalla P-02"]')!;
+      expect(bloque.textContent).toContain('Cómo se comporta esta pantalla');
+      expect(bloque.querySelectorAll('mlt-regla-fila').length).toBe(1);
+      expect(bloque.querySelector('.c-regla-fila')!.getAttribute('id')).toBe('RUI-01');
+    });
+
+    it('sin reglas de pantalla no pinta el bloque', async () => {
+      const fixture = await crear('P-01');
+      expect(raiz(fixture).textContent).not.toContain('Cómo se comporta esta pantalla');
+      expect(askDe(fixture, '[data-ask^="reglas de la pantalla"]')).toEqual([]);
+    });
+  });
+});

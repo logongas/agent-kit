@@ -1,0 +1,16 @@
+// El aspecto del campo (borde, etiqueta, foco) sale de mat.form-field-overrides en styles/s02_vendor/material; aquí solo el ancho y el área.
+.c-campo-edicion {
+  // Tokens de diseño
+  --campo-edicion-area-font-size: var(--mlt-sys-font-size-5);
+  --campo-edicion-area-line-height: var(--mlt-sys-line-height-normal);
+
+  display: block;
+  width: 100%;
+
+  &__area {
+    resize: vertical;
+    font-family: inherit;
+    font-size: var(--campo-edicion-area-font-size);
+    line-height: var(--campo-edicion-area-line-height);
+  }
+}

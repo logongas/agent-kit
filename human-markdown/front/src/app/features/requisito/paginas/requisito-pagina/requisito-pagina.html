@@ -1,0 +1,41 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Requisitos"
+    >Qué tiene que cumplir el sistema y <b>qué lo cubre</b>: casos de uso, operaciones y reglas. Cada requisito tiene una
+    <b>prioridad</b> (la columna «prioridad» de la tabla de requisitos de la spec); todo requisito <b>imprescindible</b> tiene que estar
+    cubierto por algo. Elige una prioridad en la lista.</mlt-titulo
+  >
+  <mlt-vista-partida [seleccion]="resolucion().grupo.clave" ask="lista de prioridades de requisito">
+    @for (g of grupos(); track g.clave) {
+      <mlt-vista-partida-item
+        [clave]="g.clave"
+        [titulo]="g.nombre"
+        [sub]="cuantos(g.requisitos.length, 'requisito') + ' · ' + g.que"
+        [enlace]="['/requisitos', g.clave]"
+        [ask]="'requisitos: ' + g.nombre.toLowerCase()"
+      >
+        <mlt-revision-progreso progreso [claves]="idsPorGrupo()[g.clave]" />
+      </mlt-vista-partida-item>
+    }
+    @let grupo = resolucion().grupo;
+    <div class="l-flex l-flex--direction-column l-flex--gap-4" [attr.data-ask]="'requisitos: ' + grupo.nombre.toLowerCase()">
+      <mlt-cabecera-panel [titulo]="grupo.nombre">
+        @if (grupo.clave === 'imprescindible') {
+          @if (sinCubrir() > 0) {
+            <mlt-chip tono="peligro">{{ sinCubrir() }} imprescindibles sin cubrir</mlt-chip>
+          } @else {
+            <mlt-nota>todos los imprescindibles están cubiertos</mlt-nota>
+          }
+        }
+      </mlt-cabecera-panel>
+      @if (grupo.requisitos.length) {
+        <mlt-tarjeta>
+          @for (r of grupo.requisitos; track r.id) {
+            <mlt-requisito-fila [requisito]="r" />
+          }
+        </mlt-tarjeta>
+      } @else {
+        <mlt-nota>No hay requisitos con esta prioridad.</mlt-nota>
+      }
+    </div>
+  </mlt-vista-partida>
+</mlt-pagina>

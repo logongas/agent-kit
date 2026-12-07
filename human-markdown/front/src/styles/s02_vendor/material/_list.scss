@@ -1,0 +1,18 @@
+// La lista de Material para toda la app: opciones del menú lateral oscuro (ADR-02).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.list-overrides(
+    (
+      list-item-container-shape: var(--mlt-sys-border-radius-5),
+      list-item-label-text-color: var(--mlt-sys-color-pizarra-7),
+      list-item-label-text-size: var(--mlt-sys-font-size-5),
+      list-item-leading-icon-color: var(--mlt-sys-color-pizarra-7),
+      list-item-hover-label-text-color: var(--mlt-sys-color-blanco-9),
+      list-item-hover-state-layer-color: var(--mlt-sys-color-blanco-9),
+      list-item-hover-state-layer-opacity: var(--mlt-sys-opacity-fantasma),
+      active-indicator-color: var(--mlt-sys-color-principal-4),
+      active-indicator-shape: var(--mlt-sys-border-radius-5),
+    )
+  );
+}

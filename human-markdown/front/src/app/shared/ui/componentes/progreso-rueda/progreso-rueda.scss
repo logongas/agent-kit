@@ -1,0 +1,48 @@
+// Rueda de progreso: un anillo SVG con el texto centrado encima (.pg-gcard / .pg-mini del prototipo). Los colores del arco y del número los pone la plantilla.
+.c-progreso-rueda {
+  // Tokens de diseño
+  --progreso-rueda-tamano: 76px; // medida del prototipo, sin token de sistema
+  --progreso-rueda-tamano-grande: 96px; // medida del prototipo, sin token de sistema
+  --progreso-rueda-font-size: var(--mlt-sys-font-size-6);
+  --progreso-rueda-font-size-grande: var(--mlt-sys-font-size-7);
+  --progreso-rueda-font-weight: var(--mlt-sys-font-weight-bold);
+  --progreso-rueda-line-height: var(--mlt-sys-line-height-tight);
+
+  // Estado privado
+  --progreso-rueda-privateState-tamano: var(--progreso-rueda-tamano);
+  --progreso-rueda-privateState-font-size: var(--progreso-rueda-font-size);
+
+  position: relative;
+  display: inline-block;
+  width: var(--progreso-rueda-privateState-tamano);
+  height: var(--progreso-rueda-privateState-tamano);
+
+  &--grande {
+    --progreso-rueda-privateState-tamano: var(--progreso-rueda-tamano-grande);
+    --progreso-rueda-privateState-font-size: var(--progreso-rueda-font-size-grande);
+  }
+
+  &__svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  // El stroke llega por atributo desde la plantilla
+  &__pista,
+  &__arco {
+    fill: none;
+  }
+
+  // Grid solo para centrar el texto proyectado sobre el anillo
+  &__centro {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: var(--progreso-rueda-privateState-font-size);
+    font-weight: var(--progreso-rueda-font-weight);
+    line-height: var(--progreso-rueda-line-height);
+    pointer-events: none;
+  }
+}

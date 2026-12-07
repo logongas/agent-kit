@@ -1,0 +1,45 @@
+#!/bin/sh
+# herdr falso para los tests del CLI: imita lo mínimo de `herdr agent get` y
+# `herdr agent prompt`, sin tocar nunca el herdr real.
+#
+# Variables de entorno:
+#   HM_FAKE_HERDR_AGENTE       claude (por defecto) | otro | ninguno
+#   HM_FAKE_HERDR_PROMPT_FILE  fichero donde `agent prompt` guarda sus argumentos,
+#                              uno por línea (sin él, no guarda nada)
+#
+# `agent get <panel>`:
+#   claude   -> {"result":{"agent":{"agent":"claude",...},"type":"agent_info"}}
+#   otro     -> lo mismo con el agente `codex`
+#   ninguno  -> código 1 y {"error":{"code":"agent_not_found"}} por stderr
+# `agent prompt <panel> <mensaje>`: guarda `agent`, `prompt`, `<panel>` y
+# `<mensaje>` (uno por línea) y sale con 0.
+
+if [ "$1" = "agent" ] && [ "$2" = "get" ]; then
+  panel="$3"
+  case "${HM_FAKE_HERDR_AGENTE:-claude}" in
+    claude) agente="claude" ;;
+    otro) agente="codex" ;;
+    ninguno)
+      echo '{"error":{"code":"agent_not_found"}}' >&2
+      exit 1
+      ;;
+    *)
+      echo "HM_FAKE_HERDR_AGENTE no válida: $HM_FAKE_HERDR_AGENTE" >&2
+      exit 2
+      ;;
+  esac
+  printf '{"result":{"agent":{"agent":"%s","agent_status":"idle","pane_id":"%s"},"type":"agent_info"}}\n' "$agente" "$panel"
+  exit 0
+fi
+
+if [ "$1" = "agent" ] && [ "$2" = "prompt" ]; then
+  if [ -n "$HM_FAKE_HERDR_PROMPT_FILE" ]; then
+    for argumento in "$@"; do
+      printf '%s\n' "$argumento"
+    done > "$HM_FAKE_HERDR_PROMPT_FILE"
+  fi
+  exit 0
+fi
+
+echo "herdr falso: comando no soportado: $*" >&2
+exit 2

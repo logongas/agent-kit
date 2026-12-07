@@ -1,0 +1,25 @@
+<div class="c-diagrama-pantallas l-flex l-flex--direction-column l-flex--gap-4">
+  @if (diagrama().faltan.length) {
+    <mlt-aviso>⚠️ No existe en la spec: {{ diagrama().faltan.join(', ') }}</mlt-aviso>
+  }
+  <mlt-diagrama
+    [nodos]="nodos()"
+    [aristas]="aristas()"
+    [directional]="true"
+    [backBelow]="true"
+    [colGap]="120"
+    [rowGap]="30"
+    [roots]="roots()"
+    [draggable]="true"
+    [ask]="ask()"
+    [posicionesGuardadas]="posiciones.posiciones(clave())"
+    (posicionesCambiadas)="posiciones.guardar(clave(), $event)"
+    (nodoPulsado)="pantallaPulsada.emit($event)"
+  >
+    <ng-template #caja let-id>
+      @if (spec.m.pantalla(id); as pantalla) {
+        <mlt-tarjeta-pantalla [pantalla]="pantalla" [progreso]="true" />
+      }
+    </ng-template>
+  </mlt-diagrama>
+</div>

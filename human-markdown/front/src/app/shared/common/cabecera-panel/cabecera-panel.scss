@@ -1,0 +1,7 @@
+// La colocación a extremos y la alineación vertical son de l-extremo y l-flex (en la plantilla).
+.c-cabecera-panel {
+  // Tokens de diseño
+  --cabecera-panel-margen-inferior: var(--mlt-sys-margin-4);
+
+  margin-bottom: var(--cabecera-panel-margen-inferior);
+}

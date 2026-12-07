@@ -1,0 +1,15 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Actores">Quién usa el sistema y qué hace en él. Elige un actor en la lista para ver sus casos de uso; pulsa uno para abrirlo.</mlt-titulo>
+  <mlt-vista-partida [seleccion]="activo()?.nombre ?? null" ask="lista de actores">
+    @for (a of actores(); track a.nombre) {
+      <mlt-vista-partida-item [clave]="a.nombre" [titulo]="a.nombre" [sub]="resumen(a)" [enlace]="rutaDeActor(a.nombre)" [ask]="'actor ' + a.nombre">
+        <mlt-revision-progreso progreso [claves]="['actor:' + a.nombre]" />
+      </mlt-vista-partida-item>
+    }
+    @if (activo(); as a) {
+      <mlt-actor-ficha [actor]="a" />
+    } @else {
+      <mlt-nota>No hay nada que mostrar.</mlt-nota>
+    }
+  </mlt-vista-partida>
+</mlt-pagina>

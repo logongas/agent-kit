@@ -1,0 +1,23 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Diagramas de pantallas">
+    Cada caja es una pantalla; cada flecha, un botón o enlace que lleva a otra. Si hay muchas pantallas, se reparten en varios diagramas:
+    <b>elige uno en la lista</b>. Pulsa una pantalla para ver en grande <b>qué se puede hacer en ella</b>, las reglas que se aplican y los datos que usa.
+  </mlt-titulo>
+  <mlt-vista-partida [seleccion]="activo().nombre" ask="lista de diagramas de pantallas">
+    @for (d of diagramas(); track d.nombre) {
+      <mlt-vista-partida-item
+        [clave]="d.nombre"
+        [titulo]="d.nombre"
+        [sub]="d.sub"
+        [enlace]="rutaDeDiagrama('pantallas', d.nombre)"
+        [ask]="'diagrama «' + d.nombre + '»'"
+      >
+        <mlt-revision-progreso progreso [claves]="clavesDeDiagrama('pantallas', d)" />
+      </mlt-vista-partida-item>
+    }
+    <mlt-cabecera-panel [titulo]="activo().nombre" [clave]="claveDiagrama('pantallas', activo())" [sinTotal]="true">
+      <mlt-colocacion-automatica [clave]="clavePosiciones()" />
+    </mlt-cabecera-panel>
+    <mlt-diagrama-pantallas [diagrama]="activo()" (pantallaPulsada)="abrirDetalle($event)" />
+  </mlt-vista-partida>
+</mlt-pagina>

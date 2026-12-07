@@ -1,0 +1,21 @@
+<div class="c-titulo" [class.c-titulo--nivel-1]="nivel() === 1" [class.c-titulo--nivel-2]="nivel() === 2">
+  @switch (nivel()) {
+    @case (1) {
+      <h1 class="c-titulo__encabezado">
+        @if (icono()) {
+          <mat-icon>{{ icono() }}</mat-icon>
+        }
+        {{ titulo() }}
+      </h1>
+    }
+    @default {
+      <h2 class="c-titulo__encabezado">
+        @if (icono()) {
+          <mat-icon>{{ icono() }}</mat-icon>
+        }
+        {{ titulo() }}
+      </h2>
+    }
+  }
+  <p class="c-titulo__subtitulo">{{ descripcion() }}<ng-content /></p>
+</div>

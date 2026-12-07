@@ -1,0 +1,96 @@
+// Etiqueta pequeña con tono (el chip `R-01`, la prioridad, la chip de entidad). Puede ser <a>, <button> o <span>.
+.c-chip {
+  // Tokens de diseño
+  --chip-font-family: var(--mlt-sys-font-default);
+  --chip-font-family-mono: var(--mlt-sys-font-monospace);
+  --chip-font-size-normal: var(--mlt-sys-font-size-3);
+  --chip-font-size-pequeno: var(--mlt-sys-font-size-1);
+  --chip-font-weight: var(--mlt-sys-font-weight-semibold);
+  --chip-line-height: var(--mlt-sys-line-height-tight);
+  --chip-padding-vertical-normal: var(--mlt-sys-padding-1);
+  --chip-padding-horizontal-normal: var(--mlt-sys-padding-3);
+  --chip-padding-horizontal-pequeno: var(--mlt-sys-padding-1);
+  --chip-border-radius-rectangulo: var(--mlt-sys-border-radius-4);
+  --chip-border-radius-pequeno: var(--mlt-sys-border-radius-2);
+  --chip-border-radius-pildora: var(--mlt-sys-border-radius-8);
+  --chip-border-width: var(--mlt-sys-border-width-fino);
+  --chip-vertical-align: var(--mlt-sys-width-1);
+  --chip-desplazamiento-hover: calc(-1 * var(--mlt-sys-width-1));
+  --chip-transicion: var(--mlt-sys-transicion-rapida);
+  --chip-color-invertido: var(--mlt-sys-tono-neutro-sobre-fuerte); // texto sobre el relleno sólido: blanco en todos los tonos
+  // El hover aclara el fondo mezclándolo con blanco (con el borde el texto no llega a 4.5:1 en acento, peligro y aviso); el invertido lo oscurece
+  --chip-hover-color: var(--mlt-sys-color-blanco-9);
+  --chip-hover-color-invertido: var(--mlt-sys-color-pizarra-1);
+  --chip-hover-porcentaje-fondo: 70%; // medida del prototipo, sin token de sistema: con 70% todos los tonos quedan a 4.5:1 o más
+
+  // Estado privado: tono neutro, rectangular, tamaño normal, no pulsable
+  --chip-privateState-texto: var(--mlt-sys-tono-neutro-texto);
+  --chip-privateState-fondo: var(--mlt-sys-tono-neutro-fondo);
+  --chip-privateState-borde: var(--mlt-sys-tono-neutro-borde);
+  --chip-privateState-fuerte: var(--mlt-sys-tono-neutro-fuerte);
+  --chip-privateState-hover-porcentaje-fondo: 100%; // sin hover: el fondo entero
+  --chip-privateState-hover-color: var(--chip-hover-color);
+  --chip-privateState-font-family: var(--chip-font-family);
+  --chip-privateState-font-size: var(--chip-font-size-normal);
+  --chip-privateState-font-weight: var(--chip-font-weight);
+  --chip-privateState-border-width: var(--chip-border-width);
+  --chip-privateState-padding-vertical: var(--chip-padding-vertical-normal);
+  --chip-privateState-padding-horizontal: var(--chip-padding-horizontal-normal);
+  --chip-privateState-border-radius: var(--chip-border-radius-rectangulo);
+  --chip-privateState-text-decoration: none;
+  --chip-privateState-cursor: default;
+  --chip-privateState-desplazamiento: 0;
+
+  // Propiedades CSS
+  display: inline-block;
+  font-family: var(--chip-privateState-font-family);
+  font-size: var(--chip-privateState-font-size);
+  font-weight: var(--chip-privateState-font-weight);
+  line-height: var(--chip-line-height);
+  padding: var(--chip-privateState-padding-vertical) var(--chip-privateState-padding-horizontal);
+  border-width: var(--chip-privateState-border-width);
+  border-style: solid;
+  border-color: var(--chip-privateState-borde);
+  border-radius: var(--chip-privateState-border-radius);
+  background-color: color-mix(in srgb, var(--chip-privateState-fondo) var(--chip-privateState-hover-porcentaje-fondo), var(--chip-privateState-hover-color));
+  color: var(--chip-privateState-texto);
+  white-space: nowrap;
+  vertical-align: var(--chip-vertical-align);
+  text-decoration: var(--chip-privateState-text-decoration);
+  cursor: var(--chip-privateState-cursor);
+  transform: translateY(var(--chip-privateState-desplazamiento));
+  transition:
+    transform var(--chip-transicion),
+    background-color var(--chip-transicion);
+
+  // Los modificadores de tono (el neutro es el de por defecto) y el icono final están en chip-complemento.scss: el presupuesto de 4 kB no cabe en una hoja
+
+  &--mono {
+    --chip-privateState-font-family: var(--chip-font-family-mono);
+  }
+
+  &--pildora {
+    --chip-privateState-border-radius: var(--chip-border-radius-pildora);
+  }
+
+  &--pequeno {
+    --chip-privateState-font-size: var(--chip-font-size-pequeno);
+    --chip-privateState-padding-vertical: 0;
+    --chip-privateState-padding-horizontal: var(--chip-padding-horizontal-pequeno);
+    --chip-privateState-border-radius: var(--chip-border-radius-pequeno);
+  }
+
+  &--tachado {
+    --chip-privateState-text-decoration: line-through;
+  }
+
+  // Pulsable (enlace o botón): puntero, sube un poco y cambia el fondo. El foco es el global.
+  &:is(a, button) {
+    --chip-privateState-cursor: pointer;
+
+    &:hover {
+      --chip-privateState-hover-porcentaje-fondo: var(--chip-hover-porcentaje-fondo);
+      --chip-privateState-desplazamiento: var(--chip-desplazamiento-hover);
+    }
+  }
+}

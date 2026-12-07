@@ -15,6 +15,7 @@ agents/
 bin/
 └── agent-kit-install.sh
 software-factory/   → la Software Factory (ver software-factory/README.md)
+human-markdown/     → la app del skill global human-markdown (ver human-markdown/README.md)
 ```
 
 Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos. Un skill es una carpeta con su `SKILL.md`; un agente es un fichero `.md` (el `AGENTS.md` de una carpeta es su documentación, no un agente). Si un grupo está en las dos carpetas, el instalador lo pregunta una sola vez e instala sus skills y sus agentes.
@@ -23,6 +24,7 @@ Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos. Un 
 - **Requisitos**: si un skill o agente necesita algo instalado en el ordenador, se pone a su lado un `<nombre>.instalar.sh` (por ejemplo `skills/global/playwright-cli.instalar.sh`). El instalador lo lanza cada vez que enlaza ese skill o agente, así que tiene que comprobar si ya está instalado y no hacer nada en ese caso. Si falla, avisa y sigue.
 - **De terceros**: el `AGENTS.md` de cada grupo dice de dónde salen y cómo se actualizan (Playwright en `agents/global/AGENTS.md`).
 - **Software Factory**: el instalador también deja el comando `software-factory`. Baja el Engine de la última release de GitHub a `~/.local/share/software-factory/engine` (solo si hay una nueva) y enlaza en `~/.local/bin` el lanzador `software-factory/bin/software-factory`, que sin argumentos pregunta si se lanza una factoría guardada en `~/.config/software-factory/` o una nueva. `--sin-factory` lo salta. Cómo se usa, en `software-factory/README.md`.
+- **human-markdown**: el instalador también deja el comando `human-markdown`, que usa el skill global del mismo nombre. Baja la app compilada de la última release `hm-v*` de GitHub a `~/.local/share/human-markdown/app` (solo si hay una nueva) y enlaza en `~/.local/bin` el lanzador `human-markdown/bin/human-markdown`. Las releases `hm-v*` no son «latest» (esa es la del Engine). `--sin-human-markdown` lo salta. Cómo se desarrolla y se publica, en `human-markdown/README.md`.
 
 OpenCode lee `~/.claude/skills` y `.claude/skills`, así que no hay que configurar nada para los skills.
 

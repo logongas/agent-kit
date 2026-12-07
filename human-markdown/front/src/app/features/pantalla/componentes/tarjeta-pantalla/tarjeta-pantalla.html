@@ -1,0 +1,20 @@
+<mlt-tarjeta
+  class="c-tarjeta-pantalla"
+  [class.c-tarjeta-pantalla--sistema]="!!vista().filas.length && !!vista().sistema"
+  [pulsable]="!!enlace()"
+  [ask]="ask()"
+  (click)="pulsar($event)"
+>
+  <div class="c-tarjeta-pantalla__cabecera l-extremo">
+    <div class="l-extremo__area-izquierda l-flex l-flex--align-items-center l-flex--gap-4">
+      <mlt-chip tono="acento" [mono]="true">{{ pantalla().id }}</mlt-chip>
+      <span class="c-tarjeta-pantalla__nombre">{{ pantalla().nombre }}@if (pestana()) { › {{ pestana() }} }</span>
+    </div>
+    @if (progreso()) {
+      <mlt-revision-progreso class="l-extremo__area-derecha" [claves]="[pantalla().id]" />
+    }
+  </div>
+  @if (vista().filas.length) {
+    <mlt-wireframe [pantalla]="vista()" [mini]="true" />
+  }
+</mlt-tarjeta>

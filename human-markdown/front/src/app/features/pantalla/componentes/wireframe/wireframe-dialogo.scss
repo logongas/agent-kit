@@ -1,0 +1,43 @@
+// La variante «diálogo» del boceto: la ventana sobre un fondo rayado. Segunda hoja de `mlt-wireframe` (ver wireframe.scss, de donde
+// salen los grises, el borde y el radio). Excepción a «los layouts van en l-*»: el fondo del diálogo se centra con un grid.
+
+.c-wireframe {
+  // Tokens de diseño
+  --wireframe-fondo-angulo: 135deg; // medida del prototipo, sin token de sistema
+  --wireframe-fondo-raya: 10px; // medida del prototipo, sin token de sistema
+  --wireframe-fondo-periodo: 20px; // medida del prototipo, sin token de sistema
+  --wireframe-fondo-alto-minimo: 230px; // medida del prototipo, sin token de sistema
+  --wireframe-fondo-padding: var(--mlt-sys-padding-10);
+  --wireframe-dialogo-ancho: 480px; // medida del prototipo, sin token de sistema
+  --wireframe-dialogo-sombra: var(--mlt-sys-box-shadow-3);
+  --wireframe-dialogo-padding: var(--mlt-sys-padding-6) var(--mlt-sys-padding-7) 0;
+  --wireframe-dialogo-font-size: var(--mlt-sys-font-size-6);
+
+  // Centra el diálogo sobre el fondo rayado (único grid del boceto)
+  &__fondo {
+    display: grid;
+    place-items: center;
+    padding: var(--wireframe-fondo-padding);
+    min-height: var(--wireframe-fondo-alto-minimo);
+    background: repeating-linear-gradient(
+      var(--wireframe-fondo-angulo),
+      var(--wireframe-suave) 0 var(--wireframe-fondo-raya),
+      var(--wireframe-caja) var(--wireframe-fondo-raya) var(--wireframe-fondo-periodo)
+    );
+  }
+
+  &__dialogo {
+    width: min(var(--wireframe-dialogo-ancho), 100%);
+    background: var(--wireframe-lleno);
+    border: var(--wireframe-borde-fino) solid var(--wireframe-medio);
+    border-radius: var(--wireframe-border-radius);
+    box-shadow: var(--wireframe-dialogo-sombra);
+  }
+
+  &__dialogo-titulo {
+    padding: var(--wireframe-dialogo-padding);
+    color: var(--wireframe-intenso);
+    font-size: var(--wireframe-dialogo-font-size);
+    font-weight: var(--wireframe-peso-negrita);
+  }
+}

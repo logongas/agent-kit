@@ -1,0 +1,29 @@
+// Solo posición y tamaño. El bloque es el host (`l-rejilla`), por eso se escribe con :host.
+:host {
+  // Tokens de diseño
+  --rejilla-ancho-minimo-estrecho: var(--mlt-sys-ancho-rejilla-estrecha);
+  --rejilla-ancho-minimo-normal: var(--mlt-sys-ancho-rejilla-normal);
+  --rejilla-ancho-minimo-ancho: var(--mlt-sys-ancho-rejilla-ancha);
+  --rejilla-gap-normal: var(--mlt-sys-margin-7);
+  --rejilla-gap-estrecha: var(--mlt-sys-margin-4);
+
+  // Estado privado
+  --rejilla-privateState-ancho-minimo: var(--rejilla-ancho-minimo-normal);
+  --rejilla-privateState-gap: var(--rejilla-gap-normal);
+
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--rejilla-privateState-ancho-minimo), 1fr));
+  gap: var(--rejilla-privateState-gap);
+}
+
+:host(.l-rejilla--ancho-estrecho) {
+  --rejilla-privateState-ancho-minimo: var(--rejilla-ancho-minimo-estrecho);
+}
+
+:host(.l-rejilla--ancho-ancho) {
+  --rejilla-privateState-ancho-minimo: var(--rejilla-ancho-minimo-ancho);
+}
+
+:host(.l-rejilla--separacion-estrecha) {
+  --rejilla-privateState-gap: var(--rejilla-gap-estrecha);
+}

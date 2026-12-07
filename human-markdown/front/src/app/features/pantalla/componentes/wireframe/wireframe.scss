@@ -1,0 +1,97 @@
+// Boceto de baja fidelidad: el marco de ventana y sus variantes (miniatura y sistema). Solo grises. El diálogo va en wireframe-dialogo.scss.
+// Cada pieza la pinta `mlt-wireframe-componente`, que hereda de aquí los colores, los bordes y el estado privado.
+// Excepción a «los layouts van en l-*»: el boceto es un dibujo (el grid del fondo del diálogo está en wireframe-dialogo.scss).
+
+.c-wireframe {
+  // Tokens de diseño: los grises del boceto (nunca `principal`)
+  --wireframe-papel: var(--mlt-sys-color-blanco-7);
+  --wireframe-lleno: var(--mlt-sys-color-blanco-9);
+  --wireframe-tinta: var(--mlt-sys-color-gris-4);
+  --wireframe-intenso: var(--mlt-sys-color-gris-3);
+  --wireframe-tenue: var(--mlt-sys-color-gris-5);
+  --wireframe-medio: var(--mlt-sys-color-gris-6);
+  --wireframe-linea: var(--mlt-sys-color-gris-7);
+  --wireframe-caja: var(--mlt-sys-color-gris-8);
+  --wireframe-suave: var(--mlt-sys-color-gris-9);
+  --wireframe-borde-fino: var(--mlt-sys-border-width-fino);
+  --wireframe-borde: var(--mlt-sys-border-width-fino) solid var(--mlt-sys-color-gris-7);
+  --wireframe-borde-suave: var(--mlt-sys-border-width-fino) solid var(--mlt-sys-color-gris-9);
+  --wireframe-font-mono: var(--mlt-sys-font-monospace);
+  --wireframe-peso-seminegrita: var(--mlt-sys-font-weight-semibold);
+  --wireframe-peso-negrita: var(--mlt-sys-font-weight-bold);
+  --wireframe-font-size: var(--mlt-sys-font-size-4);
+  --wireframe-border-radius: var(--mlt-sys-border-radius-5);
+  // Marco de ventana y cuerpo
+  --wireframe-cuerpo-padding: var(--mlt-sys-padding-7);
+  --wireframe-marco-padding: var(--mlt-sys-padding-3) var(--mlt-sys-padding-5);
+  --wireframe-marco-font-size: var(--mlt-sys-font-size-3);
+  --wireframe-punto-tamano: var(--mlt-sys-width-3);
+  // Pantalla de sistema
+  --wireframe-sistema-padding: var(--mlt-sys-padding-3) var(--mlt-sys-padding-6) 0;
+  --wireframe-sistema-font-size: var(--mlt-sys-font-size-1);
+  --wireframe-sistema-espaciado: var(--mlt-sys-letter-spacing-ancho);
+  // Miniatura: se dibuja con las mismas medidas y se reduce entera
+  --wireframe-escala-mini: .55; // medida del prototipo, sin token de sistema: 7px de letra sobre 13px
+
+  // Estado privado
+  --wireframe-privateState-escala: 1; // sin reducir
+  --wireframe-privateState-pointer-events: auto;
+  --wireframe-privateState-fondo: var(--wireframe-papel);
+  --wireframe-privateState-borde-estilo: solid;
+
+  position: relative;
+  overflow: hidden;
+  zoom: var(--wireframe-privateState-escala); // reduce la miniatura entera; las medidas de las flechas del árbol siguen valiendo
+  background: var(--wireframe-privateState-fondo);
+  border: var(--wireframe-borde);
+  border-style: var(--wireframe-privateState-borde-estilo);
+  border-radius: var(--wireframe-border-radius);
+  color: var(--wireframe-tinta);
+  font-size: var(--wireframe-font-size);
+  pointer-events: var(--wireframe-privateState-pointer-events);
+
+  &--mini {
+    --wireframe-privateState-escala: var(--wireframe-escala-mini);
+    --wireframe-privateState-pointer-events: none;
+  }
+
+  &--sistema {
+    --wireframe-privateState-fondo: transparent;
+    --wireframe-privateState-borde-estilo: dashed;
+  }
+
+  &__marco-titulo,
+  &__sistema-titulo {
+    color: var(--wireframe-tenue);
+    font-family: var(--wireframe-font-mono);
+  }
+
+  &__marco {
+    padding: var(--wireframe-marco-padding);
+    background: var(--wireframe-suave);
+    border-bottom: var(--wireframe-borde);
+  }
+
+  &__punto {
+    width: var(--wireframe-punto-tamano);
+    height: var(--wireframe-punto-tamano);
+    border-radius: 50%;
+    background: var(--wireframe-linea);
+  }
+
+  &__marco-titulo {
+    font-size: var(--wireframe-marco-font-size);
+  }
+
+  &__cuerpo {
+    padding: var(--wireframe-cuerpo-padding);
+  }
+
+  &__sistema-titulo {
+    padding: var(--wireframe-sistema-padding);
+    font-size: var(--wireframe-sistema-font-size);
+    font-weight: var(--wireframe-peso-seminegrita);
+    letter-spacing: var(--wireframe-sistema-espaciado);
+    text-transform: uppercase;
+  }
+}

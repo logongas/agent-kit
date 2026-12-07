@@ -1,0 +1,8 @@
+@if (reglas().length) {
+  <div class="c-grupo-reglas">
+    <mlt-etiqueta-seccion [como]="'h4'" [tono]="cabecera().tono" [nota]="cabecera().nota">{{ cabecera().titulo }}</mlt-etiqueta-seccion>
+    @for (regla of reglas(); track regla.id) {
+      <mlt-regla-fila [regla]="regla" />
+    }
+  </div>
+}

@@ -1,0 +1,15 @@
+// Nota discreta: texto pequeño y apagado.
+.c-nota {
+  // Tokens de diseño
+  --nota-font-family: var(--mlt-sys-font-default);
+  --nota-font-size: var(--mlt-sys-font-size-3);
+  --nota-line-height: var(--mlt-sys-line-height-normal);
+  --nota-color: var(--mlt-sys-color-pizarra-5);
+
+  // Propiedades
+  margin: 0;
+  font-family: var(--nota-font-family);
+  font-size: var(--nota-font-size);
+  line-height: var(--nota-line-height);
+  color: var(--nota-color);
+}

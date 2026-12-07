@@ -1,0 +1,28 @@
+// El panel de un caso de uso: cabecera, pestañas Flujo/Escenarios y su contenido. El bloque es el host (`mlt-caso-pane`).
+:host {
+  // Tokens de diseño
+  --caso-pane-cabecera-margin-bottom: var(--mlt-sys-margin-4);
+  --caso-pane-titulo-margin: 0;
+  --caso-pane-escenarios-padding-top: var(--mlt-sys-padding-3);
+}
+
+.c-caso-pane {
+  &__cabecera {
+    margin-bottom: var(--caso-pane-cabecera-margin-bottom);
+  }
+
+  // El título comparte fila con el check y la referencia: sin márgenes propios para que queden alineados (los redefine el padre, ver mlt-titulo)
+  &__titulo {
+    --titulo-margin-bottom: var(--caso-pane-titulo-margin);
+    --titulo-subtitulo-margin-bottom: var(--caso-pane-titulo-margin);
+  }
+
+  // El árbol ya tiene su propio desplazamiento horizontal
+  &__flujo {
+    min-width: 0;
+  }
+
+  &__escenarios {
+    padding-top: var(--caso-pane-escenarios-padding-top);
+  }
+}

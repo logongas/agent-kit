@@ -1,0 +1,15 @@
+// El botón de icono de Material para toda la app (ADR-02).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.icon-button-overrides(
+    (
+      icon-color: var(--mlt-sys-color-pizarra-4),
+      container-shape: var(--mlt-sys-border-radius-8),
+      // El fondo gris claro al pasar el ratón (el prototipo): el tinte de Material pasa a ser el propio gris, opaco
+      state-layer-color: var(--mlt-sys-color-pizarra-9),
+      hover-state-layer-opacity: 1,
+      pressed-state-layer-opacity: 1,
+    )
+  );
+}

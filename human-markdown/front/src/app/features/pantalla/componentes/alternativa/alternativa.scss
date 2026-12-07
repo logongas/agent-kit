@@ -1,0 +1,18 @@
+// Una alternativa de una acción: «Si <condición>», su resultado (con la pantalla a la que lleva) y los mensajes que enseña.
+.c-alternativa {
+  // Tokens de diseño
+  --alternativa-margin-top: var(--mlt-sys-margin-4);
+  --alternativa-margin-left: var(--mlt-sys-margin-6);
+  --alternativa-font-size: var(--mlt-sys-font-size-5);
+  --alternativa-line-height: var(--mlt-sys-line-height-normal);
+  --alternativa-resultado-margin-left: var(--mlt-sys-margin-10);
+
+  // Propiedades CSS
+  margin: var(--alternativa-margin-top) 0 0 var(--alternativa-margin-left);
+  font-size: var(--alternativa-font-size);
+  line-height: var(--alternativa-line-height);
+
+  &__resultado {
+    margin-left: var(--alternativa-resultado-margin-left);
+  }
+}

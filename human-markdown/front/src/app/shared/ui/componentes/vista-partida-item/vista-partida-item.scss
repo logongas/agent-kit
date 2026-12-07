@@ -1,0 +1,77 @@
+// Elemento de la lista de una vista partida (`.split-item` del prototipo). Solo existe dentro de `mlt-vista-partida`,
+// que le da el ancho y la separación entre elementos.
+:host {
+  display: block;
+}
+
+.c-vista-partida-item {
+  // Tokens de diseño
+  --vista-partida-item-fondo: var(--mlt-sys-color-blanco-9);
+  --vista-partida-item-fondo-activo: var(--mlt-sys-color-principal-4);
+  --vista-partida-item-color-texto: var(--mlt-sys-color-pizarra-1);
+  --vista-partida-item-color-texto-activo: var(--mlt-sys-color-blanco-9);
+  --vista-partida-item-color-sub: var(--mlt-sys-color-pizarra-5);
+  --vista-partida-item-color-sub-activo: var(--mlt-sys-color-principal-9); // el blanco al 80 % del prototipo, sin transparencia para no perder contraste
+  --vista-partida-item-border-color: var(--mlt-sys-color-pizarra-8);
+  --vista-partida-item-border-color-hover: var(--mlt-sys-color-principal-4);
+  --vista-partida-item-border-color-activo: var(--mlt-sys-color-principal-4);
+  --vista-partida-item-border-width: var(--mlt-sys-border-width-fino);
+  --vista-partida-item-border-radius: var(--mlt-sys-border-radius-5);
+  --vista-partida-item-padding-vertical: var(--mlt-sys-padding-6);
+  --vista-partida-item-padding-horizontal: var(--mlt-sys-padding-7);
+  --vista-partida-item-gap: var(--mlt-sys-margin-3);
+  --vista-partida-item-font-weight: var(--mlt-sys-font-weight-bold);
+  --vista-partida-item-sub-font-size: var(--mlt-sys-font-size-3);
+  --vista-partida-item-sub-font-weight: var(--mlt-sys-font-weight-normal);
+  --vista-partida-item-sub-margin-top: var(--mlt-sys-margin-2);
+  --vista-partida-item-transicion: var(--mlt-sys-transicion-rapida);
+
+  // Estado privado: elemento no activo y sin hover
+  --vista-partida-item-privateState-fondo: var(--vista-partida-item-fondo);
+  --vista-partida-item-privateState-color-texto: var(--vista-partida-item-color-texto);
+  --vista-partida-item-privateState-color-sub: var(--vista-partida-item-color-sub);
+  --vista-partida-item-privateState-border-color: var(--vista-partida-item-border-color);
+
+  // Colocación interna del propio componente (no es un layout de página): primero el contenido proyectado (el chip
+  // P-nn), después el título, que ocupa lo que sobra, y el contador de progreso a su derecha; el sub baja a su línea.
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--vista-partida-item-gap);
+  padding: var(--vista-partida-item-padding-vertical) var(--vista-partida-item-padding-horizontal);
+  border: var(--vista-partida-item-border-width) solid var(--vista-partida-item-privateState-border-color);
+  border-radius: var(--vista-partida-item-border-radius);
+  background-color: var(--vista-partida-item-privateState-fondo);
+  color: var(--vista-partida-item-privateState-color-texto);
+  font-weight: var(--vista-partida-item-font-weight);
+  text-decoration: none;
+  transition: border-color var(--vista-partida-item-transicion);
+
+  &__titulo {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &__sub {
+    display: block;
+    flex: 0 0 100%;
+    margin-top: var(--vista-partida-item-sub-margin-top);
+    font-size: var(--vista-partida-item-sub-font-size);
+    font-weight: var(--vista-partida-item-sub-font-weight);
+    color: var(--vista-partida-item-privateState-color-sub);
+  }
+
+  &:hover {
+    --vista-partida-item-privateState-border-color: var(--vista-partida-item-border-color-hover);
+  }
+
+  // El activo va después de :hover para que mande
+  &--activo,
+  &--activo:hover {
+    --vista-partida-item-privateState-fondo: var(--vista-partida-item-fondo-activo);
+    --vista-partida-item-privateState-color-texto: var(--vista-partida-item-color-texto-activo);
+    --vista-partida-item-privateState-color-sub: var(--vista-partida-item-color-sub-activo);
+    --vista-partida-item-privateState-border-color: var(--vista-partida-item-border-color-activo);
+  }
+}

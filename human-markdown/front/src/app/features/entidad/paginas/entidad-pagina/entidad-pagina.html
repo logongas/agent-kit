@@ -1,0 +1,15 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Entidades">Qué información guarda el sistema. <b>Elige una entidad en la lista</b> para ver sus campos, sus reglas y qué se puede hacer con ella. Para verlas juntas y cómo se relacionan, ve a «Diagramas de entidades».</mlt-titulo>
+  <mlt-vista-partida [seleccion]="activa()?.nombre ?? null" ask="lista de entidades">
+    @for (e of entidades(); track e.nombre) {
+      <mlt-vista-partida-item [clave]="e.nombre" [titulo]="e.nombre" [sub]="resumen(e)" [enlace]="rutaDeEntidad(e.nombre)" [ask]="'entidad ' + e.nombre">
+        <mlt-revision-progreso progreso [claves]="['entidad:' + e.nombre]" />
+      </mlt-vista-partida-item>
+    }
+    @if (activa(); as e) {
+      <mlt-ficha-entidad [entidad]="e" />
+    } @else {
+      <mlt-nota>No hay nada que mostrar.</mlt-nota>
+    }
+  </mlt-vista-partida>
+</mlt-pagina>

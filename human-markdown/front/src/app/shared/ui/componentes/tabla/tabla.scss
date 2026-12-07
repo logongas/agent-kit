@@ -1,0 +1,102 @@
+// Tabla de datos (`.ftable` del prototipo). Una tabla de datos no usa los bloques de layout: Material la pinta con
+// `display: table`. Los tokens van en `:host` porque los comparten la tabla y su tarjeta (`conTarjeta`).
+// La altura de las filas y los colores de la cabecera salen de `mat.table-overrides` (styles/s02_vendor/material).
+:host {
+  // Tokens de diseño
+  --tabla-border-color: var(--mlt-sys-color-pizarra-8);
+  --tabla-border-width: var(--mlt-sys-border-width-fino);
+  --tabla-cabecera-font-size: var(--mlt-sys-font-size-3);
+  --tabla-cabecera-font-weight: var(--mlt-sys-font-weight-bold);
+  --tabla-cabecera-letter-spacing: var(--mlt-sys-letter-spacing-ancho);
+  --tabla-cabecera-color: var(--mlt-sys-color-pizarra-5);
+  --tabla-cabecera-padding-vertical: var(--mlt-sys-padding-2);
+  --tabla-celda-font-size: var(--mlt-sys-font-size-5);
+  --tabla-celda-font-weight: var(--mlt-sys-font-weight-normal);
+  --tabla-celda-font-weight-destacada: var(--mlt-sys-font-weight-semibold);
+  --tabla-celda-font-family: var(--mlt-sys-font-default);
+  --tabla-celda-font-family-destacada: var(--mlt-sys-font-monospace);
+  --tabla-celda-padding: var(--mlt-sys-padding-4);
+  --tabla-fila-fondo: transparent;
+  --tabla-fila-fondo-hover: var(--mlt-sys-color-pizarra-9);
+  --tabla-fila-focus-offset: calc(var(--mlt-sys-border-width-medio) * -1); // el contorno de foco por dentro: la tarjeta recorta lo de fuera
+  --tabla-tarjeta-border-radius: var(--mlt-sys-border-radius-6);
+  --tabla-tarjeta-fondo: var(--mlt-sys-color-blanco-9);
+  --tabla-tarjeta-padding: var(--mlt-sys-padding-8);
+
+  display: block;
+}
+
+.c-tabla {
+  width: 100%;
+
+  // Estado privado de la fila: sin hover
+  &__fila {
+    --tabla-privateState-fila-fondo: var(--tabla-fila-fondo);
+    --tabla-privateState-fila-cursor: default;
+
+    background-color: var(--tabla-privateState-fila-fondo);
+    cursor: var(--tabla-privateState-fila-cursor);
+    outline-offset: var(--tabla-fila-focus-offset);
+
+    &--pulsable {
+      --tabla-privateState-fila-cursor: pointer;
+    }
+
+    &--pulsable:hover,
+    &--pulsable:focus-visible {
+      --tabla-privateState-fila-fondo: var(--tabla-fila-fondo-hover);
+    }
+  }
+
+  // Estado privado de la celda: de texto y a la izquierda
+  &__celda {
+    --tabla-privateState-celda-font-family: var(--tabla-celda-font-family);
+    --tabla-privateState-celda-font-weight: var(--tabla-celda-font-weight);
+    --tabla-privateState-celda-text-align: left;
+    --tabla-privateState-celda-numeros: normal;
+
+    padding: var(--tabla-celda-padding);
+    border-bottom: var(--tabla-border-width) solid var(--tabla-border-color);
+    font-family: var(--tabla-privateState-celda-font-family);
+    font-size: var(--tabla-celda-font-size);
+    font-weight: var(--tabla-privateState-celda-font-weight);
+    font-variant-numeric: var(--tabla-privateState-celda-numeros);
+    text-align: var(--tabla-privateState-celda-text-align);
+    vertical-align: top;
+
+    // La primera columna (la clave de la fila)
+    &--destacada {
+      --tabla-privateState-celda-font-family: var(--tabla-celda-font-family-destacada);
+      --tabla-privateState-celda-font-weight: var(--tabla-celda-font-weight-destacada);
+    }
+
+    &--numerica {
+      --tabla-privateState-celda-text-align: right;
+      --tabla-privateState-celda-numeros: tabular-nums;
+    }
+  }
+
+  // La cabecera (th) solo cambia lo que no tiene token en Material
+  th#{&}__celda {
+    padding: var(--tabla-cabecera-padding-vertical) var(--tabla-celda-padding);
+    font-size: var(--tabla-cabecera-font-size);
+    font-weight: var(--tabla-cabecera-font-weight);
+    letter-spacing: var(--tabla-cabecera-letter-spacing);
+    text-transform: uppercase;
+    color: var(--tabla-cabecera-color);
+  }
+
+  // La tarjeta de `conTarjeta`: el padding es el de la tarjeta, no el de mat-card-content
+  &__tarjeta {
+    padding: var(--tabla-tarjeta-padding);
+    border: var(--tabla-border-width) solid var(--tabla-border-color);
+    border-radius: var(--tabla-tarjeta-border-radius);
+    background-color: var(--tabla-tarjeta-fondo);
+    overflow-x: auto;
+
+    // Material da a mat-card-content su propio padding
+    .c-tabla__contenido {
+      padding: 0;
+    }
+  }
+}

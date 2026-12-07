@@ -1,0 +1,17 @@
+// La colocación a extremos es de l-extremo (en la plantilla).
+.c-pie {
+  // Tokens de diseño
+  --pie-font-size: var(--mlt-sys-font-size-3);
+  --pie-color: var(--mlt-sys-color-pizarra-5);
+  --pie-padding-vertical: var(--mlt-sys-padding-6);
+  // Igual que el padding horizontal de la página (main-layout), para que el texto quede alineado con ella
+  --pie-padding-horizontal: var(--mlt-sys-padding-10);
+  --pie-borde-ancho: var(--mlt-sys-border-width-fino);
+  --pie-borde-color: var(--mlt-sys-color-pizarra-8);
+
+  flex: none;
+  padding: var(--pie-padding-vertical) var(--pie-padding-horizontal);
+  border-top: var(--pie-borde-ancho) solid var(--pie-borde-color);
+  font-size: var(--pie-font-size);
+  color: var(--pie-color);
+}

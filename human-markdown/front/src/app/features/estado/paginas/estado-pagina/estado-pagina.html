@@ -1,0 +1,24 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Estados">Las entidades que cambian de estado a lo largo de su vida y qué provoca cada cambio. Lo que va entre corchetes es la condición que se tiene que cumplir. Elige un diagrama en la lista; <b>arrastra</b> los estados para colocarlos donde se entienda mejor.</mlt-titulo>
+  <mlt-vista-partida [seleccion]="activo()?.entidad ?? null" ask="lista de diagramas de estados">
+    @for (st of spec.m.estados; track st.entidad) {
+      <mlt-vista-partida-item
+        [clave]="st.entidad"
+        [titulo]="'Estados de ' + st.entidad"
+        [sub]="resumen(st)"
+        [enlace]="rutaDeEstados(st.entidad)"
+        [ask]="'estados de ' + st.entidad"
+      >
+        <mlt-revision-progreso progreso [claves]="['estados:' + st.entidad]" />
+      </mlt-vista-partida-item>
+    }
+    @if (activo(); as st) {
+      <mlt-cabecera-panel [titulo]="'Estados de ' + st.entidad" [clave]="'estados:' + st.entidad" [ask]="'estados de ' + st.entidad">
+        <mlt-colocacion-automatica [clave]="clavePosicionesEstados(st.entidad)" />
+      </mlt-cabecera-panel>
+      <mlt-diagrama-estados [entidad]="st.entidad" />
+    } @else {
+      <mlt-nota>No hay entidades con estados.</mlt-nota>
+    }
+  </mlt-vista-partida>
+</mlt-pagina>

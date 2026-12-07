@@ -1,0 +1,26 @@
+// front/src/styles.scss
+@use '@angular/material' as mat;
+@use 'styles/s01_utilities' as u;
+@use 'styles/s02_vendor' as vendor;
+@use 'styles/s03_base';
+@use 'styles/s04_components';
+@use 'styles/s05_layouts';
+@use 'styles/s06_global';
+
+html {
+  color-scheme: light;
+  // mat.theme obliga a dar una paleta, pero no se ve: theme-overrides reescribe todos los colores
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$blue-palette,
+      ),
+      typography: (
+        plain-family: u.$familia-sans,
+        brand-family: u.$familia-sans,
+      ),
+      density: 0,
+    )
+  );
+  @include mat.theme-overrides(vendor.$sistema-material);
+}

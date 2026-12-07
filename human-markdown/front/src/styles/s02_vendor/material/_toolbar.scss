@@ -1,0 +1,11 @@
+// La toolbar de Material para toda la app: cabecera oscura como el menú lateral (ADR-02).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.toolbar-overrides(
+    (
+      container-background-color: var(--mlt-sys-color-pizarra-1),
+      container-text-color: var(--mlt-sys-color-blanco-9),
+    )
+  );
+}

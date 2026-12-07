@@ -1,0 +1,17 @@
+@if (ancla(); as elemento) {
+  <ng-template
+    cdkConnectedOverlay
+    [cdkConnectedOverlayOrigin]="elemento"
+    [cdkConnectedOverlayOpen]="abierto()"
+    [cdkConnectedOverlayPositions]="posiciones()"
+    [cdkConnectedOverlayScrollStrategy]="alHacerScroll"
+    [cdkConnectedOverlayPush]="true"
+    (overlayOutsideClick)="alPulsarFuera($event)"
+    (overlayKeydown)="alPulsarTecla($event)"
+    (detach)="cerrar()"
+  >
+    <div class="c-popover" role="dialog" [attr.aria-label]="titulo()">
+      <ng-content />
+    </div>
+  </ng-template>
+}

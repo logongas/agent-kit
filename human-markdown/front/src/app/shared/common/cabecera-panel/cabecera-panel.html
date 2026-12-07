@@ -1,0 +1,11 @@
+<div class="c-cabecera-panel l-extremo">
+  <div class="l-extremo__area-izquierda l-flex l-flex--align-items-center l-flex--gap-4">
+    @if (clave(); as c) {
+      <mlt-revision-check [clave]="c" [sinTotal]="sinTotal()" />
+    }
+    <mlt-titulo [nivel]="2" [titulo]="titulo()" />
+  </div>
+  <div class="l-extremo__area-derecha">
+    <ng-content />
+  </div>
+</div>

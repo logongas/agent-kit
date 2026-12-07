@@ -1,0 +1,77 @@
+// Botón redondo del robot (.hs-ask-btn / .hs-ask-fab del prototipo), en línea o fijo en la esquina.
+.c-boton-flotante {
+  // Tokens de diseño
+  --boton-flotante-background-color: var(--mlt-sys-color-principal-4);
+  --boton-flotante-background-color-activo: var(--mlt-sys-color-principal-3);
+  --boton-flotante-color: var(--mlt-sys-color-blanco-9);
+  --boton-flotante-sombra: var(--mlt-sys-box-shadow-3);
+  --boton-flotante-font-size: var(--mlt-sys-font-size-5);
+  --boton-flotante-tamano-normal: var(--mlt-sys-width-11);
+  --boton-flotante-tamano-pequeno: var(--mlt-sys-width-8);
+  --boton-flotante-icono-normal: var(--mlt-sys-icon-size-5);
+  --boton-flotante-icono-pequeno: var(--mlt-sys-icon-size-3);
+  --boton-flotante-escala-hover: 1.15; // medida del prototipo, sin token de sistema
+  --boton-flotante-transicion: var(--mlt-sys-transicion-rapida);
+  --boton-flotante-opacidad-deshabilitado: var(--mlt-sys-opacity-deshabilitado);
+  --boton-flotante-fija-derecha: var(--mlt-sys-margin-9);
+  --boton-flotante-fija-abajo: var(--mlt-sys-margin-9);
+  // Por debajo de los diálogos de Material (z-index 1000)
+  --boton-flotante-fija-z-index: var(--mlt-sys-z-index-fijo);
+
+  // Estado privado
+  --boton-flotante-privateState-tamano: var(--boton-flotante-tamano-normal);
+  --boton-flotante-privateState-icono: var(--boton-flotante-icono-normal);
+  --boton-flotante-privateState-background-color: var(--boton-flotante-background-color);
+  --boton-flotante-privateState-escala: 1;
+  --boton-flotante-privateState-opacidad: 1;
+  --boton-flotante-privateState-cursor: pointer;
+
+  // Inline-grid solo para centrar el glifo (icono o emoji proyectado)
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--boton-flotante-privateState-tamano);
+  height: var(--boton-flotante-privateState-tamano);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background-color: var(--boton-flotante-privateState-background-color);
+  box-shadow: var(--boton-flotante-sombra);
+  color: var(--boton-flotante-color);
+  font-size: var(--boton-flotante-font-size);
+  opacity: var(--boton-flotante-privateState-opacidad);
+  cursor: var(--boton-flotante-privateState-cursor);
+  transform: scale(var(--boton-flotante-privateState-escala));
+  transition: transform var(--boton-flotante-transicion);
+
+  mat-icon {
+    width: var(--boton-flotante-privateState-icono);
+    height: var(--boton-flotante-privateState-icono);
+    font-size: var(--boton-flotante-privateState-icono);
+  }
+
+  &--pequeno {
+    --boton-flotante-privateState-tamano: var(--boton-flotante-tamano-pequeno);
+    --boton-flotante-privateState-icono: var(--boton-flotante-icono-pequeno);
+  }
+
+  &--activo {
+    --boton-flotante-privateState-background-color: var(--boton-flotante-background-color-activo);
+  }
+
+  &:hover:not(:disabled) {
+    --boton-flotante-privateState-escala: var(--boton-flotante-escala-hover);
+  }
+
+  &:disabled {
+    --boton-flotante-privateState-opacidad: var(--boton-flotante-opacidad-deshabilitado);
+    --boton-flotante-privateState-cursor: default;
+  }
+
+  &--fija {
+    position: fixed;
+    right: var(--boton-flotante-fija-derecha);
+    bottom: var(--boton-flotante-fija-abajo);
+    z-index: var(--boton-flotante-fija-z-index);
+  }
+}

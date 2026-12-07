@@ -1,0 +1,24 @@
+// Ficha de un actor: las filas de casos de uso son tarjetas pulsables (las hace `mlt-tarjeta`).
+:host {
+  display: block;
+}
+
+.c-actor-ficha {
+  // Tokens de diseño
+  --actor-ficha-fila-margin-bottom: var(--mlt-sys-margin-2);
+  --actor-ficha-nombre-font-weight: var(--mlt-sys-font-weight-semibold);
+
+  // El título va en una fila con el check: sin los márgenes de debajo para que se centre con él
+  &__titulo {
+    --titulo-margin-bottom: 0;
+    --titulo-subtitulo-margin-bottom: 0;
+  }
+
+  &__fila {
+    margin-bottom: var(--actor-ficha-fila-margin-bottom);
+  }
+
+  &__nombre {
+    font-weight: var(--actor-ficha-nombre-font-weight);
+  }
+}

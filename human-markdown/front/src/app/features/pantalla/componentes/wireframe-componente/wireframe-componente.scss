@@ -1,0 +1,155 @@
+// Cada pieza del boceto (título, campo, tabla, cola de mensajes…). Los colores, los bordes y la reducción de la
+// miniatura los define y los hereda de `.c-wireframe` (wireframe.scss).
+// Excepción a «los layouts van en l-*»: son piezas de un dibujo con flex/grid propios (tablas, pestañas, cola).
+// Por el presupuesto de 4 kB el estilo se reparte en tres hojas de la misma plantilla (comparten los tokens de `:host`):
+// esta (base, texto y formulario), `-datos` (menú, tarjeta, tabla, lista, imagen, casilla) y `-cola` (la cola de mensajes).
+@use 'wireframe-comun';
+
+// El host no pinta: su `__componente` es el hijo flex de la columna del boceto
+:host {
+  display: contents;
+
+  // Tokens de diseño (los de espacio, radio y letra los usan las tres hojas)
+  --wireframe-espacio-2: var(--mlt-sys-padding-2);
+  --wireframe-espacio-3: var(--mlt-sys-padding-3);
+  --wireframe-espacio-4: var(--mlt-sys-padding-4);
+  --wireframe-espacio-5: var(--mlt-sys-padding-5);
+  --wireframe-espacio-6: var(--mlt-sys-padding-6);
+  --wireframe-radio-3: var(--mlt-sys-border-radius-3);
+  --wireframe-radio-4: var(--mlt-sys-border-radius-4);
+  --wireframe-font-size-2: var(--mlt-sys-font-size-2);
+  --wireframe-font-size-3: var(--mlt-sys-font-size-3);
+  --wireframe-font-size-6: var(--mlt-sys-font-size-6);
+  --wireframe-font-size-7: var(--mlt-sys-font-size-7);
+  --wireframe-borde-grueso: var(--mlt-sys-border-width-grueso);
+  --wireframe-ancho-campo: 140px; // medida del prototipo, sin token de sistema
+  --wireframe-alto-area: 60px; // medida del prototipo, sin token de sistema
+  --wireframe-alto-input: var(--mlt-sys-width-9);
+}
+
+.c-wireframe__componente {
+  // Estado privado: cómo ocupa su fila según su tipo
+  --wireframe-privateState-flex: 0 1 auto;
+
+  position: relative;
+  flex: var(--wireframe-privateState-flex);
+  min-width: 0;
+
+  &--titulo {
+    --wireframe-privateState-flex: 1 1 auto;
+  }
+
+  &--texto,
+  &--nota,
+  &--pestanas,
+  &--tarjeta,
+  &--tabla,
+  &--cola {
+    --wireframe-privateState-flex: 1 1 100%;
+  }
+
+  &--campo,
+  &--area,
+  &--selector {
+    --wireframe-privateState-flex: 1 1 var(--wireframe-ancho-campo);
+  }
+
+  &--imagen {
+    --wireframe-privateState-flex: 1;
+  }
+}
+
+.c-wireframe {
+  &__titulo {
+    color: var(--wireframe-intenso);
+    font-size: var(--wireframe-font-size-7);
+    font-weight: var(--wireframe-peso-negrita);
+  }
+
+  &__nota {
+    color: var(--wireframe-tenue);
+    font-size: var(--wireframe-font-size-3);
+    font-style: italic;
+  }
+
+  &__boton {
+    @extend %caja;
+    padding: var(--wireframe-espacio-3) var(--wireframe-espacio-6);
+    border-color: var(--wireframe-medio);
+    border-radius: var(--wireframe-radio-4);
+    font-weight: var(--wireframe-peso-seminegrita);
+    white-space: nowrap;
+  }
+
+  &__enlace {
+    color: var(--wireframe-tenue);
+    text-decoration: underline;
+    white-space: nowrap;
+  }
+
+  &__campo {
+    @extend %columna;
+    gap: var(--wireframe-espacio-2);
+    color: var(--wireframe-tenue);
+    font-size: var(--wireframe-font-size-3);
+  }
+
+  &__input {
+    @extend %caja;
+    // Estado privado: el área es más alta que el campo de una línea
+    --wireframe-privateState-alto: var(--wireframe-alto-input);
+
+    height: var(--wireframe-privateState-alto);
+    border-radius: var(--wireframe-radio-4);
+
+    &--area {
+      --wireframe-privateState-alto: var(--wireframe-alto-area);
+    }
+
+    // La flecha del desplegable
+    &--selector::after {
+      content: '▾';
+      float: right;
+      padding: 0 var(--wireframe-espacio-6);
+      color: var(--wireframe-medio);
+    }
+  }
+
+  &__dato {
+    @extend %columna;
+    padding: var(--wireframe-espacio-2) var(--wireframe-espacio-6) var(--wireframe-espacio-2) 0;
+  }
+
+  &__dato > &__etiqueta {
+    color: var(--wireframe-tenue);
+    font-size: var(--wireframe-font-size-2);
+    text-transform: uppercase;
+  }
+
+  &__valor {
+    color: var(--wireframe-intenso);
+    font-size: var(--wireframe-font-size-6);
+  }
+
+  &__pestanas {
+    display: flex;
+    gap: var(--wireframe-espacio-2);
+    border-bottom: var(--wireframe-borde);
+  }
+
+  &__pestana {
+    // Estado privado: la pestaña activa se oscurece y se subraya
+    --wireframe-privateState-color: var(--wireframe-tenue);
+    --wireframe-privateState-subrayado: transparent;
+
+    margin-bottom: calc(-1 * var(--wireframe-borde-fino));
+    padding: var(--wireframe-espacio-3) var(--wireframe-espacio-6);
+    border-bottom: var(--wireframe-borde-grueso) solid var(--wireframe-privateState-subrayado);
+    color: var(--wireframe-privateState-color);
+
+    &--activa {
+      --wireframe-privateState-color: var(--wireframe-intenso);
+      --wireframe-privateState-subrayado: var(--wireframe-tenue);
+    }
+  }
+}

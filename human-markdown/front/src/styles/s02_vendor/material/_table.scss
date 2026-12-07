@@ -1,0 +1,19 @@
+// La tabla de Material para toda la app (ADR-02).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.table-overrides(
+    (
+      background-color: var(--mlt-sys-color-blanco-9),
+      header-headline-color: var(--mlt-sys-color-pizarra-5),
+      header-headline-size: var(--mlt-sys-font-size-3),
+      header-headline-weight: var(--mlt-sys-font-weight-bold),
+      row-item-label-text-color: var(--mlt-sys-color-pizarra-1),
+      row-item-label-text-size: var(--mlt-sys-font-size-5),
+      row-item-outline-color: var(--mlt-sys-color-pizarra-8),
+      row-item-outline-width: var(--mlt-sys-border-width-fino),
+      header-container-height: var(--mlt-sys-width-10),
+      row-item-container-height: var(--mlt-sys-width-10),
+    )
+  );
+}

@@ -1,0 +1,5 @@
+<mlt-pagina>
+  <mlt-titulo [nivel]="1" titulo="Contexto">El texto de inicio de la spec: <b>qué es</b> y para quién, y <b>qué duele hoy</b>.</mlt-titulo>
+  <mlt-contexto-seccion titulo="Qué es" clave="seccion:Resumen" [parrafos]="spec.m.texto.resumen" [destacado]="true" ask="sección «Qué es»" />
+  <mlt-contexto-seccion titulo="Qué duele hoy" clave="seccion:Problema" [parrafos]="spec.m.texto.problema" [dolor]="true" ask="sección «Qué duele hoy»" />
+</mlt-pagina>

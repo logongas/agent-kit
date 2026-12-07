@@ -1,0 +1,10 @@
+// El icono de Material hereda el color de su contenedor (ADR-02).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.icon-overrides(
+    (
+      color: inherit,
+    )
+  );
+}

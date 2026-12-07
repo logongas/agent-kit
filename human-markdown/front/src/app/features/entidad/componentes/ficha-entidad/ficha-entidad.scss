@@ -1,0 +1,101 @@
+// La ficha de una entidad: un panel blanco con su cabecera y dos paneles debajo (datos a la izquierda en gris claro,
+// operaciones a la derecha). Es el `.card.det` del prototipo.
+// El bloque es el host (`mlt-ficha-entidad`), por eso los tokens van en :host y un padre (el diálogo) puede redefinirlos.
+@use '@angular/material' as mat;
+
+// Ancho de la ficha desde el que los dos paneles van lado a lado: la tabla de campos (la más estrecha que admite) más una columna de
+// operaciones legible. Medida de esta ficha, sin breakpoint de sistema (los de `u.$breakpoints` son 576 y 768 y un @container no admite var()).
+$ancho-dos-columnas: 680px;
+
+:host {
+  // Tokens de diseño
+  --ficha-entidad-background: var(--mlt-sys-color-blanco-9);
+  --ficha-entidad-borde-ancho: var(--mlt-sys-border-width-fino);
+  --ficha-entidad-borde-color: var(--mlt-sys-color-pizarra-8);
+  --ficha-entidad-marco-borde-ancho: var(--ficha-entidad-borde-ancho); // el borde exterior del panel; un diálogo lo quita y deja el marco al diálogo
+  --ficha-entidad-border-radius: var(--mlt-sys-border-radius-6);
+  --ficha-entidad-box-shadow: var(--mlt-sys-box-shadow-2);
+  --ficha-entidad-cabecera-padding-top: var(--mlt-sys-padding-7);
+  --ficha-entidad-cabecera-padding-bottom: var(--mlt-sys-padding-6);
+  --ficha-entidad-cabecera-padding-horizontal: var(--mlt-sys-padding-9);
+  --ficha-entidad-datos-background: var(--mlt-sys-color-pizarra-9);
+  --ficha-entidad-datos-padding-top: var(--mlt-sys-padding-8);
+  --ficha-entidad-datos-padding-bottom: var(--mlt-sys-padding-11);
+  --ficha-entidad-datos-padding-horizontal: var(--mlt-sys-padding-6);
+  --ficha-entidad-acciones-padding-horizontal: var(--mlt-sys-padding-9);
+  --ficha-entidad-columnas: minmax(min-content, 6fr) 5fr; // medida del prototipo, sin token de sistema: los datos llevan una tabla de tres columnas, nunca más estrecha que su contenido, y necesitan más sitio que las operaciones
+  --ficha-entidad-tabla-celda-padding: var(--mlt-sys-padding-3); // la tabla de campos es más compacta que la de las listas para que quepa junto a las operaciones
+  --ficha-entidad-intro-font-size: var(--mlt-sys-font-size-7);
+
+  // Estado privado: una sola columna, la separación de los datos va debajo
+  --ficha-entidad-privateState-datos-borde: 0 0 var(--ficha-entidad-borde-ancho) 0;
+
+  // Propiedades CSS
+  display: block;
+  container-type: inline-size; // las columnas dependen del ancho de la ficha, no del de la ventana (la ficha también va en un diálogo)
+  overflow: hidden;
+  border: var(--ficha-entidad-marco-borde-ancho) solid var(--ficha-entidad-borde-color);
+  border-radius: var(--ficha-entidad-border-radius);
+  background: var(--ficha-entidad-background);
+  box-shadow: var(--ficha-entidad-box-shadow);
+}
+
+.c-ficha-entidad {
+  &__cabecera {
+    padding: var(--ficha-entidad-cabecera-padding-top) var(--ficha-entidad-cabecera-padding-horizontal) var(--ficha-entidad-cabecera-padding-bottom);
+    border-bottom: var(--ficha-entidad-borde-ancho) solid var(--ficha-entidad-borde-color);
+  }
+
+  // El título va en una fila con el check: sin los márgenes de debajo para que se alinee con él
+  &__titulo {
+    --titulo-margin-bottom: 0;
+    --titulo-subtitulo-margin-bottom: 0;
+  }
+
+  // Sin separación entre columnas: la columna de datos llega hasta el borde del panel
+  &__paneles {
+    --dos-paneles-gap-normal: 0;
+    --dos-paneles-columnas: minmax(0, 1fr);
+  }
+
+  &__intro {
+    --texto-font-size-destacado: var(--ficha-entidad-intro-font-size);
+  }
+
+  &__datos {
+    flex: 1;
+    padding: var(--ficha-entidad-datos-padding-top) var(--ficha-entidad-datos-padding-horizontal) var(--ficha-entidad-datos-padding-bottom);
+    border-style: solid;
+    border-color: var(--ficha-entidad-borde-color);
+    border-width: var(--ficha-entidad-privateState-datos-borde);
+    background: var(--ficha-entidad-datos-background);
+
+    // La tabla de Material es blanca en el resto de la app (ADR-02); aquí se ve el gris de la columna
+    @include mat.table-overrides((background-color: transparent));
+
+    mlt-tabla {
+      --tabla-celda-padding: var(--ficha-entidad-tabla-celda-padding);
+    }
+  }
+
+  &__acciones {
+    flex: 1;
+    padding: var(--ficha-entidad-datos-padding-top) var(--ficha-entidad-acciones-padding-horizontal) var(--ficha-entidad-datos-padding-bottom);
+
+    // El primer rótulo del panel no lleva margen superior
+    > mlt-etiqueta-seccion:first-child {
+      --etiqueta-seccion-margin-top: 0;
+    }
+  }
+}
+
+// Con sitio suficiente los dos paneles van lado a lado y la separación pasa a la derecha de los datos
+@container (min-width: #{$ancho-dos-columnas}) {
+  .c-ficha-entidad__paneles {
+    --dos-paneles-columnas: var(--ficha-entidad-columnas);
+  }
+
+  .c-ficha-entidad__datos {
+    --ficha-entidad-privateState-datos-borde: 0 var(--ficha-entidad-borde-ancho) 0 0;
+  }
+}

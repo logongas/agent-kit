@@ -1,0 +1,39 @@
+// front/src/styles/s06_global/_g-espaciado.scss
+@use "sass:list";
+@use "../s01_utilities/index" as u;
+
+// Clases base. Margins y paddings empiezan en 0.
+@each $propiedad, $escala in (margin: u.$margins, padding: u.$paddings) {
+  @for $i from 0 through list.length($escala) - 1 {
+    .g--#{$propiedad}-#{$i} {
+      #{$propiedad}: var(--mlt-sys-#{$propiedad}-#{$i}) !important;
+    }
+    .g--#{$propiedad}-horizontal-#{$i} {
+      #{$propiedad}-left: var(--mlt-sys-#{$propiedad}-#{$i}) !important;
+      #{$propiedad}-right: var(--mlt-sys-#{$propiedad}-#{$i}) !important;
+    }
+    .g--#{$propiedad}-vertical-#{$i} {
+      #{$propiedad}-top: var(--mlt-sys-#{$propiedad}-#{$i}) !important;
+      #{$propiedad}-bottom: var(--mlt-sys-#{$propiedad}-#{$i}) !important;
+    }
+    @each $lado in (top, bottom, left, right) {
+      .g--#{$propiedad}-#{$lado}-#{$i} {
+        #{$propiedad}-#{$lado}: var(--mlt-sys-#{$propiedad}-#{$i}) !important;
+      }
+    }
+  }
+}
+
+// Responsivas: SIEMPRE después de las base y también con !important
+@each $nombre, $ancho in u.$breakpoints {
+  @media (min-width: $ancho) {
+    @each $propiedad, $escala in (margin: u.$margins, padding: u.$paddings) {
+      @for $i from 0 through list.length($escala) - 1 {
+        .g--#{$propiedad}-#{$i}\@#{$nombre} {
+          #{$propiedad}: var(--mlt-sys-#{$propiedad}-#{$i}) !important;
+        }
+        // ... igual con -horizontal-, -vertical- y cada lado
+      }
+    }
+  }
+}

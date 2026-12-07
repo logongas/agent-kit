@@ -1,0 +1,137 @@
+// El árbol de un caso de uso: pantallas unidas por ramas grises, notas a los lados y flechas rojas hasta lo que señalan.
+// La rejilla del nodo y el svg son estructura necesaria para medir y dibujar las flechas (caso-arbol.ts); el aspecto va en tokens.
+// Excepción a «display: grid solo en layouts»: la rejilla de tres columnas del nodo (lado, pantalla, lado) no tiene un l-* que la resuelva.
+.c-caso-arbol {
+  // Tokens de diseño
+  --caso-arbol-padding: var(--mlt-sys-padding-7) var(--mlt-sys-padding-2) var(--mlt-sys-padding-3);
+  --caso-arbol-flecha-color: var(--mlt-sys-color-peligroso-4);
+  --caso-arbol-flecha-grosor: var(--mlt-sys-border-width-medio);
+  --caso-arbol-rama-color: var(--mlt-sys-color-pizarra-6);
+  --caso-arbol-rama-grosor: var(--mlt-sys-border-width-medio);
+  --caso-arbol-rama-largo: 16px; // medida del prototipo, sin token de sistema
+  --caso-arbol-ramas-bajada: 14px; // medida del prototipo, sin token de sistema
+  // Rama discontinua: 4px de trazo cada 8px (medidas del prototipo, sin token de sistema)
+  --caso-arbol-rama-discontinua: repeating-linear-gradient(to bottom, var(--caso-arbol-rama-color) 0 4px, transparent 4px 8px);
+  --caso-arbol-punta-lado: 6px; // medida del prototipo, sin token de sistema (mitad de la base de la punta)
+  --caso-arbol-punta-alto: 9px; // medida del prototipo, sin token de sistema
+  --caso-arbol-punta-margin-bottom: 6px; // medida del prototipo, sin token de sistema
+  --caso-arbol-rama-contador-margin: var(--mlt-sys-margin-1);
+  --caso-arbol-bloque-padding: var(--mlt-sys-padding-4);
+  --caso-arbol-hueco-nota: 28px; // medida del prototipo, sin token de sistema
+
+  // Propiedades
+  overflow-x: auto;
+  padding: var(--caso-arbol-padding);
+
+  &__nodo {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  // El hueco entre la pantalla y sus notas (por donde pasan las flechas) solo existe si el lado tiene notas
+  &__lado {
+    min-width: 0;
+
+    &:not(:empty) {
+      margin-inline: var(--caso-arbol-hueco-nota);
+    }
+  }
+
+  &__flechas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  &__flecha {
+    fill: none;
+    stroke: var(--caso-arbol-flecha-color);
+    stroke-width: var(--caso-arbol-flecha-grosor);
+  }
+
+  &__origen,
+  &__punta {
+    fill: var(--caso-arbol-flecha-color);
+  }
+
+  // Las ramas se pintan con pseudo-elementos: la bajada desde la pantalla, la barra horizontal sobre cada hijo y el palo de cada rama
+  &__ramas::before,
+  &__bloque::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    background: var(--caso-arbol-rama-color);
+  }
+
+  &__ramas {
+    position: relative;
+    padding-top: var(--caso-arbol-ramas-bajada);
+
+    &::before {
+      left: calc(50% - var(--caso-arbol-rama-grosor) / 2);
+      width: var(--caso-arbol-rama-grosor);
+      height: var(--caso-arbol-ramas-bajada);
+    }
+  }
+
+  &__bloque {
+    position: relative;
+    padding: 0 var(--caso-arbol-bloque-padding);
+
+    &::before {
+      right: 0;
+      left: 0;
+      height: var(--caso-arbol-rama-grosor);
+    }
+
+    &:first-child::before {
+      left: 50%;
+    }
+
+    &:last-child::before {
+      right: 50%;
+    }
+
+    &:only-child::before {
+      display: none;
+    }
+  }
+
+  &__rama {
+    // Estado privado
+    --caso-arbol-privateState-rama-fondo: var(--caso-arbol-rama-color);
+
+    &::before,
+    &::after {
+      content: '';
+      width: var(--caso-arbol-rama-grosor);
+      height: var(--caso-arbol-rama-largo);
+      background: var(--caso-arbol-privateState-rama-fondo);
+    }
+
+    &--alternativa {
+      --caso-arbol-privateState-rama-fondo: var(--caso-arbol-rama-discontinua);
+    }
+
+    mlt-contador {
+      margin: var(--caso-arbol-rama-contador-margin) 0;
+    }
+  }
+
+  // La punta de la rama es un triángulo gris justo encima del nodo hijo; el «↓» de la plantilla queda oculto (font-size: 0) y solo sirve de texto alternativo
+  &__rama-punta {
+    order: 1;
+    width: 0;
+    height: 0;
+    margin-bottom: var(--caso-arbol-punta-margin-bottom);
+    border: var(--caso-arbol-punta-lado) solid transparent;
+    border-top: var(--caso-arbol-punta-alto) solid var(--caso-arbol-rama-color);
+    border-bottom: 0;
+    font-size: 0;
+  }
+}

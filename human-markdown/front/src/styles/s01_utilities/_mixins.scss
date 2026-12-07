@@ -1,0 +1,36 @@
+// Mixins de SASS. Los tonos se definen una sola vez (--mlt-sys-tono-<tono>-<rol>) y cada componente con tonos usa estos mixins.
+// Roles de un tono: texto, fondo, borde, fuerte y sobre-fuerte. Cada componente pide SOLO los roles que usa (`$roles`): el presupuesto
+// de estilo es de 4 kB compilados por componente y cada tono cuesta una declaración por rol.
+@use "sass:list";
+@use "variables" as v;
+
+// Dentro del elemento raíz del bloque: un token de diseño por tono y rol pedido (--<bloque>-tono-<tono>-<rol>), por defecto el token
+// de sistema. Es el punto de personalización de ese tono en ese componente (otro componente que lo proyecta lo redefine desde su
+// .scss). Pide solo los tonos que haga falta personalizar (`$tonos`, p. ej. el tono por defecto) o el CSS no cabe en el presupuesto.
+//   @include u.tonos-tokens('tarjeta', ('borde', 'fuerte'), ('neutro',));
+@mixin tonos-tokens($bloque, $roles, $tonos: null) {
+  @each $tono, $todos-los-roles in v.$tonos {
+    @if $tonos == null or list.index($tonos, $tono) {
+      @each $rol in $roles {
+        --#{$bloque}-tono-#{$tono}-#{$rol}: var(--mlt-sys-tono-#{$tono}-#{$rol});
+      }
+    }
+  }
+}
+
+// Dentro del bloque: un modificador por tono (&--neutro, &--acento...) que solo fija el estado privado de los roles pedidos
+// (--<bloque>-privateState-<rol>). Lee el token de sistema del tono, no un token de diseño del componente, para que cada tono
+// cueste una sola declaración por rol. `$omitir` son los tonos que no necesitan modificador porque ya son el estado por defecto
+// del bloque (el neutro en casi todos; el aviso en `aviso`).
+//   @include u.tonos-estado('chip', ('texto', 'fondo'), ('neutro',));
+@mixin tonos-estado($bloque, $roles, $omitir: ()) {
+  @each $tono, $todos-los-roles in v.$tonos {
+    @if not list.index($omitir, $tono) {
+      &--#{$tono} {
+        @each $rol in $roles {
+          --#{$bloque}-privateState-#{$rol}: var(--mlt-sys-tono-#{$tono}-#{$rol});
+        }
+      }
+    }
+  }
+}

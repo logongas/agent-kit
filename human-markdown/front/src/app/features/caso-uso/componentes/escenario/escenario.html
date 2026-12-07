@@ -1,0 +1,43 @@
+<ng-template #linea let-paso>
+  <mlt-texto-enlazado [texto]="paso.text" />
+  @if (paso.accion; as accion) {
+    <mlt-operacion-enlace [entidad]="accion.entidad" [nombre]="accion.nombre" />
+  }
+  @if (paso.screen && !paso.text.includes(paso.screen)) {
+    →
+    <mlt-ref [id]="paso.screen" />
+  }
+</ng-template>
+
+<mlt-tarjeta class="c-escenario" [attr.id]="escenario().id" [ask]="ask()" [borde]="'izquierdo'" [tono]="tono()">
+  <div class="c-escenario__cabecera l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
+    <mlt-revision-check [clave]="escenario().id" />
+    <mlt-ref [id]="escenario().id" />
+    <b class="c-escenario__nombre">{{ escenario().nombre }}</b>
+    <mlt-chip [tono]="tono()">{{ nombreTipo() }}</mlt-chip>
+  </div>
+  @if (escenario().prueba.length) {
+    <div class="c-escenario__prueba l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
+      <mlt-etiqueta-seccion [como]="'p'" [mayusculas]="false">Prueba</mlt-etiqueta-seccion>
+      @for (id of escenario().prueba; track $index) {
+        <mlt-ref [id]="id" />
+      }
+    </div>
+  }
+  @if (escenario().partida) {
+    <mlt-etiqueta-seccion class="c-escenario__seccion" [como]="'h4'">Partida</mlt-etiqueta-seccion>
+    <mlt-texto><mlt-texto-enlazado [texto]="escenario().partida" /></mlt-texto>
+  }
+  <mlt-etiqueta-seccion class="c-escenario__seccion" [como]="'h4'">Pasos</mlt-etiqueta-seccion>
+  <ol class="c-escenario__pasos">
+    @for (paso of escenario().pasos; track $index) {
+      <li><ng-container [ngTemplateOutlet]="linea" [ngTemplateOutletContext]="{ $implicit: paso }" /></li>
+    }
+  </ol>
+  <mlt-etiqueta-seccion class="c-escenario__seccion" [como]="'h4'">Se espera</mlt-etiqueta-seccion>
+  <ul class="c-escenario__espera">
+    @for (paso of escenario().espera; track $index) {
+      <li><ng-container [ngTemplateOutlet]="linea" [ngTemplateOutletContext]="{ $implicit: paso }" /></li>
+    }
+  </ul>
+</mlt-tarjeta>

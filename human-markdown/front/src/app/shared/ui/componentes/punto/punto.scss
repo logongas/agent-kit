@@ -1,0 +1,45 @@
+@use '../../../../../styles/s01_utilities/index' as u;
+
+// Punto de color de estado: círculo o cuadrado, con o sin halo.
+.c-punto {
+  // Tokens de diseño
+  --punto-tamano-normal: var(--mlt-sys-width-4);
+  --punto-tamano-pequeno: var(--mlt-sys-width-3);
+  --punto-border-radius-circulo: 50%; // círculo perfecto
+  --punto-border-radius-cuadrado: var(--mlt-sys-border-radius-2);
+  --punto-halo-grosor: var(--mlt-sys-border-width-grueso);
+
+  // Estado privado: tono neutro, círculo normal y sin halo
+  --punto-privateState-fuerte: var(--mlt-sys-tono-neutro-fuerte);
+  --punto-privateState-fondo: var(--mlt-sys-tono-neutro-fondo);
+  --punto-privateState-tamano: var(--punto-tamano-normal);
+  --punto-privateState-border-radius: var(--punto-border-radius-circulo);
+  --punto-privateState-sombra: none;
+
+  // Propiedades CSS
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--punto-privateState-tamano);
+  height: var(--punto-privateState-tamano);
+  border-radius: var(--punto-privateState-border-radius);
+  background-color: var(--punto-privateState-fuerte);
+  box-shadow: var(--punto-privateState-sombra);
+  vertical-align: middle;
+
+  // Los tonos (el neutro es el de por defecto)
+  @include u.tonos-estado('punto', ('fuerte', 'fondo'), ('neutro',));
+
+  &--pequeno {
+    --punto-privateState-tamano: var(--punto-tamano-pequeno);
+  }
+
+  // Anillo del color suave del tono
+  &--halo {
+    --punto-privateState-sombra: 0 0 0 var(--punto-halo-grosor) var(--punto-privateState-fondo);
+  }
+
+  &--cuadrado {
+    --punto-privateState-border-radius: var(--punto-border-radius-cuadrado);
+  }
+}

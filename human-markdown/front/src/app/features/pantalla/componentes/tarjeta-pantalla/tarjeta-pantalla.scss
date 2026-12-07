@@ -1,0 +1,38 @@
+// La caja de una pantalla del diagrama o del árbol de un caso (la `.scr` del prototipo): chip `P-nn`, nombre, progreso y boceto en miniatura.
+// El bloque está en el host de `mlt-tarjeta`: la caja la dibuja la tarjeta y aquí se redefinen sus tokens de diseño
+// (`--tarjeta-padding`, `--tarjeta-border-width`, `--tarjeta-tono-neutro-borde`, `--tarjeta-border-color-hover`), nunca su estado privado.
+.c-tarjeta-pantalla {
+  // Tokens de diseño
+  --tarjeta-pantalla-width: var(--mlt-sys-ancho-caja-diagrama);
+  --tarjeta-pantalla-width-sistema: var(--mlt-sys-ancho-caja-diagrama-ancha);
+  --tarjeta-pantalla-padding: var(--mlt-sys-padding-4);
+  --tarjeta-pantalla-border-color: var(--mlt-sys-color-pizarra-7);
+  --tarjeta-pantalla-border-color-hover: var(--mlt-sys-color-pizarra-5);
+  --tarjeta-pantalla-cabecera-margin-vertical: var(--mlt-sys-margin-3);
+  --tarjeta-pantalla-cabecera-margin-horizontal: var(--mlt-sys-margin-1);
+  --tarjeta-pantalla-nombre-font-size: var(--mlt-sys-font-size-3);
+  --tarjeta-pantalla-nombre-font-weight: var(--mlt-sys-font-weight-bold);
+
+  // Estado privado: por defecto, la caja estrecha de una pantalla
+  --tarjeta-pantalla-privateState-width: var(--tarjeta-pantalla-width);
+
+  // Propiedades CSS
+  --tarjeta-padding: var(--tarjeta-pantalla-padding);
+  --tarjeta-tono-neutro-borde: var(--tarjeta-pantalla-border-color);
+  --tarjeta-border-color-hover: var(--tarjeta-pantalla-border-color-hover);
+  width: var(--tarjeta-pantalla-privateState-width);
+
+  // La cola de un actor sin pantallas se dibuja más ancha para que se vea el dibujo
+  &--sistema {
+    --tarjeta-pantalla-privateState-width: var(--tarjeta-pantalla-width-sistema);
+  }
+
+  &__cabecera {
+    margin: 0 var(--tarjeta-pantalla-cabecera-margin-horizontal) var(--tarjeta-pantalla-cabecera-margin-vertical);
+  }
+
+  &__nombre {
+    font-size: var(--tarjeta-pantalla-nombre-font-size);
+    font-weight: var(--tarjeta-pantalla-nombre-font-weight);
+  }
+}

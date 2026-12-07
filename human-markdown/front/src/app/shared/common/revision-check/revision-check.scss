@@ -1,0 +1,12 @@
+// El bloque es el host (`c-revision-check`), por eso se escribe con :host. El check y el progreso de dentro traen su propio estilo.
+:host {
+  // Tokens de diseño
+  --revision-check-gap: var(--mlt-sys-margin-2);
+
+  // Excepción justificada a «el flex solo en los l-*»: es el host y sus dos hijos son mlt-check y mlt-revision-progreso,
+  // que no se pueden alinear desde fuera con clases l-*.
+  display: inline-flex;
+  align-items: center;
+  gap: var(--revision-check-gap);
+  flex: none;
+}

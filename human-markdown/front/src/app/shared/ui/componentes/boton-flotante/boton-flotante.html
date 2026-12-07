@@ -1,0 +1,18 @@
+<button
+  type="button"
+  class="c-boton-flotante"
+  [class.c-boton-flotante--fija]="posicion() === 'fija'"
+  [class.c-boton-flotante--pequeno]="tamano() === 'pequeno'"
+  [class.c-boton-flotante--activo]="activo()"
+  [attr.aria-label]="etiqueta()"
+  [attr.aria-pressed]="activo()"
+  [attr.data-ask]="ask()"
+  [title]="etiqueta()"
+  [disabled]="deshabilitado()"
+>
+  @if (icono(); as nombre) {
+    <mat-icon>{{ nombre }}</mat-icon>
+  } @else {
+    <ng-content />
+  }
+</button>

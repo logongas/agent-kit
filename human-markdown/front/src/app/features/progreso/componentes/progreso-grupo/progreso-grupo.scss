@@ -1,0 +1,46 @@
+// Tarjeta de un grupo de la vista Progreso (.pg-gcard y .pg-mini del prototipo): una rueda clicable por tipo de pieza.
+.c-progreso-grupo {
+  // Tokens de diseño
+  --progreso-grupo-margin-bottom: var(--mlt-sys-margin-7);
+  --progreso-grupo-tipo-padding: var(--mlt-sys-padding-4);
+  --progreso-grupo-tipo-border-radius: var(--mlt-sys-border-radius-5);
+  --progreso-grupo-tipo-font-size: var(--mlt-sys-font-size-4);
+  --progreso-grupo-tipo-color-fondo-hover: var(--mlt-sys-color-pizarra-9);
+  --progreso-grupo-nombre-font-weight: var(--mlt-sys-font-weight-semibold);
+  --progreso-grupo-transicion: var(--mlt-sys-transicion-rapida);
+  --progreso-grupo-rejilla-ancho-minimo: 130px; // medida del prototipo (.pg-gtipos), sin token de sistema
+  --progreso-grupo-rejilla-gap: var(--mlt-sys-margin-5);
+
+  // Estado privado
+  --progreso-grupo-privateState-tipo-color-fondo: transparent;
+
+  // Propiedades
+  display: block;
+  margin-bottom: var(--progreso-grupo-margin-bottom);
+
+  &__tipo {
+    padding: var(--progreso-grupo-tipo-padding);
+    border-radius: var(--progreso-grupo-tipo-border-radius);
+    font-size: var(--progreso-grupo-tipo-font-size);
+    color: inherit;
+    text-align: center;
+    text-decoration: none;
+    background: var(--progreso-grupo-privateState-tipo-color-fondo);
+    cursor: pointer;
+    transition: background var(--progreso-grupo-transicion);
+
+    &:hover {
+      --progreso-grupo-privateState-tipo-color-fondo: var(--progreso-grupo-tipo-color-fondo-hover);
+    }
+  }
+
+  // Las ruedas van más juntas que en la rejilla estrecha: se redefinen los tokens del host de `mlt-rejilla`
+  mlt-rejilla {
+    --rejilla-ancho-minimo-estrecho: var(--progreso-grupo-rejilla-ancho-minimo);
+    --rejilla-gap-normal: var(--progreso-grupo-rejilla-gap);
+  }
+
+  &__nombre {
+    font-weight: var(--progreso-grupo-nombre-font-weight);
+  }
+}

@@ -18,6 +18,7 @@ La primera vez que se ejecuta, el instalador:
 
 - Enlaza los skills globales en `~/.claude/skills` y los agentes globales en `~/.claude/agents`, e instala lo que necesiten en el ordenador (por ejemplo `playwright-cli`).
 - Se añade a sí mismo al `PATH` (enlace en `~/.local/bin`), así que a partir de ahí se puede lanzar desde cualquier carpeta con `agent-kit-install.sh`. Si hace falta, abre una terminal nueva.
+- Baja e instala la [Software Factory](software-factory/README.md) (comando `software-factory`) y [human-markdown](human-markdown/README.md) (comando `human-markdown`, que usa el skill global del mismo nombre). `--sin-factory` y `--sin-human-markdown` los saltan.
 - Instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los skills globales solos.
 
 ## Uso en un proyecto
@@ -53,6 +54,8 @@ agents/
 └── global/     → enlazados en ~/.claude/agents (todos los proyectos)
 bin/
 └── agent-kit-install.sh
+software-factory/   → la Software Factory
+human-markdown/     → la app del skill global human-markdown
 ```
 
 Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos (se pregunta una sola vez); un skill es una carpeta con su `SKILL.md` y un agente, un fichero `.md`. Si un skill o agente necesita algo instalado en el ordenador, se pone a su lado un `<nombre>.instalar.sh`, que el instalador lanza al enlazarlo. Tras añadir o borrar un skill o agente de un grupo, vuelve a lanzar el instalador en los proyectos que lo usan.

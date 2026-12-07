@@ -1,0 +1,133 @@
+<div
+  class="c-wireframe__componente c-wireframe__componente--{{ tipo() }}"
+  [attr.data-wf]="id()"
+  [attr.data-destino]="destino()"
+  [style.min-height.px]="altoMinimo()"
+>
+  @switch (tipo()) {
+    @case ('titulo') {
+      <div class="c-wireframe__titulo">{{ textos()[0] || 'Título' }}</div>
+    }
+    @case ('texto') {
+      <div class="c-wireframe__texto">{{ textos()[0] || '' }}</div>
+    }
+    @case ('boton') {
+      <div class="c-wireframe__boton">{{ textos()[0] || 'Botón' }}</div>
+    }
+    @case ('enlace') {
+      <div class="c-wireframe__enlace">{{ textos()[0] || 'enlace' }}</div>
+    }
+    @case ('nota') {
+      <div class="c-wireframe__nota"><mlt-texto-enlazado [texto]="textos()[0]" /></div>
+    }
+    @case ('campo') {
+      <div class="c-wireframe__campo">
+        <span class="c-wireframe__etiqueta">{{ textos()[0] || '' }}</span>
+        <div class="c-wireframe__input"></div>
+      </div>
+    }
+    @case ('area') {
+      <div class="c-wireframe__campo">
+        <span class="c-wireframe__etiqueta">{{ textos()[0] || '' }}</span>
+        <div class="c-wireframe__input c-wireframe__input--area"></div>
+      </div>
+    }
+    @case ('selector') {
+      <div class="c-wireframe__campo">
+        <span class="c-wireframe__etiqueta">{{ textos()[0] || '' }}</span>
+        <div class="c-wireframe__input c-wireframe__input--selector"></div>
+      </div>
+    }
+    @case ('dato') {
+      <div class="c-wireframe__dato">
+        <span class="c-wireframe__etiqueta">{{ textos()[0] || '' }}</span>
+        <b class="c-wireframe__valor">{{ textos()[1] || '' }}</b>
+      </div>
+    }
+    @case ('pestanas') {
+      <div class="c-wireframe__pestanas">
+        @for (t of textos(); track $index) {
+          <span class="c-wireframe__pestana" [class.c-wireframe__pestana--activa]="$index === activa()" [attr.data-wf-item]="$index">{{ t }}</span>
+        }
+      </div>
+    }
+    @case ('menu') {
+      <div class="c-wireframe__menu">
+        @for (t of textos(); track $index) {
+          <span class="c-wireframe__opcion" [attr.data-wf-item]="$index">{{ t }}</span>
+        }
+      </div>
+    }
+    @case ('tarjeta') {
+      <div class="c-wireframe__tarjeta">
+        @for (t of textos(); track $index) {
+          @if ($index === 0) {
+            <b class="c-wireframe__tarjeta-titulo">{{ t }}</b>
+          } @else {
+            <span class="c-wireframe__tarjeta-texto">{{ t }}</span>
+          }
+        }
+      </div>
+    }
+    @case ('tabla') {
+      <div class="c-wireframe__tabla">
+        <div class="c-wireframe__fila-tabla c-wireframe__fila-tabla--cabecera">
+          @for (t of textos(); track $index) {
+            <span class="c-wireframe__celda">{{ t }}</span>
+          }
+        </div>
+        @for (f of filasTabla(); track f) {
+          <div class="c-wireframe__fila-tabla">
+            @for (t of textos(); track $index) {
+              <span class="c-wireframe__celda"><i class="c-wireframe__barra" [style.width.%]="anchoBarra(f, $index)"></i></span>
+            }
+          </div>
+        }
+      </div>
+    }
+    @case ('lista') {
+      <div class="c-wireframe__lista">
+        @for (t of textosLista(); track $index) {
+          <div class="c-wireframe__elemento">
+            @if (t) {
+              {{ t }}
+            } @else {
+              <i class="c-wireframe__barra"></i>
+            }
+          </div>
+        }
+      </div>
+    }
+    @case ('imagen') {
+      <div class="c-wireframe__imagen">{{ textos()[0] || 'imagen' }}</div>
+    }
+    @case ('check') {
+      <div class="c-wireframe__check">
+        <i class="c-wireframe__caja"></i>
+        {{ textos()[0] || '' }}
+      </div>
+    }
+    @case ('cola') {
+      <div class="c-wireframe__cola">
+        <div class="c-wireframe__cola-fila">
+          <div class="c-wireframe__cola-tubo">
+            @for (t of sobres(); track $index) {
+              <span class="c-wireframe__sobre" [class.c-wireframe__sobre--activo]="$last" [attr.title]="t">✉</span>
+            }
+          </div>
+          <div class="c-wireframe__flecha"></div>
+          <div class="c-wireframe__motor">
+            <b class="c-wireframe__motor-icono">⚙</b>
+            <span class="c-wireframe__motor-texto">se lanza la acción</span>
+          </div>
+        </div>
+        @if (textos()[0]) {
+          <div class="c-wireframe__cola-pie">Se atiende: {{ textos()[0] }}</div>
+        }
+      </div>
+    }
+    @default {
+      <div class="c-wireframe__texto">[{{ tipo() }}] {{ textos().join(' ') }}</div>
+    }
+  }
+</div>

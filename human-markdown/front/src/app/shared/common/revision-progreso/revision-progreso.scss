@@ -1,0 +1,18 @@
+// El host no tiene clase BEM: el aspecto es del mlt-contador de dentro. Cuando no hay nada que contar lleva [hidden] y el reset global lo oculta.
+// Los tokens de diseño reenvían los del tono neutro del contador para que quien proyecta el progreso (el menú, la cabecera de una entidad
+// sobre fondo oscuro) los redefina desde su .scss: el contador queda dentro de esta plantilla y un padre no llega a él. El «hecho» (verde) no cambia.
+:host {
+  // Tokens de diseño
+  --revision-progreso-texto: var(--mlt-sys-tono-neutro-texto);
+  --revision-progreso-fondo: var(--mlt-sys-tono-neutro-fondo);
+  --revision-progreso-borde: var(--mlt-sys-tono-neutro-borde);
+
+  display: inline-block;
+  flex: none;
+}
+
+mlt-contador {
+  --contador-tono-neutro-texto: var(--revision-progreso-texto);
+  --contador-tono-neutro-fondo: var(--revision-progreso-fondo);
+  --contador-tono-neutro-borde: var(--revision-progreso-borde);
+}

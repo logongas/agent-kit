@@ -1,0 +1,5 @@
+<mlt-dialogo [titulo]="datos.titulo">
+  @if (datos.pantalla(); as p) {
+    <mlt-ficha-pantalla [pantalla]="p" />
+  }
+</mlt-dialogo>

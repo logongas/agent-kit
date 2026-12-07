@@ -1,0 +1,43 @@
+// Un escenario: tarjeta con borde de color por tipo (lo pone mlt-tarjeta con el tono), pasos y lo que se espera ver.
+// El bloque es `.c-escenario`, que está en el host de `mlt-tarjeta`.
+.c-escenario {
+  // Tokens de diseño
+  --escenario-nombre-font-size: var(--mlt-sys-font-size-6);
+  --escenario-prueba-margin-top: var(--mlt-sys-margin-3);
+  --escenario-prueba-font-size: var(--mlt-sys-font-size-3);
+  --escenario-prueba-color: var(--mlt-sys-color-pizarra-5);
+  --escenario-seccion-margin-top: var(--mlt-sys-margin-5);
+  --escenario-lista-margin: 0;
+  --escenario-lista-padding-left: var(--mlt-sys-padding-8);
+  --escenario-lista-font-size: var(--mlt-sys-font-size-5);
+  --escenario-lista-line-height: var(--mlt-sys-line-height-normal);
+  --escenario-lista-item-separacion: var(--mlt-sys-margin-1);
+
+  &__nombre {
+    flex: 1;
+    font-size: var(--escenario-nombre-font-size);
+  }
+
+  &__prueba {
+    margin-top: var(--escenario-prueba-margin-top);
+    font-size: var(--escenario-prueba-font-size);
+    color: var(--escenario-prueba-color);
+  }
+
+  &__seccion {
+    // mlt-etiqueta-seccion es `inline`: un margin-top en su host no se aplicaría, se redefine su token
+    --etiqueta-seccion-margin-top: var(--escenario-seccion-margin-top);
+  }
+
+  &__pasos,
+  &__espera {
+    margin: var(--escenario-lista-margin);
+    padding-left: var(--escenario-lista-padding-left);
+    font-size: var(--escenario-lista-font-size);
+    line-height: var(--escenario-lista-line-height);
+
+    li + li {
+      margin-top: var(--escenario-lista-item-separacion);
+    }
+  }
+}

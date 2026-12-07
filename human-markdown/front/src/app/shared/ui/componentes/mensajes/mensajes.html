@@ -1,0 +1,7 @@
+@if (mensajes().length) {
+  <ul class="c-mensajes" role="alert">
+    @for (mensaje of mensajes(); track $index) {
+      <li class="c-mensajes__item">{{ mensaje }}</li>
+    }
+  </ul>
+}

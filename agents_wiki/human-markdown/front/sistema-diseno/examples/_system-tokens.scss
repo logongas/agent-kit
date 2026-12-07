@@ -1,0 +1,46 @@
+// front/src/styles/s03_base/_system-tokens.scss
+@use "sass:list";
+@use "sass:map";
+@use "sass:meta";
+@use "../s01_utilities/index" as u;
+
+:root {
+  @each $nombre, $tonos in u.$colores {
+    @for $i from 1 through list.length($tonos) {
+      --mlt-sys-color-#{$nombre}-#{$i}: #{list.nth($tonos, $i)};
+    }
+  }
+
+  // Cada tono de un color semántico apunta al mismo tono de su gama
+  @each $nombre, $gama in u.$colores-semanticos {
+    @for $i from 1 through list.length(map.get(u.$colores, $gama)) {
+      --mlt-sys-color-#{$nombre}-#{$i}: var(--mlt-sys-color-#{$gama}-#{$i});
+    }
+  }
+
+  @each $nombre, $fuente in u.$fuentes {
+    --mlt-sys-font-#{$nombre}: #{meta.inspect($fuente)};
+  }
+  --mlt-sys-font-default: var(--mlt-sys-font-sans-serif);
+
+  @for $i from 1 through list.length(u.$font-sizes) {
+    --mlt-sys-font-size-#{$i}: #{list.nth(u.$font-sizes, $i)};
+  }
+
+  // Los margins, paddings y anchos empiezan en 0
+  @for $i from 0 through list.length(u.$margins) - 1 {
+    --mlt-sys-margin-#{$i}: #{list.nth(u.$margins, $i + 1)};
+  }
+
+  @for $i from 0 through list.length(u.$paddings) - 1 {
+    --mlt-sys-padding-#{$i}: #{list.nth(u.$paddings, $i + 1)};
+  }
+
+  @for $i from 1 through list.length(u.$border-radius) {
+    --mlt-sys-border-radius-#{$i}: #{list.nth(u.$border-radius, $i)};
+  }
+
+  @for $i from 0 through list.length(u.$widths) - 1 {
+    --mlt-sys-width-#{$i}: #{list.nth(u.$widths, $i + 1)};
+  }
+}

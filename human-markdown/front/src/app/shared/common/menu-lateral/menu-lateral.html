@@ -1,0 +1,34 @@
+<nav class="c-menu-lateral">
+  <mat-nav-list>
+    @for (o of opciones(); track o.id) {
+      <a
+        mat-list-item
+        class="c-menu-lateral__opcion"
+        [routerLink]="['/', o.id]"
+        routerLinkActive="c-menu-lateral__opcion--activa"
+        #rla="routerLinkActive"
+        [activated]="rla.isActive"
+      >
+        <mat-icon matListItemIcon>{{ o.icono }}</mat-icon>
+        <span matListItemTitle class="c-menu-lateral__titulo">{{ o.titulo }}</span>
+        <span matListItemMeta class="c-menu-lateral__meta">
+          @if (o.claves) {
+            <mlt-revision-progreso [claves]="o.claves" />
+          }
+          @if (o.id === 'pendiente') {
+            <span class="c-menu-lateral__n" [class.c-menu-lateral__n--aviso]="pendiente.falta() && pendiente.total()">{{ pendiente.texto() }}</span>
+          } @else if (o.n !== null) {
+            <span class="c-menu-lateral__n">{{ o.n }}</span>
+          }
+        </span>
+      </a>
+    }
+  </mat-nav-list>
+  <div class="c-menu-lateral__leyenda">
+    <p><b>R</b> requisito · <b>CU</b> caso de uso · <b>P</b> pantalla</p>
+    <p>En la entidad: <b>RES</b> siempre · <b>CC</b> calculado</p>
+    <p>En cada operación: <b>VAL</b> antes · <b>RN</b> después</p>
+    <p>En la pantalla: <b>RUI</b></p>
+    <p>Pulsa cualquier chip para verlo</p>
+  </div>
+</nav>

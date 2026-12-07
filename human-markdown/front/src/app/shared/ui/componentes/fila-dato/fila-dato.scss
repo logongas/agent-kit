@@ -1,0 +1,61 @@
+// Fila «etiqueta → valor» en dos columnas. Es una tabla de dos columnas de datos, por eso usa display: grid.
+.c-fila-dato {
+  // Tokens de diseño
+  --fila-dato-ancho-estrecho: 74px; // medida del prototipo, sin token de sistema
+  --fila-dato-ancho-normal: 88px; // medida del prototipo, sin token de sistema
+  --fila-dato-ancho-ancho: 120px; // medida del prototipo, sin token de sistema
+  --fila-dato-row-gap: var(--mlt-sys-margin-1);
+  --fila-dato-column-gap: var(--mlt-sys-margin-4);
+  --fila-dato-font-family: var(--mlt-sys-font-default);
+  --fila-dato-font-family-mono: var(--mlt-sys-font-monospace);
+  --fila-dato-etiqueta-font-size: var(--mlt-sys-font-size-3);
+  --fila-dato-etiqueta-font-weight: var(--mlt-sys-font-weight-bold);
+  --fila-dato-etiqueta-letter-spacing: var(--mlt-sys-letter-spacing-ancho);
+  --fila-dato-etiqueta-color: var(--mlt-sys-color-pizarra-5);
+  --fila-dato-etiqueta-padding-top: var(--mlt-sys-padding-1);
+  --fila-dato-valor-font-size: var(--mlt-sys-font-size-5);
+  --fila-dato-valor-line-height: var(--mlt-sys-line-height-normal);
+
+  // Estado privado: etiqueta de ancho normal y fuente normal
+  --fila-dato-privateState-ancho-etiqueta: var(--fila-dato-ancho-normal);
+  --fila-dato-privateState-font-family: var(--fila-dato-font-family);
+
+  // Propiedades CSS
+  display: grid;
+  grid-template-columns: var(--fila-dato-privateState-ancho-etiqueta) 1fr;
+  gap: var(--fila-dato-row-gap) var(--fila-dato-column-gap);
+  font-family: var(--fila-dato-privateState-font-family);
+
+  // La etiqueta ocupa la primera columna de la fila del valor y de la siguiente: lo que se proyecte en [extra]
+  // (que no se puede estilar desde aquí) cae en la segunda columna, bajo el valor.
+  &__etiqueta {
+    grid-row: 1 / span 2;
+    padding-top: var(--fila-dato-etiqueta-padding-top);
+    font-size: var(--fila-dato-etiqueta-font-size);
+    font-weight: var(--fila-dato-etiqueta-font-weight);
+    letter-spacing: var(--fila-dato-etiqueta-letter-spacing);
+    text-transform: uppercase;
+    color: var(--fila-dato-etiqueta-color);
+  }
+
+  &__valor {
+    font-size: var(--fila-dato-valor-font-size);
+    line-height: var(--fila-dato-valor-line-height);
+  }
+
+  &--estrecho {
+    --fila-dato-privateState-ancho-etiqueta: var(--fila-dato-ancho-estrecho);
+  }
+
+  &--normal {
+    --fila-dato-privateState-ancho-etiqueta: var(--fila-dato-ancho-normal);
+  }
+
+  &--ancho {
+    --fila-dato-privateState-ancho-etiqueta: var(--fila-dato-ancho-ancho);
+  }
+
+  &--mono {
+    --fila-dato-privateState-font-family: var(--fila-dato-font-family-mono);
+  }
+}

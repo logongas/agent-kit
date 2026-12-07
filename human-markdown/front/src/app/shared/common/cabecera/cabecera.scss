@@ -1,0 +1,76 @@
+@use 'sass:map';
+@use '@angular/material' as mat;
+@use '../../../../styles/s01_utilities/index' as u;
+
+// Los colores de fondo y de texto de la barra salen de mat.toolbar-overrides (styles/s02_vendor/material/_toolbar.scss).
+.c-cabecera {
+  // Tokens de diseño
+  --cabecera-titulo-font-size: var(--mlt-sys-font-size-6);
+  --cabecera-titulo-font-weight: var(--mlt-sys-font-weight-black);
+  --cabecera-titulo-color: var(--mlt-sys-color-blanco-9);
+  --cabecera-sub-font-size: var(--mlt-sys-font-size-3);
+  --cabecera-sub-font-weight: var(--mlt-sys-font-weight-medium);
+  --cabecera-sub-color: var(--mlt-sys-color-pizarra-6);
+  --cabecera-sub-margen: var(--mlt-sys-margin-6);
+  --cabecera-estado-font-size: var(--mlt-sys-font-size-3);
+  --cabecera-estado-color: var(--mlt-sys-color-aviso-6);
+  --cabecera-estado-separacion: var(--mlt-sys-margin-3);
+  --cabecera-punto-tamano: var(--mlt-sys-width-3);
+  --cabecera-punto-halo-ancho: var(--mlt-sys-border-width-grueso);
+  --cabecera-punto-halo-opacidad: var(--mlt-sys-opacity-apagado);
+  --cabecera-boton-icono-color: var(--mlt-sys-color-blanco-9);
+  --cabecera-boton-capa-color: var(--mlt-sys-color-blanco-9);
+  --cabecera-boton-capa-opacidad: var(--mlt-sys-opacity-fantasma);
+
+  // El botón del menú sobre fondo oscuro
+  @include mat.icon-button-overrides(
+    (
+      icon-color: var(--cabecera-boton-icono-color),
+      state-layer-color: var(--cabecera-boton-capa-color),
+      // El global (opaco, gris claro) taparía el icono blanco: aquí la capa es un velo
+      hover-state-layer-opacity: var(--cabecera-boton-capa-opacidad),
+      pressed-state-layer-opacity: var(--cabecera-boton-capa-opacidad),
+    )
+  );
+
+  &__titulo {
+    font-size: var(--cabecera-titulo-font-size);
+    font-weight: var(--cabecera-titulo-font-weight);
+    color: var(--cabecera-titulo-color);
+  }
+
+  &__sub {
+    margin-left: var(--cabecera-sub-margen);
+    font-size: var(--cabecera-sub-font-size);
+    font-weight: var(--cabecera-sub-font-weight);
+    color: var(--cabecera-sub-color);
+  }
+
+  &__estado {
+    margin-left: auto;
+    font-size: var(--cabecera-estado-font-size);
+    color: var(--cabecera-estado-color);
+
+    // El punto con su halo, del mismo color que el texto
+    &::before {
+      content: '';
+      display: inline-block;
+      width: var(--cabecera-punto-tamano);
+      height: var(--cabecera-punto-tamano);
+      margin-right: var(--cabecera-estado-separacion);
+      vertical-align: middle;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 0 var(--cabecera-punto-halo-ancho)
+        color-mix(in srgb, currentColor calc(var(--cabecera-punto-halo-opacidad) * 100%), transparent);
+    }
+  }
+
+  // El botón solo sirve cuando el menú flota (menos de 900 px en main-layout.ts). Los breakpoints del sistema no tienen 900:
+  // se oculta desde `fulldesktop`; entre 900 px y ese ancho se ve pero no hace nada, como hasta ahora.
+  @media (min-width: map.get(u.$breakpoints, 'fulldesktop')) {
+    &__menu {
+      display: none;
+    }
+  }
+}

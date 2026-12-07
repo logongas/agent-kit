@@ -1,0 +1,57 @@
+// Una operación de una entidad (la `.ab` del prototipo): título, actor, requisitos, lo que puede enviar y sus reglas VAL/RN.
+// El bloque está en el host de `mlt-tarjeta`: la caja la dibuja la tarjeta y aquí se redefinen sus tokens de diseño
+// (`--tarjeta-padding`), nunca su estado privado.
+.c-operacion {
+  // Tokens de diseño
+  --operacion-margin-vertical: 0; // la separación entre operaciones la pone el contenedor (el `gap` del flex: los márgenes de un flex no se funden)
+  --operacion-padding-vertical: var(--mlt-sys-padding-6);
+  --operacion-padding-horizontal: var(--mlt-sys-padding-6);
+  --operacion-padding-vertical-no: var(--mlt-sys-padding-4);
+  --operacion-padding-horizontal-no: var(--mlt-sys-padding-6);
+  --operacion-font-size: var(--mlt-sys-font-size-5);
+  --operacion-titulo-font-size: var(--mlt-sys-font-size-6);
+  --operacion-titulo-font-size-no: var(--mlt-sys-font-size-5);
+  --operacion-titulo-font-weight: var(--mlt-sys-font-weight-bold);
+  --operacion-titulo-color-no: var(--mlt-sys-color-pizarra-1);
+  --operacion-titulo-margin-right-no: var(--mlt-sys-margin-2);
+  --operacion-actor-font-size: var(--mlt-sys-font-size-3);
+  --operacion-actor-color: var(--mlt-sys-color-pizarra-5);
+  --operacion-nota-margin-top: var(--mlt-sys-margin-3);
+
+  // Estado privado: por defecto, una operación permitida
+  --operacion-privateState-padding: var(--operacion-padding-vertical) var(--operacion-padding-horizontal);
+  --operacion-privateState-titulo-font-size: var(--operacion-titulo-font-size);
+  --operacion-privateState-titulo-color: currentColor;
+  --operacion-privateState-titulo-margin-right: 0;
+
+  // Propiedades CSS
+  --tarjeta-padding: var(--operacion-privateState-padding);
+  margin: var(--operacion-margin-vertical) 0;
+  font-size: var(--operacion-font-size);
+
+  // Una operación no permitida: más baja, con el título más pequeño y en tinta fuerte (la tarjeta discontinua ya la apaga)
+  &--no {
+    --operacion-privateState-padding: var(--operacion-padding-vertical-no) var(--operacion-padding-horizontal-no);
+    --operacion-privateState-titulo-font-size: var(--operacion-titulo-font-size-no);
+    --operacion-privateState-titulo-color: var(--operacion-titulo-color-no);
+    --operacion-privateState-titulo-margin-right: var(--operacion-titulo-margin-right-no);
+  }
+
+  &__titulo {
+    margin-right: var(--operacion-privateState-titulo-margin-right);
+    color: var(--operacion-privateState-titulo-color);
+    font-size: var(--operacion-privateState-titulo-font-size);
+    font-weight: var(--operacion-titulo-font-weight);
+  }
+
+  &__actor {
+    color: var(--operacion-actor-color);
+    font-size: var(--operacion-actor-font-size);
+  }
+
+  // `mlt-nota` es un elemento propio (en línea por defecto): como bloque admite la separación de arriba
+  &__nota {
+    display: block;
+    margin-top: var(--operacion-nota-margin-top);
+  }
+}

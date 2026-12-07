@@ -1,0 +1,41 @@
+<div class="c-pendiente-item l-flex l-flex--align-items-flex-start l-flex--gap-6" [class.c-pendiente-item--enviado]="decision()" [attr.id]="pendiente().id" [attr.data-ask]="ask()">
+  <mlt-check [automatico]="true" [estado]="decision() ? 'ok' : 'no'" [titulo]="tituloCheck()" />
+  <div class="c-pendiente-item__cuerpo l-flex l-flex--direction-column l-flex--gap-2 l-flex__area--grow l-flex__area--min0">
+    <div class="c-pendiente-item__principal l-flex l-flex--gap-6 l-flex--align-items-flex-start">
+      <div class="c-pendiente-item__texto l-flex l-flex--align-items-baseline l-flex--gap-2 l-flex__area--grow l-flex__area--min0">
+        <mlt-ref class="l-flex__area--none" [id]="pendiente().id" />
+        @if (decision()) {
+          <mlt-nota class="l-flex__area--grow l-flex__area--min0"><span class="c-pendiente-item__decidido"><mlt-texto-enlazado [texto]="pendiente().texto" /></span></mlt-nota>
+        } @else {
+          <span class="l-flex__area--grow l-flex__area--min0"><mlt-texto-enlazado [texto]="pendiente().texto" /></span>
+        }
+      </div>
+      @if (!decision() && !esPregunta() && !escribiendo()) {
+        <div class="c-pendiente-item__acciones l-flex l-flex--gap-3 l-flex__area--none">
+          <button matButton="outlined" type="button" [disabled]="enviando()" (click)="confirmar()">Confirmar</button>
+          <button matButton="outlined" type="button" [disabled]="enviando()" (click)="corregir()">Corregir</button>
+        </div>
+      }
+    </div>
+
+    @if (decision()) {
+      <mlt-nota>{{ aviso() }}</mlt-nota>
+    } @else {
+      @if (campoVisible()) {
+        <mlt-campo-edicion
+          [tipo]="'area'"
+          [filas]="2"
+          [(valor)]="texto"
+          [etiqueta]="esPregunta() ? 'Tu respuesta…' : 'Cómo debe ser en realidad…'"
+          (enviar)="enviarTexto()"
+        />
+        <div class="c-pendiente-item__acciones l-flex l-flex--justify-content-flex-end l-flex--gap-3">
+          <button matButton="filled" type="button" [disabled]="!texto().trim() || enviando()" (click)="enviarTexto()">
+            {{ esPregunta() ? 'Enviar respuesta' : 'Enviar corrección' }}
+          </button>
+        </div>
+      }
+      <mlt-mensajes [mensajes]="errores()" />
+    }
+  </div>
+</div>

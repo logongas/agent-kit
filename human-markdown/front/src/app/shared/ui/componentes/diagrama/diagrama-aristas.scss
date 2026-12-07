@@ -1,0 +1,157 @@
+// Las aristas, sus etiquetas y las multiplicidades del diagrama genérico (el lienzo y las cajas están en diagrama.scss).
+// Quien lo usa puede añadir una clase a una arista con `arista.cls` (la llevan la arista y su etiqueta): es solo un gancho, el diagrama no le da estilo.
+.c-diagrama {
+  // Tokens de diseño
+  --diagrama-arista: var(--mlt-sys-color-pizarra-6);
+  --diagrama-arista-on: var(--mlt-sys-color-principal-4);
+  --diagrama-grosor: var(--mlt-sys-border-width-medio);
+  --diagrama-grosor-on: var(--mlt-sys-border-width-grueso);
+  --diagrama-etiqueta-fondo: var(--mlt-sys-color-pizarra-9);
+  --diagrama-etiqueta-color: var(--mlt-sys-color-pizarra-4);
+  --diagrama-etiqueta-padding: var(--mlt-sys-padding-0) var(--mlt-sys-padding-3);
+  --diagrama-etiqueta-radio: var(--mlt-sys-border-radius-4);
+  --diagrama-etiqueta-size: var(--mlt-sys-font-size-2);
+  --diagrama-etiqueta-peso-on: var(--mlt-sys-font-weight-semibold);
+  --diagrama-mult-color: var(--mlt-sys-color-pizarra-4);
+  --diagrama-mult-font: var(--mlt-sys-font-weight-bold) var(--mlt-sys-font-size-3) var(--mlt-sys-font-monospace);
+
+  // Opacidad de las etiquetas sin resaltar: la de las aristas, o 0 si solo se ven al resaltar (`etiquetas-al-resaltar`)
+  --diagrama-privateState-op-etiqueta: var(--diagrama-privateState-op-aristas);
+
+  &--etiquetas-al-resaltar {
+    --diagrama-privateState-op-etiqueta: 0;
+  }
+}
+
+.c-diagrama__aristas {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+// La punta vive en <defs> y no hereda el color de la arista: hay un marcador gris y otro índigo (el de las aristas resaltadas)
+.c-diagrama__flecha {
+  --diagrama-privateState-fill: var(--diagrama-arista);
+
+  fill: var(--diagrama-privateState-fill);
+  stroke: none;
+
+  &--on {
+    --diagrama-privateState-fill: var(--diagrama-arista-on);
+  }
+}
+
+.c-diagrama__arista,
+.c-diagrama__etiqueta,
+.c-diagrama__multiplicidad,
+.c-diagrama__arista path {
+  transition:
+    color var(--diagrama-transicion),
+    opacity var(--diagrama-transicion),
+    stroke-width var(--diagrama-transicion);
+}
+
+.c-diagrama__arista {
+  --diagrama-privateState-color: var(--diagrama-arista);
+  --diagrama-privateState-grosor: var(--diagrama-grosor);
+
+  color: var(--diagrama-privateState-color);
+  opacity: var(--diagrama-privateState-op-aristas);
+
+  // Sin esto las rutas se rellenarían y no se verían
+  path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: var(--diagrama-privateState-grosor);
+  }
+
+  &--on {
+    --diagrama-privateState-grosor: var(--diagrama-grosor-on);
+  }
+}
+
+.c-diagrama__etiqueta,
+.c-diagrama__multiplicidad {
+  --diagrama-privateState-color: var(--diagrama-mult-color);
+  --diagrama-privateState-transform: translate(-50%, -50%);
+  --diagrama-privateState-visibilidad: inherit;
+
+  position: absolute;
+  transform: var(--diagrama-privateState-transform);
+  visibility: var(--diagrama-privateState-visibilidad);
+  color: var(--diagrama-privateState-color);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: var(--diagrama-privateState-op-aristas);
+}
+
+.c-diagrama__multiplicidad {
+  font: var(--diagrama-mult-font);
+}
+
+.c-diagrama__etiqueta {
+  --diagrama-privateState-color: var(--diagrama-etiqueta-color);
+  --diagrama-privateState-lado: var(--diagrama-etiqueta-color);
+  --diagrama-privateState-peso: inherit;
+  --diagrama-privateState-fwd: inline;
+  --diagrama-privateState-sep: inline;
+  --diagrama-privateState-back: inline;
+
+  padding: var(--diagrama-etiqueta-padding);
+  border-radius: var(--diagrama-etiqueta-radio);
+  background-color: var(--diagrama-etiqueta-fondo);
+  font-size: var(--diagrama-etiqueta-size);
+  font-weight: var(--diagrama-privateState-peso);
+  opacity: var(--diagrama-privateState-op-etiqueta);
+
+  &--on {
+    --diagrama-privateState-peso: var(--diagrama-etiqueta-peso-on);
+    --diagrama-privateState-op-etiqueta: 1;
+  }
+
+  &--lateral {
+    --diagrama-privateState-transform: translate(0, -50%);
+  }
+
+  // La etiqueta de una arista de ida y vuelta solo enseña el lado que se está mirando
+  &--dir-fwd {
+    --diagrama-privateState-sep: none;
+    --diagrama-privateState-back: none;
+  }
+
+  &--dir-rev {
+    --diagrama-privateState-lado: var(--diagrama-privateState-color);
+    --diagrama-privateState-fwd: none;
+    --diagrama-privateState-sep: none;
+  }
+
+  &-fwd {
+    display: var(--diagrama-privateState-fwd);
+  }
+
+  // El lado de ida hereda el color de la etiqueta (se vuelve índigo al resaltar); el separador y el de vuelta van en gris
+  &-sep {
+    display: var(--diagrama-privateState-sep);
+    color: var(--diagrama-privateState-lado);
+  }
+
+  &-back {
+    display: var(--diagrama-privateState-back);
+    color: var(--diagrama-privateState-lado);
+  }
+
+  // Copia invisible para medir la etiqueta sin tocar el lienzo
+  &--medida {
+    --diagrama-privateState-transform: none;
+    --diagrama-privateState-visibilidad: hidden;
+  }
+}
+
+// Lo activo recupera su color y su opacidad (el resto se apaga con el foco del lienzo)
+.c-diagrama__arista--on,
+.c-diagrama__etiqueta--on,
+.c-diagrama__multiplicidad--on {
+  --diagrama-privateState-color: var(--diagrama-arista-on);
+  --diagrama-privateState-op-aristas: 1;
+}

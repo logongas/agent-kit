@@ -1,0 +1,21 @@
+// Excepción justificada a «el flex y el grid solo en los l-*»: el marco reparte el alto de la ventana entre la cabecera (lo que mida)
+// y el contenedor del menú y la página; ningún l-* sirve para eso. Con `height: 100%` el scroll lo hace `mat-sidenav-content`, no la ventana.
+:host {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.c-main-layout {
+  // Excepción justificada (ver :host): la página y el pie en columna, para que el pie quede abajo aunque la página sea corta.
+  // La altura la da `mat-sidenav-content` (height 100%), así que no hace falta ningún min-height.
+  &__contenido {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__pagina {
+    flex: 1 0 auto;
+    min-width: 0; // el relleno de la página lo pone `mlt-pagina` (cada vista empieza por ella): aquí no se duplica
+  }
+}

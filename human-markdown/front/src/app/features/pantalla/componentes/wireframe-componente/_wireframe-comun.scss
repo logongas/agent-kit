@@ -1,0 +1,13 @@
+// Lo que se repite entre las hojas de estilo de las piezas del boceto (cada hoja las extiende con `@use 'wireframe-comun';`)
+
+// Una caja blanca con borde fino
+%caja {
+  background: var(--wireframe-lleno);
+  border: var(--wireframe-borde);
+}
+
+// Un bloque en columna
+%columna {
+  display: flex;
+  flex-direction: column;
+}

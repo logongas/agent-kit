@@ -1,0 +1,478 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://human-spec/spec.schema.json",
+  "title": "human-spec · especificación",
+  "description": "spec.json: el único fichero que acompaña a spec.md (la fuente de verdad). Toda la información de spec.md en JSON, más el estado que deja la persona en la vista (posiciones de los diagramas, checks de revisado y supuestos/preguntas ya decididos). Las reglas viven donde se aplican: RES y CC en la entidad, VAL y RN en su operación, RUI en la pantalla. Los textos pueden llevar markdown en línea (**negrita**, *cursiva*) y referencias sueltas (R-01, VAL-09, P-04…), que la vista convierte en enlaces.",
+  "type": "object",
+  "required": ["formato", "meta", "titulo", "resumen", "problema", "actores", "requisitos", "datos", "estados", "casosUso", "pantallas", "supuestos", "preguntas"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "formato": { "const": "human-spec/spec@1", "description": "Versión de este formato." },
+    "meta": {
+      "description": "Cabecera (front matter) de spec.md.",
+      "type": "object",
+      "required": ["proyecto", "modulo"],
+      "additionalProperties": false,
+      "properties": {
+        "proyecto": { "type": "string" },
+        "modulo": { "type": "string" },
+        "version": { "type": "string" },
+        "estado": { "type": "string" },
+        "origen": { "type": "string", "description": "Fichero de intención del que sale (intent.md)." }
+      }
+    },
+    "titulo": { "type": "string", "description": "El título # de spec.md." },
+    "resumen": { "$ref": "#/$defs/markdown", "description": "Qué es y para quién." },
+    "problema": { "$ref": "#/$defs/markdown", "description": "Qué duele hoy." },
+    "actores": { "type": "array", "items": { "$ref": "#/$defs/actor" } },
+    "requisitos": { "type": "array", "items": { "$ref": "#/$defs/requisito" } },
+    "datos": {
+      "description": "Sección «Entidades»: las entidades con sus reglas y operaciones, y los diagramas parciales de datos.",
+      "type": "object",
+      "required": ["entidades"],
+      "additionalProperties": false,
+      "properties": {
+        "texto": { "$ref": "#/$defs/markdown", "description": "Texto libre antes de las entidades." },
+        "entidades": { "type": "array", "items": { "$ref": "#/$defs/entidad" } },
+        "textoDiagramas": { "$ref": "#/$defs/markdown", "description": "Texto libre antes de los diagramas parciales." },
+        "diagramas": {
+          "description": "Diagramas parciales de datos. El diagrama completo no se declara: siempre existe.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/diagramaDatos" }
+        }
+      }
+    },
+    "estados": {
+      "description": "Ciclo de vida de las entidades que lo tienen. La entidad debe tener un campo enum con exactamente estos estados.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/estados" }
+    },
+    "casosUso": { "type": "array", "items": { "$ref": "#/$defs/casoUso" } },
+    "pantallas": {
+      "description": "Secciones «Breadboards» y «Pantallas» juntas: cada pantalla lleva sus affordances (breadboard), su boceto (wireframe) y sus RUI.",
+      "type": "object",
+      "required": ["lista"],
+      "additionalProperties": false,
+      "properties": {
+        "texto": { "$ref": "#/$defs/markdown" },
+        "lista": { "type": "array", "items": { "$ref": "#/$defs/pantalla" } },
+        "textoDiagramas": { "$ref": "#/$defs/markdown" },
+        "diagramas": {
+          "description": "Diagramas parciales de pantallas. El completo siempre existe.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/diagramaPantallas" }
+        }
+      }
+    },
+    "supuestos": { "type": "array", "items": { "$ref": "#/$defs/pendiente", "properties": { "id": { "$ref": "#/$defs/idS" } } } },
+    "preguntas": { "type": "array", "items": { "$ref": "#/$defs/pendiente", "properties": { "id": { "$ref": "#/$defs/idQ" } } } },
+    "vista": { "$ref": "#/$defs/vista" }
+  },
+
+  "$defs": {
+    "markdown": { "type": "string", "description": "Markdown (puede tener varios párrafos separados por una línea en blanco)." },
+    "texto": { "type": "string", "minLength": 1 },
+    "idR": { "type": "string", "pattern": "^R-\\d{2}$" },
+    "idRES": { "type": "string", "pattern": "^RES-\\d{2}$" },
+    "idCC": { "type": "string", "pattern": "^CC-\\d{2}$" },
+    "idVAL": { "type": "string", "pattern": "^VAL-\\d{2}$" },
+    "idRN": { "type": "string", "pattern": "^RN-\\d{2}$" },
+    "idRUI": { "type": "string", "pattern": "^RUI-\\d{2}$" },
+    "idCU": { "type": "string", "pattern": "^CU-\\d{2}$" },
+    "idESC": { "type": "string", "pattern": "^ESC-\\d{2}$" },
+    "idP": { "type": "string", "pattern": "^P-\\d{2}$" },
+    "idS": { "type": "string", "pattern": "^S-\\d{2}$" },
+    "idQ": { "type": "string", "pattern": "^Q-\\d{2}$" },
+    "idRegla": { "type": "string", "pattern": "^(RES|CC|VAL|RN|RUI)-\\d{2}$" },
+    "nombreEntidad": { "type": "string", "pattern": "^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ0-9]*$", "description": "Nombre de una entidad (Cuenta, Retencion…)." },
+    "requisitos": { "type": "array", "items": { "$ref": "#/$defs/idR" }, "uniqueItems": true, "description": "Requisitos que cubre." },
+    "ejemplos": { "type": "array", "items": { "$ref": "#/$defs/texto" } },
+
+    "actor": {
+      "type": "object",
+      "required": ["nombre", "icono"],
+      "additionalProperties": false,
+      "properties": {
+        "nombre": { "$ref": "#/$defs/texto" },
+        "icono": { "enum": ["persona", "empresa", "sistema"] },
+        "identifica": { "type": "string", "description": "Con qué se identifica (DNI, CIF…)." },
+        "externo": { "type": "boolean", "default": false, "description": "Sistema externo sin pantallas (VISA)." },
+        "puede": { "type": "array", "items": { "$ref": "#/$defs/idCU" }, "description": "Casos de uso que hace." },
+        "nota": { "type": "string" }
+      }
+    },
+
+    "requisito": {
+      "type": "object",
+      "required": ["id", "texto", "prioridad"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/idR" },
+        "texto": { "$ref": "#/$defs/texto" },
+        "prioridad": { "enum": ["imprescindible", "deseable", "fuera de alcance"] }
+      }
+    },
+
+    "entidad": {
+      "description": "Un modelo con sus operaciones, como una clase.",
+      "type": "object",
+      "required": ["nombre", "campos"],
+      "additionalProperties": false,
+      "properties": {
+        "nombre": { "$ref": "#/$defs/nombreEntidad" },
+        "descripcion": { "type": "string" },
+        "campos": { "type": "array", "items": { "$ref": "#/$defs/campo" } },
+        "relaciones": { "type": "array", "items": { "$ref": "#/$defs/relacion" } },
+        "restricciones": { "type": "array", "items": { "$ref": "#/$defs/RES" } },
+        "calculados": { "type": "array", "items": { "$ref": "#/$defs/CC" } },
+        "operaciones": {
+          "description": "Las básicas (Crear, Leer, Modificar, Borrar) y las propias del dominio (Cerrar, Cobrar…). Una básica que no aparece no se permite.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/operacion" }
+        }
+      }
+    },
+
+    "campo": {
+      "type": "object",
+      "required": ["nombre", "tipo"],
+      "additionalProperties": false,
+      "properties": {
+        "nombre": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9]*$" },
+        "tipo": { "enum": ["entero", "decimal", "texto", "fecha", "fecha-hora", "booleano", "enum"] },
+        "tamano": { "type": "integer", "minimum": 1, "description": "texto(24) → 24; decimal(2) → 2 decimales." },
+        "valores": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }, "minItems": 1, "uniqueItems": true, "description": "Solo para tipo enum." },
+        "obligatorio": { "type": "boolean", "default": false },
+        "calculado": { "type": "boolean", "default": false, "description": "Lo pone el sistema (su CC lo explica)." },
+        "autogenerado": { "type": "boolean", "default": false },
+        "unico": { "type": "boolean", "default": false },
+        "condiciones": { "type": "array", "items": { "type": "string" }, "description": "Otras condiciones del tipo, p. ej. \"> 0\"." },
+        "nota": { "type": "string", "description": "Lo que va tras « — » en spec.md." }
+      },
+      "if": { "properties": { "tipo": { "const": "enum" } } },
+      "then": { "required": ["valores"] },
+      "else": { "not": { "required": ["valores"] } }
+    },
+
+    "relacion": {
+      "type": "object",
+      "required": ["verbo", "cardinalidad", "destino"],
+      "additionalProperties": false,
+      "properties": {
+        "verbo": { "type": "string", "description": "tiene, pertenece a, viene de…" },
+        "cardinalidad": { "type": "string", "pattern": "^(\\d+|N)(\\.\\.(\\d+|N))?$", "description": "1, 0..1, 0..N, 1..2…" },
+        "destino": { "$ref": "#/$defs/nombreEntidad" }
+      }
+    },
+
+    "reglaBase": {
+      "type": "object",
+      "required": ["id", "texto"],
+      "properties": {
+        "texto": { "$ref": "#/$defs/texto" },
+        "ejemplos": { "$ref": "#/$defs/ejemplos" },
+        "requisitos": { "$ref": "#/$defs/requisitos" }
+      }
+    },
+    "RES": {
+      "description": "Restricción: se cumple siempre, en todas las operaciones de la entidad.",
+      "allOf": [{ "$ref": "#/$defs/reglaBase" }],
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/idRES" },
+        "campo": { "type": "string", "description": "Si la regla sale junto a un campo en «Datos»." },
+        "mensaje": { "type": "string" }
+      }
+    },
+    "CC": {
+      "description": "Campo calculado: lo pone el sistema; nadie lo escribe. «texto» es el nombre del campo.",
+      "allOf": [{ "$ref": "#/$defs/reglaBase" }],
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/idCC" },
+        "cuando": { "type": "string" },
+        "calculo": { "type": "string" }
+      }
+    },
+    "VAL": {
+      "description": "Validación: se comprueba antes de la operación; si falla no cambia nada y se muestra «mensaje».",
+      "allOf": [{ "$ref": "#/$defs/reglaBase" }],
+      "required": ["mensaje"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/idVAL" },
+        "campo": { "type": "string" },
+        "mensaje": { "type": "string", "description": "Literal. Puede llevar {variables}, o ser un código (SALDO_INSUFICIENTE) si el actor es un sistema." }
+      }
+    },
+    "RN": {
+      "description": "Regla de negocio: lo que el sistema hace después de una operación aceptada; nunca bloquea.",
+      "allOf": [{ "$ref": "#/$defs/reglaBase" }],
+      "unevaluatedProperties": false,
+      "properties": { "id": { "$ref": "#/$defs/idRN" } }
+    },
+    "RUI": {
+      "description": "Regla de pantalla: solo cambia lo que se ve.",
+      "allOf": [{ "$ref": "#/$defs/reglaBase" }],
+      "unevaluatedProperties": false,
+      "properties": { "id": { "$ref": "#/$defs/idRUI" } }
+    },
+
+    "operacion": {
+      "description": "«Entidad · Operación». Con «noSePermite» declara que no se permite y por qué (no lleva nada más).",
+      "type": "object",
+      "required": ["nombre"],
+      "additionalProperties": false,
+      "properties": {
+        "nombre": { "type": "string", "description": "Crear, Leer, Modificar, Borrar o una propia del dominio (Cerrar, Cobrar…)." },
+        "actor": { "type": "string", "description": "Quién la hace (un actor, «Cliente», o un texto como «el sistema, nunca el cliente»)." },
+        "requisitos": { "$ref": "#/$defs/requisitos" },
+        "envia": {
+          "description": "Lista cerrada de campos que puede mandar la pantalla.",
+          "type": "object",
+          "required": ["campos"],
+          "additionalProperties": false,
+          "properties": {
+            "campos": { "type": "array", "items": { "type": "string" } },
+            "nota": { "type": "string" }
+          }
+        },
+        "alcance": { "type": "string", "description": "Qué registros ve cada actor (sobre todo en Leer)." },
+        "valida": { "type": "array", "items": { "$ref": "#/$defs/VAL" } },
+        "hace": { "type": "array", "items": { "$ref": "#/$defs/RN" } },
+        "noSePermite": { "type": "string", "description": "Motivo por el que no se permite." }
+      },
+      "if": { "required": ["noSePermite"] },
+      "then": { "properties": { "nombre": true, "noSePermite": true }, "propertyNames": { "enum": ["nombre", "noSePermite"] } }
+    },
+
+    "diagramaDatos": {
+      "type": "object",
+      "required": ["nombre", "entidades"],
+      "additionalProperties": false,
+      "properties": {
+        "nombre": { "$ref": "#/$defs/texto" },
+        "entidades": { "type": "array", "items": { "$ref": "#/$defs/nombreEntidad" }, "minItems": 1, "uniqueItems": true }
+      }
+    },
+    "diagramaPantallas": {
+      "type": "object",
+      "required": ["nombre", "pantallas"],
+      "additionalProperties": false,
+      "properties": {
+        "nombre": { "$ref": "#/$defs/texto" },
+        "pantallas": { "type": "array", "items": { "$ref": "#/$defs/idP" }, "minItems": 1, "uniqueItems": true }
+      }
+    },
+
+    "estados": {
+      "type": "object",
+      "required": ["entidad", "transiciones"],
+      "additionalProperties": false,
+      "properties": {
+        "entidad": { "$ref": "#/$defs/nombreEntidad" },
+        "transiciones": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["desde", "hasta"],
+            "additionalProperties": false,
+            "properties": {
+              "desde": { "type": "string", "description": "Nombre del estado o \"[*]\" (inicio)." },
+              "hasta": { "type": "string", "description": "Nombre del estado o \"[*]\" (fin)." },
+              "etiqueta": { "type": "string" },
+              "guarda": { "type": "string", "description": "Condición entre corchetes: [saldo = 0 y sin retenciones]." }
+            }
+          }
+        }
+      }
+    },
+
+    "paso": {
+      "description": "Un paso de un caso de uso o de un escenario.",
+      "type": "object",
+      "required": ["n", "texto"],
+      "additionalProperties": false,
+      "properties": {
+        "n": { "type": "string", "pattern": "^\\d+[b-z]?$", "description": "1, 2, 3… En las alternativas, el paso del que salen y una letra desde la b (2b). La rama principal «2a» la deduce la vista." },
+        "texto": { "$ref": "#/$defs/texto" },
+        "pantalla": { "$ref": "#/$defs/idP", "description": "-> P-nn: a qué pantalla lleva (o en cuál ocurre, si el paso no es pulsar/tocar/seleccionar)." },
+        "operacion": { "$ref": "#/$defs/refOperacion" },
+        "reglas": { "type": "array", "items": { "$ref": "#/$defs/idRegla" }, "description": "[VAL-nn] explícitas en el paso." }
+      }
+    },
+    "refOperacion": {
+      "description": "[Entidad.Operación] que dispara el paso.",
+      "type": "object",
+      "required": ["entidad", "operacion"],
+      "additionalProperties": false,
+      "properties": {
+        "entidad": { "$ref": "#/$defs/nombreEntidad" },
+        "operacion": { "type": "string" }
+      }
+    },
+    "espera": {
+      "description": "Lo que se tiene que ver al final de un escenario.",
+      "type": "object",
+      "required": ["texto"],
+      "additionalProperties": false,
+      "properties": {
+        "texto": { "$ref": "#/$defs/texto" },
+        "pantalla": { "$ref": "#/$defs/idP" }
+      }
+    },
+
+    "casoUso": {
+      "type": "object",
+      "required": ["id", "nombre", "actor", "pantallas", "pasos"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/idCU" },
+        "nombre": { "$ref": "#/$defs/texto" },
+        "actor": { "type": "string" },
+        "requisitos": { "$ref": "#/$defs/requisitos" },
+        "pantallas": { "type": "array", "items": { "$ref": "#/$defs/idP" }, "minItems": 1 },
+        "pasos": { "type": "array", "items": { "$ref": "#/$defs/paso" }, "minItems": 1 },
+        "alternativas": { "type": "array", "items": { "allOf": [{ "$ref": "#/$defs/paso" }], "properties": { "n": { "pattern": "^\\d+[b-z]$" } } } },
+        "escenarios": { "type": "array", "items": { "$ref": "#/$defs/escenario" }, "description": "Con datos concretos; entre todos son la definición de «hecho»." }
+      }
+    },
+    "escenario": {
+      "type": "object",
+      "required": ["id", "nombre", "tipo", "partida", "pasos", "espera"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/idESC" },
+        "nombre": { "$ref": "#/$defs/texto" },
+        "tipo": { "enum": ["feliz", "error", "alternativa", "pantalla"] },
+        "prueba": { "type": "array", "items": { "$ref": "#/$defs/idRegla" }, "uniqueItems": true, "description": "Reglas que demuestra." },
+        "partida": { "$ref": "#/$defs/texto" },
+        "pasos": { "type": "array", "items": { "$ref": "#/$defs/paso" }, "minItems": 1 },
+        "espera": { "type": "array", "items": { "$ref": "#/$defs/espera" }, "minItems": 1 }
+      }
+    },
+
+    "pantalla": {
+      "type": "object",
+      "required": ["id", "nombre"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/idP" },
+        "nombre": { "$ref": "#/$defs/texto" },
+        "sistema": { "type": "string", "description": "Si está, no es una pantalla sino la cola de peticiones de ese actor (VISA): se dibuja sin marco de ventana." },
+        "dialogo": { "type": "string", "description": "Si está, la pantalla es un diálogo con este título." },
+        "datos": { "type": "array", "items": { "$ref": "#/$defs/nombreEntidad" }, "description": "Entidades que usa. Si falta, se deducen de las reglas de sus pasos." },
+        "affordances": { "type": "array", "items": { "$ref": "#/$defs/affordance" }, "description": "Lo que el usuario puede hacer (breadboard)." },
+        "filas": { "type": "array", "items": { "$ref": "#/$defs/fila" }, "description": "Boceto (wireframe). Si hay pestañas, lo común a todas." },
+        "pestanas": {
+          "type": "array",
+          "description": "Lo que solo se ve con cada pestaña elegida.",
+          "items": {
+            "type": "object",
+            "required": ["nombre", "filas"],
+            "additionalProperties": false,
+            "properties": {
+              "nombre": { "$ref": "#/$defs/texto" },
+              "filas": { "type": "array", "items": { "$ref": "#/$defs/fila" } }
+            }
+          }
+        },
+        "ui": { "type": "array", "items": { "$ref": "#/$defs/RUI" } }
+      }
+    },
+    "affordance": {
+      "type": "object",
+      "required": ["nombre"],
+      "additionalProperties": false,
+      "properties": {
+        "nombre": { "$ref": "#/$defs/texto" },
+        "campo": { "type": "boolean", "default": false, "description": "Es un campo de entrada." },
+        "detalle": { "type": "string", "description": "Texto libre tras el nombre (p. ej. las pestañas que tiene)." },
+        "destino": { "$ref": "#/$defs/idP" }
+      }
+    },
+    "fila": {
+      "description": "Una fila del boceto: lista de columnas (el | de spec.md); cada columna, lista de componentes.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/componente" } }
+    },
+    "componente": {
+      "type": "object",
+      "required": ["tipo"],
+      "additionalProperties": false,
+      "properties": {
+        "tipo": { "enum": ["titulo", "texto", "nota", "boton", "enlace", "campo", "area", "editor", "selector", "check", "dato", "tabla", "lista", "tarjeta", "imagen", "menu", "pestanas", "dialogo", "cola"] },
+        "textos": { "type": "array", "items": { "type": "string" }, "description": "Los textos entre comillas, en orden (columnas de una tabla, pestañas, peticiones de una cola…)." },
+        "alto": { "type": "integer", "minimum": 1, "description": "Altura relativa." },
+        "destino": { "$ref": "#/$defs/idP" }
+      }
+    },
+
+    "pendiente": {
+      "description": "Supuesto (S-nn) o pregunta abierta (Q-nn).",
+      "type": "object",
+      "required": ["id", "texto"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "texto": { "$ref": "#/$defs/texto" }
+      }
+    },
+
+    "punto": {
+      "type": "object",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": { "x": { "type": "integer" }, "y": { "type": "integer" } }
+    },
+    "marca": {
+      "type": "object",
+      "required": ["huella", "fecha"],
+      "additionalProperties": false,
+      "properties": {
+        "huella": { "type": "string", "pattern": "^[0-9a-f]{8}$", "description": "FNV-1a de 32 bits del texto que cubre el check (ver FORMATOS.md). Si ya no coincide, el check cae." },
+        "fecha": { "type": "string", "format": "date" }
+      }
+    },
+    "vista": {
+      "description": "Lo que hace la PERSONA en la vista, no Claude. Claude no lo toca nunca y, al regenerar spec.json desde spec.md, se conserva tal cual. La vista HTML parte de aquí y «Exportar spec.json» lo devuelve al día.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "posiciones": {
+          "description": "Cajas que la persona ha movido, por diagrama. Clave del diagrama: \"diagramas-entidades\" (completo), \"diagramas-entidades/<nombre>\", \"diagramas-pantallas\" (completo), \"diagramas-pantallas/<nombre>\" o \"estados/<Entidad>\". Dentro, por nodo (entidad, P-nn o estado; \"__start\" y \"__end\" son el inicio y el fin de un diagrama de estados): su esquina superior izquierda en px. Un diagrama sin entrada usa la colocación automática; un nodo sin entrada, también.",
+          "type": "object",
+          "propertyNames": { "pattern": "^diagramas-(entidades|pantallas)(/.+)?$|^estados/.+$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "$ref": "#/$defs/punto" }
+          }
+        },
+        "revisado": {
+          "description": "Checks de revisado: por cada pieza marcada, la huella de lo que cubría al marcarla. Claves: seccion:Resumen, seccion:Problema, actor:<nombre>, R-nn, entidad:<Entidad>, accion:<Entidad>.<Operación>, RES/CC/VAL/RN/RUI-nn, estados:<Entidad>, CU-nn, flujo:CU-nn, ESC-nn, P-nn, diagrama:entidades, diagrama:entidades/<nombre>, diagrama:pantallas, diagrama:pantallas/<nombre>.",
+          "type": "object",
+          "propertyNames": { "pattern": "^(seccion|actor|entidad|accion|estados|flujo):.+$|^diagrama:(entidades|pantallas)(/.+)?$|^(R|RES|CC|VAL|RN|RUI|CU|ESC|P)-\\d{2}$" },
+          "additionalProperties": { "$ref": "#/$defs/marca" }
+        },
+        "pendiente": {
+          "description": "Supuestos y preguntas que la persona ya ha confirmado, corregido o respondido (enviado a Claude) y aún no se han incorporado. Su check automático.",
+          "type": "object",
+          "propertyNames": { "pattern": "^(S|Q)-\\d{2}$" },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["huella", "decision"],
+            "additionalProperties": false,
+            "properties": {
+              "huella": { "type": "string", "pattern": "^[0-9a-f]{8}$", "description": "Del texto del supuesto o pregunta: si cambia, vuelve a estar sin decidir." },
+              "decision": { "enum": ["confirmado", "corregido", "respondido"] },
+              "texto": { "type": "string", "description": "La corrección o la respuesta enviada." }
+            }
+          }
+        }
+      }
+    }
+  }
+}

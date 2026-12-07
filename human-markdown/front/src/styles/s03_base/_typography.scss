@@ -1,0 +1,31 @@
+html {
+  font-family: var(--mlt-sys-font-default);
+  font-size: var(--mlt-sys-font-size-6);
+  line-height: var(--mlt-sys-line-height-normal);
+  color: var(--mlt-sys-color-pizarra-1);
+}
+
+h1 {
+  font-size: var(--mlt-sys-font-size-9);
+  font-weight: var(--mlt-sys-font-weight-bold);
+}
+
+h2 {
+  font-size: var(--mlt-sys-font-size-8);
+  font-weight: var(--mlt-sys-font-weight-bold);
+}
+
+h3,
+h4 {
+  font-size: var(--mlt-sys-font-size-5);
+  font-weight: var(--mlt-sys-font-weight-bold);
+}
+
+b,
+strong {
+  font-weight: var(--mlt-sys-font-weight-bold);
+}
+
+code {
+  font-size: var(--mlt-sys-font-size-3);
+}

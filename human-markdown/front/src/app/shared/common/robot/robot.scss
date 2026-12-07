@@ -1,0 +1,11 @@
+// Solo posición: el aspecto del botón es del diseño gráfico. El bloque es el host (`c-robot`), por eso los tokens van en :host.
+:host {
+  // Tokens de diseño
+  // Por encima de los diálogos de Material (z-index 1000): el robot sale también dentro de ellos
+  --robot-sobre-z-index: var(--mlt-sys-z-index-robot);
+}
+
+.c-robot__sobre {
+  position: fixed;
+  z-index: var(--robot-sobre-z-index);
+}

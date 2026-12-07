@@ -1,0 +1,63 @@
+// Título de una vista (h1) o de una sección (h2) con icono opcional y subtítulo (`h1`, `h2` y `.sub` del prototipo).
+// El `<b>` que se proyecta en el subtítulo pertenece a la página, no a este componente, y la encapsulación emulada
+// no deja estilarlo sin `::ng-deep`: se queda con el color del subtítulo y el peso global de `b`.
+
+:host {
+  // Los márgenes van en el host para que un padre pueda redefinirlos (p. ej. una cabecera con el título en una fila)
+  --titulo-margin-bottom: var(--mlt-sys-margin-2);
+  --titulo-subtitulo-margin-bottom: var(--mlt-sys-margin-9);
+
+  display: block;
+}
+
+.c-titulo {
+  // Tokens de diseño
+  --titulo-font-size-nivel-1: var(--mlt-sys-font-size-9);
+  --titulo-font-size-nivel-2: var(--mlt-sys-font-size-8);
+  --titulo-font-weight: var(--mlt-sys-font-weight-bold);
+  --titulo-icono-size: var(--mlt-sys-icon-size-5);
+  --titulo-icono-color: var(--mlt-sys-color-principal-4);
+  --titulo-icono-margin-right: var(--mlt-sys-margin-1);
+  --titulo-subtitulo-color: var(--mlt-sys-color-pizarra-5);
+  --titulo-subtitulo-font-size: var(--mlt-sys-font-size-6);
+  --titulo-subtitulo-line-height: var(--mlt-sys-line-height-normal);
+
+  // Estado privado: nivel 2 por defecto
+  --titulo-privateState-font-size: var(--titulo-font-size-nivel-2);
+
+  &__encabezado {
+    margin: 0 0 var(--titulo-margin-bottom);
+    font-size: var(--titulo-privateState-font-size);
+    font-weight: var(--titulo-font-weight);
+
+    mat-icon {
+      width: var(--titulo-icono-size);
+      height: var(--titulo-icono-size);
+      margin-right: var(--titulo-icono-margin-right);
+      font-size: var(--titulo-icono-size);
+      color: var(--titulo-icono-color);
+      vertical-align: middle;
+    }
+  }
+
+  &__subtitulo {
+    margin: 0 0 var(--titulo-subtitulo-margin-bottom);
+    font-size: var(--titulo-subtitulo-font-size);
+    line-height: var(--titulo-subtitulo-line-height);
+    color: var(--titulo-subtitulo-color);
+
+    // Sin descripción ni contenido proyectado el párrafo está vacío y no debe dejar hueco bajo el título
+    &:empty {
+      display: none;
+    }
+  }
+
+  // Los modificadores solo cambian el estado privado
+  &--nivel-1 {
+    --titulo-privateState-font-size: var(--titulo-font-size-nivel-1);
+  }
+
+  &--nivel-2 {
+    --titulo-privateState-font-size: var(--titulo-font-size-nivel-2);
+  }
+}

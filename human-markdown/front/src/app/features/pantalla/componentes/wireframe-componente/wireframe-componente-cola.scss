@@ -1,0 +1,106 @@
+// La cola de mensajes del boceto (sobres, flecha y motor). Tercera hoja de `mlt-wireframe-componente` (ver wireframe-componente.scss).
+@use 'wireframe-comun';
+
+:host {
+  // Tokens de diseño
+  --wireframe-font-size-9: var(--mlt-sys-font-size-9);
+  --wireframe-font-size-motor: 46px; // medida del prototipo, sin token de sistema
+  --wireframe-sobre-ancho: 40px; // medida del prototipo, sin token de sistema
+  --wireframe-sobre-alto: 38px; // medida del prototipo, sin token de sistema
+  --wireframe-motor: 104px; // medida del prototipo, sin token de sistema
+  --wireframe-flecha-ancho: var(--mlt-sys-width-7);
+  --wireframe-borde-medio: var(--mlt-sys-border-width-medio);
+}
+
+.c-wireframe {
+  // La cola de mensajes del actor «sistema»: sobres en un tubo, una flecha y el motor que los atiende
+  &__cola {
+    @extend %columna;
+    gap: var(--wireframe-espacio-4);
+    padding: var(--wireframe-espacio-5) 0 var(--wireframe-espacio-3);
+  }
+
+  &__cola-fila {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--wireframe-espacio-4);
+    min-width: 0;
+  }
+
+  &__cola-tubo {
+    display: flex;
+    min-width: 0;
+    gap: var(--wireframe-espacio-4);
+    overflow: hidden;
+    padding: var(--wireframe-espacio-6) var(--wireframe-espacio-6) var(--wireframe-espacio-6) var(--wireframe-espacio-5);
+    background: var(--wireframe-lleno);
+    border-block: var(--wireframe-borde-grueso) solid var(--wireframe-tenue);
+  }
+
+  &__sobre {
+    // Estado privado: el sobre que se atiende tiene el borde oscuro
+    --wireframe-privateState-borde-sobre: var(--wireframe-medio);
+
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--wireframe-sobre-ancho);
+    height: var(--wireframe-sobre-alto);
+    background: var(--wireframe-lleno);
+    border: var(--wireframe-borde-medio) solid var(--wireframe-privateState-borde-sobre);
+    border-radius: var(--wireframe-radio-3);
+    color: var(--wireframe-tenue);
+    font-size: var(--wireframe-font-size-9);
+
+    &--activo {
+      --wireframe-privateState-borde-sobre: var(--wireframe-tinta);
+    }
+  }
+
+  // Línea con una punta de flecha al final
+  &__flecha {
+    position: relative;
+    flex: 0 0 var(--wireframe-flecha-ancho);
+    height: var(--wireframe-borde-grueso);
+    background: var(--wireframe-medio);
+
+    &::after {
+      content: '▶';
+      position: absolute;
+      top: 50%;
+      right: calc(-1 * var(--wireframe-espacio-2));
+      translate: 0 -50%;
+      color: var(--wireframe-medio);
+      font-size: var(--wireframe-font-size-3);
+      line-height: 0;
+    }
+  }
+
+  &__motor {
+    @extend %columna;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--wireframe-motor);
+    height: var(--wireframe-motor);
+    background: var(--wireframe-lleno);
+    border: var(--wireframe-borde-grueso) solid var(--wireframe-medio);
+    border-radius: 50%;
+    text-align: center;
+  }
+
+  &__motor-icono {
+    font-size: var(--wireframe-font-size-motor);
+  }
+
+  &__motor-texto {
+    padding: 0 var(--wireframe-espacio-2);
+    font-size: var(--wireframe-font-size-2);
+    font-weight: var(--wireframe-peso-seminegrita);
+  }
+
+  &__cola-pie {
+    text-align: center;
+  }
+}

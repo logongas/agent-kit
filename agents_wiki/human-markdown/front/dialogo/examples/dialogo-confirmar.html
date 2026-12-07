@@ -1,0 +1,7 @@
+<mlt-dialogo [titulo]="data.titulo">
+  <p>{{ data.texto }}</p>
+  <div class="l-flex l-flex--justify-content-flex-end l-flex--gap-3">
+    <button matButton type="button" [mat-dialog-close]="false">Cancelar</button>
+    <button matButton="filled" type="button" [mat-dialog-close]="true">Aceptar</button>
+  </div>
+</mlt-dialogo>

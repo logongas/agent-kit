@@ -1,0 +1,23 @@
+// Lista de mensajes de error, sin viñetas.
+.c-mensajes {
+  // Tokens de diseño
+  --mensajes-font-family: var(--mlt-sys-font-default);
+  --mensajes-font-size: var(--mlt-sys-font-size-5);
+  --mensajes-line-height: var(--mlt-sys-line-height-normal);
+  --mensajes-color: var(--mlt-sys-color-peligroso-3);
+  --mensajes-padding-left: var(--mlt-sys-padding-0);
+  --mensajes-item-separacion: var(--mlt-sys-margin-2);
+
+  // Propiedades
+  margin: 0;
+  padding: 0 0 0 var(--mensajes-padding-left);
+  list-style: none;
+  font-family: var(--mensajes-font-family);
+  font-size: var(--mensajes-font-size);
+  line-height: var(--mensajes-line-height);
+  color: var(--mensajes-color);
+
+  &__item + &__item {
+    margin-top: var(--mensajes-item-separacion);
+  }
+}

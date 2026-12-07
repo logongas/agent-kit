@@ -1,0 +1,31 @@
+<mat-card
+  class="c-tarjeta c-tarjeta--{{ tono() }}"
+  [class.c-tarjeta--borde-izquierdo]="borde() === 'izquierdo'"
+  [class.c-tarjeta--borde-superior]="borde() === 'superior'"
+  [class.c-tarjeta--discontinua]="discontinua()"
+  [class.c-tarjeta--pulsable]="pulsable()"
+>
+  @if (titulo() || icono() || plegable()) {
+    <div class="c-tarjeta__cabecera l-flex l-flex--align-items-center">
+      <ng-content select="[inicio]" />
+      @if (icono()) {
+        <mat-icon class="c-tarjeta__icono">{{ icono() }}</mat-icon>
+      }
+      <span class="c-tarjeta__titulo l-flex__area--grow">{{ titulo() }}</span>
+      <ng-content select="[acciones]" />
+      @if (plegable()) {
+        <button type="button" class="c-tarjeta__plegar" [attr.aria-expanded]="!plegada()" [attr.aria-label]="plegada() ? 'Desplegar' : 'Plegar'" (click)="alternar(); $event.stopPropagation()">
+          <mat-icon>{{ plegada() ? 'expand_more' : 'expand_less' }}</mat-icon>
+        </button>
+      }
+    </div>
+  } @else {
+    <ng-content select="[inicio]" />
+    <ng-content select="[acciones]" />
+  }
+  @if (!plegable() || !plegada()) {
+    <mat-card-content class="c-tarjeta__contenido">
+      <ng-content />
+    </mat-card-content>
+  }
+</mat-card>

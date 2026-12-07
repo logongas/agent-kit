@@ -1,0 +1,24 @@
+<mlt-cabecera (menuPulsado)="abierto.set(!abierto())" />
+<mat-sidenav-container class="c-main-layout">
+  <mat-sidenav [mode]="modo()" [opened]="escritorio() || abierto()" (closedStart)="abierto.set(false)">
+    <mlt-recurso [recurso]="spec.recurso">
+      @if (spec.modelo()) {
+        <mlt-menu-lateral />
+      }
+    </mlt-recurso>
+  </mat-sidenav>
+  <mat-sidenav-content class="c-main-layout__contenido">
+    <main class="c-main-layout__pagina">
+      <mlt-recurso [recurso]="spec.recurso">
+        @if (spec.modelo()) {
+          <router-outlet />
+        }
+      </mlt-recurso>
+    </main>
+    <mlt-pie />
+  </mat-sidenav-content>
+</mat-sidenav-container>
+<!-- Fuera del contenedor: mat-sidenav-content crea un contexto de apilamiento (z-index 1) y el robot quedaría atrapado en él. El overlay de los diálogos usa z-index 1000 sin popover (app.config.ts), así que el robot (1100) se pinta sobre el diálogo -->
+@if (spec.modelo() && robotActivo()) {
+  <mlt-robot />
+}

@@ -1,0 +1,14 @@
+// El snackbar de Material para toda la app: oscuro, como el aviso del prototipo (ADR-02).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.snack-bar-overrides(
+    (
+      container-color: var(--mlt-sys-color-pizarra-1),
+      supporting-text-color: var(--mlt-sys-color-blanco-9),
+      container-shape: var(--mlt-sys-border-radius-6),
+      button-color: var(--mlt-sys-color-principal-7),
+      supporting-text-size: var(--mlt-sys-font-size-5),
+    )
+  );
+}

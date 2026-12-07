@@ -1,0 +1,14 @@
+// La barra de progreso de Material para toda la app (ADR-02).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.progress-bar-overrides(
+    (
+      active-indicator-color: var(--mlt-sys-color-principal-4),
+      track-color: var(--mlt-sys-color-principal-9),
+      active-indicator-height: var(--mlt-sys-width-2),
+      track-height: var(--mlt-sys-width-2),
+      track-shape: var(--mlt-sys-border-radius-8),
+    )
+  );
+}

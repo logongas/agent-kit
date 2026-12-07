@@ -1,0 +1,52 @@
+// La lista de campos de la caja de una entidad (nombre · tipo) en monoespaciada. Segunda hoja de `mlt-diagrama-entidades` (ver diagrama-entidades.scss).
+.c-diagrama-entidades {
+  // Tokens de diseño
+  --diagrama-entidades-campos-padding-vertical: var(--mlt-sys-padding-3);
+  --diagrama-entidades-campos-font-family: var(--mlt-sys-font-monospace);
+  --diagrama-entidades-campos-font-size: var(--mlt-sys-font-size-3);
+  --diagrama-entidades-campo-padding-vertical: var(--mlt-sys-padding-1);
+  --diagrama-entidades-campo-padding-horizontal: var(--mlt-sys-padding-6);
+  --diagrama-entidades-campo-gap: var(--mlt-sys-margin-4);
+  --diagrama-entidades-nombre-color: currentColor;
+  --diagrama-entidades-nombre-color-calculado: var(--mlt-sys-color-pizarra-5);
+  --diagrama-entidades-nombre-font-weight: var(--mlt-sys-font-weight-bold);
+  --diagrama-entidades-tipo-color: var(--mlt-sys-color-pizarra-5);
+
+  // Estado privado: por defecto, un campo normal
+  --diagrama-entidades-privateState-nombre-color: var(--diagrama-entidades-nombre-color);
+  --diagrama-entidades-privateState-nombre-font-style: normal;
+
+  &__campos {
+    margin: 0;
+    padding: var(--diagrama-entidades-campos-padding-vertical) 0;
+    list-style: none;
+    font-family: var(--diagrama-entidades-campos-font-family);
+    font-size: var(--diagrama-entidades-campos-font-size);
+  }
+
+  &__campo {
+    gap: var(--diagrama-entidades-campo-gap);
+    padding: var(--diagrama-entidades-campo-padding-vertical) var(--diagrama-entidades-campo-padding-horizontal);
+
+    // Un campo calculado: nombre en cursiva y apagado
+    &--calculado {
+      --diagrama-entidades-privateState-nombre-color: var(--diagrama-entidades-nombre-color-calculado);
+      --diagrama-entidades-privateState-nombre-font-style: italic;
+    }
+  }
+
+  &__nombre {
+    flex: none;
+    color: var(--diagrama-entidades-privateState-nombre-color);
+    font-style: var(--diagrama-entidades-privateState-nombre-font-style);
+    font-weight: var(--diagrama-entidades-nombre-font-weight);
+    white-space: nowrap;
+  }
+
+  &__tipo {
+    overflow: hidden;
+    color: var(--diagrama-entidades-tipo-color);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

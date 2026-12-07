@@ -1,0 +1,80 @@
+// Segunda hoja del menú lateral (el presupuesto de 4 kB por hoja no cabe en una): los contadores de la derecha y la leyenda de abajo.
+.c-menu-lateral {
+  // Tokens de diseño
+  --menu-lateral-meta-separacion: var(--mlt-sys-margin-2);
+  --menu-lateral-meta-margen-inicio: var(--mlt-sys-margin-3);
+  --menu-lateral-n-padding-vertical: var(--mlt-sys-padding-1);
+  --menu-lateral-n-padding-horizontal: var(--mlt-sys-padding-3);
+  --menu-lateral-n-font-size: var(--mlt-sys-font-size-2);
+  --menu-lateral-n-border-radius: var(--mlt-sys-border-radius-8);
+  --menu-lateral-n-fondo: var(--mlt-sys-color-pizarra-2);
+  --menu-lateral-n-color: var(--mlt-sys-color-pizarra-7);
+  --menu-lateral-n-fondo-activa: color-mix(in srgb, var(--menu-lateral-claro) calc(var(--mlt-sys-opacity-fantasma) * 100%), transparent); // píldora clara translúcida sobre el índigo de la opción activa (texto blanco, 5,2:1)
+  --menu-lateral-n-color-activa: var(--menu-lateral-claro);
+  --menu-lateral-n-aviso-fondo: var(--mlt-sys-color-peligroso-4);
+  --menu-lateral-leyenda-font-size: var(--mlt-sys-font-size-3);
+  --menu-lateral-leyenda-line-height: var(--mlt-sys-line-height-relaxed);
+  --menu-lateral-leyenda-color: var(--mlt-sys-color-pizarra-6);
+  --menu-lateral-leyenda-negrita-color: var(--mlt-sys-color-pizarra-7);
+  --menu-lateral-leyenda-padding: var(--mlt-sys-padding-5);
+  --menu-lateral-leyenda-margen-superior: var(--mlt-sys-margin-9);
+
+  // Estado privado de los contadores: los de una opción normal; la opción activa (`__opcion--activa`) los cambia para que se lean sobre el índigo
+  --menu-lateral-privateState-n-fondo: var(--menu-lateral-n-fondo);
+  --menu-lateral-privateState-n-color: var(--menu-lateral-n-color);
+
+  // El contador de progreso de cada opción (mlt-revision-progreso) sobre el fondo oscuro: se redefinen los tokens del contador que reenvía;
+  // el estado «exito» (verde) se queda. El borde es transparente: el fondo ya llega hasta él.
+  mlt-revision-progreso {
+    --revision-progreso-texto: var(--menu-lateral-privateState-n-color);
+    --revision-progreso-fondo: var(--menu-lateral-privateState-n-fondo);
+    --revision-progreso-borde: transparent;
+  }
+
+  &__opcion--activa {
+    --menu-lateral-privateState-n-fondo: var(--menu-lateral-n-fondo-activa);
+    --menu-lateral-privateState-n-color: var(--menu-lateral-n-color-activa);
+  }
+
+  // Los contadores de la derecha; Material los separa 28 px del nombre y 16 px del borde, y el menú es estrecho (el selector doble gana a Material)
+  .c-menu-lateral__meta {
+    margin-left: var(--menu-lateral-meta-margen-inicio);
+    margin-right: 0;
+  }
+
+  // El progreso y el número, uno junto al otro
+  mlt-revision-progreso:not([hidden]) + .c-menu-lateral__n {
+    margin-left: var(--menu-lateral-meta-separacion);
+  }
+
+  &__n {
+    display: inline-block;
+    padding: var(--menu-lateral-n-padding-vertical) var(--menu-lateral-n-padding-horizontal);
+    border-radius: var(--menu-lateral-n-border-radius);
+    font-size: var(--menu-lateral-n-font-size);
+    background: var(--menu-lateral-privateState-n-fondo);
+    color: var(--menu-lateral-privateState-n-color);
+
+    &--aviso {
+      --menu-lateral-privateState-n-fondo: var(--menu-lateral-n-aviso-fondo);
+      --menu-lateral-privateState-n-color: var(--menu-lateral-claro);
+    }
+  }
+
+  &__leyenda {
+    // El menú no tiene la altura de la ventana (lo envuelve mlt-recurso), así que la leyenda no se pega al fondo con margin-top: auto
+    margin-top: var(--menu-lateral-leyenda-margen-superior);
+    padding: var(--menu-lateral-leyenda-padding);
+    font-size: var(--menu-lateral-leyenda-font-size);
+    line-height: var(--menu-lateral-leyenda-line-height);
+    color: var(--menu-lateral-leyenda-color);
+
+    p {
+      margin: 0;
+    }
+
+    b {
+      color: var(--menu-lateral-leyenda-negrita-color);
+    }
+  }
+}

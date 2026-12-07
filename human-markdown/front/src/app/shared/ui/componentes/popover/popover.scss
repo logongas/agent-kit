@@ -1,0 +1,50 @@
+// El globo de las referencias (.hs-pop del prototipo). Va dentro de un cdkConnectedOverlay, que ya está por encima del resto (z-index 1000).
+.c-popover {
+  // Tokens de diseño
+  --popover-ancho: var(--mlt-sys-ancho-popover);
+  --popover-ancho-maximo: 90vw; // unidad de viewport, sin token de sistema
+  --popover-alto-maximo: 70vh; // unidad de viewport, sin token de sistema
+  --popover-background-color: var(--mlt-sys-color-blanco-9);
+  --popover-color: var(--mlt-sys-color-pizarra-1);
+  --popover-borde-ancho: var(--mlt-sys-border-width-fino);
+  --popover-borde-color: var(--mlt-sys-color-pizarra-8);
+  --popover-radio: var(--mlt-sys-border-radius-6);
+  --popover-sombra: var(--mlt-sys-box-shadow-4);
+  --popover-padding-vertical: var(--mlt-sys-padding-6);
+  --popover-padding-horizontal: var(--mlt-sys-padding-7);
+  --popover-font-size: var(--mlt-sys-font-size-5);
+  --popover-line-height: var(--mlt-sys-line-height-normal);
+  --popover-desplazamiento: var(--mlt-sys-margin-2);
+  --popover-transicion: var(--mlt-sys-transicion-rapida);
+
+  box-sizing: border-box;
+  width: var(--popover-ancho);
+  max-width: var(--popover-ancho-maximo);
+  max-height: var(--popover-alto-maximo);
+  overflow: auto;
+  padding: var(--popover-padding-vertical) var(--popover-padding-horizontal);
+  border: var(--popover-borde-ancho) solid var(--popover-borde-color);
+  border-radius: var(--popover-radio);
+  background-color: var(--popover-background-color);
+  box-shadow: var(--popover-sombra);
+  color: var(--popover-color);
+  font-size: var(--popover-font-size);
+  line-height: var(--popover-line-height);
+  animation: c-popover-entrada var(--popover-transicion);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes c-popover-entrada {
+  from {
+    opacity: 0;
+    transform: translateY(var(--popover-desplazamiento));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

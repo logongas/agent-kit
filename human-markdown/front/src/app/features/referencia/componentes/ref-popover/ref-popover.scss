@@ -1,0 +1,58 @@
+// Contenido de la ficha emergente de una referencia. El contenedor (fondo, borde, sombra) es de `mlt-popover`.
+.c-ref-popover {
+  // Tokens de diseño
+  --ref-popover-tipo-font-size: var(--mlt-sys-font-size-3);
+  --ref-popover-tipo-color: var(--mlt-sys-color-pizarra-5);
+  --ref-popover-titulo-font-weight: var(--mlt-sys-font-weight-bold);
+  --ref-popover-lista-margin: var(--mlt-sys-margin-3) 0;
+  --ref-popover-lista-padding-left: var(--mlt-sys-padding-8);
+  --ref-popover-ejemplo-font-family: var(--mlt-sys-font-monospace);
+  --ref-popover-ejemplo-font-size: var(--mlt-sys-font-size-3);
+  --ref-popover-ejemplo-color: var(--mlt-sys-color-gris-3);
+  --ref-popover-escala-boceto: .82; // medida del prototipo, sin token de sistema
+  --ref-popover-ir-ancho: 100%;
+  --ref-popover-ir-text-align: center;
+
+  &__tipo {
+    font-size: var(--ref-popover-tipo-font-size);
+    color: var(--ref-popover-tipo-color);
+  }
+
+  // El título de la cabecera (el nombre del elemento): el tamaño lo da `mlt-texto` destacado
+  &__titulo {
+    font-weight: var(--ref-popover-titulo-font-weight);
+  }
+
+  &__ejemplos,
+  &__pasos,
+  &__espera {
+    margin: var(--ref-popover-lista-margin);
+    padding-left: var(--ref-popover-lista-padding-left);
+  }
+
+  &__ejemplos li {
+    font-family: var(--ref-popover-ejemplo-font-family);
+    font-size: var(--ref-popover-ejemplo-font-size);
+    color: var(--ref-popover-ejemplo-color);
+  }
+
+  // Mini boceto: se reduce con `transform` (que no cambia el tamaño en el flujo) y el contenedor recorta lo que sobra
+  &__boceto {
+    overflow: hidden;
+  }
+
+  &__pantalla {
+    display: block;
+    width: calc(100% / var(--ref-popover-escala-boceto));
+    transform: scale(var(--ref-popover-escala-boceto));
+    transform-origin: top left;
+  }
+
+  // «Ir a …»: el chip ocupa todo el ancho de la ficha y su texto va centrado (se redefinen los tokens de diseño de `mlt-chip`)
+  &__ir {
+    --chip-ancho: var(--ref-popover-ir-ancho);
+    --chip-text-align: var(--ref-popover-ir-text-align);
+
+    display: block;
+  }
+}

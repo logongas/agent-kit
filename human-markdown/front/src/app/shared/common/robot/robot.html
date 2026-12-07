@@ -1,0 +1,6 @@
+@if (objetivo(); as o) {
+  <div class="c-robot__sobre" [style.left.px]="posicion()?.left" [style.top.px]="posicion()?.top">
+    <mlt-boton-flotante etiqueta="Pedir un cambio a Claude sobre esto" tamano="pequeno" (click)="abrir(o)">🤖</mlt-boton-flotante>
+  </div>
+}
+<mlt-boton-flotante etiqueta="Pedir un cambio a Claude sobre esta vista" posicion="fija" (click)="abrir(null)">🤖</mlt-boton-flotante>

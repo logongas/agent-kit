@@ -1,0 +1,51 @@
+// Diagrama de estados (.st del prototipo): inicio como punto oscuro y fin como diana. Los estados son `mlt-chip` píldora grande con contorno (su aspecto lo da el propio chip).
+// Las cajas y las etiquetas se dibujan dentro de `mlt-diagrama` pero salen de las plantillas de este componente.
+.c-diagrama-estados {
+  // Tokens de diseño
+  --diagrama-estados-marca-color: var(--mlt-sys-color-pizarra-1);
+  --diagrama-estados-marca-color-anillo: var(--mlt-sys-color-blanco-9);
+  --diagrama-estados-marca-forma: 50%;
+  --diagrama-estados-inicio-tamano: 22px; // medida del prototipo, sin token de sistema
+  --diagrama-estados-fin-tamano: 26px; // medida del prototipo, sin token de sistema
+  --diagrama-estados-fin-ancho-borde: var(--mlt-sys-border-width-grueso);
+  --diagrama-estados-fin-ancho-anillo: var(--mlt-sys-width-2);
+  --diagrama-estados-caja-radio: var(--mlt-sys-border-radius-8);
+  --diagrama-estados-guarda-color: var(--mlt-sys-color-pizarra-5);
+  --diagrama-estados-guarda-font-size: var(--mlt-sys-font-size-1);
+
+  // Las cajas del diagrama son píldoras: su anillo de selección y su sombra las siguen
+  mlt-diagrama {
+    --diagrama-caja-radio: var(--diagrama-estados-caja-radio);
+  }
+
+  &__inicio,
+  &__fin {
+    display: block;
+    box-sizing: border-box;
+    border-radius: var(--diagrama-estados-marca-forma);
+    background: var(--diagrama-estados-marca-color);
+
+    // La marca se dibuja aquí; el punto genérico de dentro solo da el significado y no se ve
+    mlt-punto {
+      display: none;
+    }
+  }
+
+  &__inicio {
+    width: var(--diagrama-estados-inicio-tamano);
+    height: var(--diagrama-estados-inicio-tamano);
+  }
+
+  &__fin {
+    width: var(--diagrama-estados-fin-tamano);
+    height: var(--diagrama-estados-fin-tamano);
+    border: var(--diagrama-estados-fin-ancho-borde) solid var(--diagrama-estados-marca-color);
+    box-shadow: inset 0 0 0 var(--diagrama-estados-fin-ancho-anillo) var(--diagrama-estados-marca-color-anillo);
+  }
+
+  &__guarda {
+    font-style: italic;
+    font-size: var(--diagrama-estados-guarda-font-size);
+    color: var(--diagrama-estados-guarda-color);
+  }
+}

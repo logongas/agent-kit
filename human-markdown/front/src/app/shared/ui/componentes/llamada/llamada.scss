@@ -1,0 +1,71 @@
+// Llamada: nota con una barra lateral de color y un fondo suave (la nota de regla o de mensaje del prototipo).
+@use '../../../../../styles/s01_utilities/index' as u;
+
+.c-llamada {
+  // Tokens de diseño
+  --llamada-padding-vertical: var(--mlt-sys-padding-2);
+  --llamada-padding-horizontal: var(--mlt-sys-padding-4);
+  --llamada-border-width: var(--mlt-sys-border-width-grueso);
+  --llamada-border-radius: 0 var(--mlt-sys-border-radius-4) var(--mlt-sys-border-radius-4) 0;
+  --llamada-font-family: var(--mlt-sys-font-default);
+  --llamada-font-family-mono: var(--mlt-sys-font-monospace);
+  --llamada-font-size: var(--mlt-sys-font-size-5);
+  --llamada-font-size-mono: var(--mlt-sys-font-size-3);
+  --llamada-line-height: var(--mlt-sys-line-height-normal);
+  --llamada-color-texto: var(--mlt-sys-color-pizarra-1);
+  --llamada-fondo-suave: var(--mlt-sys-color-pizarra-9);
+  --llamada-color-apagado: var(--mlt-sys-color-pizarra-4);
+  --llamada-prefijo-margin-right: var(--mlt-sys-margin-2);
+
+  // Estado privado: por defecto, el tono neutro, texto normal y barra continua
+  --llamada-privateState-texto: var(--llamada-color-texto);
+  --llamada-privateState-apagado: var(--llamada-color-apagado);
+  --llamada-privateState-fuerte: var(--mlt-sys-tono-neutro-fuerte);
+  --llamada-privateState-fondo: var(--mlt-sys-tono-neutro-fondo);
+  --llamada-privateState-font-family: var(--llamada-font-family);
+  --llamada-privateState-font-size: var(--llamada-font-size);
+  --llamada-privateState-border-style: solid;
+
+  // Propiedades
+  padding: var(--llamada-padding-vertical) var(--llamada-padding-horizontal);
+  border-left: var(--llamada-border-width) var(--llamada-privateState-border-style) var(--llamada-privateState-fuerte);
+  border-radius: var(--llamada-border-radius);
+  background-color: var(--llamada-privateState-fondo);
+  color: var(--llamada-privateState-texto);
+  font-family: var(--llamada-privateState-font-family);
+  font-size: var(--llamada-privateState-font-size);
+  line-height: var(--llamada-line-height);
+
+  // Modificadores: un tono cada uno (el neutro es el de por defecto) y los cambios de forma
+  @include u.tonos-estado('llamada', ('fuerte', 'fondo'), ('neutro',));
+
+  // El tono acento (nota de regla) conserva el fondo gris suave; solo cambia la barra
+  &--acento {
+    --llamada-privateState-fondo: var(--llamada-fondo-suave);
+  }
+
+  // El tono oscuro tiene el fondo oscuro: el texto y lo apagado son los claros del tono (con el texto pizarra-1 del resto no se leería)
+  &--oscuro {
+    --llamada-privateState-texto: var(--mlt-sys-tono-oscuro-texto);
+    --llamada-privateState-apagado: var(--mlt-sys-tono-oscuro-texto);
+  }
+
+  &--mono {
+    --llamada-privateState-font-family: var(--llamada-font-family-mono);
+    --llamada-privateState-font-size: var(--llamada-font-size-mono);
+  }
+
+  &--discontinua {
+    --llamada-privateState-border-style: dashed;
+  }
+
+  // Las comillas y el prefijo son texto apagado
+  &__prefijo,
+  &__comilla {
+    color: var(--llamada-privateState-apagado);
+  }
+
+  &__prefijo {
+    margin-right: var(--llamada-prefijo-margin-right);
+  }
+}

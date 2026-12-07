@@ -1,0 +1,44 @@
+<div
+  class="c-wireframe"
+  [class.c-wireframe--dialogo]="!!pantalla().dialogo"
+  [class.c-wireframe--sistema]="!!pantalla().sistema"
+  [class.c-wireframe--mini]="mini()"
+>
+  @if (pantalla().sistema) {
+    <div class="c-wireframe__sistema-titulo">⚙ Sistema · no es una pantalla</div>
+  } @else if (!mini()) {
+    <div class="c-wireframe__marco l-flex l-flex--align-items-center l-flex--gap-2">
+      <i class="c-wireframe__punto"></i>
+      <i class="c-wireframe__punto"></i>
+      <i class="c-wireframe__punto"></i>
+      <span class="c-wireframe__marco-titulo">{{ pantalla().id }} · {{ pantalla().nombre }}@if (pantalla().pestana) { › {{ pantalla().pestana }} }</span>
+    </div>
+  }
+
+  <ng-template #cuerpo>
+    <div class="c-wireframe__cuerpo l-flex l-flex--direction-column l-flex--gap-4">
+      @for (fila of pantalla().filas; track $index; let f = $index) {
+        <div class="c-wireframe__fila l-flex l-flex--gap-6">
+          @for (columna of fila; track $index; let c = $index) {
+            <div class="c-wireframe__columna l-flex l-flex--wrap l-flex--align-items-center l-flex--gap-4 l-flex__area--grow l-flex__area--min0">
+              @for (componente of columna; track $index; let i = $index) {
+                <mlt-wireframe-componente [componente]="componente" [id]="f + '.' + c + '.' + i" />
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </ng-template>
+
+  @if (pantalla().dialogo) {
+    <div class="c-wireframe__fondo">
+      <div class="c-wireframe__dialogo">
+        <div class="c-wireframe__dialogo-titulo">{{ pantalla().dialogo }}</div>
+        <ng-container [ngTemplateOutlet]="cuerpo" />
+      </div>
+    </div>
+  } @else {
+    <ng-container [ngTemplateOutlet]="cuerpo" />
+  }
+</div>

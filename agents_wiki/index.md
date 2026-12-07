@@ -2,8 +2,8 @@
 
 Skills y herramientas para los agentes de IA (Claude Code y OpenCode): `skills/` con los skills por
 grupos (`global/`, `java/`, `angular/`…), `templates/` con las plantillas que se copian a los
-proyectos, `bin/agent-kit-install.sh` con el instalador, y `software-factory/` con la Software
-Factory en Go.
+proyectos, `bin/agent-kit-install.sh` con el instalador, `software-factory/` con la Software
+Factory en Go y `human-markdown/` con human-markdown, la app del skill global del mismo nombre.
 
 La wiki documenta lo que no se ve en el código: por qué es así, qué se descartó y cómo se trabaja.
 
@@ -82,3 +82,48 @@ Las páginas siguen las cinco capas del Engine (ver [Capas del Engine](software-
 - [main del Engine y su prueba e2e](software-factory/factory/main-y-e2e.md) — Qué hace main del Engine (run devuelve el código y el mensaje y solo main escribe en os.Stderr, la parada durante el arranque y con un segundo Ctrl-C) y cómo se lanza la prueba e2e del Engine contra GitHub, sbx y Claude (la orden con -timeout 90m y por qué no ./..., qué necesita y qué deja, el SIGTERM por el contexto, el plazo que descuenta engineGrace y la limpieza, gh por depguard y lo medido).
 - [Banco de pruebas de los skills del Brain](software-factory/factory/banco-de-skills/TEMA.md) — El banco de pruebas de los skills del Brain (el tag skills) - qué es, qué casos tiene, qué comprueba de cada sesión de agente y dónde está cómo se lanza y se monta cada caso.
 - [El bucle y la vuelta de la fábrica (paquete factory)](software-factory/factory/bucle/TEMA.md) — La vuelta de la fábrica (arranque, bucle, sesiones, Terminado y red de seguridad, vuelta de respuesta, cierre y descarte, elección del issue) y cómo se prueba (lo medido en un recorrido real, los fakes y los helpers de las pruebas del paquete factory, con los fakes de `internal/fakes`)
+
+## human-markdown
+
+human-markdown es una app para que una persona vea, revise y corrija la especificación de un
+proyecto **antes** de escribir código. La especificación la escribe un agente (Claude Code abierto
+en herdr) en markdown, y la app la enseña de forma interactiva: datos, pantallas, casos de uso,
+reglas, estados y pendientes, todo enlazado. Desde la app la persona marca lo que ha revisado y
+pide cambios al agente sobre cualquier pieza.
+
+Rehace con una arquitectura sólida lo que se prototipó en `human-spec`. Tiene dos partes: un front en Angular 22 y
+un back en Node.js con NestJS 12, que hace de puente con herdr. Su código está en [`/human-markdown/`](/human-markdown/README.md), su skill en
+[`/skills/global/human-markdown/`](/skills/global/human-markdown/SKILL.md) y estas páginas cuentan qué
+hace, cómo está construida y por qué. En ellas, `back/` y `front/` sin `/` inicial son las de
+`/human-markdown/`.
+
+### Dominio
+
+- [Glosario](human-markdown/dominio/glosario.md) — Las palabras de human-markdown (especificación, entidad, regla, revisado, petición…) y qué significan
+- [Usuarios](human-markdown/dominio/usuarios.md) — Quién usa la app (la persona que revisa) y con quién se comunica (el agente en herdr)
+- [Flujo de trabajo](human-markdown/dominio/flujo-de-trabajo.md) — Cómo se pasa de la intención de una persona a una especificación y a un diseño, iterando sobre lo que se ve en la app
+- [Especificación](human-markdown/dominio/especificacion.md) — Qué contiene una especificación, cómo se identifican sus piezas y cómo se relacionan entre sí
+- [Reglas](human-markdown/dominio/reglas.md) — Los cinco tipos de regla (RES, CC, VAL, RN, RUI), dónde se escribe cada uno y cómo elegir el tipo
+- [Revisado](human-markdown/dominio/revisado.md) — Cómo marca la persona lo que ha revisado, qué cubre cada marca y cuándo deja de valer
+- [Petición de cambio](human-markdown/dominio/peticion-de-cambio.md) — Cómo pide la persona un cambio sobre una pieza concreta desde la app y qué le llega al agente
+
+### Común
+
+- [Arquitectura](human-markdown/comun/arquitectura.md) — Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill human-markdown, start, build y stop), cómo se instala y se publica (release hm-v*, el instalador del kit y el lanzador human-markdown), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para compilar y probar el front y el back
+- [API entre el front y el back](human-markdown/comun/api.md) — Contrato entre el front y el back - GET /api/spec.json, GET /api/spec/version (la versión que consulta el polling), PATCH /api/vista (guardar revisado, pendientes y posiciones), POST /api/Peticion (mandar una petición al agente, con sus 400, 409 y 502), GET /api/Agente (a qué panel van), el token X-HM-Token (401), la comprobación de Host y Origin (403), @Publico y las rutas del front fuera de /api, y el formato de errores {mensajes}
+
+### Back
+
+- [Arquitectura del back](human-markdown/back/arquitectura.md) — Carpetas de back/src (config, seguridad, spec, vista, peticion, front, common, conversion), schema/ y test/, app.setup.ts y el prefijo api con sus excepciones, la configuración de arranque con las variables HM_*, los guards del token y de Host y Origin (@Publico), el FrontController que sirve el front compilado con el token en index.html, el formato de errores {mensajes}, la validación con Zod, la lectura tolerante de spec.json y su versión, la escritura de la vista con PATCH /api/vista, el envío de peticiones al agente con herdr (POST /api/Peticion, GET /api/Agente, HerdrService), el ciclo de vida (los comandos start y stop, .human-markdown.json y .human-markdown.log), la escritura atómica y el lock, y cómo se compila y se prueba el back
+- [Conversión de spec.md a spec.json](human-markdown/back/conversion.md) — Cómo se convierte spec.md en spec.json (back/src/conversion) - el parser con un fichero por tipo de bloque, el modelo intermedio con líneas, las validaciones de ids, referencias y valores, el armado del JSON con la vista migrada, el schema con ajv y cómo se prueba con banco-cuentas
+- [Comandos del back](human-markdown/back/cli.md) — Los comandos del back (node dist/cli.js) - build (de dónde lee, qué escribe, formato de los errores, cómo trata la vista previa y el lock), start (qué comprueba y en qué orden, cómo lanza el servidor en segundo plano, .human-markdown.json y .human-markdown.log) y stop (SIGTERM, SIGKILL y qué hace sin servidor), con sus códigos de salida y por qué corren sin arrancar Nest
+- [Glosario del back](human-markdown/back/glosario.md) — Las palabras propias del back (agente, bloque, configuración de arranque, error de conversión, escritura atómica, fichero de estado, lock, migración de la vista, modelo intermedio, panel, público, token, versión, vista) y qué significan
+- [Decisiones del back](human-markdown/back/ADR.md) — Decisiones del back - el front detecta los cambios de spec.json por polling de una versión, el back es el único que escribe la vista (lo que hace la persona) en spec.json, spec.json lo genera un comando que ejecuta Claude con el parser portado a TypeScript, y ese comando valida con el schema, no escribe si hay errores y es estricto con bloques y atributos desconocidos
+
+### Front
+
+- [Arquitectura del front](human-markdown/front/arquitectura.md) — Carpetas de front/src/app (api, core, shared, features), dónde va cada cosa, cómo se nombra, las rutas, quién puede importar de quién y cómo se compila (en back/public) y se trabaja con el back que lo sirve, el token y las APIs que usa, el polling de la versión de spec.json y cómo guarda lo que hace la persona
+- [Glosario del front](human-markdown/front/glosario.md) — Las palabras propias del front (funcionalidad, página, diálogo, marco, detalle, flash, vista partida, token de sistema, token de diseño, token de la API, versión, estado privado, global, layout…) y qué significan
+- [Decisiones del front](human-markdown/front/ADR.md) — Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura y desarrollo con ng build --watch y sin proxy
+- [Diálogos](human-markdown/front/dialogo/TEMA.md) — Cómo se hace un diálogo (componente de contenido dentro de mlt-dialogo y un servicio con open()), el marco mlt-dialogo y ejemplos de mensaje y confirmación
+- [Sistema de diseño](human-markdown/front/sistema-diseno/TEMA.md) — El SASS del front - carpeta styles/ (s01 a s06), tokens de sistema --mlt-sys-*, tokens de diseño y estado privado de cada componente, globales g--, layouts l- y cómo se personaliza Angular Material
