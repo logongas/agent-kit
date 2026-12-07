@@ -113,9 +113,9 @@ describe('CasoPane', () => {
   });
 
   describe('pestañas', () => {
-    it('hay dos, Flujo y Escenarios, esta con el número de escenarios', async () => {
+    it('hay tres, Flujo, Escenarios y Descripción, Escenarios con el número de escenarios', async () => {
       const fixture = await crear('CU-01');
-      expect(enlaces(fixture).map((e) => e.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Flujo', 'Escenarios 2']);
+      expect(enlaces(fixture).map((e) => e.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Flujo', 'Escenarios 2', 'Descripción']);
       expect(enlaces(fixture)[1].querySelector('.c-pestanas__contador')!.textContent).toBe('2');
       expect(enlaces(fixture)[0].querySelector('.c-pestanas__contador')).toBeNull();
     });
@@ -128,12 +128,12 @@ describe('CasoPane', () => {
     it('por defecto está activa Flujo', async () => {
       const fixture = await crear('CU-01');
       expect(fixture.componentInstance.pestana()).toBe('flujo');
-      expect(activas(fixture)).toEqual([true, false]);
+      expect(activas(fixture)).toEqual([true, false, false]);
     });
 
     it('con pestana escenarios está activa Escenarios', async () => {
       const fixture = await crear('CU-01', 'escenarios');
-      expect(activas(fixture)).toEqual([false, true]);
+      expect(activas(fixture)).toEqual([false, true, false]);
     });
   });
 
@@ -190,7 +190,7 @@ describe('CasoPane', () => {
       enlaces(fixture)[1].click();
       await fixture.whenStable();
       expect(fixture.componentInstance.pestana()).toBe('escenarios');
-      expect(activas(fixture)).toEqual([false, true]);
+      expect(activas(fixture)).toEqual([false, true, false]);
       expect(raiz(fixture).querySelectorAll('mlt-escenario').length).toBe(2);
       expect(raiz(fixture).querySelector('mlt-caso-arbol')).toBeNull();
 
@@ -206,7 +206,7 @@ describe('CasoPane', () => {
       const fixture = await crear('CU-01');
       fixture.componentInstance.pestana.set('escenarios');
       await fixture.whenStable();
-      expect(activas(fixture)).toEqual([false, true]);
+      expect(activas(fixture)).toEqual([false, true, false]);
       expect(raiz(fixture).querySelectorAll('mlt-escenario').length).toBe(2);
     });
 
