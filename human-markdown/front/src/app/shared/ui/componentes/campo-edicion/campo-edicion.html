@@ -8,6 +8,7 @@
       [value]="valor()"
       [placeholder]="marcador() ?? ''"
       [disabled]="deshabilitado()"
+      [readonly]="soloLectura()"
       (input)="alEscribir($event)"
       (keydown)="alPulsarTecla($event)"
     ></textarea>
@@ -19,6 +20,7 @@
       [value]="valor()"
       [placeholder]="marcador() ?? ''"
       [disabled]="deshabilitado()"
+      [readonly]="soloLectura()"
       (input)="alEscribir($event)"
     />
   }

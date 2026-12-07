@@ -11,9 +11,9 @@ export interface ResolucionCaso {
   destacar: string | null;
 }
 
-/** La pestaña de la URL si es una de las dos conocidas; si no, `null`. */
+/** La pestaña de la URL si es una de las conocidas; si no, `null`. */
 function pestanaDeUrl(pestana: string | null | undefined): PestanaCaso | null {
-  return pestana === 'flujo' || pestana === 'escenarios' ? pestana : null;
+  return pestana === 'flujo' || pestana === 'escenarios' || pestana === 'descripcion' ? pestana : null;
 }
 
 /**

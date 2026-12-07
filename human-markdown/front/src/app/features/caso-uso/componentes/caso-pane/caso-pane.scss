@@ -4,6 +4,7 @@
   --caso-pane-cabecera-margin-bottom: var(--mlt-sys-margin-4);
   --caso-pane-titulo-margin: 0;
   --caso-pane-escenarios-padding-top: var(--mlt-sys-padding-3);
+  --caso-pane-descripcion-padding-top: var(--mlt-sys-padding-3);
 }
 
 .c-caso-pane {
@@ -24,5 +25,9 @@
 
   &__escenarios {
     padding-top: var(--caso-pane-escenarios-padding-top);
+  }
+
+  &__descripcion {
+    padding-top: var(--caso-pane-descripcion-padding-top);
   }
 }

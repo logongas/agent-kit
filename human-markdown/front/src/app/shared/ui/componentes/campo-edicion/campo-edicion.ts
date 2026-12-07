@@ -16,6 +16,8 @@ export class CampoEdicion {
   /** Texto de ayuda mientras está vacío (`placeholder`). */
   readonly marcador = input<string>();
   readonly deshabilitado = input(false, { transform: booleanAttribute });
+  /** Se puede leer y seleccionar, pero no escribir (`readonly`). */
+  readonly soloLectura = input(false, { transform: booleanAttribute });
   readonly ask = input<string>();
   readonly valor = model('');
   /** Se emite con Ctrl+Enter o Cmd+Enter (solo en el área). */

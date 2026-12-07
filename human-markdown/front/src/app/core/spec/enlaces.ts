@@ -21,8 +21,8 @@ export const rutaDeActor = (nombre: string): string[] => ['/actores', nombre];
 export const rutaDePantalla = (id: string): string[] => ['/pantallas', id];
 
 /** Ruta de un caso de uso: `['/casos', id]` (pestaña «Flujo», la de por defecto) o `['/casos', id, 'escenarios']`. */
-export const rutaDeCaso = (id: string, pestana?: 'flujo' | 'escenarios'): string[] =>
-  pestana === 'escenarios' ? ['/casos', id, 'escenarios'] : ['/casos', id];
+export const rutaDeCaso = (id: string, pestana?: 'flujo' | 'escenarios' | 'descripcion'): string[] =>
+  pestana === 'escenarios' || pestana === 'descripcion' ? ['/casos', id, pestana] : ['/casos', id];
 
 export type TipoDiagrama = 'entidades' | 'pantallas';
 
