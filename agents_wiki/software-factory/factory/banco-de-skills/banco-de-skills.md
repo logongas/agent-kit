@@ -55,9 +55,9 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
   una duda empieza por «Otra:» o lleva «(recomendada)», que pone el Engine al componer la ronda
   (ADR-07 de `protocolos/agent/ADR.md`).
 - **En los casos de `fase`, `checkCommands`** decodifica la salida y falla si `compila.orden` o
-  `tests.orden` no llevan `.claude/skills/do-proyecto/proyecto.sh` (la constante `doProyecto` de
+  `tests.orden` no llevan `.claude/skills/do-software-factory-build/proyecto.sh` (la constante `doProyecto` de
   [`session.go`](/software-factory/engine/internal/factory/session.go)), salvo con `no_probado` o
-  `no_ejecutados`: las fases compilan y prueban con `do-proyecto` (`contrato.md`, «Compilar y
+  `no_ejecutados`: las fases compilan y prueban con `do-software-factory-build` (`contrato.md`, «Compilar y
   probar»). Tiene dos límites:
   - compara con `strings.Contains`, así que una orden compuesta que lleve `proyecto.sh` y algo más
     pasa;
@@ -74,7 +74,7 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
     `[Fusionando] ` solo se exige a los de la sesión, no a los `feat(#M)` que llegan con el merge, y
     el banco no filtra nada por su cuenta;
   - `forbidden` se calcula sobre los ficheros propios (ADR-04 de `managers/workspace/ADR.md`), así que un fichero de
-    `do-proyecto` que no quede como en HEAD o como en `devSHA` hace fallar el caso.
+    `do-software-factory-build` que no quede como en HEAD o como en `devSHA` hace fallar el caso.
 - **En los casos `respuestas-*`, `checkAnswerOutput`** pasa la salida por `checkAnswer` de
   [`respond.go`](/software-factory/engine/internal/factory/respond.go), con el tipo de ronda de
   `ronda.tipo`, como la vuelta de respuesta antes de aplicarla, y falla si la daría por «sin esquema»
@@ -121,7 +121,7 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
   `cliente/src/app/shared/common/inicio/`. `desarrollo.issues` lleva los issues 22 y 23, como los
   daría `devInput`. Va sin `sin_do_proyecto`, porque `fusionar` compila con `proyecto.sh`.
 - **Cómo se montan los casos `respuestas-*`**:
-  - con `"sin_do_proyecto": true` y `ronda.sha` igual a la `base`: con el commit del `do-proyecto`
+  - con `"sin_do_proyecto": true` y `ronda.sha` igual a la `base`: con el commit del `do-software-factory-build`
     encima, el HEAD de `issue-N` ya no sería el de la ronda (ADR-06);
   - `ronda.texto` sale de las plantillas `dudas`, `tope` y `cerrar` del Engine
     ([`templates/`](/software-factory/engine/internal/protocolos/comment/templates/)), sin las marcas y con las
@@ -134,9 +134,9 @@ SF_IT_SBX=1 SF_SKILLS_REPO=<copia de prueba-bucle-ralph> \
   `skillCase` en [`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go); un
   caso con Claude lleva además su `entrada.json` al lado.
 - **`"sin_do_proyecto": true`** en `caso.json` hace que la `base` se suba tal cual, sin el commit
-  del `do-proyecto` de ejemplo encima: `decidir-fase` leería ese commit como código de la persona sin
+  del `do-software-factory-build` de ejemplo encima: `decidir-fase` leería ese commit como código de la persona sin
   compilar ni probar y la fase esperada dejaría de ser segura (ADR-06). Es la excepción a lo que
-  dicen ADR-03 y [brain](../../protocolos/brain/proyecto.md#proyecto-y-el-do-proyecto-de-ejemplo), y solo vale para agentes
+  dicen ADR-03 y [brain](../../protocolos/brain/proyecto.md#proyecto-y-el-do-software-factory-build-de-ejemplo), y solo vale para agentes
   que no compilan. Cada caso es un subtest con el nombre de su
   carpeta, así que se lanza uno solo con `-run Skills/<carpeta>`.
 - `go test ./...` y `golangci-lint run` no lo ven: que compila y pasa el linter se comprueba con

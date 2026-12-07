@@ -133,7 +133,7 @@ Medido con sbx v0.55.0 y Docker 29.10.1, con las pruebas de integración y con l
 - **Tiempos**: 1 min 16 s en total; `docker build --pull --no-cache` unos 37 s,
   `docker image save` 27 s y `sbx template load` 12 s. `Prepare` con ella, unos 17 s.
 - **Tamaños**: 3,2 GB en Docker; en sbx, 3,3 GB al cargarla y 3,7 GB al crear el primer sandbox.
-- **`proyecto.sh compilar` del `do-proyecto` de ejemplo** (Maven, `npm ci` y `ng build`) tarda unos
+- **`proyecto.sh compilar` del `do-software-factory-build` de ejemplo** (Maven, `npm ci` y `ng build`) tarda unos
   35 s en un sandbox nuevo con ella.
 - **Versiones medidas dentro**: Google Chrome 158, openjdk 25 y claude 2.1.337, cuyo
   `claude -p --help` lista `--json-schema`.

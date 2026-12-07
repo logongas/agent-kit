@@ -55,8 +55,8 @@ const quotaOutput = `{"type":"result","subtype":"success","is_error":true,"api_e
 // testFolder es la carpeta_issue de las vueltas de sessionTurn.
 const testFolder = "agents_plans/1-un-issue"
 
-// projectScript es un fichero del skill do-proyecto, que ningún agente puede cambiar.
-const projectScript = ".claude/skills/do-proyecto/proyecto.sh"
+// projectScript es un fichero del skill do-software-factory-build, que ningún agente puede cambiar.
+const projectScript = ".claude/skills/do-software-factory-build/proyecto.sh"
 
 // sessionTurn prepara, en una factoría ya arrancada, la vuelta del issue n con issue-n en GitHub y
 // su sandbox en origin/issue-n, y devuelve la vuelta y el HEAD del sandbox.
@@ -599,7 +599,7 @@ func TestForbidden(t *testing.T) {
 		{agent.AnswersClose, []string{folder + "/notas.md"}, nil},
 		{agent.AnswersClose, []string{"README.md", projectScript}, []string{"README.md", projectScript}},
 		{agent.Phase, []string{"src/x.java", folder + "/notas.md", ".claude/skills/otro/SKILL.md", ".github/workflows/ci.yml"}, nil},
-		{agent.Phase, []string{"src/x.java", projectScript, ".claude/skills/do-proyecto/SKILL.md"}, []string{projectScript, ".claude/skills/do-proyecto/SKILL.md"}},
+		{agent.Phase, []string{"src/x.java", projectScript, ".claude/skills/do-software-factory-build/SKILL.md"}, []string{projectScript, ".claude/skills/do-software-factory-build/SKILL.md"}},
 		{agent.Merge, []string{"src/x.java", folder + "/notas.md"}, nil},
 		{agent.Merge, []string{projectScript}, []string{projectScript}},
 	} {

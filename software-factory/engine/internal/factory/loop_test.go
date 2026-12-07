@@ -240,15 +240,15 @@ func TestRunOnceWithoutDoProyecto(t *testing.T) {
 		e.issueIn(colPending)
 		f := e.started(t, Options{RunOnce: true})
 		setupGit(t, e.work, "rm", "-q", "-r", ".claude")
-		commit(t, e.work, "sin do-proyecto", nil)
+		commit(t, e.work, "sin do-software-factory-build", nil)
 		pushDev(t, e)
 		begin := time.Now()
 		err := f.Run(t.Context())
-		if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "do-proyecto") || time.Since(begin) != 0 {
-			t.Fatalf("Run = %v tras %s; se esperaba infra.ErrWouldWait por do-proyecto enseguida", err, time.Since(begin))
+		if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "do-software-factory-build") || time.Since(begin) != 0 {
+			t.Fatalf("Run = %v tras %s; se esperaba infra.ErrWouldWait por do-software-factory-build enseguida", err, time.Since(begin))
 		}
 		if n := countCalls(e.gh.Calls, "AddLabel"); n != 0 {
-			t.Errorf("se ha cogido un issue sin do-proyecto: %q", e.gh.Calls)
+			t.Errorf("se ha cogido un issue sin do-software-factory-build: %q", e.gh.Calls)
 		}
 	})
 }
@@ -259,7 +259,7 @@ func TestRunDoesNotPickWithoutDoProyecto(t *testing.T) {
 		e.issueIn(colPending)
 		f := e.started(t, Options{})
 		setupGit(t, e.work, "rm", "-q", "-r", ".claude")
-		commit(t, e.work, "sin do-proyecto", nil)
+		commit(t, e.work, "sin do-software-factory-build", nil)
 		pushDev(t, e)
 		stop := runInBackground(t, f)
 		defer stop()
@@ -268,7 +268,7 @@ func TestRunDoesNotPickWithoutDoProyecto(t *testing.T) {
 			t.Errorf("el log no dice que no se coge ningún issue:\n%s", logs)
 		}
 		if n := e.ghCalls("Cards") + e.ghCalls("AddLabel"); n != 0 {
-			t.Errorf("sin do-proyecto se ha leído el tablero o cogido un issue: %d llamadas", n)
+			t.Errorf("sin do-software-factory-build se ha leído el tablero o cogido un issue: %d llamadas", n)
 		}
 	})
 }

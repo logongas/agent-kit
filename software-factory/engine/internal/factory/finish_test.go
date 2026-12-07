@@ -34,7 +34,7 @@ import (
 const finishedDecision = `{"version":1,"fase":"Terminado","motivo":"está todo hecho","dudas":[]}`
 
 // verifyArgs es la orden de la red de seguridad.
-var verifyArgs = []string{"sh", ".claude/skills/do-proyecto/proyecto.sh", "verificar"}
+var verifyArgs = []string{"sh", ".claude/skills/do-software-factory-build/proyecto.sh", "verificar"}
 
 // netDoing es la red de seguridad de una prueba: comprueba que se lanza verifyArgs, escribe out en su
 // salida y acaba con exit.

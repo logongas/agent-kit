@@ -487,11 +487,11 @@ func waitingStarts() []waitingStart {
 			},
 		},
 		{
-			name: "sin do-proyecto en la rama de desarrollo",
-			want: "faltan .claude/skills/do-proyecto/SKILL.md, .claude/skills/do-proyecto/proyecto.sh",
+			name: "sin do-software-factory-build en la rama de desarrollo",
+			want: "faltan .claude/skills/do-software-factory-build/SKILL.md, .claude/skills/do-software-factory-build/proyecto.sh",
 			unready: func(t *testing.T, e *startEnv) {
 				setupGit(t, e.work, "rm", "-q", "-r", ".claude")
-				commit(t, e.work, "sin do-proyecto", nil)
+				commit(t, e.work, "sin do-software-factory-build", nil)
 				pushDev(t, e)
 			},
 			ready: func(t *testing.T, e *startEnv) {

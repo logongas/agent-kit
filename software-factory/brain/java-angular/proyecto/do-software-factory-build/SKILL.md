@@ -1,5 +1,5 @@
 ---
-name: do-proyecto
+name: do-software-factory-build
 description: Compila y prueba este proyecto (servidor Spring Boot con Maven en servidor/ y cliente Angular en cliente/) con un solo script, proyecto.sh, y una acción - compilar, test [filtro] o verificar. Usarlo siempre que haya que compilar o pasar los tests, en vez de escribir las órdenes de Maven, npm o ng a mano.
 argument-hint: "<compilar | test [filtro] | verificar>"
 ---
@@ -9,7 +9,7 @@ argument-hint: "<compilar | test [filtro] | verificar>"
 Todo se hace con `proyecto.sh` y una acción, desde la raíz del repositorio:
 
 ```
-sh .claude/skills/do-proyecto/proyecto.sh <accion> [args]
+sh .claude/skills/do-software-factory-build/proyecto.sh <accion> [args]
 ```
 
 Sale con **0 si va bien**; con cualquier otro código, ha fallado, y su salida (stdout y stderr) dice

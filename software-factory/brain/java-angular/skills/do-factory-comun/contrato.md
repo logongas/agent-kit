@@ -55,21 +55,21 @@ la entrada: todo lo que el agente puede saber del issue está ahí.
 
 ## Compilar y probar
 
-Con el skill **`do-proyecto`** del proyecto (`.claude/skills/do-proyecto/`), desde la raíz del
+Con el skill **`do-software-factory-build`** del proyecto (`.claude/skills/do-software-factory-build/`), desde la raíz del
 clon:
 
 ```
-sh .claude/skills/do-proyecto/proyecto.sh compilar
-sh .claude/skills/do-proyecto/proyecto.sh test [filtro]
+sh .claude/skills/do-software-factory-build/proyecto.sh compilar
+sh .claude/skills/do-software-factory-build/proyecto.sh test [filtro]
 ```
 
 - Sale con 0 si va bien; con cualquier otro código, ha fallado, y su salida dice por qué. Las
   órdenes se sacan de ahí, no de memoria ni de la wiki.
 - Qué prueba `test` y qué admite como `filtro` (con filtro solo pasan los tests que casan) lo dice
-  el `SKILL.md` de `do-proyecto`, que es de cada proyecto: se lee antes de usarlo.
+  el `SKILL.md` de `do-software-factory-build`, que es de cada proyecto: se lee antes de usarlo.
 - `verificar` es la red de seguridad: la lanza la fábrica en un sandbox limpio cuando el issue está
   terminado. Los agentes usan `compilar` y `test`.
-- **`.claude/skills/do-proyecto/` no se toca nunca**, ni para arreglarlo: es la red de seguridad. Un
+- **`.claude/skills/do-software-factory-build/` no se toca nunca**, ni para arreglarlo: es la red de seguridad. Un
   commit que lo cambie hace que se descarte la sesión entera. Si `proyecto.sh` falla por el entorno
   (sin red, sin disco, una herramienta que falta) y no por el código, se dice en el informe como
   `fallo_entorno` y se termina, sin arreglar el script ni el código.
@@ -117,7 +117,7 @@ En los skills de fase, además:
   | --- | --- |
   | `decidir-fase` | Solo `<carpeta_issue>/dudas.md` |
   | `respuestas-dudas`, `respuestas-cerrar` | Solo lo de `<carpeta_issue>/`, y sin commits si el resultado es `Humano` o `Cerrar` |
-  | `fase`, `fusionar` | Cualquier fichero salvo los de `.claude/skills/do-proyecto/`. En `fusionar`, lo que trae el merge en esa carpeta desde la rama de desarrollo se deja como llega |
+  | `fase`, `fusionar` | Cualquier fichero salvo los de `.claude/skills/do-software-factory-build/`. En `fusionar`, lo que trae el merge en esa carpeta desde la rama de desarrollo se deja como llega |
 
 ## Al terminar, siempre
 

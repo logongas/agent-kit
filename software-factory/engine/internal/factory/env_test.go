@@ -100,7 +100,7 @@ func commit(t *testing.T, dir, msg string, files map[string]string) {
 }
 
 // testEnv es lo que hay en git de una prueba de factory, en t.TempDir(): origin, un bare que hace de
-// GitHub, con main (su rama por defecto) y develop, que llevan el skill do-proyecto; work, un clon de
+// GitHub, con main (su rama por defecto) y develop, que llevan el skill do-software-factory-build; work, un clon de
 // la persona desde el que se sube a origin; y el clon del Engine, hecho con git.Clone en
 // <cfg.Dir>/clon, con develop como única rama local.
 type testEnv struct {
@@ -162,8 +162,8 @@ func newTestEnv(t *testing.T) *testEnv {
 	setupGit(t, root, "clone", "-q", e.origin, e.work)
 	commit(t, e.work, "inicio", map[string]string{
 		"README.md":                              "hola\n",
-		".claude/skills/do-proyecto/SKILL.md":    "---\nname: do-proyecto\n---\n",
-		".claude/skills/do-proyecto/proyecto.sh": "#!/bin/sh\n",
+		".claude/skills/do-software-factory-build/SKILL.md":    "---\nname: do-software-factory-build\n---\n",
+		".claude/skills/do-software-factory-build/proyecto.sh": "#!/bin/sh\n",
 	})
 	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/"+e.cfg.DevBranch)
 	repo, err := git.Clone(t.Context(), proc.New(), e.origin, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)

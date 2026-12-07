@@ -70,12 +70,12 @@ const (
 // skillCase es el caso.json de un caso del banco.
 type skillCase struct {
 	// Base es la rama o el commit del repositorio de prueba del que sale issue-N. Si no lleva
-	// .claude/skills/do-proyecto/, el banco le pone encima, en un commit, el do-proyecto de ejemplo
+	// .claude/skills/do-software-factory-build/, el banco le pone encima, en un commit, el do-software-factory-build de ejemplo
 	// del Brain, salvo con NoDoProyecto.
 	Base string `json:"base"`
-	// NoDoProyecto sube base tal cual, sin el commit del do-proyecto de ejemplo, para los agentes que
+	// NoDoProyecto sube base tal cual, sin el commit del do-software-factory-build de ejemplo, para los agentes que
 	// no compilan: decidir-fase lo leería como un commit de la persona posterior al último informe,
-	// cuando en producción do-proyecto llega con la rama de desarrollo.
+	// cuando en producción do-software-factory-build llega con la rama de desarrollo.
 	NoDoProyecto bool `json:"sin_do_proyecto"`
 	// Command, si está, se lanza sin Claude con sh -c en la raíz del clon del sandbox, con el Brain
 	// ya copiado en el home, y tiene que salir con 0. Output, si está, es su stdout exacto.
@@ -267,7 +267,7 @@ func readJSON(t *testing.T, name string, v any) {
 	}
 }
 
-// prepare sube al bare que hace de GitHub issue-n desde la base de c, con el do-proyecto de ejemplo
+// prepare sube al bare que hace de GitHub issue-n desde la base de c, con el do-software-factory-build de ejemplo
 // del Brain encima si la base no lo tiene y c no lleva sin_do_proyecto, lo trae al clon del Engine y
 // deja el sandbox en él. Devuelve el HEAD del sandbox.
 func (s *skillsBench) prepare(t *testing.T, c skillCase, n int) string {
@@ -281,14 +281,14 @@ func (s *skillsBench) prepare(t *testing.T, c skillCase, n int) string {
 	}
 	setupGit(t, s.work, "switch", "-q", "--detach", rev)
 	if _, err := os.Stat(filepath.Join(s.work, doProyecto)); !c.NoDoProyecto && errors.Is(err, fs.ErrNotExist) {
-		example, err := fs.Sub(softwarefactory.Brains, "brain/java-angular/proyecto/do-proyecto")
+		example, err := fs.Sub(softwarefactory.Brains, "brain/java-angular/proyecto/do-software-factory-build")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := os.CopyFS(filepath.Join(s.work, doProyecto), example); err != nil {
 			t.Fatal(err)
 		}
-		commit(t, s.work, "do-proyecto de ejemplo del Brain", nil)
+		commit(t, s.work, "do-software-factory-build de ejemplo del Brain", nil)
 	}
 	// Sin forzar: la rama de un caso anterior se borra y se sube la nueva.
 	if _, err := fakes.RunGit(ctx, s.work, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+branch); err == nil {
@@ -478,7 +478,7 @@ func (s *skillsBench) checkOptions(t *testing.T, result json.RawMessage) {
 }
 
 // checkCommands comprueba que lo que ha compilado o probado una fase lo ha lanzado con el proyecto.sh
-// de do-proyecto (contrato.md, «Compilar y probar»).
+// de do-software-factory-build (contrato.md, «Compilar y probar»).
 func (s *skillsBench) checkCommands(t *testing.T, result json.RawMessage) {
 	t.Helper()
 	r, err := agent.Decode[agent.Report](agent.Phase, s.brain.Phases(), result)

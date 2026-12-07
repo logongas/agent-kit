@@ -10,7 +10,7 @@ set -eu
 
 uso() {
   cat >&2 <<'FIN'
-Uso: sh .claude/skills/do-proyecto/proyecto.sh <accion> [args]
+Uso: sh .claude/skills/do-software-factory-build/proyecto.sh <accion> [args]
 
 Acciones:
   compilar        compila el servidor y el cliente, sin tests

@@ -37,7 +37,7 @@ func schemaPath(kind agent.Kind) string {
 }
 
 // doProyecto es el skill del proyecto: ningún agente puede cambiarlo.
-const doProyecto = ".claude/skills/do-proyecto/"
+const doProyecto = ".claude/skills/do-software-factory-build/"
 
 // Los resultados de una sesión en su línea de telemetría, además del subtype
 // de claude cuando no es success.
@@ -395,7 +395,7 @@ func isAnswer(kind agent.Kind) bool {
 }
 
 // forbidden devuelve los ficheros de files que el agente kind no puede cambiar:
-// ninguno puede tocar do-proyecto; decidir-fase, solo <folder>/dudas.md; respuestas-*, solo lo de
+// ninguno puede tocar do-software-factory-build; decidir-fase, solo <folder>/dudas.md; respuestas-*, solo lo de
 // <folder>/; fase y fusionar, el resto. En fusionar, files son solo los que ha cambiado él y no
 // llegan con el merge (CheckMerge de managers/workspace).
 func forbidden(kind agent.Kind, folder string, files []string) []string {

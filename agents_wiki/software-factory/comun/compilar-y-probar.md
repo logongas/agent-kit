@@ -1,5 +1,5 @@
 ---
-description: Cómo se compila el módulo Go (go.mod sin toolchain, la release con GoReleaser), cómo se lanza el Engine a mano (el cerrojo, un repositorio sin do-proyecto, --brain, comprobar que el token no se filtra, un token inventado), cómo se saca una versión con la etiqueta v0.N.0, qué reglas del linter no se tocan (depguard también en las pruebas, que por eso hablan con GitHub por gh, y sus reglas de capa), las trampas de golangci-lint v2 que condicionan su configuración, las reglas generales de los tests (los tags e2e, integration y skills, synctest, procesos hijo), cómo se lanza la prueba de arquitectura de las capas y cómo probar una regla de depguard sobre una biblioteca que no está en go.mod.
+description: Cómo se compila el módulo Go (go.mod sin toolchain, la release con GoReleaser), cómo se lanza el Engine a mano (el cerrojo, un repositorio sin do-software-factory-build, --brain, comprobar que el token no se filtra, un token inventado), cómo se saca una versión con la etiqueta v0.N.0, qué reglas del linter no se tocan (depguard también en las pruebas, que por eso hablan con GitHub por gh, y sus reglas de capa), las trampas de golangci-lint v2 que condicionan su configuración, las reglas generales de los tests (los tags e2e, integration y skills, synctest, procesos hijo), cómo se lanza la prueba de arquitectura de las capas y cómo probar una regla de depguard sobre una biblioteca que no está en go.mod.
 ---
 
 # Compilar, lanzar, probar y pasar el linter en la Software Factory
@@ -39,7 +39,7 @@ además al desarrollar:
   [`main.go`](/software-factory/engine/cmd/software-factory/main.go).
 - **El cerrojo** es `/run/lock/software-factory-<dueño>-<repo>-<6 hex>.lock`; `lslocks` dice qué
   proceso lo tiene. El fichero se queda al acabar, y es lo normal (ver [lock](../primitivas/lock/lock.md)).
-- **Un repositorio sin el skill `do-proyecto`** en la rama de desarrollo deja el arranque esperando
+- **Un repositorio sin el skill `do-software-factory-build`** en la rama de desarrollo deja el arranque esperando
   cada `espera_min`, con el motivo en el log, después de clonar: sirve para ver el clon y el log sin
   que el Engine coja issues.
 - **`--brain <carpeta>`** carga el Brain de esa carpeta en vez del embebido: con una copia de

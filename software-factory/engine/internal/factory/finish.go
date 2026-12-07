@@ -79,7 +79,7 @@ func (f *factory) askClose(ctx context.Context, t *turnCtx, sha string) error {
 
 // safetyNet pasa todas las pruebas del proyecto sobre branch, exactamente en ref del clon del
 // Engine, en un sandbox nuevo y sin Claude: lanza el proyecto.sh verificar de
-// do-proyecto, con su salida en issues/<N>/verificar.log, y apunta la línea de la red en la
+// do-software-factory-build, con su salida en issues/<N>/verificar.log, y apunta la línea de la red en la
 // telemetría. ok solo si sale con 0; con el límite pasado, mal con la salida que haya. ref es
 // refs/remotes/origin/issue-N para el issue o refs/heads/<rama> para la rama de desarrollo con el
 // squash sin subir, que no está en GitHub.

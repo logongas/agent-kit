@@ -45,22 +45,22 @@ No coger ningún cerrojo: el banco dura minutos u horas con un sandbox en marcha
 **Consecuencias:** mientras corre el banco, una factoría que quiera reiniciar el daemon espera a que
 acabe. `lslocks` enseña el cerrojo `READ` del proceso `factory.test`.
 
-## ADR-03 · Las ramas de los casos del banco se crean en un bare temporal clonado del repositorio de prueba, con el `do-proyecto` del Brain en un commit encima de `base`
+## ADR-03 · Las ramas de los casos del banco se crean en un bare temporal clonado del repositorio de prueba, con el `do-software-factory-build` del Brain en un commit encima de `base`
 
 **Contexto:** cada caso del banco necesita su `issue-N` en el «GitHub» del clon del Engine, a partir
 de una rama o un commit de prueba-bucle-ralph (`base`), y ese repositorio todavía puede no tener
-`.claude/skills/do-proyecto/`, que los skills necesitan para compilar y probar.
+`.claude/skills/do-software-factory-build/`, que los skills necesitan para compilar y probar.
 **Decisión:** `newSkillsBench` clona el repositorio (GitHub o `SF_SKILLS_REPO`) con
 `clone --bare --no-hardlinks` a un `t.TempDir()`, que hace de GitHub, más un clon `work` desde el
 que se suben las ramas y el clon del Engine, hecho con `git.Clone` sobre la rama de desarrollo y que la
 factoría de cada caso abre con `Prepare` de `workspace`, como `Start`. `prepare` saca `base`, le
-pone encima en un commit el `do-proyecto` de ejemplo del Brain si no lo trae y el caso no lleva
+pone encima en un commit el `do-software-factory-build` de ejemplo del Brain si no lo trae y el caso no lleva
 `sin_do_proyecto` (ADR-06), y sube `issue-N`; la de un caso anterior se borra antes con
 `push --delete`, sin forzar.
 **Alternativas descartadas:** escribir las ramas en el repositorio de origen: el banco ensuciaría
 una copia que es de la persona. Crear ramas de prueba en GitHub: necesitaría token y red, dejaría
 restos si la prueba se corta y el sandbox no llega a GitHub de todos modos.
-**Consecuencias:** el repositorio de origen no se toca nunca. El commit del `do-proyecto` de ejemplo
+**Consecuencias:** el repositorio de origen no se toca nunca. El commit del `do-software-factory-build` de ejemplo
 solo existe en el bare temporal. `--no-hardlinks` evita que el bare comparta objetos con una copia
 local de la persona.
 
@@ -95,15 +95,15 @@ esquemas que monta el Engine, ni lo que `bring` rechaza.
 interfaz embebida es nil) y hay que añadirla; para `decidir-fase` bastan los comentarios. Los casos
 con Claude gastan cuota.
 
-## ADR-06 · Un caso del banco con `sin_do_proyecto` sube su `base` tal cual, sin el commit del `do-proyecto` de ejemplo
+## ADR-06 · Un caso del banco con `sin_do_proyecto` sube su `base` tal cual, sin el commit del `do-software-factory-build` de ejemplo
 
 **Contexto:** el banco pone encima de la `base` de un caso, en un commit sin prefijo, el
-`do-proyecto` de ejemplo del Brain si la base no lo trae (ADR-03). Las reglas de
+`do-software-factory-build` de ejemplo del Brain si la base no lo trae (ADR-03). Las reglas de
 [`do-factory-siguiente-fase`](/software-factory/brain/java-angular/skills/do-factory-siguiente-fase/SKILL.md)
 leen un commit sin prefijo de fase posterior al último informe como código de la persona que nadie
 ha compilado ni probado. En un caso de `decidir-fase` con historia de vueltas, ese commit hace que
 la fase esperada deje de ser segura: podría salir Implementando o Depurando en vez de la que toca.
-En producción el `do-proyecto` llega con la rama de desarrollo, no como un commit suelto encima de
+En producción el `do-software-factory-build` llega con la rama de desarrollo, no como un commit suelto encima de
 `issue-N`.
 **Decisión:** `caso.json` admite `"sin_do_proyecto": true` (`NoDoProyecto` de `skillCase` en
 [`skills_test.go`](/software-factory/engine/internal/factory/skills_test.go)): con él, `prepare` sube
@@ -115,7 +115,7 @@ admiten las dos lecturas. Precisar las reglas del skill para que lo ignore: camb
 decisión solo para que pase una prueba. Montar un caso que acabe en Depurando, donde ese commit no
 cambia lo esperado: las ramas de issue de prueba-bucle-ralph están fusionadas con squash, así que los
 SHA de los informes no existirían, y Depurando no sale sin tests.
-**Consecuencias:** con `sin_do_proyecto` y una `base` sin `do-proyecto`, la sesión no puede compilar
+**Consecuencias:** con `sin_do_proyecto` y una `base` sin `do-software-factory-build`, la sesión no puede compilar
 ni probar: solo vale para agentes que no lo hacen. Un caso cuya entrada lleve un SHA que tenga que
 ser el HEAD de `issue-N` (el de una ronda) también lo necesita: con el commit encima, HEAD ya no es
 ese SHA.

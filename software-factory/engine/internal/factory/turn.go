@@ -105,7 +105,7 @@ func (f *factory) turn(ctx context.Context) (worked bool, err error) {
 	return true, nil
 }
 
-// projectReady trae el clon y dice si el proyecto tiene el skill do-proyecto en origin/<rama>. Si
+// projectReady trae el clon y dice si el proyecto tiene el skill do-software-factory-build en origin/<rama>. Si
 // no lo tiene, no se coge ningún issue: con --run-once, infra.ErrWouldWait.
 func (f *factory) projectReady(ctx context.Context) (bool, error) {
 	if err := f.ws.Fetch(ctx); err != nil {
@@ -115,7 +115,7 @@ func (f *factory) projectReady(ctx context.Context) (bool, error) {
 	if err != nil || len(missing) == 0 {
 		return err == nil, err
 	}
-	reason := "el proyecto no tiene el skill do-proyecto en origin/" + f.cfg.DevBranch + ": faltan " + strings.Join(missing, ", ")
+	reason := "el proyecto no tiene el skill do-software-factory-build en origin/" + f.cfg.DevBranch + ": faltan " + strings.Join(missing, ", ")
 	if f.opts.RunOnce {
 		return false, fmt.Errorf("%w: %s", infra.ErrWouldWait, reason)
 	}

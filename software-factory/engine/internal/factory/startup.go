@@ -176,9 +176,9 @@ func (f *factory) checkReady(ctx context.Context) error {
 	dev := "origin/" + f.cfg.DevBranch
 	switch missing, err := f.missingDoProyecto(ctx); {
 	case err != nil:
-		problems = append(problems, "mirar do-proyecto en "+dev+": "+err.Error())
+		problems = append(problems, "mirar do-software-factory-build en "+dev+": "+err.Error())
 	case len(missing) > 0:
-		problems = append(problems, "el proyecto no tiene el skill do-proyecto en "+dev+": faltan "+strings.Join(missing, ", "))
+		problems = append(problems, "el proyecto no tiene el skill do-software-factory-build en "+dev+": faltan "+strings.Join(missing, ", "))
 	}
 	switch err := f.issues.EnsureBoard(ctx); {
 	case errors.Is(err, issues.ErrAmbiguousBoard):
@@ -208,7 +208,7 @@ func (f *factory) sbxNotReady(ctx context.Context) string {
 	return ""
 }
 
-// missingDoProyecto devuelve los ficheros del skill do-proyecto que no están en
+// missingDoProyecto devuelve los ficheros del skill do-software-factory-build que no están en
 // origin/<rama>. Si origin/<rama> no está en el clon, error.
 func (f *factory) missingDoProyecto(ctx context.Context) ([]string, error) {
 	var missing []string

@@ -1,5 +1,5 @@
 ---
-description: Los skills de la fábrica que lleva el Brain y lo que hay que saber de cada uno. do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, do-factory-siguiente-fase (entrada, salida estructurada, caso Humano, skills personales sobre los del proyecto, reconocer el merge), los skills de fase (entrada, do-proyecto, fallo_entorno, k-wiki, planes desfasados, Al terminar, la tensión del motivo en planeando), do-factory-fusionar, do-factory-dudas y do-factory-cerrar, y lo visto en las sesiones reales.
+description: Los skills de la fábrica que lleva el Brain y lo que hay que saber de cada uno. do-factory-comun (contrato y formatos) y do-factory-planes-desfasados, do-factory-siguiente-fase (entrada, salida estructurada, caso Humano, skills personales sobre los del proyecto, reconocer el merge), los skills de fase (entrada, do-software-factory-build, fallo_entorno, k-wiki, planes desfasados, Al terminar, la tensión del motivo en planeando), do-factory-fusionar, do-factory-dudas y do-factory-cerrar, y lo visto en las sesiones reales.
 ---
 
 # Los skills de la fábrica del Brain
@@ -94,10 +94,10 @@ es de dónde leen, cómo compilan y prueban, cómo escriben la wiki y cómo term
   que lee todo agente, usan `fase`, `motivo` y `carpeta_issue`. El `motivo` es el de `decidir-fase`
   tal cual y pide **una sola unidad** de trabajo: se hace esa y se termina (`contrato.md`, «En los
   skills de fase»).
-- **Compilan y prueban con `do-proyecto`**, siempre con
-  `sh .claude/skills/do-proyecto/proyecto.sh <acción>`:
+- **Compilan y prueban con `do-software-factory-build`**, siempre con
+  `sh .claude/skills/do-software-factory-build/proyecto.sh <acción>`:
   - implementando compila (`compilar`) y puede lanzar los tests que ya existen, sin arreglarlos;
-  - creando tests lanza `test <Clase>`; si el filtro del `do-proyecto` no puede filtrar esa clase
+  - creando tests lanza `test <Clase>`; si el filtro del `do-software-factory-build` no puede filtrar esa clase
     (en el de ejemplo, una clase de tests del cliente: el filtro solo va a `-Dtest`, ADR-09 de
     [ADR.md](ADR.md)), lanza `test` sin filtro, que pasa todos, y el informe da lo que ha dado la
     clase y el total;
@@ -105,7 +105,7 @@ es de dónde leen, cómo compilan y prueban, cómo escriben la wiki y cómo term
     `proyecto.sh`;
   - planeando no compila: `compila` y `tests` van `no_probado` y `no_ejecutados`, salvo que haya
     ejecutado algo.
-- **`do-proyecto` no lo cambia ningún agente**: si una unidad pide cambiarlo (otra orden de compilar,
+- **`do-software-factory-build` no lo cambia ningún agente**: si una unidad pide cambiarlo (otra orden de compilar,
   otro filtro), se dice en `notas.md` y en `hecho`, y lo cambia la persona.
 - **`fallo_entorno`**: si compilar o probar falla por el entorno y no por el código, la fase termina
   con `ha_surgido.tipo` `fallo_entorno` y en `detalle` qué falla.
@@ -174,7 +174,7 @@ tienen el modo respuestas: el modo interactivo de la versión en bash ya no exis
   resolver, y se comprueba comparando lo que cambia cada lado, no por el nombre de los commits. Pasa
   cuando la rama de desarrollo trae, en un `feat(#M)`, el mismo cambio que el issue y algo más
   encima. Es lo que prueba `fusionar-conflicto` (ADR-09 de `factory/banco-de-skills/ADR.md`).
-- **Cada fichero de `.claude/skills/do-proyecto/` queda igual que en HEAD o que en `MERGE_HEAD`**,
+- **Cada fichero de `.claude/skills/do-software-factory-build/` queda igual que en HEAD o que en `MERGE_HEAD`**,
   también si git lo ha fusionado solo, sin conflicto; si no, se cancela. La fábrica lo vigila con
   `forbidden` sobre los ficheros propios de la sesión (ADR-04 de `managers/workspace/ADR.md`).
 - **Compila con `proyecto.sh compilar`**; los tests no se arreglan aquí, los verá Depurando. Si falla

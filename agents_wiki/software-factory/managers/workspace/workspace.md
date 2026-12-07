@@ -118,7 +118,7 @@ qué orden lo usa la vuelta está en el [tema del bucle](/agents_wiki/software-f
   «Las sesiones»).
 - **En `fusionar`, `forbidden` y los bloques se miran solo en los ficheros que no están como en
   `devSHA`** (ADR-04): `CheckMerge` da `own` con ellos y `blocks`; lo que llega tal cual de la rama
-  de desarrollo, también lo de `do-proyecto`, no es de la sesión.
+  de desarrollo, también lo de `do-software-factory-build`, no es de la sesión.
 - **En `fusionar`, `bring` y `land` devuelven solo los commits de la sesión** (`SessionCommits`,
   ADR-19 de `factory/bucle/ADR.md`): `before..sha` sin los de `before..devSHA`, que llegan con el
   merge de la rama de desarrollo (los `feat(#M)` de otros issues y lo que haya entre ellos). Con eso,

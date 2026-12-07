@@ -92,7 +92,7 @@ host a `issue-N` necesita su `Fetch` detrás.
 
 **Contexto:** lo que trae `fusionar` cambia, desde el HEAD de antes de la sesión, todos los
 ficheros que llegan con el merge además de los que toca él. Entre los que llegan puede haber un
-cambio de la persona en `.claude/skills/do-proyecto/`, que está permitido, o
+cambio de la persona en `.claude/skills/do-software-factory-build/`, que está permitido, o
 un fichero con un bloque de conflicto a propósito (un ejemplo en la documentación). Mirar
 todo `ChangedFiles(before, traído)` los encontraría ahí. Con «Ya está resuelto» de la ronda
 `conflictos` pasa lo mismo: el merge de la persona trae esos ficheros, y mirar
@@ -109,7 +109,7 @@ esos son los que no llegan tal cual con el merge. Lo usan los dos sitios:
 **Alternativas descartadas:** mirar todo `ChangedFiles(before, traído)` o `ChangedFiles(<SHA issue>,
 HEAD)`: un fichero con un bloque a propósito en la
 rama de desarrollo haría descartar todos los merges y no dejaría recoger nunca la respuesta a la
-ronda `conflictos`, y un cambio de la persona en `do-proyecto` contaría como prohibido. No se pierde
+ronda `conflictos`, y un cambio de la persona en `do-software-factory-build` contaría como prohibido. No se pierde
 nada al estrechar: un fichero con un conflicto sin resolver nunca está como en el commit de la rama
 de desarrollo.
 **Consecuencias:** los

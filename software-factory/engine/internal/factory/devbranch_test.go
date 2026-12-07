@@ -509,10 +509,10 @@ func TestBringDevBranchWithConflictBlocks(t *testing.T) {
 	requireTurnEnd(t, e, n, telemetry.ResultOK, "")
 }
 
-// fusionar puede traer los cambios de la persona en do-proyecto desde la rama de desarrollo, pero no
+// fusionar puede traer los cambios de la persona en do-software-factory-build desde la rama de desarrollo, pero no
 // cambiarlo por su cuenta.
 func TestBringDevBranchAndDoProyecto(t *testing.T) {
-	skill := ".claude/skills/do-proyecto/SKILL.md"
+	skill := ".claude/skills/do-software-factory-build/SKILL.md"
 	for _, tc := range []struct {
 		name   string
 		own    bool
@@ -523,7 +523,7 @@ func TestBringDevBranchAndDoProyecto(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, issue, _ := devEnv(t, true)
-			dev := e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "skill", map[string]string{skill: "---\nname: do-proyecto\n---\nnuevo\n"})
+			dev := e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "skill", map[string]string{skill: "---\nname: do-software-factory-build\n---\nnuevo\n"})
 			e.sbx.Agent = byKind(t, map[agent.Kind]fakes.AgentFunc{
 				agent.Merge: agentDoing(t, mergeOutput(mergeResolved), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
 					resolveMerge(ctx, t, dir)

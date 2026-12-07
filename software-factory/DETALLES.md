@@ -16,7 +16,7 @@ máquina, las pruebas, cómo añadir un Brain y el glosario.
    es de otro repositorio, sale con 1 sin tocarlo.
 4. Comprueba lo que, si falla, **espera** (lo dice en el log y lo vuelve a mirar cada `espera_min`,
    sin salir, repitiendo también el paso 3): la rama de desarrollo, el daemon de sbx, el login de
-   Claude y `do-proyecto` en la rama de desarrollo, y en esa misma comprobación prepara **el
+   Claude y `do-software-factory-build` en la rama de desarrollo, y en esa misma comprobación prepara **el
    tablero**. Se arregla sin relanzar el Engine. El tablero es, entre los proyectos de la cuenta
    dueña del repositorio, el que se llama como el repositorio (si hay varios, el que está enlazado al
    repositorio; si sigue sin estar claro, espera). Si no hay ninguno, lo crea. Lo enlaza al
@@ -42,8 +42,8 @@ Nunca se queda esperando. Si algo le haría esperar, sale con **1**, sin esperar
 log:
 
 - una comprobación del arranque que espera (el daemon de sbx, el login de Claude, la rama de
-  desarrollo, `do-proyecto`, el tablero, también si es ambiguo);
-- que falte `do-proyecto` en la rama de desarrollo al empezar la vuelta;
+  desarrollo, `do-software-factory-build`, el tablero, también si es ambiguo);
+- que falte `do-software-factory-build` en la rama de desarrollo al empezar la vuelta;
 - un fallo de infraestructura (GitHub, la red, sbx o docker);
 - la cuota de Claude agotada.
 

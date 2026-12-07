@@ -104,7 +104,7 @@ fecha cero: la fecha fija es `time.Unix(0, 0)`, ver [brain.md](brain.md)) y no d
 **Consecuencias:** los permisos (0755 a carpetas y `.sh`, 0644 al resto) los decide el nombre, no
 el `fs.FS`: un ejecutable que no acabe en `.sh` sale sin bit de ejecución.
 
-## ADR-09 · En el `do-proyecto` de ejemplo, el filtro de `test` va solo a `-Dtest` del servidor, y con filtro no se pasan los tests del cliente
+## ADR-09 · En el `do-software-factory-build` de ejemplo, el filtro de `test` va solo a `-Dtest` del servidor, y con filtro no se pasan los tests del cliente
 
 **Contexto:** `proyecto.sh test [filtro]` tiene que pasar, con filtro, solo los tests que casan. El
 proyecto de ejemplo tiene tests del servidor (JUnit, con Maven) y del cliente (`ng test`), con
@@ -112,7 +112,7 @@ filtros de forma distinta. El único skill que filtra es el de la fase de crear 
 clase JUnit.
 **Decisión:** con un filtro no vacío, `test` lanza solo `./mvnw test -Dtest=<filtro>`; sin filtro, o
 con uno vacío, el servidor y el cliente
-([`proyecto.sh`](/software-factory/brain/java-angular/proyecto/do-proyecto/proyecto.sh)). Un filtro
+([`proyecto.sh`](/software-factory/brain/java-angular/proyecto/do-software-factory-build/proyecto.sh)). Un filtro
 que no casa con ningún test falla, y un `.spec.ts` no vale como filtro.
 **Alternativas descartadas:** repartir el filtro por la forma: un `*.spec.ts` a
 `npx ng test --include` y lo demás a `-Dtest`. Funcionaría (`--include` existe en el builder de
@@ -121,7 +121,7 @@ ningún skill y obliga al agente a conocer dos tipos de filtro y cómo escribir 
 cliente entero también con filtro: no cumple «con filtro, solo los que casan».
 **Consecuencias:** los tests del cliente se prueban con `test` sin filtro o con `verificar`. Un
 proyecto que necesite filtrar los del cliente lo pone en su propio `proyecto.sh`: el `SKILL.md` de
-`do-proyecto` es de cada proyecto, y `contrato.md` remite a él para saber qué admite el filtro.
+`do-software-factory-build` es de cada proyecto, y `contrato.md` remite a él para saber qué admite el filtro.
 
 ## ADR-10 · Un cambio de `prd.md` que pide la persona al revisar el cierre lleva `· Aprobado por la persona (revisión)`, y planeando lo aplica
 

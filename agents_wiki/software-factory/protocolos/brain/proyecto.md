@@ -1,24 +1,24 @@
 ---
-description: Qué es la carpeta proyecto/ del Brain (el README para los proyectos, la plantilla de issue opcional y el do-proyecto de ejemplo), por qué va embebida pero no se copia al sandbox ni entra en el hash de la plantilla, y las reglas del do-proyecto de ejemplo (POSIX sh, códigos de salida, filtro de test solo a -Dtest, verificar, red y tiempos).
+description: Qué es la carpeta proyecto/ del Brain (el README para los proyectos, la plantilla de issue opcional y el do-software-factory-build de ejemplo), por qué va embebida pero no se copia al sandbox ni entra en el hash de la plantilla, y las reglas del do-software-factory-build de ejemplo (POSIX sh, códigos de salida, filtro de test solo a -Dtest, verificar, red y tiempos).
 ---
 
-# `proyecto/` y el `do-proyecto` de ejemplo
+# `proyecto/` y el `do-software-factory-build` de ejemplo
 
 [`brain/java-angular/proyecto/`](/software-factory/brain/java-angular/proyecto/) es lo que el Brain
 da a los proyectos, no a los sandboxes. Tiene tres cosas:
 
 - [`README.md`](/software-factory/brain/java-angular/proyecto/README.md): la documentación para los
-  proyectos. Qué tiene que tener un repositorio para usar la fábrica (el skill `do-proyecto`, su
+  proyectos. Qué tiene que tener un repositorio para usar la fábrica (el skill `do-software-factory-build`, su
   interfaz y quién puede cambiarlo) y la plantilla de issue. Es lo que se le da a quien prepara un
   proyecto; la wiki no lo repite.
 - [`ISSUE_TEMPLATE/fabrica.yml`](/software-factory/brain/java-angular/proyecto/ISSUE_TEMPLATE/fabrica.yml):
   la plantilla de issue «Trabajo para la fábrica», que el proyecto copia a su
   `.github/ISSUE_TEMPLATE/`. Es **opcional**: es de GitHub, no de la fábrica, que solo lee la
   sección `Planes` del cuerpo del issue.
-- [`do-proyecto/`](/software-factory/brain/java-angular/proyecto/do-proyecto/): el skill
-  `do-proyecto` de ejemplo para un proyecto Java + Angular, `SKILL.md` y `proyecto.sh`, con las
+- [`do-software-factory-build/`](/software-factory/brain/java-angular/proyecto/do-software-factory-build/): el skill
+  `do-software-factory-build` de ejemplo para un proyecto Java + Angular, `SKILL.md` y `proyecto.sh`, con las
   acciones `compilar`, `test [filtro]` y `verificar`. No es del Brain sino de cada proyecto, que lo
-  tiene en su `.claude/skills/do-proyecto/`; los agentes no lo tocan nunca (`contrato.md`, en
+  tiene en su `.claude/skills/do-software-factory-build/`; los agentes no lo tocan nunca (`contrato.md`, en
   [skills de la fábrica](/agents_wiki/software-factory/protocolos/brain/skills-de-la-fabrica.md)).
 
 Reglas:
@@ -31,7 +31,7 @@ Reglas:
   solo cubre `plantilla/` (`Template` en
   [`brain.go`](/software-factory/engine/internal/protocolos/brain/brain.go)). Así, cambiar el README, la
   plantilla de issue o el ejemplo no reconstruye la plantilla del sandbox.
-- **El `do-proyecto` de ejemplo lo usa el banco de skills**, que lo pone en un commit encima de la
+- **El `do-software-factory-build` de ejemplo lo usa el banco de skills**, que lo pone en un commit encima de la
   `base` de un caso que no lo trae (ADR-03 de `factory/banco-de-skills/ADR.md`), salvo si el caso lleva
   `sin_do_proyecto` (ADR-06 de `factory/banco-de-skills/ADR.md`).
 - **`proyecto.sh` es POSIX `sh`**: se lanza con `sh`, que puede ser dash, así que nada de bashismos.
@@ -48,4 +48,4 @@ Reglas:
 - **El build del cliente necesita red**: descarga la hoja de Material Icons de
   `fonts.googleapis.com`.
 - **`compilar` tarda unos 35 s** en un sandbox nuevo con la plantilla real (Maven, `npm ci` y
-  `ng build`). Lo comprueba cada vez el caso `do-proyecto-compilar` del banco.
+  `ng build`). Lo comprueba cada vez el caso `do-software-factory-build-compilar` del banco.

@@ -10,7 +10,7 @@ formato de `brain.json` están ahí. Aquí va lo que no se ve en ese código.
 
 Los skills de la fábrica y lo que se ha visto en sus sesiones están en
 [skills de la fábrica](/agents_wiki/software-factory/protocolos/brain/skills-de-la-fabrica.md); el
-`proyecto/` del Brain y el `do-proyecto` de ejemplo, en
+`proyecto/` del Brain y el `do-software-factory-build` de ejemplo, en
 [proyecto](/agents_wiki/software-factory/protocolos/brain/proyecto.md).
 
 ## `brain.json` se lee en modo estricto
@@ -72,8 +72,8 @@ y descompone con NFKD (ADR-04). Lo que hay que saber al usarlo:
 
 Un script de un skill se lanza siempre con su intérprete y la ruta: `bash <ruta>` los del Brain
 (`bash ~/.claude/skills/do-factory-planes-desfasados/planes-desfasados.sh <carpeta>`) y
-`sh .claude/skills/do-proyecto/proyecto.sh <acción>` el `do-proyecto`, aunque el tar del home les dé
-0755: así no dependen del bit de ejecución, que en `do-proyecto` es el que tenga el repositorio del
+`sh .claude/skills/do-software-factory-build/proyecto.sh <acción>` el `do-software-factory-build`, aunque el tar del home les dé
+0755: así no dependen del bit de ejecución, que en `do-software-factory-build` es el que tenga el repositorio del
 proyecto. Los `SKILL.md` lo dicen así.
 
 ## El tar del home del sandbox

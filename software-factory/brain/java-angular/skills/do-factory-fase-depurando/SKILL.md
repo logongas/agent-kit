@@ -23,7 +23,7 @@ Además de lo que lee todo agente (`contrato.md`, «Al empezar, leer»), de la e
 
 ## Una vuelta: un fallo
 
-1. **Ejecutar todo**: compilar y pasar todos los tests con el skill `do-proyecto`: `sh .claude/skills/do-proyecto/proyecto.sh compilar` y `sh .claude/skills/do-proyecto/proyecto.sh test`, sin filtro. Si falla por el entorno y no por el código, es `fallo_entorno` y se termina: aquí se arreglan el código y los tests, nunca `proyecto.sh`.
+1. **Ejecutar todo**: compilar y pasar todos los tests con el skill `do-software-factory-build`: `sh .claude/skills/do-software-factory-build/proyecto.sh compilar` y `sh .claude/skills/do-software-factory-build/proyecto.sh test`, sin filtro. Si falla por el entorno y no por el código, es `fallo_entorno` y se termina: aquí se arreglan el código y los tests, nunca `proyecto.sh`.
 2. **Si todo pasa**: no se toca nada. La vuelta deja su commit (con `notas.md`) y su informe con el resultado: eso es lo que da la fase por terminada.
 3. **Si algo falla**, se elige **un solo fallo**: primero lo que no compila (código o tests), después el primer test que falla. Los demás se dejan para otras vueltas.
 4. **Buscar la causa antes de tocar nada**, con `do-factory-decidir` en modo causa. Se le pasan la salida del fallo, el test, los planes y `notas.md` (lo que ya se probó). El culpable es uno de estos:
@@ -55,8 +55,8 @@ La vuelta no ha terminado hasta hacer estos pasos, en este orden (`contrato.md`,
    La sesión termina en la rama del issue, sin un rebase, un merge ni un cherry-pick a medias y sin haber reescrito la historia (`contrato.md`, «Git»): si no, la fábrica la descarta entera.
 3. **Los campos del informe, como salida estructurada**, con el esquema `~/factory/esquemas/fase.v1.json` (`formatos.md`, «Los campos del informe»):
    - `version`: `1`; `unidad`, `hecho` y `queda`.
-   - `compila`: `estado` (`si`, `no` o `no_probado`), la `orden` exacta de `do-proyecto` que se lanzó y su `resultado`.
-   - `tests`: `estado` (`pasan`, `fallan` o `no_ejecutados`), la `orden` exacta de `do-proyecto` y su `resultado`.
+   - `compila`: `estado` (`si`, `no` o `no_probado`), la `orden` exacta de `do-software-factory-build` que se lanzó y su `resultado`.
+   - `tests`: `estado` (`pasan`, `fallan` o `no_ejecutados`), la `orden` exacta de `do-software-factory-build` y su `resultado`.
    - `ha_surgido`: `tipo` (`nada`, `dudas`, `cambio_plan`, `nada_que_hacer` o `fallo_entorno`) y `detalle`: `D-nn en dudas.md`, `C-nn en cambios-plan.md` o qué falla del entorno.
 
    Lo que no se ha ejecutado se dice como no ejecutado: `no_probado` o `no_ejecutados`, con la orden y el resultado vacíos. Los commits no van en la salida.

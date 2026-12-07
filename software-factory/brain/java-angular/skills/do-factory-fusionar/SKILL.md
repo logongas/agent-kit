@@ -27,7 +27,7 @@ Se resuelve **solo si se sabe qué tiene que quedar**: cuando lo que hacen los d
 
 - **Si un lado ya contiene lo que hace el otro**, queda ese lado. Pasa, por ejemplo, cuando la rama de desarrollo trae, en un `feat(#M)`, el mismo cambio que este issue y algo más encima: lo que tiene que quedar es lo de la rama de desarrollo, y se cumplen las dos intenciones. Se comprueba comparando lo que cambia cada lado, no por el nombre de los commits.
 - Cada duda sobre qué tiene que quedar, a `do-factory-decidir` en modo diseño, con las dos intenciones como requisitos.
-- **`.claude/skills/do-proyecto/`** queda como en la rama del issue o como en `MERGE_HEAD`, nunca otra cosa, aunque git lo haya fusionado solo: cada fichero de esa carpeta tiene que ser igual que en uno de los dos (`git diff --quiet HEAD -- <fichero>` o `git diff --quiet MERGE_HEAD -- <fichero>`). Si hay un conflicto en esa carpeta o un fichero que no es igual que en ninguno, se cancela.
+- **`.claude/skills/do-software-factory-build/`** queda como en la rama del issue o como en `MERGE_HEAD`, nunca otra cosa, aunque git lo haya fusionado solo: cada fichero de esa carpeta tiene que ser igual que en uno de los dos (`git diff --quiet HEAD -- <fichero>` o `git diff --quiet MERGE_HEAD -- <fichero>`). Si hay un conflicto en esa carpeta o un fichero que no es igual que en ninguno, se cancela.
 - **Se cancela** si las dos intenciones se contradicen (los dos lados cambian lo mismo de forma distinta), si `do-factory-decidir` devuelve `A HUMANO`, si hay un fichero que no se sabe resolver, o si después de resolver no compila y no está claro por qué. Un conflicto mal resuelto es peor que uno sin resolver: lo pagan los dos issues, y la persona lo resolverá a mano.
 
 **Nunca se deja un merge con marcas de conflicto.** La fábrica descarta entero un merge hecho con bloques (`<<<<<<< `, `=======` y `>>>>>>> `) en los ficheros que no llegan tal cual de la rama de desarrollo, y el conflicto queda sin resolver. Si no se pueden quitar todas, se cancela.
@@ -35,7 +35,7 @@ Se resuelve **solo si se sabe qué tiene que quedar**: cuando lo que hacen los d
 ### Si se resuelve
 
 1. Quitar todas las marcas y comprobar que no queda ninguna en los ficheros del conflicto: `git grep -n -E '^(<<<<<<< |=======$|>>>>>>> )' -- <ficheros>` no da nada (una línea `=======` suelta, como el subrayado de un título de Markdown, no es una marca: mirar cada una).
-2. **Compilar** con el skill `do-proyecto`: `sh .claude/skills/do-proyecto/proyecto.sh compilar`. Los tests no se arreglan aquí: los verá Depurando. Si falla por el entorno y no por el código, no se puede comprobar el resultado: se cancela, y el `motivo` dice qué falla del entorno.
+2. **Compilar** con el skill `do-software-factory-build`: `sh .claude/skills/do-software-factory-build/proyecto.sh compilar`. Los tests no se arreglan aquí: los verá Depurando. Si falla por el entorno y no por el código, no se puede comprobar el resultado: se cancela, y el `motivo` dice qué falla del entorno.
 3. Apuntar al final de `<carpeta>/notas.md` qué chocaba y cómo se ha resuelto (formato en `formatos.md`, con `Fusionando` como fase).
 4. `git add` de todo lo tocado (los ficheros del conflicto, lo que se haya cambiado para que compile y `notas.md`), comprobar con `git status` que no queda nada sin añadir, y cerrar el merge con un commit que lo explique:
    ```bash
@@ -65,8 +65,8 @@ La salida estructurada, con el esquema `~/factory/esquemas/fusionar.v1.json`:
 - `informe`: los campos del informe de vuelta (`formatos.md`, «Los campos del informe»), sin `version`:
   - `unidad`: `traer <commit corto> de <rama>`;
   - `hecho` y `queda` (`nada` si se ha resuelto; si no, que la persona resuelva el conflicto);
-  - `compila`: `estado` (`si`, `no` o `no_probado`), la `orden` exacta de `do-proyecto` que se lanzó y su `resultado`;
-  - `tests`: `no_ejecutados`, con la orden y el resultado vacíos, salvo que se hayan pasado con `do-proyecto`;
+  - `compila`: `estado` (`si`, `no` o `no_probado`), la `orden` exacta de `do-software-factory-build` que se lanzó y su `resultado`;
+  - `tests`: `no_ejecutados`, con la orden y el resultado vacíos, salvo que se hayan pasado con `do-software-factory-build`;
   - `ha_surgido`: `nada`, con el `detalle` vacío. No se publica: la fábrica pone ahí si el conflicto se ha resuelto o no, con el `motivo`.
 
 Lo que no se ha ejecutado se dice como no ejecutado, con la orden y el resultado vacíos. Los commits no van en la salida.

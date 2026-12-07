@@ -47,7 +47,7 @@ Quien escribe los tests no hereda los errores de quien escribió el código. Por
 
 ### Al acabar la clase
 
-1. **Ejecutarla sola**, con el skill `do-proyecto`: `sh .claude/skills/do-proyecto/proyecto.sh test <Clase>`. Qué admite como filtro lo dice su `SKILL.md`: si no puede filtrar esta clase (por ejemplo, si el filtro solo vale para los tests del servidor), se lanza `test` sin filtro, que pasa todos. Si falla por el entorno y no por el código, es `fallo_entorno` y se termina. Si **no compila** porque el test está mal escrito, se arregla el test. Si falla un test, **no se toca el código ni se debilita el test**: se cuenta en el informe y lo verá Depurando.
+1. **Ejecutarla sola**, con el skill `do-software-factory-build`: `sh .claude/skills/do-software-factory-build/proyecto.sh test <Clase>`. Qué admite como filtro lo dice su `SKILL.md`: si no puede filtrar esta clase (por ejemplo, si el filtro solo vale para los tests del servidor), se lanza `test` sin filtro, que pasa todos. Si falla por el entorno y no por el código, es `fallo_entorno` y se termina. Si **no compila** porque el test está mal escrito, se arregla el test. Si falla un test, **no se toca el código ni se debilita el test**: se cuenta en el informe y lo verá Depurando.
 2. Apuntarla en `progreso.md`, sección «Tests», con la unidad que cubre.
 3. Un test que aparezca en «Tests borrados» de `progreso.md` no se vuelve a escribir.
 
@@ -68,8 +68,8 @@ La vuelta no ha terminado hasta hacer estos pasos, en este orden (`contrato.md`,
    La sesión termina en la rama del issue, sin un rebase, un merge ni un cherry-pick a medias y sin haber reescrito la historia (`contrato.md`, «Git»): si no, la fábrica la descarta entera.
 3. **Los campos del informe, como salida estructurada**, con el esquema `~/factory/esquemas/fase.v1.json` (`formatos.md`, «Los campos del informe»):
    - `version`: `1`; `unidad`, `hecho` y `queda`.
-   - `compila`: `estado` (`si`, `no` o `no_probado`), la `orden` exacta de `do-proyecto` que se lanzó y su `resultado`.
-   - `tests`: `estado` (`pasan`, `fallan` o `no_ejecutados`), la `orden` exacta de `do-proyecto` y su `resultado`.
+   - `compila`: `estado` (`si`, `no` o `no_probado`), la `orden` exacta de `do-software-factory-build` que se lanzó y su `resultado`.
+   - `tests`: `estado` (`pasan`, `fallan` o `no_ejecutados`), la `orden` exacta de `do-software-factory-build` y su `resultado`.
    - `ha_surgido`: `tipo` (`nada`, `dudas`, `cambio_plan`, `nada_que_hacer` o `fallo_entorno`) y `detalle`: `D-nn en dudas.md`, `C-nn en cambios-plan.md` o qué falla del entorno.
 
    Lo que no se ha ejecutado se dice como no ejecutado: `no_probado` o `no_ejecutados`, con la orden y el resultado vacíos. Los commits no van en la salida.

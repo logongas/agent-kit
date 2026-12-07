@@ -36,8 +36,8 @@ Además de lo que lee todo agente (`contrato.md`, «Al empezar, leer»), de la e
 1. Leer el código afectado y cómo se hacen ya cosas parecidas en el proyecto: se siguen sus convenciones y nombres. Los nombres del dominio salen del glosario de la wiki.
 2. Hacer la tarea siguiendo `diseno.md` (si está) y la tarea, sin salirse de ella. Lo Descartado y lo Fuera de alcance de los planes no se hace.
 3. Cada decisión que no prevé el plan, a `do-factory-decidir`. Lo decidido va **directamente** al `ADR.md` de su parte en la wiki, con el número siguiente, y la regla que sale de él a la página que la aplica.
-4. **Los tests no se escriben aquí**: los escribe Creando tests sin ver el código, para no heredar sus errores. Sí se pueden lanzar los que ya existen, con `do-proyecto`, y contar el resultado en el informe, pero no se arreglan.
-5. **Compilar** la aplicación con el skill `do-proyecto`: `sh .claude/skills/do-proyecto/proyecto.sh compilar` (`contrato.md`, «Compilar y probar»). Si no compila, se arregla dentro de esta vuelta; si no se consigue, se cuenta en el informe y en `notas.md`. Si falla por el entorno y no por el código, es `fallo_entorno` y se termina.
+4. **Los tests no se escriben aquí**: los escribe Creando tests sin ver el código, para no heredar sus errores. Sí se pueden lanzar los que ya existen, con `do-software-factory-build`, y contar el resultado en el informe, pero no se arreglan.
+5. **Compilar** la aplicación con el skill `do-software-factory-build`: `sh .claude/skills/do-software-factory-build/proyecto.sh compilar` (`contrato.md`, «Compilar y probar»). Si no compila, se arregla dentro de esta vuelta; si no se consigue, se cuenta en el informe y en `notas.md`. Si falla por el entorno y no por el código, es `fallo_entorno` y se termina.
 6. Marcar la unidad `[x]` en `progreso.md` solo si está hecha y compila.
 
 ### La wiki
@@ -46,7 +46,7 @@ Es el último paso de cada unidad: la wiki cuenta cómo es el proyecto ahora, as
 
 - Las páginas que cambian por esta unidad: lo que dice la sección **Documentación** de los planes y lo que se haya hecho de verdad. Se escribe lo que hay en el código, no lo que decía el plan.
 - Las **candidatas a ADR** de los planes que esta unidad pone en práctica: se escriben en el `ADR.md` de su parte con el número siguiente, y se apuntan en `progreso.md`, «Decisiones pasadas a la wiki», para no pasarlas dos veces. El plan no se toca.
-- **Cómo se compila, se prueba y se arranca**, si esta unidad cambia algo de eso y la wiki lo cuenta. Las órdenes de las fases y de la fábrica son las de `do-proyecto`, que no se toca: si esta unidad pide cambiarlo, se dice en `notas.md` y en `hecho`: lo cambia la persona.
+- **Cómo se compila, se prueba y se arranca**, si esta unidad cambia algo de eso y la wiki lo cuenta. Las órdenes de las fases y de la fábrica son las de `do-software-factory-build`, que no se toca: si esta unidad pide cambiarlo, se dice en `notas.md` y en `hecho`: lo cambia la persona.
 - `index.md` al crear, mover o borrar una página o cambiar su `description`.
 - **Nunca se enlazan ni se mencionan los planes.**
 
@@ -67,8 +67,8 @@ La vuelta no ha terminado hasta hacer estos pasos, en este orden (`contrato.md`,
    La sesión termina en la rama del issue, sin un rebase, un merge ni un cherry-pick a medias y sin haber reescrito la historia (`contrato.md`, «Git»): si no, la fábrica la descarta entera.
 3. **Los campos del informe, como salida estructurada**, con el esquema `~/factory/esquemas/fase.v1.json` (`formatos.md`, «Los campos del informe»):
    - `version`: `1`; `unidad`, `hecho` y `queda`.
-   - `compila`: `estado` (`si`, `no` o `no_probado`), la `orden` exacta de `do-proyecto` que se lanzó y su `resultado`.
-   - `tests`: `estado` (`pasan`, `fallan` o `no_ejecutados`), la `orden` exacta de `do-proyecto` y su `resultado`.
+   - `compila`: `estado` (`si`, `no` o `no_probado`), la `orden` exacta de `do-software-factory-build` que se lanzó y su `resultado`.
+   - `tests`: `estado` (`pasan`, `fallan` o `no_ejecutados`), la `orden` exacta de `do-software-factory-build` y su `resultado`.
    - `ha_surgido`: `tipo` (`nada`, `dudas`, `cambio_plan`, `nada_que_hacer` o `fallo_entorno`) y `detalle`: `D-nn en dudas.md`, `C-nn en cambios-plan.md` o qué falla del entorno.
 
    Lo que no se ha ejecutado se dice como no ejecutado: `no_probado` o `no_ejecutados`, con la orden y el resultado vacíos. Los commits no van en la salida.

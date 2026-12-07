@@ -281,8 +281,8 @@ vueltas siguientes:
 - **Unidad de trabajo**: TAREA-03 · Proyecto Angular
 - **Hecho**: qué se ha hecho, en dos o tres líneas, con los ficheros principales.
 - **Queda**: qué falta de esta fase, o «nada».
-- **Compila**: sí | no | no se ha probado — sh .claude/skills/do-proyecto/proyecto.sh compilar → BUILD SUCCESS
-- **Tests**: sh .claude/skills/do-proyecto/proyecto.sh test → 12 pasan, 0 fallan | no se han ejecutado
+- **Compila**: sí | no | no se ha probado — sh .claude/skills/do-software-factory-build/proyecto.sh compilar → BUILD SUCCESS
+- **Tests**: sh .claude/skills/do-software-factory-build/proyecto.sh test → 12 pasan, 0 fallan | no se han ejecutado
 - **Ha surgido**: nada | dudas (D-02 en dudas.md) | cambio de plan (C-01 en cambios-plan.md) | nada que hacer | fallo de entorno: <qué>
 - **Commits**: a1b2c3d [Implementando] TAREA-03: proyecto Angular
 ```

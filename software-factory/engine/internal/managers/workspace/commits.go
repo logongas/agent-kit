@@ -81,7 +81,7 @@ func (m *Manager) CheckMerge(ctx context.Context, devSHA, sha string, files []st
 
 // ownFiles son los de files que en sha no están como en devSHA, el commit de la rama de desarrollo
 // que se trae. Los demás llegan tal cual con el merge, también los cambios de la persona en
-// do-proyecto. Un fichero con un conflicto sin resolver nunca está como en devSHA, y uno que llega tal
+// do-software-factory-build. Un fichero con un conflicto sin resolver nunca está como en devSHA, y uno que llega tal
 // cual de la rama de desarrollo puede llevar un bloque de conflicto a propósito (un ejemplo en la
 // documentación).
 func (m *Manager) ownFiles(ctx context.Context, devSHA, sha string, files []string) ([]string, error) {
