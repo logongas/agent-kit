@@ -451,6 +451,14 @@ export class Especificacion {
     );
   }
 
+  /** Operaciones que se lanzan desde una pantalla: las que disparan los pasos de casos de uso que ocurren en ella, sin repetir. */
+  operacionesEnPantalla(pid: string): Operacion[] {
+    const ops = this.accionesEnPantalla(pid)
+      .map((a) => a.accion)
+      .filter((o): o is Operacion => !!o);
+    return [...new Map(ops.map((o) => [o.key, o])).values()];
+  }
+
   /** Entidades que usa una pantalla: la línea «datos» del boceto o, si no está, lo que «afecta» cada regla de sus acciones. */
   datosDePantalla(pid: string): Entidad[] {
     const explicit = this.pantalla(pid)?.datos ?? [];

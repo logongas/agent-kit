@@ -12,18 +12,18 @@ import { DosPaneles } from '../../../../shared/ui/layout/dos-paneles/dos-paneles
 import { Ref } from '../../../referencia/componentes/ref/ref';
 import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/texto-enlazado';
 import { ReglaFila } from '../../../regla/componentes/regla-fila/regla-fila';
-import { AccionPantalla } from '../accion-pantalla/accion-pantalla';
+import { OperacionFicha } from '../../../entidad/componentes/operacion/operacion';
 import { Wireframe } from '../wireframe/wireframe';
 
 /** La ficha de una pantalla: sus datos, un boceto por pestaña, lo pendiente, qué se puede hacer en ella y cómo se comporta. */
 @Component({
   selector: 'mlt-ficha-pantalla',
   imports: [
-    AccionPantalla,
     Chip,
     DosPaneles,
     EtiquetaSeccion,
     Nota,
+    OperacionFicha,
     ReglaFila,
     Ref,
     RevisionCheck,
@@ -46,8 +46,10 @@ export class FichaPantalla {
   protected readonly askPendiente = computed(() => `pendiente de ${this.pantalla().id}`);
   protected readonly askAcciones = computed(() => `acciones en ${this.pantalla().id}`);
   protected readonly askReglas = computed(() => `reglas de la pantalla ${this.pantalla().id}`);
+  protected readonly askCasos = computed(() => `casos de uso de ${this.pantalla().id}`);
   protected readonly datos = computed(() => this.spec.m.datosDePantalla(this.pantalla().id));
+  protected readonly casos = computed(() => this.spec.m.casosDePantalla(this.pantalla().id));
   protected readonly vistas = computed(() => vistasDePestanas(this.pantalla()));
   protected readonly pendientes = computed(() => this.spec.m.pendienteDePantalla(this.pantalla().id));
-  protected readonly acciones = computed(() => this.spec.m.accionesEnPantalla(this.pantalla().id));
+  protected readonly operaciones = computed(() => this.spec.m.operacionesEnPantalla(this.pantalla().id));
 }
