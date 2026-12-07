@@ -62,7 +62,12 @@ Claude no sabe por sí solo que existe human-markdown; se lo dice el skill
 [`skill/human-markdown/SKILL.md`](/skills/global/human-markdown/SKILL.md), que le explica qué es la app,
 cuándo usarla (al trabajar en un `spec.md` que una persona tiene que revisar y al recibir un mensaje
 que empieza por `[human-markdown]`) y el flujo `build` → `start` (dar la URL a la persona) →
-atender las peticiones → `stop`, con qué hacer ante los errores de cada comando. Dos cosas del
+atender las peticiones → `stop`, con qué hacer ante los errores de cada comando. También le enseña a
+escribir `spec.md`: su [`references/formato.md`](/skills/global/human-markdown/references/formato.md) es la
+sintaxis que acepta `build` (sacada del parser y de las validaciones) y
+[`references/ejemplo-spec.md`](/skills/global/human-markdown/references/ejemplo-spec.md) es un enlace al
+fixture `banco-cuentas/spec.md` de los tests, para que el ejemplo no se quede desfasado. Si cambia el parser,
+hay que cambiar `formato.md`. Dos cosas del
 skill no salen de los comandos:
 
 - **El panel propio.** `start` necesita `--panel`, y Claude lo toma de la variable de entorno

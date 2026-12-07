@@ -1,6 +1,6 @@
 ---
 name: human-markdown
-description: Levanta human-markdown, la app en el navegador donde una persona revisa una especificación (spec.md) y pide cambios. Usar cuando se trabaja en un spec.md (o design.md) que una persona tiene que revisar, para regenerar spec.json y abrirle la revisión, y cuando llega un mensaje que empieza por «[human-markdown]» (una petición de cambio hecha desde la app).
+description: Escribe especificaciones (spec.md) en el formato estricto de human-markdown y levanta human-markdown, la app en el navegador donde una persona las revisa y pide cambios. Cargar SIEMPRE antes de escribir, empezar o cambiar una especificación o un spec.md (aunque no se nombre human-markdown), porque spec.md tiene un formato propio con bloques que no se puede adivinar. Usar también cuando se trabaja en un spec.md (o design.md) que una persona tiene que revisar, para regenerar spec.json y abrirle la revisión, y cuando llega un mensaje que empieza por «[human-markdown]» (una petición de cambio hecha desde la app).
 ---
 
 # human-markdown
@@ -14,6 +14,24 @@ concreta. Cada petición te llega a ti como un prompt que empieza por `[human-ma
   la persona revise; otro (`stop`) la para.
 - `spec.json` también guarda lo que hace la persona (lo revisado, los pendientes, las posiciones). `build` lo conserva;
   por eso no se borra ni se edita.
+
+## Escribir `spec.md`
+
+`spec.md` no es markdown libre: es markdown con **bloques con tipo** (```` ```entidad ````, ```` ```accion ````,
+```` ```caso-uso ````, ```` ```wireframe ````…) y una sintaxis estricta que `build` comprueba. No la adivines:
+
+- **Antes de escribir o cambiar `spec.md`, lee [`references/formato.md`](references/formato.md) entero**: la
+  estructura del documento, los identificadores, los nueve bloques con sus atributos y los cinco tipos de regla.
+- Para una especificación nueva, **parte de [`references/ejemplo-spec.md`](references/ejemplo-spec.md)**, una
+  especificación completa que `build` acepta: misma estructura, mismas secciones y mismos bloques, con el contenido
+  del proyecto.
+- Escribe todo lo que haga falta para entender qué se construye, también lo obvio (que un campo es obligatorio es una
+  `VAL` con su mensaje). Lo que decidas sin preguntar va como supuesto (`S-nn`) y lo que no puedas decidir, como
+  pregunta abierta (`Q-nn`).
+- Tras cada cambio, `build` (paso 1 del flujo) hasta que pase. Sus errores dicen la línea y qué se esperaba.
+- Si la especificación es un **plan de `/do-plan`** (se está planificando o va en la carpeta de planes), sigue
+  además «La especificación como plan de `/do-plan`» de `formato.md`: se llama `spec.md`, su cabecera lleva
+  `description` y `sources` junto a `proyecto` y `modulo`, y añade las secciones del esqueleto del plan.
 
 ## Requisitos
 
