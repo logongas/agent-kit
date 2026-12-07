@@ -42,18 +42,36 @@ En orden; cada paso enlaza con su sección.
 3. **Hacer el login de Claude en sbx**, una vez por máquina, a mano
    ([cómo](#el-login-de-claude-en-sbx)). `sbx secret ls -g` tiene que enseñar `anthropic` y no
    `github` ([por qué](#sin-secreto-github-en-sbx)).
-4. **Instalar el Engine**: descargar el binario de la última
-   [release](https://github.com/logongas/agent-kit/releases) ([Instalar el Engine](#instalar-el-engine)).
+4. **Instalar el Engine**: un comando que baja la última
+   [release](https://github.com/logongas/agent-kit/releases) y la instala en
+   `~/.local/bin` ([Instalar el Engine](#instalar-el-engine)):
+
+   ```bash
+   mkdir -p ~/.local/bin && curl -fsSL https://github.com/logongas/agent-kit/releases/latest/download/software-factory_linux_amd64.tar.gz | tar xz -C ~/.local/bin software-factory
+   software-factory --help
+   ```
 5. **Preparar el proyecto**: la rama de desarrollo en GitHub y el skill `do-proyecto` en ella
    ([Preparar el proyecto](#preparar-el-proyecto)).
 6. **Crear el token clásico de GitHub** ([El token de GitHub](#el-token-de-github)).
 7. **Escribir la configuración** de la factoría, fuera del repositorio, con permisos 600
-   ([El fichero de configuración](#el-fichero-de-configuración)):
+   ([El fichero de configuración](#el-fichero-de-configuración)). Cambiar `dueño/nombre`, el token
+   y la ruta de `carpeta_trabajo` (es absoluta: `$HOME` ya la deja puesta):
 
    ```bash
-   mkdir -p ~/factorias
-   $EDITOR ~/factorias/tienda.json
-   chmod 600 ~/factorias/tienda.json
+   mkdir -p ~/factorias/tienda
+   install -m 600 /dev/null ~/factorias/tienda.json
+   cat > ~/factorias/tienda.json <<EOF
+   {
+     "repositorio": "dueño/nombre",
+     "token": "ghp_...",
+     "brain": "java-angular",
+     "rama": "develop",
+     "wiki": "agents_wiki",
+     "planes": "agents_plans",
+     "red": ["**"],
+     "carpeta_trabajo": "$HOME/factorias/tienda"
+   }
+   EOF
    ```
 
 8. **Lanzarla** y dejarla en marcha en una terminal o en `tmux`
@@ -97,15 +115,19 @@ se construye deja un tar temporal de más de 3 GB en la carpeta de trabajo.
 
 ## Instalar el Engine
 
-En la página de [releases](https://github.com/logongas/agent-kit/releases) de GitHub, bajar
-`software-factory_<versión>_linux_amd64.tar.gz` y copiar el binario donde se quiera. Es estático: no
-necesita Go ni nada más, y los Brains van dentro.
+El Engine es un único binario estático de Linux x86-64: no necesita Go ni nada más, y los Brains van
+dentro. Se baja de la página de [releases](https://github.com/logongas/agent-kit/releases). Este
+comando baja la última y la instala en `~/.local/bin`:
 
 ```bash
-tar xzf software-factory_<versión>_linux_amd64.tar.gz
-install -m 755 software-factory ~/bin/
+mkdir -p ~/.local/bin && curl -fsSL https://github.com/logongas/agent-kit/releases/latest/download/software-factory_linux_amd64.tar.gz | tar xz -C ~/.local/bin software-factory
 software-factory --help
 ```
+
+- Si `software-factory --help` dice que no encuentra la orden, `~/.local/bin` no está en el `PATH`:
+  `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc` y abrir una terminal nueva.
+- **Actualizar** es repetir el mismo comando: se para la factoría (Ctrl+C), se reinstala el binario y
+  se vuelve a lanzar. La configuración y la carpeta de trabajo no cambian.
 
 ## Preparar sbx
 

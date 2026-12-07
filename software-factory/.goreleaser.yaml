@@ -23,7 +23,7 @@ archives:
   - id: software-factory
     formats:
       - tar.gz
-    name_template: "{{ .ProjectName }}_{{ .Version }}_linux_amd64"
+    name_template: "{{ .ProjectName }}_linux_amd64"
     files:
       - README.md
       - DETALLES.md
