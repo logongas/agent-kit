@@ -48,6 +48,10 @@ cd human-markdown/front && npm ci && npx ng build && npx ng test --watch=false
 Para probar la app compilada en el kit sin publicar una release:
 `HUMAN_MARKDOWN_APP=<kit>/human-markdown human-markdown ...`.
 
+Para ir viendo los cambios en la app instalada mientras se usa, el skill del proyecto
+[`do-human-markdown-desarrollar`](../.claude/skills/do-human-markdown-desarrollar/SKILL.md) dice cómo
+compilar el front y copiarlo a `~/.local/share/human-markdown/app/back/public/browser/`.
+
 ## Publicar una versión
 
 ```bash
