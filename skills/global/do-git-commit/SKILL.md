@@ -156,14 +156,34 @@ nada, se agrupan todos los cambios pendientes.
    se inventa; se deja como `**Problema:** pendiente` y se le pregunta al usuario.
 6. Justo antes de empezar la Fase 3 se enseña **siempre una tabla con todo lo que se va a hacer** y
    **se espera su OK**. Es la versión final, con todo lo que se haya hablado incorporado, para que el
-   usuario no tenga que reconstruirla de la conversación:
+   usuario no tenga que reconstruirla de la conversación.
+
+   Se enseña **siempre en este mismo formato**, sin variaciones: una tabla Markdown con estas cuatro
+   columnas, en este orden y con estos nombres, y **una fila por commit**, aunque solo haya uno.
+   Nunca una lista, un bloque por commit, texto corrido ni otras columnas:
 
    | #  | Mensaje del commit                                 | Ficheros          | Otras acciones                                                                       |
    |----|----------------------------------------------------|-------------------|--------------------------------------------------------------------------------------|
    | 1  | `<tipo>(#?):<título del issue>` (`simple`) o `Descripción` (`completo`) | `ruta/fichero`, … | Cambios en ficheros que no sean del usuario (`.gitignore`, `git rm --cached`…) o «—» |
 
+   - `#`: el orden en que se harán los commits, desde 1.
+   - `Mensaje del commit`: el mensaje exacto, entre comillas invertidas; en el modo `simple`, con
+     `#?` en lugar del número del issue, que aún no existe.
+   - `Ficheros`: todas las rutas del grupo, cada una entre comillas invertidas y separadas por
+     comas, sin abreviar con «…» ni con carpetas. Si de un fichero solo entra una parte de sus
+     cambios, se dice a su lado entre paréntesis (`formato.md` (solo las rutas)).
+   - `Otras acciones`: lo que se hace además del `git add` y el commit (commitear solo parte de un
+     fichero, tocar `.gitignore`, `git rm --cached`…) o «—» si no hay nada.
+
+   Por ejemplo, en el modo `simple`:
+
+   | # | Mensaje del commit | Ficheros | Otras acciones |
+   |---|---|---|---|
+   | 1 | `feat(#?):Exportar el listado a CSV` | `src/listado.ts`, `src/csv.ts`, `README.md` (solo la sección Exportar) | Solo se commitea la sección Exportar de `README.md` |
+   | 2 | `fix(#?):Corregir el orden de las fechas` | `src/fechas.ts` | — |
+
    En el modo `simple`, debajo de la tabla, la descripción del issue de cada grupo (no cabe en una
-   celda). Después, lo que viene a continuación: en `simple`, `push` a `origin/<ramaPrincipalDesarrollo>` y cierre de
+   celda), precedida de su número de fila. Después, lo que viene a continuación: en `simple`, `push` a `origin/<ramaPrincipalDesarrollo>` y cierre de
    los issues; en `completo`, `push` a `origin/<rama>`. Si el usuario pide cualquier cambio, se rehace
    y se vuelve a enseñar la tabla completa, no solo lo que cambia. Sin un OK a la última tabla no se
    crea ningún issue ni se toca ningún fichero.
