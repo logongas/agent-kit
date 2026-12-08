@@ -59,18 +59,19 @@ def pintar(datos):
 def aviso_agente(datos):
     """Franja roja o amarilla si el agente necesita atención."""
     panel, estado = datos["agente"]["panel"], datos["agente"]["estado"]
+    titulo = datos["agente"].get("titulo") or panel
     if estado == "blocked":
-        return Text(f" ⚠  EL AGENTE NECESITA TU ATENCIÓN  ({panel}) ", style="bold white on red")
+        return Text(f" ⚠  EL AGENTE NECESITA TU ATENCIÓN  ({titulo}) ", style="bold white on red")
     if estado in ("idle", "done"):
         if datos["actual"]:
-            return Text(f" ⏸  El agente está parado y quedan tareas  ({panel}) ",
+            return Text(f" ⏸  El agente está parado y quedan tareas  ({titulo}) ",
                         style="bold black on yellow")
-        return Text(f"● Agente {panel}: parado", style="dim")
+        return Text(f"● {titulo}: parado", style="dim")
     if estado == "working":
-        return Text(f"● Agente {panel}: trabajando", style="green")
+        return Text(f"● {titulo}: trabajando", style="green")
     if estado is None:
         return Text(f"? No encuentro ningún agente en el panel {panel}", style="magenta")
-    return Text(f"? Agente {panel}: estado desconocido", style="magenta")
+    return Text(f"? {titulo}: estado desconocido", style="magenta")
 
 
 def tarea_actual(datos):

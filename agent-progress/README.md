@@ -62,8 +62,10 @@ python3 pintar.py datos.json
 Cada elemento de `hijos` tiene la misma forma que `raiz`. Las cifras de un nodo
 incluyen las de sus hijos.
 
-`progreso.py --panel` añade `"agente": {"panel": "wZ:p1", "estado": "working"}`
-(`estado` es `null` si no se puede saber).
+`progreso.py --panel` añade
+`"agente": {"panel": "wZ:p1", "titulo": "Título del panel", "estado": "working"}`.
+`titulo` es el nombre puesto al panel en herdr o, si no, el de su terminal; es lo
+que se enseña. `estado` es `null` si no se puede saber.
 
 `actual` es el primer check fallido o, si no hay, el primero pendiente (`null`
 si está todo hecho). Su texto es el título en negrita del check, si lo tiene.
