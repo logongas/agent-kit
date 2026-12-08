@@ -1,0 +1,12 @@
+<span class="c-leyenda" #ancla>
+  <button matIconButton type="button" aria-label="Qué significan las siglas" [attr.aria-expanded]="abierta()" (click)="abierta.set(!abierta())">
+    <mat-icon>help</mat-icon>
+  </button>
+</span>
+<mlt-popover [ancla]="ancla" [(abierto)]="abierta" titulo="Qué significan las siglas">
+  <p><b>R</b> requisito · <b>CU</b> caso de uso · <b>P</b> pantalla</p>
+  <p>En la entidad: <b>RES</b> siempre · <b>CC</b> calculado</p>
+  <p>En cada operación: <b>VAL</b> antes · <b>RN</b> después</p>
+  <p>En la pantalla: <b>RUI</b></p>
+  <p>Pulsa cualquier chip para verlo</p>
+</mlt-popover>

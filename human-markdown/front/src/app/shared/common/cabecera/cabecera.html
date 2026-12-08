@@ -3,8 +3,17 @@
     <mat-icon>menu</mat-icon>
   </button>
   @if (spec.modelo(); as m) {
-    <span class="c-cabecera__titulo">{{ m.meta.proyecto }}</span>
-    <span class="c-cabecera__sub">{{ m.meta.modulo }} · v{{ m.meta.version }}</span>
+    <span class="c-cabecera__logo" aria-hidden="true">{{ iniciales() }}</span>
+    <span class="c-cabecera__nombre">
+      <span class="c-cabecera__titulo">{{ m.meta.proyecto }}</span>
+      <span class="c-cabecera__sub">{{ m.meta.modulo }} · v{{ m.meta.version }}</span>
+    </span>
     <span class="c-cabecera__estado">{{ m.meta.estado }}</span>
+    @let total = progreso.total();
+    <div class="c-cabecera__avance">
+      <span>{{ total.ok }} de {{ total.total }} revisados</span>
+      <mlt-progreso-barra [valor]="total.ok" [total]="total.total" titulo="Avance de la revisión" />
+    </div>
+    <mlt-leyenda />
   }
 </mat-toolbar>

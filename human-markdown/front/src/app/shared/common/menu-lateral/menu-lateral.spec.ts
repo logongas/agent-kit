@@ -21,11 +21,12 @@ describe('MenuLateral', () => {
     estados: [],
   };
   const revisionFalsa = { progreso: () => ({ hechos: 1, total: 2 }) };
-  const pendiente = { falta: signal(false), total: signal(0), texto: signal('0') };
+  const pendiente = { falta: signal(false), total: signal(0), hechos: signal(0) };
 
   beforeEach(async () => {
     pendiente.falta.set(false);
     pendiente.total.set(0);
+    pendiente.hechos.set(0);
     await TestBed.configureTestingModule({
       imports: [MenuLateral],
       providers: [
@@ -79,15 +80,27 @@ describe('MenuLateral', () => {
     expect(opciones(fixture).filter((a) => a.classList.contains('c-menu-lateral__opcion--activa')).map((a) => a.getAttribute('href'))).toEqual(['/actores']);
   });
 
-  it('pinta el recuento de cada vista y el pendiente con aviso cuando falta algo', async () => {
+  it('agrupa las opciones bajo sus títulos', async () => {
     const fixture = await crear();
-    const n = (id: string) => opciones(fixture).find((a) => a.getAttribute('href') === `/${id}`)!.querySelector('.c-menu-lateral__n');
-    expect(n('requisitos')!.textContent!.trim()).toBe('2');
-    expect(n('progreso')).toBeNull();
-    expect(n('pendiente')!.classList.contains('c-menu-lateral__n--aviso')).toBe(false);
-    pendiente.falta.set(true);
+    const titulos = Array.from(raiz(fixture).querySelectorAll('.c-menu-lateral__grupo'), (h) => h.textContent);
+    expect(titulos).toEqual(['General', 'Datos', 'Interfaz', 'Comportamiento']);
+  });
+
+  it('cada opción que se revisa lleva un solo contador: su progreso', async () => {
+    const fixture = await crear();
+    const meta = (id: string) => opciones(fixture).find((a) => a.getAttribute('href') === `/${id}`)!.querySelector('.c-menu-lateral__meta')!;
+    expect(meta('requisitos').textContent!.trim()).toBe('1/2');
+    expect(meta('progreso').textContent!.trim()).toBe('');
+  });
+
+  it('avisa en Pendiente de cuántos quedan por decidir, y no avisa si no queda ninguno', async () => {
+    const fixture = await crear();
+    const aviso = () => raiz(fixture).querySelector('.c-menu-lateral__aviso');
+    expect(aviso()).toBeNull();
     pendiente.total.set(3);
+    pendiente.hechos.set(1);
+    pendiente.falta.set(true);
     await fixture.whenStable();
-    expect(n('pendiente')!.classList.contains('c-menu-lateral__n--aviso')).toBe(true);
+    expect(aviso()!.textContent).toBe('2');
   });
 });

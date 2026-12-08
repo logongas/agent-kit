@@ -2,6 +2,7 @@
 // y el contenedor del menú y la página; ningún l-* sirve para eso. Con `height: 100%` el scroll lo hace `mat-sidenav-content`, no la ventana.
 :host {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); // sin esto, el texto largo de la cabecera ensancha toda la página en el móvil
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
 }
@@ -12,11 +13,6 @@
   &__contenido {
     display: flex;
     flex-direction: column;
-  }
-
-  // Sin caja propia: así el menú lateral ocupa todo el alto del sidenav y su leyenda queda abajo
-  &__menu {
-    display: contents;
   }
 
   &__pagina {

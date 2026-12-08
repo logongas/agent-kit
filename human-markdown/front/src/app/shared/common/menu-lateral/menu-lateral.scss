@@ -1,69 +1,66 @@
 @use '@angular/material' as mat;
 
-// Los contadores de cada opción y la leyenda están en menu-lateral-detalle.scss: el presupuesto de 4 kB por hoja no cabe en una.
-// El fondo oscuro y el ancho del menú salen de mat.sidenav-overrides y las opciones de mat.list-overrides (styles/s02_vendor/material).
-:host {
-  // Excepción justificada a «el flex y el grid solo en los l-*»: el menú ocupa todo el alto del sidenav para dejar la leyenda abajo del todo
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
-}
-
+// El fondo y el ancho del menú salen de mat.sidenav-overrides y las opciones de mat.list-overrides (styles/s02_vendor/material).
 .c-menu-lateral {
-  // Excepción justificada (ver :host): las opciones arriba y la leyenda abajo
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
   // Tokens de diseño
-  --menu-lateral-padding-vertical: var(--mlt-sys-padding-8);
-  --menu-lateral-padding-horizontal: var(--mlt-sys-padding-4);
+  --menu-lateral-padding: var(--mlt-sys-padding-4);
   --menu-lateral-icono-tamano: var(--mlt-sys-icon-size-3);
-  --menu-lateral-icono-espacio-inicio: var(--mlt-sys-padding-4);
-  --menu-lateral-icono-espacio-fin: var(--mlt-sys-margin-4);
-  --menu-lateral-titulo-line-height: var(--mlt-sys-line-height-normal);
-  --menu-lateral-claro: var(--mlt-sys-color-blanco-9);
+  --menu-lateral-activa-color: var(--mlt-sys-color-principal-3);
   --menu-lateral-foco-grosor: var(--mlt-sys-border-width-medio);
-  --menu-lateral-foco-color: var(--mlt-sys-color-principal-6); // principal-4 sobre el menú (pizarra-1) mide 2,76:1; principal-6 da 5,7:1 y 4,0:1 sobre la opción enfocada
-  --menu-lateral-foco-capa-opacidad: var(--mlt-sys-opacity-fantasma);
-  --menu-lateral-opcion-padding-derecho: var(--mlt-sys-padding-4);
+  --menu-lateral-foco-color: var(--mlt-sys-color-principal-4);
   --menu-lateral-opcion-font-size: var(--mlt-sys-font-size-5);
-  --menu-lateral-opcion-padding-vertical: var(--mlt-sys-padding-4);
-  --menu-lateral-opcion-separacion: var(--mlt-sys-margin-3);
+  --menu-lateral-opcion-line-height: var(--mlt-sys-line-height-normal);
+  --menu-lateral-opcion-padding-vertical: var(--mlt-sys-padding-3);
+  --menu-lateral-opcion-padding-derecho: var(--mlt-sys-padding-4);
+  --menu-lateral-grupo-font-size: var(--mlt-sys-font-size-2);
+  --menu-lateral-grupo-color: var(--mlt-sys-color-pizarra-5);
+  --menu-lateral-grupo-margen-superior: var(--mlt-sys-margin-7);
+  --menu-lateral-grupo-margen-inferior: var(--mlt-sys-margin-2);
+  --menu-lateral-grupo-margen-lateral: var(--mlt-sys-margin-4);
+  --menu-lateral-aviso-fondo: var(--mlt-sys-color-peligroso-4);
+  --menu-lateral-aviso-color: var(--mlt-sys-color-blanco-9);
 
-  // Estado privado: sin contorno de foco (se activa con `:focus-visible`); sobre el fondo oscuro el anillo es índigo claro
+  // Estado privado: sin contorno de foco (se activa con `:focus-visible`)
   --menu-lateral-privateState-foco-grosor: 0;
-  --menu-lateral-privateState-foco-color: var(--menu-lateral-foco-color);
 
-  padding: var(--menu-lateral-padding-vertical) var(--menu-lateral-padding-horizontal);
+  // Los números van en letra normal, como en las listas de las vistas (los contadores heredan estos valores)
+  --revision-progreso-heredado-font-family: var(--mlt-sys-font-sans-serif);
+  --revision-progreso-heredado-font-weight: var(--mlt-sys-font-weight-normal);
 
-  // El icono y el espacio que lo rodea (Material lo deja muy separado)
+  display: block;
+  padding: var(--menu-lateral-padding);
+  font-variant-numeric: tabular-nums;
+
   @include mat.list-overrides(
     (
       list-item-leading-icon-size: var(--menu-lateral-icono-tamano),
-      list-item-leading-icon-start-space: var(--menu-lateral-icono-espacio-inicio),
-      list-item-leading-icon-end-space: var(--menu-lateral-icono-espacio-fin),
-      list-item-label-text-line-height: var(--menu-lateral-titulo-line-height),
-      // La opción mide lo que su texto más el relleno de arriba y abajo (el nombre largo ocupa dos líneas) y no los 48 px fijos de Material
+      list-item-leading-icon-start-space: var(--mlt-sys-padding-4),
+      list-item-leading-icon-end-space: var(--mlt-sys-margin-4),
+      list-item-label-text-line-height: var(--menu-lateral-opcion-line-height),
+      // La opción mide lo que su texto más el relleno (el nombre largo ocupa dos líneas) y no los 48 px fijos de Material
       list-item-one-line-container-height: auto,
-      // Al abrir el menú flotante el foco va a la primera opción: con el color por defecto de Material el texto se vería oscuro sobre oscuro
-      list-item-focus-label-text-color: var(--menu-lateral-claro),
-      list-item-focus-state-layer-color: var(--menu-lateral-claro),
-      list-item-focus-state-layer-opacity: var(--menu-lateral-foco-capa-opacidad),
     )
   );
 
-  // Material deja 16 px a la derecha y el menú es estrecho; el selector doble gana a la regla de Material
+  &__grupo {
+    margin: var(--menu-lateral-grupo-margen-superior) var(--menu-lateral-grupo-margen-lateral) var(--menu-lateral-grupo-margen-inferior);
+    font-size: var(--menu-lateral-grupo-font-size);
+    font-weight: var(--mlt-sys-font-weight-bold);
+    letter-spacing: var(--mlt-sys-letter-spacing-ancho);
+    text-transform: uppercase;
+    color: var(--menu-lateral-grupo-color);
+  }
+
+  // El selector doble gana a la regla de Material
   .c-menu-lateral__opcion {
-    // El bloque del texto de Material hereda el tamaño y la interlínea de la opción: sin esto su línea mide los 23 px del cuerpo
     font-size: var(--menu-lateral-opcion-font-size);
-    line-height: var(--menu-lateral-titulo-line-height);
-    margin-bottom: var(--menu-lateral-opcion-separacion);
+    line-height: var(--menu-lateral-opcion-line-height);
     padding-top: var(--menu-lateral-opcion-padding-vertical);
     padding-right: var(--menu-lateral-opcion-padding-derecho);
     padding-bottom: var(--menu-lateral-opcion-padding-vertical);
 
-    // Material quita el contorno de foco de la opción (outline: none): se restablece aquí, hacia dentro para que no lo recorte el menú
-    outline: var(--menu-lateral-privateState-foco-grosor) solid var(--menu-lateral-privateState-foco-color);
+    // Material quita el contorno de foco de la opción: se restablece aquí, hacia dentro para que no lo recorte el menú
+    outline: var(--menu-lateral-privateState-foco-grosor) solid var(--menu-lateral-foco-color);
     outline-offset: calc(-1 * var(--menu-lateral-foco-grosor));
   }
 
@@ -77,18 +74,43 @@
     text-overflow: clip;
   }
 
-  // La opción de la ruta activa: Material la pinta en `principal` (active-indicator-color) y aquí el texto y el icono pasan a blanco
-  &__opcion--activa {
-    // El fondo ya es índigo: el anillo de foco es claro para que se vea
-    --menu-lateral-privateState-foco-color: var(--menu-lateral-claro);
+  .c-menu-lateral__opcion--activa {
+    font-weight: var(--mlt-sys-font-weight-semibold);
 
     @include mat.list-overrides(
       (
-        list-item-label-text-color: var(--menu-lateral-claro),
-        list-item-hover-label-text-color: var(--menu-lateral-claro),
-        list-item-focus-label-text-color: var(--menu-lateral-claro),
-        list-item-leading-icon-color: var(--menu-lateral-claro),
+        list-item-label-text-color: var(--menu-lateral-activa-color),
+        list-item-hover-label-text-color: var(--menu-lateral-activa-color),
+        list-item-focus-label-text-color: var(--menu-lateral-activa-color),
+        list-item-leading-icon-color: var(--menu-lateral-activa-color),
       )
     );
+  }
+
+  // El progreso de cada opción es solo texto: sin píldora (el «todo revisado» sigue en verde)
+  mlt-revision-progreso {
+    --revision-progreso-texto: var(--mlt-sys-color-pizarra-5);
+    --revision-progreso-fondo: transparent;
+    --revision-progreso-borde: transparent;
+  }
+
+  .c-menu-lateral__opcion--activa mlt-revision-progreso {
+    --revision-progreso-texto: var(--menu-lateral-activa-color);
+  }
+
+  // Material separa mucho los contadores del nombre y del borde, y el menú es estrecho (el selector doble gana a Material)
+  .c-menu-lateral__meta {
+    margin-left: var(--mlt-sys-margin-3);
+    margin-right: 0;
+  }
+
+  &__aviso {
+    display: inline-block;
+    padding: var(--mlt-sys-padding-1) var(--mlt-sys-padding-3);
+    border-radius: var(--mlt-sys-border-radius-8);
+    font-size: var(--mlt-sys-font-size-2);
+    font-weight: var(--mlt-sys-font-weight-normal);
+    background: var(--menu-lateral-aviso-fondo);
+    color: var(--menu-lateral-aviso-color);
   }
 }

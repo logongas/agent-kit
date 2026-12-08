@@ -1,68 +1,94 @@
 @use 'sass:map';
-@use '@angular/material' as mat;
 @use '../../../../styles/s01_utilities/index' as u;
 
 // Los colores de fondo y de texto de la barra salen de mat.toolbar-overrides (styles/s02_vendor/material/_toolbar.scss).
 .c-cabecera {
   // Tokens de diseño
+  --cabecera-borde: var(--mlt-sys-border-width-fino) solid var(--mlt-sys-color-pizarra-8);
+  --cabecera-separacion: var(--mlt-sys-margin-6);
+  --cabecera-logo-tamano: var(--mlt-sys-width-9);
+  --cabecera-logo-fondo: var(--mlt-sys-color-principal-4);
+  --cabecera-logo-color: var(--mlt-sys-color-blanco-9);
   --cabecera-titulo-font-size: var(--mlt-sys-font-size-6);
-  --cabecera-titulo-font-weight: var(--mlt-sys-font-weight-black);
-  --cabecera-titulo-color: var(--mlt-sys-color-blanco-9);
-  --cabecera-sub-font-size: var(--mlt-sys-font-size-3);
-  --cabecera-sub-font-weight: var(--mlt-sys-font-weight-medium);
-  --cabecera-sub-color: var(--mlt-sys-color-pizarra-6);
-  --cabecera-sub-margen: var(--mlt-sys-margin-6);
-  --cabecera-estado-font-size: var(--mlt-sys-font-size-3);
-  --cabecera-estado-color: var(--mlt-sys-color-aviso-6);
-  --cabecera-estado-separacion: var(--mlt-sys-margin-3);
-  --cabecera-punto-tamano: var(--mlt-sys-width-3);
-  --cabecera-punto-halo-ancho: var(--mlt-sys-border-width-grueso);
-  --cabecera-punto-halo-opacidad: var(--mlt-sys-opacity-apagado);
-  --cabecera-boton-icono-color: var(--mlt-sys-color-blanco-9);
-  --cabecera-boton-capa-color: var(--mlt-sys-color-blanco-9);
-  --cabecera-boton-capa-opacidad: var(--mlt-sys-opacity-fantasma);
+  --cabecera-sub-font-size: var(--mlt-sys-font-size-2);
+  --cabecera-apagado-color: var(--mlt-sys-color-pizarra-5);
+  --cabecera-estado-fondo: var(--mlt-sys-color-aviso-9);
+  --cabecera-estado-color: var(--mlt-sys-color-aviso-2);
+  --cabecera-avance-ancho: var(--mlt-sys-ancho-rejilla-estrecha);
 
-  // El botón del menú sobre fondo oscuro
-  @include mat.icon-button-overrides(
-    (
-      icon-color: var(--cabecera-boton-icono-color),
-      state-layer-color: var(--cabecera-boton-capa-color),
-      // El global (opaco, gris claro) taparía el icono blanco: aquí la capa es un velo
-      hover-state-layer-opacity: var(--cabecera-boton-capa-opacidad),
-      pressed-state-layer-opacity: var(--cabecera-boton-capa-opacidad),
-    )
-  );
+  border-bottom: var(--cabecera-borde);
+
+  &__logo {
+    flex: none;
+    width: var(--cabecera-logo-tamano);
+    margin-right: var(--cabecera-separacion);
+    border-radius: var(--mlt-sys-border-radius-5);
+    font-size: var(--mlt-sys-font-size-4);
+    font-weight: var(--mlt-sys-font-weight-black);
+    line-height: var(--cabecera-logo-tamano);
+    text-align: center;
+    background: var(--cabecera-logo-fondo);
+    color: var(--cabecera-logo-color);
+  }
+
+  // El nombre y el módulo en dos líneas; en pantallas estrechas se cortan con «…» antes que empujar a los demás
+  &__nombre {
+    min-width: 0;
+    line-height: var(--mlt-sys-line-height-tight);
+  }
+
+  &__titulo,
+  &__sub {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
   &__titulo {
     font-size: var(--cabecera-titulo-font-size);
-    font-weight: var(--cabecera-titulo-font-weight);
-    color: var(--cabecera-titulo-color);
+    font-weight: var(--mlt-sys-font-weight-black);
   }
 
   &__sub {
-    margin-left: var(--cabecera-sub-margen);
     font-size: var(--cabecera-sub-font-size);
-    font-weight: var(--cabecera-sub-font-weight);
-    color: var(--cabecera-sub-color);
+    font-weight: var(--mlt-sys-font-weight-normal);
+    color: var(--cabecera-apagado-color);
   }
 
   &__estado {
-    margin-left: auto;
-    font-size: var(--cabecera-estado-font-size);
+    margin-left: var(--cabecera-separacion);
+    padding: var(--mlt-sys-padding-2) var(--mlt-sys-padding-5);
+    border-radius: var(--mlt-sys-border-radius-8);
+    font-size: var(--mlt-sys-font-size-2);
+    font-weight: var(--mlt-sys-font-weight-semibold);
+    line-height: var(--mlt-sys-line-height-normal);
+    text-transform: capitalize;
+    background: var(--cabecera-estado-fondo);
     color: var(--cabecera-estado-color);
+  }
 
-    // El punto con su halo, del mismo color que el texto
-    &::before {
-      content: '';
-      display: inline-block;
-      width: var(--cabecera-punto-tamano);
-      height: var(--cabecera-punto-tamano);
-      margin-right: var(--cabecera-estado-separacion);
-      vertical-align: middle;
-      border-radius: 50%;
-      background: currentColor;
-      box-shadow: 0 0 0 var(--cabecera-punto-halo-ancho)
-        color-mix(in srgb, currentColor calc(var(--cabecera-punto-halo-opacidad) * 100%), transparent);
+  // Empuja el avance y la leyenda a la derecha
+  &__avance {
+    flex: none;
+    width: var(--cabecera-avance-ancho);
+    margin-left: auto;
+    padding: 0 var(--mlt-sys-padding-4);
+    font-size: var(--mlt-sys-font-size-2);
+    font-weight: var(--mlt-sys-font-weight-normal);
+    line-height: var(--mlt-sys-line-height-relaxed);
+    color: var(--cabecera-apagado-color);
+  }
+
+  // En el móvil no caben: el avance está en la vista Progreso
+  @media (max-width: map.get(u.$breakpoints, 'desktop')) {
+    &__estado {
+      display: none;
+    }
+
+    &__avance {
+      visibility: hidden;
+      width: 0;
+      padding: 0;
     }
   }
 

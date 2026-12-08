@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { BehaviorSubject } from 'rxjs';
 
+import { ProgresoService } from '../../../core/revision/progreso.service';
 import { Especificacion } from '../../../core/spec/modelo';
 import { SpecService } from '../../../core/spec/spec.service';
 import { MenuLateral } from '../menu-lateral/menu-lateral';
@@ -76,6 +77,7 @@ describe('MainLayout', () => {
             },
           },
         },
+        { provide: ProgresoService, useValue: { total: signal({ ok: 3, total: 10 }) } },
         { provide: BreakpointObserver, useValue: { observe: () => coincide } },
       ],
     });
@@ -138,6 +140,8 @@ describe('MainLayout', () => {
     modelo.set(modeloMinimo);
     await fixture.whenStable();
     expect(raiz(fixture).querySelector('.c-cabecera__titulo')!.textContent).toBe('Banco');
+    expect(raiz(fixture).querySelector('.c-cabecera__logo')!.textContent).toBe('B');
+    expect(raiz(fixture).querySelector('.c-cabecera__avance')!.textContent).toContain('3 de 10 revisados');
   });
 
   describe('con una ruta cuya página lee spec.m en su constructor', () => {
