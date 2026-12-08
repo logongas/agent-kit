@@ -1,12 +1,7 @@
 @if (artefactos().length) {
   <div class="c-operaciones l-flex l-flex--direction-column l-flex--gap-11">
     @for (operacion of artefactos(); track operacion.key) {
-      <div class="c-operaciones__elemento l-flex l-flex--direction-column l-flex--gap-1" [attr.data-ask]="askDe(operacion)">
-        @if (plantilla(); as encima) {
-          <ng-container [ngTemplateOutlet]="encima" [ngTemplateOutletContext]="{ $implicit: operacion }" />
-        }
-        <mlt-operacion [artefacto]="operacion" [conEntidad]="conDonde()" [sinId]="sinId()" />
-      </div>
+      <mlt-operacion [artefacto]="operacion" />
     }
   </div>
 }

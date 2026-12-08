@@ -114,14 +114,8 @@ describe('OperacionFicha', () => {
       expect(t.hasAttribute('id')).toBe(false);
     });
 
-    it('el título es el nombre y con conEntidad lleva delante la entidad', async () => {
+    it('el título es el nombre', async () => {
       expect(titulo(await crear(operacion()))).toBe('Crear');
-      TestBed.resetTestingModule();
-      await TestBed.configureTestingModule({
-        imports: [OperacionFicha],
-        providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
-      }).compileComponents();
-      expect(titulo(await crear(operacion(), { conEntidad: true }))).toBe('Cuenta › Crear');
     });
 
     it('pinta el check de revisión', async () => {
@@ -255,10 +249,10 @@ describe('OperacionFicha', () => {
       expect(raiz(fixture).textContent).not.toContain('—');
     });
 
-    it('lleva el check y el título, con la entidad si conEntidad', async () => {
-      const fixture = await crear(operacion({ implicita: true }), { conEntidad: true });
+    it('lleva el check y el título', async () => {
+      const fixture = await crear(operacion({ implicita: true }));
       expect(raiz(fixture).querySelector('mlt-revision-check')).not.toBeNull();
-      expect(titulo(fixture)).toBe('Cuenta › Crear');
+      expect(titulo(fixture)).toBe('Crear');
     });
 
     it('no pinta actor, requisitos, reglas ni la nota de sin reglas', async () => {
@@ -310,8 +304,8 @@ describe('OperacionFicha', () => {
       expect(raiz(fixture).querySelector('[data-ask]')).toBeNull();
     });
 
-    it('lleva siempre la entidad, sin conEntidad', async () => {
-      expect(texto(await resumida(operacion(), { conEntidad: false }))).toBe('Cuenta › Crear');
+    it('lleva siempre la entidad', async () => {
+      expect(texto(await resumida(operacion()))).toBe('Cuenta › Crear');
     });
 
     it('una operación que no se permite también es el chip', async () => {

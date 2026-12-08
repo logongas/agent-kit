@@ -1,4 +1,3 @@
-import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -37,45 +36,23 @@ function operacion(nombre: string, parcial: Partial<Operacion> = {}): Operacion 
   };
 }
 
-/** Anfitrión con una plantilla por elemento y con `sinId` y `conDonde` como atributos sin valor. */
-@Component({
-  imports: [Operaciones],
-  template: `
-    <mlt-operaciones [artefactos]="operaciones" [askElemento]="ask" sinId conDonde>
-      <ng-template let-operacion><span class="cuando">al pulsar {{ operacion.nombre }}</span></ng-template>
-    </mlt-operaciones>
-  `,
-})
-class Anfitrion {
-  readonly operaciones: readonly Operacion[] = [operacion('Crear'), operacion('Cerrar')];
-  readonly ask = (o: Operacion) => `acción ${o.entidad}.${o.nombre} de P-01`;
-}
-
 describe('Operaciones', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [Operaciones, Anfitrion],
+      imports: [Operaciones],
       providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
     }).compileComponents();
   });
 
-  async function crear(operaciones: readonly Operacion[], entradas: Record<string, unknown> = {}) {
+  async function crear(operaciones: readonly Operacion[]) {
     const fixture = TestBed.createComponent(Operaciones);
     fixture.componentRef.setInput('artefactos', operaciones);
-    for (const [clave, valor] of Object.entries(entradas)) fixture.componentRef.setInput(clave, valor);
-    await fixture.whenStable();
-    return fixture;
-  }
-
-  async function crearAnfitrion() {
-    const fixture = TestBed.createComponent(Anfitrion);
     await fixture.whenStable();
     return fixture;
   }
 
   type Raiz = { nativeElement: unknown };
   const raiz = (f: Raiz) => f.nativeElement as HTMLElement;
-  const elementos = (f: Raiz) => Array.from(raiz(f).querySelectorAll<HTMLElement>('.c-operaciones__elemento'));
   const titulos = (f: Raiz) => Array.from(raiz(f).querySelectorAll('.c-operacion__titulo')).map((t) => t.textContent!.trim());
   const tarjetas = (f: Raiz) => Array.from(raiz(f).querySelectorAll('mlt-operacion mlt-tarjeta.c-operacion'));
 
@@ -98,57 +75,10 @@ describe('Operaciones', () => {
     expect(raiz(fixture).textContent!.trim()).toBe('');
   });
 
-  it('por defecto cada operación pone su id y el elemento no lleva data-ask', async () => {
+  it('cada operación pone su id y su título no lleva la entidad', async () => {
     const fixture = await crear([operacion('Crear'), operacion('Cerrar')]);
     expect(tarjetas(fixture).map((t) => t.getAttribute('id'))).toEqual(['Cuenta.Crear', 'Cuenta.Cerrar']);
-    expect(elementos(fixture).map((e) => e.hasAttribute('data-ask'))).toEqual([false, false]);
-  });
-
-  it('con sinId ninguna operación pone su id', async () => {
-    const fixture = await crear([operacion('Crear'), operacion('Cerrar')], { sinId: true });
-    expect(tarjetas(fixture).map((t) => t.hasAttribute('id'))).toEqual([false, false]);
-  });
-
-  it('con askElemento cada elemento lleva su data-ask, y dentro va el de la operación', async () => {
-    const fixture = await crear([operacion('Crear'), operacion('Cerrar')], { askElemento: (o: Operacion) => `acción ${o.key} de P-01` });
-    expect(elementos(fixture).map((e) => e.getAttribute('data-ask'))).toEqual(['acción Cuenta.Crear de P-01', 'acción Cuenta.Cerrar de P-01']);
-    expect(elementos(fixture)[0].querySelector('mlt-tarjeta')!.getAttribute('data-ask')).toBe('acción Crear de Cuenta');
-  });
-
-  it('un askElemento que no devuelve nada no pone data-ask', async () => {
-    const fixture = await crear([operacion('Crear')], { askElemento: () => null });
-    expect(elementos(fixture)[0].hasAttribute('data-ask')).toBe(false);
-  });
-
-  it('por defecto el título de cada operación no lleva la entidad, y con conDonde sí', async () => {
-    expect(titulos(await crear([operacion('Crear')]))).toEqual(['Crear']);
-    TestBed.resetTestingModule();
-    await TestBed.configureTestingModule({
-      imports: [Operaciones],
-      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
-    }).compileComponents();
-    expect(titulos(await crear([operacion('Crear')], { conDonde: true }))).toEqual(['Cuenta › Crear']);
-  });
-
-  it('sin plantilla cada elemento solo tiene la operación', async () => {
-    const fixture = await crear([operacion('Crear')]);
-    expect(Array.from(elementos(fixture)[0].children).map((h) => h.tagName.toLowerCase())).toEqual(['mlt-operacion']);
-  });
-
-  it('con plantilla la pinta encima de cada operación, con la operación como $implicit', async () => {
-    const fixture = await crearAnfitrion();
-    expect(elementos(fixture).length).toBe(2);
-    for (const elemento of elementos(fixture)) {
-      expect(Array.from(elemento.children).map((h) => h.tagName.toLowerCase())).toEqual(['span', 'mlt-operacion']);
-    }
-    expect(Array.from(raiz(fixture).querySelectorAll('.cuando')).map((c) => c.textContent)).toEqual(['al pulsar Crear', 'al pulsar Cerrar']);
-  });
-
-  it('sinId y conDonde valen como atributos sin valor, junto con askElemento', async () => {
-    const fixture = await crearAnfitrion();
-    expect(tarjetas(fixture).map((t) => t.hasAttribute('id'))).toEqual([false, false]);
-    expect(titulos(fixture)).toEqual(['Cuenta › Crear', 'Cuenta › Cerrar']);
-    expect(elementos(fixture).map((e) => e.getAttribute('data-ask'))).toEqual(['acción Cuenta.Crear de P-01', 'acción Cuenta.Cerrar de P-01']);
+    expect(titulos(fixture)).toEqual(['Crear', 'Cerrar']);
   });
 
   it('al cambiar las operaciones cambia la lista', async () => {

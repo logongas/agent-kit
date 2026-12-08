@@ -4,7 +4,7 @@
   <mlt-tarjeta class="c-operacion c-operacion--no" [discontinua]="true" [ask]="ask()">
     <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
       <mlt-revision-check [clave]="claveRevision()" />
-      <b class="c-operacion__titulo">{{ titulo() }}</b>
+      <b class="c-operacion__titulo">{{ artefacto().nombre }}</b>
       <span>
         no se permite
         @if (artefacto().no) {
@@ -18,7 +18,7 @@
     <div class="c-operacion__cabecera l-extremo">
       <div class="l-extremo__area-izquierda l-flex l-flex--wrap l-flex--gap-4 l-flex--align-items-center">
         <mlt-revision-check [clave]="claveRevision()" [sinTotal]="true" />
-        <b class="c-operacion__titulo">{{ titulo() }}</b>
+        <b class="c-operacion__titulo">{{ artefacto().nombre }}</b>
         @if (conProgreso()) {
           <mlt-revision-progreso class="c-operacion__progreso" [claves]="claveRevision()" />
         }

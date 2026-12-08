@@ -49,7 +49,7 @@ de `shared/common/artefacto/`:
 | Clase | Inputs | Qué define cada tipo |
 |-------|--------|----------------------|
 | `Artefacto<T, E>` | `artefacto` (lo que se enseña), `estilo` y `sinId` (no poner el `id`; por defecto lo pone) | `claveRevision` (la del check; `''` si no tiene), `idDom` (el `id` que destaca el flash, o `null`) y `ask` (el `data-ask`) |
-| `Artefactos<T>` | `artefactos` (la lista) y `conDonde` (decir dónde vive cada uno; por defecto no; lo usan las reglas y las operaciones) | Su plantilla |
+| `Artefactos<T>` | `artefactos` (la lista) y `conDonde` (decir dónde vive cada uno; por defecto no; lo usan las reglas) | Su plantilla |
 
 - `E` son los estilos que admite el tipo: por defecto `EstiloSinCodigo` (`completo` y `resumido`),
   y un tipo con código pone `EstiloArtefacto`, que añade `solo-codigo`. Así,
@@ -58,8 +58,8 @@ de `shared/common/artefacto/`:
   `[operacion]`). El estilo propio de un tipo (sus columnas, sus tonos) va en sus componentes, en
   lo que pintan ellos: `shared/ui` no recibe nada de negocio.
 - **`sinId`** quita el `id` cuando lo mismo puede estar dos veces en pantalla, como la ventana
-  emergente de una regla abierta encima de la tabla que tiene su fila. `mlt-operaciones` y
-  `mlt-pendientes` también lo admiten.
+  emergente de una regla abierta encima de la tabla que tiene su fila. `mlt-pendientes` también lo
+  admite.
 - Si el host del singular tiene caja propia (marco, `display: block`), en los estilos que son un
   chip se la quita con `display: contents`. El `data-ask` que se ponga en el host es solo el del
   `completo`: un chip nunca lleva robot, y sobre él sale el de lo que lo contiene.
@@ -153,9 +153,7 @@ un componente aparte que no hereda de las bases:
   y sus chips se ven como texto (ver [El chip del `resumido`](#el-chip-del-resumido)). Sus
   validaciones y reglas de negocio son tablas con `enFicha`: sin la columna «Ejemplos», que va debajo
   del texto, y el «Si no» como texto en vez de llamada. Resumida es el chip «Entidad › Operación», en
-  tono neutro. `mlt-operaciones` es una lista de tarjetas: admite un `<ng-template let-operacion>`
-  que pinta encima de cada una y un `askElemento` para el `data-ask` de cada bloque, y con
-  `conDonde` cada tarjeta dice su entidad.
+  tono neutro. `mlt-operaciones` es una lista de tarjetas.
 
 ## Los plurales en tabla
 

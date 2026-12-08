@@ -1,4 +1,4 @@
-import { Component, computed, forwardRef, inject, input } from '@angular/core';
+import { Component, computed, forwardRef, inject } from '@angular/core';
 
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { rutaDeEntidad } from '../../../../core/spec/enlaces';
@@ -42,15 +42,8 @@ export class OperacionFicha extends Artefacto<Operacion> {
   private readonly spec = inject(SpecService);
   private readonly revision = inject(RevisionService);
 
-  /** El título lleva delante la entidad: «Entidad › nombre». Solo en el estilo `completo` (el resumido la lleva siempre). */
-  readonly conEntidad = input(false);
-
   protected readonly cabeceras = CABECERAS_REGLAS;
 
-  protected readonly titulo = computed(() => {
-    const o = this.artefacto();
-    return this.conEntidad() ? `${o.entidad} › ${o.nombre}` : o.nombre;
-  });
   /** Quiénes la hacen, para sus chips. */
   protected readonly actores = computed(() => this.spec.m.actoresDe(this.artefacto().actores));
   protected readonly noPermitida = computed(() => !!this.artefacto().no || this.artefacto().implicita);
