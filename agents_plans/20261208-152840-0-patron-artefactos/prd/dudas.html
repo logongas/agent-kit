@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 28px; width: 1244px; background: #f1f4f9; color: #0f172a; font: 16px/1.5 Roboto, system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  h2 { margin: 26px 0 2px; font-size: 18px; }
+  p { margin: 0 0 8px; color: #475569; font-size: 14px; }
+  .par { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .op { background: #fff; border: 1px solid #e2e8f0; border-top: 5px solid #4f39f6; border-radius: 10px; padding: 14px 18px 16px; }
+  .op h3 { margin: 0 0 10px; font-size: 15px; }
+  .op h3 em { font-style: normal; font-weight: 400; color: #4f39f6; margin-left: 6px; }
+  .app { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 12px 14px; min-height: 56px; }
+  .pie { margin: 10px 0 0; font-size: 13px; color: #64748b; }
+  .gris, .chip, .sin { display: inline-block; border-radius: 6px; padding: 1px 8px; font: 600 13px/1.6 "Roboto Mono", ui-monospace, monospace; white-space: nowrap; }
+  .gris { border: 1px solid #cbd5e1; background: #f1f5f9; color: #334155; }
+  .chip { border: 1px solid #a5b4fc; background: #e0e7ff; color: #3730a3; }
+  .sin { border: 1px dashed #94a3b8; background: #fff; color: #64748b; }
+  .nota { font-size: 13px; color: #64748b; }
+  .fila { display: grid; grid-template-columns: 130px 1fr; border-bottom: 1px solid #e2e8f0; padding: 6px 0; }
+  .fila b { font-family: "Roboto Mono", ui-monospace, monospace; }
+  .actor { font-size: 13px; color: #64748b; }
+  .actor b { font-size: 16px; color: #0f172a; margin-right: 6px; }
+  .ref { display: inline-block; border: 1px solid #cbd5e1; background: #f1f5f9; border-radius: 6px; padding: 0 6px; font: 600 12px/1.6 "Roboto Mono", ui-monospace, monospace; color: #334155; }
+</style>
+</head>
+<body>
+  <h1>Las 3 dudas del PRD</h1>
+  <p>En morado, el chip «resumido» nuevo (el color final se decidirá en el diseño). En gris, el chip de hoy.</p>
+
+  <h2>Duda 1 · La relación en la tabla de campos de una entidad</h2>
+  <p>Ficha de Cuenta, campo «movimientos».</p>
+  <div class="par">
+    <div class="op"><h3>1A · Pasa a ser el chip de la entidad <em>recomendada</em></h3>
+      <div class="app"><div class="fila"><b>movimientos</b><span><span class="chip">Lista de Movimientos →</span> <span class="nota">0 o más</span></span></div></div>
+      <div class="pie">Mismo texto, pero se ve como todos los chips de entidad. Lleva a Movimiento.</div>
+    </div>
+    <div class="op"><h3>1B · Se queda como está</h3>
+      <div class="app"><div class="fila"><b>movimientos</b><span><span class="gris">Lista de Movimientos</span> <span class="nota">0 o más</span></span></div></div>
+      <div class="pie">Es el «tipo» del campo, como «decimal(2)». También lleva a Movimiento, como hoy.</div>
+    </div>
+  </div>
+
+  <h2>Duda 2 · La vista Estados</h2>
+  <p>La frase que hay encima del diagrama de estados de una cuenta.</p>
+  <div class="par">
+    <div class="op"><h3>2A · Pasa a ser el chip del campo <em>recomendada</em></h3>
+      <div class="app"><span class="nota">Se guarda en el campo</span> <span class="chip">Cuenta.estado →</span></div>
+      <div class="pie">Cambia a la vez que los demás chips de campo. Lleva a Cuenta.</div>
+    </div>
+    <div class="op"><h3>2B · Cuenta como parte del diagrama</h3>
+      <div class="app"><span class="nota">Se guarda en el campo</span> <span class="gris">Cuenta.estado</span></div>
+      <div class="pie">No se toca, igual que el resto de los diagramas. Lleva a Cuenta, como hoy.</div>
+    </div>
+  </div>
+
+  <h2>Duda 3 · El actor de una operación que no es un actor de la especificación</h2>
+  <p>Hay operaciones cuyo actor es «Cliente» (existe) y otra con «el sistema, nunca el cliente» (no existe como actor).</p>
+  <div class="par">
+    <div class="op"><h3>3A · Se queda como texto <em>recomendada</em></h3>
+      <div class="app">
+        <div class="actor"><b>Crear</b> 👤 <span class="chip">Cliente →</span></div>
+        <div class="actor"><b>Anotar</b> 👤 el sistema, nunca el cliente <span class="ref">RN-02</span></div>
+      </div>
+      <div class="pie">Solo es chip lo que lleva a algún sitio.</div>
+    </div>
+    <div class="op"><h3>3B · Chip sin enlace</h3>
+      <div class="app">
+        <div class="actor"><b>Crear</b> 👤 <span class="chip">Cliente →</span></div>
+        <div class="actor"><b>Anotar</b> 👤 <span class="sin">el sistema, nunca el cliente</span> <span class="ref">RN-02</span></div>
+      </div>
+      <div class="pie">Todos los actores parecen chips, pero este no se puede pulsar.</div>
+    </div>
+  </div>
+</body>
+</html>

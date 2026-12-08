@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 28px; width: 1344px; background: #f1f4f9; color: #0f172a; font: 16px/1.45 Roboto, system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  p.sub { margin: 0 0 18px; color: #475569; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0 12px; table-layout: fixed; }
+  th { text-align: left; padding: 0 16px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #64748b; }
+  td { background: #fff; padding: 16px; vertical-align: top; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; }
+  td.n { border-left: 6px solid #4f39f6; border-radius: 10px 0 0 10px; width: 250px; }
+  td:last-child { border-right: 1px solid #e2e8f0; border-radius: 0 10px 10px 0; }
+  tr.hoy td.n { border-left-color: #94a3b8; }
+  .n b { display: block; font-size: 17px; margin-bottom: 4px; }
+  .n span { font-size: 13px; color: #64748b; }
+  .id, .nom { display: inline-block; border: 1px solid #cbd5e1; background: #f1f5f9; border-radius: 6px; padding: 1px 7px; font: 600 13px/1.6 "Roboto Mono", ui-monospace, monospace; color: #334155; white-space: nowrap; }
+  .nom { border-color: #a5b4fc; background: #e0e7ff; color: #3730a3; }
+  .nom i { font: 500 13px Roboto, system-ui, sans-serif; font-style: normal; }
+  .fila { margin-bottom: 6px; }
+  .leyenda { margin-top: 10px; display: flex; gap: 28px; font-size: 14px; color: #334155; }
+</style>
+</head>
+<body>
+  <h1>Cómo se menciona un caso de uso dentro de otra cosa</h1>
+  <p class="sub">El mismo ejemplo en tres sitios de la app. Vale igual para requisitos, pantallas, escenarios y pendientes.</p>
+  <table>
+    <colgroup><col style="width:260px"><col><col><col></colgroup>
+    <tr><th></th><th>Dentro de un texto</th><th>Ficha de una pantalla: «Casos de uso»</th><th>Ficha del actor Cliente: lo que puede hacer</th></tr>
+    <tr class="hoy">
+      <td class="n"><b>Hoy</b><span>Para comparar</span></td>
+      <td>Se llega desde <span class="id">CU-01</span> al abrir la app</td>
+      <td><span class="id">CU-01</span> <span class="id">CU-02</span></td>
+      <td><div class="fila"><span class="id">CU-01</span> Consultar mis cuentas</div><div class="fila"><span class="id">CU-02</span> Abrir una cuenta</div><span style="font-size:13px;color:#64748b">(cada una en una tarjeta)</span></td>
+    </tr>
+    <tr>
+      <td class="n"><b>1 · Conviven</b><span>Donde hoy solo sale el id, sigue igual. Donde hoy sale también el nombre, sale el chip nuevo.</span></td>
+      <td>Se llega desde <span class="id">CU-01</span> al abrir la app</td>
+      <td><span class="id">CU-01</span> <span class="id">CU-02</span></td>
+      <td><div class="fila"><span class="nom">CU-01 · <i>Consultar mis cuentas</i> →</span></div><div class="fila"><span class="nom">CU-02 · <i>Abrir una cuenta</i> →</span></div></td>
+    </tr>
+    <tr>
+      <td class="n"><b>2 · El chip nuevo es el de hoy</b><span>Siempre solo el id. El nombre se ve en la ventana emergente.</span></td>
+      <td>Se llega desde <span class="id">CU-01</span> al abrir la app</td>
+      <td><span class="id">CU-01</span> <span class="id">CU-02</span></td>
+      <td><span class="id">CU-01</span> <span class="id">CU-02</span></td>
+    </tr>
+    <tr>
+      <td class="n"><b>3 · El chip nuevo lo sustituye</b><span>En todas partes sale id y nombre.</span></td>
+      <td>Se llega desde <span class="nom">CU-01 · <i>Consultar mis cuentas</i> →</span> al abrir la app</td>
+      <td><div class="fila"><span class="nom">CU-01 · <i>Consultar mis cuentas</i> →</span></div><span class="nom">CU-02 · <i>Abrir una cuenta</i> →</span></td>
+      <td><div class="fila"><span class="nom">CU-01 · <i>Consultar mis cuentas</i> →</span></div><div class="fila"><span class="nom">CU-02 · <i>Abrir una cuenta</i> →</span></div></td>
+    </tr>
+  </table>
+  <div class="leyenda">
+    <div><span class="id">CU-01</span> chip de hoy: al pulsarlo sale una ventana emergente con su resumen</div>
+    <div><span class="nom">CU-01 · <i>nombre</i> →</span> chip nuevo («resumido»): al pulsarlo va a su ficha</div>
+  </div>
+</body>
+</html>

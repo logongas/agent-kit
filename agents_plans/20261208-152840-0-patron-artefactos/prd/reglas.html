@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 28px; width: 1244px; background: #f1f4f9; color: #0f172a; font: 16px/1.45 Roboto, system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  h2 { margin: 26px 0 8px; font-size: 18px; }
+  h2 span { font-weight: 400; font-size: 14px; color: #64748b; margin-left: 10px; }
+  p.sub { margin: 0; color: #475569; }
+  .fila { display: grid; grid-template-columns: 130px 560px 1fr; gap: 18px; align-items: center; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; margin-bottom: 8px; }
+  .estilo { font-weight: 700; }
+  pre { margin: 0; background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 10px 12px; font: 13px/1.5 "Roboto Mono", ui-monospace, monospace; white-space: pre-wrap; }
+  pre b { color: #a5b4fc; font-weight: 600; }
+  .id, .nom { display: inline-block; border: 1px solid #fecaca; background: #fee2e2; border-radius: 6px; padding: 1px 7px; font: 700 13px/1.6 "Roboto Mono", ui-monospace, monospace; color: #b91c1c; white-space: nowrap; }
+  .nom i { font: 500 13px Roboto, system-ui, sans-serif; font-style: normal; }
+  .check { display: inline-block; width: 18px; height: 18px; border: 1.5px solid #cbd5e1; border-radius: 4px; vertical-align: middle; margin-right: 8px; background: #fff; }
+  .si { border-left: 4px solid #e7000b; background: #fee2e2; border-radius: 0 6px 6px 0; padding: 4px 8px; margin: 6px 0; }
+  .ej { font: 12px "Roboto Mono", ui-monospace, monospace; color: #475569; }
+  .nota { font-size: 13px; color: #64748b; }
+</style>
+</head>
+<body>
+  <h1>Las reglas: qué estilos tendría una validación</h1>
+  <p class="sub">El estilo <b>completo</b> es igual en las tres opciones. Cambian el <b>resumido</b> y el <b>solo-codigo</b>.</p>
+
+  <h2>Igual en las tres opciones</h2>
+  <div class="fila">
+    <div class="estilo">completo</div>
+    <pre>&lt;mlt-validacion
+  [artefacto]="val04"
+  <b>estilo="completo"</b> /&gt;</pre>
+    <div><span class="check"></span><span class="id">VAL-04</span> El importe no supera el disponible<div class="si">«Saldo insuficiente»</div><div class="ej">p. ej. disponible 50 €, pago 80 € → se rechaza</div></div>
+  </div>
+
+  <h2>Opción 1 · Solo ganan solo-codigo <span>el resumido sigue siendo una línea</span></h2>
+  <div class="fila">
+    <div class="estilo">resumido</div>
+    <pre>&lt;mlt-validacion
+  [artefacto]="val04"
+  <b>estilo="resumido"</b> /&gt;</pre>
+    <div><span class="check"></span><span class="id">VAL-04</span> El importe no supera el disponible</div>
+  </div>
+  <div class="fila">
+    <div class="estilo">solo-codigo</div>
+    <pre>&lt;mlt-validacion
+  [artefacto]="val04"
+  <b>estilo="solo-codigo"</b> /&gt;</pre>
+    <div><span class="id">VAL-04</span> <span class="nota">al pulsarlo, ventana emergente (como hoy)</span></div>
+  </div>
+
+  <h2>Opción 2 · Igual que los nuevos <span>el resumido pasa a ser un chip que enlaza</span></h2>
+  <div class="fila">
+    <div class="estilo">resumido</div>
+    <pre>&lt;mlt-validacion
+  [artefacto]="val04"
+  <b>estilo="resumido"</b> /&gt;</pre>
+    <div><span class="nom">VAL-04 · <i>El importe no supera…</i> →</span> <span class="nota">sin check; al pulsarlo va a la regla</span></div>
+  </div>
+  <div class="fila">
+    <div class="estilo">solo-codigo</div>
+    <pre>&lt;mlt-validacion
+  [artefacto]="val04"
+  <b>estilo="solo-codigo"</b> /&gt;</pre>
+    <div><span class="id">VAL-04</span> <span class="nota">al pulsarlo, ventana emergente (como hoy)</span></div>
+  </div>
+
+  <h2>Opción 3 · No se tocan <span>el chip del código sigue siendo un componente aparte</span></h2>
+  <div class="fila">
+    <div class="estilo">resumido</div>
+    <pre>&lt;mlt-validacion
+  [artefacto]="val04"
+  <b>estilo="resumido"</b> /&gt;</pre>
+    <div><span class="check"></span><span class="id">VAL-04</span> El importe no supera el disponible</div>
+  </div>
+  <div class="fila">
+    <div class="estilo">(no es un estilo)</div>
+    <pre>&lt;<b>mlt-ref</b> id="VAL-04" /&gt;</pre>
+    <div><span class="id">VAL-04</span> <span class="nota">se ve igual que en la opción 1; solo cambia cómo se escribe en el código</span></div>
+  </div>
+</body>
+</html>
