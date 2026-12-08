@@ -6,7 +6,7 @@
       <mlt-revision-check [clave]="claveRevision()" />
       <b class="c-operacion__titulo">{{ titulo() }}</b>
       <span>
-        🚫 no se permite
+        no se permite
         @if (artefacto().no) {
           — <mlt-texto-enlazado [texto]="artefacto().no" />
         }
@@ -14,52 +14,60 @@
     </div>
   </mlt-tarjeta>
 } @else {
-  <mlt-tarjeta class="c-operacion" [attr.id]="idDom()" [ask]="ask()">
+  <mlt-tarjeta class="c-operacion c-operacion--ficha" [attr.id]="idDom()" [ask]="ask()">
     <div class="c-operacion__cabecera l-extremo">
-      <div class="l-extremo__area-izquierda l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
-        <mlt-revision-check [clave]="claveRevision()" />
+      <div class="l-extremo__area-izquierda l-flex l-flex--wrap l-flex--gap-4 l-flex--align-items-center">
+        <mlt-revision-check [clave]="claveRevision()" [sinTotal]="true" />
         <b class="c-operacion__titulo">{{ titulo() }}</b>
+        @if (conProgreso()) {
+          <mlt-revision-progreso class="c-operacion__progreso" [claves]="claveRevision()" />
+        }
+      </div>
+      <div class="l-extremo__area-derecha l-flex l-flex--wrap l-flex--gap-6 l-flex--align-items-center">
         @if (actores().length) {
-          <span class="c-operacion__actor l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
-            👤
+          <span class="c-operacion__actor l-flex l-flex--wrap l-flex--gap-4">
             @for (actor of actores(); track actor.nombre) {
               <mlt-actor [artefacto]="actor" estilo="resumido" />
             }
           </span>
         }
-      </div>
-      <div class="l-extremo__area-derecha l-flex l-flex--wrap l-flex--gap-2">
         @for (requisito of artefacto().requisitos; track requisito) {
           <mlt-ref [id]="requisito" />
         }
       </div>
     </div>
     @if (artefacto().alcance) {
-      <mlt-nota class="c-operacion__nota">Ve: <mlt-texto-enlazado [texto]="artefacto().alcance" /></mlt-nota>
-    }
-    @if (artefacto().tieneEnvia) {
-      <mlt-nota class="c-operacion__nota">
-        Puede enviar:
-        @for (campo of enviados(); track campo.nombre) {
-          <mlt-campo [artefacto]="campo" estilo="resumido" />
-        }
-        @if (!artefacto().enviaCampos.length) {
-          nada{{ artefacto().enviaNota ? ' — ' + artefacto().enviaNota : '' }}
-        } @else if (artefacto().enviaNota) {
-          {{ artefacto().enviaNota }}
-        }
-      </mlt-nota>
+      <div class="c-operacion__fila l-flex">
+        <div class="c-operacion__etiqueta l-flex__area--none"><h4 class="c-operacion__rotulo">Ve</h4></div>
+        <div class="c-operacion__contenido l-flex__area--grow l-flex__area--min0"><mlt-texto-enlazado [texto]="artefacto().alcance" /></div>
+      </div>
     }
     @if (artefacto().valida.length) {
-      <mlt-etiqueta-seccion [como]="'h4'" [tono]="cabeceras.val.tono" [nota]="cabeceras.val.nota">{{ cabeceras.val.titulo }}</mlt-etiqueta-seccion>
-      <mlt-validaciones [artefactos]="artefacto().valida" />
+      <div class="c-operacion__fila l-flex">
+        <div class="c-operacion__etiqueta l-flex__area--none">
+          <h4 class="c-operacion__rotulo c-operacion__rotulo--{{ cabeceras.val.tono }}">{{ cabeceras.val.titulo }}</h4>
+          <p class="c-operacion__aclaracion">{{ cabeceras.val.nota }}</p>
+        </div>
+        <div class="c-operacion__contenido l-flex__area--grow l-flex__area--min0">
+          <mlt-validaciones [artefactos]="artefacto().valida" [enFicha]="true" />
+        </div>
+      </div>
     }
     @if (artefacto().hace.length) {
-      <mlt-etiqueta-seccion [como]="'h4'" [tono]="cabeceras.rn.tono" [nota]="cabeceras.rn.nota">{{ cabeceras.rn.titulo }}</mlt-etiqueta-seccion>
-      <mlt-reglas-negocio [artefactos]="artefacto().hace" />
+      <div class="c-operacion__fila l-flex">
+        <div class="c-operacion__etiqueta l-flex__area--none">
+          <h4 class="c-operacion__rotulo c-operacion__rotulo--{{ cabeceras.rn.tono }}">{{ cabeceras.rn.titulo }}</h4>
+          <p class="c-operacion__aclaracion">{{ cabeceras.rn.nota }}</p>
+        </div>
+        <div class="c-operacion__contenido l-flex__area--grow l-flex__area--min0">
+          <mlt-reglas-negocio [artefactos]="artefacto().hace" [enFicha]="true" />
+        </div>
+      </div>
     }
     @if (sinReglas()) {
-      <mlt-nota class="c-operacion__nota">Sin validaciones ni reglas.</mlt-nota>
+      <div class="c-operacion__fila">
+        <div class="c-operacion__contenido"><mlt-nota>Sin validaciones ni reglas.</mlt-nota></div>
+      </div>
     }
   </mlt-tarjeta>
 }

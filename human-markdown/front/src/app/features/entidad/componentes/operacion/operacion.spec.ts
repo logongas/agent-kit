@@ -30,7 +30,7 @@ const revisionFalsa = {
   toggle: () => undefined,
 };
 
-/** Lo que usa la operación del modelo: sus actores y el campo que nombra su «Puede enviar». */
+/** Lo que usa la operación del modelo: sus actores. */
 const specFalsa = {
   m: new Especificacion({
     ...jsonVacio,
@@ -38,7 +38,6 @@ const specFalsa = {
       { nombre: 'Cliente', icono: 'persona' },
       { nombre: 'Gestor', icono: 'persona' },
     ],
-    datos: { entidades: [{ nombre: 'Cuenta', campos: [{ nombre: 'titular', tipo: 'texto' }] }] },
   }),
 };
 
@@ -52,9 +51,6 @@ function operacion(parcial: Partial<Operacion> = {}): Operacion {
     actor: '',
     actores: [],
     requisitos: [],
-    enviaCampos: [],
-    enviaNota: '',
-    tieneEnvia: false,
     alcance: '',
     implicita: false,
     valida: [],
@@ -82,6 +78,10 @@ describe('OperacionFicha', () => {
 
   const raiz = (f: { nativeElement: unknown }) => f.nativeElement as HTMLElement;
   const tarjeta = (f: { nativeElement: unknown }) => raiz(f).querySelector('mlt-tarjeta')!;
+  /** La fila de la ficha que lleva esa etiqueta («Ve», «Antes comprueba»…). */
+  const fila = (f: { nativeElement: unknown }, etiqueta: string) =>
+    Array.from(raiz(f).querySelectorAll('.c-operacion__fila')).find((e) => e.querySelector('.c-operacion__rotulo')?.textContent === etiqueta)!;
+  const contenido = (f: { nativeElement: unknown }, etiqueta: string) => fila(f, etiqueta).querySelector('.c-operacion__contenido')!;
   const titulo = (f: { nativeElement: unknown }) => raiz(f).querySelector('.c-operacion__titulo')!.textContent!.trim();
 
   it('se crea', async () => {
@@ -129,18 +129,32 @@ describe('OperacionFicha', () => {
       expect(raiz(fixture).querySelector('mlt-revision-check')).not.toBeNull();
     });
 
+    it('pone el progreso detrás del nombre solo si tiene reglas que revisar dentro', async () => {
+      expect(raiz(await crear(operacion())).querySelector('mlt-revision-progreso')).toBeNull();
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [OperacionFicha],
+        providers: [
+          provideRouter([]),
+          { provide: RevisionService, useValue: { ...revisionFalsa, progreso: () => ({ hechos: 0, total: 5 }) } },
+          { provide: SpecService, useValue: specFalsa },
+        ],
+      }).compileComponents();
+      const fixture = await crear(operacion());
+      expect(raiz(fixture).querySelector('.c-operacion__titulo + mlt-revision-progreso')!.textContent!.trim()).toBe('0/5');
+    });
+
     it('sin actor no pinta el actor', async () => {
       expect(raiz(await crear(operacion())).querySelector('.c-operacion__actor')).toBeNull();
     });
 
-    it('pinta el 👤 fuera de los chips y un chip por actor que lleva a él', async () => {
+    it('pinta un enlace por actor que lleva a él, sin iconos delante', async () => {
       const fixture = await crear(operacion({ actor: 'Cliente, Gestor', actores: ['Cliente', 'Gestor'] }));
       const actor = raiz(fixture).querySelector('.c-operacion__actor')!;
-      expect(actor.firstChild!.textContent!.trim()).toBe('👤');
+      expect(actor.textContent).not.toContain('👤');
       const chips = Array.from(actor.querySelectorAll('mlt-actor a'));
       expect(chips.map((c) => c.querySelector('.c-chip-resumido__texto')!.textContent)).toEqual(['Cliente', 'Gestor']);
       expect(chips.map((c) => c.getAttribute('href'))).toEqual(['/actores/Cliente', '/actores/Gestor']);
-      expect(chips.some((c) => c.textContent!.includes('👤'))).toBe(false);
     });
 
     it('un nombre que no es ningún actor se salta', async () => {
@@ -155,70 +169,31 @@ describe('OperacionFicha', () => {
       expect(Array.from(refs).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-03']);
     });
 
-    it('con alcance pinta «Ve: …»', async () => {
+    it('con alcance pinta la fila «Ve»', async () => {
       const fixture = await crear(operacion({ alcance: 'sus cuentas' }));
-      const nota = raiz(fixture).querySelector('mlt-nota')!;
-      expect(nota.textContent).toContain('Ve:');
-      expect(nota.textContent).toContain('sus cuentas');
+      expect(contenido(fixture, 'Ve').textContent).toContain('sus cuentas');
     });
 
-    it('sin tieneEnvia no pinta «Puede enviar»', async () => {
-      const fixture = await crear(operacion({ alcance: 'x' }));
-      expect(raiz(fixture).textContent).not.toContain('Puede enviar');
-    });
-
-    it('con envía pinta el chip de cada campo, que lleva a la entidad (también si es una relación)', async () => {
-      const fixture = await crear(operacion({ tieneEnvia: true, enviaCampos: ['titular', 'saldo'] }));
-      const nota = raiz(fixture).querySelector('mlt-nota')!;
-      expect(nota.textContent).toContain('Puede enviar:');
-      const campos = Array.from(nota.querySelectorAll('mlt-campo a'));
-      expect(campos.map((c) => c.querySelector('.c-chip-resumido__texto')!.textContent)).toEqual(['titular', 'saldo']);
-      expect(campos.map((c) => c.getAttribute('href'))).toEqual(['/entidades/Cuenta', '/entidades/Cuenta']);
-      expect(campos.map((c) => c.getAttribute('data-ask'))).toEqual([null, null]);
-      expect(nota.textContent).not.toContain('nada');
-    });
-
-    it('con envía y nota pinta la nota', async () => {
-      const fixture = await crear(operacion({ tieneEnvia: true, enviaCampos: ['titular'], enviaNota: 'solo si es nuevo' }));
-      expect(raiz(fixture).querySelector('mlt-nota')!.textContent).toContain('solo si es nuevo');
-    });
-
-    it('con envía sin campos ni nota pinta «nada»', async () => {
-      const fixture = await crear(operacion({ tieneEnvia: true }));
-      const nota = raiz(fixture).querySelector('mlt-nota')!;
-      expect(nota.textContent).toContain('nada');
-      expect(nota.querySelectorAll('mlt-campo').length).toBe(0);
-    });
-
-    it('con envía sin campos y con nota pinta «nada — nota»', async () => {
-      const fixture = await crear(operacion({ tieneEnvia: true, enviaNota: 'todos los datos los pone el banco' }));
-      const nota = raiz(fixture).querySelector('mlt-nota')!;
-      expect(nota.textContent!.replace(/\s+/g, ' ').trim()).toBe('Puede enviar: nada — todos los datos los pone el banco');
-      expect(nota.querySelectorAll('mlt-campo').length).toBe(0);
-    });
-
-    it('pinta las validaciones y las reglas que hace en sus tablas, cada una con su título encima', async () => {
+    it('pinta las validaciones y las reglas que hace en sus tablas, cada una en la fila de su título', async () => {
       const fixture = await crear(operacion({ valida: [regla('VAL-01', 'VAL')], hace: [regla('RN-01', 'RN'), regla('RN-02', 'RN')] }));
       const validaciones = raiz(fixture).querySelector('mlt-validaciones')!;
       const reglas = raiz(fixture).querySelector('mlt-reglas-negocio')!;
       expect(Array.from(validaciones.querySelectorAll('tr.c-tabla__fila')).map((f) => f.getAttribute('id'))).toEqual(['VAL-01']);
       expect(Array.from(reglas.querySelectorAll('tr.c-tabla__fila')).map((f) => f.getAttribute('id'))).toEqual(['RN-01', 'RN-02']);
-      expect(validaciones.previousElementSibling!.tagName.toLowerCase()).toBe('mlt-etiqueta-seccion');
-      expect(validaciones.previousElementSibling!.textContent).toContain('Antes comprueba');
-      expect(reglas.previousElementSibling!.tagName.toLowerCase()).toBe('mlt-etiqueta-seccion');
-      expect(reglas.previousElementSibling!.textContent).toContain('Después hace');
+      expect(fila(fixture, 'Antes comprueba').contains(validaciones)).toBe(true);
+      expect(fila(fixture, 'Después hace').contains(reglas)).toBe(true);
     });
 
     it.each([
-      ['valida', 'VAL', '✋ Antes comprueba', 'si algo falla, no cambia nada y se ve el mensaje', 'peligro'],
-      ['hace', 'RN', '⚙ Después hace', 'automáticamente, una vez aceptada', 'acento'],
+      ['valida', 'VAL', 'Antes comprueba', 'si algo falla, no cambia nada y se ve el mensaje', 'peligro'],
+      ['hace', 'RN', 'Después hace', 'automáticamente, una vez aceptada', 'acento'],
     ] as const)('el título de «%s» es un h4 con su texto, su nota y su tono', async (campo, tipo, texto, nota, tono) => {
       const fixture = await crear(operacion({ [campo]: [regla('X-01', tipo)] }));
-      const cabeceras = raiz(fixture).querySelectorAll('h4.c-etiqueta-seccion');
+      const cabeceras = raiz(fixture).querySelectorAll('h4.c-operacion__rotulo');
       expect(cabeceras.length).toBe(1);
-      expect(cabeceras[0].textContent).toContain(texto);
-      expect(cabeceras[0].querySelector('.c-etiqueta-seccion__nota')!.textContent).toBe(nota);
-      expect(cabeceras[0].classList.contains(`c-etiqueta-seccion--${tono}`)).toBe(true);
+      expect(cabeceras[0].textContent).toBe(texto);
+      expect(raiz(fixture).querySelector('.c-operacion__aclaracion')!.textContent).toBe(nota);
+      expect(cabeceras[0].classList.contains(`c-operacion__rotulo--${tono}`)).toBe(true);
     });
 
     it('las tablas de reglas no llevan la columna «Dónde»', async () => {
@@ -238,7 +213,7 @@ describe('OperacionFicha', () => {
       expect(raiz(fixture).textContent).toContain('Sin validaciones ni reglas.');
       expect(raiz(fixture).querySelector('mlt-validaciones')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-reglas-negocio')).toBeNull();
-      expect(raiz(fixture).querySelector('mlt-etiqueta-seccion')).toBeNull();
+      expect(raiz(fixture).querySelector('.c-operacion__rotulo')).toBeNull();
     });
 
     it('con alcance no pinta «Sin validaciones ni reglas.»', async () => {
@@ -269,14 +244,14 @@ describe('OperacionFicha', () => {
 
     it('dice que no se permite y el motivo', async () => {
       const fixture = await crear(operacion({ no: 'las cuentas no se borran' }));
-      expect(raiz(fixture).textContent).toContain('🚫 no se permite');
+      expect(raiz(fixture).textContent).toContain('no se permite');
       expect(raiz(fixture).textContent).toContain('las cuentas no se borran');
     });
 
     it('una operación implícita no pone motivo', async () => {
       const fixture = await crear(operacion({ implicita: true }));
       expect(tarjeta(fixture).classList.contains('c-operacion--no')).toBe(true);
-      expect(raiz(fixture).textContent).toContain('🚫 no se permite');
+      expect(raiz(fixture).textContent).toContain('no se permite');
       expect(raiz(fixture).textContent).not.toContain('—');
     });
 
@@ -291,7 +266,7 @@ describe('OperacionFicha', () => {
       expect(raiz(fixture).querySelector('.c-operacion__actor')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-ref')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-validaciones')).toBeNull();
-      expect(raiz(fixture).querySelector('mlt-etiqueta-seccion')).toBeNull();
+      expect(raiz(fixture).querySelector('.c-operacion__rotulo')).toBeNull();
       expect(raiz(fixture).textContent).not.toContain('Sin validaciones ni reglas.');
     });
   });

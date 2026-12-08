@@ -4,12 +4,14 @@
       <ng-container [matColumnDef]="columna.campo()">
         <th mat-header-cell *matHeaderCellDef
             class="c-tabla__celda"
+            [class.c-tabla__celda--estrecha]="columna.estrecha()"
             [class.c-tabla__celda--numerica]="columna.numerica()">
           {{ columna.titulo() }}
         </th>
         <td mat-cell *matCellDef="let fila"
             class="c-tabla__celda"
             [class.c-tabla__celda--destacada]="columna.destacada()"
+            [class.c-tabla__celda--estrecha]="columna.estrecha()"
             [class.c-tabla__celda--numerica]="columna.numerica()">
           @if (columna.celda(); as celda) {
             <ng-container [ngTemplateOutlet]="celda" [ngTemplateOutletContext]="{ $implicit: fila }" />

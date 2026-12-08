@@ -141,4 +141,17 @@ describe('ReglasNegocio', () => {
     await fixture.whenStable();
     expect(filas(fixture).map((f) => f.getAttribute('id'))).toEqual(['RN-07', 'RN-08']);
   });
+
+  it('con enFicha no tiene la columna «Ejemplos»: los pone debajo del texto', async () => {
+    const fixture = await crear([regla({ ejemplos: ['uno', 'dos'] })], { enFicha: true });
+    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Regla']);
+    const debajo = filas(fixture)[0].querySelector('.c-reglas-negocio__debajo')!;
+    expect(debajo.querySelector('.c-reglas-negocio__rotulo')!.textContent).toBe('Ejemplos');
+    expect(Array.from(debajo.querySelectorAll('.c-reglas-negocio__ejemplo')).map((e) => e.textContent!.trim())).toEqual(['uno', 'dos']);
+  });
+
+  it('con enFicha y sin ejemplos no pone el rótulo', async () => {
+    const fixture = await crear([regla({})], { enFicha: true });
+    expect(raiz(fixture).querySelector('.c-reglas-negocio__debajo')).toBeNull();
+  });
 });

@@ -9,6 +9,8 @@
   --tabla-cabecera-font-weight: var(--mlt-sys-font-weight-bold);
   --tabla-cabecera-letter-spacing: var(--mlt-sys-letter-spacing-ancho);
   --tabla-cabecera-color: var(--mlt-sys-color-pizarra-5);
+  --tabla-cabecera-text-transform: uppercase;
+  --tabla-ultima-fila-border-width: var(--tabla-border-width);
   --tabla-cabecera-padding-vertical: var(--mlt-sys-padding-2);
   --tabla-celda-font-size: var(--mlt-sys-font-size-5);
   --tabla-celda-font-weight: var(--mlt-sys-font-weight-normal);
@@ -71,10 +73,19 @@
       --tabla-privateState-celda-font-weight: var(--tabla-celda-font-weight-destacada);
     }
 
+    // Ocupa lo que su contenido: el sitio que sobra se lo quedan las demás
+    &--estrecha {
+      width: 1%;
+    }
+
     &--numerica {
       --tabla-privateState-celda-text-align: right;
       --tabla-privateState-celda-numeros: tabular-nums;
     }
+  }
+
+  &__fila:last-child &__celda {
+    border-bottom-width: var(--tabla-ultima-fila-border-width);
   }
 
   // La cabecera (th) solo cambia lo que no tiene token en Material
@@ -83,7 +94,7 @@
     font-size: var(--tabla-cabecera-font-size);
     font-weight: var(--tabla-cabecera-font-weight);
     letter-spacing: var(--tabla-cabecera-letter-spacing);
-    text-transform: uppercase;
+    text-transform: var(--tabla-cabecera-text-transform);
     color: var(--tabla-cabecera-color);
   }
 

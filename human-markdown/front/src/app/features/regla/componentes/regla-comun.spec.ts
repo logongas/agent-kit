@@ -30,8 +30,8 @@ describe('CABECERAS_REGLAS', () => {
   });
 
   it.each([
-    ['val', '✋ Antes comprueba', 'si algo falla, no cambia nada y se ve el mensaje', 'peligro'],
-    ['rn', '⚙ Después hace', 'automáticamente, una vez aceptada', 'acento'],
+    ['val', 'Antes comprueba', 'si algo falla, no cambia nada y se ve el mensaje', 'peligro'],
+    ['rn', 'Después hace', 'automáticamente, una vez aceptada', 'acento'],
     ['res', '🔒 Siempre se cumple', 'en todas sus acciones', 'neutro'],
     ['cc', '🧮 Lo calcula el sistema', 'nadie lo escribe', 'neutro'],
   ] as const)('la de %s tiene el título «%s», su nota y el tono %s', (tipo, titulo, nota, tono) => {

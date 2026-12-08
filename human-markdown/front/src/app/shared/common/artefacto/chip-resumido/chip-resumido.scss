@@ -20,10 +20,14 @@
   &__texto {
     display: inline-block;
     max-width: var(--chip-resumido-privateState-texto-ancho-maximo);
-    overflow: hidden;
+    overflow: var(--chip-sobrio-overflow, hidden); // visible en los chips sobrios, que si no recortan su subrayado
     white-space: nowrap;
     text-overflow: ellipsis;
     // Con `overflow: hidden` un inline-block pierde su línea base: así queda a la altura del código
     vertical-align: bottom;
+    // El `inline-block` no hereda el subrayado del enlace: se repite aquí cuando un contenedor pide chips sobrios
+    text-decoration: var(--chip-sobrio-enlace-decoration, none);
+    text-decoration-color: var(--mlt-sys-color-principal-7);
+    text-underline-offset: var(--mlt-sys-width-1);
   }
 }

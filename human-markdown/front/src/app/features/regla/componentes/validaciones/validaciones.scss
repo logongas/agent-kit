@@ -18,3 +18,31 @@
     font-size: var(--validaciones-ejemplo-font-size);
   }
 }
+
+// En la ficha de una operación: cabecera discreta, sin línea bajo la última fila y los ejemplos debajo del texto
+.c-validaciones--ficha {
+  --validaciones-ejemplo-font-family: var(--mlt-sys-font-default);
+  --validaciones-apagado: var(--mlt-sys-color-pizarra-5);
+  --tabla-border-color: var(--mlt-sys-color-pizarra-8);
+  --tabla-cabecera-font-weight: var(--mlt-sys-font-weight-normal);
+  --tabla-cabecera-letter-spacing: var(--mlt-sys-letter-spacing-normal);
+  --tabla-cabecera-text-transform: none;
+  --tabla-ultima-fila-border-width: 0;
+
+  --validaciones-mensaje-ancho: 13rem; // la columna «Si no», igual en todas las operaciones; sin token de sistema
+
+  .c-validaciones__mensaje {
+    display: block;
+    width: var(--validaciones-mensaje-ancho);
+    color: var(--mlt-sys-tono-peligro-texto);
+  }
+
+  .c-validaciones__debajo {
+    margin-top: var(--mlt-sys-margin-2);
+    color: var(--validaciones-apagado);
+  }
+
+  .c-validaciones__rotulo {
+    font-size: var(--validaciones-ejemplo-font-size);
+  }
+}

@@ -1,12 +1,13 @@
 import { Component, computed, forwardRef, inject, input } from '@angular/core';
 
+import { RevisionService } from '../../../../core/revision/revision.service';
 import { rutaDeEntidad } from '../../../../core/spec/enlaces';
 import { Operacion } from '../../../../core/spec/modelo';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { Artefacto } from '../../../../shared/common/artefacto/artefacto';
 import { ChipResumido } from '../../../../shared/common/artefacto/chip-resumido/chip-resumido';
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
-import { EtiquetaSeccion } from '../../../../shared/ui/componentes/etiqueta-seccion/etiqueta-seccion';
+import { RevisionProgreso } from '../../../../shared/common/revision-progreso/revision-progreso';
 import { Nota } from '../../../../shared/ui/componentes/nota/nota';
 import { Tarjeta } from '../../../../shared/ui/componentes/tarjeta/tarjeta';
 import { ActorArtefacto } from '../../../actor/componentes/actor/actor';
@@ -15,23 +16,21 @@ import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/te
 import { CABECERAS_REGLAS } from '../../../regla/componentes/regla-comun';
 import { ReglasNegocio } from '../../../regla/componentes/reglas-negocio/reglas-negocio';
 import { Validaciones } from '../../../regla/componentes/validaciones/validaciones';
-import { CampoArtefacto } from '../campo/campo';
 
 /**
- * Una operación de una entidad. Completa: quién la hace, qué puede enviar, qué comprueba antes y qué hace después; o que no se permite.
+ * Una operación de una entidad. Completa: quién la hace, qué ve, qué comprueba antes y qué hace después; o que no se permite.
  * Resumida: el chip «Entidad › Operación» que lleva a la ficha de la entidad.
  */
 @Component({
   selector: 'mlt-operacion',
   imports: [
     forwardRef(() => ActorArtefacto),
-    forwardRef(() => CampoArtefacto),
     ChipResumido,
-    EtiquetaSeccion,
     Nota,
     forwardRef(() => Ref),
     forwardRef(() => ReglasNegocio),
     RevisionCheck,
+    RevisionProgreso,
     Tarjeta,
     forwardRef(() => TextoEnlazado),
     forwardRef(() => Validaciones),
@@ -41,6 +40,7 @@ import { CampoArtefacto } from '../campo/campo';
 })
 export class OperacionFicha extends Artefacto<Operacion> {
   private readonly spec = inject(SpecService);
+  private readonly revision = inject(RevisionService);
 
   /** El título lleva delante la entidad: «Entidad › nombre». Solo en el estilo `completo` (el resumido la lleva siempre). */
   readonly conEntidad = input(false);
@@ -53,11 +53,6 @@ export class OperacionFicha extends Artefacto<Operacion> {
   });
   /** Quiénes la hacen, para sus chips. */
   protected readonly actores = computed(() => this.spec.m.actoresDe(this.artefacto().actores));
-  /** Los campos que puede enviar, para sus chips. */
-  protected readonly enviados = computed(() => {
-    const o = this.artefacto();
-    return o.enviaCampos.map((nombre) => this.spec.m.campoMencionado(o.entidad, nombre));
-  });
   protected readonly noPermitida = computed(() => !!this.artefacto().no || this.artefacto().implicita);
   protected readonly sinReglas = computed(() => {
     const o = this.artefacto();
@@ -68,6 +63,8 @@ export class OperacionFicha extends Artefacto<Operacion> {
   protected readonly tituloEnlace = computed(() => `Acción ${this.artefacto().nombre} de ${this.artefacto().entidad}`);
 
   readonly claveRevision = computed(() => `accion:${this.artefacto().key}`);
+  /** El «0/5» va detrás del nombre, y solo si la operación tiene reglas que revisar dentro. */
+  protected readonly conProgreso = computed(() => this.revision.progreso(this.claveRevision()).total > 1);
   /** Solo la tarjeta de una operación permitida es el objetivo del flash, y solo si no se pide `sinId`. */
   readonly idDom = computed(() => (this.estilo() === 'resumido' || this.sinId() || this.noPermitida() ? null : this.artefacto().key));
   /** Una operación permitida se nombra «acción»; una que no se permite, «operación». */

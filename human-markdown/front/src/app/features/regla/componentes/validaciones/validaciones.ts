@@ -1,4 +1,4 @@
-import { Component, forwardRef } from '@angular/core';
+import { booleanAttribute, Component, forwardRef, input } from '@angular/core';
 
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { Columna } from '../../../../shared/ui/componentes/columna/columna';
@@ -16,4 +16,7 @@ import { ReglaDonde } from '../regla-donde/regla-donde';
   templateUrl: './validaciones.html',
   styleUrl: './validaciones.scss',
 })
-export class Validaciones extends ArtefactosRegla {}
+export class Validaciones extends ArtefactosRegla {
+  /** Dentro de la ficha de una operación: los ejemplos van debajo del texto en vez de en su columna. */
+  readonly enFicha = input(false, { transform: booleanAttribute });
+}

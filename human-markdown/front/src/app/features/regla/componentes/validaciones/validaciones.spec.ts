@@ -144,4 +144,23 @@ describe('Validaciones', () => {
     await fixture.whenStable();
     expect(filas(fixture).map((f) => f.getAttribute('id'))).toEqual(['VAL-07', 'VAL-08']);
   });
+
+  it('con enFicha no tiene la columna «Ejemplos»: los pone debajo del texto', async () => {
+    const fixture = await crear([regla({ ejemplos: ['uno', 'dos'] })], { enFicha: true });
+    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Validación', 'Si no']);
+    const debajo = filas(fixture)[0].querySelector('.c-validaciones__debajo')!;
+    expect(debajo.querySelector('.c-validaciones__rotulo')!.textContent).toBe('Ejemplos');
+    expect(Array.from(debajo.querySelectorAll('.c-validaciones__ejemplo')).map((e) => e.textContent!.trim())).toEqual(['uno', 'dos']);
+  });
+
+  it('con enFicha y sin ejemplos no pone el rótulo', async () => {
+    const fixture = await crear([regla({})], { enFicha: true });
+    expect(raiz(fixture).querySelector('.c-validaciones__debajo')).toBeNull();
+  });
+
+  it('con enFicha el mensaje es texto entre comillas, sin llamada', async () => {
+    const fixture = await crear([regla({ mensaje: 'No hay saldo' })], { enFicha: true });
+    expect(raiz(fixture).querySelector('mlt-llamada')).toBeNull();
+    expect(raiz(fixture).querySelector('.c-validaciones__mensaje')!.textContent).toBe('«No hay saldo»');
+  });
 });

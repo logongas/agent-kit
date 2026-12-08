@@ -1,4 +1,5 @@
 // Etiqueta pequeña con tono (el chip `R-01`, la prioridad, la chip de entidad). Puede ser <a>, <button> o <span>.
+// Un contenedor puede pedir que sus chips se vean como texto con las variables heredadas `--chip-sobrio-*` (aquí nunca se declaran).
 .c-chip {
   // Tokens de diseño
   --chip-font-family: var(--mlt-sys-font-default);
@@ -45,14 +46,14 @@
   display: inline-block;
   font-family: var(--chip-privateState-font-family);
   font-size: var(--chip-privateState-font-size);
-  font-weight: var(--chip-privateState-font-weight);
+  font-weight: var(--chip-sobrio-font-weight, var(--chip-privateState-font-weight));
   line-height: var(--chip-line-height);
-  padding: var(--chip-privateState-padding-vertical) var(--chip-privateState-padding-horizontal);
+  padding: var(--chip-sobrio-padding, var(--chip-privateState-padding-vertical) var(--chip-privateState-padding-horizontal));
   border-width: var(--chip-privateState-border-width);
   border-style: solid;
-  border-color: var(--chip-privateState-borde);
+  border-color: var(--chip-sobrio-caja, var(--chip-privateState-borde));
   border-radius: var(--chip-privateState-border-radius);
-  background-color: color-mix(in srgb, var(--chip-privateState-fondo) var(--chip-privateState-hover-porcentaje-fondo), var(--chip-privateState-hover-color));
+  background-color: var(--chip-sobrio-caja, color-mix(in srgb, var(--chip-privateState-fondo) var(--chip-privateState-hover-porcentaje-fondo), var(--chip-privateState-hover-color)));
   color: var(--chip-privateState-texto);
   white-space: nowrap;
   vertical-align: var(--chip-vertical-align);

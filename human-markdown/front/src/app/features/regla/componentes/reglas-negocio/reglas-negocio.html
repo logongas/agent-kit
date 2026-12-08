@@ -1,21 +1,35 @@
 @if (artefactos().length) {
-  <mlt-tabla class="c-reglas-negocio" [datos]="artefactos()" [conTarjeta]="false" [idFila]="idFila" [askFila]="askFila">
-    <mlt-columna campo="check" titulo="">
+  <mlt-tabla class="c-reglas-negocio" [class.c-reglas-negocio--ficha]="enFicha()" [datos]="artefactos()" [conTarjeta]="false" [idFila]="idFila" [askFila]="askFila">
+    <mlt-columna campo="check" titulo="" [estrecha]="enFicha()">
       <ng-template let-regla><mlt-revision-check [clave]="regla.id" /></ng-template>
     </mlt-columna>
-    <mlt-columna campo="id" titulo="Id">
+    <mlt-columna campo="id" titulo="Id" [estrecha]="enFicha()">
       <ng-template let-regla><mlt-ref [id]="regla.id" /></ng-template>
     </mlt-columna>
     <mlt-columna campo="texto" titulo="Regla">
-      <ng-template let-regla><mlt-texto-enlazado [texto]="regla.texto" /></ng-template>
-    </mlt-columna>
-    <mlt-columna campo="ejemplos" titulo="Ejemplos">
       <ng-template let-regla>
-        @for (ejemplo of regla.ejemplos; track $index) {
-          <div class="c-reglas-negocio__ejemplo"><mlt-texto-enlazado [texto]="ejemplo" /></div>
+        <mlt-texto-enlazado [texto]="regla.texto" />
+        @if (enFicha() && regla.ejemplos.length) {
+          <div class="c-reglas-negocio__debajo l-flex l-flex--gap-4 l-flex--align-items-baseline">
+            <span class="c-reglas-negocio__rotulo l-flex__area--none">Ejemplos</span>
+            <div class="l-flex__area--min0">
+              @for (ejemplo of regla.ejemplos; track $index) {
+                <div class="c-reglas-negocio__ejemplo"><mlt-texto-enlazado [texto]="ejemplo" /></div>
+              }
+            </div>
+          </div>
         }
       </ng-template>
     </mlt-columna>
+    @if (!enFicha()) {
+      <mlt-columna campo="ejemplos" titulo="Ejemplos">
+        <ng-template let-regla>
+          @for (ejemplo of regla.ejemplos; track $index) {
+            <div class="c-reglas-negocio__ejemplo"><mlt-texto-enlazado [texto]="ejemplo" /></div>
+          }
+        </ng-template>
+      </mlt-columna>
+    }
     @if (conDonde()) {
       <mlt-columna campo="donde" titulo="Dónde">
         <ng-template let-regla><mlt-regla-donde [regla]="regla" /></ng-template>

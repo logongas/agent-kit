@@ -79,6 +79,11 @@
   &__acciones {
     padding: var(--ficha-entidad-datos-padding-top) var(--ficha-entidad-acciones-padding-horizontal) var(--ficha-entidad-datos-padding-bottom);
 
+    // «Otras operaciones» se separa más que las tarjetas entre sí, para que se vea que empieza otro grupo
+    > mlt-etiqueta-seccion {
+      --etiqueta-seccion-margin-top: var(--mlt-sys-margin-12);
+    }
+
     // El primer rótulo del panel no lleva margen superior
     > mlt-etiqueta-seccion:first-child {
       --etiqueta-seccion-margin-top: 0;

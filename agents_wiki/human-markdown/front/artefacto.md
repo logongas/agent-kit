@@ -74,7 +74,7 @@ Al nombrar un artefacto dentro de otro (ADR-14 de [ADR.md](ADR.md)):
   como los requisitos de un caso de uso) se usa `mlt-ref` directamente, sin buscar el artefacto en
   el modelo.
 - **Donde va el nombre, o el artefacto es un dato aparte**, `resumido`: las entidades de una
-  pantalla, el «Dónde» de una regla, los campos que envía una operación, la operación que dispara
+  pantalla, el «Dónde» de una regla, la operación que dispara
   un paso o cubre un requisito, los casos de uso de un actor, los actores de una operación o de un
   caso de uso.
 - **Dentro de una frase**, un nombre se queda como texto.
@@ -90,8 +90,7 @@ Casos que no salen solos de esa regla:
   dentro de ese diagrama.
 - Los chips del actor de una operación o de un caso de uso (también en la columna «Actor» de
   `mlt-casos-uso`) no salen del texto `actor` sino de `actores`, uno por cada uno: un «Cliente» que
-  vale por dos actores son dos chips, porque uno solo escondería al segundo. En la operación, el 👤
-  va fuera de ellos. La pestaña «Descripción» del caso de uso es texto y conserva `actor` como está
+  vale por dos actores son dos chips, porque uno solo escondería al segundo. La pestaña «Descripción» del caso de uso es texto y conserva `actor` como está
   escrito.
 - Las listas laterales, las cajas de los diagramas (`mlt-tarjeta-pantalla` incluida) y los pasos,
   relaciones, estados y bocetos no usan estos componentes.
@@ -110,6 +109,10 @@ que no es un `mlt-artefacto` genérico (ADR-14 de [ADR.md](ADR.md)).
   marcas de formato (`textoPlano`), y en el campo calculado es «campo · cuando».
 - El recorte es con CSS, por ancho (`--chip-resumido-texto-ancho-maximo`) y no por número de
   letras, que no se adaptaría a la fuente.
+- Un contenedor puede pedir que todos los chips que tiene dentro, a cualquier profundidad, se vean
+  como texto (sin caja ni flecha, los enlaces subrayados) definiendo las variables CSS
+  `--chip-sobrio-*`, que se heredan y que los chips nunca declaran. Lo hace `mlt-operacion`. La
+  ventana emergente se pinta fuera y no le afecta.
 - Un tipo con código usa como `tono` el de su `solo-codigo` (`tonoDeTipo`), para que se reconozca
   el tipo en los dos.
 
@@ -141,8 +144,12 @@ un componente aparte que no hereda de las bases:
   requisitos. Lo que es igual en los cinco tipos está en `artefacto-regla.ts` (las clases
   `ArtefactoRegla` y `ArtefactosRegla`, de las que heredan) y en `regla-comun.ts` (el `data-ask` y
   los títulos `CABECERAS_REGLAS`).
-- **Operaciones** (`features/entidad/componentes/`): `mlt-operacion` completa es una tarjeta, con
-  sus validaciones y reglas de negocio en tablas, y resumida es el chip «Entidad › Operación», en
+- **Operaciones** (`features/entidad/componentes/`): `mlt-operacion` completa es una ficha: una banda
+  con el check, el nombre, su progreso, los actores y los requisitos, y debajo una fila por «Ve»,
+  «Antes comprueba» y «Después hace», con la etiqueta a la izquierda. No lleva iconos,
+  y sus chips se ven como texto (ver [El chip del `resumido`](#el-chip-del-resumido)). Sus
+  validaciones y reglas de negocio son tablas con `enFicha`: sin la columna «Ejemplos», que va debajo
+  del texto, y el «Si no» como texto en vez de llamada. Resumida es el chip «Entidad › Operación», en
   tono neutro. `mlt-operaciones` es una lista de tarjetas: admite un `<ng-template let-operacion>`
   que pinta encima de cada una y un `askElemento` para el `data-ask` de cada bloque, y con
   `conDonde` cada tarjeta dice su entidad.

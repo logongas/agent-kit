@@ -14,8 +14,8 @@ export interface CabeceraReglas {
 
 /** Los títulos de las reglas de cada tipo («Antes comprueba», «Después hace»…); los pone quien enseña las reglas. */
 export const CABECERAS_REGLAS: Record<TipoCabeceraRegla, CabeceraReglas> = {
-  val: { titulo: '✋ Antes comprueba', nota: 'si algo falla, no cambia nada y se ve el mensaje', tono: 'peligro' },
-  rn: { titulo: '⚙ Después hace', nota: 'automáticamente, una vez aceptada', tono: 'acento' },
+  val: { titulo: 'Antes comprueba', nota: 'si algo falla, no cambia nada y se ve el mensaje', tono: 'peligro' },
+  rn: { titulo: 'Después hace', nota: 'automáticamente, una vez aceptada', tono: 'acento' },
   res: { titulo: '🔒 Siempre se cumple', nota: 'en todas sus acciones', tono: 'neutro' },
   cc: { titulo: '🧮 Lo calcula el sistema', nota: 'nadie lo escribe', tono: 'neutro' },
 };

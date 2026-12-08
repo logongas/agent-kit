@@ -10,6 +10,8 @@ export class Columna {
   readonly campo = input.required<string>();
   readonly titulo = input.required<string>();
   readonly destacada = input(false, { transform: booleanAttribute });
+  /** La columna ocupa solo lo que su contenido. */
+  readonly estrecha = input(false, { transform: booleanAttribute });
   readonly numerica = input(false, { transform: booleanAttribute });
   /** Plantilla de celda opcional: recibe la fila como `$implicit`. */
   readonly celda = contentChild(TemplateRef);

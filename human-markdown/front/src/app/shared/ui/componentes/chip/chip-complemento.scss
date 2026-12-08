@@ -53,6 +53,7 @@
   }
 
   &__icono {
+    display: var(--chip-sobrio-icono, inline-block);
     width: var(--chip-icono-size);
     height: var(--chip-icono-size);
     margin-left: var(--chip-icono-margin-left);
@@ -60,4 +61,11 @@
     opacity: var(--chip-icono-opacity);
     vertical-align: middle;
   }
+}
+
+a.c-chip {
+  color: var(--chip-sobrio-enlace-color, var(--chip-privateState-texto));
+  font-size: var(--chip-sobrio-enlace-font-size, var(--chip-privateState-font-size));
+  text-decoration: var(--chip-sobrio-enlace-decoration, var(--chip-privateState-text-decoration));
+  text-underline-offset: var(--mlt-sys-width-2);
 }
