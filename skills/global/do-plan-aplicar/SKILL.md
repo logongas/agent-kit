@@ -42,6 +42,23 @@ python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
   wiki), sale también en la lista; las URLs no se siguen.
 - `carpetas`: `<planes>` y `<wiki>`, separadas por un tabulador.
 
+## 0. Comprobar el modelo
+
+Los planes se aplican con Sonnet. Lo primero, antes de buscar el plan, mirar
+el modelo con el que se está ejecutando (lo dice el prompt de sistema). Si
+no es Sonnet, preguntar con **`AskUserQuestion`**, nombrando el modelo
+actual:
+
+> Estás usando `<modelo>` y los planes se aplican con Sonnet. ¿Sigo?
+
+Opciones:
+- «No, paro y cambio a Sonnet (Recomendado)»: parar sin hacer nada más y
+  decir que se cambie con `/model sonnet` y se vuelva a lanzar
+  `/do-plan-aplicar`.
+- «Sí, seguir con `<modelo>`»: seguir con el paso 1.
+
+Si ya es Sonnet, no se pregunta nada.
+
 ## 1. Elegir el plan
 
 - **Con argumento**: es el plan a aplicar. Con argumento no se pregunta si es
