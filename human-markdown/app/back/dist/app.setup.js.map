@@ -1,0 +1,1 @@
+{"version":3,"file":"app.setup.js","sourceRoot":"","sources":["../src/app.setup.ts"],"names":[],"mappings":"AACA,OAAO,EAAE,uBAAuB,EAAE,MAAM,6BAA6B,CAAC;AAOtE,MAAM,UAAU,YAAY,CAAC,GAAqB;IAChD,GAAG,CAAC,eAAe,CAAC,KAAK,EAAE,EAAE,OAAO,EAAE,uBAAuB,EAAE,CAAC,CAAC;AACnE,CAAC"}

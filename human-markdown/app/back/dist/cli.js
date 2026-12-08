@@ -1,0 +1,197 @@
+import { readFile, realpath } from 'node:fs/promises';
+import { basename, dirname, extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { start } from './ciclo-vida/start.js';
+import { stop } from './ciclo-vida/stop.js';
+import { conLock } from './common/lock.js';
+import { escribirAtomico, textoJson } from './common/escritura-atomica.js';
+import { MarkdownToSpecService } from './conversion/markdown-to-spec.service.js';
+import { SpecSemanticaService } from './conversion/spec-semantica.service.js';
+import { SpecValidatorService } from './conversion/spec-validator.service.js';
+const USO = `Uso: node dist/cli.js <comando> [opciones]
+
+Comandos:
+  build --spec <ruta/spec.json>   Genera spec.json a partir del spec.md de la misma carpeta
+  start --spec <ruta/spec.json> --panel <id> [--port N]
+                                  Arranca el servidor en segundo plano y escribe .human-markdown.json
+  stop --spec <ruta/spec.json>    Para el servidor arrancado con start y borra .human-markdown.json
+`;
+export async function main(argv) {
+    const [comando, ...resto] = argv;
+    if (comando === 'build') {
+        return build(resto);
+    }
+    if (comando === 'start') {
+        return arrancar(resto);
+    }
+    if (comando === 'stop') {
+        return parar(resto);
+    }
+    if (comando !== undefined) {
+        process.stderr.write(`Comando desconocido: ${comando}\n`);
+    }
+    process.stderr.write(USO);
+    return 1;
+}
+async function arrancar(argv) {
+    let valores;
+    try {
+        ({ values: valores } = parseArgs({
+            args: argv,
+            options: {
+                spec: { type: 'string' },
+                panel: { type: 'string' },
+                port: { type: 'string' },
+            },
+            allowPositionals: false,
+        }));
+    }
+    catch (error) {
+        process.stderr.write(`${error.message}\n${USO}`);
+        return 1;
+    }
+    const { spec, panel, port } = valores;
+    if (!spec) {
+        process.stderr.write(`Falta --spec <ruta/spec.json>\n${USO}`);
+        return 1;
+    }
+    if (!panel) {
+        process.stderr.write(`Falta --panel <id>\n${USO}`);
+        return 1;
+    }
+    try {
+        return await start({ spec, panel, port });
+    }
+    catch (error) {
+        process.stderr.write(`${error.message}\n`);
+        return 1;
+    }
+}
+async function parar(argv) {
+    let spec;
+    try {
+        ({
+            values: { spec },
+        } = parseArgs({
+            args: argv,
+            options: { spec: { type: 'string' } },
+            allowPositionals: false,
+        }));
+    }
+    catch (error) {
+        process.stderr.write(`${error.message}\n${USO}`);
+        return 1;
+    }
+    if (!spec) {
+        process.stderr.write(`Falta --spec <ruta/spec.json>\n${USO}`);
+        return 1;
+    }
+    try {
+        return await stop({ spec });
+    }
+    catch (error) {
+        process.stderr.write(`${error.message}\n`);
+        return 1;
+    }
+}
+async function build(argv) {
+    let spec;
+    try {
+        ({
+            values: { spec },
+        } = parseArgs({
+            args: argv,
+            options: { spec: { type: 'string' } },
+            allowPositionals: false,
+        }));
+    }
+    catch (error) {
+        process.stderr.write(`${error.message}\n${USO}`);
+        return 1;
+    }
+    if (!spec) {
+        process.stderr.write(`Falta --spec <ruta/spec.json>\n${USO}`);
+        return 1;
+    }
+    const rutaJson = spec;
+    const nombreMd = `${basename(rutaJson, extname(rutaJson))}.md`;
+    const rutaMd = join(dirname(rutaJson), nombreMd);
+    let textoMd;
+    try {
+        textoMd = await readFile(rutaMd, 'utf8');
+    }
+    catch (error) {
+        if (error.code === 'ENOENT') {
+            process.stderr.write(`No existe ${rutaMd}\n`);
+            return 1;
+        }
+        throw error;
+    }
+    const semantica = new SpecSemanticaService();
+    const conversor = new MarkdownToSpecService(semantica);
+    const validador = new SpecValidatorService();
+    const generar = (vista) => {
+        const { json, errores } = conversor.convertir(textoMd, vista);
+        if (errores.length > 0 || json === undefined) {
+            return {
+                errores: errores.map((e) => `${nombreMd}:${e.linea}: ${e.mensaje}`),
+            };
+        }
+        const erroresSchema = validador.validar(json);
+        return erroresSchema.length > 0
+            ? { errores: erroresSchema }
+            : { json, errores: [] };
+    };
+    const informar = (errores) => {
+        process.stderr.write(errores.map((e) => `${e}\n`).join(''));
+        return 1;
+    };
+    try {
+        const previo = generar(undefined);
+        if (previo.errores.length > 0) {
+            return informar(previo.errores);
+        }
+        return await conLock(rutaJson, async () => {
+            const generado = generar(await leerVista(rutaJson));
+            if (generado.errores.length > 0) {
+                return informar(generado.errores);
+            }
+            await escribirAtomico(rutaJson, textoJson(generado.json));
+            process.stdout.write('spec.json generado\n');
+            return 0;
+        });
+    }
+    catch (error) {
+        process.stderr.write(`${error.message}\n`);
+        return 1;
+    }
+}
+async function leerVista(rutaJson) {
+    try {
+        const actual = JSON.parse(await readFile(rutaJson, 'utf8'));
+        const vista = actual?.vista;
+        return typeof vista === 'object' && vista !== null && !Array.isArray(vista)
+            ? vista
+            : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
+async function esModuloPrincipal() {
+    const lanzado = process.argv[1];
+    if (!lanzado)
+        return false;
+    try {
+        return ((await realpath(lanzado)) ===
+            (await realpath(fileURLToPath(import.meta.url))));
+    }
+    catch {
+        return false;
+    }
+}
+if (await esModuloPrincipal()) {
+    process.exitCode = await main(process.argv.slice(2));
+}
+//# sourceMappingURL=cli.js.map

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Hook pre-commit del kit (lo instala agent-kit-install.sh). En la rama principal, si el commit
+# toca el código de human-markdown, compila lo que se commitea y mete human-markdown/app en él.
+# En las demás ramas no hace nada: así app/ no da conflictos al juntarlas.
+
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+principal="$(sed -n 's/.*"ramaPrincipalDesarrollo"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' agents.config.json)"
+[ "$(git symbolic-ref --quiet --short HEAD || true)" = "${principal:-develop}" ] || exit 0
+! git diff --cached --quiet -- human-markdown/back human-markdown/front || exit 0
+
+echo "human-markdown: compilando la app (se salta con git commit --no-verify)"
+human-markdown/bin/compilar-app --indice
+# -f: algunos paquetes traen .gitignore que dejarían fuera ficheros suyos
+git add -A -f -- human-markdown/app

@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 # human-markdown — lanzador del CLI de human-markdown (build, start y stop).
 #
-# Lo enlaza agent-kit-install.sh en ~/.local/bin. La app compilada (que baja también el
-# instalador de la última release hm-v* del kit) está en ~/.local/share/human-markdown/app.
+# Lo enlaza agent-kit-install.sh en ~/.local/bin. La app compilada está en el propio kit, en
+# human-markdown/app (está en git: la deja ahí bin/compilar-app).
 #
 #   human-markdown build --spec <carpeta>/spec.json
 #   human-markdown start --spec <carpeta>/spec.json --panel <panel de herdr> [--port N]
 #   human-markdown stop  --spec <carpeta>/spec.json
 #
-# Para probar la app del kit sin publicar una release (tras compilar back y front):
+# Para usar lo compilado en las carpetas de desarrollo (back/dist y back/public) en vez de app/:
 #   HUMAN_MARKDOWN_APP=<kit>/human-markdown human-markdown ...
 
 set -euo pipefail
 
-APP="${HUMAN_MARKDOWN_APP:-${XDG_DATA_HOME:-$HOME/.local/share}/human-markdown/app}"
+APP="${HUMAN_MARKDOWN_APP:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../app}"
 CLI="$APP/back/dist/cli.js"
 
 error() { printf 'human-markdown: %s\n' "$*" >&2; exit 1; }
 
 command -v node >/dev/null || error "falta node (20 o posterior)."
-[ -f "$CLI" ] || error "no está la app ($CLI). Ejecuta agent-kit-install.sh --solo-global para instalarla."
+[ -f "$CLI" ] || error "no está la app ($CLI). Haz git pull en el kit o compílala con human-markdown/bin/compilar-app."
 
 exec node "$CLI" "$@"

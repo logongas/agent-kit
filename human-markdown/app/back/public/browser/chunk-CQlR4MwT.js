@@ -1,0 +1,1 @@
+function f(i,r,a){return r?i.find(n=>a(n)===r)??i[0]:i[0]}function s(i,r,a,n){let e=i.diagramasDe(r),o=a?e.find(t=>t.nombre===a):void 0;if(n){if(o?.items.includes(n))return o;let t=e.find(d=>d.items.includes(n));if(t)return t}return o??e[0]}export{s as n,f as t};

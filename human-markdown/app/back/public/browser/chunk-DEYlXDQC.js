@@ -1,0 +1,1 @@
+import{t}from"./chunk-BP_8av4N.js";var r=[{matcher:t(`id`),title:`Pantallas`,loadComponent:()=>import(`./chunk-BV33k_ya.js`).then(o=>o.PantallaPagina)}];export{r as routes};

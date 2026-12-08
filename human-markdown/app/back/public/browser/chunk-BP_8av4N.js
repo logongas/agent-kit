@@ -1,0 +1,1 @@
+function t(r){return l=>l.length===0?{consumed:[]}:l.length===1?{consumed:l,posParams:{[r]:l[0]}}:null}var u=r=>r.length===0?{consumed:[]}:r.length===1?{consumed:r,posParams:{id:r[0]}}:r.length===2&&[`flujo`,`escenarios`,`descripcion`].includes(r[1].path)?{consumed:r,posParams:{id:r[0],pestana:r[1]}}:null;export{u as n,t};

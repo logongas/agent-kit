@@ -1,5 +1,5 @@
 ---
-description: Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill human-markdown, start, build y stop), cómo se instala y se publica (release hm-v*, el instalador del kit y el lanzador human-markdown), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para compilar y probar el front y el back
+description: Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill human-markdown, start, build y stop), cómo se instala y se compila (la app compilada en git, el hook pre-commit, el instalador del kit y el lanzador human-markdown), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para compilar y probar el front y el back
 ---
 
 # Arquitectura
@@ -79,30 +79,29 @@ skill no salen de los comandos:
 El skill vive en el kit, en `skills/global/`, y `agent-kit-install.sh` lo enlaza en
 `~/.claude/skills` como los demás globales. Llama al CLI con la orden `human-markdown`, no por una
 ruta, así que funciona desde cualquier carpeta de trabajo y en cualquier ordenador (ver
-[Cómo se instala y se publica](#cómo-se-instala-y-se-publica)).
+[Cómo se instala y se compila](#cómo-se-instala-y-se-compila)).
 
-## Cómo se instala y se publica
+## Cómo se instala y se compila
 
-La persona no compila nada: la app llega compilada en una release del kit, igual que el Engine de la
-Software Factory.
+No hay releases ni nada que publicar: la app compilada está en el repositorio, en
+[`human-markdown/app/`](/human-markdown/app/), así que quien instala o actualiza el kit no compila ni
+descarga nada (ADR-01 de [comun/ADR.md](ADR.md)).
 
-- **Release.** Al subir una etiqueta `hm-vX.Y.Z`, el workflow
-  [`release-human-markdown.yml`](/.github/workflows/release-human-markdown.yml) compila el front
-  (en `back/public`) y el back, pasa los tests del back y publica `human-markdown.tar.gz` con
-  `back/{dist,public,schema}`, las dependencias de producción y un `VERSION` con la etiqueta. Son
-  dependencias solo de JavaScript, así que el mismo tarball vale en cualquier ordenador con `node` 20
-  o posterior.
-- **No es «latest».** La release se publica con `--latest=false`: la «latest» del repositorio es la
-  del Engine (etiquetas `vX.Y.Z`), que el instalador baja por esa URL. Por eso el instalador busca la
-  última `hm-v*` en la lista de releases de la API de GitHub.
-- **Instalación.** `agent-kit-install.sh` (salvo con `--sin-human-markdown`) baja la última release
-  a `~/.local/share/human-markdown/app` si no es la que tiene (lo mira en `app/VERSION`), enlaza en
-  `~/.local/bin` el lanzador [`human-markdown/bin/human-markdown`](/human-markdown/bin/human-markdown)
-  y avisa si falta `node` 20 o `herdr`. Tras un `git pull` del kit, el hook `post-merge` lo vuelve a
-  lanzar y baja la versión nueva. Un servidor ya arrancado sigue con la versión vieja hasta su `stop`.
+- **Qué hay en `app/`.** `back/{dist,public,schema}` y las dependencias de producción del back. Son
+  solo de JavaScript, así que valen en cualquier ordenador con `node` 20 o posterior. No se edita a
+  mano: la escribe [`bin/compilar-app`](/human-markdown/bin/compilar-app), que compila el front y el
+  back y pasa los tests del back; si algo falla, no la toca.
+- **Cuándo se compila.** El hook [`bin/pre-commit`](/human-markdown/bin/pre-commit), al commitear en
+  la rama principal cambios de `back/` o `front/`, compila lo que está en el índice y mete `app/` en
+  el mismo commit. En las demás ramas no hace nada. No se lanza en un `git pull` ni en un
+  `git rebase`: si después de uno `app/` se queda atrás, se lanza `compilar-app` a mano y se commitea.
+- **Instalación.** `agent-kit-install.sh` (salvo con `--sin-human-markdown`) enlaza en `~/.local/bin`
+  el lanzador [`bin/human-markdown`](/human-markdown/bin/human-markdown), pone el hook `pre-commit` en
+  el kit y avisa si falta `node` 20 o `herdr`. Para actualizar basta `git pull`. Un servidor ya
+  arrancado sigue con el back que cargó hasta su `stop`.
 - **Lanzador.** `human-markdown <comando> ...` es `node <app>/back/dist/cli.js <comando> ...`. Con
-  `HUMAN_MARKDOWN_APP=<kit>/human-markdown` usa la app compilada en el kit, para probar un cambio sin
-  publicar una release.
+  `HUMAN_MARKDOWN_APP=<kit>/human-markdown` usa lo compilado en las carpetas de desarrollo
+  (`back/dist` y `back/public`, que no están en git).
 
 ## Cómo se genera `spec.json`
 

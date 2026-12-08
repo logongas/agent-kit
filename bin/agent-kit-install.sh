@@ -22,8 +22,8 @@
 # 4. Si hay agents.config.json, crea las carpetas de la wiki (con un index.md
 #    inicial) y de los planes que digan si no existen.
 # Además, siempre: baja el Engine de la Software Factory (la última release de GitHub, si no
-# la tiene ya) y enlaza su lanzador en ~/.local/bin (ver instalar_software_factory()), y lo
-# mismo con la app de human-markdown (ver instalar_human_markdown()). La de agent-progress se
+# la tiene ya) y enlaza su lanzador en ~/.local/bin (ver instalar_software_factory()). El de
+# human-markdown usa la app compilada que está en el kit (ver instalar_human_markdown()). La de agent-progress se
 # copia desde el propio kit (ver instalar_agent_progress()).
 #
 # Solo toca enlaces que apuntan al kit: una carpeta o fichero real o un enlace
@@ -269,43 +269,14 @@ instalar_software_factory() {
 # ---------- human-markdown ----------
 
 # Deja instalado human-markdown (la app del skill global human-markdown):
-#   - la app compilada de la última release hm-v* del kit, en ~/.local/share/human-markdown/app,
-#     solo si no es ya la versión instalada. Sus releases no son «latest» (esa es la del Engine),
-#     así que la última se busca en la lista de releases de la API de GitHub;
-#   - su lanzador (human-markdown/bin/human-markdown del kit) enlazado en ~/.local/bin.
-# Si no hay red o falla algo, avisa y sigue.
-API_RELEASES="https://api.github.com/repos/logongas/agent-kit/releases?per_page=100"
-
+#   - la app compilada está en el kit (human-markdown/app, en git): no hay que bajar ni copiar nada;
+#   - su lanzador (human-markdown/bin/human-markdown del kit) enlazado en ~/.local/bin;
+#   - el hook pre-commit del kit, que recompila la app al commitear cambios en su código.
 instalar_human_markdown() {
-    local datos="${XDG_DATA_HOME:-$HOME/.local/share}/human-markdown"
     local bin_dir="$HOME/.local/bin" lanzador="$KIT/human-markdown/bin/human-markdown"
-    local ultima instalada="" tmp v
+    local vieja="${XDG_DATA_HOME:-$HOME/.local/share}/human-markdown/app" hook="$KIT/.git/hooks/pre-commit" v
 
     info "human-markdown"
-
-    # La app
-    ultima="$(curl -fsSL "$API_RELEASES" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\(hm-v[0-9][^"]*\)".*/\1/p' | sort -V | tail -n1)" || ultima=""
-    [ ! -f "$datos/app/VERSION" ] || instalada="$(cat "$datos/app/VERSION")"
-    if [ -z "$ultima" ]; then
-        if [ -n "$instalada" ]; then aviso "  no se pudo mirar la última versión de human-markdown (sin red): sigue la $instalada"
-        else aviso "  no se pudo bajar human-markdown (sin red o sin release hm-v*). Vuelve a lanzar agent-kit-install.sh --solo-global"; fi
-    elif [ "$instalada" != "$ultima" ]; then
-        mkdir -p "$datos"
-        tmp="$(mktemp -d "$datos/.app.XXXXXX")"
-        if curl -fsSL "$RELEASES/download/$ultima/human-markdown.tar.gz" | tar xz -C "$tmp" 2>/dev/null && [ -f "$tmp/back/dist/cli.js" ]; then
-            # Los servidores en marcha siguen con la versión vieja (ya cargada) hasta su stop.
-            rm -rf "$datos/app.vieja"
-            [ ! -e "$datos/app" ] || mv "$datos/app" "$datos/app.vieja"
-            mv "$tmp" "$datos/app"
-            rm -rf "$datos/app.vieja"
-            info "  + human-markdown $ultima en $datos/app"
-        else
-            rm -rf "$tmp"
-            aviso "  no se pudo bajar human-markdown $ultima de $RELEASES"
-        fi
-    else
-        info "  human-markdown $instalada (ya es la última)"
-    fi
 
     # El lanzador
     if [ "$(readlink -f "$bin_dir/human-markdown" 2>/dev/null)" = "$lanzador" ]; then
@@ -316,6 +287,29 @@ instalar_human_markdown() {
         mkdir -p "$bin_dir"
         ln -sfn "$lanzador" "$bin_dir/human-markdown"
         info "  + human-markdown enlazado en $bin_dir"
+    fi
+
+    # El hook (cada worktree usa el script de su propia carpeta)
+    if [ -d "$KIT/.git/hooks" ] && [ ! -e "$hook" ]; then
+        cat > "$hook" <<'HOOK'
+#!/bin/sh
+script="$(git rev-parse --show-toplevel)/human-markdown/bin/pre-commit"
+[ ! -x "$script" ] || exec "$script"
+HOOK
+        chmod +x "$hook"
+        info "  + hook pre-commit del kit (recompila human-markdown al commitear)"
+    elif [ -e "$hook" ] && ! grep -q 'human-markdown/bin/pre-commit' "$hook"; then
+        aviso "  $hook ya existe: añádele la llamada a human-markdown/bin/pre-commit"
+    fi
+
+    # La copia que se bajaba antes de las releases ya no se usa
+    if [ -d "$vieja" ]; then
+        if pgrep -f -- "$vieja/back/dist" >/dev/null 2>&1; then
+            aviso "  hay un servidor en marcha con la copia antigua ($vieja): páralo y vuelve a lanzar esto"
+        else
+            rm -rf "$vieja"
+            info "  - copia antigua en $vieja"
+        fi
     fi
 
     # Lo que tiene que tener el ordenador (solo avisa)
