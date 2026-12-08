@@ -58,8 +58,8 @@ Una especificación puede ser un plan de `/do-plan` (el primero de una cadena es
 diseño → tareas). Entonces cumple las dos cosas a la vez:
 
 - **Se llama `spec.md`** (es el nombre que lee `build`) y va directamente en la carpeta del proyecto,
-  `<planes>/AAAA-MM-DD-slug/spec.md`, que es donde `/do-plan` busca los planes. `spec.json` y los ficheros de la
-  app quedan a su lado: `build --spec <planes>/AAAA-MM-DD-slug/spec.json`. Los planes siguientes la citan en su
+  `<planes>/AAAAMMDD-HHMMSS-n-slug/spec.md`, que es donde `/do-plan` busca los planes. `spec.json` y los ficheros de la
+  app quedan a su lado: `build --spec <planes>/AAAAMMDD-HHMMSS-n-slug/spec.json`. Los planes siguientes la citan en su
   `sources` como `spec.md`.
 - **Cabecera**: la de `/do-plan` (`description` y, si parte de algo, `sources`) más `proyecto` y `modulo`, que
   `build` exige. `sources` sustituye a `origen`: no pongas los dos.
@@ -82,7 +82,7 @@ diseño → tareas). Entonces cumple las dos cosas a la vez:
   se va a aplicar), `## Dudas pendientes`, `## Descartado` y `## Fuera de alcance` al final, tras
   `## Preguntas abiertas`. `build` guarda su texto pero la app no lo enseña. En ellas, como en todo `spec.md`, no
   puede haber vallas ```` ``` ```` (ni ejemplos de código ni YAML): lo que haría falta enseñar así se cuenta en
-  texto o va en un anexo (`<planes>/AAAA-MM-DD-slug/spec/...`).
+  texto o va en un anexo (`<planes>/AAAAMMDD-HHMMSS-n-slug/spec/...`).
 
 ## Identificadores
 

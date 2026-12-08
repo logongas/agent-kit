@@ -1,6 +1,6 @@
 ---
 name: do-plan
-description: Modo de planificación y reflexión en solo lectura. No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica nada. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAA-MM-DD-slug/, con cabecera YAML y sources hacia el plan del que parte, y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
+description: Modo de planificación y reflexión en solo lectura. No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica nada. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAAMMDD-HHMMSS-n-slug/ (n, el número del issue si se está en su rama, o 0), con cabecera YAML y sources hacia el plan del que parte, y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
 argument-hint: "[qué se quiere planificar o pensar]"
 disable-model-invocation: true
 hooks:
@@ -63,7 +63,7 @@ devuelva los ficheros y líneas en los que se basa. Si son varias cuestiones
 independientes, un subagente por cada una, lanzados a la vez.
 
 Un hook (`guardia.py`) deniega `Edit`, `Write` y `NotebookEdit` fuera de los
-planes de `<planes>/AAAA-MM-DD-slug/` (y sus partes y anexos) y las órdenes de
+planes de `<planes>/AAAAMMDD-HHMMSS-n-slug/` (y sus partes y anexos) y las órdenes de
 `Bash` que modifican ficheros o git, además de las que prohíba el proyecto en
 `.claude/do-plan-prohibido.txt` (una expresión regular por línea, por ejemplo
 los métodos de una API que escriben). El hook es una red, no el límite: aunque
@@ -116,7 +116,7 @@ proyecto viven en la misma carpeta (ver «Guardar el plan»).
 - **Leer entera la cadena por encima** antes de nada, con sus anexos:
 
   ```bash
-  python3 "$HOME/.claude/skills/do-plan/planes.py" cadena <planes>/2026-11-22-slug/analisis.md
+  python3 "$HOME/.claude/skills/do-plan/planes.py" cadena <planes>/20261122-174512-0-slug/analisis.md
   ```
 
   lista el plan y todos sus antecesores, del primero al pedido. Si un
@@ -174,8 +174,8 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   cree que se ha acabado.
 - Esa pregunta se hace **en texto, nunca con `AskUserQuestion`**, y
   explícitamente, por ejemplo: «¿Escribo el plan en
-  `<planes>/2026-11-22-exportar-a-csv/diseno.md`?». Diciendo la ruta exacta
-  que se usará.
+  `<planes>/20261122-174512-0-exportar-a-csv/diseno.md`?». Diciendo la ruta
+  exacta que se usará (en un proyecto nuevo, la que da `planes.py nueva`).
 - **Un «vale» a otra pregunta no es un sí.** Si la última pregunta era otra
   cosa y el usuario responde «vale», «ok» o similar, eso responde a esa
   pregunta, no autoriza a guardar ni a modificar nada.
@@ -190,12 +190,23 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
 
 ## Guardar el plan
 
-- **Carpeta del proyecto**: `<planes>/AAAA-MM-DD-slug/`, relativa a la raíz
-  del repositorio. La fecha es la del primer plan del
-  proyecto y no cambia al añadir planes; el `slug`, el nombre del proyecto en
-  minúsculas, sin tildes y con guiones (`2026-11-22-exportar-a-csv`). Un
-  plan que continúa un proyecto va en la carpeta de ese proyecto. `Write` crea
-  la carpeta: no hace falta `mkdir`.
+- **Carpeta del proyecto**: `<planes>/AAAAMMDD-HHMMSS-n-slug/`, relativa a la
+  raíz del repositorio. La fecha y la hora son las de cuando se guarda el
+  primer plan del proyecto y no cambian al añadir planes; `n` es el número del
+  issue si se está en la rama de un issue (`issue_nnn_...`, la que crea
+  `/do-git-issue-create`) y `0` si no; el `slug`, el nombre del proyecto en
+  minúsculas, sin tildes y con guiones (`20261122-174512-0-exportar-a-csv`,
+  `20261122-174512-34-exportar-a-csv` en la rama `issue_34_exportar`). El
+  nombre de un proyecto nuevo lo da el script, que mira la hora y la rama:
+
+  ```bash
+  python3 "$HOME/.claude/skills/do-plan/planes.py" nueva <slug>
+  ```
+
+  Se lanza al preguntar si se guarda (para decir la ruta exacta) y se usa esa
+  misma ruta al guardar. Un plan que continúa un proyecto va en la carpeta de
+  ese proyecto, aunque sea del formato antiguo `AAAA-MM-DD-slug`. `Write`
+  crea la carpeta: no hace falta `mkdir`.
 - **Un fichero por plan**, en la raíz de la carpeta del proyecto, con un
   nombre que diga qué clase de plan es. Los habituales son `especificacion.md`,
   `analisis.md`, `diseno.md` y `tareas.md`, pero no es una lista cerrada: si
@@ -204,7 +215,7 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   guiones (`prd.md`, `plan-de-curso.md`).
 
   ```
-  <planes>/2026-11-22-exportar-a-csv/
+  <planes>/20261122-174512-0-exportar-a-csv/
   ├── especificacion.md
   ├── analisis.md                <- sources: especificacion.md
   ├── diseno.md                  <- sources: analisis.md

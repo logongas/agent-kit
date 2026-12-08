@@ -7,8 +7,8 @@ código 2 (y el motivo en stderr) para denegarla y con 0 para dejarla pasar.
 Solo necesita python3, sin dependencias.
 
 - Edit, Write: solo sobre los planes de un proyecto
-  (<planes>/AAAA-MM-DD-slug/*.md) y sus anexos
-  (<planes>/AAAA-MM-DD-slug/<plan>/...). <planes> es la entrada «planes» del
+  (<planes>/AAAAMMDD-HHMMSS-n-slug/*.md) y sus anexos
+  (<planes>/AAAAMMDD-HHMMSS-n-slug/<plan>/...). <planes> es la entrada «planes» del
   agents.config.json de la raíz del repositorio (por defecto agents_plans).
 - NotebookEdit: siempre denegado.
 - Bash: deniega las órdenes que modifican ficheros o git y las que casen con
@@ -21,9 +21,9 @@ import os
 import re
 import sys
 
-from planes import config, raiz_repositorio
+from planes import CARPETA, config, raiz_repositorio
 
-PLAN = re.compile(r"\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*/"
+PLAN = re.compile(CARPETA + r"/"
                   r"([A-Za-z0-9-]+\.md|[a-z0-9-]+/[^\0]+)$")
 
 BASH_PROHIBIDO = [
@@ -57,7 +57,7 @@ def es_plan(ruta):
 def denegar(motivo):
     print(f"/do-plan está en modo solo lectura: {motivo}. "
           "No se modifica nada hasta que el usuario lo diga; "
-          f"lo único que se puede escribir son los planes de {PLANES}/AAAA-MM-DD-slug/ "
+          f"lo único que se puede escribir son los planes de {PLANES}/AAAAMMDD-HHMMSS-n-slug/ "
           "(<plan>.md y sus anexos en <plan>/), "
           "cuando el usuario haya aceptado guardarlo.", file=sys.stderr)
     sys.exit(2)

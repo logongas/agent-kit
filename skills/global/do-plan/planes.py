@@ -6,12 +6,13 @@ Solo necesita python3, sin dependencias. Uso:
     python3 ~/.claude/skills/do-plan/planes.py hojas [carpeta]
     python3 ~/.claude/skills/do-plan/planes.py cadena <ruta-del-plan>
     python3 ~/.claude/skills/do-plan/planes.py carpetas
+    python3 ~/.claude/skills/do-plan/planes.py nueva <slug>
 
 La carpeta de los planes es la entrada «planes» del agents.config.json de la raíz
 del repositorio (por defecto agents_plans), y la de la wiki, la entrada «wiki»
 (por defecto agents_wiki). Estructura que entiende (ver SKILL.md de /do-plan):
 
-    <planes>/AAAA-MM-DD-slug/        <- carpeta del proyecto
+    <planes>/AAAAMMDD-HHMMSS-n-slug/ <- carpeta del proyecto
     ├── especificacion.md            <- un plan por fichero, con cabecera YAML
     ├── diseno.md                       (description y, si parte de algo, sources)
     ├── diseno/
@@ -36,6 +37,12 @@ nada en la cabecera para distinguirlos.
   que no existen se avisan por stderr y salen con «FALTA» en la fecha.
 - carpetas: escribe las carpetas de los planes y de la wiki, relativas a la
   raíz del repositorio, separadas por un tabulador.
+- nueva: escribe la ruta, relativa a la raíz del repositorio, de la carpeta de
+  un proyecto nuevo: <planes>/AAAAMMDD-HHMMSS-n-slug, con la fecha y la hora
+  de ahora. n es el número del issue si la rama actual es la de un issue
+  (issue_nnn_..., la que crea /do-git-issue-create) y 0 si no.
+
+Las carpetas antiguas, AAAA-MM-DD-slug, se siguen reconociendo.
 
 sources es una lista YAML con un `resource` por entrada. Un resource sin «/»
 inicial es relativo a la carpeta del fichero que lo contiene; con «/» inicial,
@@ -48,10 +55,14 @@ a la raíz del repositorio; con esquema (https:...) es una URL y no se sigue.
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime
 
-PROYECTO = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*$")
+# Nombre de la carpeta de un proyecto: AAAAMMDD-HHMMSS-n-slug (o el antiguo AAAA-MM-DD-slug).
+CARPETA = r"(\d{8}-\d{6}-\d+|\d{4}-\d{2}-\d{2})-[a-z0-9]+(-[a-z0-9]+)*"
+PROYECTO = re.compile("^" + CARPETA + "$")
+RAMA_ISSUE = re.compile(r"^issue_(\d+)_")
 RESOURCE = re.compile(r"^\s*(?:-\s*)?resource\s*:\s*(.*)$")
 URL = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
@@ -132,7 +143,7 @@ def sources(ruta, raiz):
 
 
 def carpeta_proyecto(ruta):
-    """La carpeta AAAA-MM-DD-slug que contiene el fichero (o su carpeta)."""
+    """La carpeta AAAAMMDD-HHMMSS-n-slug que contiene el fichero (o su carpeta)."""
     d = os.path.dirname(os.path.abspath(ruta))
     actual = d
     while actual != os.path.dirname(actual):
@@ -255,6 +266,24 @@ def cadena(ruta):
         print(linea(r, fecha))
 
 
+def numero_issue():
+    """El número del issue de la rama actual (issue_nnn_...) o 0."""
+    try:
+        rama = subprocess.run(["git", "branch", "--show-current"], capture_output=True,
+                              text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return 0
+    m = RAMA_ISSUE.match(rama)
+    return int(m.group(1)) if m else 0
+
+
+def nueva(slug):
+    nombre = f"{datetime.now():%Y%m%d-%H%M%S}-{numero_issue()}-{slug}"
+    if not PROYECTO.match(nombre):
+        sys.exit(f"Slug no válido: {slug} (minúsculas, cifras y guiones, sin tildes)")
+    print(config("planes", raiz_repositorio()) + "/" + nombre)
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 2 and sys.argv[1] == "hojas" and len(sys.argv) <= 3:
         raiz = raiz_repositorio()
@@ -264,5 +293,7 @@ if __name__ == "__main__":
     elif len(sys.argv) == 2 and sys.argv[1] == "carpetas":
         raiz = raiz_repositorio()
         print(config("planes", raiz) + "\t" + config("wiki", raiz))
+    elif len(sys.argv) == 3 and sys.argv[1] == "nueva":
+        nueva(sys.argv[2])
     else:
         sys.exit(__doc__)
