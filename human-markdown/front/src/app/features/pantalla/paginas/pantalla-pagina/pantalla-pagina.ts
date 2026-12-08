@@ -11,12 +11,12 @@ import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partid
 import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { VistaPartida } from '../../../../shared/ui/layout/vista-partida/vista-partida';
 import { ChipTipo } from '../../../referencia/componentes/chip-tipo/chip-tipo';
-import { FichaPantalla } from '../../componentes/ficha-pantalla/ficha-pantalla';
+import { PantallaArtefacto } from '../../componentes/pantalla/pantalla';
 import { resumenDePantalla } from './resumen-pantalla';
 
 /** Vista Pantallas: la lista de pantallas y, a la derecha, la ficha de la elegida (la primera si no hay id o no existe). */
 @Component({
-  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, ChipTipo, FichaPantalla, Nota],
+  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, ChipTipo, PantallaArtefacto, Nota],
   templateUrl: './pantalla-pagina.html',
 })
 export class PantallaPagina {

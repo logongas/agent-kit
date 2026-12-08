@@ -1,0 +1,34 @@
+// Un requisito (el `.req` del prototipo): clave, texto con su prioridad y cobertura. Aquí solo se viste el completo: el
+// resumido y el solo-código son chips con su propio estilo y el host no pinta nada.
+:host {
+  // Tokens de diseño
+  --requisito-opacity-fuera: var(--mlt-sys-opacity-fuera);
+  --requisito-opacity-normal: 1;
+  --requisito-texto-font-size: var(--mlt-sys-font-size-6);
+  --requisito-texto-ancho-base: 240px; // medida del prototipo, sin token de sistema
+}
+
+.c-requisito {
+  // Estado privado: por defecto, dentro de alcance
+  --requisito-privateState-opacity: var(--requisito-opacity-normal);
+
+  // Propiedades
+  opacity: var(--requisito-privateState-opacity);
+
+  &__texto {
+    flex-basis: var(--requisito-texto-ancho-base);
+    font-size: var(--requisito-texto-font-size);
+    overflow-wrap: anywhere;
+  }
+
+  // A la derecha de la fila; si no cabe (la ficha emergente es estrecha), baja a su línea y usa todo el ancho
+  &__cobertura {
+    margin-left: auto;
+    text-align: right;
+  }
+
+  // Modificadores
+  &--fuera {
+    --requisito-privateState-opacity: var(--requisito-opacity-fuera);
+  }
+}

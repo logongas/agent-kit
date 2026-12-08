@@ -3,17 +3,21 @@ import { provideRouter } from '@angular/router';
 
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { Regla } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
 import { Artefacto } from '../../../../shared/common/artefacto/artefacto';
 import { Validacion } from './validacion';
 
 const revisionFalsa = {
   has: () => true,
   estado: () => 'no',
-  que: (k: string) => `la pieza ${k}`,
+  que: (k: string) => `el artefacto ${k}`,
   fecha: () => '2026-12-01',
   progreso: () => ({ hechos: 0, total: 1 }),
   toggle: () => undefined,
 };
+
+/** Lo que usa el «Dónde» del modelo: el propietario de la regla. */
+const specFalsa = { m: { accion: (entidad: string, nombre: string) => ({ entidad, nombre }) } };
 
 function regla(parcial: Partial<Regla>): Regla {
   return { id: 'VAL-01', tipo: 'VAL', texto: 'El saldo es suficiente', ejemplos: [], requisitos: [], raw: { id: 'VAL-01', texto: '' }, ...parcial };
@@ -23,7 +27,7 @@ describe('Validacion', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Validacion],
-      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }],
+      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
     }).compileComponents();
   });
 
@@ -98,35 +102,52 @@ describe('Validacion', () => {
   it('con conDonde enlaza a su propietario y pinta sus requisitos', async () => {
     const donde = raiz(await crear(regla({ entidad: 'Cuenta', accion: 'Crear', requisitos: ['R-01', 'R-02'] }), { conDonde: true })).querySelector('mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
-    expect(enlace.textContent!.trim()).toBe('Cuenta › Crear');
+    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › Crear');
     expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
     expect(Array.from(donde.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-02']);
   });
 
   describe('resumido', () => {
     const completa = () => regla({ ...{ entidad: 'Cuenta', accion: 'Crear', requisitos: ['R-01', 'R-02'] }, mensaje: 'No vale', ejemplos: ['uno'] });
+    const chip = (f: { nativeElement: unknown }) => raiz(f).querySelector('mlt-chip-resumido a')!;
 
-    it('es una línea con el check, el id y el texto', async () => {
-      const bloque = bloqueDe(await crear(completa(), { estilo: 'resumido' }));
-      expect(bloque.classList.contains('c-validacion--resumido')).toBe(true);
-      expect(bloque.querySelectorAll('mlt-revision-check').length).toBe(1);
-      const ref = bloque.querySelector('mlt-ref')!;
-      expect(ref.textContent!.trim()).toBe('VAL-01');
-      expect(ref.querySelector('.c-chip--peligro')).not.toBeNull();
-      expect(bloque.querySelector('.c-validacion__texto')!.textContent).toContain('El saldo es suficiente');
+    it('es un chip que enlaza a /reglas/VAL-01, con el código y el tono peligro', async () => {
+      const fixture = await crear(completa(), { estilo: 'resumido' });
+      expect(chip(fixture).getAttribute('href')).toBe('/reglas/VAL-01');
+      expect(chip(fixture).querySelector('.c-chip-resumido__codigo')!.textContent).toBe('VAL-01');
+      expect(chip(fixture).classList.contains('c-chip--peligro')).toBe(true);
+    });
+
+    it('recorta el texto, sin marcas de formato, y lo pone entero en el title', async () => {
+      const fixture = await crear(regla({ texto: 'El **saldo** es *suficiente* para la operación' }), { estilo: 'resumido' });
+      expect(raiz(fixture).querySelector('mlt-chip-resumido')!.classList.contains('c-chip-resumido--recortado')).toBe(true);
+      expect(chip(fixture).querySelector('.c-chip-resumido__texto')!.textContent).toBe('El saldo es suficiente para la operación');
+      expect(chip(fixture).getAttribute('title')).toBe('El saldo es suficiente para la operación');
+    });
+
+    it('lleva data-ask pero ni check ni id: no es el objetivo del flash', async () => {
+      const fixture = await crear(completa(), { estilo: 'resumido' });
+      expect(chip(fixture).getAttribute('data-ask')).toBe('validación VAL-01 «El saldo es suficiente»');
+      expect(raiz(fixture).querySelector('mlt-revision-check')).toBeNull();
+      expect(raiz(fixture).querySelector('[id]')).toBeNull();
     });
 
     it('no pinta «Si no», ejemplos ni dónde vive, aunque se pida conDonde', async () => {
-      const bloque = bloqueDe(await crear(completa(), { estilo: 'resumido', conDonde: true }));
-      expect(bloque.querySelector('mlt-llamada')).toBeNull();
-      expect(bloque.querySelector('mlt-regla-donde')).toBeNull();
-      expect(bloque.querySelectorAll('mlt-ref').length).toBe(1);
+      const fixture = await crear(completa(), { estilo: 'resumido', conDonde: true });
+      expect(Array.from(raiz(fixture).children).map((h) => h.tagName.toLowerCase())).toEqual(['mlt-chip-resumido']);
+      expect(raiz(fixture).querySelector('mlt-llamada, mlt-nota, mlt-regla-donde, mlt-ref')).toBeNull();
     });
+  });
 
-    it('lleva data-ask pero no id: no es el objetivo del flash', async () => {
-      const bloque = bloqueDe(await crear(completa(), { estilo: 'resumido' }));
-      expect(bloque.hasAttribute('id')).toBe(false);
-      expect(bloque.getAttribute('data-ask')).toBe('validación VAL-01 «El saldo es suficiente»');
+  describe('solo-codigo', () => {
+    it('es solo un mlt-ref con el id, sin check ni id, aunque se pida conDonde', async () => {
+      const fixture = await crear(regla({ ejemplos: ['uno'], requisitos: ['R-01'] }), { estilo: 'solo-codigo', conDonde: true });
+      const hijos = Array.from(raiz(fixture).children);
+      expect(hijos.map((h) => h.tagName.toLowerCase())).toEqual(['mlt-ref']);
+      expect(hijos[0].textContent!.trim()).toBe('VAL-01');
+      expect(hijos[0].querySelector('[data-ref="VAL-01"]')).not.toBeNull();
+      expect(raiz(fixture).querySelector('mlt-revision-check')).toBeNull();
+      expect(raiz(fixture).querySelector('[id]')).toBeNull();
     });
   });
 });

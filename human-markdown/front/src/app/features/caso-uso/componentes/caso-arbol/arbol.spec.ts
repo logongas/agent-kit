@@ -56,6 +56,7 @@ const caso = (id: string, pantallas: string[], pasos: SpecPaso[], alternativas: 
   id,
   nombre: id,
   actor: 'Cliente',
+  actores: ['Cliente'],
   pantallas,
   pasos,
   alternativas,

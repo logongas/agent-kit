@@ -11,7 +11,7 @@ import { RequisitoPagina } from './requisito-pagina';
 const revisionFalsa = {
   has: () => true,
   estado: () => 'no',
-  que: (k: string) => `la pieza ${k}`,
+  que: (k: string) => `el artefacto ${k}`,
   fecha: () => '2026-12-01',
   progreso: () => ({ hechos: 0, total: 1 }),
   toggle: () => undefined,
@@ -31,7 +31,7 @@ const json: SpecJson = {
     { id: 'R-04', texto: 'Pagar con móvil', prioridad: 'fuera de alcance' },
   ],
   datos: { entidades: [] },
-  casosUso: [{ id: 'CU-01', nombre: 'Abrir cuenta', actor: 'Cliente', requisitos: ['R-01'], pantallas: [], pasos: [{ n: '1', texto: 'Abre' }] }],
+  casosUso: [{ id: 'CU-01', nombre: 'Abrir cuenta', actor: 'Cliente', actores: ['Cliente'], requisitos: ['R-01'], pantallas: [], pasos: [{ n: '1', texto: 'Abre' }] }],
   pantallas: { lista: [] },
 };
 
@@ -66,7 +66,7 @@ describe('RequisitoPagina', () => {
 
   const raiz = (f: { nativeElement: unknown }) => f.nativeElement as HTMLElement;
   const items = (f: { nativeElement: unknown }) => Array.from(raiz(f).querySelectorAll<HTMLElement>('mlt-vista-partida-item'));
-  const filas = (f: { nativeElement: unknown }) => Array.from(raiz(f).querySelectorAll('mlt-requisito-fila')).map((r) => r.textContent);
+  const filas = (f: { nativeElement: unknown }) => Array.from(raiz(f).querySelectorAll('mlt-requisitos tr.c-tabla__fila')).map((r) => r.textContent);
 
   it('se crea con un R-nn', async () => {
     const fixture = await crear('R-01');
@@ -128,6 +128,12 @@ describe('RequisitoPagina', () => {
     expect(destacar).toHaveBeenLastCalledWith('R-03');
   });
 
+  it('los requisitos van en una tabla con tarjeta, y la fila del destacado tiene su id', async () => {
+    const fixture = await crear('R-02');
+    expect(raiz(fixture).querySelector('mlt-requisitos mat-card')).not.toBeNull();
+    expect(raiz(fixture).querySelector('tr#R-02')!.textContent).toContain('Notificar al titular');
+  });
+
   it('con una prioridad no hace flash (null)', async () => {
     await crear('deseable');
     expect(destacar).toHaveBeenLastCalledWith(null);
@@ -168,7 +174,7 @@ describe('RequisitoPagina', () => {
   it('una prioridad sin requisitos pinta una nota y ninguna fila', async () => {
     const sinDeseables: SpecJson = { ...json, requisitos: json.requisitos.filter((r) => r.prioridad !== 'deseable') };
     const fixture = await crear('deseable', sinDeseables);
-    expect(raiz(fixture).querySelectorAll('mlt-requisito-fila').length).toBe(0);
+    expect(raiz(fixture).querySelector('mlt-tabla')).toBeNull();
     expect(raiz(fixture).textContent).toContain('No hay requisitos con esta prioridad.');
   });
 

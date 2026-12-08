@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, forwardRef, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { Pantalla, vistasDePestanas } from '../../../../core/spec/modelo';
@@ -10,7 +10,7 @@ import { Wireframe } from '../wireframe/wireframe';
 /** Tarjeta de una pantalla: su id, su nombre y su boceto en miniatura; pulsable si lleva `enlace`. */
 @Component({
   selector: 'mlt-tarjeta-pantalla',
-  imports: [Tarjeta, Chip, RevisionProgreso, Wireframe],
+  imports: [Tarjeta, Chip, RevisionProgreso, forwardRef(() => Wireframe)],
   templateUrl: './tarjeta-pantalla.html',
   styleUrl: './tarjeta-pantalla.scss',
 })

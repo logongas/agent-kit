@@ -15,7 +15,7 @@ export interface RefPulsada {
   doble: boolean;
 }
 
-/** Referencia a un elemento de la spec (`R-01`, `VAL-04`…) como chip pulsable: un clic abre su ficha y un doble clic va a la pieza. */
+/** Referencia a un elemento de la spec (`R-01`, `VAL-04`…) como chip pulsable: un clic abre su ficha y un doble clic va al artefacto. */
 @Component({
   selector: 'mlt-ref',
   imports: [Chip, Popover, forwardRef(() => RefPopover)],

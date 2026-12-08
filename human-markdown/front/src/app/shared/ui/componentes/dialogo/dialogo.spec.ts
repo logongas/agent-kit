@@ -10,6 +10,12 @@ import { Dialogo } from './dialogo';
 })
 class ContenidoDialogoPrueba {}
 
+@Component({
+  imports: [Dialogo],
+  template: '<mlt-dialogo titulo="Mi diálogo" sinCabecera><p class="contenido-prueba">contenido</p></mlt-dialogo>',
+})
+class ContenidoSinCabeceraPrueba {}
+
 describe('Dialogo', () => {
   it('se crea', async () => {
     await TestBed.configureTestingModule({ imports: [Dialogo] }).compileComponents();
@@ -49,5 +55,15 @@ describe('Dialogo', () => {
     (document.body.querySelector('button[aria-label="Cerrar"]') as HTMLButtonElement).click();
     await new Promise((r) => setTimeout(r, 300));
     expect(cerrado).toHaveBeenCalled();
+  });
+
+  it('con sinCabecera no pinta el header ni el botón de cerrar', async () => {
+    await TestBed.configureTestingModule({ imports: [ContenidoSinCabeceraPrueba] }).compileComponents();
+    const fixture = TestBed.createComponent(ContenidoSinCabeceraPrueba);
+    await fixture.whenStable();
+    const raiz = fixture.nativeElement as HTMLElement;
+    expect(raiz.querySelector('header')).toBeNull();
+    expect(raiz.querySelector('button[aria-label="Cerrar"]')).toBeNull();
+    expect(raiz.querySelector('.contenido-prueba')?.textContent).toBe('contenido');
   });
 });

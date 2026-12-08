@@ -11,12 +11,12 @@ import { ProgresoRueda } from '../../../../shared/ui/componentes/progreso-rueda/
 import { Tarjeta } from '../../../../shared/ui/componentes/tarjeta/tarjeta';
 import { Rejilla } from '../../../../shared/ui/layout/rejilla/rejilla';
 
-/** Texto de lo que falta: «faltan 2 de 5» o «las 5 revisadas». */
+/** Texto de lo que falta: «faltan 2 de 5» o «los 5 revisados». */
 export function textoProgreso(cuenta: Cuenta): string {
-  return cuenta.total > 0 && cuenta.falta === 0 ? `las ${cuenta.total} revisadas` : `faltan ${cuenta.falta} de ${cuenta.total}`;
+  return cuenta.total > 0 && cuenta.falta === 0 ? `los ${cuenta.total} revisados` : `faltan ${cuenta.falta} de ${cuenta.total}`;
 }
 
-/** Tarjeta de un grupo de la vista Progreso, con una rueda por tipo de pieza que lleva a la vista donde se revisa. */
+/** Tarjeta de un grupo de la vista Progreso, con una rueda por tipo de artefacto que lleva a la vista donde se revisa. */
 @Component({
   selector: 'mlt-progreso-grupo',
   imports: [RouterLink, Tarjeta, Rejilla, ProgresoRueda, Nota, Chip],

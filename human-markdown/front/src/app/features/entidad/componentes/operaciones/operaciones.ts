@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { booleanAttribute, Component, contentChild, input, TemplateRef } from '@angular/core';
+import { booleanAttribute, Component, contentChild, forwardRef, input, TemplateRef } from '@angular/core';
 
 import { Operacion } from '../../../../core/spec/modelo';
 import { Artefactos } from '../../../../shared/common/artefacto/artefactos';
@@ -12,7 +12,7 @@ import { OperacionFicha } from '../operacion/operacion';
  */
 @Component({
   selector: 'mlt-operaciones',
-  imports: [NgTemplateOutlet, OperacionFicha],
+  imports: [NgTemplateOutlet, forwardRef(() => OperacionFicha)],
   templateUrl: './operaciones.html',
   styleUrl: './operaciones.scss',
 })

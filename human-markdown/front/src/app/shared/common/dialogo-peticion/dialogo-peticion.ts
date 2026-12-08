@@ -13,7 +13,7 @@ import { FilaDato } from '../../ui/componentes/fila-dato/fila-dato';
 import { Mensajes } from '../../ui/componentes/mensajes/mensajes';
 
 export interface DatosDialogoPeticion {
-  /** Los trozos de «sobre qué» va la petición (vista, pieza…), como los calcula `contextoDe`. */
+  /** Los trozos de «sobre qué» va la petición (vista, artefacto…), como los calcula `contextoDe`. */
   contexto: string[];
 }
 

@@ -6,6 +6,7 @@ import {
   computed,
   DestroyRef,
   ElementRef,
+  forwardRef,
   inject,
   input,
   signal,
@@ -79,7 +80,15 @@ const porPaso = (a: NotaArbol, b: NotaArbol): number =>
 /** El flujo de un caso de uso como árbol de pantallas, con una nota por paso y flechas rojas hasta lo que señala cada una. */
 @Component({
   selector: 'mlt-caso-arbol',
-  imports: [NgTemplateOutlet, TarjetaPantalla, Chip, Contador, Ref, TextoEnlazado, OperacionFicha],
+  imports: [
+    NgTemplateOutlet,
+    forwardRef(() => TarjetaPantalla),
+    Chip,
+    Contador,
+    forwardRef(() => Ref),
+    forwardRef(() => TextoEnlazado),
+    forwardRef(() => OperacionFicha),
+  ],
   templateUrl: './caso-arbol.html',
   styleUrls: ['./caso-arbol.scss', './caso-arbol-notas.scss'],
 })

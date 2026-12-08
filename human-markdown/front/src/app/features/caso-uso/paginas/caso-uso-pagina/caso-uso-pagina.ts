@@ -12,12 +12,12 @@ import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partid
 import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { VistaPartida } from '../../../../shared/ui/layout/vista-partida/vista-partida';
 import { ChipTipo } from '../../../referencia/componentes/chip-tipo/chip-tipo';
-import { CasoPane } from '../../componentes/caso-pane/caso-pane';
+import { CasoUsoArtefacto } from '../../componentes/caso-uso/caso-uso';
 import { PestanaCaso, resolverCaso, resumenDeCaso } from './resolver-caso';
 
 /** Vista Casos de uso: la lista de casos a la izquierda y el elegido a la derecha, con la pestaña Flujo/Escenarios en la URL. */
 @Component({
-  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, ChipTipo, CasoPane, Nota],
+  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, ChipTipo, CasoUsoArtefacto, Nota],
   templateUrl: './caso-uso-pagina.html',
 })
 export class CasoUsoPagina {

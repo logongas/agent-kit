@@ -6,8 +6,8 @@ description: Escribe especificaciones (spec.md) en el formato estricto de human-
 # human-markdown
 
 human-markdown es una app en el navegador donde la **persona** revisa la especificación que tú escribes en
-`spec.md`: recorre las pantallas, flujos, datos y reglas, marca lo que ha revisado y pide cambios sobre una pieza
-concreta. Cada petición te llega a ti como un prompt que empieza por `[human-markdown]`.
+`spec.md`: recorre las pantallas, flujos, datos y reglas, marca lo que ha revisado y pide cambios sobre un artefacto
+concreto. Cada petición te llega a ti como un prompt que empieza por `[human-markdown]`.
 
 - El **markdown es la fuente de verdad**: cambias `spec.md`, nunca `spec.json` (ni el HTML) a mano.
 - Un comando (`build`) convierte `spec.md` en `spec.json`, el que lee la app. Otro (`start`) levanta la app para que
@@ -99,16 +99,18 @@ Mientras esté levantada, **la app se actualiza sola** cuando cambia `spec.json`
 
 ### 3. Cuando llega una petición `[human-markdown]`
 
-La persona la ha escrito en la app sobre una pieza concreta. Llega como un mensaje de cuatro líneas:
+La persona la ha escrito en la app sobre un artefacto concreto. Llega como un mensaje de cuatro líneas (lo que pide puede
+seguir en más líneas):
 
 ```
 [human-markdown] Petición de cambio desde «<título>» (<url>)
 Fuente de verdad: spec/spec.md. Cambia solo lo afectado en el markdown y regenera el HTML; no edites el HTML.
-Dónde: vista «<vista>» › <pieza> › ...
+Dónde: vista «<vista>» › <artefacto> › ...
 Petición: <lo que pide>
 ```
 
-- Cambia en `spec.md` **solo lo afectado** por la petición (la línea «Dónde» dice qué pieza es).
+- Cambia en `spec.md` **solo lo afectado** por la petición (la línea «Dónde» dice qué artefacto es, de fuera a dentro; si
+  solo trae la vista, la petición es sobre la vista).
 - Ejecuta `build` (paso 1); en la petición, «regenera el HTML» significa esto. La app se actualiza sola.
 - Si lo que pide no está claro o implica suponer algo, pregúntalo antes de inventar; lo que supongas déjalo escrito
   como supuesto en el `spec.md`.

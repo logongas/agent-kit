@@ -1,7 +1,7 @@
 # human-markdown
 
 App en el navegador para que una persona revise la especificación (`spec.md`) que escribe un agente
-(Claude Code en herdr) y le pida cambios sobre cualquier pieza. La usa el
+(Claude Code en herdr) y le pida cambios sobre cualquier artefacto. La usa el
 agente con el skill global [`human-markdown`](../skills/global/human-markdown/SKILL.md): genera
 `spec.json` a partir de `spec.md`, levanta la app y le da la URL a la persona. Las peticiones que hace
 la persona desde la app le llegan al agente por herdr como mensajes que empiezan por

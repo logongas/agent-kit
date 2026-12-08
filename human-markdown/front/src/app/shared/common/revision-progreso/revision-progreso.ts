@@ -3,7 +3,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { RevisionService } from '../../../core/revision/revision.service';
 import { Contador } from '../../ui/componentes/contador/contador';
 
-/** Progreso de revisado de un grupo de piezas (y de lo que tienen dentro): «3/12». */
+/** Progreso de revisado de un grupo de artefactos (y de lo que tienen dentro): «3/12». */
 @Component({
   selector: 'mlt-revision-progreso',
   imports: [Contador],

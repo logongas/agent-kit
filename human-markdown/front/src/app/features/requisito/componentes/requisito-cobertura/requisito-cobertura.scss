@@ -1,0 +1,9 @@
+// Lo que cubre un requisito: chips en fila. El bloque es el host (`c-requisito-cobertura`), que trae el flex de `l-flex`.
+:host {
+  // Tokens de diseño: en el host para que un padre pueda redefinirlos. El tamaño y el color son los del «—»
+  --requisito-cobertura-font-size: var(--mlt-sys-font-size-3);
+  --requisito-cobertura-color: var(--mlt-sys-color-pizarra-5);
+
+  font-size: var(--requisito-cobertura-font-size);
+  color: var(--requisito-cobertura-color);
+}

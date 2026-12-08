@@ -1,5 +1,13 @@
 <div class="c-regla-donde l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
-  <mlt-chip [enlace]="ruta()" [titulo]="titulo()">{{ propietario() }}</mlt-chip>
+  @if (pantalla(); as pantalla) {
+    <mlt-pantalla [artefacto]="pantalla" estilo="resumido" />
+  } @else if (operacion(); as operacion) {
+    <mlt-operacion [artefacto]="operacion" estilo="resumido" />
+  } @else if (entidad(); as entidad) {
+    <mlt-entidad [artefacto]="entidad" estilo="resumido" />
+  } @else if (propietario()) {
+    <mlt-chip>{{ propietario() }}</mlt-chip>
+  }
   @for (requisito of regla().requisitos; track requisito) {
     <mlt-ref [id]="requisito" />
   }

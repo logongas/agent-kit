@@ -1,5 +1,5 @@
 ---
-description: Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura, desarrollo con ng build --watch y sin proxy, un componente singular y uno plural por artefacto y fichas a una columna antes que apretar las tablas de reglas
+description: Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura, desarrollo con ng build --watch y sin proxy, un componente singular (con tres estilos) y uno plural por artefacto fichas a una columna antes que apretar las tablas de reglas y, en el diálogo de una ficha, la X en la cabecera fija de la ficha
 ---
 
 # Decisiones del front
@@ -200,31 +200,43 @@ development`). El back lee el `index.html` en cada petición, así que basta rec
 **Consecuencias:** no hay environments ni proxy; el front llama siempre a `/api` del mismo origen.
 Para trabajar en el front hay que tener un `spec.json` y un panel de herdr con el back arrancado.
 
-## ADR-14 · Cada tipo de artefacto tiene un componente singular y uno plural, con nombre concreto
+## ADR-14 · Cada tipo de artefacto tiene un componente singular, con tres estilos, y uno plural
 
-**Contexto:** la especificación tiene muchos tipos de pieza que salen en varios sitios, y cada uno
-tiene sus datos y necesita su forma y su estilo (las reglas, en tablas). Un componente compartido
-por varios tipos acaba decidiendo con `if` qué enseña de cada uno.
-**Decisión:** cada pieza de la especificación (operación, regla de cada tipo, entidad, caso de uso,
-pantalla…) es un artefacto. Para cada tipo hay un componente que enseña uno (`mlt-validacion`), con
-estilo `completo` o `resumido`, y otro que enseña varios (`mlt-validaciones`). Lo común va en las
-clases base abstractas `Artefacto<T>` y `Artefactos<T>` de `shared/common/artefacto/`. El estilo
-propio de un tipo va en sus componentes de `features/`: los de `shared/ui`, como `mlt-tabla`, no
-reciben nada de negocio.
+**Contexto:** la especificación tiene muchos tipos de artefacto que salen en varios sitios: enteros,
+mencionados dentro de otro con su nombre o solo con su código. Cada uno tiene sus datos y necesita su
+forma (las reglas, en tablas), y cada sitio los pintaba a su manera.
+**Decisión:** para cada tipo hay un componente que enseña uno (`mlt-validacion`) y otro que enseña
+varios (`mlt-validaciones`). El singular tiene tres estilos: `completo` (todo), `resumido` (un chip
+con el nombre o el código y el texto recortado, que lleva a él; sin check) y, si el tipo tiene
+código, `solo-codigo` (el chip `R-01`: un clic abre la ventana emergente y un doble clic va a él).
+Al mencionar un artefacto dentro de otro, donde solo va el código se usa `solo-codigo` y donde va
+el nombre o es un dato aparte, `resumido`; dentro de una frase, un nombre se queda como texto. La
+ventana emergente enseña el `completo` donde es pequeño (reglas, requisito, escenario y pendiente);
+la del caso de uso y la de la pantalla tienen un resumen propio. Lo común
+va en las clases base `Artefacto<T, E>` (donde `E` son los estilos que admite el tipo) y
+`Artefactos<T>` de `shared/common/artefacto/`, y el chip del `resumido` en `mlt-chip-resumido`. El
+`solo-codigo` lo pinta `mlt-ref`, que es también lo que usan los textos y las listas de códigos.
 **Alternativas descartadas:**
 - Un componente que pinte todos los tipos de regla (`mlt-reglas`) o un `mlt-artefacto` genérico:
   mezcla los tipos con `if`, y en cada sitio solo hacen falta dos o tres etiquetas concretas.
-- Un atributo `estilo` con valores de negocio en `mlt-tabla` (`validaciones`, `reglasNegocio`…):
-  `shared/ui` pasaría a conocer la app.
-- Colorear por tipo con una entrada `tono` en `mlt-tabla` o cambiando sus colores desde fuera: el
-  color del tipo va en lo que pinta su componente dentro de las celdas.
+- Un atributo `estilo` con valores de negocio en `mlt-tabla`: `shared/ui` pasaría a conocer la app.
+- Colorear por tipo desde fuera de `mlt-tabla`: el color del tipo va en lo que pinta su componente.
 - Las mismas columnas para todos los tipos de regla: cada uno tiene datos distintos.
 - Que el plural pinte su título, con un `sinTitulo` para quitarlo: lo pone quien lo usa.
-- Inputs con el nombre de cada tipo (`[regla]`, `[operacion]`): la clase base no podría
-  declararlos.
+- Inputs con el nombre de cada tipo (`[regla]`): la clase base no podría declararlos.
+- `resumido` como una línea con check: dentro de otro artefacto hace falta algo que quepa y lleve a él.
+- Solo el chip de código, o código y nombre en todas partes: o se pierde el nombre donde hace
+  falta, o los textos y las listas de códigos se llenan. Por lo mismo, los nombres que van dentro
+  de una frase no se convierten en enlaces.
+- El mismo tono (acento u oscuro) para todos los chips `resumido`: se pierde el color del tipo.
+- La ventana emergente siempre con el `completo`: la ficha de un caso de uso o de una pantalla no
+  cabe.
+- Un singular que envuelva a otro componente con la ficha: serían tres componentes por tipo.
+- Sustituir `mlt-ref` por el singular en todas partes: habría que buscar cada código en el modelo
+  solo para pintarlo igual.
 **Consecuencias:** un tipo nuevo son dos componentes con su plantilla, aunque se parezcan a los de
-otro. Los tipos que ya lo siguen y los pendientes están en
-[Artefactos](arquitectura.md#artefactos).
+otro, y su `resumido` usa `mlt-chip-resumido`. Los tipos están en
+[Artefactos](artefacto.md#los-tipos).
 
 ## ADR-15 · Las fichas ponen las operaciones debajo de los datos antes que apretar las tablas de reglas
 
@@ -238,4 +250,23 @@ las operaciones van debajo de los datos. Las tablas siguen siendo tablas.
 - `overflow-wrap: anywhere` en las celdas para que encojan: partía las palabras a media letra.
 **Consecuencias:** en ventanas corrientes las operaciones quedan más abajo y hay que desplazarse
 para llegar a ellas. Si una tabla no cabe ni a una columna, se desplaza en horizontal. Ver
-[Las tablas de reglas piden ancho](arquitectura.md#las-tablas-de-reglas-piden-ancho).
+[Las tablas de reglas piden ancho](artefacto.md#las-tablas-de-reglas-piden-ancho).
+
+## ADR-16 · En el diálogo de una ficha, la X va en la cabecera de la ficha y solo se desplaza el cuerpo
+
+**Contexto:** las fichas de entidad y de pantalla se ven como página y también en un diálogo, desde
+los diagramas, donde no caben enteras. Desde cualquier punto hay que poder cerrar y saber qué se
+está mirando, sin que la × tape el contenido, y la ficha ya trae su propio título.
+**Decisión:** la ficha separa su cabecera (check, código y nombre) de su cuerpo, y solo se desplaza
+el cuerpo. El diálogo no pinta la cabecera de `mlt-dialogo` (`sinCabecera`) y proyecta la × en el
+hueco `[acciones-cabecera]` de la cabecera de la ficha.
+**Alternativas descartadas:**
+- Desplazar la ficha entera con la × de `mlt-dialogo` superpuesta: la × flota sobre el contenido.
+- Una cabecera *sticky* con la × superpuesta: la barra de desplazamiento pasa por detrás de la
+  cabecera y la × sigue siendo una capa encima del contenido.
+- Que la × se vaya con el scroll, o una barra solo para la ×: lo que tiene que quedarse arriba es
+  la cabecera de la ficha, que dice qué se está mirando, con la × en ella.
+**Consecuencias:** `mlt-entidad` y `mlt-pantalla` tienen un hueco que como página queda vacío, y un
+diálogo con `sinCabecera` tiene que poner su forma de cerrar. Ver
+[La cabecera y el cuerpo de las fichas](artefacto.md#la-cabecera-y-el-cuerpo-de-las-fichas) y
+[Diálogos](dialogo/TEMA.md).

@@ -12,9 +12,9 @@ const json: SpecJson = {
   requisitos: [],
   datos: { entidades: [] },
   casosUso: [
-    { id: 'CU-01', nombre: 'Abrir cuenta', actor: 'Cliente', pantallas: ['P-01'], pasos: [{ n: '1', texto: 'Entra', pantalla: 'P-01' }] },
-    { id: 'CU-02', nombre: 'Cerrar cuenta', actor: 'Cliente', pantallas: ['P-01', 'P-02'], pasos: [{ n: '1', texto: 'Entra', pantalla: 'P-01' }] },
-    { id: 'CU-03', nombre: 'Otro', actor: 'Cliente', pantallas: [], pasos: [{ n: '1', texto: 'Hace' }] },
+    { id: 'CU-01', nombre: 'Abrir cuenta', actor: 'Cliente', actores: ['Cliente'], pantallas: ['P-01'], pasos: [{ n: '1', texto: 'Entra', pantalla: 'P-01' }] },
+    { id: 'CU-02', nombre: 'Cerrar cuenta', actor: 'Cliente', actores: ['Cliente'], pantallas: ['P-01', 'P-02'], pasos: [{ n: '1', texto: 'Entra', pantalla: 'P-01' }] },
+    { id: 'CU-03', nombre: 'Otro', actor: 'Cliente', actores: ['Cliente'], pantallas: [], pasos: [{ n: '1', texto: 'Hace' }] },
   ],
   pantallas: {
     lista: [

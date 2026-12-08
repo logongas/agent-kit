@@ -30,6 +30,7 @@ const json: SpecJson = {
       id: 'CU-01',
       nombre: 'Transferir con bifurcación',
       actor: 'Cliente',
+      actores: ['Cliente'],
       pantallas: ['P-01', 'P-02', 'P-03'],
       pasos: [
         { n: '1', texto: 'El cliente entra en Cuentas', pantalla: 'P-01', ocurreEn: 'P-01' },
@@ -51,6 +52,7 @@ const json: SpecJson = {
       id: 'CU-02',
       nombre: 'Transferir sin bifurcación',
       actor: 'Cliente',
+      actores: ['Cliente'],
       pantallas: ['P-01', 'P-02'],
       pasos: [
         { n: '1', texto: 'El cliente entra en Cuentas', pantalla: 'P-01', ocurreEn: 'P-01' },
@@ -64,6 +66,7 @@ const json: SpecJson = {
       id: 'CU-03',
       nombre: 'Mirar retenciones',
       actor: 'Cliente',
+      actores: ['Cliente'],
       pantallas: ['P-02'],
       pasos: [
         { n: '1', texto: 'El cliente entra en el detalle', pantalla: 'P-02', ocurreEn: 'P-02' },
@@ -240,7 +243,7 @@ describe('CasoArbol', () => {
       expect(paso.querySelector('mlt-contador')!.textContent!.trim()).toBe('2a');
       expect(paso.textContent).toContain('Pulsa Transferir');
       expect(paso.querySelector('mlt-ref [data-ref]')!.getAttribute('data-ref')).toBe('VAL-01');
-      expect(paso.querySelector('mlt-operacion')!.textContent!.trim()).toBe('Cuenta › Transferir');
+      expect(paso.querySelector('mlt-operacion .c-chip-resumido__texto')!.textContent!.trim()).toBe('Cuenta › Transferir');
     });
 
     it('sin reglas ni operación la nota no pinta referencias ni enlace', async () => {

@@ -1,11 +1,7 @@
 @if (estilo() === 'resumido') {
-  <div class="c-regla-pantalla c-regla-pantalla--resumido l-flex l-flex--gap-2 l-flex--align-items-center" [attr.id]="idDom()" [attr.data-ask]="ask()">
-    <mlt-revision-check [clave]="claveRevision()" />
-    <mlt-ref [id]="artefacto().id" />
-    <div class="c-regla-pantalla__texto l-flex__area--grow l-flex__area--min0">
-      <mlt-texto-enlazado [texto]="artefacto().texto" />
-    </div>
-  </div>
+  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="textoResumido()" recortar [enlace]="ruta()" [tono]="tono()" [ask]="ask()" />
+} @else if (estilo() === 'solo-codigo') {
+  <mlt-ref [id]="artefacto().id" />
 } @else {
   <div class="c-regla-pantalla l-flex l-flex--gap-4 l-flex--align-items-flex-start" [attr.id]="idDom()" [attr.data-ask]="ask()">
     <div class="c-regla-pantalla__clave l-flex l-flex--gap-2 l-flex--align-items-center l-flex__area--none">

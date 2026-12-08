@@ -32,6 +32,7 @@ function jsonCompleto(): SpecJson {
         id: 'CU-01',
         nombre: 'Cerrar',
         actor: 'Cliente',
+        actores: ['Cliente'],
         pantallas: ['P-01'],
         pasos: [],
         escenarios: [{ id: 'ESC-01', nombre: 'Feliz', tipo: 'feliz', pasos: [], espera: [] }],

@@ -32,7 +32,7 @@ describe('rutaDeReferencia', () => {
   });
 });
 
-describe('rutas de una pieza', () => {
+describe('rutas de un artefacto', () => {
   it('rutaDeEntidad, rutaDeEstados, rutaDeActor y rutaDePantalla', () => {
     expect(rutaDeEntidad('Cuenta')).toEqual(['/entidades', 'Cuenta']);
     expect(rutaDeEstados('Cuenta')).toEqual(['/estados', 'Cuenta']);

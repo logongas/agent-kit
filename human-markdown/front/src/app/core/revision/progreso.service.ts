@@ -22,7 +22,7 @@ const sumar = (cuentas: Cuenta[]): Cuenta =>
     VACIA,
   );
 
-/** Recuento de lo revisado por tipos de pieza y grupos, para la vista Progreso. */
+/** Recuento de lo revisado por tipos de artefacto y grupos, para la vista Progreso. */
 @Injectable({ providedIn: 'root' })
 export class ProgresoService {
   private readonly spec = inject(SpecService);

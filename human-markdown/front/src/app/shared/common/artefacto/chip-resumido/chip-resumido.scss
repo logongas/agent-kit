@@ -1,0 +1,29 @@
+// El bloque es el host (`c-chip-resumido`), por eso se escribe con :host. El chip de dentro trae su propio estilo.
+:host {
+  // Tokens de diseño: en el host para que un padre pueda redefinirlos
+  --chip-resumido-codigo-font-family: var(--mlt-sys-font-monospace);
+  --chip-resumido-texto-ancho-maximo: 24ch; // en caracteres, para que siga a la fuente: sin token de sistema
+
+  // Estado privado: sin recortar
+  --chip-resumido-privateState-texto-ancho-maximo: none;
+}
+
+:host(.c-chip-resumido--recortado) {
+  --chip-resumido-privateState-texto-ancho-maximo: var(--chip-resumido-texto-ancho-maximo);
+}
+
+.c-chip-resumido {
+  &__codigo {
+    font-family: var(--chip-resumido-codigo-font-family);
+  }
+
+  &__texto {
+    display: inline-block;
+    max-width: var(--chip-resumido-privateState-texto-ancho-maximo);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    // Con `overflow: hidden` un inline-block pierde su línea base: así queda a la altura del código
+    vertical-align: bottom;
+  }
+}

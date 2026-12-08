@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, forwardRef } from '@angular/core';
 
+import { ChipResumido } from '../../../../shared/common/artefacto/chip-resumido/chip-resumido';
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { Llamada } from '../../../../shared/ui/componentes/llamada/llamada';
 import { Ref } from '../../../referencia/componentes/ref/ref';
@@ -7,10 +8,10 @@ import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/te
 import { ArtefactoRegla } from '../artefacto-regla';
 import { ReglaDonde } from '../regla-donde/regla-donde';
 
-/** Una validación (VAL): completa (check, id, su texto, el mensaje de «Si no» y los ejemplos y, con `conDonde`, dónde vive) o resumida en una línea. */
+/** Una validación (VAL): completa (check, id, su texto, el mensaje de «Si no» y los ejemplos y, con `conDonde`, dónde vive), como chip «código · texto» (`resumido`) o solo con su código (`solo-codigo`). */
 @Component({
   selector: 'mlt-validacion',
-  imports: [Llamada, Ref, ReglaDonde, RevisionCheck, TextoEnlazado],
+  imports: [ChipResumido, Llamada, Ref, forwardRef(() => ReglaDonde), RevisionCheck, TextoEnlazado],
   templateUrl: './validacion.html',
   styleUrl: './validacion.scss',
 })

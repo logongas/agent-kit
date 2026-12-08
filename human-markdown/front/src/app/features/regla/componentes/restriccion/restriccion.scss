@@ -1,4 +1,4 @@
-// Una restricción (RES). El estilo completo ocupa las líneas que necesite; el resumido es una sola línea que se corta con puntos suspensivos.
+// Una restricción (RES). Aquí solo se viste el estilo completo, que ocupa las líneas que necesite: los otros estilos son chips con el suyo.
 :host {
   display: block;
 }
@@ -8,24 +8,11 @@
   --restriccion-font-size: var(--mlt-sys-font-size-5);
   --restriccion-line-height: var(--mlt-sys-line-height-normal);
 
-  // Estado privado: por defecto, completo (el texto se parte en varias líneas)
-  --restriccion-privateState-texto-white-space: normal;
-  --restriccion-privateState-texto-overflow: visible;
-
   // Propiedades
   font-size: var(--restriccion-font-size);
   line-height: var(--restriccion-line-height);
 
   &__texto {
-    overflow: var(--restriccion-privateState-texto-overflow);
     overflow-wrap: anywhere;
-    text-overflow: ellipsis;
-    white-space: var(--restriccion-privateState-texto-white-space);
-  }
-
-  // Modificadores
-  &--resumido {
-    --restriccion-privateState-texto-white-space: nowrap;
-    --restriccion-privateState-texto-overflow: hidden;
   }
 }

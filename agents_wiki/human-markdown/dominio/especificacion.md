@@ -1,5 +1,5 @@
 ---
-description: Qué contiene una especificación, cómo se identifican sus piezas y cómo se relacionan entre sí
+description: Qué contiene una especificación, cómo se identifican sus artefactos y cómo se relacionan entre sí
 ---
 
 # Especificación
@@ -13,22 +13,27 @@ que ha hecho la persona en la app (ver [Revisado](revisado.md)).
 
 1. **Resumen**: qué es y para quién, en un párrafo.
 2. **Problema**: qué duele hoy.
-3. **Actores**: quién usa el sistema, también los sistemas externos sin pantallas (como VISA).
+3. **Actores**: quién usa el sistema, también los sistemas externos sin pantallas (como VISA) y la
+   propia aplicación cuando hace algo sola.
 4. **Requisitos**: `R-nn`, cada uno con prioridad `imprescindible`, `deseable` o `fuera de alcance`.
 5. **Entidades**, con sus operaciones y sus [reglas](reglas.md), y sus **estados**.
 6. **Breadboards** y **wireframes**: las pantallas y cómo se navega entre ellas.
 7. **Casos de uso** y sus **escenarios**.
 8. **Supuestos** (`S-nn`) y **preguntas abiertas** (`Q-nn`).
 
-## Piezas
+## Artefactos
 
-- **Actor**: quien usa el sistema. Dice qué casos de uso puede hacer.
+- **Actor**: quien usa el sistema. Dice qué casos de uso puede hacer. Lo que la aplicación hace sola
+  lo hace también un actor, declarado como cualquier otro (por ejemplo, `System`). Una operación o un
+  caso de uso nombra a su actor por su nombre o por sus primeras palabras («Cliente» vale por
+  «Cliente particular» y por «Cliente empresa»), y puede nombrar varios separados por comas.
 - **Entidad**: un concepto con sus campos, sus relaciones y sus operaciones, como una clase. Toda
   entidad tiene las cuatro operaciones básicas, **Crear, Leer, Modificar y Borrar**, con esos
   nombres aunque el botón diga otra cosa, más las propias del dominio (Cerrar, Cobrar…). **Lo que
   no se declara no se permite.**
 - **Operación** (`Cuenta · Crear`): qué actor la hace, qué campos envía, qué registros ve (en
-  Leer), sus validaciones y lo que hace el sistema después.
+  Leer), sus validaciones y lo que hace el sistema después. Si se permite, su actor es obligatorio y
+  tiene que existir.
 - **Estados**: el ciclo de vida de una entidad. Sus estados son los valores de un campo de la
   entidad.
 - **Pantalla** (`P-nn`): un boceto de baja fidelidad (wireframe) que dice qué hay y dónde, no cómo
@@ -65,7 +70,7 @@ decisión de la persona.
 
 Son de dos dígitos y globales en la especificación: `R-nn`, `CU-nn`, `ESC-nn`, `P-nn`, `S-nn`,
 `Q-nn` y los de las reglas (`RES-nn`, `CC-nn`, `VAL-nn`, `RN-nn`, `RUI-nn`). Cualquier referencia
-lleva a la pieza que nombra; si la pieza no existe, se avisa.
+lleva al artefacto que nombra; si el artefacto no existe, se avisa.
 
 ## Lo que enseña la app
 
@@ -78,7 +83,7 @@ La especificación se recorre por vistas, todas enlazadas entre sí:
 | Requisitos | Los requisitos y qué los cubre |
 | Actores | Cada actor y los casos de uso que hace |
 | Datos | El diagrama de entidades (completo y parciales) y la ficha de cada entidad con sus operaciones y reglas |
-| Pantallas | El mapa de navegación con los bocetos. Al abrir una pantalla se ve su boceto, los datos, los casos de uso en los que está y, sobre todo, qué se puede hacer en ella: las operaciones que declara, cada una con cuándo se lanza, sus validaciones y sus reglas de negocio |
+| Pantallas | El mapa de navegación con los bocetos. Al abrir una pantalla se ve su boceto, los datos, los casos de uso en los que está y, sobre todo, qué se puede hacer en ella: las operaciones que declara, cada una con cuándo se lanza, sus validaciones y sus reglas de negocio. También sus supuestos y preguntas abiertas, que se pueden contestar allí mismo |
 | Casos de uso | El flujo dibujado y sus escenarios |
 | Reglas y validaciones | Todas las reglas |
 | Estados | El diagrama de estados de cada entidad que tiene ciclo de vida |

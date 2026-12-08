@@ -11,7 +11,7 @@ relativas a `/human-markdown/front/src/app/`.
 Cada tarea deja el front compilando (`cd human-markdown/front && npx ng build`) y todos sus tests en
 verde (`npx ng test --watch=false`). «Pieza» no se cambia en esta parte (es de la parte 4).
 
-- [ ] **La base `Artefacto<T, E>` con `sinId`.** En `shared/common/artefacto/artefacto.ts`, como
+- [✅] **La base `Artefacto<T, E>` con `sinId`.** En `shared/common/artefacto/artefacto.ts`, como
       dice «Los estilos con tipo» de [diseno-001.md](diseno-001.md):
   - `EstiloArtefacto` pasa a `'completo' | 'resumido' | 'solo-codigo'`, y se añade
     `EstiloSinCodigo = Exclude<EstiloArtefacto, 'solo-codigo'>`.
@@ -29,7 +29,7 @@ verde (`npx ng test --watch=false`). «Pieza» no se cambia en esta parte (es de
     fichas y las reglas, que usan `sinId`) y `grep -rn "sinId = input" src/app` solo encuentra la
     base y `operaciones.ts`.
 
-- [ ] **El chip `mlt-chip-resumido`.** Componente nuevo en `shared/common/artefacto/chip-resumido/`
+- [✅] **El chip `mlt-chip-resumido`.** Componente nuevo en `shared/common/artefacto/chip-resumido/`
       (`chip-resumido.ts`, `.html`, `.scss`, `.spec.ts`), clase `ChipResumido`, selector
       `mlt-chip-resumido`, como dice «El chip del `resumido`» de [diseno-001.md](diseno-001.md):
   - Inputs: `codigo` (opcional), `texto`, `recortar` (boolean con `booleanAttribute`), `enlace`,
@@ -50,7 +50,7 @@ verde (`npx ng test --watch=false`). «Pieza» no se cambia en esta parte (es de
     `neutro`.
   - Hecho cuando: compila y pasan todos los tests.
 
-- [ ] **Las cinco reglas: `resumido` como chip y `solo-codigo`.** En `features/regla/componentes/`,
+- [✅] **Las cinco reglas: `resumido` como chip y `solo-codigo`.** En `features/regla/componentes/`,
       como dice «Reglas» de [diseno-001.md](diseno-001.md):
   - `ArtefactoRegla extends Artefacto<Regla, EstiloArtefacto>`, con `ruta = computed(() =>
     rutaDeReferencia(artefacto().id))` y `tono = computed(() => tonoDeTipo(<tipo de la regla>))`.
@@ -71,7 +71,7 @@ verde (`npx ng test --watch=false`). «Pieza» no se cambia en esta parte (es de
   - Hecho cuando: compila, pasan todos los tests y `ref-popover`, las fichas y `/reglas` usan las
     reglas igual que antes (ninguna plantilla de la app usa su `resumido`).
 
-- [ ] **El `resumido` de la operación con `mlt-chip-resumido`.** En
+- [✅] **El `resumido` de la operación con `mlt-chip-resumido`.** En
       `features/entidad/componentes/operacion/`, como dice «Operación» de
       [diseno-001.md](diseno-001.md), salvo el actor y «Puede enviar», que no se tocan:
   - `OperacionFicha` sigue siendo `Artefacto<Operacion>` (sin `solo-codigo`); su `sinId` ya viene de
@@ -86,7 +86,7 @@ verde (`npx ng test --watch=false`). «Pieza» no se cambia en esta parte (es de
     `caso-arbol`, que lo usan.
   - Hecho cuando: compila y pasan todos los tests.
 
-- [ ] **Comprobación en el navegador.** Con el back arrancado sobre la especificación de ejemplo
+- [✅] **Comprobación en el navegador.** Con el back arrancado sobre la especificación de ejemplo
       (`/human-markdown/back/test/fixtures/banco-cuentas/spec.md`) y el front compilado, con el skill
       `playwright-cli`, hacer capturas y mirarlas:
   - El chip de una operación, con la flecha, en un caso de uso (árbol de la pestaña Flujo), en un

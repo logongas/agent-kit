@@ -4,11 +4,7 @@
   <section class="l-flex l-flex--direction-column l-flex--gap-6">
     <mlt-titulo [nivel]="2" titulo="Supuestos" />
     @if (spec.m.supuestos.length) {
-      <mlt-tarjeta>
-        @for (s of spec.m.supuestos; track s.id) {
-          <mlt-pendiente-item [pendiente]="s" />
-        }
-      </mlt-tarjeta>
+      <mlt-pendientes [artefactos]="spec.m.supuestos" />
     } @else {
       <mlt-nota>No queda ningún supuesto por confirmar.</mlt-nota>
     }
@@ -17,11 +13,7 @@
   <section class="l-flex l-flex--direction-column l-flex--gap-6">
     <mlt-titulo [nivel]="2" titulo="Preguntas abiertas" />
     @if (spec.m.preguntas.length) {
-      <mlt-tarjeta>
-        @for (q of spec.m.preguntas; track q.id) {
-          <mlt-pendiente-item [pendiente]="q" />
-        }
-      </mlt-tarjeta>
+      <mlt-pendientes [artefactos]="spec.m.preguntas" />
     } @else {
       <mlt-nota>No queda ninguna pregunta por responder.</mlt-nota>
     }

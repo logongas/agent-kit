@@ -4,17 +4,21 @@ import { provideRouter } from '@angular/router';
 
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { Operacion } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
 import { Artefactos } from '../../../../shared/common/artefacto/artefactos';
 import { Operaciones } from './operaciones';
 
 const revisionFalsa = {
   has: () => true,
   estado: () => 'no',
-  que: (k: string) => `la pieza ${k}`,
+  que: (k: string) => `el artefacto ${k}`,
   fecha: () => '2026-12-01',
   progreso: () => ({ hechos: 0, total: 1 }),
   toggle: () => undefined,
 };
+
+/** Lo que usa cada operación del modelo: buscar sus actores. */
+const specFalsa = { m: { actoresDe: () => [] } };
 
 function operacion(nombre: string, parcial: Partial<Operacion> = {}): Operacion {
   return {
@@ -22,6 +26,7 @@ function operacion(nombre: string, parcial: Partial<Operacion> = {}): Operacion 
     entidad: 'Cuenta',
     nombre,
     actor: '',
+    actores: [],
     requisitos: [],
     enviaCampos: [],
     enviaNota: '',
@@ -53,7 +58,7 @@ describe('Operaciones', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Operaciones, Anfitrion],
-      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }],
+      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
     }).compileComponents();
   });
 
@@ -123,7 +128,7 @@ describe('Operaciones', () => {
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
       imports: [Operaciones],
-      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }],
+      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
     }).compileComponents();
     expect(titulos(await crear([operacion('Crear')], { conDonde: true }))).toEqual(['Cuenta › Crear']);
   });

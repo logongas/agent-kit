@@ -28,11 +28,7 @@
         }
       </mlt-cabecera-panel>
       @if (grupo.requisitos.length) {
-        <mlt-tarjeta>
-          @for (r of grupo.requisitos; track r.id) {
-            <mlt-requisito-fila [requisito]="r" />
-          }
-        </mlt-tarjeta>
+        <mlt-requisitos [artefactos]="grupo.requisitos" />
       } @else {
         <mlt-nota>No hay requisitos con esta prioridad.</mlt-nota>
       }

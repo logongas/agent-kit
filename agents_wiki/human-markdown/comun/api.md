@@ -53,7 +53,7 @@ se toca:
 }
 ```
 
-- `revisado[clave] = { huella }`: marca la pieza como revisada. **La fecha de la marca la pone el
+- `revisado[clave] = { huella }`: marca el artefacto como revisado. **La fecha de la marca la pone el
   back** (la del día en que la guarda, `AAAA-MM-DD`): el cuerpo no puede llevar `fecha`.
 - `pendiente[S-nn | Q-nn] = { huella, decision, texto? }`: guarda la decisión sobre un supuesto o
   una pregunta; `decision` es `confirmado`, `corregido` o `respondido`.

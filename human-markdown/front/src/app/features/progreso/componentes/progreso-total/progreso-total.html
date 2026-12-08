@@ -2,13 +2,13 @@
   <div class="c-progreso-total__fila l-flex l-flex--wrap l-flex--align-items-center l-flex--gap-7">
     <div class="c-progreso-total__falta l-flex__area--none">
       <mlt-texto [destacado]="true"><b class="c-progreso-total__numero">{{ total().falta }}</b></mlt-texto>
-      <mlt-nota>de {{ total().total }} piezas por revisar</mlt-nota>
+      <mlt-nota>de {{ total().total }} artefactos por revisar</mlt-nota>
     </div>
     <div class="c-progreso-total__barra l-flex__area--grow">
       <mlt-progreso-barra [valor]="total().ok" [total]="total().total" [alto]="'grande'" />
     </div>
     @if (total().cambio > 0) {
-      <mlt-chip [tono]="'aviso'" [titulo]="'Las revisaste, pero han cambiado desde entonces'">⚠ {{ cuantos(total().cambio, 'cambiada') }}</mlt-chip>
+      <mlt-chip [tono]="'aviso'" [titulo]="'Los revisaste, pero han cambiado desde entonces'">⚠ {{ cuantos(total().cambio, 'cambiado') }}</mlt-chip>
     }
   </div>
   <div class="c-progreso-total__leyenda l-flex l-flex--wrap l-flex--gap-6">

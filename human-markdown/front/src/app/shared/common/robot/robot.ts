@@ -10,10 +10,10 @@ import { BotonFlotante } from '../../ui/componentes/boton-flotante/boton-flotant
 import { DialogoPeticionService } from '../dialogo-peticion/dialogo-peticion-service';
 import { ATRIBUTO_SIN_ROBOT, nombreDeVista, objetivoDeRobot, posicionDeRobot } from './robot-objetivo';
 
-/** Milisegundos que tarda en ocultarse el botón al salir de las piezas. */
+/** Milisegundos que tarda en ocultarse el botón al salir de los artefactos. */
 const RETARDO_OCULTAR = 250;
 
-/** El robot: botón 🤖 en la esquina de la pieza bajo el ratón y botón fijo de la vista entera, que abren el diálogo de petición. */
+/** El robot: botón 🤖 en la esquina del artefacto bajo el ratón y botón fijo de la vista entera, que abren el diálogo de petición. */
 @Component({
   selector: 'mlt-robot',
   imports: [BotonFlotante],
@@ -27,7 +27,7 @@ export class Robot {
   private readonly peticion = inject(PeticionService);
   private readonly snackBar = inject(MatSnackBar);
 
-  /** La pieza bajo el ratón. */
+  /** El artefacto bajo el ratón. */
   protected readonly objetivo = signal<HTMLElement | null>(null);
   protected readonly posicion = computed(() => {
     const objetivo = this.objetivo();
@@ -62,7 +62,7 @@ export class Robot {
     inject(DestroyRef).onDestroy(() => this.cancelarOcultar());
   }
 
-  /** Abre el diálogo de petición con el contexto de la pieza (o solo el de la vista si es `null`) y avisa si se envió. */
+  /** Abre el diálogo de petición con el contexto del artefacto (o solo el de la vista si es `null`) y avisa si se envió. */
   protected async abrir(elemento: HTMLElement | null): Promise<void> {
     this.objetivo.set(null);
     const contexto = contextoDe(elemento, nombreDeVista(this.router.url));

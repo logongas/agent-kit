@@ -1,6 +1,6 @@
 import { cuantos } from '../../../../core/spec/referencias';
 import type { CasoUso, Especificacion } from '../../../../core/spec/modelo';
-import type { PestanaCaso } from '../../componentes/caso-pane/caso-pane';
+import type { PestanaCaso } from '../../componentes/caso-uso/caso-uso';
 
 export type { PestanaCaso };
 

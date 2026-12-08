@@ -20,8 +20,7 @@
     font-weight: var(--ref-popover-titulo-font-weight);
   }
 
-  &__pasos,
-  &__espera {
+  &__pasos {
     margin: var(--ref-popover-lista-margin);
     padding-left: var(--ref-popover-lista-padding-left);
   }

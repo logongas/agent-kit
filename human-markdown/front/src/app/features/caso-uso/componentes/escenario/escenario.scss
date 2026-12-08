@@ -1,5 +1,6 @@
 // Un escenario: tarjeta con borde de color por tipo (lo pone mlt-tarjeta con el tono), pasos y lo que se espera ver.
-// El bloque es `.c-escenario`, que está en el host de `mlt-tarjeta`.
+// El bloque es `.c-escenario`, que está en el host de `mlt-tarjeta`. Aquí solo se viste el completo: el resumido y el
+// solo-código son chips con su propio estilo.
 .c-escenario {
   // Tokens de diseño
   --escenario-nombre-font-size: var(--mlt-sys-font-size-6);

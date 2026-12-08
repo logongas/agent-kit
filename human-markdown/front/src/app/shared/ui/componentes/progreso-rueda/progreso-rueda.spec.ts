@@ -83,13 +83,13 @@ describe('ProgresoRueda', () => {
     expect(centro.style.color).toBe(toRgb(color.trazo, 'color'));
   });
 
-  it('aria-label: «faltan X de N» y «las N revisadas»', async () => {
+  it('aria-label: «faltan X de N» y «los N revisados»', async () => {
     const parcial = await crear({ valor: 3, total: 12 });
     expect(parcial.rueda.getAttribute('role')).toBe('img');
     expect(parcial.rueda.getAttribute('aria-label')).toBe('faltan 9 de 12');
     TestBed.resetTestingModule();
     const completa = await crear({ valor: 12, total: 12 });
-    expect(completa.rueda.getAttribute('aria-label')).toBe('las 12 revisadas');
+    expect(completa.rueda.getAttribute('aria-label')).toBe('los 12 revisados');
   });
 
   it('el título sustituye al aria-label por defecto', async () => {

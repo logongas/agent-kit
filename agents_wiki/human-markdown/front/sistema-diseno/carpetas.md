@@ -28,7 +28,7 @@ styles/
 │  ├─ _reset.scss
 │  ├─ _typography.scss
 │  └─ _index.scss
-├─ s04_components/            casi vacía: solo bloques c- que son solo CSS (_c-baldosa.scss)
+├─ s04_components/            casi vacía: solo bloques c- que son solo CSS (_c-requisito-fila.scss)
 │  └─ _index.scss
 ├─ s05_layouts/               _l-flex.scss, _l-rejilla.scss, _l-centrado.scss...
 │  └─ _index.scss
@@ -50,7 +50,7 @@ styles/
 | `s01_utilities` | Herramientas de SASS: variables, funciones y mixins. No genera CSS. `_variables.scss` tiene las listas y mapas `$colores`, `$colores-semanticos`, `$fuentes`, `$font-sizes`, `$margins`, `$paddings`, `$border-radius`, `$widths`, `$breakpoints`... |
 | `s02_vendor` | Librerías de terceros, cada una en su subcarpeta. Con Material, `material/` es **la carpeta que decide el aspecto de la app** |
 | `s03_base` | `_system-tokens.scss` (los `--mlt-sys-*`), el reset y la tipografía |
-| `s04_components` | Un fichero por bloque `c-` que **no** es un componente de Angular. Casi vacía: lo que tiene HTML es un componente de Angular y su CSS va en su propio `.scss` |
+| `s04_components` | Un fichero por bloque `c-` que **no** es un componente de Angular. Casi vacía: lo que tiene HTML es un componente de Angular y su CSS va en su propio `.scss`. Aquí va lo que ese `.scss` no alcanza porque lo pinta otro componente, como una clase de las filas de `mlt-tabla` |
 | `s05_layouts` | Un fichero por bloque `l-` que no es de Angular (ver [layout.md](layout.md)) |
 | `s06_global` | Un fichero por tipo de modificador global `g--`, con sus versiones responsivas al final (ver [globales.md](globales.md)) |
 

@@ -1,0 +1,13 @@
+<mlt-chip
+  [enlace]="enlace() ?? undefined"
+  [parametros]="parametros()"
+  [tono]="tono()"
+  iconoFinal="arrow_forward"
+  [titulo]="tituloVisible()"
+  [ask]="ask()"
+>
+  @if (codigo(); as codigo) {
+    <span class="c-chip-resumido__codigo">{{ codigo }}</span> ·
+  }
+  <span class="c-chip-resumido__texto">{{ texto() }}</span>
+</mlt-chip>

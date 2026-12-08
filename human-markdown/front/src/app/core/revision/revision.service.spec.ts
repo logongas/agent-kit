@@ -161,7 +161,7 @@ describe('RevisionService', () => {
     });
 
     it('no suma lo que tiene dentro: solo el check propio de cada clave', () => {
-      // entidad:Cuenta tiene hijos (RES-01, operaciones), pero cuenta como una sola pieza
+      // entidad:Cuenta tiene hijos (RES-01, operaciones), pero cuenta como un solo artefacto
       const s = servicio();
       expect(s.cuenta(['entidad:Cuenta']).total).toBe(1);
       expect(s.progreso('entidad:Cuenta').total).toBeGreaterThan(1);
@@ -173,7 +173,7 @@ describe('RevisionService', () => {
   });
 
   describe('progreso', () => {
-    it('cuenta la pieza y todo lo que tiene dentro', () => {
+    it('cuenta el artefacto y todo lo que tiene dentro', () => {
       const s = servicio();
       const p = s.progreso('entidad:Cuenta');
       // entidad + RES-01 + 4 operaciones básicas implícitas
@@ -234,7 +234,7 @@ describe('RevisionService', () => {
       expect(s.estado('R-01')).toBe('no');
     });
 
-    it('una pieza «cambio» se vuelve a marcar como «ok» mandando la huella actual', async () => {
+    it('un artefacto «cambio» se vuelve a marcar como «ok» mandando la huella actual', async () => {
       const s = servicio({ 'R-01': { huella: 'vieja' } });
       await s.toggle('R-01');
       expect(s.estado('R-01')).toBe('ok');

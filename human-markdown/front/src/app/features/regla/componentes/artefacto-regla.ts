@@ -1,8 +1,11 @@
 import { booleanAttribute, computed, Directive, input } from '@angular/core';
 
+import { rutaDeReferencia } from '../../../core/spec/enlaces';
 import { Regla } from '../../../core/spec/modelo';
-import { Artefacto } from '../../../shared/common/artefacto/artefacto';
+import { textoPlano } from '../../../core/spec/referencias';
+import { Artefacto, EstiloArtefacto } from '../../../shared/common/artefacto/artefacto';
 import { Artefactos } from '../../../shared/common/artefacto/artefactos';
+import { tonoDeTipo } from '../../referencia/componentes/chip-tipo/chip-tipo';
 import { askDeRegla } from './regla-comun';
 
 /**
@@ -10,18 +13,22 @@ import { askDeRegla } from './regla-comun';
  * Cada tipo tiene su componente y su plantilla; aquí solo va lo que es igual en los cinco.
  */
 @Directive()
-export abstract class ArtefactoRegla extends Artefacto<Regla> {
+export abstract class ArtefactoRegla extends Artefacto<Regla, EstiloArtefacto> {
   /** Enseña también dónde vive la regla (con enlace) y los requisitos que cubre. Solo en el estilo `completo`. */
   readonly conDonde = input(false, { transform: booleanAttribute });
 
-  /** No pone el `id` (la regla sale en un sitio, como la ficha emergente de una referencia, que puede estar a la vez que su fila de una tabla). */
-  readonly sinId = input(false, { transform: booleanAttribute });
-
   /** La clave del check de una regla es su id. */
   readonly claveRevision = computed(() => this.artefacto().id);
-  /** Solo la regla completa es el objetivo del flash, y solo si no se pide `sinId`: la resumida es una línea que nombra a la regla. */
+  /** Solo la regla completa es el objetivo del flash, y solo si no se pide `sinId`: los chips (`resumido` y `solo-codigo`) solo nombran a la regla. */
   readonly idDom = computed(() => (this.estilo() === 'completo' && !this.sinId() ? this.artefacto().id : null));
   readonly ask = computed(() => askDeRegla(this.artefacto()));
+
+  /** A dónde lleva el chip del `resumido`: `/reglas/ID`. */
+  protected readonly ruta = computed(() => rutaDeReferencia(this.artefacto().id));
+  /** El tono del chip del `resumido`: el del tipo de la regla. */
+  protected readonly tono = computed(() => tonoDeTipo(this.artefacto().tipo));
+  /** Lo que pone el chip del `resumido` detrás del código, sin marcas de formato. */
+  protected readonly textoResumido = computed(() => textoPlano(this.artefacto().texto));
 }
 
 /**

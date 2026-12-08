@@ -17,19 +17,19 @@ const grupo: GrupoContado = {
 };
 
 describe('textoProgreso', () => {
-  it('con todo revisado dice «las T revisadas»', () => {
-    expect(textoProgreso(cuenta({ ok: 5, total: 5, falta: 0 }))).toBe('las 5 revisadas');
+  it('con todo revisado dice «los T revisados»', () => {
+    expect(textoProgreso(cuenta({ ok: 5, total: 5, falta: 0 }))).toBe('los 5 revisados');
   });
 
-  it('con piezas por revisar dice «faltan F de T»', () => {
+  it('con artefactos por revisar dice «faltan F de T»', () => {
     expect(textoProgreso(cuenta({ ok: 3, no: 2, total: 5, falta: 2 }))).toBe('faltan 2 de 5');
   });
 
-  it('las cambiadas cuentan como faltantes', () => {
+  it('los cambiados cuentan como faltantes', () => {
     expect(textoProgreso(cuenta({ ok: 1, cambio: 1, total: 2, falta: 1 }))).toBe('faltan 1 de 2');
   });
 
-  it('sin piezas (total 0) dice «faltan 0 de 0», no «las 0 revisadas»', () => {
+  it('sin artefactos (total 0) dice «faltan 0 de 0», no «los 0 revisados»', () => {
     expect(textoProgreso(cuenta({}))).toBe('faltan 0 de 0');
   });
 });
@@ -65,9 +65,9 @@ describe('ProgresoGrupo', () => {
     expect(raiz(fixture).querySelector('mlt-nota[acciones]')!.textContent!.trim()).toBe('faltan 3 de 6');
   });
 
-  it('con todo el grupo revisado la cabecera dice «las T revisadas»', async () => {
+  it('con todo el grupo revisado la cabecera dice «los T revisados»', async () => {
     const fixture = await crear({ ...grupo, cuenta: cuenta({ ok: 6, total: 6 }) });
-    expect(raiz(fixture).querySelector('mlt-nota[acciones]')!.textContent!.trim()).toBe('las 6 revisadas');
+    expect(raiz(fixture).querySelector('mlt-nota[acciones]')!.textContent!.trim()).toBe('los 6 revisados');
   });
 
   it('pinta un enlace por tipo, a su vista, con el nombre y el título del recuento', async () => {
@@ -87,35 +87,35 @@ describe('ProgresoGrupo', () => {
     expect(ruedas.map((r) => r.querySelector('.c-progreso-rueda__centro')!.textContent!.trim())).toEqual(['1', '2']);
   });
 
-  it('un tipo completo dice «las T revisadas» en su título y ✓ en la rueda', async () => {
+  it('un tipo completo dice «los T revisados» en su título y ✓ en la rueda', async () => {
     const completo: GrupoContado = {
       nombre: 'G',
       cuenta: cuenta({ ok: 4, total: 4 }),
       tipos: [{ nombre: 'Actores', vista: 'actores', claves: [], cuenta: cuenta({ ok: 4, total: 4 }) }],
     };
     const fixture = await crear(completo);
-    expect(tipos(fixture)[0].getAttribute('title')).toBe('las 4 revisadas');
+    expect(tipos(fixture)[0].getAttribute('title')).toBe('los 4 revisados');
     expect(raiz(fixture).querySelector('.c-progreso-rueda__centro')!.textContent!.trim()).toBe('✓');
   });
 
-  it('el chip de cambiadas solo sale en los tipos con cambio > 0', async () => {
+  it('el chip de cambiados solo sale en los tipos con cambio > 0', async () => {
     const fixture = await crear(grupo);
     const enlaces = tipos(fixture);
     expect(enlaces[0].querySelector('mlt-chip')).toBeNull();
     const chip = enlaces[1].querySelector('mlt-chip')!;
-    expect(chip.textContent!.trim()).toBe('⚠ 2 cambiadas');
+    expect(chip.textContent!.trim()).toBe('⚠ 2 cambiados');
     expect(chip.querySelector('.c-chip--aviso')).not.toBeNull();
     expect(chip.querySelector('.c-chip--pequeno')).not.toBeNull();
   });
 
-  it('una sola cambiada va en singular', async () => {
+  it('un solo cambiado va en singular', async () => {
     const g: GrupoContado = {
       nombre: 'G',
       cuenta: cuenta({ cambio: 1, total: 2, falta: 1, ok: 1 }),
       tipos: [{ nombre: 'Actores', vista: 'actores', claves: [], cuenta: cuenta({ cambio: 1, total: 2, falta: 1, ok: 1 }) }],
     };
     const fixture = await crear(g);
-    expect(raiz(fixture).querySelector('mlt-chip')!.textContent!.trim()).toBe('⚠ 1 cambiada');
+    expect(raiz(fixture).querySelector('mlt-chip')!.textContent!.trim()).toBe('⚠ 1 cambiado');
   });
 
   it('un grupo sin tipos no pinta enlaces', async () => {

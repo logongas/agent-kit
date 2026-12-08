@@ -7,7 +7,7 @@ import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { ProgresoGrupo } from '../../componentes/progreso-grupo/progreso-grupo';
 import { ProgresoTotal } from '../../componentes/progreso-total/progreso-total';
 
-/** Vista Progreso: el total de lo revisado y una tarjeta por grupo con una rueda por tipo de pieza. */
+/** Vista Progreso: el total de lo revisado y una tarjeta por grupo con una rueda por tipo de artefacto. */
 @Component({
   imports: [Pagina, Titulo, ProgresoTotal, ProgresoGrupo],
   templateUrl: './progreso-pagina.html',

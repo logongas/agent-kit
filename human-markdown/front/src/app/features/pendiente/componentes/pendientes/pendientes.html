@@ -1,0 +1,30 @@
+@if (artefactos().length) {
+  <mlt-tabla
+    class="c-pendientes"
+    [class.c-pendientes--compacta]="!conTarjeta()"
+    [conTarjeta]="conTarjeta()"
+    [datos]="artefactos()"
+    [claveFila]="claveFila"
+    [idFila]="sinId() ? undefined : idFila"
+    [askFila]="askFila"
+  >
+    <mlt-columna campo="check" titulo="">
+      <ng-template let-pendiente>
+        <mlt-check [automatico]="true" [estado]="enviado(pendiente) ? 'ok' : 'no'" [titulo]="tituloCheck(pendiente)" />
+      </ng-template>
+    </mlt-columna>
+    <mlt-columna campo="id" titulo="Id">
+      <ng-template let-pendiente><mlt-pendiente [artefacto]="pendiente" estilo="solo-codigo" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="texto" titulo="Pendiente">
+      <ng-template let-pendiente>
+        <div class="c-pendientes__texto" [class.c-pendientes__texto--enviado]="enviado(pendiente)">
+          <mlt-texto-enlazado [texto]="pendiente.texto" />
+        </div>
+      </ng-template>
+    </mlt-columna>
+    <mlt-columna campo="respuesta" titulo="Respuesta">
+      <ng-template let-pendiente><mlt-pendiente-respuesta class="c-pendientes__respuesta" [pendiente]="pendiente" /></ng-template>
+    </mlt-columna>
+  </mlt-tabla>
+}

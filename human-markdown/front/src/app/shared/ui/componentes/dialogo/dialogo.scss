@@ -6,10 +6,6 @@
   --dialogo-cabecera-padding-bottom: var(--mlt-sys-padding-6);
   --dialogo-cabecera-borde-ancho: var(--mlt-sys-border-width-fino);
   --dialogo-cabecera-borde-color: var(--mlt-sys-color-pizarra-8);
-  --dialogo-cabecera-position: static;
-  --dialogo-cabecera-top: auto;
-  --dialogo-cabecera-right: auto;
-  --dialogo-titulo-display: block;
   --dialogo-titulo-margin: 0;
   --dialogo-titulo-font-family: var(--mlt-sys-font-default);
   --dialogo-titulo-font-size: var(--mlt-sys-font-size-8);
@@ -24,13 +20,10 @@
   flex: 1;
   flex-direction: column;
   gap: var(--dialogo-gap);
-  position: relative; // ancla la cabecera cuando un contenido la superpone a la suya (`--dialogo-cabecera-position: absolute`)
   min-height: var(--dialogo-contenido-min-height);
   padding: var(--dialogo-padding);
 
   &__cabecera {
-    position: var(--dialogo-cabecera-position);
-    inset: var(--dialogo-cabecera-top) var(--dialogo-cabecera-right) auto auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -40,7 +33,6 @@
   }
 
   &__titulo {
-    display: var(--dialogo-titulo-display);
     margin: var(--dialogo-titulo-margin);
     font-family: var(--dialogo-titulo-font-family);
     font-size: var(--dialogo-titulo-font-size);

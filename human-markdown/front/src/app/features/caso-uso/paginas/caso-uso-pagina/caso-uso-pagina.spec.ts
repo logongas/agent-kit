@@ -8,7 +8,7 @@ import { FlashService } from '../../../../core/navegacion/flash.service';
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { Especificacion } from '../../../../core/spec/modelo';
 import { SpecService } from '../../../../core/spec/spec.service';
-import { CasoPane } from '../../componentes/caso-pane/caso-pane';
+import { CasoUsoArtefacto } from '../../componentes/caso-uso/caso-uso';
 import { CasoUsoPagina } from './caso-uso-pagina';
 
 const json: SpecJson = {
@@ -25,6 +25,7 @@ const json: SpecJson = {
       id: 'CU-01',
       nombre: 'Consultar mis cuentas',
       actor: 'Cliente',
+      actores: ['Cliente'],
       pantallas: ['P-01'],
       pasos: [{ n: '1', texto: 'Entra en Cuentas', pantalla: 'P-01' }],
       escenarios: [{ id: 'ESC-01', nombre: 'Ve sus cuentas', tipo: 'feliz', pasos: [], espera: [{ texto: 'Ve dos cuentas' }] }],
@@ -33,6 +34,7 @@ const json: SpecJson = {
       id: 'CU-02',
       nombre: 'Abrir cuenta',
       actor: 'Cliente',
+      actores: ['Cliente'],
       pantallas: ['P-01'],
       pasos: [{ n: '1', texto: 'Entra en Cuentas', pantalla: 'P-01' }],
       escenarios: [{ id: 'ESC-02', nombre: 'Abre una', tipo: 'feliz', pasos: [], espera: [{ texto: 'Ve la cuenta' }] }],
@@ -79,7 +81,7 @@ describe('CasoUsoPagina', () => {
   const raiz = (f: ComponentFixture<unknown>) => f.nativeElement as HTMLElement;
   const items = (f: ComponentFixture<unknown>) => [...raiz(f).querySelectorAll<HTMLAnchorElement>('a.c-vista-partida-item')];
   const activos = (f: ComponentFixture<unknown>) => items(f).filter((a) => a.classList.contains('c-vista-partida-item--activo')).map((a) => a.dataset['key']);
-  const pane = (f: ComponentFixture<unknown>): CasoPane | undefined => f.debugElement.query(By.directive(CasoPane))?.componentInstance;
+  const pane = (f: ComponentFixture<unknown>): CasoUsoArtefacto | undefined => f.debugElement.query(By.directive(CasoUsoArtefacto))?.componentInstance;
 
   it('se crea', async () => {
     const fixture = await crear({ id: 'CU-01', pestana: 'escenarios' });
@@ -103,30 +105,30 @@ describe('CasoUsoPagina', () => {
   it('sin parámetros elige el primer caso con la pestaña Flujo', async () => {
     const fixture = await crear();
     expect(activos(fixture)).toEqual(['CU-01']);
-    expect(pane(fixture)!.caso().id).toBe('CU-01');
+    expect(pane(fixture)!.artefacto().id).toBe('CU-01');
     expect(pane(fixture)!.pestana()).toBe('flujo');
   });
 
   it('con un id desconocido elige el primer caso', async () => {
     const fixture = await crear({ id: 'CU-99' });
-    expect(pane(fixture)!.caso().id).toBe('CU-01');
+    expect(pane(fixture)!.artefacto().id).toBe('CU-01');
   });
 
   it('con un CU elige ese caso y marca activo su elemento', async () => {
     const fixture = await crear({ id: 'CU-02' });
     expect(activos(fixture)).toEqual(['CU-02']);
-    expect(pane(fixture)!.caso().id).toBe('CU-02');
+    expect(pane(fixture)!.artefacto().id).toBe('CU-02');
   });
 
   it('con la pestaña escenarios de la URL abre Escenarios', async () => {
     const fixture = await crear({ id: 'CU-01', pestana: 'escenarios' });
     expect(pane(fixture)!.pestana()).toBe('escenarios');
-    expect(raiz(fixture).querySelector('mlt-escenario')).not.toBeNull();
+    expect(raiz(fixture).querySelector('mlt-escenarios mlt-escenario')).not.toBeNull();
   });
 
   it('un ESC elige su caso, abre Escenarios y llama a flash con el id del escenario', async () => {
     const fixture = await crear({ id: 'ESC-02' });
-    expect(pane(fixture)!.caso().id).toBe('CU-02');
+    expect(pane(fixture)!.artefacto().id).toBe('CU-02');
     expect(pane(fixture)!.pestana()).toBe('escenarios');
     expect(activos(fixture)).toEqual(['CU-02']);
     expect(flash.destacar).toHaveBeenLastCalledWith('ESC-02');
@@ -142,7 +144,7 @@ describe('CasoUsoPagina', () => {
     fixture.componentRef.setInput('id', 'CU-02');
     fixture.componentRef.setInput('pestana', undefined);
     await fixture.whenStable();
-    expect(pane(fixture)!.caso().id).toBe('CU-02');
+    expect(pane(fixture)!.artefacto().id).toBe('CU-02');
     expect(pane(fixture)!.pestana()).toBe('escenarios');
     expect(items(fixture)[0].getAttribute('href')).toBe('/casos/CU-01/escenarios');
   });

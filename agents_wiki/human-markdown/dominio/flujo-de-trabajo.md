@@ -17,7 +17,7 @@ intención ──▶ especificación ──▶ diseño
 2. **Especificación.** El agente la convierte en `spec/spec.md` (ver
    [Especificación](especificacion.md)).
 3. **Revisión e iteración.** La persona abre la especificación en la app, la recorre, marca lo que
-   ha [revisado](revisado.md) y pide cambios sobre cualquier pieza con una
+   ha [revisado](revisado.md) y pide cambios sobre cualquier artefacto con una
    [petición de cambio](peticion-de-cambio.md). El agente cambia el markdown y la app enseña el
    resultado. Se repite hasta que la persona da la especificación por cerrada. Es el agente quien
    levanta la app y le da a la persona la dirección para abrirla; al acabar la revisión, la para.

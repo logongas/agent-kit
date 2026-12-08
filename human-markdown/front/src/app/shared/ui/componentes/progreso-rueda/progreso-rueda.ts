@@ -26,6 +26,6 @@ export class ProgresoRueda {
     return `${this.longitud * hecho} ${this.longitud}`;
   });
   protected readonly etiqueta = computed(
-    () => this.titulo() ?? (this.completa() ? `las ${this.total()} revisadas` : `faltan ${this.falta()} de ${this.total()}`),
+    () => this.titulo() ?? (this.completa() ? `los ${this.total()} revisados` : `faltan ${this.falta()} de ${this.total()}`),
   );
 }

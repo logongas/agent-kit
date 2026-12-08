@@ -1,0 +1,19 @@
+// Un campo de una entidad: completo, una línea; resumido, solo su chip.
+:host {
+  // Tokens de diseño
+  --campo-nombre-font-family: var(--mlt-sys-font-monospace);
+  --campo-nombre-font-weight: var(--mlt-sys-font-weight-semibold);
+
+  display: block;
+}
+
+// El resumido es solo el chip: el host no pinta caja
+:host(.c-campo--resumido) {
+  display: contents;
+}
+
+// El nombre, como en la tabla de campos
+.c-campo__nombre {
+  font-family: var(--campo-nombre-font-family);
+  font-weight: var(--campo-nombre-font-weight);
+}

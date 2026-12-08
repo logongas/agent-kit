@@ -14,7 +14,7 @@ describe('Robot', () => {
   const panel = signal('');
   const open = vi.fn();
   const abrirSnack = vi.fn();
-  const piezas: HTMLElement[] = [];
+  const artefactos: HTMLElement[] = [];
 
   beforeEach(async () => {
     panel.set('');
@@ -32,7 +32,7 @@ describe('Robot', () => {
   });
 
   afterEach(() => {
-    piezas.splice(0).forEach((p) => p.remove());
+    artefactos.splice(0).forEach((a) => a.remove());
   });
 
   async function crear() {
@@ -44,16 +44,17 @@ describe('Robot', () => {
   type Fx = { nativeElement: unknown; whenStable(): Promise<unknown> };
   const raiz = (f: Fx) => f.nativeElement as HTMLElement;
   const sobre = (f: Fx) => raiz(f).querySelector<HTMLElement>('.c-robot__sobre');
-  const botonPieza = (f: Fx) => raiz(f).querySelector<HTMLButtonElement>('.c-robot__sobre button')!;
+  const botonArtefacto = (f: Fx) =>
+    raiz(f).querySelector<HTMLButtonElement>('.c-robot__sobre button')!;
   const botonFijo = (f: Fx) =>
     raiz(f).querySelector<HTMLButtonElement>('mlt-boton-flotante > button.c-boton-flotante--fija')!;
 
-  /** Una pieza en el documento con un rectángulo falso (jsdom devuelve rectángulos vacíos). */
-  function pieza(html: string, rect = { right: 500, top: 300, width: 100, height: 40 }) {
+  /** Un artefacto en el documento con un rectángulo falso (jsdom devuelve rectángulos vacíos). */
+  function artefacto(html: string, rect = { right: 500, top: 300, width: 100, height: 40 }) {
     const el = document.createElement('div');
     el.innerHTML = html;
     document.body.appendChild(el);
-    piezas.push(el);
+    artefactos.push(el);
     const objetivo = el.firstElementChild as HTMLElement;
     objetivo.getBoundingClientRect = () => rect as DOMRect;
     return objetivo;
@@ -78,36 +79,36 @@ describe('Robot', () => {
     );
   });
 
-  it('los dos botones son botones de verdad (type=button) con etiqueta y el de la pieza es el pequeño', async () => {
+  it('los dos botones son botones de verdad (type=button) con etiqueta y el del artefacto es el pequeño', async () => {
     const fixture = await crear();
-    const el = pieza('<section data-ask="entidad Cuenta"></section>');
+    const el = artefacto('<section data-ask="entidad Cuenta"></section>');
     pasarRaton(el);
     await fixture.whenStable();
     expect(botonFijo(fixture).type).toBe('button');
-    expect(botonPieza(fixture).type).toBe('button');
-    expect(botonPieza(fixture).getAttribute('aria-label')).toBe(
+    expect(botonArtefacto(fixture).type).toBe('button');
+    expect(botonArtefacto(fixture).getAttribute('aria-label')).toBe(
       'Pedir un cambio a Claude sobre esto',
     );
-    expect(botonPieza(fixture).classList).toContain('c-boton-flotante--pequeno');
+    expect(botonArtefacto(fixture).classList).toContain('c-boton-flotante--pequeno');
     expect(botonFijo(fixture).classList).not.toContain('c-boton-flotante--pequeno');
   });
 
-  it('un mouseover sobre una pieza con data-ask enseña el botón en su esquina superior derecha', async () => {
+  it('un mouseover sobre un artefacto con data-ask enseña el botón en su esquina superior derecha', async () => {
     const fixture = await crear();
-    const el = pieza('<div data-ask="entidad Cuenta"><span>x</span></div>');
+    const el = artefacto('<div data-ask="entidad Cuenta"><span>x</span></div>');
     pasarRaton(el);
     await fixture.whenStable();
     expect(sobre(fixture)).not.toBeNull();
-    expect(botonPieza(fixture).getAttribute('aria-label')).toBe(
+    expect(botonArtefacto(fixture).getAttribute('aria-label')).toBe(
       'Pedir un cambio a Claude sobre esto',
     );
     expect(sobre(fixture)!.style.left).toBe('486px');
     expect(sobre(fixture)!.style.top).toBe('290px');
   });
 
-  it('un mouseover sobre un hijo de la pieza también la elige', async () => {
+  it('un mouseover sobre un hijo del artefacto también lo elige', async () => {
     const fixture = await crear();
-    const el = pieza('<div data-ask="entidad Cuenta"><span>x</span></div>');
+    const el = artefacto('<div data-ask="entidad Cuenta"><span>x</span></div>');
     pasarRaton(el.querySelector('span')!);
     await fixture.whenStable();
     expect(sobre(fixture)).not.toBeNull();
@@ -115,17 +116,32 @@ describe('Robot', () => {
 
   it('el botón no se sale de la ventana', async () => {
     const fixture = await crear();
-    const el = pieza('<div data-ask="a"></div>', { right: 99999, top: -50, width: 10, height: 10 });
+    const el = artefacto('<div data-ask="a"></div>', {
+      right: 99999,
+      top: -50,
+      width: 10,
+      height: 10,
+    });
     pasarRaton(el);
     await fixture.whenStable();
     expect(sobre(fixture)!.style.left).toBe(`${window.innerWidth - 30}px`);
     expect(sobre(fixture)!.style.top).toBe('4px');
   });
 
-  it('pasar de una pieza a otra mueve el botón', async () => {
+  it('pasar de un artefacto a otro mueve el botón', async () => {
     const fixture = await crear();
-    const a = pieza('<div data-ask="a"></div>', { right: 200, top: 100, width: 10, height: 10 });
-    const b = pieza('<div data-ask="b"></div>', { right: 400, top: 200, width: 10, height: 10 });
+    const a = artefacto('<div data-ask="a"></div>', {
+      right: 200,
+      top: 100,
+      width: 10,
+      height: 10,
+    });
+    const b = artefacto('<div data-ask="b"></div>', {
+      right: 400,
+      top: 200,
+      width: 10,
+      height: 10,
+    });
     pasarRaton(a);
     await fixture.whenStable();
     expect(sobre(fixture)!.style.left).toBe('186px');
@@ -134,9 +150,9 @@ describe('Robot', () => {
     expect(sobre(fixture)!.style.left).toBe('386px');
   });
 
-  it('una pieza sin tamaño se salta y sale la siguiente hacia arriba', async () => {
+  it('un artefacto sin tamaño se salta y sale el siguiente hacia arriba', async () => {
     const fixture = await crear();
-    const fuera = pieza('<div data-ask="fuera"><div data-ask="dentro"><i>x</i></div></div>', {
+    const fuera = artefacto('<div data-ask="fuera"><div data-ask="dentro"><i>x</i></div></div>', {
       right: 300,
       top: 50,
       width: 10,
@@ -151,14 +167,14 @@ describe('Robot', () => {
 
   it('sobre el boceto grande no sale el botón, sobre una miniatura sí', async () => {
     const fixture = await crear();
-    const grande = pieza(
+    const grande = artefacto(
       '<div data-ask="pantalla P-01"><div class="c-wireframe"><span>x</span></div></div>',
     );
     pasarRaton(grande.querySelector('span')!);
     await fixture.whenStable();
     expect(sobre(fixture)).toBeNull();
 
-    const mini = pieza(
+    const mini = artefacto(
       '<div data-ask="pantalla P-02"><div class="c-wireframe c-wireframe--mini"><span>x</span></div></div>',
     );
     pasarRaton(mini.querySelector('span')!);
@@ -168,16 +184,16 @@ describe('Robot', () => {
 
   it('sobre algo dentro de data-sin-robot no sale', async () => {
     const fixture = await crear();
-    const el = pieza('<div data-sin-robot data-ask="a"><span>x</span></div>');
+    const el = artefacto('<div data-sin-robot data-ask="a"><span>x</span></div>');
     pasarRaton(el.querySelector('span')!);
     await fixture.whenStable();
     expect(sobre(fixture)).toBeNull();
   });
 
-  it('al salir de las piezas el botón desaparece a los 250 ms, no antes', async () => {
+  it('al salir de los artefactos el botón desaparece a los 250 ms, no antes', async () => {
     const fixture = await crear();
-    const el = pieza('<div data-ask="a"></div>');
-    const fuera = pieza('<p>nada</p>');
+    const el = artefacto('<div data-ask="a"></div>');
+    const fuera = artefacto('<p>nada</p>');
     pasarRaton(el);
     await fixture.whenStable();
     pasarRaton(fuera);
@@ -189,10 +205,10 @@ describe('Robot', () => {
     expect(sobre(fixture)).toBeNull();
   });
 
-  it('volver a una pieza antes de los 250 ms cancela el ocultado', async () => {
+  it('volver a un artefacto antes de los 250 ms cancela el ocultado', async () => {
     const fixture = await crear();
-    const el = pieza('<div data-ask="a"></div>');
-    const fuera = pieza('<p>nada</p>');
+    const el = artefacto('<div data-ask="a"></div>');
+    const fuera = artefacto('<p>nada</p>');
     pasarRaton(el);
     await fixture.whenStable();
     pasarRaton(fuera);
@@ -205,13 +221,13 @@ describe('Robot', () => {
 
   it('pasar el ratón sobre el propio robot mantiene el botón y cancela el ocultado', async () => {
     const fixture = await crear();
-    const el = pieza('<div data-ask="a"></div>');
-    const fuera = pieza('<p>nada</p>');
+    const el = artefacto('<div data-ask="a"></div>');
+    const fuera = artefacto('<p>nada</p>');
     pasarRaton(el);
     await fixture.whenStable();
     pasarRaton(fuera);
     await esperar(50);
-    pasarRaton(botonPieza(fixture));
+    pasarRaton(botonArtefacto(fixture));
     await esperar(350);
     await fixture.whenStable();
     expect(sobre(fixture)).not.toBeNull();
@@ -219,7 +235,7 @@ describe('Robot', () => {
 
   it('un scroll (en la ventana o en cualquier elemento) oculta el botón', async () => {
     const fixture = await crear();
-    const el = pieza('<div data-ask="a"></div>');
+    const el = artefacto('<div data-ask="a"></div>');
     pasarRaton(el);
     await fixture.whenStable();
     expect(sobre(fixture)).not.toBeNull();
@@ -228,9 +244,9 @@ describe('Robot', () => {
     expect(sobre(fixture)).toBeNull();
   });
 
-  it('pulsar el botón de la pieza abre el diálogo con el contexto de la pieza y oculta el botón', async () => {
+  it('pulsar el botón del artefacto abre el diálogo con el contexto del artefacto y oculta el botón', async () => {
     const fixture = await crear();
-    const el = pieza(
+    const el = artefacto(
       '<section data-ask="entidad Cuenta"><div data-ask="campo saldo" id="c"></div></section>',
     );
     el.getBoundingClientRect = () => ({ right: 100, top: 100, width: 10, height: 10 }) as DOMRect;
@@ -239,7 +255,7 @@ describe('Robot', () => {
       ({ right: 100, top: 100, width: 10, height: 10 }) as DOMRect;
     pasarRaton(campo);
     await fixture.whenStable();
-    botonPieza(fixture).click();
+    botonArtefacto(fixture).click();
     await fixture.whenStable();
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith({ titulo: 'Pedir un cambio a Claude' }, [
@@ -315,7 +331,7 @@ describe('Robot', () => {
   it('tras destruirlo ya no reacciona al ratón', async () => {
     const fixture = await crear();
     fixture.destroy();
-    const el = pieza('<div data-ask="a"></div>');
+    const el = artefacto('<div data-ask="a"></div>');
     expect(() => pasarRaton(el)).not.toThrow();
   });
 });

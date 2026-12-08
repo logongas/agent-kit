@@ -1,5 +1,9 @@
-<mlt-dialogo [titulo]="datos.titulo">
+<mlt-dialogo [titulo]="datos.titulo" sinCabecera>
   @if (datos.entidad(); as e) {
-    <mlt-ficha-entidad [entidad]="e" [diagrama]="datos.diagrama()" />
+    <mlt-entidad [artefacto]="e" [diagrama]="datos.diagrama()">
+      <button acciones-cabecera matIconButton type="button" mat-dialog-close aria-label="Cerrar">
+        <mat-icon>close</mat-icon>
+      </button>
+    </mlt-entidad>
   }
 </mlt-dialogo>

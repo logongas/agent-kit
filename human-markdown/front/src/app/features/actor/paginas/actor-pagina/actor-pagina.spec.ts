@@ -10,7 +10,7 @@ import { ActorPagina } from './actor-pagina';
 const revisionFalsa = {
   has: () => true,
   estado: () => 'no',
-  que: (k: string) => `la pieza ${k}`,
+  que: (k: string) => `el artefacto ${k}`,
   fecha: () => '2026-12-01',
   progreso: () => ({ hechos: 0, total: 1 }),
   toggle: () => undefined,
@@ -28,8 +28,8 @@ const json: SpecJson = {
     { nombre: 'Pasarela', icono: 'sistema', externo: true },
   ],
   requisitos: [],
-  datos: { entidades: [{ nombre: 'Cuenta', campos: [{ nombre: 'titular', tipo: 'texto' }], operaciones: [{ nombre: 'Crear', actor: 'Gestor' }] }] },
-  casosUso: [{ id: 'CU-01', nombre: 'Abrir cuenta', actor: 'Cliente', pantallas: [], pasos: [{ n: '1', texto: 'Pide una cuenta' }] }],
+  datos: { entidades: [{ nombre: 'Cuenta', campos: [{ nombre: 'titular', tipo: 'texto' }], operaciones: [{ nombre: 'Crear', actor: 'Gestor', actores: ['Gestor'] }] }] },
+  casosUso: [{ id: 'CU-01', nombre: 'Abrir cuenta', actor: 'Cliente', actores: ['Cliente'], pantallas: [], pasos: [{ n: '1', texto: 'Pide una cuenta' }] }],
   pantallas: { lista: [] },
 };
 
@@ -56,7 +56,7 @@ describe('ActorPagina', () => {
   const raiz = (f: { nativeElement: unknown }) => f.nativeElement as HTMLElement;
   const items = (f: { nativeElement: unknown }) => Array.from(raiz(f).querySelectorAll<HTMLElement>('mlt-vista-partida-item'));
   const activo = (f: { nativeElement: unknown }) => raiz(f).querySelector('.c-vista-partida-item--activo')?.getAttribute('data-key');
-  const ficha = (f: { nativeElement: unknown }) => raiz(f).querySelector('mlt-actor-ficha h2')?.textContent?.trim();
+  const ficha = (f: { nativeElement: unknown }) => raiz(f).querySelector('mlt-actor h2')?.textContent?.trim();
 
   beforeEach(async () => {
     await configurar();
@@ -136,7 +136,7 @@ describe('ActorPagina sin actores', () => {
     const fixture = TestBed.createComponent(ActorPagina);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('mlt-actor-ficha')).toBeNull();
+    expect(el.querySelector('mlt-actor')).toBeNull();
     expect(el.textContent).toContain('No hay nada que mostrar.');
   });
 });

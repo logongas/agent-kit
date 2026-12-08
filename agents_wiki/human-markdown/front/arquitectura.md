@@ -1,5 +1,5 @@
 ---
-description: Carpetas de front/src/app (api, core, shared, features), dónde va cada cosa, cómo se nombra, las rutas, quién puede importar de quién y cómo se compila (en back/public) y se trabaja con el back que lo sirve, el token y las APIs que usa, el polling de la versión de spec.json, cómo guarda lo que hace la persona, los artefactos (un componente singular y uno plural por tipo) y cuánto ancho piden las tablas de reglas y las fichas
+description: Carpetas de front/src/app (api, core, shared, features), dónde va cada cosa, cómo se nombra, las rutas, quién puede importar de quién y cómo se compila (en back/public) y se trabaja con el back que lo sirve, el token y las APIs que usa, el polling de la versión de spec.json y cómo guarda lo que hace la persona
 ---
 
 # Arquitectura del front
@@ -116,7 +116,17 @@ ruta). Un tema puede usar a otro de `core/` si no hay ciclos.
   verbos del texto); y las operaciones de una pantalla, con su «cuándo», salen de sus `acciones`
   (ADR-05 de [back/ADR.md](../back/ADR.md)). Como los calcula el back, la huella de revisión de un
   caso de uso o un escenario no cuenta el `ocurreEn` ni el `esAccion` de sus pasos
-  (`sinCalculadoPorElBack`): regenerar `spec.json` no da por cambiado lo revisado.
+  (`sinCalculadoPorElBack`): regenerar `spec.json` no da por cambiado lo revisado. Tampoco se
+  calcula en el front de qué actores es una operación o un caso de uso: se lee de `actores`
+  (`[]` en una operación que no se permite; ADR-06 de [back/ADR.md](../back/ADR.md)), y
+  `actoresDe(nombres)` da esos actores para pintarlos. La ficha de un actor busca con `actores`, y
+  no con el texto `actor`, sus casos de uso (además de los de su `puede`) y sus operaciones sueltas
+  (`casosDeActor`, `operacionesSueltasDeActor`), para no contradecir al chip que lleva a ella.
+  `actores` no cuenta en las huellas de la operación, del caso de uso ni de su dibujo
+  (`flujo:CU-nn`). Cada `Campo` lleva su `entidad`, y para enseñar un campo nombrado en algún sitio
+  (lo que envía una operación, lo que se calcula) se usa `campoMencionado(entidad, nombre)`: si el
+  nombre no es un campo (puede ser una relación) devuelve uno con solo esos dos datos, para que
+  igual lleve a la entidad.
 - `core/revision/` y `core/vista/`: el revisado, los pendientes y las posiciones de los diagramas
   (`RevisionService`, `PendienteService`, `PosicionesService`). Parten de la `vista` de
   `spec.json` y guardan cada cambio con `VistaApi.guardar`; no usan `localStorage` ni hay botón
@@ -142,8 +152,8 @@ ruta). Un tema puede usar a otro de `core/` si no hay ciclos.
   - `cabecera`: `mat-toolbar`, con el menú del usuario en un `mat-menu`.
   - `menu-lateral`: `mat-nav-list` con un `<a mat-list-item routerLink="...">` por opción.
   - `pie`.
-  - `artefacto`: no es un componente, son las clases base de los que enseñan
-    [artefactos](#artefactos).
+  - `artefacto`: las clases base de los componentes que enseñan [artefactos](artefacto.md) y, en
+    `chip-resumido/`, el chip de su estilo `resumido`.
 
 ### Cuándo se crea un componente en shared/ui/componentes
 
@@ -160,12 +170,12 @@ dentro es un `mat-icon` solo esconde la API de Material. Por eso `mat-icon` se u
 
 | Componente | Por dentro | Qué aporta |
 |------------|------------|------------|
-| `mlt-tabla` | `mat-card` y `mat-table` | Las columnas con `<mlt-columna>`, el `id` y el `data-ask` de cada fila (`idFila`, para el flash, y `askFila`, para el robot) y, sin tarjeta, desplazamiento horizontal si no cabe |
+| `mlt-tabla` | `mat-card` y `mat-table` | Las columnas con `<mlt-columna>`, el `id`, el `data-ask` y la clase de cada fila (`idFila`, para el flash, `askFila`, para el robot, y `claseFila`), conservar una fila al cambiar los datos (`claveFila`) y, sin tarjeta, desplazamiento horizontal si no cabe |
 | `mlt-tarjeta` | `mat-card` | El título con icono y que se pueda plegar |
 | `mlt-campo-edicion` | `mat-form-field` y `matInput` | Etiqueta, campo y el botón de ver la contraseña |
 | `mlt-cargando` | `mat-progress-bar` | La barra mientras carga, los errores si falla y el contenido al terminar |
 | `mlt-recurso` | `mlt-cargando` | Recibe un `httpResource` de `api/` y pasa sus datos a la tabla o la ficha de dentro. La barra y los errores salen solo mientras no ha tenido ningún valor: una recarga no tapa lo ya enseñado |
-| `mlt-dialogo` | `mat-dialog-close` | El marco de todos los diálogos: título y botón de cerrar |
+| `mlt-dialogo` | `mat-dialog-close` | El marco de todos los diálogos: título y botón de cerrar, o ninguno de los dos con `sinCabecera` |
 | `mlt-titulo`, `mlt-texto`, `mlt-mensajes`, `mlt-campo-lectura` | HTML propio | Material no tiene nada parecido |
 
 **La excepción es el botón** (`<button boton>`): no usa `matButton`, tiene su propio CSS con BEM y
@@ -209,68 +219,9 @@ una subcarpeta por componente y solo si tiene algo:
 
 ## Artefactos
 
-Un **artefacto** es una pieza de la especificación de un tipo concreto. Cada tipo tiene dos
-componentes, en los `componentes/` de su funcionalidad (ADR-14 de [ADR.md](ADR.md)):
-
-- **Singular** (`mlt-validacion`): enseña uno, con `estilo` `completo` (el de por defecto, con todo
-  lo que tiene) o `resumido` (una línea o un chip).
-- **Plural** (`mlt-validaciones`): enseña varios del mismo tipo. No pone título, que lo pone quien
-  lo usa, y con la lista vacía no pinta nada: el título va dentro de un `@if` que mira si hay
-  alguno.
-
-No hay un `mlt-artefacto` que se use en las plantillas. Lo común está en las clases base abstractas
-de `shared/common/artefacto/`:
-
-| Clase | Inputs | Qué define cada tipo |
-|-------|--------|----------------------|
-| `Artefacto<T>` | `artefacto` (lo que se enseña) y `estilo` | `claveRevision` (la del check), `idDom` (el `id` que destaca el flash, o `null`) y `ask` (el `data-ask`) |
-| `Artefactos<T>` | `artefactos` (la lista) y `conDonde` (decir dónde vive cada uno; por defecto no) | Su plantilla |
-
-Los inputs se llaman igual en todos los tipos (`[artefacto]`, `[artefactos]`, no `[regla]` ni
-`[operacion]`). El estilo propio de un tipo (sus columnas, sus tonos) va en sus componentes, en lo
-que pintan ellos: `shared/ui` no recibe nada de negocio.
-
-| Tipo | Singular | Plural |
-|------|----------|--------|
-| Validación (`VAL`) | `mlt-validacion` | `mlt-validaciones` |
-| Regla de negocio (`RN`) | `mlt-regla-negocio` | `mlt-reglas-negocio` |
-| Restricción (`RES`) | `mlt-restriccion` | `mlt-restricciones` |
-| Campo calculado (`CC`) | `mlt-campo-calculado` | `mlt-campos-calculados` |
-| Regla de pantalla (`RUI`) | `mlt-regla-pantalla` | `mlt-reglas-pantalla` |
-| Operación | `mlt-operacion` | `mlt-operaciones` |
-
-**Pendientes de seguir el patrón:** entidad, campo, caso de uso, escenario, pantalla, requisito,
-actor y pendiente. Aunque alguno tenga ya un componente con su nombre (`mlt-escenario`), no hereda
-de estas clases.
-
-- **Reglas** (`features/regla/componentes/`): el plural es una tabla (`mlt-tabla` sin tarjeta) con
-  el check de revisión en cada fila, y con `conDonde` añade la columna «Dónde»
-  (`mlt-regla-donde`). Lo que es igual en los cinco tipos está en `artefacto-regla.ts` (las clases
-  `ArtefactoRegla` y `ArtefactosRegla`, de las que heredan) y en `regla-comun.ts` (el `data-ask`,
-  el enlace del «Dónde» y los títulos `CABECERAS_REGLAS`).
-- **Operaciones** (`features/entidad/componentes/`): `mlt-operacion` completa es una tarjeta, con
-  sus validaciones y reglas de negocio en tablas, y resumida es el chip «Entidad › Operación» que
-  lleva a la entidad. `mlt-operaciones` es una lista de tarjetas: admite un
-  `<ng-template let-operacion>` que pinta encima de cada una y un `askElemento` para el `data-ask`
-  de cada bloque, y con `conDonde` cada tarjeta dice su entidad.
-- **`sinId`**: quita el `id` cuando lo mismo puede estar dos veces en pantalla, como la ficha
-  emergente de una regla abierta encima de la tabla que tiene su fila.
-- La ficha emergente de una referencia (`ref-popover`) usa los singulares de las reglas, que a su
-  vez usan `mlt-ref`, que abre esa ficha: por eso los importa con `forwardRef`.
-
-### Las tablas de reglas piden ancho
-
-Dentro de las fichas de entidad y de pantalla son tablas de hasta seis columnas:
-
-- Cada plural de reglas compacta las celdas redefiniendo el token de diseño `--tabla-celda-padding`.
-- Las dos fichas solo ponen sus dos paneles lado a lado desde 1280px de ancho **de la ficha**
-  (`@container`, `$ancho-dos-columnas` en su `.scss`); por debajo, las operaciones van debajo de
-  los datos (ADR-15 de [ADR.md](ADR.md)).
-- Una `mlt-tabla` sin tarjeta va envuelta en `.c-tabla__desplazable`, que se desplaza en horizontal
-  si no cabe. Su holgura (`--tabla-desplazable-holgura`, compensada con margen negativo) es para
-  que no se recorte el halo del flash de una fila.
-- La ficha recorta lo que sale de su marco (`--ficha-entidad-overflow`,
-  `--ficha-pantalla-overflow`); su diálogo lo pone a `auto` para que se pueda llegar al final.
+Cada tipo de artefacto (regla, entidad, requisito, pantalla…) tiene un componente que enseña uno y
+otro que enseña varios, en los `componentes/` de su funcionalidad. Cómo se hacen y cuál se usa en
+cada sitio está en [Artefactos](artefacto.md).
 
 ## Rutas
 

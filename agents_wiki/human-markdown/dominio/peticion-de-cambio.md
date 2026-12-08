@@ -1,5 +1,5 @@
 ---
-description: Cómo pide la persona un cambio sobre una pieza concreta desde la app y qué le llega al agente
+description: Cómo pide la persona un cambio sobre un artefacto concreto desde la app y qué le llega al agente
 ---
 
 # Petición de cambio
@@ -11,7 +11,7 @@ sabe qué está mirando y se lo manda al agente junto con la petición.
 
 - **El robot 🤖 es siempre el botón para hablar con el agente.** No se usa para nada más y ningún
   otro botón lleva ese icono.
-- Al pasar el ratón por casi cualquier pieza (entidad, campo, regla, requisito, pantalla,
+- Al pasar el ratón por casi cualquier artefacto (entidad, campo, regla, requisito, pantalla,
   operación, paso, escenario, estado, título) aparece un robot en su esquina. Hay además un robot
   fijo para peticiones sobre la vista entera.
 - Al pulsarlo se abre un diálogo con:
@@ -30,8 +30,10 @@ Un texto con:
 
 - desde qué vista se pide;
 - cuál es la fuente de verdad (`spec/spec.md`) y que solo hay que cambiar lo afectado;
-- **dónde**: la ruta de la pieza (`vista «Datos» › entidad Cuenta › campo id`);
-- **la petición**, tal cual la escribió la persona (`que el id se llame identificador`).
+- **dónde**: la ruta del artefacto (`vista «Datos» › entidad Cuenta › campo id`), o solo la vista si
+  se pide sobre la vista entera;
+- **la petición**, tal cual la escribió la persona (`que el id se llame identificador`), en una o
+  varias líneas.
 
 El agente cambia primero el markdown y toca solo lo afectado.
 

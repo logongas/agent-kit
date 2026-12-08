@@ -1,7 +1,7 @@
 import { Especificacion } from '../spec/modelo';
 import { claveDiagrama, IdVista } from './claves-vista';
 
-/** Un tipo de pieza de la vista Progreso: las claves que se cuentan y la vista a la que lleva. */
+/** Un tipo de artefacto de la vista Progreso: las claves que se cuentan y la vista a la que lleva. */
 export interface TipoProgreso {
   nombre: string;
   vista: IdVista;

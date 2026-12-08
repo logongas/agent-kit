@@ -1,0 +1,43 @@
+@if (estilo() === 'resumido') {
+  <mlt-chip-resumido
+    [texto]="texto() ?? artefacto().nombre"
+    [enlace]="ruta()"
+    [parametros]="parametros()"
+    [titulo]="'Ver la entidad ' + artefacto().nombre"
+    [ask]="ask()"
+  />
+} @else {
+  <div class="c-ficha-entidad__cabecera l-flex l-flex--gap-2 l-flex--align-items-center">
+    <mlt-revision-check [clave]="claveRevision()" />
+    <mlt-titulo class="c-ficha-entidad__titulo l-flex__area--grow" [nivel]="2" [titulo]="artefacto().nombre" />
+    <ng-content select="[acciones-cabecera]" />
+  </div>
+  <div class="c-ficha-entidad__cuerpo">
+    <mlt-dos-paneles class="c-ficha-entidad__paneles">
+      <div izquierda class="c-ficha-entidad__datos l-flex l-flex--direction-column l-flex--gap-4">
+        <mlt-texto class="c-ficha-entidad__intro" [destacado]="true"><mlt-texto-enlazado [texto]="artefacto().descripcion" /></mlt-texto>
+        <mlt-campos [artefactos]="artefacto().campos" [entidad]="artefacto()" [diagrama]="diagrama()" />
+        @if (artefacto().restricciones.length) {
+          <div class="c-ficha-entidad__reglas">
+            <mlt-etiqueta-seccion [como]="'h4'" [tono]="cabeceras.res.tono" [nota]="cabeceras.res.nota">{{ cabeceras.res.titulo }}</mlt-etiqueta-seccion>
+            <mlt-restricciones [artefactos]="artefacto().restricciones" />
+          </div>
+        }
+        @if (artefacto().calculados.length) {
+          <div class="c-ficha-entidad__reglas">
+            <mlt-etiqueta-seccion [como]="'h4'" [tono]="cabeceras.cc.tono" [nota]="cabeceras.cc.nota">{{ cabeceras.cc.titulo }}</mlt-etiqueta-seccion>
+            <mlt-campos-calculados [artefactos]="artefacto().calculados" />
+          </div>
+        }
+      </div>
+      <div derecha class="c-ficha-entidad__acciones l-flex l-flex--direction-column l-flex--gap-5" [attr.data-ask]="askAcciones()">
+        <mlt-etiqueta-seccion>Operaciones básicas</mlt-etiqueta-seccion>
+        <mlt-operaciones [artefactos]="basicas()" [sinId]="true" />
+        @if (otras().length) {
+          <mlt-etiqueta-seccion>Otras operaciones</mlt-etiqueta-seccion>
+          <mlt-operaciones [artefactos]="otras()" [sinId]="true" />
+        }
+      </div>
+    </mlt-dos-paneles>
+  </div>
+}

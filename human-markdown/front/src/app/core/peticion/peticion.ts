@@ -19,7 +19,7 @@ export function construirMensaje(d: DatosMensaje): string {
 }
 
 /**
- * El contexto de una pieza: sube desde `elemento` por sus ancestros y recoge cada `data-ask` de fuera a dentro (sin repetir
+ * El contexto de un artefacto: sube desde `elemento` por sus ancestros y recoge cada `data-ask` de fuera a dentro (sin repetir
  * ni poner vacíos); empieza con `vista «<nombre de la vista>»`.
  */
 export function contextoDe(elemento: Element | null, vista: string): string[] {

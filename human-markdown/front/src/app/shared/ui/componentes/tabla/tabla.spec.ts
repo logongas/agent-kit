@@ -118,6 +118,20 @@ describe('Tabla', () => {
     expect(fixture.componentInstance.pulsadas.length).toBe(2);
   });
 
+  it('el Espacio de un control de una celda es suyo: ni se cancela ni pulsa la fila', async () => {
+    const { fixture, filas } = await crear();
+    const espacio = () => {
+      const tecla = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      filas()[0].querySelector('em')!.dispatchEvent(tecla);
+      return tecla.defaultPrevented;
+    };
+    expect(espacio()).toBe(false);
+    fixture.componentInstance.pulsable.set(true);
+    await fixture.whenStable();
+    expect(espacio()).toBe(false);
+    expect(fixture.componentInstance.pulsadas).toEqual([]);
+  });
+
   it('sin pulsable, un clic no emite y la fila no es pulsable', async () => {
     const { fixture, filas } = await crear();
     filas()[0].click();
@@ -240,6 +254,46 @@ describe('Tabla', () => {
       fixture.componentInstance.idFila.set(undefined);
       await fixture.whenStable();
       expect(filas().every((f) => !f.hasAttribute('id'))).toBe(true);
+    });
+  });
+
+  describe('claveFila', () => {
+    @Component({
+      imports: [Tabla, Columna],
+      template: `
+        <mlt-tabla [datos]="datos()" [claveFila]="claveFila()">
+          <mlt-columna campo="edad" titulo="Edad" />
+        </mlt-tabla>
+      `,
+    })
+    class HostClave {
+      readonly datos = signal<Fila[]>([{ nombre: 'ana', tipo: 'texto', edad: 30 }]);
+      readonly claveFila = signal<((fila: Fila) => unknown) | undefined>(undefined);
+    }
+
+    async function crearHost(claveFila?: (fila: Fila) => unknown) {
+      const fixture = TestBed.createComponent(HostClave);
+      fixture.componentInstance.claveFila.set(claveFila);
+      await fixture.whenStable();
+      const fila = () => (fixture.nativeElement as HTMLElement).querySelector('tr.c-tabla__fila')!;
+      return { fixture, fila };
+    }
+
+    it('con la misma clave conserva la fila y pinta el dato nuevo', async () => {
+      const { fixture, fila } = await crearHost((f) => f.nombre);
+      const antes = fila();
+      fixture.componentInstance.datos.set([{ nombre: 'ana', tipo: 'texto', edad: 31 }]);
+      await fixture.whenStable();
+      expect(fila()).toBe(antes);
+      expect(fila().textContent!.trim()).toBe('31');
+    });
+
+    it('sin claveFila, otro objeto es otra fila', async () => {
+      const { fixture, fila } = await crearHost();
+      const antes = fila();
+      fixture.componentInstance.datos.set([{ nombre: 'ana', tipo: 'texto', edad: 30 }]);
+      await fixture.whenStable();
+      expect(fila()).not.toBe(antes);
     });
   });
 });

@@ -1,0 +1,22 @@
+@if (estilo() === 'resumido') {
+  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="textoChip()" recortar [enlace]="ruta()" [tono]="tonoChip" [ask]="ask()" />
+} @else if (estilo() === 'solo-codigo') {
+  <mlt-ref [id]="artefacto().id" />
+} @else {
+  <div
+    class="c-requisito l-flex l-flex--wrap l-flex--gap-4 l-flex--align-items-baseline"
+    [class.c-requisito--fuera]="fuera()"
+    [attr.id]="idDom()"
+    [attr.data-ask]="ask()"
+  >
+    <div class="c-requisito__clave l-flex l-flex--gap-2 l-flex--align-items-center l-flex__area--none">
+      <mlt-revision-check [clave]="claveRevision()" />
+      <mlt-ref [id]="artefacto().id" />
+    </div>
+    <div class="c-requisito__texto l-flex l-flex--direction-column l-flex--gap-2 l-flex__area--grow l-flex__area--min0">
+      <div><mlt-texto-enlazado [texto]="artefacto().texto" /></div>
+      <div class="c-requisito__prioridad"><mlt-chip [tono]="tonoPrioridad()">{{ artefacto().prioridad }}</mlt-chip></div>
+    </div>
+    <mlt-requisito-cobertura class="c-requisito__cobertura l-flex--justify-content-flex-end" [requisito]="artefacto()" />
+  </div>
+}

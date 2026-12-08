@@ -13,7 +13,7 @@ function tieneTamanoPorDefecto(el: Element): boolean {
 }
 
 /**
- * La pieza sobre la que sale el robot: el `[data-ask]` más cercano al `destino` hacia arriba.
+ * El artefacto sobre el que sale el robot: el `[data-ask]` más cercano al `destino` hacia arriba.
  * Devuelve `null` si el `destino` está dentro de `[data-sin-robot]`, dentro de un boceto grande (`.c-wireframe` sin `.c-wireframe--mini`), si no hay `[data-ask]`,
  * o si ninguno tiene tamaño. Un `[data-ask]` sin tamaño (`tieneTamano` falso: host `display: inline` vacío) se salta y se sigue hacia arriba.
  */
@@ -35,7 +35,7 @@ export function objetivoDeRobot(
   return null;
 }
 
-/** Dónde poner el botón pequeño: esquina superior derecha de la pieza, sin salirse de la ventana. */
+/** Dónde poner el botón pequeño: esquina superior derecha del artefacto, sin salirse de la ventana. */
 export function posicionDeRobot(
   rect: { right: number; top: number },
   ventana: { ancho: number; alto: number },

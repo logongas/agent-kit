@@ -1,4 +1,3 @@
-import { rutaDeEntidad, rutaDePantalla } from '../../../core/spec/enlaces';
 import { Regla } from '../../../core/spec/modelo';
 import { NOMBRES_TIPO } from '../../../core/spec/referencias';
 import { Tono } from '../../../shared/ui/tono';
@@ -24,14 +23,4 @@ export const CABECERAS_REGLAS: Record<TipoCabeceraRegla, CabeceraReglas> = {
 /** El `data-ask` de una regla: «validación VAL-04 «Hay saldo»». */
 export function askDeRegla(r: Regla): string {
   return `${(NOMBRES_TIPO[r.tipo] ?? r.tipo).toLowerCase()} ${r.id} «${r.texto}»`;
-}
-
-/** La ruta del «Dónde» de una regla: su pantalla (RUI) o su entidad (las demás). */
-export function rutaPropietario(r: Regla): string[] {
-  return r.pantalla ? rutaDePantalla(r.pantalla) : rutaDeEntidad(r.entidad ?? '');
-}
-
-/** El título (tooltip) del enlace del «Dónde» de una regla. */
-export function tituloPropietario(r: Regla): string {
-  return r.pantalla ? 'Ver la pantalla' : `Ver la entidad ${r.entidad}`;
 }

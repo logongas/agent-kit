@@ -4,7 +4,7 @@ import { RevisionService } from '../../../core/revision/revision.service';
 import { Check } from '../../ui/componentes/check/check';
 import { RevisionProgreso } from '../revision-progreso/revision-progreso';
 
-/** Check de revisado de una pieza; si tiene piezas dentro, con su progreso al lado («7/9»). */
+/** Check de revisado de un artefacto; si tiene artefactos dentro, con su progreso al lado («7/9»). */
 @Component({
   selector: 'mlt-revision-check',
   imports: [Check, RevisionProgreso],

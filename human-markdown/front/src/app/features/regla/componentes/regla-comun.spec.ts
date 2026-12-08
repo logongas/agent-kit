@@ -1,5 +1,5 @@
 import { Regla } from '../../../core/spec/modelo';
-import { askDeRegla, CABECERAS_REGLAS, rutaPropietario, tituloPropietario } from './regla-comun';
+import { askDeRegla, CABECERAS_REGLAS } from './regla-comun';
 
 function regla(parcial: Partial<Regla>): Regla {
   return { id: 'VAL-01', tipo: 'VAL', texto: 'El saldo es suficiente', ejemplos: [], requisitos: [], raw: { id: 'VAL-01', texto: '' }, ...parcial };
@@ -21,39 +21,6 @@ describe('askDeRegla', () => {
 
   it('con un tipo desconocido usa el propio tipo en minúsculas', () => {
     expect(askDeRegla(regla({ id: 'ZZ-01', tipo: 'ZZ' as Regla['tipo'], texto: 'X' }))).toBe('zz ZZ-01 «X»');
-  });
-});
-
-describe('rutaPropietario', () => {
-  it('la de una regla de una operación lleva a su entidad', () => {
-    expect(rutaPropietario(regla({ entidad: 'Cuenta', accion: 'Crear' }))).toEqual(['/entidades', 'Cuenta']);
-  });
-
-  it('la de una regla de entidad lleva a la entidad', () => {
-    expect(rutaPropietario(regla({ id: 'RES-01', tipo: 'RES', entidad: 'Cuenta' }))).toEqual(['/entidades', 'Cuenta']);
-  });
-
-  it('la de una regla de pantalla lleva a la pantalla', () => {
-    expect(rutaPropietario(regla({ id: 'RUI-01', tipo: 'RUI', pantalla: 'P-03' }))).toEqual(['/pantallas', 'P-03']);
-  });
-
-  it('si tiene pantalla y entidad, gana la pantalla', () => {
-    expect(rutaPropietario(regla({ pantalla: 'P-03', entidad: 'Cuenta' }))).toEqual(['/pantallas', 'P-03']);
-  });
-
-  it('sin pantalla ni entidad lleva a una entidad sin nombre', () => {
-    expect(rutaPropietario(regla({}))).toEqual(['/entidades', '']);
-  });
-});
-
-describe('tituloPropietario', () => {
-  it('el de una regla de una operación o de una entidad nombra la entidad', () => {
-    expect(tituloPropietario(regla({ entidad: 'Cuenta', accion: 'Crear' }))).toBe('Ver la entidad Cuenta');
-    expect(tituloPropietario(regla({ id: 'RES-01', tipo: 'RES', entidad: 'Cuenta' }))).toBe('Ver la entidad Cuenta');
-  });
-
-  it('el de una regla de pantalla es «Ver la pantalla»', () => {
-    expect(tituloPropietario(regla({ id: 'RUI-01', tipo: 'RUI', pantalla: 'P-03' }))).toBe('Ver la pantalla');
   });
 });
 

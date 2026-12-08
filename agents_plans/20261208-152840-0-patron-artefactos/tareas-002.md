@@ -22,7 +22,7 @@ de `Artefactos<T>`, no pintan título ni nada con la lista vacía, y los que son
 con `idFila` y `askFila`. Los plurales que «hoy no se usan» solo llevan su spec. Cada tarea termina
 con un `grep` que confirme que no queda el selector, la clase ni la carpeta de antes.
 
-- [ ] **Entidad.** Como «Entidad» de [diseno-002.md](diseno-002.md):
+- [✅] **Entidad.** Como «Entidad» de [diseno-002.md](diseno-002.md):
   - `features/entidad/componentes/ficha-entidad` → `entidad`, clase `EntidadArtefacto`
     (`Artefacto<Entidad>`), selector `mlt-entidad`; conserva el input `diagrama`.
   - `resumido`: `mlt-chip-resumido` con `texto` = el input `texto` si se da o el nombre; enlace
@@ -36,7 +36,7 @@ con un `grep` que confirme que no queda el selector, la clase ni la carpeta de a
   - «Datos» de la ficha de pantalla (`ficha-pantalla.html`, hoy un `mlt-chip` oscuro con flecha):
     `<mlt-entidad [artefacto] estilo="resumido">` (neutro, con flecha), con su spec.
 
-- [ ] **Campo.** Como «Campo» de [diseno-002.md](diseno-002.md):
+- [✅] **Campo.** Como «Campo» de [diseno-002.md](diseno-002.md):
   - Modelo (`core/spec/modelo.ts`): `Campo` gana `entidad: string`, que se rellena al construir las
     entidades; `Especificacion.campoMencionado(entidad, nombre): Campo` devuelve el campo o uno
     mínimo con solo `entidad` y `nombre`. Con sus tests en `modelo.spec.ts`.
@@ -60,7 +60,7 @@ con un `grep` que confirme que no queda el selector, la clase ni la carpeta de a
   - Vista Estados (`features/estado/componentes/diagrama-estados`): «Se guarda en el campo»
     `<mlt-campo estilo="resumido" conEntidad>`, que pinta `Cuenta.estado` con flecha.
 
-- [ ] **Caso de uso.** Como «Caso de uso» de [diseno-002.md](diseno-002.md), con el actor como
+- [✅] **Caso de uso.** Como «Caso de uso» de [diseno-002.md](diseno-002.md), con el actor como
       texto:
   - `features/caso-uso/componentes/caso-pane` → `caso-uso`, clase `CasoUsoArtefacto`
     (`Artefacto<CasoUso, EstiloArtefacto>`), selector `mlt-caso-uso`; conserva el `model` `pestana`.
@@ -73,7 +73,7 @@ con un `grep` que confirme que no queda el selector, la clase ni la carpeta de a
     (`<mlt-ref>`).
   - `caso-uso-pagina` usa `<mlt-caso-uso [artefacto]>`; se adapta `caso-uso-pagina.spec.ts`.
 
-- [ ] **Escenario.** Como «Escenario» de [diseno-002.md](diseno-002.md):
+- [✅] **Escenario.** Como «Escenario» de [diseno-002.md](diseno-002.md):
   - `features/caso-uso/componentes/escenario`: la clase `EscenarioFicha` pasa a `EscenarioArtefacto`
     (`Artefacto<Escenario, EstiloArtefacto>`).
   - `completo`: la tarjeta de hoy. `resumido`: «ESC-01 · nombre», sin recortar, a `/casos/ESC-01`.
@@ -85,7 +85,7 @@ con un `grep` que confirme que no queda el selector, la clase ni la carpeta de a
     a `<mlt-escenario [artefacto]="e" sinId />`, importado con `forwardRef`; gana el check y los
     pasos. Se adapta `ref-popover.spec.ts`.
 
-- [ ] **Requisito.** Como «Requisito» de [diseno-002.md](diseno-002.md):
+- [✅] **Requisito.** Como «Requisito» de [diseno-002.md](diseno-002.md):
   - `features/requisito/componentes/requisito-fila` → `requisito`, clase `RequisitoArtefacto`
     (`Artefacto<Requisito, EstiloArtefacto>`), selector `mlt-requisito`.
   - `completo`: la fila de hoy y, debajo del texto, la prioridad como chip con tono (imprescindible
@@ -101,7 +101,7 @@ con un `grep` que confirme que no queda el selector, la clase ni la carpeta de a
     imprescindibles sin cubrir y el destacado no cambian. Se adapta `requisito-pagina.spec.ts`.
   - Ventana emergente: el bloque del requisito pasa a `<mlt-requisito [artefacto]="r" sinId />`.
 
-- [ ] **Pendiente.** Como «Pendiente» de [diseno-002.md](diseno-002.md):
+- [✅] **Pendiente.** Como «Pendiente» de [diseno-002.md](diseno-002.md):
   - `features/pendiente/componentes/pendiente-item` → `pendiente`, clase `PendienteArtefacto`
     (`Artefacto<Pendiente, EstiloArtefacto>`), selector `mlt-pendiente`, sin check de revisión.
   - Componente interno `mlt-pendiente-respuesta` (`features/pendiente/componentes/pendiente-respuesta`):
@@ -121,7 +121,7 @@ con un `grep` que confirme que no queda el selector, la clase ni la carpeta de a
     destacado no cambian. Se adapta `pendiente-pagina.spec.ts`.
   - Ventana emergente: el bloque de S/Q pasa a `<mlt-pendiente [artefacto]="p" sinId />`.
 
-- [ ] **Pantalla.** Como «Pantalla» de [diseno-002.md](diseno-002.md):
+- [✅] **Pantalla.** Como «Pantalla» de [diseno-002.md](diseno-002.md):
   - `features/pantalla/componentes/ficha-pantalla` → `pantalla`, clase `PantallaArtefacto`
     (`Artefacto<Pantalla, EstiloArtefacto>`), selector `mlt-pantalla`.
   - `completo`: la ficha de hoy, con «Datos» ya en chips de entidad. La sección «Pendiente» pasa del
@@ -135,7 +135,7 @@ con un `grep` que confirme que no queda el selector, la clase ni la carpeta de a
   - `pantalla-pagina` y `dialogo-pantalla` usan `<mlt-pantalla [artefacto]>`; se adaptan sus specs.
   - `mlt-tarjeta-pantalla` y la ventana emergente de la pantalla no cambian.
 
-- [ ] **El «Dónde» de las reglas.** En `features/regla/componentes/regla-donde`, como «Entidad» de
+- [✅] **El «Dónde» de las reglas.** En `features/regla/componentes/regla-donde`, como «Entidad» de
       [diseno-002.md](diseno-002.md):
   - El propietario pasa del `mlt-chip` a `<mlt-entidad estilo="resumido">` en RES y CC,
     `<mlt-operacion estilo="resumido">` en VAL y RN y `<mlt-pantalla estilo="resumido">` en RUI,
@@ -145,7 +145,7 @@ con un `grep` que confirme que no queda el selector, la clase ni la carpeta de a
     `regla-comun.spec.ts` (no los usa nadie más).
   - Se adapta `regla-donde.spec.ts`.
 
-- [ ] **Actor.** Como «Actor» de [diseno-002.md](diseno-002.md):
+- [✅] **Actor.** Como «Actor» de [diseno-002.md](diseno-002.md):
   - `core/spec/modelo.ts` exporta `type Actor = SpecActor & { puede: string[] }`.
   - `features/actor/componentes/actor-ficha` → `actor`, clase `ActorArtefacto` (`Artefacto<Actor>`),
     selector `mlt-actor`.
@@ -158,7 +158,7 @@ con un `grep` que confirme que no queda el selector, la clase ni la carpeta de a
     nombre (`resumido`), cómo se identifica (`identifica`) y casos de uso (`<mlt-ref>`).
   - `actor-pagina` usa `<mlt-actor [artefacto]>`; se adapta `actor-pagina.spec.ts`.
 
-- [ ] **Comprobación en el navegador.** Con el back arrancado sobre la especificación de ejemplo
+- [✅] **Comprobación en el navegador.** Con el back arrancado sobre la especificación de ejemplo
       (`/human-markdown/back/test/fixtures/banco-cuentas/spec.md`) y el front compilado, con el skill
       `playwright-cli`, hacer capturas y mirarlas:
   - La vista Requisitos en tablas por prioridad, y `/requisitos/R-01` destaca su fila.

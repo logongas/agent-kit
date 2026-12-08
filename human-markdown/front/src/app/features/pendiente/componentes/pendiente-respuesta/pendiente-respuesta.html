@@ -1,0 +1,25 @@
+@if (decision()) {
+  <mlt-nota>{{ aviso() }}</mlt-nota>
+} @else {
+  @if (!esPregunta() && !escribiendo()) {
+    <div class="c-pendiente-respuesta__acciones l-flex l-flex--wrap l-flex--justify-content-flex-end l-flex--gap-3">
+      <button matButton="outlined" type="button" [disabled]="enviando()" (click)="confirmar()">Confirmar</button>
+      <button matButton="outlined" type="button" [disabled]="enviando()" (click)="corregir()">Corregir</button>
+    </div>
+  }
+  @if (campoVisible()) {
+    <mlt-campo-edicion
+      [tipo]="'area'"
+      [filas]="2"
+      [(valor)]="texto"
+      [etiqueta]="esPregunta() ? 'Tu respuesta…' : 'Cómo debe ser en realidad…'"
+      (enviar)="enviarTexto()"
+    />
+    <div class="c-pendiente-respuesta__acciones l-flex l-flex--wrap l-flex--justify-content-flex-end l-flex--gap-3">
+      <button matButton="filled" type="button" [disabled]="!texto().trim() || enviando()" (click)="enviarTexto()">
+        {{ esPregunta() ? 'Enviar respuesta' : 'Enviar corrección' }}
+      </button>
+    </div>
+  }
+  <mlt-mensajes [mensajes]="errores()" />
+}

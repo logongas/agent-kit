@@ -19,7 +19,7 @@ artefacto»…) y se deja donde significa otra cosa: las dos piezas de un diálo
 maquetación (`_variables.scss`, `rejilla.ts`, `dos-paneles.ts`, `etiqueta-seccion.scss`) y las del
 boceto (`wireframe*.scss`). `grep -i pieza` también encuentra «empieza».
 
-- [ ] **La cabecera fija de los diálogos de ficha.** Todo junto, porque quitar los tokens de
+- [✅] **La cabecera fija de los diálogos de ficha.** Todo junto, porque quitar los tokens de
       `mlt-dialogo` sin cambiar los diálogos rompe el build. Como «La cabecera fija en los diálogos
       de ficha» de [diseno-004.md](diseno-004.md):
   - `mlt-dialogo` (`shared/ui/componentes/dialogo`): input `sinCabecera` (boolean con
@@ -42,13 +42,13 @@ boceto (`wireframe*.scss`). `grep -i pieza` también encuentra «empieza».
     los de marco, radio y sombra de hoy. El `ariaLabel` y el título no cambian. Se adaptan sus
     specs (la X está en la cabecera de la ficha y cierra el diálogo).
 
-- [ ] **«Pieza» en lo que ve la persona.**
+- [✅] **«Pieza» en lo que ve la persona.**
   - `features/progreso/componentes/progreso-total/progreso-total.html`: «de N piezas por revisar» →
     «de N artefactos por revisar», y su spec.
   - `features/progreso/paginas/progreso-pagina/progreso-pagina.html`: «una rueda por tipo de pieza…
     Cada pieza cuenta…» → «artefacto», y su spec si lo comprueba.
 
-- [ ] **«Pieza» en el resto del front.** Como «Código y comentarios del front» de
+- [✅] **«Pieza» en el resto del front.** Como «Código y comentarios del front» de
       [diseno-004.md](diseno-004.md):
   - Comentarios: los de la lista del diseño (`core/spec/modelo.ts`, `core/spec/enlaces.ts`,
     `core/revision/revision.service.ts`, `progreso.service.ts`, `progreso-grupos.ts`,
@@ -67,7 +67,7 @@ boceto (`wireframe*.scss`). `grep -i pieza` también encuentra «empieza».
   - Hecho cuando: `grep -rn -i pieza src/` en `/human-markdown/front` solo encuentra «empieza» y
     los sentidos que se dejan.
 
-- [ ] **«Pieza» en el back, el skill y el README.**
+- [✅] **«Pieza» en el back, el skill y el README.**
   - `/human-markdown/back/schema/spec.schema.json`: la descripción de `revisado` («por cada pieza
     marcada» → «por cada artefacto marcado»).
   - `/human-markdown/README.md`: «sobre cualquier pieza».
@@ -76,7 +76,7 @@ boceto (`wireframe*.scss`). `grep -i pieza` también encuentra «empieza».
   - Hecho cuando: el back pasa `npm run lint`, `npm test`, `npm run build` y `npm run test:e2e`, y
     estos tres ficheros no tienen «pieza».
 
-- [ ] **Comprobación final.** Con el back arrancado sobre la especificación de ejemplo
+- [✅] **Comprobación final.** Con el back arrancado sobre la especificación de ejemplo
       (`/human-markdown/back/test/fixtures/banco-cuentas/spec.md`) y el front compilado, con el skill
       `playwright-cli`, hacer capturas y mirarlas:
   - El diálogo de una entidad y el de una pantalla, abiertos desde sus diagramas: al desplazar, la

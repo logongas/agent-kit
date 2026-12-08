@@ -1,0 +1,19 @@
+@if (estilo() === 'resumido') {
+  <mlt-chip-resumido [texto]="texto()" [enlace]="ruta()" [ask]="ask()" />
+} @else {
+  <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
+    <b class="c-campo__nombre">{{ artefacto().nombre }}</b>
+    @if (artefacto().tipo) {
+      <mlt-chip [mono]="true">{{ artefacto().tipo }}</mlt-chip>
+    }
+    @if (marcas()) {
+      <mlt-nota>{{ marcas() }}</mlt-nota>
+    }
+    @if (artefacto().nota) {
+      <mlt-texto-enlazado [texto]="artefacto().nota" />
+    }
+    @for (regla of reglas(); track regla.id) {
+      <mlt-ref [id]="regla.id" />
+    }
+  </div>
+}

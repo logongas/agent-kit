@@ -1,0 +1,34 @@
+// Un caso de uso. Aquí solo se viste el completo (el panel: cabecera, pestañas Flujo/Escenarios y su contenido); el resumido y el
+// solo-código son chips con su propio estilo y el host no pinta nada. El bloque es el host (`mlt-caso-uso`).
+:host {
+  // Tokens de diseño
+  --caso-uso-cabecera-margin-bottom: var(--mlt-sys-margin-4);
+  --caso-uso-titulo-margin: 0;
+  --caso-uso-escenarios-padding-top: var(--mlt-sys-padding-3);
+  --caso-uso-descripcion-padding-top: var(--mlt-sys-padding-3);
+}
+
+.c-caso-uso {
+  &__cabecera {
+    margin-bottom: var(--caso-uso-cabecera-margin-bottom);
+  }
+
+  // El título comparte fila con el check y la referencia: sin márgenes propios para que queden alineados (los redefine el padre, ver mlt-titulo)
+  &__titulo {
+    --titulo-margin-bottom: var(--caso-uso-titulo-margin);
+    --titulo-subtitulo-margin-bottom: var(--caso-uso-titulo-margin);
+  }
+
+  // El árbol ya tiene su propio desplazamiento horizontal
+  &__flujo {
+    min-width: 0;
+  }
+
+  &__escenarios {
+    padding-top: var(--caso-uso-escenarios-padding-top);
+  }
+
+  &__descripcion {
+    padding-top: var(--caso-uso-descripcion-padding-top);
+  }
+}

@@ -74,42 +74,50 @@ describe('DialogoEntidad', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('el título de la barra es el de los datos', async () => {
+  it('no pinta la cabecera del diálogo: la X está en la cabecera de la ficha', async () => {
     const fixture = await crear();
-    expect(raiz(fixture).querySelector('.c-dialogo__titulo')!.textContent).toBe('Entidad');
+    expect(raiz(fixture).querySelector('.c-dialogo__cabecera')).toBeNull();
+    expect(raiz(fixture).querySelectorAll('button[aria-label="Cerrar"]').length).toBe(1);
+    expect(raiz(fixture).querySelector('.c-ficha-entidad__cabecera button[aria-label="Cerrar"]')).not.toBeNull();
+  });
+
+  it('la X cierra el diálogo', async () => {
+    const fixture = await crear();
+    raiz(fixture).querySelector<HTMLButtonElement>('button[aria-label="Cerrar"]')!.click();
+    expect(TestBed.inject(MatDialogRef).close).toHaveBeenCalled();
   });
 
   it('pinta la ficha de la entidad', async () => {
     const fixture = await crear();
-    expect(raiz(fixture).querySelector('mlt-ficha-entidad')!.getAttribute('data-ask')).toBe('entidad Cuenta');
-    expect(raiz(fixture).querySelector('mlt-ficha-entidad h2')!.textContent!.trim()).toBe('Cuenta');
+    expect(raiz(fixture).querySelector('mlt-entidad')!.getAttribute('data-ask')).toBe('entidad Cuenta');
+    expect(raiz(fixture).querySelector('mlt-entidad h2')!.textContent!.trim()).toBe('Cuenta');
   });
 
   it('la ficha enlaza las relaciones dentro del diagrama de origen', async () => {
     const fixture = await crear();
-    const enlace = Array.from(raiz(fixture).querySelectorAll('mlt-ficha-entidad a')).find((a) => a.textContent!.includes('Movimientos'))!;
+    const enlace = Array.from(raiz(fixture).querySelectorAll('mlt-entidad a')).find((a) => a.textContent!.includes('Movimientos'))!;
     expect(enlace.getAttribute('href')).toBe('/diagramas-entidades/N%C3%BAcleo?entidad=Movimiento');
   });
 
   it('con la señal en null no pinta la ficha y no lanza', async () => {
     entidad.set(null);
     const fixture = await crear();
-    expect(raiz(fixture).querySelector('mlt-ficha-entidad')).toBeNull();
-    expect(raiz(fixture).querySelector('.c-dialogo__titulo')).not.toBeNull();
+    expect(raiz(fixture).querySelector('mlt-entidad')).toBeNull();
+    expect(raiz(fixture).querySelector('mlt-dialogo')).not.toBeNull();
   });
 
   it('al cambiar la señal cambia la ficha sin recrear el diálogo', async () => {
     const fixture = await crear();
     entidad.set(m.entidad('Movimiento')!);
     await fixture.whenStable();
-    expect(raiz(fixture).querySelector('mlt-ficha-entidad')!.getAttribute('data-ask')).toBe('entidad Movimiento');
-    expect(raiz(fixture).querySelector('mlt-ficha-entidad h2')!.textContent!.trim()).toBe('Movimiento');
+    expect(raiz(fixture).querySelector('mlt-entidad')!.getAttribute('data-ask')).toBe('entidad Movimiento');
+    expect(raiz(fixture).querySelector('mlt-entidad h2')!.textContent!.trim()).toBe('Movimiento');
   });
 
   it('al pasar a null la ficha desaparece', async () => {
     const fixture = await crear();
     entidad.set(null);
     await fixture.whenStable();
-    expect(raiz(fixture).querySelector('mlt-ficha-entidad')).toBeNull();
+    expect(raiz(fixture).querySelector('mlt-entidad')).toBeNull();
   });
 });

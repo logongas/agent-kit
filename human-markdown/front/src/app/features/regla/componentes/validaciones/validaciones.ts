@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, forwardRef } from '@angular/core';
 
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { Columna } from '../../../../shared/ui/componentes/columna/columna';
@@ -12,7 +12,7 @@ import { ReglaDonde } from '../regla-donde/regla-donde';
 /** Las validaciones (VAL) en una tabla: check, id, texto, «Si no» y ejemplos, y con `conDonde`, dónde vive cada una. Sin título; vacía no pinta nada. */
 @Component({
   selector: 'mlt-validaciones',
-  imports: [Columna, Llamada, Ref, ReglaDonde, RevisionCheck, Tabla, TextoEnlazado],
+  imports: [Columna, Llamada, Ref, forwardRef(() => ReglaDonde), RevisionCheck, Tabla, TextoEnlazado],
   templateUrl: './validaciones.html',
   styleUrl: './validaciones.scss',
 })

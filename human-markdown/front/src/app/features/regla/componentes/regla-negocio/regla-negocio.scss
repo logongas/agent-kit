@@ -1,4 +1,4 @@
-// Una regla de negocio (RN). El estilo completo ocupa las líneas que necesite; el resumido es una sola línea que se corta con puntos suspensivos.
+// Una regla de negocio (RN). Aquí solo se viste el estilo completo, que ocupa las líneas que necesite: los otros estilos son chips con el suyo.
 :host {
   display: block;
 }
@@ -8,24 +8,11 @@
   --regla-negocio-font-size: var(--mlt-sys-font-size-5);
   --regla-negocio-line-height: var(--mlt-sys-line-height-normal);
 
-  // Estado privado: por defecto, completo (el texto se parte en varias líneas)
-  --regla-negocio-privateState-texto-white-space: normal;
-  --regla-negocio-privateState-texto-overflow: visible;
-
   // Propiedades
   font-size: var(--regla-negocio-font-size);
   line-height: var(--regla-negocio-line-height);
 
   &__texto {
-    overflow: var(--regla-negocio-privateState-texto-overflow);
     overflow-wrap: anywhere;
-    text-overflow: ellipsis;
-    white-space: var(--regla-negocio-privateState-texto-white-space);
-  }
-
-  // Modificadores
-  &--resumido {
-    --regla-negocio-privateState-texto-white-space: nowrap;
-    --regla-negocio-privateState-texto-overflow: hidden;
   }
 }

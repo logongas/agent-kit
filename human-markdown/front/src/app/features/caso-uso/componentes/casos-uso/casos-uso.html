@@ -1,0 +1,27 @@
+@if (artefactos().length) {
+  <mlt-tabla [datos]="artefactos()" [conTarjeta]="false" [idFila]="idFila" [askFila]="askFila">
+    <mlt-columna campo="check" titulo="">
+      <ng-template let-caso><mlt-revision-check [clave]="caso.id" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="id" titulo="Id">
+      <ng-template let-caso><mlt-caso-uso [artefacto]="caso" estilo="solo-codigo" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="nombre" titulo="Caso de uso" />
+    <mlt-columna campo="actor" titulo="Actor">
+      <ng-template let-caso>
+        <div class="l-flex l-flex--wrap l-flex--gap-2">
+          @for (actor of actoresDe(caso); track actor.nombre) {
+            <mlt-actor [artefacto]="actor" estilo="resumido" />
+          }
+        </div>
+      </ng-template>
+    </mlt-columna>
+    <mlt-columna campo="requisitos" titulo="Requisitos">
+      <ng-template let-caso>
+        @for (id of caso.requisitos; track $index) {
+          <mlt-ref [id]="id" />
+        }
+      </ng-template>
+    </mlt-columna>
+  </mlt-tabla>
+}

@@ -1,5 +1,5 @@
 <ng-template #tabla>
-  <table mat-table class="c-tabla" [dataSource]="datos()">
+  <table mat-table class="c-tabla" [dataSource]="datos()" [trackBy]="seguirFila">
     @for (columna of columnas(); track columna) {
       <ng-container [matColumnDef]="columna.campo()">
         <th mat-header-cell *matHeaderCellDef
@@ -29,7 +29,7 @@
         [attr.tabindex]="pulsable() ? 0 : null"
         (click)="pulsar(fila)"
         (keydown.enter)="pulsar(fila)"
-        (keydown.space)="pulsar(fila); $event.preventDefault()"></tr>
+        (keydown.space)="pulsarConEspacio(fila, $event)"></tr>
   </table>
 </ng-template>
 

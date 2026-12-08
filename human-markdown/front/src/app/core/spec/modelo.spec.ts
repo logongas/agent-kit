@@ -35,9 +35,9 @@ function jsonMinimo(): SpecJson {
           restricciones: [{ id: 'RES-01', texto: 'El saldo no es negativo', campo: 'saldo', requisitos: ['R-05'] }],
           calculados: [{ id: 'CC-01', texto: 'saldo', calculo: 'suma' }],
           operaciones: [
-            { nombre: 'Crear', actor: 'Cliente', requisitos: ['R-01'], valida: [{ id: 'VAL-01', texto: 'IBAN válido', campo: 'iban' }] },
+            { nombre: 'Crear', actor: 'Cliente', actores: ['Cliente'], requisitos: ['R-01'], valida: [{ id: 'VAL-01', texto: 'IBAN válido', campo: 'iban' }] },
             { nombre: 'Borrar', noSePermite: 'Nunca se borra' },
-            { nombre: 'Cerrar', actor: 'Cliente', hace: [{ id: 'RN-01', texto: 'Cierra la cuenta', requisitos: ['R-04'] }] },
+            { nombre: 'Cerrar', actor: 'Cliente', actores: ['Cliente'], hace: [{ id: 'RN-01', texto: 'Cierra la cuenta', requisitos: ['R-04'] }] },
           ],
         },
         {
@@ -45,8 +45,8 @@ function jsonMinimo(): SpecJson {
           campos: [{ nombre: 'importe', tipo: 'decimal' }],
           relaciones: [{ verbo: 'sale de', cardinalidad: '1', destino: 'Cuenta' }],
           operaciones: [
-            { nombre: 'Enviar', actor: 'Cliente', envia: { campos: ['importe'], nota: 'solo el importe' } },
-            { nombre: 'Revisar', actor: 'Banco' },
+            { nombre: 'Enviar', actor: 'Cliente', actores: ['Cliente'], envia: { campos: ['importe'], nota: 'solo el importe' } },
+            { nombre: 'Revisar', actor: 'Banco', actores: ['Banco'] },
           ],
         },
       ],
@@ -66,6 +66,7 @@ function jsonMinimo(): SpecJson {
         id: 'CU-01',
         nombre: 'Cerrar cuenta',
         actor: 'Cliente',
+        actores: ['Cliente'],
         requisitos: ['R-04'],
         pantallas: ['P-01', 'P-02'],
         pasos: [
@@ -76,8 +77,8 @@ function jsonMinimo(): SpecJson {
         alternativas: [{ n: '1b', texto: 'Saldo pendiente -> P-01 muestra error', pantalla: 'P-01', ocurreEn: 'P-01', reglas: ['RES-01'] }],
         escenarios: [{ id: 'ESC-01', nombre: 'Feliz', tipo: 'feliz', prueba: ['RN-01'], pasos: [], espera: [{ texto: 'Cerrada' }] }],
       },
-      { id: 'CU-02', nombre: 'Supervisar', actor: 'Banco', pantallas: ['P-01'], pasos: [{ n: '1', texto: 'Ve la lista', pantalla: 'P-01' }] },
-      { id: 'CU-03', nombre: 'Consultar', actor: 'Cliente', pantallas: ['P-01'], pasos: [] },
+      { id: 'CU-02', nombre: 'Supervisar', actor: 'Banco', actores: ['Banco'], pantallas: ['P-01'], pasos: [{ n: '1', texto: 'Ve la lista', pantalla: 'P-01' }] },
+      { id: 'CU-03', nombre: 'Consultar', actor: 'Cliente', actores: ['Cliente'], pantallas: ['P-01'], pasos: [] },
     ],
     pantallas: {
       lista: [
@@ -188,6 +189,23 @@ describe('Especificacion · índices y búsquedas', () => {
     expect(m.escenariosDe('CU-02')).toEqual([]);
     expect(ids(m.escenariosDeRegla('RN-01'))).toEqual(['ESC-01']);
     expect(m.escenariosDeRegla('VAL-01')).toEqual([]);
+  });
+
+  it('cada campo sabe de qué entidad es', () => {
+    expect(m.entidades.map((e) => e.campos.map((c) => c.entidad))).toEqual([['Cuenta', 'Cuenta', 'Cuenta'], ['Transferencia']]);
+  });
+
+  it('campoMencionado devuelve el campo de la entidad', () => {
+    expect(m.campoMencionado('Cuenta', 'saldo')).toBe(m.entidad('Cuenta')!.campos[1]);
+    expect(m.campoMencionado('Transferencia', 'importe')).toBe(m.entidad('Transferencia')!.campos[0]);
+  });
+
+  it.each([
+    ['una relación', 'Transferencia', 'cuenta'],
+    ['un campo de otra entidad', 'Transferencia', 'saldo'],
+    ['de una entidad que no existe', 'Nada', 'saldo'],
+  ])('campoMencionado de %s devuelve uno solo con la entidad y el nombre', (_caso, entidad, nombre) => {
+    expect(m.campoMencionado(entidad, nombre)).toMatchObject({ entidad, nombre, tipo: '', mods: [], nota: '', obligatorio: false, calculado: false });
   });
 
   it('reglasDe filtra por entidad y campo; reglasExtraDe quita las que ya están en la nota', () => {
@@ -358,6 +376,34 @@ describe('Especificacion · actores', () => {
     expect(keys(v.operacionesSueltasDeActor('Cliente'))).toContain('Transferencia.Enviar');
   });
 
+  it('casosDeActor y operacionesSueltasDeActor miran `actores`: un `actor` que vale por dos sale en los dos', () => {
+    const dos = ['Cliente particular', 'Cliente empresa'];
+    const v = crear((j) => {
+      j.actores = dos.map((nombre) => ({ nombre, icono: 'persona' as const }));
+      j.casosUso.forEach((c) => (c.actores = c.actor === 'Cliente' ? dos : []));
+      j.datos.entidades.flatMap((e) => e.operaciones ?? []).forEach((o) => {
+        if (o.actor === 'Cliente') o.actores = dos;
+      });
+    });
+    for (const nombre of dos) {
+      expect(ids(v.casosDeActor(nombre)), nombre).toEqual(['CU-01', 'CU-03']);
+      expect(keys(v.operacionesSueltasDeActor(nombre)), nombre).toEqual(['Cuenta.Crear', 'Transferencia.Enviar']);
+    }
+    // el texto de `actor` no es el nombre de ningún actor
+    expect(v.casosDeActor('Cliente')).toEqual([]);
+    expect(v.operacionesSueltasDeActor('Cliente')).toEqual([]);
+  });
+
+  it('actoresDe da los actores declarados con esos nombres, en ese orden, y se salta el que no está', () => {
+    expect(m.actoresDe(['Banco', 'Nadie', 'Cliente']).map((a) => a.nombre)).toEqual(['Banco', 'Cliente']);
+    expect(m.actoresDe([])).toEqual([]);
+  });
+
+  it('las operaciones no permitidas y las implícitas no tienen actores', () => {
+    expect(m.accion('Cuenta', 'Borrar')!.actores).toEqual([]);
+    expect(m.operacionesDe('Cuenta').find((o) => o.implicita)!.actores).toEqual([]);
+  });
+
   it('los actores llevan `puede` siempre como lista', () => {
     expect(m.actores.find((a) => a.nombre === 'Sistema')!.puede).toEqual([]);
   });
@@ -480,14 +526,14 @@ describe('Especificacion · diagramasDe', () => {
 describe('Especificacion · revisables', () => {
   const m = crear();
 
-  it('hay un revisable por pieza y los hijos referencian a otros', () => {
+  it('hay un revisable por artefacto y los hijos referencian a otros', () => {
     for (const k of ['seccion:Resumen', 'actor:Cliente', 'R-01', 'RES-01', 'entidad:Cuenta', 'accion:Cuenta.Crear', 'estados:Cuenta', 'P-01', 'CU-01', 'flujo:CU-01', 'ESC-01', 'diagrama:entidades', 'diagrama:pantallas', 'diagrama:entidades/Cuentas']) {
       expect(m.revisables.has(k), k).toBe(true);
     }
     expect(m.revisables.get('CU-01')!.hijos).toEqual(['flujo:CU-01', 'ESC-01']);
   });
 
-  it('la huella cambia cuando cambia el contenido de la pieza', () => {
+  it('la huella cambia cuando cambia el contenido del artefacto', () => {
     const otro = crear((j) => {
       j.requisitos[0].texto = 'Otro texto';
     });
@@ -522,6 +568,22 @@ describe('Especificacion · revisables', () => {
     expect(otro.revisables.get('CU-01')!.huella).toBe(m.revisables.get('CU-01')!.huella);
     expect(otro.revisables.get('ESC-01')!.huella).toBe(conEscenario.revisables.get('ESC-01')!.huella);
     expect(otro.revisables.get('flujo:CU-01')!.huella).not.toBe(m.revisables.get('flujo:CU-01')!.huella);
+  });
+
+  it('los `actores` (los calcula el back) no cuentan en ninguna huella', () => {
+    const huellas = (e: Especificacion) => [...e.revisables.values()].map((r) => [r.key, r.huella]);
+    const sin = crear((j) => {
+      j.casosUso.forEach((c) => delete (c as Partial<typeof c>).actores);
+      j.datos.entidades.flatMap((e) => e.operaciones ?? []).forEach((o) => delete o.actores);
+    });
+    const otros = crear((j) => {
+      j.casosUso.forEach((c) => (c.actores = ['Banco', 'Sistema']));
+      j.datos.entidades.flatMap((e) => e.operaciones ?? []).forEach((o) => {
+        if (o.noSePermite === undefined) o.actores = ['Banco', 'Sistema'];
+      });
+    });
+    expect(huellas(m)).toEqual(huellas(sin));
+    expect(huellas(otros)).toEqual(huellas(sin));
   });
 
   it('las acciones que declara la pantalla cuentan en su huella y lo dice el texto del check', () => {

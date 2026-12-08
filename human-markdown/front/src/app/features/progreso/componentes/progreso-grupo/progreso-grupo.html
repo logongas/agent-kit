@@ -6,8 +6,8 @@
         <mlt-progreso-rueda [valor]="tipo.cuenta.ok" [total]="tipo.cuenta.total" [titulo]="textoProgreso(tipo.cuenta)" />
         <mlt-nota class="c-progreso-grupo__nombre">{{ tipo.nombre }}</mlt-nota>
         @if (tipo.cuenta.cambio > 0) {
-          <mlt-chip [tono]="'aviso'" [tamano]="'pequeno'" [titulo]="'Las revisaste, pero han cambiado desde entonces'">
-            ⚠ {{ cuantos(tipo.cuenta.cambio, 'cambiada') }}
+          <mlt-chip [tono]="'aviso'" [tamano]="'pequeno'" [titulo]="'Los revisaste, pero han cambiado desde entonces'">
+            ⚠ {{ cuantos(tipo.cuenta.cambio, 'cambiado') }}
           </mlt-chip>
         }
       </a>

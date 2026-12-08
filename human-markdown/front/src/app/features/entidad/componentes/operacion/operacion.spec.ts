@@ -1,18 +1,45 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import { SpecJson } from '../../../../api/spec/spec.model';
 import { RevisionService } from '../../../../core/revision/revision.service';
-import { Operacion, Regla } from '../../../../core/spec/modelo';
+import { Especificacion, Operacion, Regla } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
 import { Artefacto } from '../../../../shared/common/artefacto/artefacto';
 import { OperacionFicha } from './operacion';
+
+const jsonVacio: SpecJson = {
+  formato: 'human-spec/spec@1',
+  meta: { proyecto: 'Banco', modulo: 'Cuentas' },
+  titulo: 'Banco',
+  resumen: '',
+  problema: '',
+  actores: [],
+  requisitos: [],
+  datos: { entidades: [] },
+  casosUso: [],
+  pantallas: { lista: [] },
+};
 
 const revisionFalsa = {
   has: () => true,
   estado: () => 'no',
-  que: (k: string) => `la pieza ${k}`,
+  que: (k: string) => `el artefacto ${k}`,
   fecha: () => '2026-12-01',
   progreso: () => ({ hechos: 0, total: 1 }),
   toggle: () => undefined,
+};
+
+/** Lo que usa la operación del modelo: sus actores y el campo que nombra su «Puede enviar». */
+const specFalsa = {
+  m: new Especificacion({
+    ...jsonVacio,
+    actores: [
+      { nombre: 'Cliente', icono: 'persona' },
+      { nombre: 'Gestor', icono: 'persona' },
+    ],
+    datos: { entidades: [{ nombre: 'Cuenta', campos: [{ nombre: 'titular', tipo: 'texto' }] }] },
+  }),
 };
 
 const regla = (id: string, tipo: Regla['tipo']): Regla => ({ id, tipo, texto: `Texto ${id}`, ejemplos: [], requisitos: [], raw: { id, texto: '' } });
@@ -23,6 +50,7 @@ function operacion(parcial: Partial<Operacion> = {}): Operacion {
     entidad: 'Cuenta',
     nombre: 'Crear',
     actor: '',
+    actores: [],
     requisitos: [],
     enviaCampos: [],
     enviaNota: '',
@@ -40,7 +68,7 @@ describe('OperacionFicha', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [OperacionFicha],
-      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }],
+      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
     }).compileComponents();
   });
 
@@ -91,7 +119,7 @@ describe('OperacionFicha', () => {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
         imports: [OperacionFicha],
-        providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }],
+        providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
       }).compileComponents();
       expect(titulo(await crear(operacion(), { conEntidad: true }))).toBe('Cuenta › Crear');
     });
@@ -105,10 +133,20 @@ describe('OperacionFicha', () => {
       expect(raiz(await crear(operacion())).querySelector('.c-operacion__actor')).toBeNull();
     });
 
-    it('con actor lo pinta', async () => {
-      const actor = raiz(await crear(operacion({ actor: 'Cliente' }))).querySelector('.c-operacion__actor')!;
-      expect(actor.textContent).toContain('👤');
-      expect(actor.textContent).toContain('Cliente');
+    it('pinta el 👤 fuera de los chips y un chip por actor que lleva a él', async () => {
+      const fixture = await crear(operacion({ actor: 'Cliente, Gestor', actores: ['Cliente', 'Gestor'] }));
+      const actor = raiz(fixture).querySelector('.c-operacion__actor')!;
+      expect(actor.firstChild!.textContent!.trim()).toBe('👤');
+      const chips = Array.from(actor.querySelectorAll('mlt-actor a'));
+      expect(chips.map((c) => c.querySelector('.c-chip-resumido__texto')!.textContent)).toEqual(['Cliente', 'Gestor']);
+      expect(chips.map((c) => c.getAttribute('href'))).toEqual(['/actores/Cliente', '/actores/Gestor']);
+      expect(chips.some((c) => c.textContent!.includes('👤'))).toBe(false);
+    });
+
+    it('un nombre que no es ningún actor se salta', async () => {
+      const fixture = await crear(operacion({ actor: 'Nadie, Gestor', actores: ['Nadie', 'Gestor'] }));
+      const chips = Array.from(raiz(fixture).querySelectorAll('mlt-actor a'));
+      expect(chips.map((c) => c.getAttribute('href'))).toEqual(['/actores/Gestor']);
     });
 
     it('pinta una referencia por requisito', async () => {
@@ -129,12 +167,14 @@ describe('OperacionFicha', () => {
       expect(raiz(fixture).textContent).not.toContain('Puede enviar');
     });
 
-    it('con envía pinta un chip mono por campo', async () => {
+    it('con envía pinta el chip de cada campo, que lleva a la entidad (también si es una relación)', async () => {
       const fixture = await crear(operacion({ tieneEnvia: true, enviaCampos: ['titular', 'saldo'] }));
       const nota = raiz(fixture).querySelector('mlt-nota')!;
       expect(nota.textContent).toContain('Puede enviar:');
-      expect(Array.from(nota.querySelectorAll('mlt-chip')).map((c) => c.textContent!.trim())).toEqual(['titular', 'saldo']);
-      expect(nota.querySelectorAll('.c-chip--mono').length).toBe(2);
+      const campos = Array.from(nota.querySelectorAll('mlt-campo a'));
+      expect(campos.map((c) => c.querySelector('.c-chip-resumido__texto')!.textContent)).toEqual(['titular', 'saldo']);
+      expect(campos.map((c) => c.getAttribute('href'))).toEqual(['/entidades/Cuenta', '/entidades/Cuenta']);
+      expect(campos.map((c) => c.getAttribute('data-ask'))).toEqual(['campo titular de Cuenta', 'campo saldo de Cuenta']);
       expect(nota.textContent).not.toContain('nada');
     });
 
@@ -147,14 +187,14 @@ describe('OperacionFicha', () => {
       const fixture = await crear(operacion({ tieneEnvia: true }));
       const nota = raiz(fixture).querySelector('mlt-nota')!;
       expect(nota.textContent).toContain('nada');
-      expect(nota.querySelectorAll('mlt-chip').length).toBe(0);
+      expect(nota.querySelectorAll('mlt-campo').length).toBe(0);
     });
 
     it('con envía sin campos y con nota pinta «nada — nota»', async () => {
       const fixture = await crear(operacion({ tieneEnvia: true, enviaNota: 'todos los datos los pone el banco' }));
       const nota = raiz(fixture).querySelector('mlt-nota')!;
       expect(nota.textContent!.replace(/\s+/g, ' ').trim()).toBe('Puede enviar: nada — todos los datos los pone el banco');
-      expect(nota.querySelectorAll('mlt-chip').length).toBe(0);
+      expect(nota.querySelectorAll('mlt-campo').length).toBe(0);
     });
 
     it('pinta las validaciones y las reglas que hace en sus tablas, cada una con su título encima', async () => {
@@ -247,7 +287,7 @@ describe('OperacionFicha', () => {
     });
 
     it('no pinta actor, requisitos, reglas ni la nota de sin reglas', async () => {
-      const fixture = await crear(operacion({ no: 'x', actor: 'Cliente', requisitos: ['R-01'], valida: [regla('VAL-01', 'VAL')] }));
+      const fixture = await crear(operacion({ no: 'x', actor: 'Cliente', actores: ['Cliente'], requisitos: ['R-01'], valida: [regla('VAL-01', 'VAL')] }));
       expect(raiz(fixture).querySelector('.c-operacion__actor')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-ref')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-validaciones')).toBeNull();
@@ -259,15 +299,24 @@ describe('OperacionFicha', () => {
   describe('estilo resumido', () => {
     const enlace = (f: { nativeElement: unknown }) => raiz(f).querySelector('a')!;
     const resumida = (o: Operacion, entradas: Record<string, unknown> = {}) => crear(o, { estilo: 'resumido', ...entradas });
+    /** El texto del chip, sin el nombre del icono de la flecha, que `mat-icon` pone como texto. */
+    const texto = (f: { nativeElement: unknown }) => enlace(f).querySelector('.c-chip-resumido__texto')!.textContent!.trim();
 
     it('pinta solo el chip «Entidad › Operación», sin tarjeta, check ni reglas', async () => {
-      const fixture = await resumida(operacion({ actor: 'Cliente', requisitos: ['R-01'], valida: [regla('VAL-01', 'VAL')] }));
-      expect(raiz(fixture).querySelectorAll('mlt-chip').length).toBe(1);
-      expect(enlace(fixture).textContent!.trim()).toBe('Cuenta › Crear');
-      expect(raiz(fixture).textContent!.trim()).toBe('Cuenta › Crear');
+      const fixture = await resumida(operacion({ actor: 'Cliente', actores: ['Cliente'], requisitos: ['R-01'], valida: [regla('VAL-01', 'VAL')] }));
+      expect(raiz(fixture).querySelectorAll('mlt-chip-resumido').length).toBe(1);
+      expect(texto(fixture)).toBe('Cuenta › Crear');
+      expect(raiz(fixture).textContent!.replace('arrow_forward', '').trim()).toBe('Cuenta › Crear');
       expect(raiz(fixture).querySelector('mlt-tarjeta')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-revision-check')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-validaciones')).toBeNull();
+    });
+
+    it('lleva la flecha, el tono neutro y no recorta el texto', async () => {
+      const fixture = await resumida(operacion());
+      expect(enlace(fixture).querySelector('mat-icon')!.textContent).toContain('arrow_forward');
+      expect(enlace(fixture).classList.contains('c-chip--neutro')).toBe(true);
+      expect(raiz(fixture).querySelector('mlt-chip-resumido')!.classList.contains('c-chip-resumido--recortado')).toBe(false);
     });
 
     it('enlaza a la ficha de la entidad', async () => {
@@ -287,12 +336,16 @@ describe('OperacionFicha', () => {
     });
 
     it('lleva siempre la entidad, sin conEntidad', async () => {
-      expect(enlace(await resumida(operacion(), { conEntidad: false })).textContent!.trim()).toBe('Cuenta › Crear');
+      expect(texto(await resumida(operacion(), { conEntidad: false }))).toBe('Cuenta › Crear');
     });
 
     it('una operación que no se permite también es el chip', async () => {
       const fixture = await resumida(operacion({ no: 'las cuentas no se borran' }));
-      expect(enlace(fixture).textContent!.trim()).toBe('Cuenta › Crear');
+      expect(texto(fixture)).toBe('Cuenta › Crear');
+      expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Cuenta');
+      expect(enlace(fixture).querySelector('mat-icon')!.textContent).toContain('arrow_forward');
+      expect(raiz(fixture).querySelector('[id]')).toBeNull();
+      expect(raiz(fixture).querySelector('[data-ask]')).toBeNull();
       expect(raiz(fixture).textContent).not.toContain('no se permite');
     });
 
@@ -300,7 +353,7 @@ describe('OperacionFicha', () => {
       const fixture = await resumida(operacion());
       fixture.componentRef.setInput('artefacto', operacion({ key: 'Movimiento.Ver', entidad: 'Movimiento', nombre: 'Ver' }));
       await fixture.whenStable();
-      expect(enlace(fixture).textContent!.trim()).toBe('Movimiento › Ver');
+      expect(texto(fixture)).toBe('Movimiento › Ver');
       expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Movimiento');
     });
   });

@@ -1,0 +1,33 @@
+@if (filas().length) {
+  <mlt-tabla class="c-campos" [datos]="filas()" [conTarjeta]="false" [claseFila]="claseFila" [askFila]="askFila">
+    <mlt-columna campo="nombre" titulo="Campo" [destacada]="true" />
+    <mlt-columna campo="tipo" titulo="Tipo">
+      <ng-template let-fila>
+        <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
+          @if (fila.destino) {
+            <mlt-entidad [artefacto]="fila.destino" estilo="resumido" [texto]="fila.tipoTexto" [diagrama]="diagrama()" />
+          } @else if (fila.tipoEnlace) {
+            <mlt-chip [mono]="true" [enlace]="fila.tipoEnlace" [titulo]="'Ver ' + fila.tipoTexto">{{ fila.tipoTexto }}</mlt-chip>
+          } @else {
+            <mlt-chip [mono]="true">{{ fila.tipo }}</mlt-chip>
+          }
+          @if (fila.mods) {
+            <mlt-nota>{{ fila.mods }}</mlt-nota>
+          }
+        </div>
+      </ng-template>
+    </mlt-columna>
+    <mlt-columna campo="notas" titulo="Notas">
+      <ng-template let-fila>
+        <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
+          @if (fila.notas) {
+            <mlt-texto-enlazado [texto]="fila.notas" />
+          }
+          @for (regla of fila.reglasExtra; track regla) {
+            <mlt-ref [id]="regla" />
+          }
+        </div>
+      </ng-template>
+    </mlt-columna>
+  </mlt-tabla>
+}

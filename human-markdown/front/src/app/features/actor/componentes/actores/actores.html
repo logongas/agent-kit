@@ -1,0 +1,20 @@
+@if (artefactos().length) {
+  <mlt-tabla [datos]="artefactos()" [conTarjeta]="false" [askFila]="askFila">
+    <mlt-columna campo="check" titulo="">
+      <ng-template let-actor><mlt-revision-check [clave]="'actor:' + actor.nombre" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="nombre" titulo="Actor">
+      <ng-template let-actor><mlt-actor [artefacto]="actor" estilo="resumido" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="identifica" titulo="Cómo se identifica">
+      <ng-template let-actor>{{ actor.identifica }}</ng-template>
+    </mlt-columna>
+    <mlt-columna campo="casos" titulo="Casos de uso">
+      <ng-template let-actor>
+        @for (caso of casosDe(actor); track caso.id) {
+          <mlt-ref [id]="caso.id" />
+        }
+      </ng-template>
+    </mlt-columna>
+  </mlt-tabla>
+}

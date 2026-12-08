@@ -16,6 +16,7 @@ const json: SpecJson = {
       id: 'CU-01',
       nombre: 'Consultar mis cuentas',
       actor: 'Cliente',
+      actores: ['Cliente'],
       pantallas: [],
       pasos: [
         { n: '1', texto: 'Entra' },
@@ -32,11 +33,12 @@ const json: SpecJson = {
       id: 'CU-02',
       nombre: 'Abrir cuenta',
       actor: 'Cliente',
+      actores: ['Cliente'],
       pantallas: [],
       pasos: [{ n: '1', texto: 'Entra' }],
       escenarios: [{ id: 'ESC-03', nombre: 'Abre una', tipo: 'feliz', pasos: [], espera: [] }],
     },
-    { id: 'CU-03', nombre: 'Cerrar cuenta', actor: 'Cliente', pantallas: [], pasos: [] },
+    { id: 'CU-03', nombre: 'Cerrar cuenta', actor: 'Cliente', actores: ['Cliente'], pantallas: [], pasos: [] },
   ],
   pantallas: { lista: [] },
 };

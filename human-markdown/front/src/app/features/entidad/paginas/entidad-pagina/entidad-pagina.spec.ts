@@ -10,7 +10,7 @@ import { EntidadPagina } from './entidad-pagina';
 const revisionFalsa = {
   has: () => true,
   estado: () => 'no',
-  que: (k: string) => `la pieza ${k}`,
+  que: (k: string) => `el artefacto ${k}`,
   fecha: () => '2026-12-01',
   progreso: () => ({ hechos: 0, total: 1 }),
   toggle: () => undefined,
@@ -30,7 +30,7 @@ const json: SpecJson = {
         nombre: 'Cuenta',
         campos: [{ nombre: 'titular', tipo: 'texto' }],
         relaciones: [{ verbo: 'tiene', cardinalidad: '0..N', destino: 'Movimiento' }],
-        operaciones: [{ nombre: 'Crear', actor: 'Cliente' }],
+        operaciones: [{ nombre: 'Crear', actor: 'Cliente', actores: ['Cliente'] }],
       },
       { nombre: 'Movimiento', campos: [{ nombre: 'importe', tipo: 'decimal' }] },
     ],
@@ -62,7 +62,7 @@ describe('EntidadPagina', () => {
   const raiz = (f: { nativeElement: unknown }) => f.nativeElement as HTMLElement;
   const items = (f: { nativeElement: unknown }) => Array.from(raiz(f).querySelectorAll<HTMLElement>('mlt-vista-partida-item'));
   const activo = (f: { nativeElement: unknown }) => raiz(f).querySelector('.c-vista-partida-item--activo')?.getAttribute('data-key');
-  const ficha = (f: { nativeElement: unknown }) => raiz(f).querySelector('mlt-ficha-entidad');
+  const ficha = (f: { nativeElement: unknown }) => raiz(f).querySelector('mlt-entidad');
 
   beforeEach(async () => {
     await configurar();
@@ -142,7 +142,7 @@ describe('EntidadPagina sin entidades', () => {
     const fixture = TestBed.createComponent(EntidadPagina);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('mlt-ficha-entidad')).toBeNull();
+    expect(el.querySelector('mlt-entidad')).toBeNull();
     expect(el.textContent).toContain('No hay nada que mostrar.');
   });
 });

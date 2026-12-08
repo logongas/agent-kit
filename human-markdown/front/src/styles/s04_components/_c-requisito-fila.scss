@@ -1,0 +1,10 @@
+// La fila de un requisito en la tabla de `mlt-requisitos`. Es solo CSS: la `tr` la pinta `mlt-tabla` y el `.scss` del
+// componente no la alcanza.
+.c-requisito-fila {
+  // Fuera de alcance: se ve atenuada
+  &--fuera {
+    --requisito-fila-opacity-fuera: var(--mlt-sys-opacity-fuera);
+
+    opacity: var(--requisito-fila-opacity-fuera);
+  }
+}

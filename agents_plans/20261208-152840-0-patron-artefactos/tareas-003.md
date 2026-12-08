@@ -18,7 +18,7 @@ Rutas del back relativas a `/human-markdown/back/`, y las del front, a
 - La comprobación final pasa los dos lados.
 - «Pieza» no se cambia en esta parte (es de la parte 4).
 
-- [ ] **`resolverActores` en `src/conversion/actores.ts`** (back). Como «La regla, en un solo
+- [✅] **`resolverActores` en `src/conversion/actores.ts`** (back). Como «La regla, en un solo
       sitio» de [diseno-003.md](diseno-003.md):
   - Fichero nuevo con `resolverActores(texto, actores): { actores: string[]; noExisten: string[] }`
     y su comentario del diseño: cada trozo separado por comas vale por el actor con ese nombre o por
@@ -33,7 +33,7 @@ Rutas del back relativas a `/human-markdown/back/`, y las del front, a
     («Cliente» → «Cliente particular» y «Cliente empresa»), varios con comas, mayúsculas y tildes,
     sin repetir, y trozos que no existen.
 
-- [ ] **El actor `System` en la fixture** (back). Como «La especificación de ejemplo» de
+- [✅] **El actor `System` en la fixture** (back). Como «La especificación de ejemplo» de
       [diseno-003.md](diseno-003.md), en `test/fixtures/banco-cuentas/`:
   - `spec.md`: un bloque `actor` nuevo, `System`, como los demás (con su `icono` y una `nota` que
     diga que es la propia aplicación cuando hace algo sola), detrás de «VISA».
@@ -48,7 +48,7 @@ Rutas del back relativas a `/human-markdown/back/`, y las del front, a
     los demás que lean `prototipo-bloques.json` y los e2e.
   - `references/ejemplo-spec.md` del skill es un enlace a este `spec.md`: no se toca.
 
-- [ ] **La regla del actor obligatorio** (back). Como «La comprobación» de
+- [✅] **La regla del actor obligatorio** (back). Como «La comprobación» de
       [diseno-003.md](diseno-003.md), en `src/conversion/spec-semantica.service.ts`:
   - En el bucle `// ---- Acciones`, para cada operación con `a.no === undefined`:
     - sin `actor` (vacío): error en `a.linea` con «La operación E · Op no tiene actor (toda
@@ -65,7 +65,7 @@ Rutas del back relativas a `/human-markdown/back/`, y las del front, a
     declarado para lo automático (sin error). Los tests con acciones sin `actor:` (los de
     `bloque('accion', …)` y los armados a mano) llevan uno que exista.
 
-- [ ] **`actores` en `spec.json`** (back). Como «`actores` en `spec.json`» de
+- [✅] **`actores` en `spec.json`** (back). Como «`actores` en `spec.json`» de
       [diseno-003.md](diseno-003.md):
   - `src/conversion/spec.model.ts`: `SpecOperacion` gana `actores?: string[]` (la operación con
     `noSePermite` no lo lleva) y `SpecCasoUso`, `actores: string[]`.
@@ -82,7 +82,7 @@ Rutas del back relativas a `/human-markdown/back/`, y las del front, a
   - `markdown-to-spec.service.spec.ts`: `actores` en una operación y en un caso de uso, y se ajustan
     los tests con acciones sin actores declarados.
 
-- [ ] **El formato del skill.** Como «El skill» de [diseno-003.md](diseno-003.md), en
+- [✅] **El formato del skill.** Como «El skill» de [diseno-003.md](diseno-003.md), en
       `/skills/global/human-markdown/references/formato.md`:
   - Bloque `accion`: la línea «`actor`: texto libre…» pasa a «`actor`: obligatorio si la operación
     se permite; un actor que existe (o su primera palabra, o varios separados por comas), como en los
@@ -93,7 +93,7 @@ Rutas del back relativas a `/human-markdown/back/`, y las del front, a
   - `SKILL.md` no cambia en esta parte.
   - Hecho cuando: el formato dice esto y no queda «texto libre» para el actor de una acción.
 
-- [ ] **El modelo del front.** Como «El front» de [diseno-003.md](diseno-003.md):
+- [✅] **El modelo del front.** Como «El front» de [diseno-003.md](diseno-003.md):
   - `api/spec/spec.model.ts`: `actores` en `SpecOperacion` (opcional, como en el back) y en
     `SpecCasoUso`.
   - `core/spec/modelo.ts`:
@@ -107,7 +107,7 @@ Rutas del back relativas a `/human-markdown/back/`, y las del front, a
     vale por dos), y que la huella no cambia al añadir `actores`. Los mocks de `spec.json` de los
     specs que lo necesiten ganan `actores`.
 
-- [ ] **Los chips del actor** (front). Como la parte 1 («Operación», «Actor») y la parte 2 («Caso
+- [✅] **Los chips del actor** (front). Como la parte 1 («Operación», «Actor») y la parte 2 («Caso
       de uso») del diseño:
   - Operación (`features/entidad/componentes/operacion/`): `<span class="c-operacion__actor">👤
     <mlt-texto-enlazado …>` pasa a `👤` seguido de un `<mlt-actor estilo="resumido">` por cada
@@ -119,7 +119,7 @@ Rutas del back relativas a `/human-markdown/back/`, y las del front, a
   - El artefacto de `mlt-actor` se busca por nombre en `spec.m.actores`.
   - Specs: un chip por actor que enlaza a `/actores/<nombre>`, en los tres sitios.
 
-- [ ] **Comprobación final.** Con el back arrancado sobre la fixture regenerada
+- [✅] **Comprobación final.** Con el back arrancado sobre la fixture regenerada
       (`test/fixtures/banco-cuentas/`) y el front compilado, con el skill `playwright-cli`, hacer
       capturas y mirarlas:
   - El chip del actor de una operación y el de un caso de uso llevan a `/actores/<nombre>`; el

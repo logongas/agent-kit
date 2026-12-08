@@ -6,7 +6,9 @@
     <mlt-columna campo="id" titulo="Id">
       <ng-template let-regla><mlt-ref [id]="regla.id" /></ng-template>
     </mlt-columna>
-    <mlt-columna campo="campo" titulo="Campo" [destacada]="true" />
+    <mlt-columna campo="campo" titulo="Campo">
+      <ng-template let-regla><mlt-campo [artefacto]="campos().get(regla.id)!" estilo="resumido" /></ng-template>
+    </mlt-columna>
     <mlt-columna campo="cuando" titulo="Cuándo">
       <ng-template let-regla><mlt-texto-enlazado [texto]="regla.cuando" /></ng-template>
     </mlt-columna>

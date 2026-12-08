@@ -1,5 +1,5 @@
 @if (estilo() === 'resumido') {
-  <mlt-chip [enlace]="ruta()" [titulo]="tituloEnlace()">{{ artefacto().entidad }} › {{ artefacto().nombre }}</mlt-chip>
+  <mlt-chip-resumido [texto]="artefacto().entidad + ' › ' + artefacto().nombre" [enlace]="ruta()" [titulo]="tituloEnlace()" />
 } @else if (noPermitida()) {
   <mlt-tarjeta class="c-operacion c-operacion--no" [discontinua]="true" [ask]="ask()">
     <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
@@ -19,8 +19,13 @@
       <div class="l-extremo__area-izquierda l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
         <mlt-revision-check [clave]="claveRevision()" />
         <b class="c-operacion__titulo">{{ titulo() }}</b>
-        @if (artefacto().actor) {
-          <span class="c-operacion__actor">👤 <mlt-texto-enlazado [texto]="artefacto().actor" /></span>
+        @if (actores().length) {
+          <span class="c-operacion__actor l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
+            👤
+            @for (actor of actores(); track actor.nombre) {
+              <mlt-actor [artefacto]="actor" estilo="resumido" />
+            }
+          </span>
         }
       </div>
       <div class="l-extremo__area-derecha l-flex l-flex--wrap l-flex--gap-2">
@@ -35,8 +40,8 @@
     @if (artefacto().tieneEnvia) {
       <mlt-nota class="c-operacion__nota">
         Puede enviar:
-        @for (campo of artefacto().enviaCampos; track campo) {
-          <mlt-chip [mono]="true">{{ campo }}</mlt-chip>
+        @for (campo of enviados(); track campo.nombre) {
+          <mlt-campo [artefacto]="campo" estilo="resumido" />
         }
         @if (!artefacto().enviaCampos.length) {
           nada{{ artefacto().enviaNota ? ' — ' + artefacto().enviaNota : '' }}

@@ -4,17 +4,21 @@ import { provideRouter } from '@angular/router';
 
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { Regla } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
 import { Artefactos } from '../../../../shared/common/artefacto/artefactos';
 import { Restricciones } from './restricciones';
 
 const revisionFalsa = {
   has: () => true,
   estado: () => 'no',
-  que: (k: string) => `la pieza ${k}`,
+  que: (k: string) => `el artefacto ${k}`,
   fecha: () => '2026-12-01',
   progreso: () => ({ hechos: 0, total: 1 }),
   toggle: () => undefined,
 };
+
+/** Lo que usa el «Dónde» del modelo: el propietario de la regla. */
+const specFalsa = { m: { entidad: (nombre: string) => ({ nombre }) } };
 
 function regla(parcial: Partial<Regla>): Regla {
   return { id: 'RES-01', tipo: 'RES', texto: 'El saldo es suficiente', ejemplos: [], requisitos: [], raw: { id: 'RES-01', texto: '' }, ...parcial };
@@ -33,7 +37,7 @@ describe('Restricciones', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Restricciones, Anfitrion],
-      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }],
+      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
     }).compileComponents();
   });
 
@@ -123,7 +127,7 @@ describe('Restricciones', () => {
     expect(cabeceras(fixture)).toEqual([...['', 'Id', 'Restricción', 'Si no', 'Ejemplos'], 'Dónde']);
     const donde = filas(fixture)[0].querySelector('td:last-child mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
-    expect(enlace.textContent!.trim()).toBe('Cuenta');
+    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta');
     expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
     expect(Array.from(donde.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-02']);
   });

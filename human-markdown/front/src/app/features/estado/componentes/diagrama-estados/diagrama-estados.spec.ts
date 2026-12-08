@@ -142,8 +142,10 @@ describe('DiagramaEstados', () => {
       const nota = raiz(fixture).querySelector('mlt-nota')!;
       expect(nota.textContent).toContain('Se guarda en el campo');
       const enlace = nota.querySelector('a')!;
-      expect(enlace.textContent!.trim()).toBe('Cuenta.estado');
-      expect(enlace.getAttribute('href')).toContain('Cuenta');
+      expect(nota.querySelector('mlt-campo .c-chip-resumido__texto')!.textContent).toBe('Cuenta.estado');
+      expect(enlace.querySelector('mat-icon')!.textContent).toBe('arrow_forward');
+      expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+      expect(enlace.getAttribute('data-ask')).toBe('campo estado de Cuenta');
       expect(raiz(fixture).querySelector('mlt-aviso')).toBeNull();
     });
 

@@ -36,6 +36,8 @@ export interface Regla {
 }
 
 export interface Campo {
+  /** Entidad que lo tiene. */
+  entidad: string;
   nombre: string;
   /** «texto(24)», «enum(ABIERTA, CERRADA)» */
   tipo: string;
@@ -66,6 +68,8 @@ export interface Operacion {
   entidad: string;
   nombre: string;
   actor: string;
+  /** Los actores declarados a los que corresponde `actor` (los calcula el back); `[]` si no se permite. */
+  actores: string[];
   requisitos: string[];
   /** Campos que puede enviar (vacío = nada). */
   enviaCampos: string[];
@@ -112,6 +116,8 @@ export interface CasoUso {
   tipo: 'CU';
   nombre: string;
   actor: string;
+  /** Los actores declarados a los que corresponde `actor` (los calcula el back). */
+  actores: string[];
   requisitos: string[];
   pantallas: string[];
   pasos: Paso[];
@@ -226,6 +232,9 @@ export function propietarioDeRegla(r: Regla): string {
 export type Referenciable = Requisito | Regla | CasoUso | Escenario | Pantalla | Pendiente;
 type Indexado = Referenciable & { tipo: string; nombre?: string };
 
+/** Un actor de la spec, con `puede` siempre como lista. */
+export type Actor = SpecActor & { puede: string[] };
+
 export interface Revisable {
   key: string;
   que: string;
@@ -241,7 +250,7 @@ export class Especificacion {
   readonly meta;
   readonly titulo: string;
   readonly texto: { resumen: string[]; problema: string[] };
-  readonly actores: (SpecActor & { puede: string[] })[];
+  readonly actores: Actor[];
   readonly requisitos: Requisito[];
   readonly entidades: Entidad[] = [];
   readonly acciones: Operacion[] = [];
@@ -270,7 +279,7 @@ export class Especificacion {
       const entidad: Entidad = {
         nombre: e.nombre,
         descripcion: e.descripcion ?? '',
-        campos: e.campos.map(campoDe),
+        campos: e.campos.map((c) => campoDe(c, e.nombre)),
         relaciones: lista(e.relaciones).map((r) => ({ verbo: r.verbo, card: r.cardinalidad, destino: r.destino })),
         restricciones: lista(e.restricciones).map((r) => reglaDe(r, { entidad: e.nombre })),
         calculados: lista(e.calculados).map((r) => ({ ...reglaDe(r, { entidad: e.nombre }), campo: r.texto })),
@@ -283,6 +292,7 @@ export class Especificacion {
           entidad: e.nombre,
           nombre: o.nombre,
           actor: o.actor ?? '',
+          actores: o.noSePermite === undefined ? o.actores! : [],
           requisitos: lista(o.requisitos),
           enviaCampos: lista(envia?.campos),
           enviaNota: envia?.nota ?? '',
@@ -334,6 +344,7 @@ export class Especificacion {
         tipo: 'CU' as const,
         nombre: c.nombre,
         actor: c.actor,
+        actores: c.actores,
         requisitos: lista(c.requisitos),
         pantallas: lista(c.pantallas),
         pasos,
@@ -411,7 +422,7 @@ export class Especificacion {
       ...CRUD.map(
         (n) =>
           this.accion(entidad, n) ??
-          ({ entidad, nombre: n, key: `${entidad}.${n}`, implicita: true, valida: [], hace: [], requisitos: [], actor: '', alcance: '', enviaCampos: [], enviaNota: '', tieneEnvia: false, raw: null } as Operacion),
+          ({ entidad, nombre: n, key: `${entidad}.${n}`, implicita: true, valida: [], hace: [], requisitos: [], actor: '', actores: [], alcance: '', enviaCampos: [], enviaNota: '', tieneEnvia: false, raw: null } as Operacion),
       ),
       ...this.accionesDe(entidad).filter((a) => !CRUD.includes(a.nombre)),
     ];
@@ -420,6 +431,17 @@ export class Especificacion {
 
   escenariosDe = (cuId: string) => this.escenarios.filter((x) => x.caso === cuId);
   escenariosDeRegla = (id: string) => this.escenarios.filter((x) => x.prueba.includes(id));
+
+  /**
+   * El campo que se nombra en algún sitio (lo que envía una operación, lo que se calcula). Si no es un campo de la entidad
+   * (el `envia:` puede nombrar una relación), uno solo con `entidad` y `nombre`: es otro objeto en cada llamada.
+   */
+  campoMencionado(entidad: string, nombre: string): Campo {
+    return (
+      this.entidad(entidad)?.campos.find((c) => c.nombre === nombre) ??
+      { entidad, nombre, tipo: '', mods: [], nota: '', obligatorio: false, calculado: false, raw: { nombre } as SpecCampo }
+    );
+  }
 
   reglasDe = (entidad: string, campo?: string) => this.reglas.filter((r) => r.entidad === entidad && (!campo || r.campo === campo));
   reglasExtraDe = (entidad: string, c: Campo) => this.reglasDe(entidad, c.nombre).filter((r) => !c.nota.includes(r.id));
@@ -478,10 +500,15 @@ export class Especificacion {
 
   /* actores */
 
-  /** Casos de uso de un actor: los que nombra en `puede` y los suyos (`actor`), en el orden del modelo. */
+  /** Los actores declarados con esos nombres (los `actores` de una operación o un caso de uso); el que no esté se salta. */
+  actoresDe(nombres: readonly string[]): Actor[] {
+    return nombres.flatMap((nombre) => this.actores.find((a) => a.nombre === nombre) ?? []);
+  }
+
+  /** Casos de uso de un actor: los que nombra en `puede` y los suyos (`actores`), en el orden del modelo. */
   casosDeActor(nombre: string): CasoUso[] {
     const ids = new Set(lista(this.actores.find((a) => a.nombre === nombre)?.puede).filter((p) => this.byId[p]?.tipo === 'CU'));
-    return this.casos.filter((c) => c.actor === nombre || ids.has(c.id));
+    return this.casos.filter((c) => c.actores.includes(nombre) || ids.has(c.id));
   }
 
   /** Lo que el actor `puede` y no es ningún id conocido (texto libre). */
@@ -494,7 +521,7 @@ export class Especificacion {
     const lanzadas = new Set(
       this.casosDeActor(nombre).flatMap((c) => c.pasos.filter((p) => p.accion).map((p) => `${p.accion!.entidad}.${p.accion!.nombre}`)),
     );
-    return this.acciones.filter((a) => a.actor === nombre && !lanzadas.has(a.key));
+    return this.acciones.filter((a) => a.actores.includes(nombre) && !lanzadas.has(a.key));
   }
 
   /* requisitos */
@@ -549,8 +576,8 @@ export class Especificacion {
   /* ---------------------------- revisado ---------------------------- */
 
   /**
-   * Cada check cubre solo lo que está escrito en su pieza; lo que tiene su propio check va en «hijos».
-   * La huella sale del JSON de la pieza. Un diagrama mete en su huella las huellas de lo que sale en él.
+   * Cada check cubre solo lo que está escrito en su artefacto; lo que tiene su propio check va en «hijos».
+   * La huella sale del JSON del artefacto. Un diagrama mete en su huella las huellas de lo que sale en él.
    */
   private construirRevisables() {
     const R = this.revisables;
@@ -578,7 +605,7 @@ export class Especificacion {
           a.implicita || a.no
             ? `que ${a.entidad} · ${a.nombre} no se permite${a.no ? ' (y su motivo)' : ''}`
             : `la operación ${a.entidad} · ${a.nombre}: actor, qué envía, alcance y requisitos (no sus validaciones ni reglas)`,
-          a.implicita ? 'no se permite' : { ...(a.raw as object), valida: undefined, hace: undefined },
+          a.implicita ? 'no se permite' : { ...(a.raw as object), actores: undefined, valida: undefined, hace: undefined },
           [...a.valida, ...a.hace].map((r) => r.id),
         ),
       );
@@ -597,7 +624,7 @@ export class Especificacion {
     this.escenarios.forEach((x) => add(x.id, `el escenario ${x.id}: partida, pasos, lo que se espera y lo que prueba`, sinCalculadoPorElBack(x.raw)));
     this.casos.forEach((c) => {
       const scrs = [...new Set([...c.pantallas, ...c.pasos.map((p) => p.llevaA), ...c.alternativas.map((p) => p.llevaA)].filter((x): x is string => !!x))];
-      add(`flujo:${c.id}`, `el dibujo del flujo de ${c.id}`, [c.raw, ...scrs.map(h)]);
+      add(`flujo:${c.id}`, `el dibujo del flujo de ${c.id}`, [{ ...(c.raw as object), actores: undefined }, ...scrs.map(h)]);
       add(c.id, `el caso de uso ${c.id}: actor, pantallas, pasos, alternativas y operaciones que dispara (no sus reglas ni escenarios)`, sinCalculadoPorElBack(c.raw), [
         `flujo:${c.id}`,
         ...this.escenariosDe(c.id).map((x) => x.id),
@@ -633,23 +660,23 @@ function reglaDe(r: SpecRegla, owner: { entidad?: string; accion?: string; panta
   };
 }
 
-function campoDe(c: SpecCampo): Campo {
+function campoDe(c: SpecCampo, entidad: string): Campo {
   const tipo = c.tipo === 'enum' ? `enum(${lista(c.valores).join(', ')})` : c.tipo + (c.tamano != null ? `(${c.tamano})` : '');
   const mods = [c.obligatorio && 'obligatorio', c.calculado && 'calculado', c.autogenerado && 'autogenerado', c.unico && 'único', ...lista(c.condiciones)].filter(
     (x): x is string => !!x,
   );
-  return { nombre: c.nombre, tipo, mods, nota: c.nota ?? '', obligatorio: !!c.obligatorio, calculado: !!c.calculado, raw: c };
+  return { entidad, nombre: c.nombre, tipo, mods, nota: c.nota ?? '', obligatorio: !!c.obligatorio, calculado: !!c.calculado, raw: c };
 }
 
 /**
- * El JSON de un caso de uso o escenario sin el `ocurreEn` ni el `esAccion` de sus pasos, para su huella: los
- * calcula el back, no los escribe la persona, y si cambia la regla no debe invalidar lo revisado (el dibujo del
- * flujo sí los usa).
+ * El JSON de un caso de uso o escenario sin sus `actores` ni el `ocurreEn` ni el `esAccion` de sus pasos, para su
+ * huella: los calcula el back, no los escribe la persona, y si cambia la regla no debe invalidar lo revisado (el
+ * dibujo del flujo sí usa `ocurreEn` y `esAccion`).
  */
 function sinCalculadoPorElBack(raw: unknown): unknown {
   const sin = (pasos: SpecPaso[] | undefined) => pasos?.map(({ ocurreEn: _o, esAccion: _a, ...p }) => p);
   const r = raw as { pasos?: SpecPaso[]; alternativas?: SpecPaso[] };
-  return { ...r, pasos: sin(r.pasos), alternativas: sin(r.alternativas) };
+  return { ...r, actores: undefined, pasos: sin(r.pasos), alternativas: sin(r.alternativas) };
 }
 
 function pasoDe(p: SpecPaso): Paso {

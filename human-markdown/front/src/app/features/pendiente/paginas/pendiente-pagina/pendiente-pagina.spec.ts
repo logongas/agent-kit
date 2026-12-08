@@ -32,6 +32,7 @@ describe('PendientePagina', () => {
   const flash = { destacar: vi.fn() };
   const pendientesFalso = {
     decision: (): DecisionPendiente | null => null,
+    enviado: () => false,
     aviso: (d: DecisionPendiente) => `AVISO ${d.decision}`,
     marcar: vi.fn(),
   };
@@ -61,7 +62,7 @@ describe('PendientePagina', () => {
   }
 
   const raiz = (f: ComponentFixture<unknown>) => f.nativeElement as HTMLElement;
-  const filas = (f: ComponentFixture<unknown>) => [...raiz(f).querySelectorAll('mlt-pendiente-item .c-pendiente-item')].map((e) => e.getAttribute('id'));
+  const filas = (f: ComponentFixture<unknown>) => [...raiz(f).querySelectorAll('mlt-pendientes tr.c-tabla__fila')].map((e) => e.getAttribute('id'));
   const notas = (f: ComponentFixture<unknown>) => [...raiz(f).querySelectorAll('mlt-nota')].map((n) => n.textContent!.trim());
 
   describe('con supuestos y preguntas', () => {
@@ -72,7 +73,7 @@ describe('PendientePagina', () => {
       expect(fixture.componentInstance).toBeTruthy();
     });
 
-    it('pinta un mlt-pendiente-item por supuesto y por pregunta, en ese orden', async () => {
+    it('pinta una fila por supuesto y por pregunta, en ese orden', async () => {
       expect(filas(await crear())).toEqual(['S-01', 'S-02', 'Q-01']);
     });
 
@@ -85,12 +86,12 @@ describe('PendientePagina', () => {
       expect(notas(fixture)).toEqual([]);
     });
 
-    it('los supuestos y las preguntas van en tarjetas distintas', async () => {
+    it('los supuestos y las preguntas van en tablas distintas, con tarjeta', async () => {
       const fixture = await crear();
-      const tarjetas = [...raiz(fixture).querySelectorAll('mlt-tarjeta')];
+      const tarjetas = [...raiz(fixture).querySelectorAll('mlt-pendientes mat-card')];
       expect(tarjetas).toHaveLength(2);
-      expect([...tarjetas[0].querySelectorAll('.c-pendiente-item')].map((e) => e.getAttribute('id'))).toEqual(['S-01', 'S-02']);
-      expect([...tarjetas[1].querySelectorAll('.c-pendiente-item')].map((e) => e.getAttribute('id'))).toEqual(['Q-01']);
+      expect([...tarjetas[0].querySelectorAll('tr.c-tabla__fila')].map((e) => e.getAttribute('id'))).toEqual(['S-01', 'S-02']);
+      expect([...tarjetas[1].querySelectorAll('tr.c-tabla__fila')].map((e) => e.getAttribute('id'))).toEqual(['Q-01']);
     });
 
     it('con un id llama a flash con ese id', async () => {

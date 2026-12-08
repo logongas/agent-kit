@@ -1,7 +1,7 @@
 import { OpcionMenu } from '../menu-lateral/opciones-menu';
 import { ATRIBUTO_SIN_ROBOT, nombreDeVista, objetivoDeRobot, posicionDeRobot } from './robot-objetivo';
 
-/** jsdom devuelve rectángulos vacíos: se da por buena cualquier pieza salvo las marcadas con `.sin-tamano`. */
+/** jsdom devuelve rectángulos vacíos: se da por buena cualquier artefacto salvo los marcados con `.sin-tamano`. */
 const conTamano = (el: Element) => !el.classList.contains('sin-tamano');
 
 describe('objetivoDeRobot', () => {
@@ -48,7 +48,7 @@ describe('objetivoDeRobot', () => {
     expect(objetivoDeRobot(q('#s'), conTamano)).toBeNull();
   });
 
-  it('dentro de una miniatura (.c-wireframe--mini) sí devuelve la pieza', () => {
+  it('dentro de una miniatura (.c-wireframe--mini) sí devuelve el artefacto', () => {
     const q = pagina('<div data-ask="pantalla P-01" id="p"><div class="c-wireframe c-wireframe--mini"><span id="s">x</span></div></div>');
     expect(objetivoDeRobot(q('#s'), conTamano)).toBe(q('#p'));
   });
@@ -72,12 +72,12 @@ describe('objetivoDeRobot', () => {
 
   it('por defecto exige un rectángulo con ancho y alto', () => {
     const q = pagina('<div data-ask="a" id="a"><i id="i">x</i></div>');
-    const pieza = q('#a');
+    const artefacto = q('#a');
     // jsdom: rectángulo vacío
     expect(objetivoDeRobot(q('#i'))).toBeNull();
-    pieza.getBoundingClientRect = () => ({ width: 10, height: 10 }) as DOMRect;
-    expect(objetivoDeRobot(q('#i'))).toBe(pieza);
-    pieza.getBoundingClientRect = () => ({ width: 10, height: 0 }) as DOMRect;
+    artefacto.getBoundingClientRect = () => ({ width: 10, height: 10 }) as DOMRect;
+    expect(objetivoDeRobot(q('#i'))).toBe(artefacto);
+    artefacto.getBoundingClientRect = () => ({ width: 10, height: 0 }) as DOMRect;
     expect(objetivoDeRobot(q('#i'))).toBeNull();
   });
 });
@@ -85,7 +85,7 @@ describe('objetivoDeRobot', () => {
 describe('posicionDeRobot', () => {
   const ventana = { ancho: 1000, alto: 800 };
 
-  it('en el interior pone el botón en la esquina superior derecha de la pieza', () => {
+  it('en el interior pone el botón en la esquina superior derecha del artefacto', () => {
     expect(posicionDeRobot({ right: 500, top: 300 }, ventana)).toEqual({ left: 486, top: 290 });
   });
 

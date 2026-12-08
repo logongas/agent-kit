@@ -1,0 +1,53 @@
+@if (estilo() === 'resumido') {
+  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="artefacto().nombre" [enlace]="ruta()" [tono]="tono" [ask]="ask()" />
+} @else if (estilo() === 'solo-codigo') {
+  <mlt-ref [id]="artefacto().id" />
+} @else {
+  <mlt-tarjeta>
+    <div class="c-caso-uso__cabecera l-extremo">
+      <div class="l-extremo__area-izquierda l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
+        <mlt-revision-check [clave]="claveRevision()" />
+        <mlt-ref [id]="artefacto().id" />
+        <mlt-titulo class="c-caso-uso__titulo" [nivel]="2" [titulo]="artefacto().nombre" ask="nombre del caso de uso" />
+      </div>
+      <div class="l-extremo__area-derecha l-flex l-flex--wrap l-flex--gap-2">
+        @for (id of artefacto().requisitos; track $index) {
+          <mlt-ref [id]="id" />
+        }
+      </div>
+    </div>
+    <mlt-pestanas [pestanas]="pestanas()" [activa]="pestana()" (activaChange)="elegir($event)">
+      @if (pestana() === 'flujo') {
+        <div class="c-caso-uso__flujo l-flex l-flex--direction-column l-flex--gap-2">
+          <div class="c-caso-uso__revision l-flex l-flex--gap-2 l-flex--align-items-center">
+            <mlt-revision-check [clave]="'flujo:' + artefacto().id" />
+            <mlt-nota>
+              Dibujo revisado
+              <span>· Actor:@for (actor of actores(); track actor.nombre) {&ngsp;<mlt-actor [artefacto]="actor" estilo="resumido" />}</span>
+            </mlt-nota>
+          </div>
+          <mlt-caso-arbol [caso]="artefacto()" />
+        </div>
+      } @else if (pestana() === 'descripcion') {
+        <div class="c-caso-uso__descripcion">
+          <mlt-campo-edicion
+            etiqueta="Descripción del caso de uso"
+            tipo="area"
+            soloLectura
+            [filas]="filasDescripcion()"
+            [valor]="descripcion()"
+            [ask]="'descripción textual de ' + artefacto().id"
+          />
+        </div>
+      } @else {
+        <div class="c-caso-uso__escenarios l-flex l-flex--direction-column" [attr.data-ask]="askEscenarios()">
+          @if (escenarios().length) {
+            <mlt-escenarios [artefactos]="escenarios()" />
+          } @else {
+            <mlt-nota>Este caso de uso todavía no tiene escenarios.</mlt-nota>
+          }
+        </div>
+      }
+    </mlt-pestanas>
+  </mlt-tarjeta>
+}

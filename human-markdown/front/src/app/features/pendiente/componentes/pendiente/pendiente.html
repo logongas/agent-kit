@@ -1,0 +1,20 @@
+@if (estilo() === 'resumido') {
+  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="textoChip()" recortar [enlace]="ruta()" [tono]="tonoChip()" [ask]="ask()" />
+} @else if (estilo() === 'solo-codigo') {
+  <mlt-ref [id]="artefacto().id" />
+} @else {
+  <div class="c-pendiente l-flex l-flex--align-items-flex-start l-flex--gap-6" [class.c-pendiente--enviado]="enviado()" [attr.id]="idDom()" [attr.data-ask]="ask()">
+    <mlt-check [automatico]="true" [estado]="enviado() ? 'ok' : 'no'" [titulo]="tituloCheck()" />
+    <div class="c-pendiente__cuerpo l-flex l-flex--direction-column l-flex--gap-2 l-flex__area--grow l-flex__area--min0">
+      <div class="c-pendiente__texto l-flex l-flex--align-items-baseline l-flex--gap-2">
+        <mlt-ref class="l-flex__area--none" [id]="artefacto().id" />
+        @if (enviado()) {
+          <mlt-nota class="l-flex__area--grow l-flex__area--min0"><span class="c-pendiente__decidido"><mlt-texto-enlazado [texto]="artefacto().texto" /></span></mlt-nota>
+        } @else {
+          <span class="l-flex__area--grow l-flex__area--min0"><mlt-texto-enlazado [texto]="artefacto().texto" /></span>
+        }
+      </div>
+      <mlt-pendiente-respuesta [pendiente]="artefacto()" />
+    </div>
+  </div>
+}

@@ -1,21 +1,47 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, forwardRef, inject, input } from '@angular/core';
 
 import { propietarioDeRegla, Regla } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
 import { Chip } from '../../../../shared/ui/componentes/chip/chip';
+import { EntidadArtefacto } from '../../../entidad/componentes/entidad/entidad';
+import { OperacionFicha } from '../../../entidad/componentes/operacion/operacion';
+import { PantallaArtefacto } from '../../../pantalla/componentes/pantalla/pantalla';
 import { Ref } from '../../../referencia/componentes/ref/ref';
-import { rutaPropietario, tituloPropietario } from '../regla-comun';
 
-/** El «Dónde» de una regla: un chip enlazado a su propietario (entidad, operación o pantalla) y los requisitos que cubre. */
+/**
+ * El «Dónde» de una regla: su propietario (entidad, operación o pantalla) en estilo `resumido` y los requisitos que cubre.
+ * Esos tres enseñan reglas, que usan este componente: se importan entre sí, de ahí el `forwardRef`.
+ */
 @Component({
   selector: 'mlt-regla-donde',
-  imports: [Chip, Ref],
+  imports: [
+    Chip,
+    forwardRef(() => EntidadArtefacto),
+    forwardRef(() => OperacionFicha),
+    forwardRef(() => PantallaArtefacto),
+    forwardRef(() => Ref),
+  ],
   templateUrl: './regla-donde.html',
   styleUrl: './regla-donde.scss',
 })
 export class ReglaDonde {
+  private readonly spec = inject(SpecService);
+
   readonly regla = input.required<Regla>();
 
+  /** El propietario en el modelo: la pantalla de una RUI, la operación de una VAL o RN o la entidad de una RES o CC. */
+  protected readonly pantalla = computed(() => {
+    const { pantalla } = this.regla();
+    return pantalla ? this.spec.m.pantalla(pantalla) : undefined;
+  });
+  protected readonly operacion = computed(() => {
+    const { pantalla, entidad, accion } = this.regla();
+    return !pantalla && entidad && accion ? this.spec.m.accion(entidad, accion) : undefined;
+  });
+  protected readonly entidad = computed(() => {
+    const { pantalla, entidad, accion } = this.regla();
+    return !pantalla && !accion && entidad ? this.spec.m.entidad(entidad) : undefined;
+  });
+  /** Lo que se pone, sin enlace, si el propietario no está en el modelo. */
   protected readonly propietario = computed(() => propietarioDeRegla(this.regla()));
-  protected readonly ruta = computed(() => rutaPropietario(this.regla()));
-  protected readonly titulo = computed(() => tituloPropietario(this.regla()));
 }

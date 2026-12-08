@@ -3,7 +3,7 @@
     @if (campo(); as campo) {
       <mlt-nota>
         Se guarda en el campo
-        <mlt-chip [enlace]="rutaDeEntidad(entidad())">{{ entidad() }}.{{ campo }}</mlt-chip>
+        <mlt-campo [artefacto]="campo" estilo="resumido" conEntidad />
       </mlt-nota>
     } @else {
       <mlt-aviso>⚠️ {{ entidad() }} no tiene un campo enum con estos estados</mlt-aviso>

@@ -12,7 +12,7 @@ describe('RevisionCheck', () => {
   const revisionFalsa = {
     has: () => existe(),
     estado: () => estado(),
-    que: (k: string) => `la pieza ${k}`,
+    que: (k: string) => `el artefacto ${k}`,
     fecha: () => '2026-12-01',
     progreso: () => progreso(),
     toggle: (k: string) => toggle(k),
@@ -62,7 +62,7 @@ describe('RevisionCheck', () => {
   it('refleja el estado no', async () => {
     const el = boton(await crear());
     expect(el.getAttribute('aria-checked')).toBe('false');
-    expect(el.getAttribute('title')).toBe('Marcar como revisado: la pieza R-01');
+    expect(el.getAttribute('title')).toBe('Marcar como revisado: el artefacto R-01');
   });
 
   it('refleja el estado ok con su título', async () => {
@@ -70,7 +70,7 @@ describe('RevisionCheck', () => {
     const el = boton(await crear());
     expect(el.getAttribute('aria-checked')).toBe('true');
     expect(el.textContent!.trim()).toBe('✓');
-    expect(el.getAttribute('title')).toBe('✅ Revisado el 2026-12-01: la pieza R-01');
+    expect(el.getAttribute('title')).toBe('✅ Revisado el 2026-12-01: el artefacto R-01');
   });
 
   it('refleja el estado cambio con su título', async () => {
@@ -79,7 +79,7 @@ describe('RevisionCheck', () => {
     expect(el.getAttribute('aria-checked')).toBe('mixed');
     expect(el.textContent!.trim()).toBe('!');
     expect(el.getAttribute('title')).toBe(
-      '⚠️ Ha cambiado desde que lo revisaste (2026-12-01). Revisa de nuevo: la pieza R-01',
+      '⚠️ Ha cambiado desde que lo revisaste (2026-12-01). Revisa de nuevo: el artefacto R-01',
     );
   });
 
@@ -119,20 +119,20 @@ describe('RevisionCheck', () => {
     expect(raiz(fixture).hidden).toBe(false);
   });
 
-  it('con piezas dentro (total > 1) pinta el progreso al lado', async () => {
+  it('con artefactos dentro (total > 1) pinta el progreso al lado', async () => {
     const fixture = await crear();
     const progresoEl = raiz(fixture).querySelector('mlt-check mlt-revision-progreso');
     expect(progresoEl).not.toBeNull();
     expect(progresoEl!.textContent!.trim()).toBe('7/9');
   });
 
-  it('sin piezas dentro (total 1) no pinta el progreso', async () => {
+  it('sin artefactos dentro (total 1) no pinta el progreso', async () => {
     progreso.set({ hechos: 0, total: 1 });
     const fixture = await crear();
     expect(raiz(fixture).querySelector('mlt-revision-progreso')).toBeNull();
   });
 
-  it('sinTotal oculta el progreso aunque haya piezas dentro', async () => {
+  it('sinTotal oculta el progreso aunque haya artefactos dentro', async () => {
     const fixture = await crear({ sinTotal: true });
     expect(raiz(fixture).querySelector('mlt-revision-progreso')).toBeNull();
   });

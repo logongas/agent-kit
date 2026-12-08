@@ -4,17 +4,21 @@ import { provideRouter } from '@angular/router';
 
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { Regla } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
 import { Artefactos } from '../../../../shared/common/artefacto/artefactos';
 import { ReglasNegocio } from './reglas-negocio';
 
 const revisionFalsa = {
   has: () => true,
   estado: () => 'no',
-  que: (k: string) => `la pieza ${k}`,
+  que: (k: string) => `el artefacto ${k}`,
   fecha: () => '2026-12-01',
   progreso: () => ({ hechos: 0, total: 1 }),
   toggle: () => undefined,
 };
+
+/** Lo que usa el «Dónde» del modelo: el propietario de la regla. */
+const specFalsa = { m: { accion: (entidad: string, nombre: string) => ({ entidad, nombre }) } };
 
 function regla(parcial: Partial<Regla>): Regla {
   return { id: 'RN-01', tipo: 'RN', texto: 'El saldo es suficiente', ejemplos: [], requisitos: [], raw: { id: 'RN-01', texto: '' }, ...parcial };
@@ -33,7 +37,7 @@ describe('ReglasNegocio', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [ReglasNegocio, Anfitrion],
-      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }],
+      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
     }).compileComponents();
   });
 
@@ -120,7 +124,7 @@ describe('ReglasNegocio', () => {
     expect(cabeceras(fixture)).toEqual([...['', 'Id', 'Regla', 'Ejemplos'], 'Dónde']);
     const donde = filas(fixture)[0].querySelector('td:last-child mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
-    expect(enlace.textContent!.trim()).toBe('Cuenta › Crear');
+    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › Crear');
     expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
     expect(Array.from(donde.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-02']);
   });

@@ -1,0 +1,35 @@
+@if (estilo() === 'resumido') {
+  <mlt-chip-resumido [texto]="artefacto().nombre" [enlace]="ruta()" [ask]="ask()" />
+} @else {
+  <div class="c-actor l-flex l-flex--direction-column l-flex--gap-4" [attr.data-ask]="ask()">
+    <div class="c-actor__cabecera l-flex l-flex--gap-4 l-flex--align-items-center">
+      <mlt-revision-check [clave]="claveRevision()" />
+      <mlt-titulo class="c-actor__titulo" [nivel]="2" [titulo]="artefacto().nombre" />
+    </div>
+    @if (hayDescripcion()) {
+      <mlt-nota>
+        @for (parte of descripcion(); track $index) {
+          {{ parte }}
+          @if (!$last || artefacto().nota) {
+            ·
+          }
+        }
+        @if (artefacto().nota) {
+          <mlt-texto-enlazado [texto]="artefacto().nota" />
+        }
+      </mlt-nota>
+    }
+    @if (casos().length || operaciones().length) {
+      <ul class="c-actor__lista l-flex l-flex--direction-column l-flex--gap-2">
+        @for (caso of casos(); track caso.id) {
+          <li><mlt-caso-uso [artefacto]="caso" estilo="resumido" /></li>
+        }
+        @for (operacion of operaciones(); track operacion.key) {
+          <li><mlt-operacion [artefacto]="operacion" estilo="resumido" /></li>
+        }
+      </ul>
+    } @else {
+      <mlt-nota>Este actor no tiene casos de uso.</mlt-nota>
+    }
+  </div>
+}

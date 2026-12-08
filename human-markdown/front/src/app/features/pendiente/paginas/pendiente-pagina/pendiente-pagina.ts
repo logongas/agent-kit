@@ -3,14 +3,13 @@ import { Component, effect, inject, input } from '@angular/core';
 import { FlashService } from '../../../../core/navegacion/flash.service';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { Nota } from '../../../../shared/ui/componentes/nota/nota';
-import { Tarjeta } from '../../../../shared/ui/componentes/tarjeta/tarjeta';
 import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
 import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
-import { PendienteItem } from '../../componentes/pendiente-item/pendiente-item';
+import { Pendientes } from '../../componentes/pendientes/pendientes';
 
 /** Vista Pendiente: los supuestos y las preguntas abiertas; con `:id` destaca la fila de ese `S-nn` o `Q-nn`. */
 @Component({
-  imports: [Pagina, Titulo, Tarjeta, Nota, PendienteItem],
+  imports: [Pagina, Titulo, Nota, Pendientes],
   templateUrl: './pendiente-pagina.html',
 })
 export class PendientePagina {

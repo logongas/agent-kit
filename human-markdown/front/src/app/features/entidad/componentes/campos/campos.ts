@@ -1,0 +1,38 @@
+import { Component, computed, forwardRef, inject, input } from '@angular/core';
+
+import { Campo, Entidad } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
+import { Artefactos } from '../../../../shared/common/artefacto/artefactos';
+import { Chip } from '../../../../shared/ui/componentes/chip/chip';
+import { Columna } from '../../../../shared/ui/componentes/columna/columna';
+import { Nota } from '../../../../shared/ui/componentes/nota/nota';
+import { Tabla } from '../../../../shared/ui/componentes/tabla/tabla';
+import { Ref } from '../../../referencia/componentes/ref/ref';
+import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/texto-enlazado';
+import { EntidadArtefacto } from '../entidad/entidad';
+import { FilaCampo, filasDeCampos } from './filas-campos';
+
+/**
+ * Los campos de una entidad en una tabla, seguidos de sus relaciones como campos: nombre, tipo y notas. Sin título ni check
+ * (se revisan con la entidad); sin campos ni relaciones no pinta nada.
+ * `mlt-entidad` usa esta tabla y la tabla usa `mlt-entidad`: se importan entre sí, de ahí el `forwardRef`.
+ */
+@Component({
+  selector: 'mlt-campos',
+  imports: [Chip, Columna, forwardRef(() => EntidadArtefacto), Nota, Ref, Tabla, TextoEnlazado],
+  templateUrl: './campos.html',
+  styleUrl: './campos.scss',
+})
+export class Campos extends Artefactos<Campo> {
+  private readonly spec = inject(SpecService);
+
+  /** La entidad de los campos: de ella salen las relaciones, el campo de estado y las reglas. */
+  readonly entidad = input.required<Entidad>();
+  /** Nombre del diagrama desde el que se abre; las relaciones llevan al detalle dentro de él. `null` si no hay diagrama. */
+  readonly diagrama = input<string | null>(null);
+
+  protected readonly filas = computed(() => filasDeCampos(this.spec.m, this.entidad(), this.artefactos()));
+
+  protected readonly claseFila = (fila: FilaCampo): string | null => (fila.relacion ? 'c-ficha-entidad__fila--relacion' : null);
+  protected readonly askFila = (fila: FilaCampo): string => `campo ${fila.nombre}`;
+}

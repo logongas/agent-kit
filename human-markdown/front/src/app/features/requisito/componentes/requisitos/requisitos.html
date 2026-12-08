@@ -1,0 +1,16 @@
+@if (artefactos().length) {
+  <mlt-tabla class="c-requisitos" [datos]="artefactos()" [idFila]="idFila" [askFila]="askFila" [claseFila]="claseFila">
+    <mlt-columna campo="check" titulo="">
+      <ng-template let-requisito><mlt-revision-check [clave]="requisito.id" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="id" titulo="Id">
+      <ng-template let-requisito><mlt-requisito [artefacto]="requisito" estilo="solo-codigo" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="texto" titulo="Requisito">
+      <ng-template let-requisito><mlt-texto-enlazado [texto]="requisito.texto" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="cobertura" titulo="Lo cubren">
+      <ng-template let-requisito><mlt-requisito-cobertura [requisito]="requisito" /></ng-template>
+    </mlt-columna>
+  </mlt-tabla>
+}

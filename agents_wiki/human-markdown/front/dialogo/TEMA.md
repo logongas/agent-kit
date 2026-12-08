@@ -1,12 +1,12 @@
 ---
-description: Cómo se hace un diálogo (componente de contenido dentro de mlt-dialogo y un servicio con open()), el marco mlt-dialogo y ejemplos de mensaje y confirmación
+description: Cómo se hace un diálogo (componente de contenido dentro de mlt-dialogo y un servicio con open()), el marco mlt-dialogo, el diálogo de una ficha y ejemplos de mensaje y confirmación
 ---
 
 # Diálogos
 
-- [TEMA.md](TEMA.md) — Qué es un diálogo, sus dos piezas, cómo se crea y cómo se abre.
+- [TEMA.md](TEMA.md) — Qué es un diálogo, sus dos piezas, cómo se crea, cómo se abre y el diálogo de una ficha.
 - [templates/dialogo.ts](templates/dialogo.ts) — El componente `mlt-dialogo` y la interfaz `ConfiguracionDialogo`.
-- [templates/dialogo.html](templates/dialogo.html) — La plantilla del marco: cabecera con título y botón de cerrar, y el contenido.
+- [templates/dialogo.html](templates/dialogo.html) — La plantilla del marco: cabecera con título y botón de cerrar (salvo con `sinCabecera`) y el contenido.
 - [templates/dialogo.scss](templates/dialogo.scss) — El CSS del marco, con sus tokens de diseño.
 - [templates/_dialog.scss](templates/_dialog.scss) — `mat.dialog-overrides` para el contenedor de Material.
 - [examples/dialogo-mensaje.ts](examples/dialogo-mensaje.ts) — Componente de un diálogo que solo enseña un texto.
@@ -34,12 +34,14 @@ Se crea **una sola vez** y se copia tal cual, sin modificarlo:
 Tiene dos funciones:
 
 - Darle la **forma de ventana** a cualquier diálogo: cabecera con el título, botón × de cerrar y
-  zona de contenido. Así todos los diálogos se ven igual.
+  zona de contenido. Así todos los diálogos se ven igual. Con `sinCabecera` no pinta la cabecera
+  (ni título ni ×), y el contenido tiene que poner su propia forma de cerrar.
 - Definir `ConfiguracionDialogo` (`titulo`, `width?`, `maxWidth?`), que todos los servicios de
   diálogo reciben como primer argumento de su `open()`.
 
-`_dialog.scss` personaliza solo el contenedor de Material (esquinas, color y sombra); la cabecera y
-el contenido los pinta `mlt-dialogo` con su propio CSS.
+`_dialog.scss` personaliza solo el contenedor de Material (esquinas, color, sombra y su ancho
+máximo, que se quita para que mande el `maxWidth` del `open()`); la cabecera y el contenido los pinta
+`mlt-dialogo` con su propio CSS.
 
 ## Crear un diálogo nuevo
 
@@ -79,3 +81,31 @@ async borrar(): Promise<void> {
 
 Los botones de dentro del diálogo lo cierran con `[mat-dialog-close]="valor"`; ese valor es el que
 llega a `afterClosed()`. La ×, Escape y el fondo lo cierran sin valor.
+
+## El diálogo de una ficha
+
+`dialogo-entidad` y `dialogo-pantalla` (en los `dialogos/` de su funcionalidad) enseñan en grande la
+ficha que se abre desde un diagrama. La ficha ya trae su título, así que el marco va sin cabecera y
+la × se proyecta en la de la ficha, que se queda fija mientras se desplaza lo de debajo (ADR-16 de
+[../ADR.md](../ADR.md)):
+
+```html
+<mlt-dialogo [titulo]="datos.titulo" sinCabecera>
+  @if (datos.entidad(); as e) {
+    <mlt-entidad [artefacto]="e" [diagrama]="datos.diagrama()">
+      <button acciones-cabecera matIconButton type="button" mat-dialog-close aria-label="Cerrar">
+        <mat-icon>close</mat-icon>
+      </button>
+    </mlt-entidad>
+  }
+</mlt-dialogo>
+```
+
+- Su `.scss` quita el `padding` y la separación de `mlt-dialogo` y el borde, el radio y la sombra de
+  la ficha, para que haya un solo marco, y pone `--ficha-entidad-cuerpo-overflow: auto` (o el de
+  pantalla). Cómo se parte la ficha, en [Artefactos](../artefacto.md).
+- Su `open()` usa `width` `1280px`, `maxWidth` `96vw` y `maxHeight` `92vh`, que es lo que hace que
+  el cuerpo se desplace. El `ariaLabel` sigue siendo el título, aunque no se pinte.
+- Lleva `closeOnNavigation: false`: quien decide cuándo se cierra es la URL (ADR-08 de
+  [../ADR.md](../ADR.md)).
+

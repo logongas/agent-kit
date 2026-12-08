@@ -1,4 +1,4 @@
-// Una regla de pantalla (RUI). El estilo completo ocupa las líneas que necesite; el resumido es una sola línea que se corta con puntos suspensivos.
+// Una regla de pantalla (RUI). Aquí solo se viste el estilo completo, que ocupa las líneas que necesite: los otros estilos son chips con el suyo.
 :host {
   display: block;
 }
@@ -8,24 +8,11 @@
   --regla-pantalla-font-size: var(--mlt-sys-font-size-5);
   --regla-pantalla-line-height: var(--mlt-sys-line-height-normal);
 
-  // Estado privado: por defecto, completo (el texto se parte en varias líneas)
-  --regla-pantalla-privateState-texto-white-space: normal;
-  --regla-pantalla-privateState-texto-overflow: visible;
-
   // Propiedades
   font-size: var(--regla-pantalla-font-size);
   line-height: var(--regla-pantalla-line-height);
 
   &__texto {
-    overflow: var(--regla-pantalla-privateState-texto-overflow);
     overflow-wrap: anywhere;
-    text-overflow: ellipsis;
-    white-space: var(--regla-pantalla-privateState-texto-white-space);
-  }
-
-  // Modificadores
-  &--resumido {
-    --regla-pantalla-privateState-texto-white-space: nowrap;
-    --regla-pantalla-privateState-texto-overflow: hidden;
   }
 }

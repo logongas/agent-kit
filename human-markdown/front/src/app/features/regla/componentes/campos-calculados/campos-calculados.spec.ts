@@ -4,17 +4,21 @@ import { provideRouter } from '@angular/router';
 
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { Regla } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
 import { Artefactos } from '../../../../shared/common/artefacto/artefactos';
 import { CamposCalculados } from './campos-calculados';
 
 const revisionFalsa = {
   has: () => true,
   estado: () => 'no',
-  que: (k: string) => `la pieza ${k}`,
+  que: (k: string) => `el artefacto ${k}`,
   fecha: () => '2026-12-01',
   progreso: () => ({ hechos: 0, total: 1 }),
   toggle: () => undefined,
 };
+
+/** Lo que se usa del modelo: el campo que calcula cada regla y, en «Dónde», su entidad. */
+const specFalsa = { m: { campoMencionado: (entidad: string, nombre: string) => ({ entidad, nombre }), entidad: (nombre: string) => ({ nombre }) } };
 
 function regla(parcial: Partial<Regla>): Regla {
   return { id: 'CC-01', tipo: 'CC', texto: 'saldoFinal', campo: 'saldoFinal', cuando: 'Siempre que haya movimientos', ejemplos: [], requisitos: [], raw: { id: 'CC-01', texto: '' }, ...parcial };
@@ -33,7 +37,7 @@ describe('CamposCalculados', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [CamposCalculados, Anfitrion],
-      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }],
+      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }, { provide: SpecService, useValue: specFalsa }],
     }).compileComponents();
   });
 
@@ -93,8 +97,17 @@ describe('CamposCalculados', () => {
 
   it('pinta el campo, el cuándo y el cálculo de cada regla en su columna', async () => {
     const fixture = await crear([regla({ calculo: 'suma de importes' }), regla({ id: 'CC-02', campo: 'total', cuando: 'Al cerrar' })]);
-    expect(celdas(fixture, 0).slice(2, 5)).toEqual(['saldoFinal', 'Siempre que haya movimientos', 'suma de importes']);
-    expect(celdas(fixture, 1).slice(2, 5)).toEqual(['total', 'Al cerrar', '']);
+    const campo = (fila: number) => filas(fixture)[fila].querySelector('mlt-campo .c-chip-resumido__texto')!.textContent;
+    expect([campo(0), ...celdas(fixture, 0).slice(3, 5)]).toEqual(['saldoFinal', 'Siempre que haya movimientos', 'suma de importes']);
+    expect([campo(1), ...celdas(fixture, 1).slice(3, 5)]).toEqual(['total', 'Al cerrar', '']);
+  });
+
+  it('el campo es un chip que lleva a su entidad, sin ponerla delante', async () => {
+    const fixture = await crear([regla({ entidad: 'Cuenta' })], { conDonde: true });
+    const enlace = filas(fixture)[0].querySelectorAll('td')[2].querySelector('mlt-campo a')!;
+    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('saldoFinal');
+    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+    expect(enlace.getAttribute('data-ask')).toBe('campo saldoFinal de Cuenta');
   });
 
   it('no tiene columna «Si no» aunque la regla tenga mensaje', async () => {
@@ -120,7 +133,7 @@ describe('CamposCalculados', () => {
     expect(cabeceras(fixture)).toEqual([...['', 'Id', 'Campo', 'Cuándo', 'Cálculo', 'Ejemplos'], 'Dónde']);
     const donde = filas(fixture)[0].querySelector('td:last-child mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
-    expect(enlace.textContent!.trim()).toBe('Cuenta');
+    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta');
     expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
     expect(Array.from(donde.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-02']);
   });

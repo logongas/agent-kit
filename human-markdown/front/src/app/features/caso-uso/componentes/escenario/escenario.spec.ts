@@ -5,7 +5,8 @@ import { SpecJson } from '../../../../api/spec/spec.model';
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { Escenario, Especificacion } from '../../../../core/spec/modelo';
 import { SpecService } from '../../../../core/spec/spec.service';
-import { EscenarioFicha } from './escenario';
+import { Artefacto, EstiloArtefacto } from '../../../../shared/common/artefacto/artefacto';
+import { EscenarioArtefacto } from './escenario';
 
 const json: SpecJson = {
   formato: 'human-spec/spec@1',
@@ -21,6 +22,7 @@ const json: SpecJson = {
       id: 'CU-05',
       nombre: 'Cerrar cuenta',
       actor: 'Cliente',
+      actores: ['Cliente'],
       pantallas: ['P-01', 'P-02'],
       pasos: [],
       escenarios: [
@@ -52,7 +54,7 @@ const json: SpecJson = {
   pantallas: { lista: [] },
 };
 
-describe('EscenarioFicha', () => {
+describe('EscenarioArtefacto', () => {
   const m = new Especificacion(json);
   const revisionFalsa = {
     has: () => true,
@@ -65,14 +67,14 @@ describe('EscenarioFicha', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [EscenarioFicha],
+      imports: [EscenarioArtefacto],
       providers: [provideRouter([]), { provide: SpecService, useValue: { m } }, { provide: RevisionService, useValue: revisionFalsa }],
     }).compileComponents();
   });
 
   async function crear(escenario: Escenario) {
-    const fixture = TestBed.createComponent(EscenarioFicha);
-    fixture.componentRef.setInput('escenario', escenario);
+    const fixture = TestBed.createComponent(EscenarioArtefacto);
+    fixture.componentRef.setInput('artefacto', escenario);
     await fixture.whenStable();
     return fixture;
   }
@@ -85,9 +87,58 @@ describe('EscenarioFicha', () => {
   const cabecera = (f: { nativeElement: unknown }) => raiz(f).querySelector('.c-escenario__cabecera')!;
   const etiquetas = (f: { nativeElement: unknown }) => [...raiz(f).querySelectorAll('mlt-etiqueta-seccion')].map((e) => e.textContent!.trim());
 
-  it('se crea', async () => {
+  async function crearCon(estilo: EstiloArtefacto) {
+    const fixture = TestBed.createComponent(EscenarioArtefacto);
+    fixture.componentRef.setInput('artefacto', esc('ESC-01'));
+    fixture.componentRef.setInput('estilo', estilo);
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  it('se crea y es un artefacto, completo por defecto', async () => {
     const fixture = await crear(esc('ESC-01'));
-    expect(fixture.componentInstance).toBeTruthy();
+    expect(fixture.componentInstance).toBeInstanceOf(Artefacto);
+    expect(fixture.componentInstance.estilo()).toBe('completo');
+    expect(fixture.componentInstance.claveRevision()).toBe('ESC-01');
+  });
+
+  it('con sinId no pone el id y conserva el data-ask y el check', async () => {
+    const fixture = await crear(esc('ESC-01'));
+    fixture.componentRef.setInput('sinId', true);
+    await fixture.whenStable();
+    expect(raiz(fixture).querySelector('[id="ESC-01"]')).toBeNull();
+    expect(tarjeta(fixture).getAttribute('data-ask')).toBe('escenario ESC-01 · Cierra una cuenta sin saldo');
+    expect(cabecera(fixture).querySelector('mlt-revision-check')).not.toBeNull();
+  });
+
+  describe('resumido', () => {
+    it('es un chip «código · nombre» sin recortar, que lleva a su caso, al escenario, sin tarjeta ni check', async () => {
+      const fixture = await crearCon('resumido');
+      const enlace = raiz(fixture).querySelector('mlt-chip-resumido a')!;
+      expect(enlace.getAttribute('href')).toBe('/casos/ESC-01');
+      expect(enlace.querySelector('.c-chip-resumido__codigo')!.textContent).toBe('ESC-01');
+      expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cierra una cuenta sin saldo');
+      expect(enlace.classList).toContain('c-chip--neutro');
+      expect(enlace.getAttribute('title')).toBeNull();
+      expect(raiz(fixture).querySelector('.c-chip-resumido--recortado')).toBeNull();
+      expect(raiz(fixture).querySelector('mlt-tarjeta')).toBeNull();
+      expect(raiz(fixture).querySelector('mlt-revision-check')).toBeNull();
+    });
+
+    it('el data-ask va en el chip, y no hay id', async () => {
+      const fixture = await crearCon('resumido');
+      expect(raiz(fixture).querySelector('[id]')).toBeNull();
+      expect(raiz(fixture).getAttribute('data-ask')).toBeNull();
+      expect(raiz(fixture).querySelector('a')!.getAttribute('data-ask')).toBe('escenario ESC-01 · Cierra una cuenta sin saldo');
+    });
+  });
+
+  it('solo-codigo es la referencia, sin tarjeta, id ni data-ask', async () => {
+    const fixture = await crearCon('solo-codigo');
+    expect(raiz(fixture).querySelector('mlt-ref [data-ref]')!.getAttribute('data-ref')).toBe('ESC-01');
+    expect(raiz(fixture).textContent!.trim()).toBe('ESC-01');
+    expect(raiz(fixture).querySelector('mlt-tarjeta')).toBeNull();
+    expect(raiz(fixture).querySelector('[id], [data-ask]')).toBeNull();
   });
 
   it('la tarjeta tiene el id del escenario y su data-ask', async () => {
@@ -189,7 +240,7 @@ describe('EscenarioFicha', () => {
     it('un paso con operación enseña el chip Entidad › Operación', async () => {
       const fixture = await crear(esc('ESC-01'));
       const pasos = raiz(fixture).querySelectorAll('.c-escenario__pasos li');
-      expect(pasos[1].querySelector('mlt-operacion')!.textContent!.trim()).toBe('Cuenta › Cerrar');
+      expect(pasos[1].querySelector('mlt-operacion .c-chip-resumido__texto')!.textContent!.trim()).toBe('Cuenta › Cerrar');
       expect(pasos[1].querySelector('mlt-operacion a')!.getAttribute('href')).toBe('/entidades/Cuenta');
       expect(pasos[1].querySelector('mlt-operacion mlt-tarjeta')).toBeNull();
       expect(pasos[0].querySelector('mlt-operacion')).toBeNull();
@@ -219,7 +270,7 @@ describe('EscenarioFicha', () => {
 
   it('se actualiza si cambia el escenario', async () => {
     const fixture = await crear(esc('ESC-01'));
-    fixture.componentRef.setInput('escenario', esc('ESC-02'));
+    fixture.componentRef.setInput('artefacto', esc('ESC-02'));
     await fixture.whenStable();
     expect(tarjeta(fixture).getAttribute('id')).toBe('ESC-02');
     expect(matCard(fixture).classList).toContain('c-tarjeta--peligro');

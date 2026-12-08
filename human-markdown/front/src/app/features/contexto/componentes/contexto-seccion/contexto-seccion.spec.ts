@@ -9,7 +9,7 @@ describe('ContextoSeccion', () => {
   const revisionFalsa = {
     has: () => true,
     estado: () => 'no',
-    que: (k: string) => `la pieza ${k}`,
+    que: (k: string) => `el artefacto ${k}`,
     fecha: () => '',
     progreso: () => ({ hechos: 0, total: 1 }),
     toggle: (k: string) => toggle(k),
@@ -86,7 +86,7 @@ describe('ContextoSeccion', () => {
     const el = raiz(await crear({ clave: 'seccion:Problema' }));
     const boton = el.querySelector('mlt-revision-check button')!;
     expect(boton).not.toBeNull();
-    expect(boton.getAttribute('title')).toContain('la pieza seccion:Problema');
+    expect(boton.getAttribute('title')).toContain('el artefacto seccion:Problema');
     boton.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(toggle).toHaveBeenCalledWith('seccion:Problema');
   });

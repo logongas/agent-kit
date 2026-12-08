@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { SpecJson } from '../../../../api/spec/spec.model';
+import { PeticionService } from '../../../../core/peticion/peticion.service';
+import { PendienteService } from '../../../../core/revision/pendiente.service';
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { Especificacion } from '../../../../core/spec/modelo';
 import { SpecService } from '../../../../core/spec/spec.service';
@@ -52,6 +54,7 @@ const JSON_MINIMO: SpecJson = {
       id: 'CU-01',
       nombre: 'Transferir dinero',
       actor: 'Cliente',
+      actores: ['Cliente'],
       requisitos: ['R-01'],
       pantallas: ['P-01'],
       pasos: [
@@ -95,6 +98,13 @@ const revisionFalsa = {
   toggle: () => undefined,
 };
 
+const pendientesFalso = {
+  enviado: () => false,
+  decision: () => null,
+  aviso: () => '',
+  marcar: vi.fn(),
+};
+
 describe('RefPopover', () => {
   const m = new Especificacion(JSON_MINIMO);
   let navigateByUrl: ReturnType<typeof vi.spyOn>;
@@ -106,6 +116,8 @@ describe('RefPopover', () => {
         provideRouter([]),
         { provide: SpecService, useValue: { m, modelo: () => m } },
         { provide: RevisionService, useValue: revisionFalsa },
+        { provide: PendienteService, useValue: pendientesFalso },
+        { provide: PeticionService, useValue: { enviar: vi.fn() } },
       ],
     }).compileComponents();
     navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -126,7 +138,7 @@ describe('RefPopover', () => {
     const e = Array.from(el.querySelectorAll('mlt-etiqueta-seccion')).find((x) => texto(x) === etiqueta)!;
     return Array.from(e.parentElement!.querySelectorAll(':scope > mlt-ref [data-ref]')).map((r) => r.getAttribute('data-ref'));
   };
-  const irA = (el: HTMLElement) => el.querySelector('mlt-chip a.c-chip') as HTMLAnchorElement | null;
+  const irA = (el: HTMLElement) => el.querySelector('.c-ref-popover__ir a.c-chip') as HTMLAnchorElement | null;
 
   it('se crea', async () => {
     const fixture = await crear('R-01');
@@ -139,34 +151,32 @@ describe('RefPopover', () => {
   });
 
   describe('requisito (R)', () => {
-    it('enseña el tipo, el texto con sus referencias y la prioridad', async () => {
+    it('enseña el requisito completo: check, texto con sus referencias y prioridad', async () => {
       const el = raiz(await crear('R-01'));
       expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Requisito');
-      expect(texto(el)).toContain('El cliente transfiere dinero respetando');
-      expect(el.querySelector('mlt-texto mlt-ref [data-ref="VAL-04"]')).not.toBeNull();
-      expect(etiquetas(el)).toContain('Prioridad:');
-      expect(texto(el.querySelector('mlt-etiqueta-seccion + mlt-chip'))).toBe('imprescindible');
+      const requisito = el.querySelector('mlt-requisito')!;
+      expect(requisito.querySelector('mlt-revision-check')).not.toBeNull();
+      expect(texto(requisito.querySelector('.c-requisito__texto'))).toContain('El cliente transfiere dinero respetando');
+      expect(requisito.querySelector('mlt-texto-enlazado mlt-ref [data-ref="VAL-04"]')).not.toBeNull();
+      expect(texto(requisito.querySelector('.c-requisito__prioridad'))).toBe('imprescindible');
     });
 
-    it('la prioridad imprescindible tiene tono peligro, deseable aviso y las demás neutro', async () => {
-      const tono = async (id: string) => {
-        const el = raiz(await crear(id));
-        return el.querySelector('mlt-etiqueta-seccion + mlt-chip .c-chip')!.className;
-      };
-      expect(await tono('R-01')).toContain('c-chip--peligro');
-      expect(await tono('R-02')).toContain('c-chip--aviso');
-      expect(await tono('R-03')).toContain('c-chip--neutro');
-    });
-
-    it('«Lo cubren» lista los casos de uso y las reglas que lo cubren', async () => {
+    it('enseña lo que lo cubre: casos de uso, operaciones y reglas', async () => {
       const el = raiz(await crear('R-01'));
-      expect(etiquetas(el)).toContain('Lo cubren:');
-      expect(refsTras(el, 'Lo cubren:')).toEqual(['CU-01', 'VAL-04']);
+      const cobertura = el.querySelector('mlt-requisito mlt-requisito-cobertura')!;
+      expect(Array.from(cobertura.querySelectorAll(':scope > mlt-ref [data-ref]')).map((r) => r.getAttribute('data-ref'))).toEqual(['CU-01', 'VAL-04']);
+      expect(texto(cobertura.querySelector('mlt-operacion .c-chip-resumido__texto'))).toBe('Cuenta › Transferir');
     });
 
-    it('sin cobertura no enseña «Lo cubren»', async () => {
+    it('uno fuera de alcance sin cobertura pone «—»', async () => {
       const el = raiz(await crear('R-03'));
-      expect(etiquetas(el)).not.toContain('Lo cubren:');
+      expect(texto(el.querySelector('mlt-requisito-cobertura'))).toBe('—');
+    });
+
+    it('el requisito no lleva id (la ficha puede estar abierta encima de su fila) pero sí su data-ask', async () => {
+      const el = raiz(await crear('R-01'));
+      expect(el.querySelector('[id="R-01"]')).toBeNull();
+      expect(el.querySelector('.c-requisito')!.getAttribute('data-ask')).toBe('requisito R-01');
     });
 
     it('«Ir a» apunta a /requisitos/R-01', async () => {
@@ -259,19 +269,33 @@ describe('RefPopover', () => {
   });
 
   describe('escenario (ESC)', () => {
-    it('enseña el caso, el tipo, la partida, lo que se espera y la prueba', async () => {
+    it('enseña el escenario completo, con el check, el nombre, el tipo, la partida, lo que se espera y la prueba', async () => {
       const el = raiz(await crear('ESC-01'));
-      expect(texto(el.querySelector('.c-ref-popover__cabecera p.c-texto--destacado'))).toBe('Importe cero');
-      expect(Array.from(el.querySelectorAll('.c-ref-popover__tipo')).map((t) => texto(t))).toEqual(['Escenario', 'error']);
-      expect(el.querySelector('mlt-ref [data-ref="CU-01"]')).not.toBeNull();
-      expect(etiquetas(el)).toEqual(expect.arrayContaining(['Partida', 'Se espera', 'Prueba:']));
-      expect(texto(el)).toContain('Una cuenta con saldo');
-      expect(Array.from(el.querySelectorAll('.c-ref-popover__espera li')).map((l) => texto(l))).toEqual([
+      expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Escenario');
+      const escenario = el.querySelector('mlt-escenario')!;
+      expect(escenario.querySelector('mlt-revision-check')).not.toBeNull();
+      expect(texto(escenario.querySelector('.c-escenario__nombre'))).toBe('Importe cero');
+      expect(texto(escenario.querySelector('.c-escenario__cabecera > mlt-chip'))).toBe('Error');
+      expect(etiquetas(el)).toEqual(['Prueba', 'Partida', 'Pasos', 'Se espera']);
+      expect(texto(escenario)).toContain('Una cuenta con saldo');
+      expect(Array.from(el.querySelectorAll('.c-escenario__espera li')).map((l) => texto(l))).toEqual([
         'Se muestra el error de VAL-04',
         'No cambia el saldo',
       ]);
-      expect(refsTras(el, 'Prueba:')).toEqual(['VAL-04']);
+      expect(refsTras(el, 'Prueba')).toEqual(['VAL-04']);
       expect(irA(el)!.getAttribute('href')).toBe('/casos/ESC-01');
+    });
+
+    it('la cabecera lleva la referencia de su caso y no repite el nombre', async () => {
+      const el = raiz(await crear('ESC-01'));
+      expect(el.querySelector('.c-ref-popover__cabecera mlt-ref [data-ref="CU-01"]')).not.toBeNull();
+      expect(el.querySelector('.c-ref-popover__titulo')).toBeNull();
+    });
+
+    it('el escenario no lleva id (la ficha puede estar abierta encima de su tarjeta) pero sí su data-ask', async () => {
+      const el = raiz(await crear('ESC-01'));
+      expect(el.querySelector('[id="ESC-01"]')).toBeNull();
+      expect(el.querySelector('.c-escenario')!.getAttribute('data-ask')).toBe('escenario ESC-01 · Importe cero');
     });
   });
 
@@ -303,6 +327,18 @@ describe('RefPopover', () => {
       expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe(tipo);
       expect(texto(el)).toContain(contenido);
       expect(irA(el)!.getAttribute('href')).toBe(`/pendiente/${id}`);
+    });
+
+    it.each([
+      ['S-01', 'supuesto S-01', ['Confirmar', 'Corregir']],
+      ['Q-01', 'pregunta abierta Q-01', ['Enviar respuesta']],
+    ])('%s sale completo, con el check automático y se puede contestar, sin id', async (id, ask, botones) => {
+      const el = raiz(await crear(id));
+      const pendiente = el.querySelector('mlt-pendiente')!;
+      expect(pendiente.querySelector('mlt-check button')).not.toBeNull();
+      expect(Array.from(pendiente.querySelectorAll('mlt-pendiente-respuesta button')).map((b) => texto(b))).toEqual(botones);
+      expect(pendiente.querySelector('.c-pendiente')!.getAttribute('data-ask')).toBe(ask);
+      expect(el.querySelector(`[id="${id}"]`)).toBeNull();
     });
   });
 

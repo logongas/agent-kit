@@ -1,0 +1,46 @@
+// Los supuestos y preguntas en una tabla. La tabla la pinta `mlt-tabla`; aquí solo va lo que se pinta dentro de sus celdas.
+// Ancho de la tabla por debajo del cual la columna de respuesta de 270px deja sin sitio al texto. Un @container no admite var().
+$ancho-estrecho: 520px;
+
+:host {
+  display: block;
+  container-type: inline-size; // el ancho de la respuesta depende del sitio de la tabla (la ficha de pantalla puede ser estrecha)
+}
+
+.c-pendientes {
+  // Tokens de diseño
+  --pendientes-celda-padding: var(--mlt-sys-padding-2);
+  --pendientes-texto-color-enviado: var(--mlt-sys-color-pizarra-5);
+  --pendientes-ref-margin: 0; // la coma y el paréntesis van pegados al chip de referencia
+  --pendientes-respuesta-ancho: 270px; // los dos botones en una línea, sin token de sistema
+  --pendientes-respuesta-ancho-estrecho: 140px; // el botón más largo («Enviar respuesta»), sin token de sistema
+
+  // Dentro de una ficha: celdas compactas. El bloque es la `mlt-tabla`, de la que redefine un token de diseño
+  &--compacta {
+    --tabla-celda-padding: var(--pendientes-celda-padding);
+  }
+
+  &__texto {
+    overflow-wrap: anywhere;
+
+    mlt-texto-enlazado {
+      --texto-enlazado-ref-margin: var(--pendientes-ref-margin);
+    }
+
+    &--enviado {
+      color: var(--pendientes-texto-color-enviado);
+    }
+  }
+
+  // Ancho fijo: la columna no cambia al abrir la caja de texto de una fila
+  &__respuesta {
+    width: var(--pendientes-respuesta-ancho);
+  }
+}
+
+// En una ficha estrecha la respuesta se estrecha y sus botones van uno debajo de otro
+@container (max-width: #{$ancho-estrecho}) {
+  .c-pendientes--compacta {
+    --pendientes-respuesta-ancho: var(--pendientes-respuesta-ancho-estrecho);
+  }
+}

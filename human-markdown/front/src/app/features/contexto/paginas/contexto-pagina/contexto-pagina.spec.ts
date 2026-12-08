@@ -10,7 +10,7 @@ import { ContextoPagina } from './contexto-pagina';
 const revisionFalsa = {
   has: () => true,
   estado: () => 'no',
-  que: (k: string) => `la pieza ${k}`,
+  que: (k: string) => `el artefacto ${k}`,
   fecha: () => '',
   progreso: () => ({ hechos: 0, total: 1 }),
   toggle: () => undefined,

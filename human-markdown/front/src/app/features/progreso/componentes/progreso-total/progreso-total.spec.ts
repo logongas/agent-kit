@@ -33,10 +33,10 @@ describe('ProgresoTotal', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('pinta cuántas piezas faltan y el total', async () => {
+  it('pinta cuántos artefactos faltan y el total', async () => {
     const fixture = await crear();
     expect(raiz(fixture).querySelector('.c-progreso-total__falta mlt-texto')!.textContent!.trim()).toBe('4');
-    expect(raiz(fixture).querySelector('.c-progreso-total__falta mlt-nota')!.textContent!.trim()).toBe('de 10 piezas por revisar');
+    expect(raiz(fixture).querySelector('.c-progreso-total__falta mlt-nota')!.textContent!.trim()).toBe('de 10 artefactos por revisar');
   });
 
   it('pinta bajo la barra la leyenda de los tres colores', async () => {
@@ -58,23 +58,23 @@ describe('ProgresoTotal', () => {
     expect(raiz(fixture).querySelector('.c-progreso-barra--grande')).not.toBeNull();
   });
 
-  it('sin cambiadas no pinta el chip de aviso', async () => {
+  it('sin cambiados no pinta el chip de aviso', async () => {
     const fixture = await crear();
     expect(raiz(fixture).querySelector('mlt-chip')).toBeNull();
   });
 
-  it('con una cambiada pinta «⚠ 1 cambiada»', async () => {
+  it('con un cambiado pinta «⚠ 1 cambiado»', async () => {
     total.set({ ok: 5, cambio: 1, no: 4, total: 10, falta: 5 });
     const fixture = await crear();
     const chip = raiz(fixture).querySelector('mlt-chip')!;
-    expect(chip.textContent!.trim()).toBe('⚠ 1 cambiada');
+    expect(chip.textContent!.trim()).toBe('⚠ 1 cambiado');
     expect(chip.querySelector('.c-chip--aviso')).not.toBeNull();
   });
 
-  it('con varias cambiadas pinta «⚠ N cambiadas»', async () => {
+  it('con varios cambiados pinta «⚠ N cambiados»', async () => {
     total.set({ ok: 3, cambio: 3, no: 4, total: 10, falta: 7 });
     const fixture = await crear();
-    expect(raiz(fixture).querySelector('mlt-chip')!.textContent!.trim()).toBe('⚠ 3 cambiadas');
+    expect(raiz(fixture).querySelector('mlt-chip')!.textContent!.trim()).toBe('⚠ 3 cambiados');
   });
 
   it('se actualiza cuando cambia el recuento', async () => {

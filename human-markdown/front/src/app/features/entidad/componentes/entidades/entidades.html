@@ -1,0 +1,19 @@
+@if (artefactos().length) {
+  <mlt-tabla [datos]="artefactos()" [conTarjeta]="false" [askFila]="askFila">
+    <mlt-columna campo="check" titulo="">
+      <ng-template let-entidad><mlt-revision-check [clave]="'entidad:' + entidad.nombre" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="nombre" titulo="Entidad">
+      <ng-template let-entidad><mlt-entidad [artefacto]="entidad" estilo="resumido" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="descripcion" titulo="Descripción">
+      <ng-template let-entidad><mlt-texto-enlazado [texto]="entidad.descripcion" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="campos" titulo="Campos" [numerica]="true">
+      <ng-template let-entidad>{{ entidad.campos.length }}</ng-template>
+    </mlt-columna>
+    <mlt-columna campo="operaciones" titulo="Operaciones" [numerica]="true">
+      <ng-template let-entidad>{{ operacionesDe(entidad) }}</ng-template>
+    </mlt-columna>
+  </mlt-tabla>
+}

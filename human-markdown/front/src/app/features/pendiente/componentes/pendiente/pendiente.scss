@@ -1,0 +1,34 @@
+// Un supuesto o pregunta completo (.todo del prototipo): check, texto y respuesta. Aquí solo se viste el completo: el
+// resumido y el solo-código son chips con su propio estilo.
+.c-pendiente {
+  // Tokens de diseño
+  --pendiente-texto-font-size: var(--mlt-sys-font-size-6);
+  --pendiente-texto-line-height: var(--mlt-sys-line-height-normal);
+  --pendiente-texto-color: var(--mlt-sys-color-pizarra-1);
+  --pendiente-texto-color-enviado: var(--mlt-sys-color-pizarra-5);
+  --pendiente-ref-margin: 0; // la coma y el paréntesis van pegados al chip de referencia
+
+  // Estado privado: por defecto, pendiente de decidir
+  --pendiente-privateState-texto-color: var(--pendiente-texto-color);
+
+  mlt-texto-enlazado {
+    --texto-enlazado-ref-margin: var(--pendiente-ref-margin);
+  }
+
+  &__texto {
+    font-size: var(--pendiente-texto-font-size);
+    line-height: var(--pendiente-texto-line-height);
+    color: var(--pendiente-privateState-texto-color);
+  }
+
+  // Texto decidido: sigue dentro de `mlt-nota` pero con el tamaño y el color del texto, no el de una nota
+  &__decidido {
+    font-size: var(--pendiente-texto-font-size);
+    color: var(--pendiente-privateState-texto-color);
+  }
+
+  // Modificadores
+  &--enviado {
+    --pendiente-privateState-texto-color: var(--pendiente-texto-color-enviado);
+  }
+}

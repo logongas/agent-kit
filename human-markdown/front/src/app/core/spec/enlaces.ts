@@ -3,7 +3,7 @@ import type { Params } from '@angular/router';
 import type { IdVista } from '../revision/claves-vista';
 import { REGLA_TIPOS, tipoRef } from './referencias';
 
-/** Ruta de una referencia a la pieza de la spec que nombra; `null` si el tipo no se conoce. */
+/** Ruta de una referencia al artefacto de la spec que nombra; `null` si el tipo no se conoce. */
 export function rutaDeReferencia(id: string): string[] | null {
   if (!/^[A-Z]+-\d{2}$/.test(id)) return null;
   const tipo = tipoRef(id);

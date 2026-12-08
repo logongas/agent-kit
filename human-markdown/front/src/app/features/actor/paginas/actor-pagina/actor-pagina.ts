@@ -10,12 +10,12 @@ import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
 import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { VistaPartida } from '../../../../shared/ui/layout/vista-partida/vista-partida';
 import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partida-item/vista-partida-item';
-import { ActorFicha } from '../../componentes/actor-ficha/actor-ficha';
+import { ActorArtefacto } from '../../componentes/actor/actor';
 import { resumenDeActor } from './resumen-actor';
 
 /** Vista Actores: la lista de actores y, a la derecha, la ficha del elegido. */
 @Component({
-  imports: [ActorFicha, Nota, Pagina, RevisionProgreso, Titulo, VistaPartida, VistaPartidaItem],
+  imports: [ActorArtefacto, Nota, Pagina, RevisionProgreso, Titulo, VistaPartida, VistaPartidaItem],
   templateUrl: './actor-pagina.html',
 })
 export class ActorPagina {

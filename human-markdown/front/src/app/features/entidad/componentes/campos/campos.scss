@@ -1,0 +1,12 @@
+// Los campos de una entidad en una tabla. La tabla la pinta `mlt-tabla`.
+:host {
+  display: block;
+}
+
+.c-campos {
+  // Tokens de diseño
+  --campos-celda-padding: var(--mlt-sys-padding-3); // más compacta que la de las listas, para que quepa junto a las operaciones de la ficha
+
+  // Propiedades CSS: el bloque es la `mlt-tabla`, de la que redefine un token de diseño
+  --tabla-celda-padding: var(--campos-celda-padding);
+}

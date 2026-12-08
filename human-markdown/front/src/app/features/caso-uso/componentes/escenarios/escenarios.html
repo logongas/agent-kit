@@ -1,0 +1,7 @@
+@if (artefactos().length) {
+  <div class="c-escenarios l-flex l-flex--direction-column l-flex--gap-4">
+    @for (escenario of artefactos(); track escenario.id) {
+      <mlt-escenario [artefacto]="escenario" />
+    }
+  </div>
+}

@@ -13,7 +13,7 @@
       </mlt-vista-partida-item>
     }
     @if (resolucion().caso; as c) {
-      <mlt-caso-pane [caso]="c" [pestana]="activa()" (pestanaChange)="elegirPestana($event)" />
+      <mlt-caso-uso [artefacto]="c" [pestana]="activa()" (pestanaChange)="elegirPestana($event)" />
     } @else {
       <mlt-nota>No hay nada que mostrar.</mlt-nota>
     }

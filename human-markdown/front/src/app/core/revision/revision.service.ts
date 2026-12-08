@@ -9,7 +9,7 @@ import { SpecService } from '../spec/spec.service';
 
 export type EstadoRevision = 'ok' | 'cambio' | 'no';
 
-/** Recuento de piezas por estado; `falta` = `cambio` + `no`. */
+/** Recuento de artefactos por estado; `falta` = `cambio` + `no`. */
 export interface Cuenta {
   ok: number;
   cambio: number;
@@ -37,7 +37,7 @@ export class RevisionService {
     return !!this.spec.modelo()?.revisables.has(key);
   }
 
-  /** Lo que cubre la marca de esta pieza, para el título del check. */
+  /** Lo que cubre la marca de este artefacto, para el título del check. */
   que(key: string): string {
     return this.spec.modelo()?.revisables.get(key)?.que ?? key;
   }
@@ -53,7 +53,7 @@ export class RevisionService {
     return !marca ? 'no' : marca.huella === r.huella ? 'ok' : 'cambio';
   }
 
-  /** Una pieza, y todo lo que tiene dentro. */
+  /** Un artefacto, y todo lo que tiene dentro. */
   private subarbol(keys: string[], out = new Set<string>()): Set<string> {
     const R = this.spec.modelo()?.revisables;
     for (const k of keys) {
@@ -66,7 +66,7 @@ export class RevisionService {
     return out;
   }
 
-  /** Cuántas piezas de estas (y de lo que tienen dentro) están revisadas. */
+  /** Cuántos artefactos de estos (y de lo que tienen dentro) están revisados. */
   progreso(keys: string | string[]): { hechos: number; total: number } {
     const todas = [...this.subarbol(([] as string[]).concat(keys))];
     return { hechos: todas.filter((k) => this.estado(k) === 'ok').length, total: todas.length };
@@ -81,7 +81,7 @@ export class RevisionService {
   }
 
   /**
-   * Marca o desmarca una pieza. El cambio se ve al momento y se guarda en el back; si el guardado falla se deshace
+   * Marca o desmarca un artefacto. El cambio se ve al momento y se guarda en el back; si el guardado falla se deshace
    * (solo esta clave) y se avisa. La fecha de la marca la pone el back: la local es provisional, solo para el título.
    */
   async toggle(key: string): Promise<void> {

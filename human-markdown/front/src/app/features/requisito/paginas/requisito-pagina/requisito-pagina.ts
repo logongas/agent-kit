@@ -7,17 +7,16 @@ import { CabeceraPanel } from '../../../../shared/common/cabecera-panel/cabecera
 import { RevisionProgreso } from '../../../../shared/common/revision-progreso/revision-progreso';
 import { Chip } from '../../../../shared/ui/componentes/chip/chip';
 import { Nota } from '../../../../shared/ui/componentes/nota/nota';
-import { Tarjeta } from '../../../../shared/ui/componentes/tarjeta/tarjeta';
 import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
 import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partida-item/vista-partida-item';
 import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { VistaPartida } from '../../../../shared/ui/layout/vista-partida/vista-partida';
-import { RequisitoFila } from '../../componentes/requisito-fila/requisito-fila';
+import { Requisitos } from '../../componentes/requisitos/requisitos';
 import { gruposDePrioridad, resolverPrioridad } from './prioridades';
 
 /** Vista Requisitos: las tres prioridades en la lista y, en el panel, los requisitos de la elegida con lo que los cubre. */
 @Component({
-  imports: [CabeceraPanel, Chip, Nota, Pagina, RequisitoFila, RevisionProgreso, Tarjeta, Titulo, VistaPartida, VistaPartidaItem],
+  imports: [CabeceraPanel, Chip, Nota, Pagina, Requisitos, RevisionProgreso, Titulo, VistaPartida, VistaPartidaItem],
   templateUrl: './requisito-pagina.html',
 })
 export class RequisitoPagina {

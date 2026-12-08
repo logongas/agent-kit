@@ -3,43 +3,43 @@ import { TestBed } from '@angular/core/testing';
 
 import { Artefactos } from './artefactos';
 
-interface Pieza {
+interface DatosPrueba {
   id: string;
 }
 
 /** Subclase mínima: una lista con los ids y, con `conDonde`, una marca por elemento. */
 @Component({
-  selector: 'mlt-piezas-prueba',
+  selector: 'mlt-artefactos-prueba',
   template: `
-    @for (pieza of artefactos(); track pieza.id) {
-      <span class="pieza">{{ pieza.id }}</span>
+    @for (artefacto of artefactos(); track artefacto.id) {
+      <span class="artefacto">{{ artefacto.id }}</span>
       @if (conDonde()) {
         <span class="donde"></span>
       }
     }
   `,
 })
-class PiezasPrueba extends Artefactos<Pieza> {}
+class ArtefactosPrueba extends Artefactos<DatosPrueba> {}
 
 /** Anfitrión que pone `conDonde` como atributo sin valor. */
 @Component({
-  imports: [PiezasPrueba],
-  template: `<mlt-piezas-prueba [artefactos]="piezas" conDonde />`,
+  imports: [ArtefactosPrueba],
+  template: `<mlt-artefactos-prueba [artefactos]="datos" conDonde />`,
 })
 class Anfitrion {
-  readonly piezas: readonly Pieza[] = [{ id: 'P-01' }];
+  readonly datos: readonly DatosPrueba[] = [{ id: 'P-01' }];
 }
 
 describe('Artefactos', () => {
-  const piezas: readonly Pieza[] = [{ id: 'P-01' }, { id: 'P-02' }];
+  const datos: readonly DatosPrueba[] = [{ id: 'P-01' }, { id: 'P-02' }];
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [PiezasPrueba, Anfitrion] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [ArtefactosPrueba, Anfitrion] }).compileComponents();
   });
 
   async function crear(entradas: Record<string, unknown> = {}) {
-    const fixture = TestBed.createComponent(PiezasPrueba);
-    fixture.componentRef.setInput('artefactos', piezas);
+    const fixture = TestBed.createComponent(ArtefactosPrueba);
+    fixture.componentRef.setInput('artefactos', datos);
     for (const [clave, valor] of Object.entries(entradas)) {
       fixture.componentRef.setInput(clave, valor);
     }
@@ -49,12 +49,12 @@ describe('Artefactos', () => {
 
   const raiz = (f: { nativeElement: unknown }) => f.nativeElement as HTMLElement;
   const textos = (f: { nativeElement: unknown }) =>
-    Array.from(raiz(f).querySelectorAll('.pieza')).map((el) => el.textContent);
+    Array.from(raiz(f).querySelectorAll('.artefacto')).map((el) => el.textContent);
 
   it('la subclase se crea y recibe los artefactos', async () => {
     const fixture = await crear();
     expect(fixture.componentInstance).toBeInstanceOf(Artefactos);
-    expect(fixture.componentInstance.artefactos()).toBe(piezas);
+    expect(fixture.componentInstance.artefactos()).toBe(datos);
     expect(textos(fixture)).toEqual(['P-01', 'P-02']);
   });
 

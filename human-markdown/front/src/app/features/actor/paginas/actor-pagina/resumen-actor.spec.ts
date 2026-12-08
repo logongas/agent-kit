@@ -22,11 +22,11 @@ const json: SpecJson = {
         nombre: 'Cuenta',
         campos: [{ nombre: 'titular', tipo: 'texto' }],
         operaciones: [
-          { nombre: 'Crear', actor: 'Cliente' },
-          { nombre: 'Cerrar', actor: 'Cliente' },
-          { nombre: 'Revisar', actor: 'Gestor' },
-          { nombre: 'Auditar', actor: 'Auditor' },
-          { nombre: 'Exportar', actor: 'Auditor' },
+          { nombre: 'Crear', actor: 'Cliente', actores: ['Cliente'] },
+          { nombre: 'Cerrar', actor: 'Cliente', actores: ['Cliente'] },
+          { nombre: 'Revisar', actor: 'Gestor', actores: ['Gestor'] },
+          { nombre: 'Auditar', actor: 'Auditor', actores: ['Auditor'] },
+          { nombre: 'Exportar', actor: 'Auditor', actores: ['Auditor'] },
         ],
       },
     ],
@@ -36,12 +36,13 @@ const json: SpecJson = {
       id: 'CU-01',
       nombre: 'Abrir cuenta',
       actor: 'Cliente',
+      actores: ['Cliente'],
       pantallas: [],
       pasos: [{ n: '1', texto: 'Se crea', operacion: { entidad: 'Cuenta', operacion: 'Crear' } }],
     },
-    { id: 'CU-02', nombre: 'Analizar', actor: 'Analista', pantallas: [], pasos: [{ n: '1', texto: 'Mira' }] },
-    { id: 'CU-03', nombre: 'Auditar uno', actor: 'Auditor', pantallas: [], pasos: [{ n: '1', texto: 'Mira' }] },
-    { id: 'CU-04', nombre: 'Auditar dos', actor: 'Auditor', pantallas: [], pasos: [{ n: '1', texto: 'Mira' }] },
+    { id: 'CU-02', nombre: 'Analizar', actor: 'Analista', actores: ['Analista'], pantallas: [], pasos: [{ n: '1', texto: 'Mira' }] },
+    { id: 'CU-03', nombre: 'Auditar uno', actor: 'Auditor', actores: ['Auditor'], pantallas: [], pasos: [{ n: '1', texto: 'Mira' }] },
+    { id: 'CU-04', nombre: 'Auditar dos', actor: 'Auditor', actores: ['Auditor'], pantallas: [], pasos: [{ n: '1', texto: 'Mira' }] },
   ],
   pantallas: { lista: [] },
 };
@@ -75,7 +76,7 @@ describe('resumenDeActor', () => {
   });
 
   it('una operación lanzada por un paso de sus casos no cuenta como suelta', () => {
-    const solo: SpecJson = { ...json, datos: { entidades: [{ ...json.datos.entidades[0], operaciones: [{ nombre: 'Crear', actor: 'Cliente' }] }] } };
+    const solo: SpecJson = { ...json, datos: { entidades: [{ ...json.datos.entidades[0], operaciones: [{ nombre: 'Crear', actor: 'Cliente', actores: ['Cliente'] }] }] } };
     expect(resumenDeActor(new Especificacion(solo), { nombre: 'Cliente' })).toBe('1 caso de uso');
   });
 });

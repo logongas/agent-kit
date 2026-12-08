@@ -1,0 +1,16 @@
+@use '@angular/material' as mat;
+
+// Contestar un pendiente: botones, caja de respuesta, aviso y errores. El bloque es el host (`c-pendiente-respuesta`),
+// que trae el flex de `l-flex`.
+:host {
+  // Tokens de diseño
+  --pendiente-respuesta-deshabilitado-porcentaje: calc(var(--mlt-sys-opacity-deshabilitado) * 100%); // `.go:disabled` del prototipo: el relleno al 45% sobre blanco
+
+  // «Enviar» desactivado: indigo claro, no gris (`filled` global; solo cambian los colores de desactivado, ADR-02)
+  @include mat.button-overrides(
+    (
+      filled-disabled-container-color: color-mix(in srgb, var(--mlt-sys-color-principal-4) var(--pendiente-respuesta-deshabilitado-porcentaje), var(--mlt-sys-color-blanco-9)),
+      filled-disabled-label-text-color: var(--mlt-sys-color-blanco-9),
+    )
+  );
+}
