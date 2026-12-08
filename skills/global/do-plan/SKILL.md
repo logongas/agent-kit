@@ -18,6 +18,22 @@ Sirve para dos cosas: **hacer un plan** (preparar algo que se hará después) o
 problema). El tema es lo que venga tras la orden; si no viene nada, preguntar
 qué se quiere planificar o pensar.
 
+## Antes de nada: comprobar el modelo
+
+Los planes se hacen con Opus. Lo primero, antes de preguntar o investigar
+nada, mirar el modelo con el que se está ejecutando (lo dice el prompt de
+sistema). Si no es Opus, preguntar con **`AskUserQuestion`**, nombrando el
+modelo actual:
+
+> Estás usando `<modelo>` y los planes se hacen con Opus. ¿Sigo?
+
+Opciones:
+- «No, paro y cambio a Opus (Recomendado)»: parar sin hacer nada más y
+  decir que se cambie con `/model opus` y se vuelva a lanzar `/do-plan`.
+- «Sí, seguir con `<modelo>`»: seguir con la planificación.
+
+Si ya es Opus, no se pregunta nada.
+
 ## Carpetas
 
 Los planes y la documentación del proyecto están en dos carpetas, que salen del
