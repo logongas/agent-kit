@@ -1,0 +1,1 @@
+var t=[{path:``,title:`Progreso`,loadComponent:()=>import(`./chunk-cLzuXT9j.js`).then(o=>o.ProgresoPagina)}];export{t as routes};

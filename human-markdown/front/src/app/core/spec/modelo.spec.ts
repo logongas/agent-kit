@@ -45,7 +45,7 @@ function jsonMinimo(): SpecJson {
           campos: [{ nombre: 'importe', tipo: 'decimal' }],
           relaciones: [{ verbo: 'sale de', cardinalidad: '1', destino: 'Cuenta' }],
           operaciones: [
-            { nombre: 'Enviar', actor: 'Cliente', actores: ['Cliente'], envia: { campos: ['importe'], nota: 'solo el importe' } },
+            { nombre: 'Enviar', actor: 'Cliente', actores: ['Cliente'] },
             { nombre: 'Revisar', actor: 'Banco', actores: ['Banco'] },
           ],
         },
@@ -176,12 +176,6 @@ describe('Especificacion · índices y búsquedas', () => {
     expect(cuenta.map((o) => o.nombre)).toEqual([...CRUD, 'Cerrar']);
     expect(cuenta.find((o) => o.nombre === 'Crear')!.implicita).toBe(false);
     expect(cuenta.find((o) => o.nombre === 'Leer')!.implicita).toBe(true);
-  });
-
-  it('una operación con envia lo refleja', () => {
-    const o = m.accion('Transferencia', 'Enviar')!;
-    expect(o).toMatchObject({ tieneEnvia: true, enviaCampos: ['importe'], enviaNota: 'solo el importe' });
-    expect(m.accion('Cuenta', 'Crear')!.tieneEnvia).toBe(false);
   });
 
   it('escenariosDe y escenariosDeRegla', () => {

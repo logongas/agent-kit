@@ -13,7 +13,6 @@ export function parseAccion(lineas, lineaInicial) {
         key: `${entidad.trim()}.${nombre}`,
         actor: '',
         requisitos: [],
-        envia: '',
         valida: [],
         hace: [],
         linea: head.linea,
@@ -30,8 +29,6 @@ export function parseAccion(lineas, lineaInicial) {
             acc.requisitos = list(a.v);
             acc.lineaRequisitos = n.linea;
         }
-        else if (a.k === 'envia')
-            acc.envia = a.v;
         else if (a.k === 'alcance')
             acc.alcance = a.v;
         else if (a.k === 'no')

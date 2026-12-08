@@ -14,7 +14,7 @@
  *   acción o de unos `estados`, items de los diagramas, destinos del breadboard
  *   y del wireframe, `datos:` y `sistema:` de un wireframe y el campo de un
  *   campo calculado (`CC`). El `campo:` de una `VAL` o `RES` no se comprueba: puede
- *   nombrar algo del `envia:` que no es un campo (una relación).
+ *   nombrar algo que no es un campo (una relación).
  * - **valores**: icono de actor, prioridad de requisito, tipo de escenario, tipo
  *   de campo (`texto(10`, `enum` sin valores…), cardinalidad de una relación,
  *   tipo de componente, formato de los ids, que el tipo de una regla case con su

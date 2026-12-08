@@ -71,10 +71,6 @@ export interface Operacion {
   /** Los actores declarados a los que corresponde `actor` (los calcula el back); `[]` si no se permite. */
   actores: string[];
   requisitos: string[];
-  /** Campos que puede enviar (vacío = nada). */
-  enviaCampos: string[];
-  enviaNota: string;
-  tieneEnvia: boolean;
   alcance: string;
   /** Motivo por el que no se permite (operación declarada con «no»). */
   no?: string;
@@ -286,7 +282,6 @@ export class Especificacion {
       };
       this.entidades.push(entidad);
       for (const o of lista(e.operaciones)) {
-        const envia = o.envia;
         this.acciones.push({
           key: `${e.nombre}.${o.nombre}`,
           entidad: e.nombre,
@@ -294,9 +289,6 @@ export class Especificacion {
           actor: o.actor ?? '',
           actores: o.noSePermite === undefined ? o.actores! : [],
           requisitos: lista(o.requisitos),
-          enviaCampos: lista(envia?.campos),
-          enviaNota: envia?.nota ?? '',
-          tieneEnvia: !!envia,
           alcance: o.alcance ?? '',
           no: o.noSePermite,
           implicita: false,
@@ -422,7 +414,7 @@ export class Especificacion {
       ...CRUD.map(
         (n) =>
           this.accion(entidad, n) ??
-          ({ entidad, nombre: n, key: `${entidad}.${n}`, implicita: true, valida: [], hace: [], requisitos: [], actor: '', actores: [], alcance: '', enviaCampos: [], enviaNota: '', tieneEnvia: false, raw: null } as Operacion),
+          ({ entidad, nombre: n, key: `${entidad}.${n}`, implicita: true, valida: [], hace: [], requisitos: [], actor: '', actores: [], alcance: '', raw: null } as Operacion),
       ),
       ...this.accionesDe(entidad).filter((a) => !CRUD.includes(a.nombre)),
     ];
@@ -433,8 +425,8 @@ export class Especificacion {
   escenariosDeRegla = (id: string) => this.escenarios.filter((x) => x.prueba.includes(id));
 
   /**
-   * El campo que se nombra en algún sitio (lo que envía una operación, lo que se calcula). Si no es un campo de la entidad
-   * (el `envia:` puede nombrar una relación), uno solo con `entidad` y `nombre`: es otro objeto en cada llamada.
+   * El campo que se nombra en algún sitio (lo que se calcula, el estado de un diagrama). Si no es un campo de la entidad
+   * (puede nombrar una relación), uno solo con `entidad` y `nombre`: es otro objeto en cada llamada.
    */
   campoMencionado(entidad: string, nombre: string): Campo {
     return (
@@ -599,7 +591,7 @@ export class Especificacion {
           `accion:${a.key}`,
           a.implicita || a.no
             ? `que ${a.entidad} · ${a.nombre} no se permite${a.no ? ' (y su motivo)' : ''}`
-            : `la operación ${a.entidad} · ${a.nombre}: actor, qué envía, alcance y requisitos (no sus validaciones ni reglas)`,
+            : `la operación ${a.entidad} · ${a.nombre}: actor, alcance y requisitos (no sus validaciones ni reglas)`,
           a.implicita ? 'no se permite' : { ...(a.raw as object), actores: undefined, valida: undefined, hace: undefined },
           [...a.valida, ...a.hace].map((r) => r.id),
         ),

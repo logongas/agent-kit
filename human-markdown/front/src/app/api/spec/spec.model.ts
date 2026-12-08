@@ -62,7 +62,6 @@ export interface SpecOperacion {
   /** Los actores declarados a los que corresponde `actor` (los calcula el back); no sale si `noSePermite`. */
   actores?: string[];
   requisitos?: string[];
-  envia?: { campos: string[]; nota?: string };
   alcance?: string;
   valida?: SpecRegla[];
   hace?: SpecRegla[];

@@ -281,10 +281,6 @@
             "requisitos": [
               "R-02"
             ],
-            "envia": {
-              "campos": [],
-              "nota": "todos los datos los pone el banco"
-            },
             "hace": [
               {
                 "id": "RN-01",
@@ -325,9 +321,6 @@
             "requisitos": [
               "R-08"
             ],
-            "envia": {
-              "campos": []
-            },
             "valida": [
               {
                 "id": "VAL-01",
@@ -551,14 +544,6 @@
               "R-05",
               "R-07"
             ],
-            "envia": {
-              "campos": [
-                "idOperacion",
-                "importe",
-                "comercio",
-                "tarjeta"
-              ]
-            },
             "valida": [
               {
                 "id": "VAL-04",
@@ -592,11 +577,6 @@
             "requisitos": [
               "R-05"
             ],
-            "envia": {
-              "campos": [
-                "idOperacion"
-              ]
-            },
             "valida": [
               {
                 "id": "VAL-05",
@@ -688,14 +668,6 @@
               "R-06",
               "R-07"
             ],
-            "envia": {
-              "campos": [
-                "ibanDestino",
-                "nombreDestino",
-                "importe",
-                "concepto"
-              ]
-            },
             "valida": [
               {
                 "id": "VAL-06",

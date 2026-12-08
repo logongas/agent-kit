@@ -56,7 +56,6 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
       linea: 152,
       lineaActor: 153,
       lineaRequisitos: 154,
-      envia: 'nada',
       valida: [
         {
           id: 'VAL-01',
@@ -125,7 +124,6 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
       linea: 129,
       lineaActor: 130,
       lineaRequisitos: 131,
-      envia: 'nada — todos los datos los pone el banco',
       valida: [],
       hace: [
         {
@@ -166,7 +164,6 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
       linea: 140,
       lineaActor: 141,
       lineaRequisitos: 142,
-      envia: '',
       valida: [],
       hace: [],
       alcance: 'solo sus cuentas, también las cerradas',
@@ -181,7 +178,6 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
       actor: '',
       requisitos: [],
       linea: 147,
-      envia: '',
       valida: [],
       hace: [],
       no: 'una cuenta no se borra; se cierra (Cerrar) y sigue en el listado',
@@ -198,7 +194,6 @@ describe('parseAccion: casos límite', () => {
       linea: 1,
       actor: '',
       requisitos: [],
-      envia: '',
       valida: [],
       hace: [],
     });
@@ -328,7 +323,6 @@ describe('parseSpec con el registro por defecto: acciones', () => {
         lineaActor: 5,
         actor: 'Cliente',
         requisitos: [],
-        envia: '',
         valida: [],
         hace: [],
       },

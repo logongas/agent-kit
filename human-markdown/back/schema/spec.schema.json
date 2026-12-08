@@ -240,16 +240,6 @@
         "actor": { "type": "string", "description": "Quién la hace, como está en spec.md: un actor, su primera palabra («Cliente») o varios separados por comas." },
         "actores": { "type": "array", "items": { "type": "string" }, "description": "Los actores declarados a los que corresponde `actor`; lo calcula build." },
         "requisitos": { "$ref": "#/$defs/requisitos" },
-        "envia": {
-          "description": "Lista cerrada de campos que puede mandar la pantalla.",
-          "type": "object",
-          "required": ["campos"],
-          "additionalProperties": false,
-          "properties": {
-            "campos": { "type": "array", "items": { "type": "string" } },
-            "nota": { "type": "string" }
-          }
-        },
         "alcance": { "type": "string", "description": "Qué registros ve cada actor (sobre todo en Leer)." },
         "valida": { "type": "array", "items": { "$ref": "#/$defs/VAL" } },
         "hace": { "type": "array", "items": { "$ref": "#/$defs/RN" } },

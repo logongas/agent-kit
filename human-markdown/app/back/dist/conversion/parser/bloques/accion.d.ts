@@ -5,7 +5,6 @@ export interface AccionIntermedia {
     key: string;
     actor: string;
     requisitos: string[];
-    envia: string;
     valida: ReglaIntermedia[];
     hace: ReglaIntermedia[];
     alcance?: string;

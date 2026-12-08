@@ -15,7 +15,7 @@ revisar sus reglas, y revisar una entidad no es revisar sus operaciones. Por eje
 
 - La **entidad** cubre su descripción, sus campos y sus relaciones; no sus `RES`, sus `CC` ni sus
   operaciones.
-- La **operación** cubre quién la hace, qué envía y qué ve; no sus `VAL` ni sus `RN`.
+- La **operación** cubre quién la hace y qué ve; no sus `VAL` ni sus `RN`.
 - Una **operación no declarada** se revisa para confirmar que de verdad no se permite.
 - El **caso de uso** cubre sus pasos, pantallas y alternativas; no las reglas de las operaciones
   que dispara ni sus escenarios.

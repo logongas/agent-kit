@@ -170,14 +170,6 @@ function operacion(a: AccionIntermedia, declarados: string[]) {
     actores: resolverActores(a.actor, declarados).actores,
     requisitos: a.requisitos,
   };
-  if (a.envia) {
-    const [lista, nota] = a.envia.split(' — ');
-    o.envia = {
-      campos:
-        lista.trim() === 'nada' ? [] : lista.split(',').map((x) => x.trim()),
-      nota,
-    };
-  }
   o.alcance = a.alcance;
   o.valida = a.valida.map((r) => regla(r, ['campo', 'mensaje']));
   o.hace = a.hace.map((r) => regla(r));

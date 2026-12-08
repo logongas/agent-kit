@@ -344,7 +344,6 @@ const ENTIDADES = doc(
     'Cuenta · Crear',
     '  actor: Cliente',
     '  requisitos: R-02',
-    '  envia: nada — los pone el banco',
     '  hace:',
     '    RN-01 · Crea la cuenta',
     '      ejemplo: Ana abre una cuenta',
@@ -353,7 +352,6 @@ const ENTIDADES = doc(
     'accion',
     'Cuenta · Cerrar',
     '  actor: Cliente',
-    '  envia: iban, saldo — lo que ve',
     '  alcance: solo las suyas',
     '  valida:',
     '    VAL-01 · La cuenta está abierta',
@@ -465,14 +463,13 @@ describe('MarkdownToSpecService: entidades', () => {
     expect(cliente.operaciones.map((o: any) => o.nombre)).toEqual(['Leer']);
   });
 
-  it('operación con envia: nada da campos [] y la nota', () => {
+  it('operación con sus requisitos, sus actores y sus reglas', () => {
     const crear = datos().entidades[0].operaciones[0];
     expect(crear).toEqual({
       nombre: 'Crear',
       actor: 'Cliente',
       actores: ['Cliente particular', 'Cliente empresa'],
       requisitos: ['R-02'],
-      envia: { campos: [], nota: 'los pone el banco' },
       hace: [
         {
           id: 'RN-01',
@@ -483,12 +480,8 @@ describe('MarkdownToSpecService: entidades', () => {
     });
   });
 
-  it('operación con campos enviados, alcance, validaciones y reglas', () => {
+  it('operación con alcance, validaciones y reglas', () => {
     const cerrar = datos().entidades[0].operaciones[1];
-    expect(cerrar.envia).toEqual({
-      campos: ['iban', 'saldo'],
-      nota: 'lo que ve',
-    });
     expect(cerrar.alcance).toBe('solo las suyas');
     expect(cerrar.valida).toEqual([
       {

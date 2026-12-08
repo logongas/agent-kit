@@ -203,7 +203,6 @@ se permite, escríbela con `no:`.
 Transferencia · Crear
   actor: Cliente
   requisitos: R-06, R-07
-  envia: ibanDestino, nombreDestino, importe, concepto
   alcance: solo desde sus propias cuentas abiertas
   valida:
     VAL-09 · El importe no supera el disponible de la cuenta
@@ -226,8 +225,7 @@ Movimiento · Borrar
 - `actor`: obligatorio si la operación se permite; un actor que existe (o su primera palabra, o varios separados
   por comas), como en los casos de uso. Lo que hace la aplicación sola lo hace un actor declarado para ello (por
   ejemplo, `System`).
-- `requisitos`: `R-nn`. `envia`: los campos que manda la pantalla. `alcance`: qué registros ve o toca (sobre
-  todo en Leer). `no`: por qué no se permite.
+- `requisitos`: `R-nn`. `alcance`: qué registros ve o toca (sobre todo en Leer). `no`: por qué no se permite.
 - `valida:` reglas `VAL` (lo que se comprueba antes; si falla una, no cambia nada y se ve su mensaje).
 - `hace:` reglas `RN` (lo que hace el sistema después).
 - Un paso de un caso de uso dispara la operación con `[Transferencia.Crear]`, y la pantalla en la que ocurre el

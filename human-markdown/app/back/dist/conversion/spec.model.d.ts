@@ -73,10 +73,6 @@ export interface SpecOperacion {
     actor?: string;
     actores?: string[];
     requisitos?: string[];
-    envia?: {
-        campos: string[];
-        nota?: string;
-    };
     alcance?: string;
     valida?: SpecVAL[];
     hace?: SpecRN[];

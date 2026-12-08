@@ -536,7 +536,6 @@
       "nombre": "Crear",
       "actor": "Cliente",
       "requisitos": ["R-02"],
-      "envia": "nada — todos los datos los pone el banco",
       "valida": [],
       "hace": [
         {
@@ -569,7 +568,6 @@
       "nombre": "Leer",
       "actor": "Cliente",
       "requisitos": ["R-01"],
-      "envia": "",
       "valida": [],
       "hace": [],
       "key": "Cuenta.Leer",
@@ -580,7 +578,6 @@
       "nombre": "Borrar",
       "actor": "",
       "requisitos": [],
-      "envia": "",
       "valida": [],
       "hace": [],
       "key": "Cuenta.Borrar",
@@ -591,7 +588,6 @@
       "nombre": "Cerrar",
       "actor": "Cliente",
       "requisitos": ["R-08"],
-      "envia": "nada",
       "valida": [
         {
           "id": "VAL-01",
@@ -650,7 +646,6 @@
       "nombre": "Crear",
       "actor": "System",
       "requisitos": [],
-      "envia": "",
       "valida": [],
       "hace": [],
       "key": "Movimiento.Crear"
@@ -660,7 +655,6 @@
       "nombre": "Leer",
       "actor": "Cliente",
       "requisitos": ["R-03", "R-04"],
-      "envia": "",
       "valida": [],
       "hace": [],
       "key": "Movimiento.Leer",
@@ -671,7 +665,6 @@
       "nombre": "Modificar",
       "actor": "",
       "requisitos": [],
-      "envia": "",
       "valida": [],
       "hace": [],
       "key": "Movimiento.Modificar",
@@ -682,7 +675,6 @@
       "nombre": "Borrar",
       "actor": "",
       "requisitos": [],
-      "envia": "",
       "valida": [],
       "hace": [],
       "key": "Movimiento.Borrar",
@@ -693,7 +685,6 @@
       "nombre": "Crear",
       "actor": "VISA",
       "requisitos": ["R-05", "R-07"],
-      "envia": "idOperacion, importe, comercio, tarjeta",
       "valida": [
         {
           "id": "VAL-04",
@@ -718,7 +709,6 @@
       "nombre": "Leer",
       "actor": "Cliente",
       "requisitos": ["R-05"],
-      "envia": "",
       "valida": [],
       "hace": [],
       "key": "Retencion.Leer",
@@ -729,7 +719,6 @@
       "nombre": "Cobrar",
       "actor": "VISA",
       "requisitos": ["R-05"],
-      "envia": "idOperacion",
       "valida": [
         {
           "id": "VAL-05",
@@ -773,7 +762,6 @@
       "nombre": "Crear",
       "actor": "Cliente",
       "requisitos": ["R-06", "R-07"],
-      "envia": "ibanDestino, nombreDestino, importe, concepto",
       "valida": [
         {
           "id": "VAL-06",
@@ -871,7 +859,6 @@
       "nombre": "Leer",
       "actor": "Cliente",
       "requisitos": ["R-06"],
-      "envia": "",
       "valida": [],
       "hace": [],
       "key": "Transferencia.Leer",
@@ -882,7 +869,6 @@
       "nombre": "Leer",
       "actor": "Cliente",
       "requisitos": ["R-01"],
-      "envia": "",
       "valida": [],
       "hace": [],
       "key": "Tarjeta.Leer",

@@ -129,7 +129,7 @@ Cuenta
 Cuenta · Crear
   actor: Cliente
   requisitos: R-02
-  envia: nada — todos los datos los pone el banco
+
   hace:
     RN-01 · Crea la cuenta al momento, sin que nadie la apruebe
     RN-02 · Crea el movimiento «Regalo de bienvenida» de +1.000 €
@@ -152,7 +152,7 @@ Cuenta · Borrar
 Cuenta · Cerrar
   actor: Cliente
   requisitos: R-08
-  envia: nada
+
   valida:
     VAL-01 · La cuenta está abierta
       mensaje: "La cuenta ya está cerrada"
@@ -237,7 +237,7 @@ Retencion
 Retencion · Crear
   actor: VISA
   requisitos: R-05, R-07
-  envia: idOperacion, importe, comercio, tarjeta
+
   valida:
     VAL-04 · El importe no supera el disponible de la cuenta
       campo: importe
@@ -256,7 +256,7 @@ Retencion · Leer
 Retencion · Cobrar
   actor: VISA
   requisitos: R-05
-  envia: idOperacion
+
   valida:
     VAL-05 · Hay una retención pendiente con ese idOperacion
       campo: idOperacion
@@ -288,7 +288,7 @@ Transferencia
 Transferencia · Crear
   actor: Cliente
   requisitos: R-06, R-07
-  envia: ibanDestino, nombreDestino, importe, concepto
+
   valida:
     VAL-06 · El IBAN destino tiene 24 caracteres, empieza por ES y los dígitos 5 a 8 son un código de banco
       campo: ibanDestino

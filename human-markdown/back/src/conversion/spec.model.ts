@@ -111,8 +111,6 @@ export interface SpecOperacion {
   /** Actores declarados a los que corresponde `actor` (lo calcula `build`). */
   actores?: string[];
   requisitos?: string[];
-  /** Lista cerrada de campos que puede mandar la pantalla. */
-  envia?: { campos: string[]; nota?: string };
   alcance?: string;
   valida?: SpecVAL[];
   hace?: SpecRN[];

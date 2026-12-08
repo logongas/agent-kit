@@ -25,7 +25,6 @@ export interface AccionIntermedia {
   actor: string;
   /** `R-nn`. */
   requisitos: string[];
-  envia: string;
   /** Reglas `VAL-nn`, con `entidad` y `accion` en su contexto. */
   valida: ReglaIntermedia[];
   /** Reglas `RN-nn`, con `entidad` y `accion` en su contexto. */
@@ -43,8 +42,8 @@ export interface AccionIntermedia {
 
 /**
  * ```` ```accion ````: la primera línea es `Entidad · Operación`. Las claves
- * `actor`, `requisitos` (lista), `envia`, `alcance`, `no`, `valida:` (reglas
- * `VAL`) y `hace:` (reglas `RN`); otras claves se ignoran.
+ * `actor`, `requisitos` (lista), `alcance`, `no`, `valida:` (reglas `VAL`) y
+ * `hace:` (reglas `RN`); otras claves se ignoran.
  *
  * @param lineas Líneas del bloque (sin las vallas).
  * @param lineaInicial Línea de `spec.md` de `lineas[0]`.
@@ -70,7 +69,6 @@ export function parseAccion(
     key: `${entidad.trim()}.${nombre}`,
     actor: '',
     requisitos: [],
-    envia: '',
     valida: [],
     hace: [],
     linea: head.linea,
@@ -84,8 +82,7 @@ export function parseAccion(
     } else if (a.k === 'requisitos') {
       acc.requisitos = list(a.v);
       acc.lineaRequisitos = n.linea;
-    } else if (a.k === 'envia') acc.envia = a.v;
-    else if (a.k === 'alcance') acc.alcance = a.v;
+    } else if (a.k === 'alcance') acc.alcance = a.v;
     else if (a.k === 'no') acc.no = a.v;
     else if (a.k === 'valida' || a.k === 'hace')
       acc[a.k] = n.kids.map((k) =>

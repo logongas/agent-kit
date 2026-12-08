@@ -124,7 +124,7 @@ ruta). Un tema puede usar a otro de `core/` si no hay ciclos.
   (`casosDeActor`, `operacionesSueltasDeActor`), para no contradecir al chip que lleva a ella.
   `actores` no cuenta en las huellas de la operación, del caso de uso ni de su dibujo
   (`flujo:CU-nn`). Cada `Campo` lleva su `entidad`, y para enseñar un campo nombrado en algún sitio
-  (lo que envía una operación, lo que se calcula) se usa `campoMencionado(entidad, nombre)`: si el
+  (lo que se calcula, el estado de un diagrama) se usa `campoMencionado(entidad, nombre)`: si el
   nombre no es un campo (puede ser una relación) devuelve uno con solo esos dos datos, para que
   igual lleve a la entidad.
 - `core/revision/` y `core/vista/`: el revisado, los pendientes y las posiciones de los diagramas
