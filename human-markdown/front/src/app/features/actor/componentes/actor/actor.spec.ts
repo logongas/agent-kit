@@ -138,10 +138,10 @@ describe('ActorArtefacto', () => {
       expect(lineas(fixture).map((li) => li.querySelectorAll('a.c-chip').length)).toEqual([1, 1]);
     });
 
-    it('el chip de un caso de uso lleva a él, con su data-ask', async () => {
+    it('el chip de un caso de uso lleva a él, sin data-ask', async () => {
       const chip = lineas(await crear('Cliente'))[0].querySelector('mlt-caso-uso a')!;
       expect(chip.getAttribute('href')).toBe('/casos/CU-01');
-      expect(chip.getAttribute('data-ask')).toBe('caso de uso CU-01 · Abrir cuenta');
+      expect(chip.getAttribute('data-ask')).toBeNull();
     });
 
     it('el chip de una operación suelta lleva a su entidad', async () => {
@@ -186,7 +186,7 @@ describe('ActorArtefacto', () => {
       const fixture = await crear('Cliente', 'resumido');
       const chip = raiz(fixture).querySelector('mlt-chip-resumido a.c-chip')!;
       expect(chip.getAttribute('href')).toBe('/actores/Cliente');
-      expect(chip.getAttribute('data-ask')).toBe('actor Cliente');
+      expect(chip.getAttribute('data-ask')).toBeNull();
       expect(chip.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cliente');
       expect(raiz(fixture).querySelector('.c-actor, mlt-revision-check, h2')).toBeNull();
     });

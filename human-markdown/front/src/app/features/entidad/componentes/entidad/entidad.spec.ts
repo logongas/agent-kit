@@ -258,11 +258,11 @@ describe('EntidadArtefacto', () => {
       expect(raiz(fixture).classList.contains('c-ficha-entidad--resumido')).toBe(true);
     });
 
-    it('lleva a la ficha de la entidad, con su título y su data-ask en el chip y no en el host', async () => {
+    it('lleva a la ficha de la entidad, con su título y sin data-ask en el chip ni en el host', async () => {
       const fixture = await resumida();
       expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Cuenta');
       expect(enlace(fixture).getAttribute('title')).toBe('Ver la entidad Cuenta');
-      expect(enlace(fixture).getAttribute('data-ask')).toBe('entidad Cuenta');
+      expect(enlace(fixture).getAttribute('data-ask')).toBeNull();
       expect(raiz(fixture).hasAttribute('data-ask')).toBe(false);
     });
 

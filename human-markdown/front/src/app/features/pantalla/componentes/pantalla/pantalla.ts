@@ -43,7 +43,7 @@ import { Wireframe } from '../wireframe/wireframe';
   host: {
     '[class.c-ficha-pantalla--resumido]': "estilo() === 'resumido'",
     '[class.c-ficha-pantalla--solo-codigo]': "estilo() === 'solo-codigo'",
-    // El resumido lleva el `data-ask` en su chip
+    // El resumido es un chip, que nunca lleva robot
     '[attr.data-ask]': "estilo() === 'completo' ? ask() : null",
   },
 })
@@ -59,11 +59,9 @@ export class PantallaArtefacto extends Artefacto<Pantalla, EstiloArtefacto> {
   protected readonly ruta = computed(() => rutaDePantalla(this.artefacto().id));
   protected readonly tono = tonoDeTipo('P');
 
-  protected readonly askDatos = computed(() => `datos de ${this.artefacto().id}`);
   protected readonly askPendiente = computed(() => `pendiente de ${this.artefacto().id}`);
   protected readonly askAcciones = computed(() => `acciones en ${this.artefacto().id}`);
   protected readonly askReglas = computed(() => `reglas de la pantalla ${this.artefacto().id}`);
-  protected readonly askCasos = computed(() => `casos de uso de ${this.artefacto().id}`);
   protected readonly datos = computed(() => this.spec.m.datosDePantalla(this.artefacto().id));
   protected readonly casos = computed(() => this.spec.m.casosDePantalla(this.artefacto().id));
   protected readonly vistas = computed(() => vistasDePestanas(this.artefacto()));

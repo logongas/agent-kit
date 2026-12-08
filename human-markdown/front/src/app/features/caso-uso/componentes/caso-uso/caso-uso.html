@@ -1,5 +1,5 @@
 @if (estilo() === 'resumido') {
-  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="artefacto().nombre" [enlace]="ruta()" [tono]="tono" [ask]="ask()" />
+  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="artefacto().nombre" [enlace]="ruta()" [tono]="tono" />
 } @else if (estilo() === 'solo-codigo') {
   <mlt-ref [id]="artefacto().id" />
 } @else {

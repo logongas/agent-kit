@@ -14,6 +14,7 @@ sabe qué está mirando y se lo manda al agente junto con la petición.
 - Al pasar el ratón por casi cualquier artefacto (entidad, campo, regla, requisito, pantalla,
   operación, paso, escenario, estado, título) aparece un robot en su esquina. Hay además un robot
   fijo para peticiones sobre la vista entera.
+- En los chips (las etiquetas pequeñas que llevan a otro artefacto) no sale nunca.
 - Al pulsarlo se abre un diálogo con:
   - el **agente destino**: el panel de herdr donde está (p. ej. `w11:p2`). Lo fija quien arranca
     la app y la persona solo lo ve: no lo escribe ni lo cambia en cada petición;

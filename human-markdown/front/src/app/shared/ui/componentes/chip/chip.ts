@@ -29,7 +29,6 @@ export class Chip {
   /** Parámetros de consulta del enlace (`?entidad=Cuenta`); sin `enlace` no se usan. */
   readonly parametros = input<Params>();
   readonly pulsable = input(false, { transform: booleanAttribute });
-  readonly ask = input<string>();
 
   protected readonly clases = computed(() => ({
     'c-chip': true,

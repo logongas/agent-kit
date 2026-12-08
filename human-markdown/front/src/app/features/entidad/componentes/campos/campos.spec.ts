@@ -86,7 +86,7 @@ describe('Campos', () => {
     expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Lista de Movimientos');
     expect(enlace.getAttribute('href')).toBe('/entidades/Movimiento');
     expect(enlace.getAttribute('title')).toBe('Ver la entidad Movimiento');
-    expect(enlace.getAttribute('data-ask')).toBe('entidad Movimiento');
+    expect(enlace.getAttribute('data-ask')).toBeNull();
     expect(celda.querySelector('mlt-nota')!.textContent!.trim()).toBe('0 o más');
   });
 

@@ -174,7 +174,7 @@ describe('OperacionFicha', () => {
       const campos = Array.from(nota.querySelectorAll('mlt-campo a'));
       expect(campos.map((c) => c.querySelector('.c-chip-resumido__texto')!.textContent)).toEqual(['titular', 'saldo']);
       expect(campos.map((c) => c.getAttribute('href'))).toEqual(['/entidades/Cuenta', '/entidades/Cuenta']);
-      expect(campos.map((c) => c.getAttribute('data-ask'))).toEqual(['campo titular de Cuenta', 'campo saldo de Cuenta']);
+      expect(campos.map((c) => c.getAttribute('data-ask'))).toEqual([null, null]);
       expect(nota.textContent).not.toContain('nada');
     });
 

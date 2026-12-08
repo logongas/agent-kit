@@ -125,11 +125,11 @@ describe('EscenarioArtefacto', () => {
       expect(raiz(fixture).querySelector('mlt-revision-check')).toBeNull();
     });
 
-    it('el data-ask va en el chip, y no hay id', async () => {
+    it('no hay data-ask ni id', async () => {
       const fixture = await crearCon('resumido');
       expect(raiz(fixture).querySelector('[id]')).toBeNull();
       expect(raiz(fixture).getAttribute('data-ask')).toBeNull();
-      expect(raiz(fixture).querySelector('a')!.getAttribute('data-ask')).toBe('escenario ESC-01 · Cierra una cuenta sin saldo');
+      expect(raiz(fixture).querySelector('a')!.getAttribute('data-ask')).toBeNull();
     });
   });
 

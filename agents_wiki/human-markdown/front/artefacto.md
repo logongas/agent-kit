@@ -62,7 +62,7 @@ de `shared/common/artefacto/`:
   `mlt-pendientes` también lo admiten.
 - Si el host del singular tiene caja propia (marco, `display: block`), en los estilos que son un
   chip se la quita con `display: contents`. El `data-ask` que se ponga en el host es solo el del
-  `completo`.
+  `completo`: un chip nunca lleva robot, y sobre él sale el de lo que lo contiene.
 
 ## Qué estilo se usa al mencionar un artefacto
 
@@ -101,7 +101,7 @@ Casos que no salen solos de esa regla:
 Es `mlt-chip-resumido` (`shared/common/artefacto/chip-resumido/`): un `mlt-chip` que es un enlace,
 con una flecha al final. Recibe `codigo` (opcional, en monoespaciada), `texto`, `recortar`,
 `enlace` y `parametros`, `tono` (por defecto `neutro`), `titulo` (si no se da y se recorta, el
-`title` es el texto entero) y `ask`. Solo dibuja el chip: qué poner lo decide cada singular, así
+`title` es el texto entero). Solo dibuja el chip: qué poner lo decide cada singular, así
 que no es un `mlt-artefacto` genérico (ADR-14 de [ADR.md](ADR.md)).
 
 - Con código pone «código · texto»; sin código, solo el texto. Lo que no tiene sitio propio (campo

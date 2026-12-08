@@ -1,5 +1,5 @@
 @if (estilo() === 'resumido') {
-  <mlt-chip-resumido [texto]="artefacto().nombre" [enlace]="ruta()" [ask]="ask()" />
+  <mlt-chip-resumido [texto]="artefacto().nombre" [enlace]="ruta()" />
 } @else {
   <div class="c-actor l-flex l-flex--direction-column l-flex--gap-4" [attr.data-ask]="ask()">
     <div class="c-actor__cabecera l-flex l-flex--gap-4 l-flex--align-items-center">

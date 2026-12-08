@@ -100,12 +100,12 @@ describe('DiagramaEstados', () => {
       expect(inicio.querySelector('.c-punto--halo')).toBeNull();
     });
 
-    it('cada estado es un chip en píldora con su nombre y su data-ask', async () => {
+    it('cada estado es un chip en píldora con su nombre, en una caja con su data-ask', async () => {
       const fixture = await crear('Cuenta');
       const chip = caja(fixture, 'ABIERTA').querySelector('mlt-chip')!;
       expect(chip.textContent!.trim()).toBe('ABIERTA');
       expect(chip.querySelector('.c-chip--pildora')).not.toBeNull();
-      expect(chip.querySelector('[data-ask]')!.getAttribute('data-ask')).toBe('estado ABIERTA');
+      expect(chip.closest('[data-ask]')!.getAttribute('data-ask')).toBe('estado ABIERTA');
     });
 
     it('el diagrama lleva data-ask con la entidad', async () => {
@@ -145,7 +145,7 @@ describe('DiagramaEstados', () => {
       expect(nota.querySelector('mlt-campo .c-chip-resumido__texto')!.textContent).toBe('Cuenta.estado');
       expect(enlace.querySelector('mat-icon')!.textContent).toBe('arrow_forward');
       expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
-      expect(enlace.getAttribute('data-ask')).toBe('campo estado de Cuenta');
+      expect(enlace.getAttribute('data-ask')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-aviso')).toBeNull();
     });
 

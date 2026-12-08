@@ -6,15 +6,15 @@
 </ng-template>
 
 @if (enlace(); as destino) {
-  <a [class]="clases()" [routerLink]="destino" [queryParams]="parametros()" [attr.title]="titulo()" [attr.data-ask]="ask()">
+  <a [class]="clases()" [routerLink]="destino" [queryParams]="parametros()" [attr.title]="titulo()">
     <ng-container [ngTemplateOutlet]="contenido" />
   </a>
 } @else if (pulsable()) {
-  <button type="button" [class]="clases()" [attr.title]="titulo()" [attr.data-ask]="ask()">
+  <button type="button" [class]="clases()" [attr.title]="titulo()">
     <ng-container [ngTemplateOutlet]="contenido" />
   </button>
 } @else {
-  <span [class]="clases()" [attr.title]="titulo()" [attr.data-ask]="ask()">
+  <span [class]="clases()" [attr.title]="titulo()">
     <ng-container [ngTemplateOutlet]="contenido" />
   </span>
 }

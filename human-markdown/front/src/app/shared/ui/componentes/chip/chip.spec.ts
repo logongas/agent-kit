@@ -143,14 +143,13 @@ describe('Chip', () => {
     expect(icono!.textContent).toContain('arrow_forward');
   });
 
-  it('vuelca titulo y ask en los atributos', async () => {
-    const fixture = await crear({ titulo: 'Validación', ask: 'pregunta' });
+  it('vuelca titulo en el atributo', async () => {
+    const fixture = await crear({ titulo: 'Validación' });
     const chip = (fixture.nativeElement as HTMLElement).querySelector('.c-chip')!;
     expect(chip.getAttribute('title')).toBe('Validación');
-    expect(chip.getAttribute('data-ask')).toBe('pregunta');
   });
 
-  it('no pone title ni data-ask si no se piden', async () => {
+  it('no pone title si no se pide, ni nunca data-ask (no lleva robot)', async () => {
     const fixture = await crear();
     const chip = (fixture.nativeElement as HTMLElement).querySelector('.c-chip')!;
     expect(chip.hasAttribute('title')).toBe(false);

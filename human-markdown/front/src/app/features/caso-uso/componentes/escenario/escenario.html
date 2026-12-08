@@ -10,7 +10,7 @@
 </ng-template>
 
 @if (estilo() === 'resumido') {
-  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="artefacto().nombre" [enlace]="ruta()" [tono]="tonoChip" [ask]="ask()" />
+  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="artefacto().nombre" [enlace]="ruta()" [tono]="tonoChip" />
 } @else if (estilo() === 'solo-codigo') {
   <mlt-ref [id]="artefacto().id" />
 } @else {

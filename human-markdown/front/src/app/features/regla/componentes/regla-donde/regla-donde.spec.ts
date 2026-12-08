@@ -60,7 +60,7 @@ describe('ReglaDonde', () => {
     expect(texto(enlace)).toBe('Cuenta');
     expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
     expect(enlace.getAttribute('title')).toBe('Ver la entidad Cuenta');
-    expect(enlace.getAttribute('data-ask')).toBe('entidad Cuenta');
+    expect(enlace.getAttribute('data-ask')).toBeNull();
   });
 
   it('una RUI enseña su pantalla resumida: «P-nn · nombre», a la pantalla', async () => {
@@ -70,7 +70,7 @@ describe('ReglaDonde', () => {
     expect(enlace.querySelector('.c-chip-resumido__codigo')!.textContent).toBe('P-03');
     expect(texto(enlace)).toBe('Detalle de cuenta');
     expect(enlace.getAttribute('href')).toBe('/pantallas/P-03');
-    expect(enlace.getAttribute('data-ask')).toBe('pantalla P-03 · Detalle de cuenta');
+    expect(enlace.getAttribute('data-ask')).toBeNull();
   });
 
   it.each([

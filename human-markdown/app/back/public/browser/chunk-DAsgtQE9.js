@@ -1,0 +1,1 @@
+import{t}from"./chunk-BP_8av4N.js";var r=[{matcher:t(`entidad`),title:`Estados`,loadComponent:()=>import(`./chunk-C1yjNzpe.js`).then(o=>o.EstadoPagina)}];export{r as routes};

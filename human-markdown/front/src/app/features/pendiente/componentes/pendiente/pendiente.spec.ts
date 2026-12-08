@@ -106,7 +106,7 @@ describe('PendienteArtefacto', () => {
       const a = el.querySelector('a.c-chip')!;
       expect(a.getAttribute('href')).toBe('/pendiente/S-01');
       expect(a.getAttribute('title')).toBe('El saldo nunca es negativo');
-      expect(a.getAttribute('data-ask')).toBe('supuesto S-01');
+      expect(a.getAttribute('data-ask')).toBeNull();
       expect(el.querySelector('[id="S-01"]')).toBeNull();
     });
   });

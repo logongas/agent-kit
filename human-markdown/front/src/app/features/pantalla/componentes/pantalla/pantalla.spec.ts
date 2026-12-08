@@ -145,7 +145,7 @@ describe('PantallaArtefacto', () => {
   describe('datos', () => {
     it('enseña el chip resumido de cada entidad, en neutro y con flecha', async () => {
       const fixture = await crear('P-01');
-      const bloque = raiz(fixture).querySelector('[data-ask="datos de P-01"]')!;
+      const bloque = raiz(fixture).querySelector('.c-ficha-pantalla__entidades')!;
       const enlaces = [...bloque.querySelectorAll('mlt-entidad a')];
       expect(bloque.querySelectorAll('mlt-entidad mlt-chip-resumido')).toHaveLength(2);
       expect(enlaces.every((a) => a.classList.contains('c-chip--neutro'))).toBe(true);
@@ -153,17 +153,18 @@ describe('PantallaArtefacto', () => {
       expect(enlaces[0].querySelector('mat-icon')!.textContent).toBe('arrow_forward');
       expect(enlaces[0].getAttribute('href')).toBe('/entidades/Cuenta');
       expect(enlaces[0].getAttribute('title')).toBe('Ver la entidad Cuenta');
-      expect(enlaces[0].getAttribute('data-ask')).toBe('entidad Cuenta');
+      // Aquí solo son enlaces: sin robot
+      expect(bloque.querySelector('[data-ask]')).toBeNull();
     });
 
     it('sin datos no pinta el bloque', async () => {
       const fixture = await crear('P-03');
-      expect(raiz(fixture).querySelector('[data-ask="datos de P-03"]')).toBeNull();
+      expect(raiz(fixture).querySelector('.c-ficha-pantalla__entidades')).toBeNull();
     });
 
     it('sin la línea de datos usa las entidades de las operaciones que declara la pantalla', async () => {
       const fixture = await crear('P-02');
-      const enlaces = [...raiz(fixture).querySelectorAll('[data-ask="datos de P-02"] a')];
+      const enlaces = [...raiz(fixture).querySelectorAll('.c-ficha-pantalla__entidades a')];
       expect(enlaces.map((a) => a.textContent!.replace('arrow_forward', '').trim())).toEqual(['Cuenta']);
     });
   });
@@ -226,7 +227,7 @@ describe('PantallaArtefacto', () => {
       const fixture = await crear('P-01', { estilo: 'resumido' });
       const enlace = raiz(fixture).querySelector('mlt-chip-resumido a')!;
       expect(enlace.getAttribute('href')).toBe('/pantallas/P-01');
-      expect(enlace.getAttribute('data-ask')).toBe('pantalla P-01 · Mis cuentas');
+      expect(enlace.getAttribute('data-ask')).toBeNull();
       expect(enlace.querySelector('.c-chip-resumido__codigo')!.textContent).toBe('P-01');
       expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Mis cuentas');
       expect(raiz(fixture).querySelector('.c-chip-resumido--recortado')).toBeNull();

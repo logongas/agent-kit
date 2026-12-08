@@ -107,7 +107,7 @@ describe('CamposCalculados', () => {
     const enlace = filas(fixture)[0].querySelectorAll('td')[2].querySelector('mlt-campo a')!;
     expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('saldoFinal');
     expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
-    expect(enlace.getAttribute('data-ask')).toBe('campo saldoFinal de Cuenta');
+    expect(enlace.getAttribute('data-ask')).toBeNull();
   });
 
   it('no tiene columna «Si no» aunque la regla tenga mensaje', async () => {

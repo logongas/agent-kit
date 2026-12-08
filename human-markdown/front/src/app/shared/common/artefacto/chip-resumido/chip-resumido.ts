@@ -24,7 +24,6 @@ export class ChipResumido {
   readonly tono = input<Tono>('neutro');
   /** El `title`; si no se da y se recorta, es el texto entero. */
   readonly titulo = input<string>();
-  readonly ask = input<string>();
 
   protected readonly tituloVisible = computed(
     () => this.titulo() ?? (this.recortar() ? this.texto() : undefined),

@@ -113,9 +113,9 @@ describe('CampoArtefacto', () => {
       expect(raiz(fixture).classList.contains('c-campo--resumido')).toBe(true);
     });
 
-    it('lleva el data-ask en el chip y no en el host', async () => {
+    it('ni el chip ni el host llevan data-ask', async () => {
       const fixture = await crear('iban', { estilo: 'resumido' });
-      expect(enlace(fixture).getAttribute('data-ask')).toBe('campo iban de Cuenta');
+      expect(enlace(fixture).getAttribute('data-ask')).toBeNull();
       expect(raiz(fixture).hasAttribute('data-ask')).toBe(false);
     });
 

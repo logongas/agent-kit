@@ -41,7 +41,7 @@ import { Operaciones } from '../operaciones/operaciones';
   styleUrl: './entidad.scss',
   host: {
     '[class.c-ficha-entidad--resumido]': "estilo() === 'resumido'",
-    // El resumido lleva el `data-ask` en su chip
+    // El resumido es un chip, que nunca lleva robot
     '[attr.data-ask]': "estilo() === 'completo' ? ask() : null",
   },
 })

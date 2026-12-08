@@ -132,7 +132,7 @@ describe('CampoCalculado', () => {
 
     it('lleva data-ask pero ni check ni id: no es el objetivo del flash', async () => {
       const fixture = await crear(completa(), { estilo: 'resumido' });
-      expect(chip(fixture).getAttribute('data-ask')).toBe('campo calculado CC-01 «saldoFinal»');
+      expect(chip(fixture).getAttribute('data-ask')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-revision-check')).toBeNull();
       expect(raiz(fixture).querySelector('[id]')).toBeNull();
     });

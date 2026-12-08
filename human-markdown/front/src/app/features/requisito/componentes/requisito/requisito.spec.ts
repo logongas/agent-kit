@@ -122,7 +122,7 @@ describe('RequisitoArtefacto', () => {
       const a = el.querySelector('a.c-chip')!;
       expect(a.getAttribute('href')).toBe('/requisitos/R-01');
       expect(a.getAttribute('title')).toBe('Abrir cuentas');
-      expect(a.getAttribute('data-ask')).toBe('requisito R-01');
+      expect(a.getAttribute('data-ask')).toBeNull();
       expect(el.querySelector('[id="R-01"]')).toBeNull();
     });
   });

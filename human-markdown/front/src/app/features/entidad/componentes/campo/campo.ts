@@ -21,7 +21,7 @@ import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/te
   styleUrl: './campo.scss',
   host: {
     '[class.c-campo--resumido]': "estilo() === 'resumido'",
-    // El resumido lleva el `data-ask` en su chip
+    // El resumido es un chip, que nunca lleva robot
     '[attr.data-ask]': "estilo() === 'completo' ? ask() : null",
   },
 })

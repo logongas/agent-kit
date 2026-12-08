@@ -44,7 +44,7 @@ export type PestanaCaso = 'flujo' | 'escenarios' | 'descripcion';
   styleUrl: './caso-uso.scss',
   host: {
     '[attr.id]': 'idDom()',
-    // El resumido lleva el `data-ask` en su chip
+    // El resumido es un chip, que nunca lleva robot
     '[attr.data-ask]': "estilo() === 'completo' ? ask() : null",
   },
 })

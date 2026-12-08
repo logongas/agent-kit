@@ -1,5 +1,5 @@
 @if (estilo() === 'resumido') {
-  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="artefacto().nombre" [enlace]="ruta()" [tono]="tono" [ask]="ask()" />
+  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="artefacto().nombre" [enlace]="ruta()" [tono]="tono" />
 } @else if (estilo() === 'solo-codigo') {
   <mlt-ref [id]="artefacto().id" />
 } @else {
@@ -14,7 +14,7 @@
       <div [hidden]="pestana() !== 'pantalla'">
         <div class="c-ficha-pantalla__datos l-flex l-flex--direction-column l-flex--gap-4">
           @if (datos().length) {
-            <div class="l-flex l-flex--direction-column l-flex--gap-2" [attr.data-ask]="askDatos()">
+            <div class="c-ficha-pantalla__entidades l-flex l-flex--direction-column l-flex--gap-2">
               <mlt-etiqueta-seccion>Datos</mlt-etiqueta-seccion>
               <div class="l-flex l-flex--wrap l-flex--gap-2">
                 @for (entidad of datos(); track entidad.nombre) {
@@ -24,7 +24,7 @@
             </div>
           }
           @if (casos().length) {
-            <div class="l-flex l-flex--direction-column l-flex--gap-2" [attr.data-ask]="askCasos()">
+            <div class="c-ficha-pantalla__casos l-flex l-flex--direction-column l-flex--gap-2">
               <mlt-etiqueta-seccion>Casos de uso</mlt-etiqueta-seccion>
               <div class="l-flex l-flex--wrap l-flex--gap-2">
                 @for (caso of casos(); track caso.id) {

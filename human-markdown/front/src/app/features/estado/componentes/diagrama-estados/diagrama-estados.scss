@@ -18,6 +18,10 @@
     --diagrama-caja-radio: var(--diagrama-estados-caja-radio);
   }
 
+  &__estado {
+    display: block;
+  }
+
   &__inicio,
   &__fin {
     display: block;

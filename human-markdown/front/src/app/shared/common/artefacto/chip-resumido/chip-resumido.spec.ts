@@ -97,11 +97,6 @@ describe('ChipResumido', () => {
     expect(chip(el).getAttribute('title')).toBe('Ir a la regla');
   });
 
-  it('pone el data-ask', async () => {
-    const el = await crear({ ask: 'validación VAL-01' });
-    expect(chip(el).getAttribute('data-ask')).toBe('validación VAL-01');
-  });
-
   it('el tono por defecto es neutro', async () => {
     const el = await crear();
     expect(chip(el).classList.contains('c-chip--neutro')).toBe(true);
