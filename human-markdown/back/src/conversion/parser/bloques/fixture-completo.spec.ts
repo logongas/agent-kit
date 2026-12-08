@@ -38,8 +38,8 @@ describe('banco-cuentas completo con el registro por defecto de parseSpec', () =
     expect(errores).toEqual([]);
   });
 
-  it('lee 3 actores, 6 entidades y 14 acciones', () => {
-    expect(modelo.actores).toHaveLength(3);
+  it('lee 4 actores, 6 entidades y 14 acciones', () => {
+    expect(modelo.actores).toHaveLength(4);
     expect(modelo.entidades).toHaveLength(6);
     expect(modelo.acciones).toHaveLength(14);
   });

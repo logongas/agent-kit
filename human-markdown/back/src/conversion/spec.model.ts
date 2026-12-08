@@ -108,6 +108,8 @@ export interface SpecOperacion {
   nombre: string;
   noSePermite?: string;
   actor?: string;
+  /** Actores declarados a los que corresponde `actor` (lo calcula `build`). */
+  actores?: string[];
   requisitos?: string[];
   /** Lista cerrada de campos que puede mandar la pantalla. */
   envia?: { campos: string[]; nota?: string };
@@ -192,6 +194,8 @@ export interface SpecCasoUso {
   id: string;
   nombre: string;
   actor: string;
+  /** Actores declarados a los que corresponde `actor` (lo calcula `build`). */
+  actores: string[];
   requisitos?: string[];
   pantallas: string[];
   pasos: SpecPaso[];

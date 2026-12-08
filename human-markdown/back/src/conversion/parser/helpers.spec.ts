@@ -69,10 +69,10 @@ const regla = (texto: string, ...atributos: string[]): NodoArbol => ({
 
 describe('fixture banco-cuentas (comprobación de los números de línea usados)', () => {
   it('los bloques que usan los tests están donde se espera', () => {
-    expect(bloque('entidad', 'Cuenta').linea).toBe(84);
-    expect(bloque('accion', 'Cuenta · Cerrar').linea).toBe(146);
-    expect(bloque('caso-uso', 'CU-01 · Consultar mis cuentas').linea).toBe(367);
-    expect(bloque('caso-uso', 'CU-02 · Abrir una cuenta').linea).toBe(417);
+    expect(bloque('entidad', 'Cuenta').linea).toBe(90);
+    expect(bloque('accion', 'Cuenta · Cerrar').linea).toBe(152);
+    expect(bloque('caso-uso', 'CU-01 · Consultar mis cuentas').linea).toBe(373);
+    expect(bloque('caso-uso', 'CU-02 · Abrir una cuenta').linea).toBe(423);
   });
 });
 
@@ -126,7 +126,7 @@ describe('splitTop', () => {
     expect(splitTop('a,  b ,c')).toEqual(['a', 'b', 'c']);
   });
 
-  it('no parte dentro de paréntesis (enum del fixture, línea 76)', () => {
+  it('no parte dentro de paréntesis (enum del fixture, línea 82)', () => {
     expect(splitTop('enum(PARTICULAR, EMPRESA), obligatorio')).toEqual([
       'enum(PARTICULAR, EMPRESA)',
       'obligatorio',
@@ -141,7 +141,7 @@ describe('splitTop', () => {
     ]);
   });
 
-  it('trocea los tipos del fixture (líneas 78 y 87)', () => {
+  it('trocea los tipos del fixture (líneas 84 y 93)', () => {
     expect(splitTop('texto(9), obligatorio, único — DNI o CIF')).toEqual([
       'texto(9)',
       'obligatorio',
@@ -175,7 +175,7 @@ describe('list', () => {
     expect(list('')).toEqual([]);
   });
 
-  it('lista de requisitos del fixture (línea 116)', () => {
+  it('lista de requisitos del fixture (línea 122)', () => {
     expect(list('R-01, R-05')).toEqual(['R-01', 'R-05']);
   });
 
@@ -201,7 +201,7 @@ describe('kvBlock', () => {
     expect(b.title).toBe('CU-01 · Consultar mis cuentas');
     expect(b.id).toBe('CU-01');
     expect(b.name).toBe('Consultar mis cuentas');
-    expect(b.linea).toBe(367);
+    expect(b.linea).toBe(373);
     expect(b.items.map((i) => i.key)).toEqual([
       'actor',
       'requisitos',
@@ -216,7 +216,7 @@ describe('kvBlock', () => {
     expect(b.name).toBe('Cliente particular');
   });
 
-  it('valores recortados y línea de cada item (CU-01, líneas 368-371)', () => {
+  it('valores recortados y línea de cada item (CU-01, líneas 374-377)', () => {
     const { lines, linea } = bloque(
       'caso-uso',
       'CU-01 · Consultar mis cuentas',
@@ -224,15 +224,15 @@ describe('kvBlock', () => {
     const b = kvBlock(lines, linea);
     expect(b.get('actor')).toMatchObject({
       value: 'Cliente',
-      linea: 368,
+      linea: 374,
       list: [],
     });
-    expect(b.get('requisitos')).toMatchObject({ value: 'R-01', linea: 369 });
+    expect(b.get('requisitos')).toMatchObject({ value: 'R-01', linea: 375 });
     expect(b.get('pantallas')).toMatchObject({
       value: 'P-01, P-02',
-      linea: 370,
+      linea: 376,
     });
-    expect(b.get('pasos')).toMatchObject({ value: '', linea: 371 });
+    expect(b.get('pasos')).toMatchObject({ value: '', linea: 377 });
   });
 
   it('listas sangradas: los pasos cuelgan de «pasos» con su línea real', () => {
@@ -247,7 +247,7 @@ describe('kvBlock', () => {
       '3. Pulsa una cuenta -> P-02',
       '4. Ve las pestañas Movimientos, Retenciones, Transferencias y Tarjetas',
     ]);
-    expect(pasos.listLineas).toEqual([372, 373, 374, 375]);
+    expect(pasos.listLineas).toEqual([378, 379, 380, 381]);
   });
 
   it('listas sangradas con «clave: valor» dentro (indent > 2) siguen siendo lista (entidad Cuenta)', () => {
@@ -258,10 +258,10 @@ describe('kvBlock', () => {
       'RES-01 · El disponible nunca es negativo: lo garantizan VAL-04 y VAL-09',
       'requisitos: R-07',
     ]);
-    expect(restricciones.listLineas).toEqual([99, 100]);
+    expect(restricciones.listLineas).toEqual([105, 106]);
     const calculados = b.get('calculados')!;
     expect(calculados.list).toHaveLength(18);
-    expect(calculados.listLineas[0]).toBe(102);
+    expect(calculados.listLineas[0]).toBe(108);
     expect(calculados.list[0]).toBe('CC-01 · iban');
     expect(calculados.list[1]).toBe('cuando: al abrir la cuenta');
     expect(b.get('relaciones')!.list).toEqual([
@@ -271,15 +271,15 @@ describe('kvBlock', () => {
       'tiene 0..N Tarjeta',
       'origina 0..N Transferencia',
     ]);
-    expect(b.get('relaciones')!.listLineas).toEqual([93, 94, 95, 96, 97]);
+    expect(b.get('relaciones')!.listLineas).toEqual([99, 100, 101, 102, 103]);
   });
 
-  it('los campos de la entidad son items con su valor (líneas 86-91)', () => {
+  it('los campos de la entidad son items con su valor (líneas 92-97)', () => {
     const { lines, linea } = bloque('entidad', 'Cuenta');
     const b = kvBlock(lines, linea);
     expect(b.get('iban')).toMatchObject({
       value: 'texto(24), calculado, único',
-      linea: 87,
+      linea: 93,
     });
     expect(b.get('disponible')!.value).toBe(
       'decimal(2), calculado — no se guarda',
@@ -344,7 +344,7 @@ describe('kvBlock', () => {
     expect(b.get('a')!.list).toEqual(['sin dos puntos']);
   });
 
-  it('el valor conserva los dos puntos posteriores al primero (línea 301)', () => {
+  it('el valor conserva los dos puntos posteriores al primero (línea 307)', () => {
     const b = kvBlock(
       ['T', '  ejemplo: rechazada: "Solo tienes 900,00 € disponibles"'],
       1,
@@ -414,16 +414,16 @@ describe('tree', () => {
     expect(raiz.every((n) => n.ind === 2)).toBe(true);
   });
 
-  it('cada nodo conserva la línea real de spec.md y su sangría (CC-01, líneas 102-106)', () => {
+  it('cada nodo conserva la línea real de spec.md y su sangría (CC-01, líneas 108-112)', () => {
     const { lines, linea } = bloque('entidad', 'Cuenta');
     const raiz = tree(lines.slice(1), linea + 1);
     const cc01 = raiz.find((n) => n.text === 'calculados:')!.kids[0];
-    expect(cc01).toMatchObject({ text: 'CC-01 · iban', linea: 102, ind: 4 });
+    expect(cc01).toMatchObject({ text: 'CC-01 · iban', linea: 108, ind: 4 });
     expect(cc01.kids.map((k) => [k.linea, k.ind])).toEqual([
-      [103, 6],
-      [104, 6],
-      [105, 6],
-      [106, 6],
+      [109, 6],
+      [110, 6],
+      [111, 6],
+      [112, 6],
     ]);
     expect(cc01.kids[2].text).toBe('ejemplo: ES91 1234 0000 1100 0012 3456');
   });
@@ -462,7 +462,7 @@ describe('kv', () => {
     });
   });
 
-  it('corta en el primer «:»; el resto va al valor (línea 301)', () => {
+  it('corta en el primer «:»; el resto va al valor (línea 307)', () => {
     expect(
       kv(
         'ejemplo: disponible 900 €, transferencia de 1.000 € → rechazada: "Solo tienes 900,00 € disponibles"',
@@ -473,7 +473,7 @@ describe('kv', () => {
     });
   });
 
-  it('valor vacío (línea 79: «relaciones:»)', () => {
+  it('valor vacío (línea 85: «relaciones:»)', () => {
     expect(kv('relaciones:')).toEqual({ k: 'relaciones', v: '' });
   });
 
@@ -490,19 +490,19 @@ describe('kv', () => {
 });
 
 describe('unquote', () => {
-  it('quita las comillas que rodean al valor (línea 152)', () => {
+  it('quita las comillas que rodean al valor (línea 158)', () => {
     expect(unquote('"La cuenta ya está cerrada"')).toBe(
       'La cuenta ya está cerrada',
     );
   });
 
-  it('deja igual lo que no está entre comillas (línea 238: SALDO_INSUFICIENTE)', () => {
+  it('deja igual lo que no está entre comillas (línea 244: SALDO_INSUFICIENTE)', () => {
     expect(unquote('SALDO_INSUFICIENTE')).toBe('SALDO_INSUFICIENTE');
     expect(unquote('"solo abre')).toBe('"solo abre');
     expect(unquote('solo cierra"')).toBe('solo cierra"');
   });
 
-  it('conserva las llaves y el contenido (línea 300)', () => {
+  it('conserva las llaves y el contenido (línea 306)', () => {
     expect(unquote('"Solo tienes {disponible} disponibles"')).toBe(
       'Solo tienes {disponible} disponibles',
     );
@@ -531,13 +531,13 @@ describe('ATRIBUTOS_REGLA', () => {
 });
 
 describe('ruleNode', () => {
-  /** Reglas de la sección `valida:` de «Cuenta · Cerrar» (líneas 151-159). */
+  /** Reglas de la sección `valida:` de «Cuenta · Cerrar» (líneas 157-165). */
   function reglasCerrar(): NodoArbol[] {
     const { lines, linea } = bloque('accion', 'Cuenta · Cerrar');
     return nodo(tree(lines.slice(1), linea + 1), 'valida:').kids;
   }
 
-  it('VAL con campo, mensaje y ejemplos acumulados en orden (VAL-02, líneas 153-157)', () => {
+  it('VAL con campo, mensaje y ejemplos acumulados en orden (VAL-02, líneas 159-163)', () => {
     const val02 = ruleNode(reglasCerrar()[1]);
     expect(val02).toMatchObject({
       id: 'VAL-02',
@@ -576,7 +576,7 @@ describe('ruleNode', () => {
     expect(val01.calculo).toBeUndefined();
   });
 
-  it('CC con cuando, calculo, ejemplo y requisitos como lista (CC-03, líneas 112-116)', () => {
+  it('CC con cuando, calculo, ejemplo y requisitos como lista (CC-03, líneas 118-122)', () => {
     const { lines, linea } = bloque('entidad', 'Cuenta');
     const cc03 = ruleNode(nodo(tree(lines.slice(1), linea + 1), 'CC-03'));
     expect(cc03).toMatchObject({
@@ -591,7 +591,7 @@ describe('ruleNode', () => {
     });
   });
 
-  it('RES con requisitos (RES-01, líneas 99-100)', () => {
+  it('RES con requisitos (RES-01, líneas 105-106)', () => {
     const { lines, linea } = bloque('entidad', 'Cuenta');
     const res01 = ruleNode(nodo(tree(lines.slice(1), linea + 1), 'RES-01'));
     expect(res01).toMatchObject({
@@ -602,7 +602,7 @@ describe('ruleNode', () => {
     });
   });
 
-  it('RN con ejemplo (RN-02, líneas 129-130)', () => {
+  it('RN con ejemplo (RN-02, líneas 135-136)', () => {
     const { lines, linea } = bloque('accion', 'Cuenta · Crear');
     const rn02 = ruleNode(nodo(tree(lines.slice(1), linea + 1), 'RN-02'));
     expect(rn02).toMatchObject({
@@ -615,7 +615,7 @@ describe('ruleNode', () => {
     });
   });
 
-  it('RUI (la de una pantalla): sin hijos, con el texto tras el primer " · " (línea 855)', () => {
+  it('RUI (la de una pantalla): sin hijos, con el texto tras el primer " · " (línea 862)', () => {
     const r = ruleNode(
       regla(
         'RUI-01 · Si el cliente no tiene cuentas, en lugar de la lista se ve «Aún no tienes cuentas» y el botón Abrir cuenta',
@@ -685,7 +685,7 @@ describe('ruleNode', () => {
   describe('atributos desconocidos', () => {
     it('un atributo que el tipo no admite lanza ErrorConversion con la línea del atributo', () => {
       // «Cuenta · Cerrar» con un atributo «cuando» (no admitido en VAL) metido
-      // tras el mensaje de VAL-01 (que está en la línea 152): queda en la 153.
+      // tras el mensaje de VAL-01 (que está en la línea 158): queda en la 159.
       const { lines, linea } = bloque('accion', 'Cuenta · Cerrar');
       const conError = [
         ...lines.slice(0, 7),
@@ -693,7 +693,7 @@ describe('ruleNode', () => {
         ...lines.slice(7),
       ];
       expect(conError[7]).toBe('      cuando: nunca');
-      expect(linea + 7).toBe(153);
+      expect(linea + 7).toBe(159);
       const val01 = nodo(tree(conError.slice(1), linea + 1), 'VAL-01');
 
       expect.assertions(6);
@@ -702,7 +702,7 @@ describe('ruleNode', () => {
       } catch (e) {
         expect(e).toBeInstanceOf(ErrorConversion);
         const err = e as ErrorConversion;
-        expect(err.linea).toBe(153);
+        expect(err.linea).toBe(159);
         expect(err.mensaje).toContain('cuando');
         expect(err.mensaje).toContain('VAL-01');
       }
@@ -799,7 +799,7 @@ describe('ruleNode', () => {
 });
 
 describe('letraPrincipal', () => {
-  it('el paso con alternativas pasa a «a» (CU-02: alternativa 2b, líneas 421-426)', () => {
+  it('el paso con alternativas pasa a «a» (CU-02: alternativa 2b, líneas 427-432)', () => {
     const { lines, linea } = bloque('caso-uso', 'CU-02 · Abrir una cuenta');
     const b = kvBlock(lines, linea);
     const pasos = b.get('pasos')!.list.map(parseStep);
@@ -839,7 +839,7 @@ describe('letraPrincipal', () => {
 });
 
 describe('parseStep', () => {
-  it('«-> P-nn» al final: es la pantalla y se quita del texto (línea 372)', () => {
+  it('«-> P-nn» al final: es la pantalla y se quita del texto (línea 378)', () => {
     expect(parseStep('1. El cliente entra en "Cuentas" -> P-01')).toEqual({
       n: '1',
       text: 'El cliente entra en "Cuentas"',
@@ -849,7 +849,7 @@ describe('parseStep', () => {
     });
   });
 
-  it('sin pantalla: screen null (línea 375)', () => {
+  it('sin pantalla: screen null (línea 381)', () => {
     expect(
       parseStep(
         '4. Ve las pestañas Movimientos, Retenciones, Transferencias y Tarjetas',
@@ -863,7 +863,7 @@ describe('parseStep', () => {
     });
   });
 
-  it('«[Entidad.Operación]» es la acción y se quita del texto (línea 373)', () => {
+  it('«[Entidad.Operación]» es la acción y se quita del texto (línea 379)', () => {
     const p = parseStep(
       '2. Ve sus cuentas con IBAN, saldo y disponible (CC-03) [Cuenta.Leer]',
     );
@@ -885,7 +885,7 @@ describe('parseStep', () => {
     });
   });
 
-  it('acción en medio del texto: se quita con su espacio anterior (línea 423)', () => {
+  it('acción en medio del texto: se quita con su espacio anterior (línea 429)', () => {
     const p = parseStep(
       '2. Lee que la cuenta empieza con 1.000 € y pulsa Confirmar [Cuenta.Crear]',
     );
@@ -944,7 +944,7 @@ describe('parseStep', () => {
     });
   });
 
-  it('número de paso con letra: «2b.» (línea 426)', () => {
+  it('número de paso con letra: «2b.» (línea 432)', () => {
     expect(parseStep('2b. Pulsa Cancelar -> P-01')).toEqual({
       n: '2b',
       text: 'Pulsa Cancelar',

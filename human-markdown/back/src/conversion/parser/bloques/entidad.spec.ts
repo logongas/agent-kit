@@ -49,7 +49,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
     // Modelo calculado con hs-core.js del prototipo sobre este bloque.
     expect(parseDelFixture('Cuenta')).toEqual({
       nombre: 'Cuenta',
-      linea: 84,
+      linea: 90,
       descripcion: 'Donde se guarda el dinero del cliente.',
       campos: [
         {
@@ -59,7 +59,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
           nota: '',
           obligatorio: false,
           calculado: false,
-          linea: 86,
+          linea: 92,
         },
         {
           nombre: 'iban',
@@ -68,7 +68,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
           nota: '',
           obligatorio: false,
           calculado: true,
-          linea: 87,
+          linea: 93,
         },
         {
           nombre: 'saldo',
@@ -77,7 +77,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
           nota: '',
           obligatorio: false,
           calculado: true,
-          linea: 88,
+          linea: 94,
         },
         {
           nombre: 'disponible',
@@ -86,7 +86,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
           nota: 'no se guarda',
           obligatorio: false,
           calculado: true,
-          linea: 89,
+          linea: 95,
         },
         {
           nombre: 'estado',
@@ -95,7 +95,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
           nota: '',
           obligatorio: true,
           calculado: false,
-          linea: 90,
+          linea: 96,
         },
         {
           nombre: 'fechaApertura',
@@ -104,26 +104,31 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
           nota: '',
           obligatorio: false,
           calculado: true,
-          linea: 91,
+          linea: 97,
         },
       ],
       relaciones: [
-        { verbo: 'pertenece a', card: '1', destino: 'Cliente', linea: 93 },
-        { verbo: 'tiene', card: '0..N', destino: 'Movimiento', linea: 94 },
-        { verbo: 'tiene', card: '0..N', destino: 'Retencion', linea: 95 },
-        { verbo: 'tiene', card: '0..N', destino: 'Tarjeta', linea: 96 },
-        { verbo: 'origina', card: '0..N', destino: 'Transferencia', linea: 97 },
+        { verbo: 'pertenece a', card: '1', destino: 'Cliente', linea: 99 },
+        { verbo: 'tiene', card: '0..N', destino: 'Movimiento', linea: 100 },
+        { verbo: 'tiene', card: '0..N', destino: 'Retencion', linea: 101 },
+        { verbo: 'tiene', card: '0..N', destino: 'Tarjeta', linea: 102 },
+        {
+          verbo: 'origina',
+          card: '0..N',
+          destino: 'Transferencia',
+          linea: 103,
+        },
       ],
       restricciones: [
         {
           id: 'RES-01',
-          linea: 99,
+          linea: 105,
           tipo: 'RES',
           texto:
             'El disponible nunca es negativo: lo garantizan VAL-04 y VAL-09',
           ejemplos: [],
           requisitos: ['R-07'],
-          lineaRequisitos: 100,
+          lineaRequisitos: 106,
           entidad: 'Cuenta',
           nombre:
             'El disponible nunca es negativo: lo garantizan VAL-04 y VAL-09',
@@ -132,12 +137,12 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
       calculados: [
         {
           id: 'CC-01',
-          linea: 102,
+          linea: 108,
           tipo: 'CC',
           texto: 'iban',
           ejemplos: ['ES91 1234 0000 1100 0012 3456'],
           requisitos: ['R-02'],
-          lineaRequisitos: 106,
+          lineaRequisitos: 112,
           entidad: 'Cuenta',
           cuando: 'al abrir la cuenta',
           calculo:
@@ -147,12 +152,12 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
         },
         {
           id: 'CC-02',
-          linea: 107,
+          linea: 113,
           tipo: 'CC',
           texto: 'saldo',
           ejemplos: ['abre con 1.000 € y paga 150 € con tarjeta → 850 €'],
           requisitos: ['R-02'],
-          lineaRequisitos: 111,
+          lineaRequisitos: 117,
           entidad: 'Cuenta',
           cuando: 'al abrir la cuenta y con cada movimiento',
           calculo:
@@ -162,12 +167,12 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
         },
         {
           id: 'CC-03',
-          linea: 112,
+          linea: 118,
           tipo: 'CC',
           texto: 'disponible',
           ejemplos: ['saldo 1.200 €, retenciones 300 € → disponible 900 €'],
           requisitos: ['R-01', 'R-05'],
-          lineaRequisitos: 116,
+          lineaRequisitos: 122,
           entidad: 'Cuenta',
           cuando: 'cada vez que se muestra o se comprueba',
           calculo: 'saldo − suma de las retenciones pendientes',
@@ -176,7 +181,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
         },
         {
           id: 'CC-04',
-          linea: 117,
+          linea: 123,
           tipo: 'CC',
           texto: 'fechaApertura',
           ejemplos: [],
@@ -194,7 +199,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
   it('Cliente: sin RES ni CC (restricciones y calculados vacíos), nota tras « — »', () => {
     expect(parseDelFixture('Cliente')).toEqual({
       nombre: 'Cliente',
-      linea: 73,
+      linea: 79,
       descripcion:
         'Persona o empresa que tiene cuentas en el banco. Aquí solo están los campos que usa Cuentas.',
       campos: [
@@ -205,7 +210,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
           nota: '',
           obligatorio: false,
           calculado: false,
-          linea: 75,
+          linea: 81,
         },
         {
           nombre: 'tipo',
@@ -214,7 +219,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
           nota: '',
           obligatorio: true,
           calculado: false,
-          linea: 76,
+          linea: 82,
         },
         {
           nombre: 'nombre',
@@ -223,7 +228,7 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
           nota: '',
           obligatorio: true,
           calculado: false,
-          linea: 77,
+          linea: 83,
         },
         {
           nombre: 'documento',
@@ -232,11 +237,11 @@ describe('parseEntidad: bloques reales de banco-cuentas (modelo del prototipo, s
           nota: 'DNI o CIF',
           obligatorio: true,
           calculado: false,
-          linea: 78,
+          linea: 84,
         },
       ],
       relaciones: [
-        { verbo: 'tiene', card: '0..N', destino: 'Cuenta', linea: 80 },
+        { verbo: 'tiene', card: '0..N', destino: 'Cuenta', linea: 86 },
       ],
       restricciones: [],
       calculados: [],

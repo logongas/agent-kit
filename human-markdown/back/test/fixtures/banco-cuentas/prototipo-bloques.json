@@ -21,6 +21,13 @@
       "puede": ["CU-07", "CU-08"],
       "externo": true,
       "nota": "no tiene pantallas; sus peticiones llegan a una cola (P-08)"
+    },
+    {
+      "nombre": "System",
+      "icono": "sistema",
+      "puede": [],
+      "externo": false,
+      "nota": "es la propia aplicación cuando hace algo sola"
     }
   ],
   "entidades": [
@@ -641,7 +648,7 @@
     {
       "entidad": "Movimiento",
       "nombre": "Crear",
-      "actor": "el sistema, nunca el cliente (RN-02, RN-04, RN-06)",
+      "actor": "System",
       "requisitos": [],
       "envia": "",
       "valida": [],

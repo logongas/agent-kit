@@ -61,31 +61,31 @@ describe('parseEstados: bloques reales de banco-cuentas (modelo del prototipo, s
           to: 'Abierta',
           label: 'crear cuenta (CU-02)',
           guard: '',
-          linea: 351,
+          linea: 357,
         },
         {
           from: 'Abierta',
           to: 'Abierta',
           label: 'transferencia / movimiento',
           guard: '',
-          linea: 352,
+          linea: 358,
         },
         {
           from: 'Abierta',
           to: 'Cerrada',
           label: 'cerrar cuenta (CU-05)',
           guard: 'saldo = 0 y sin retenciones',
-          linea: 353,
+          linea: 359,
         },
         {
           from: 'Cerrada',
           to: '[*]',
           label: '',
           guard: '',
-          linea: 354,
+          linea: 360,
         },
       ],
-      linea: 350,
+      linea: 356,
     });
   });
 
@@ -98,24 +98,24 @@ describe('parseEstados: bloques reales de banco-cuentas (modelo del prototipo, s
           to: 'Pendiente',
           label: 'VISA pide retención',
           guard: '',
-          linea: 359,
+          linea: 365,
         },
         {
           from: 'Pendiente',
           to: 'Cobrada',
           label: 'llega el cargo con el mismo idOperacion',
           guard: '',
-          linea: 360,
+          linea: 366,
         },
         {
           from: 'Cobrada',
           to: '[*]',
           label: 'se convierte en Movimiento',
           guard: '',
-          linea: 361,
+          linea: 367,
         },
       ],
-      linea: 358,
+      linea: 364,
     });
   });
 

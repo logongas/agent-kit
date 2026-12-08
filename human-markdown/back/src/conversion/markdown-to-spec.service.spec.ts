@@ -368,6 +368,8 @@ const ENTIDADES = doc(
   bloque('entidad', 'Cliente', '  nombre: texto(100), obligatorio'),
   bloque('accion', 'Cliente · Leer', '  actor: Cliente'),
   bloque('diagrama', 'Cuentas', '  Cliente, Cuenta'),
+  bloque('actor', 'Cliente particular', '  icono: persona'),
+  bloque('actor', 'Cliente empresa', '  icono: empresa'),
 );
 
 describe('MarkdownToSpecService: entidades', () => {
@@ -468,6 +470,7 @@ describe('MarkdownToSpecService: entidades', () => {
     expect(crear).toEqual({
       nombre: 'Crear',
       actor: 'Cliente',
+      actores: ['Cliente particular', 'Cliente empresa'],
       requisitos: ['R-02'],
       envia: { campos: [], nota: 'los pone el banco' },
       hace: [
@@ -592,17 +595,20 @@ const CASOS = doc(
     '  espera:',
     '    - Nada cambia',
   ),
+  bloque('actor', 'Cliente particular', '  icono: persona'),
+  bloque('actor', 'Cliente empresa', '  icono: empresa'),
 );
 
 describe('MarkdownToSpecService: casos de uso y escenarios', () => {
   const casos = () => convertir(doc(CABECERA, CASOS)).casosUso;
 
-  it('cada caso lleva id, nombre, actor, requisitos y pantallas', () => {
+  it('cada caso lleva id, nombre, actor, actores, requisitos y pantallas', () => {
     const [cu1] = casos();
     expect(cu1).toMatchObject({
       id: 'CU-01',
       nombre: 'Abrir',
       actor: 'Cliente',
+      actores: ['Cliente particular', 'Cliente empresa'],
       requisitos: ['R-02'],
       pantallas: ['P-01', 'P-03'],
     });
@@ -691,6 +697,7 @@ describe('MarkdownToSpecService: casos de uso y escenarios', () => {
     const json = convertir(
       doc(
         CABECERA,
+        bloque('actor', 'A', '  icono: persona'),
         bloque(
           'caso-uso',
           'CU-05 · Navegar',
@@ -741,6 +748,7 @@ describe('MarkdownToSpecService: casos de uso y escenarios', () => {
     const json = convertir(
       doc(
         CABECERA,
+        bloque('actor', 'A', '  icono: persona'),
         bloque(
           'caso-uso',
           'CU-07 · Acciones',

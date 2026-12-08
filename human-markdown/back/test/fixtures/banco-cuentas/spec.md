@@ -46,6 +46,12 @@ VISA
   nota: no tiene pantallas; sus peticiones llegan a una cola (P-08)
 ```
 
+```actor
+System
+  icono: sistema
+  nota: es la propia aplicación cuando hace algo sola
+```
+
 ## Requisitos
 
 | id   | requisito                                                                 | prioridad        |
@@ -189,7 +195,7 @@ Movimiento
 
 ```accion
 Movimiento · Crear
-  actor: el sistema, nunca el cliente (RN-02, RN-04, RN-06)
+  actor: System
 ```
 
 ```accion

@@ -146,6 +146,7 @@ Cliente particular
 ````
 
 - Cabecera: el nombre del actor.
+- También se declara un actor para lo que hace la propia aplicación sola (por ejemplo, `System`).
 - `icono`: `persona` (por defecto), `empresa` o `sistema`.
 - `puede`: los casos de uso que hace (`CU-nn`, tienen que existir).
 - `externo: sí` para un sistema externo sin pantallas (VISA, una pasarela…): sus peticiones llegan a una
@@ -222,7 +223,9 @@ Movimiento · Borrar
 ````
 
 - Cabecera: `Entidad · Operación`. La entidad tiene que existir y la operación no puede repetirse.
-- `actor`: texto libre (puede ser un actor o algo como «el sistema»).
+- `actor`: obligatorio si la operación se permite; un actor que existe (o su primera palabra, o varios separados
+  por comas), como en los casos de uso. Lo que hace la aplicación sola lo hace un actor declarado para ello (por
+  ejemplo, `System`).
 - `requisitos`: `R-nn`. `envia`: los campos que manda la pantalla. `alcance`: qué registros ve o toca (sobre
   todo en Leer). `no`: por qué no se permite.
 - `valida:` reglas `VAL` (lo que se comprueba antes; si falla una, no cambia nada y se ve su mensaje).

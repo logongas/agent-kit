@@ -1050,7 +1050,7 @@ describe('parseSpec: fixture banco-cuentas (recuento exacto)', () => {
     );
     expect(cuenta).toEqual({
       accion: 14,
-      actor: 3,
+      actor: 4,
       breadboard: 1,
       'caso-uso': 8,
       diagrama: 5,
@@ -1060,7 +1060,7 @@ describe('parseSpec: fixture banco-cuentas (recuento exacto)', () => {
       wireframe: 8,
     });
     expect(modelo.acciones).toHaveLength(14);
-    expect(modelo.actores).toHaveLength(3);
+    expect(modelo.actores).toHaveLength(4);
     expect(modelo.breadboard).toHaveLength(1);
     expect(modelo.casos).toHaveLength(8);
     expect(modelo.entidades).toHaveLength(6);
@@ -1089,7 +1089,7 @@ describe('parseSpec: fixture banco-cuentas (recuento exacto)', () => {
         expect(lineas[n - 1 + bloque.length]).toBe('```');
       }
     }
-    expect(total).toBe(71);
+    expect(total).toBe(72);
   });
 
   it('el primer actor llega con su contenido y su línea (27)', () => {
@@ -1108,7 +1108,7 @@ describe('parseSpec: fixture banco-cuentas (recuento exacto)', () => {
     const { parsers, llamadas } = parsersContadores();
     parseSpec(md, parsers);
     expect(llamadas['diagrama'].map(([, n]) => n)).toEqual([
-      338, 343, 832, 837, 842,
+      344, 349, 838, 843, 848,
     ]);
   });
 
@@ -1146,14 +1146,14 @@ describe('parseSpec: fixture banco-cuentas (recuento exacto)', () => {
       id: 'R-01',
       texto: 'El cliente ve todas sus cuentas con IBAN, saldo y disponible.',
       prioridad: 'imprescindible',
-      linea: 53,
+      linea: 59,
     });
     expect(modelo.requisitos[3].prioridad).toBe('deseable');
     expect(modelo.requisitos[8]).toEqual({
       id: 'R-09',
       texto: 'El cliente exporta los movimientos a Excel.',
       prioridad: 'fuera de alcance',
-      linea: 61,
+      linea: 67,
     });
     expect(modelo.supuestos.map((s) => s.id)).toEqual([
       'S-01',
@@ -1169,18 +1169,18 @@ describe('parseSpec: fixture banco-cuentas (recuento exacto)', () => {
       {
         id: 'Q-01',
         texto: '¿Hay un número máximo de cuentas por cliente?',
-        linea: 952,
+        linea: 958,
       },
       {
         id: 'Q-02',
         texto: '¿Una cuenta cerrada se puede volver a abrir?',
-        linea: 953,
+        linea: 959,
       },
       {
         id: 'Q-03',
         texto:
           '¿Las transferencias entre cuentas del mismo cliente se muestran de forma especial?',
-        linea: 954,
+        linea: 960,
       },
     ]);
   });
@@ -1234,6 +1234,6 @@ describe('parseSpec: fixture banco-cuentas (recuento exacto)', () => {
     const lineasError = errores.map((e) => e.linea);
     expect(lineasError).toEqual([...lineasError].sort((a, b) => a - b));
     expect(modelo.escenarios).toEqual([]);
-    expect(modelo.actores).toHaveLength(3);
+    expect(modelo.actores).toHaveLength(4);
   });
 });

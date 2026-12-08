@@ -299,16 +299,6 @@ describe('SpecSemanticaService: spec.md válidos', () => {
       ).toEqual([]);
   });
 
-  it('el actor de una acción es texto libre (no se comprueba)', () => {
-    const { md } = editar(
-      BASE,
-      'Cuenta · Leer',
-      'actor: Cliente particular',
-      'actor: el sistema, nunca el cliente',
-    );
-    expect(validar(md)).toEqual([]);
-  });
-
   it('los estados valen aunque cambien mayúsculas y tildes respecto al enum', () => {
     const { md } = anadir(
       BASE,
@@ -348,6 +338,96 @@ describe('SpecSemanticaService: spec.md válidos', () => {
       'fila: [tabla "Fecha" "Importe" alto=3 -> P-01]',
       'pestana: Retenciones',
       'fila: [nota "Solo las pendientes"]',
+    );
+    expect(validar(md)).toEqual([]);
+  });
+});
+
+describe('SpecSemanticaService: actor de las operaciones', () => {
+  const SIN_ACTOR =
+    'La operación Cuenta · Leer no tiene actor (toda operación que se permite lo lleva)';
+  const noExiste = (actor: string) =>
+    `La operación Cuenta · Leer tiene como actor «${actor}», que no existe (no hay ningún bloque actor con ese nombre)`;
+
+  /** BASE con `actor` como actor de `Cuenta · Leer`. */
+  const conActor = (actor: string) =>
+    editar(
+      BASE,
+      'Cuenta · Leer',
+      'actor: Cliente particular',
+      `actor: ${actor}`,
+    );
+
+  /** La línea (desde 1) de la cabecera de `Cuenta · Leer`. */
+  const cabecera = BASE.split('\n').indexOf('Cuenta · Leer') + 1;
+
+  it('vale con el nombre entero, con su primera palabra, con varios separados por comas y con una coma de más', () => {
+    for (const actor of [
+      'Cliente particular',
+      'cliente',
+      'Cliente, VISA',
+      'VISA,',
+    ])
+      expect(validar(conActor(actor).md)).toEqual([]);
+  });
+
+  it('una operación que se permite sin línea actor', () => {
+    const lineas = BASE.split('\n');
+    lineas.splice(cabecera, 1);
+    unico(validar(lineas.join('\n')), cabecera, SIN_ACTOR);
+  });
+
+  it('una operación que se permite con el actor vacío o solo con comas', () => {
+    for (const actor of ['', ',', ' , '])
+      unico(validar(conActor(actor).md), cabecera, SIN_ACTOR);
+  });
+
+  it('un actor que no existe: señala la línea de actor', () => {
+    const c = conActor('Fantasma');
+    unico(validar(c.md), c.linea, noExiste('Fantasma'));
+  });
+
+  it('uno que no existe entre varios: el mensaje solo lo nombra a él', () => {
+    const c = conActor('Cliente, Fulano');
+    unico(validar(c.md), c.linea, noExiste('Fulano'));
+  });
+
+  it('varios que no existen salen en un solo error', () => {
+    const c = conActor('Fulano, VISA, Mengano,');
+    unico(validar(c.md), c.linea, noExiste('Fulano, Mengano'));
+  });
+
+  it('una operación con no: no necesita actor ni se comprueba', () => {
+    for (const lineas of [[], ['  actor: Fantasma']]) {
+      const { md } = anadir(
+        BASE,
+        ...bloque(
+          'accion',
+          'Cuenta · Borrar',
+          ...lineas,
+          '  no: Las cuentas no se borran, se cierran',
+        ),
+      );
+      expect(validar(md)).toEqual([]);
+    }
+  });
+
+  it('una operación con no: vacío se permite: necesita actor', () => {
+    const { md, linea } = anadir(
+      BASE,
+      ...bloque('accion', 'Cuenta · Borrar', '  no:'),
+    );
+    unico(
+      validar(md),
+      linea + 1,
+      'La operación Cuenta · Borrar no tiene actor (toda operación que se permite lo lleva)',
+    );
+  });
+
+  it('lo que hace la aplicación sola lo hace un actor declarado para ello', () => {
+    const { md } = anadir(
+      conActor('System').md,
+      ...bloque('actor', 'System', '  icono: sistema'),
     );
     expect(validar(md)).toEqual([]);
   });
@@ -485,21 +565,28 @@ describe('SpecSemanticaService: ids duplicados', () => {
       ...bloque(
         'accion',
         'Cliente · Leer',
+        '  actor: Cliente particular',
         '  valida:',
         '    VAL-01 · Repetida',
         '      mensaje: "x"',
       ),
     );
-    unico(validar(md), linea + 3, 'VAL-01', 'repetida', `línea ${primera}`);
+    unico(validar(md), linea + 4, 'VAL-01', 'repetida', `línea ${primera}`);
   });
   it('regla RN repetida (en otra operación)', () => {
     const primera =
       BASE.split('\n').findIndex((l) => l.includes('RN-01 ·')) + 1;
     const { md, linea } = anadir(
       BASE,
-      ...bloque('accion', 'Cliente · Leer', '  hace:', '    RN-01 · Repetida'),
+      ...bloque(
+        'accion',
+        'Cliente · Leer',
+        '  actor: Cliente particular',
+        '  hace:',
+        '    RN-01 · Repetida',
+      ),
     );
-    unico(validar(md), linea + 3, 'RN-01', 'repetida', `línea ${primera}`);
+    unico(validar(md), linea + 4, 'RN-01', 'repetida', `línea ${primera}`);
   });
   it('regla RUI repetida (en otro wireframe)', () => {
     const primera =

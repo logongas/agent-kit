@@ -11,6 +11,9 @@
  *   `problema` como `''`. Por la misma razón tampoco quita `casosUso`,
  *   `datos.entidades` ni `pantallas.lista`.
  * - No emite `$schema`; `formato` es `human-spec/spec@1`.
+ * - Cada operación permitida y cada caso de uso llevan, además de `actor` como
+ *   está escrito, `actores`: los declarados a los que corresponde
+ *   (`resolverActores`).
  * - Los errores de `parseSpec` se devuelven sin generar JSON. Si no hay, se
  *   validan ids, referencias y valores (`SpecSemanticaService`) y sus errores
  *   también impiden generar el JSON.
@@ -20,6 +23,7 @@
  *   para que lo señale la validación.
  */
 import { Injectable } from '@nestjs/common';
+import { resolverActores } from './actores.js';
 import { migrarVista } from './migrar-vista.js';
 import type { AccionIntermedia } from './parser/bloques/accion.js';
 import type { CampoIntermedio } from './parser/bloques/entidad.js';
@@ -157,11 +161,13 @@ function campo(c: CampoIntermedio) {
   return o;
 }
 
-function operacion(a: AccionIntermedia) {
+/** @param declarados Nombres de los actores de la especificación. */
+function operacion(a: AccionIntermedia, declarados: string[]) {
   if (a.no) return { nombre: a.nombre, noSePermite: a.no };
   const o: Objeto = {
     nombre: a.nombre,
     actor: a.actor,
+    actores: resolverActores(a.actor, declarados).actores,
     requisitos: a.requisitos,
   };
   if (a.envia) {
@@ -247,6 +253,7 @@ export class MarkdownToSpecService {
     const [txtDatos, txtDiagDatos] = textoDeSeccion(textoMd, 'Entidades');
     const [txtPant, txtDiagPant] = textoDeSeccion(textoMd, 'Breadboards');
     const wfById = new Map(M.pantallas.map((p) => [p.id, p]));
+    const nombresDeActores = M.actores.map((a) => a.nombre);
 
     const out = {
       formato: 'human-spec/spec@1',
@@ -282,7 +289,9 @@ export class MarkdownToSpecService {
             regla(r, ['campo', 'mensaje']),
           ),
           calculados: e.calculados.map((r) => regla(r, ['cuando', 'calculo'])),
-          operaciones: accionesDe(e.nombre).map(operacion),
+          operaciones: accionesDe(e.nombre).map((a) =>
+            operacion(a, nombresDeActores),
+          ),
         })),
         textoDiagramas: txtDiagDatos,
         diagramas: M.diagramas.entidades.map((d) => ({
@@ -303,6 +312,7 @@ export class MarkdownToSpecService {
         id: c.id,
         nombre: c.nombre,
         actor: c.actor,
+        actores: resolverActores(c.actor ?? '', nombresDeActores).actores,
         requisitos: c.requisitos,
         pantallas: c.pantallas,
         pasos: zip(c.pasos, pantallasDePasos(c)),

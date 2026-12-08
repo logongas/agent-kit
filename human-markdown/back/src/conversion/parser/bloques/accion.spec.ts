@@ -53,14 +53,14 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
       key: 'Cuenta.Cerrar',
       actor: 'Cliente',
       requisitos: ['R-08'],
-      linea: 146,
-      lineaActor: 147,
-      lineaRequisitos: 148,
+      linea: 152,
+      lineaActor: 153,
+      lineaRequisitos: 154,
       envia: 'nada',
       valida: [
         {
           id: 'VAL-01',
-          linea: 151,
+          linea: 157,
           tipo: 'VAL',
           texto: 'La cuenta está abierta',
           ejemplos: [],
@@ -72,7 +72,7 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
         },
         {
           id: 'VAL-02',
-          linea: 153,
+          linea: 159,
           tipo: 'VAL',
           texto: 'El saldo es 0 €',
           ejemplos: [
@@ -88,7 +88,7 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
         },
         {
           id: 'VAL-03',
-          linea: 158,
+          linea: 164,
           tipo: 'VAL',
           texto: 'No hay retenciones pendientes',
           ejemplos: [],
@@ -102,7 +102,7 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
       hace: [
         {
           id: 'RN-03',
-          linea: 161,
+          linea: 167,
           tipo: 'RN',
           texto: 'Sus tarjetas pasan a CANCELADA',
           ejemplos: [],
@@ -122,15 +122,15 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
       key: 'Cuenta.Crear',
       actor: 'Cliente',
       requisitos: ['R-02'],
-      linea: 123,
-      lineaActor: 124,
-      lineaRequisitos: 125,
+      linea: 129,
+      lineaActor: 130,
+      lineaRequisitos: 131,
       envia: 'nada — todos los datos los pone el banco',
       valida: [],
       hace: [
         {
           id: 'RN-01',
-          linea: 128,
+          linea: 134,
           tipo: 'RN',
           texto: 'Crea la cuenta al momento, sin que nadie la apruebe',
           ejemplos: [],
@@ -141,7 +141,7 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
         },
         {
           id: 'RN-02',
-          linea: 129,
+          linea: 135,
           tipo: 'RN',
           texto: 'Crea el movimiento «Regalo de bienvenida» de +1.000 €',
           ejemplos: [
@@ -163,9 +163,9 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
       key: 'Cuenta.Leer',
       actor: 'Cliente',
       requisitos: ['R-01'],
-      linea: 134,
-      lineaActor: 135,
-      lineaRequisitos: 136,
+      linea: 140,
+      lineaActor: 141,
+      lineaRequisitos: 142,
       envia: '',
       valida: [],
       hace: [],
@@ -180,7 +180,7 @@ describe('parseAccion: bloques reales de banco-cuentas (modelo del prototipo, si
       key: 'Cuenta.Borrar',
       actor: '',
       requisitos: [],
-      linea: 141,
+      linea: 147,
       envia: '',
       valida: [],
       hace: [],
@@ -290,7 +290,7 @@ describe('parseAccion: errores con su línea', () => {
 
   it('atributo desconocido en una VAL (del fixture): línea del atributo en spec.md', () => {
     const { lines, linea } = bloque('accion', 'Cuenta · Cerrar');
-    expect(linea).toBe(146);
+    expect(linea).toBe(152);
     const i = lines.findIndex((l) => l.trim() === 'campo: saldo');
     const rota = lines.map((l, n) => (n === i ? '      cuando: nunca' : l));
     const e = error(() => parseAccion(rota, linea));

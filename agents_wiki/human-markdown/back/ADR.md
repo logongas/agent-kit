@@ -1,5 +1,5 @@
 ---
-description: Decisiones del back - el front detecta los cambios de spec.json por polling de una versión, el back es el único que escribe la vista (lo que hace la persona) en spec.json, spec.json lo genera un comando que ejecuta Claude con el parser portado a TypeScript, ese comando valida con el schema, no escribe si hay errores y es estricto con bloques y atributos desconocidos, y la pantalla declara sus operaciones en el wireframe y los pasos solo usan las de la pantalla en la que ocurren, que calcula el back, igual que si un paso es una acción de la persona
+description: Decisiones del back - el front detecta los cambios de spec.json por polling de una versión, el back es el único que escribe la vista (lo que hace la persona) en spec.json, spec.json lo genera un comando que ejecuta Claude con el parser portado a TypeScript, ese comando valida con el schema, no escribe si hay errores y es estricto con bloques y atributos desconocidos, la pantalla declara sus operaciones en el wireframe y los pasos solo usan las de la pantalla en la que ocurren, que calcula el back, igual que si un paso es una acción de la persona, y toda operación que se permite tiene un actor que existe, que también resuelve el back
 ---
 
 # Decisiones del back
@@ -18,7 +18,7 @@ todo el JSON. El back no necesita aviso del agente: detecta el cambio él mismo 
 - SSE (Server-Sent Events): vale, pero deja una conexión abierta y es más código para una app local
   de un solo usuario.
 - Mandar al front solo lo que ha cambiado (parches): demasiado complejo por las referencias cruzadas
-  entre las piezas de la especificación.
+  entre los artefactos de la especificación.
 - Que el agente avise al back de cada cambio: un paso más que puede olvidarse.
 **Consecuencias:** el front tarda hasta 2 s en ver un cambio. Si el back se para y el agente lo
 vuelve a levantar, el polling se recupera solo. Solo habría que cambiarlo si hiciera falta un cambio
@@ -146,3 +146,28 @@ por cambiado lo ya revisado. La operación de `lanza=` no puede llevar espacios 
 hasta el primer espacio, porque detrás van otros atributos); si los lleva, se declara con `accion:`.
 La ficha de pantalla enseña una caja por operación con todos sus «cuándo». Ver
 [Conversión](conversion.md).
+
+## ADR-06 · Toda operación que se permite tiene un actor que existe, y build resuelve los actores
+
+**Contexto:** el actor de una operación era texto libre («el sistema, nunca el cliente»), así que el
+front no podía llevar de una operación a su actor. El de un caso de uso sí se comprobaba, pero con
+una regla (vale la primera palabra: «Cliente» por «Cliente particular» y «Cliente empresa») que el
+front no aplicaba: comparaba el nombre exacto, y la ficha de un actor no veía sus operaciones.
+**Decisión:** `build` da error si una operación que se permite (sin `no:` con su motivo) no tiene
+`actor` o si alguno de sus actores no existe, con la misma regla que los casos de uso (el nombre,
+sus primeras palabras o varios separados por comas; en el de una operación, además, una coma de más
+no cuenta). Lo que hace la propia aplicación lo hace un actor declarado como cualquier otro (por
+ejemplo, `System`); no tiene ningún trato especial. `build` escribe en cada operación que se permite
+y en cada caso de uso `actores`, la lista de actores declarados a los que corresponde su `actor`,
+con `conversion/actores.ts`, que es también lo que usa la comprobación. El front solo lee `actores`.
+**Alternativas descartadas:**
+- Actor de una operación como texto libre, o un chip sin enlace cuando no existe: el actor siempre
+  existe.
+- Que el front repita la regla: habría dos copias que pueden separarse.
+- Que la primera palabra solo valga si encaja con un único actor: obligaría a reescribir las
+  especificaciones que ya existen.
+- Un trato especial para el actor de lo automático (un nombre fijo, un icono propio o una excepción
+  en `build`): es un actor más, y su nombre lo elige quien escribe la especificación.
+**Consecuencias:** las especificaciones con una operación permitida sin actor o con un actor que no
+existe dejan de pasar `build` hasta que se declare ese actor. `actores` lo calcula el back, así que
+la huella de revisado del front no lo cuenta. Ver [Conversión](conversion.md).

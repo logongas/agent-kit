@@ -60,21 +60,21 @@ describe('parseBreadboard: el bloque real de banco-cuentas (modelo del prototipo
     expect(parseDelFixture()[0]).toEqual({
       id: 'P-01',
       nombre: 'Mis cuentas',
-      linea: 789,
+      linea: 795,
       affs: [
         {
           nombre: 'Abrir cuenta',
           campo: false,
           extra: '',
           destino: 'P-03',
-          linea: 790,
+          linea: 796,
         },
         {
           nombre: 'Abrir una cuenta de la lista',
           campo: false,
           extra: '',
           destino: 'P-02',
-          linea: 791,
+          linea: 797,
         },
       ],
     });
@@ -88,21 +88,21 @@ describe('parseBreadboard: el bloque real de banco-cuentas (modelo del prototipo
         campo: false,
         extra: 'Movimientos · Retenciones · Transferencias · Tarjetas',
         destino: null,
-        linea: 798,
+        linea: 804,
       },
       {
         nombre: 'Desde / Hasta',
         campo: true,
         extra: '',
         destino: null,
-        linea: 799,
+        linea: 805,
       },
       {
         nombre: 'Buscar',
         campo: false,
         extra: '',
         destino: null,
-        linea: 800,
+        linea: 806,
       },
     ]);
   });

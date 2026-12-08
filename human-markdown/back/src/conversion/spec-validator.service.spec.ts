@@ -120,6 +120,37 @@ describe('SpecValidatorService', () => {
     ]);
   });
 
+  it('una operación que se permite exige actor y actores', () => {
+    const json = spec();
+    const i = json.datos.entidades.findIndex((e: any) => e.operaciones);
+    const operacion = json.datos.entidades[i].operaciones[0];
+    delete operacion.actor;
+    delete operacion.actores;
+    expect(validador.validar(json)).toEqual([
+      `datos/entidades/${i}/operaciones/0/actor: falta la clave obligatoria`,
+      `datos/entidades/${i}/operaciones/0/actores: falta la clave obligatoria`,
+    ]);
+  });
+
+  it('una operación que no se permite no lleva actores', () => {
+    const json = spec();
+    const { operaciones } = json.datos.entidades.find(
+      (e: any) => e.operaciones,
+    );
+    operaciones[0] = { nombre: 'Borrar', noSePermite: 'no se borra' };
+    expect(validador.validar(json)).toEqual([]);
+    operaciones[0].actores = ['VISA'];
+    expect(validador.validar(json)).not.toEqual([]);
+  });
+
+  it('un caso de uso exige actores', () => {
+    const json = spec();
+    delete json.casosUso[0].actores;
+    expect(validador.validar(json)).toEqual([
+      'casosUso/0/actores: falta la clave obligatoria',
+    ]);
+  });
+
   it('un valor que no es un objeto da un error en la raíz', () => {
     expect(validador.validar('hola')).toEqual([
       '(raíz): debe ser de tipo object',

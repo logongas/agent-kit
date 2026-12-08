@@ -1,5 +1,5 @@
 ---
-description: Cómo se convierte spec.md en spec.json (back/src/conversion) - el parser con un fichero por tipo de bloque, las acciones de pantalla del wireframe (lanza= y accion:, con su «cuándo»), el modelo intermedio con líneas, en qué pantalla ocurre un paso y si es una acción de la persona (pantalla-del-paso.ts), las validaciones de ids, referencias, valores y operaciones de pantalla, el armado del JSON con acciones, ocurreEn, esAccion y la vista migrada, el schema con ajv y cómo se prueba con banco-cuentas
+description: Cómo se convierte spec.md en spec.json (back/src/conversion) - el parser con un fichero por tipo de bloque, las acciones de pantalla del wireframe (lanza= y accion:, con su «cuándo»), el modelo intermedio con líneas, en qué pantalla ocurre un paso y si es una acción de la persona (pantalla-del-paso.ts), de qué actores es una operación o un caso de uso (actores.ts), las validaciones de ids, referencias, valores, operaciones de pantalla y actores, el armado del JSON con acciones, ocurreEn, esAccion, actores y la vista migrada, el schema con ajv y cómo se prueba con banco-cuentas
 ---
 
 # Conversión de spec.md a spec.json
@@ -8,7 +8,7 @@ description: Cómo se convierte spec.md en spec.json (back/src/conversion) - el 
 back y enseña el front. Es puro: recibe texto y devuelve un objeto o una lista de errores con su
 línea; no lee ni escribe ficheros (eso lo hace el comando [`build`](cli.md)). Por qué se hace con un
 comando y es estricto, en ADR-03 y ADR-04 de [ADR.md](ADR.md). El formato de `spec.md` y qué cuenta
-cada pieza, en [Especificación](../dominio/especificacion.md).
+cada artefacto, en [Especificación](../dominio/especificacion.md).
 
 ## Pasos
 
@@ -74,7 +74,7 @@ Cada bloque ```` ```tipo ```` lo despacha al parser de su tipo.
 ## Modelo intermedio
 
 Lo que devuelve `parseSpec` (`ModeloIntermedio`) y los parsers de cada bloque (`ActorIntermedio`,
-`EntidadIntermedia`…) conserva la línea de `spec.md` de cada pieza (`linea`, `lineaActor`…). El
+`EntidadIntermedia`…) conserva la línea de `spec.md` de cada artefacto (`linea`, `lineaActor`…). El
 conversor las usa para los errores de la semántica y las descarta al armar el JSON.
 
 ## En qué pantalla ocurre un paso
@@ -105,6 +105,16 @@ front):
 Se usa por listas: `pantallasDePasos`, `pantallasDeAlternativas` y `pantallasDeEscenario` dan una
 pantalla por paso, en el mismo orden.
 
+## De qué actores es una operación o un caso de uso
+
+`actores.ts` (puro) es el único sitio con esta regla (ADR-06 de [ADR.md](ADR.md)).
+`resolverActores(texto, actores)` parte por comas el `actor` escrito, y cada trozo vale por el actor
+declarado con ese nombre o por todos los que empiezan por él seguido de un espacio («Cliente» →
+«Cliente particular» y «Cliente empresa»), sin contar mayúsculas ni tildes. Devuelve los nombres
+como están declarados, sin repetir y en el orden de la declaración, y en `noExisten` los trozos que
+no encajan con ninguno. La usan la semántica y el armado, y el front solo lee el resultado
+(`actores`).
+
 ## Semántica
 
 `SpecSemanticaService.validar(modelo)` trabaja sobre el modelo intermedio, no sobre el JSON, para
@@ -132,12 +142,19 @@ errores. Comprueba:
   (un solo error por línea), si no se sabe en qué pantalla ocurre (caso de uso sin pantallas) o si
   esa pantalla no tiene wireframe (solo breadboard). Una operación declarada que ningún paso usa no
   es error.
+- **Actores** ([la regla](#de-qué-actores-es-una-operación-o-un-caso-de-uso)): el `actor` de un
+  caso de uso tiene que existir, y toda operación que se permite tiene que tener `actor` y que
+  exista. El mensaje de un caso de uso cita el texto entero de `actor`; el de una operación, solo
+  los actores que faltan. En el de una operación una coma de más se ignora; en el de un caso de uso
+  es un error. Aquí una operación se permite si no tiene `no:` con su motivo: un `no:` vacío cuenta
+  como permitida, como al armar el JSON, mientras que para los pasos y las pantallas
+  (`refOperacion`) basta con que la línea `no:` esté. Ningún nombre de actor es especial.
 
 Quién da cada mensaje lo dice su principio: «El paso 2 del caso de uso CU-01» (sin la `a` de la
 rama principal), «La alternativa 3b del caso de uso CU-01», «El paso 1 del escenario ESC-01».
 
 Los errores salen ordenados por línea. Qué no se comprueba está explicado en la cabecera del fichero
-(por ejemplo, el `actor` de una acción es texto libre).
+(por ejemplo, el `campo:` de una `VAL` o `RES`, que puede nombrar una relación).
 
 ## Armado del JSON
 
@@ -160,6 +177,10 @@ El resto de `convertir` (porte de `mdToJson` del prototipo) pasa el modelo a `Sp
   ocurre ([arriba](#en-qué-pantalla-ocurre-un-paso)); si es `null`, la clave no sale. Y lleva
   `esAccion: true` si es una acción de la persona (`esAccionDePersona`); si no, la clave no sale.
   Las líneas de `espera` no llevan ninguna de las dos.
+- Cada operación que se permite y cada caso de uso llevan `actor`, tal como está escrito, y
+  `actores`, los declarados a los que corresponde
+  ([arriba](#de-qué-actores-es-una-operación-o-un-caso-de-uso)). El schema exige los dos; una
+  operación que no se permite solo lleva `nombre` y `noSePermite`.
 - **`vista`**: la `vistaAnterior` pasa por `migrarVista` (`migrar-vista.ts`) y, si no hay, es `{}`.
   `spec.md` nunca la lleva: es lo que ha hecho la persona, y regenerar el fichero no la pierde.
   `migrarVista` renombra las claves antiguas: en `posiciones`, `datos` pasa a `diagramas-entidades`
@@ -183,5 +204,5 @@ ruido de las ramas `if` se quitan. Se desactiva `strictTypes` porque el schema u
   además `prototipo-bloques.json`, el modelo intermedio que daba el parser del prototipo para ese
   `spec.md`, con el que comparan los tests de los parsers de bloque; `test/helpers/sin-lineas.ts` quita del
   modelo las claves de línea para poder compararlo.
-- Cada parser, `helpers.ts`, `pantalla-del-paso.ts`, la semántica, el validador y `migrarVista`
-  tienen su `*.spec.ts` al lado.
+- Cada parser, `helpers.ts`, `pantalla-del-paso.ts`, `actores.ts`, la semántica, el validador y
+  `migrarVista` tienen su `*.spec.ts` al lado.

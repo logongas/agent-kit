@@ -237,7 +237,8 @@
       "additionalProperties": false,
       "properties": {
         "nombre": { "type": "string", "description": "Crear, Leer, Modificar, Borrar o una propia del dominio (Cerrar, Cobrar…)." },
-        "actor": { "type": "string", "description": "Quién la hace (un actor, «Cliente», o un texto como «el sistema, nunca el cliente»)." },
+        "actor": { "type": "string", "description": "Quién la hace, como está en spec.md: un actor, su primera palabra («Cliente») o varios separados por comas." },
+        "actores": { "type": "array", "items": { "type": "string" }, "description": "Los actores declarados a los que corresponde `actor`; lo calcula build." },
         "requisitos": { "$ref": "#/$defs/requisitos" },
         "envia": {
           "description": "Lista cerrada de campos que puede mandar la pantalla.",
@@ -255,7 +256,8 @@
         "noSePermite": { "type": "string", "description": "Motivo por el que no se permite." }
       },
       "if": { "required": ["noSePermite"] },
-      "then": { "properties": { "nombre": true, "noSePermite": true }, "propertyNames": { "enum": ["nombre", "noSePermite"] } }
+      "then": { "properties": { "nombre": true, "noSePermite": true }, "propertyNames": { "enum": ["nombre", "noSePermite"] } },
+      "else": { "required": ["actor", "actores"] }
     },
 
     "diagramaDatos": {
@@ -339,12 +341,13 @@
 
     "casoUso": {
       "type": "object",
-      "required": ["id", "nombre", "actor", "pantallas", "pasos"],
+      "required": ["id", "nombre", "actor", "actores", "pantallas", "pasos"],
       "additionalProperties": false,
       "properties": {
         "id": { "$ref": "#/$defs/idCU" },
         "nombre": { "$ref": "#/$defs/texto" },
         "actor": { "type": "string" },
+        "actores": { "type": "array", "items": { "type": "string" }, "description": "Los actores declarados a los que corresponde `actor`; lo calcula build." },
         "requisitos": { "$ref": "#/$defs/requisitos" },
         "pantallas": { "type": "array", "items": { "$ref": "#/$defs/idP" }, "minItems": 1 },
         "pasos": { "type": "array", "items": { "$ref": "#/$defs/paso" }, "minItems": 1 },
@@ -479,7 +482,7 @@
           }
         },
         "revisado": {
-          "description": "Checks de revisado: por cada pieza marcada, la huella de lo que cubría al marcarla. Claves: seccion:Resumen, seccion:Problema, actor:<nombre>, R-nn, entidad:<Entidad>, accion:<Entidad>.<Operación>, RES/CC/VAL/RN/RUI-nn, estados:<Entidad>, CU-nn, flujo:CU-nn, ESC-nn, P-nn, diagrama:entidades, diagrama:entidades/<nombre>, diagrama:pantallas, diagrama:pantallas/<nombre>.",
+          "description": "Checks de revisado: por cada artefacto marcado, la huella de lo que cubría al marcarlo. Claves: seccion:Resumen, seccion:Problema, actor:<nombre>, R-nn, entidad:<Entidad>, accion:<Entidad>.<Operación>, RES/CC/VAL/RN/RUI-nn, estados:<Entidad>, CU-nn, flujo:CU-nn, ESC-nn, P-nn, diagrama:entidades, diagrama:entidades/<nombre>, diagrama:pantallas, diagrama:pantallas/<nombre>.",
           "type": "object",
           "propertyNames": { "pattern": "^(seccion|actor|entidad|accion|estados|flujo):.+$|^diagrama:(entidades|pantallas)(/.+)?$|^(R|RES|CC|VAL|RN|RUI|CU|ESC|P)-\\d{2}$" },
           "additionalProperties": { "$ref": "#/$defs/marca" }

@@ -29,15 +29,22 @@
  *   dado error, si no se sabe en qué pantalla ocurre (caso de uso sin
  *   pantallas) o si esa pantalla no tiene wireframe (solo breadboard).
  *
- * No comprueba el `actor` de una acción: el schema admite en él un texto libre
- * («el sistema, nunca el cliente»). El `actor` de un caso de uso vale si es un
- * actor o su primera palabra (`Cliente` para `Cliente particular`).
+ * - **actores**: que toda operación que se permite tenga `actor` y que ese actor
+ *   exista. Las que llevan `no:` con su motivo no se comprueban (un `no:` vacío
+ *   cuenta como permitida). Ningún nombre es especial: lo que hace la aplicación
+ *   sola lo hace un actor declarado.
+ *
+ * El `actor` de una operación o de un caso de uso vale si es un actor, sus
+ * primeras palabras (`Cliente` para `Cliente particular`) o varios separados por
+ * comas (`resolverActores`). En el de una operación, una coma de más no cuenta.
  *
  * Los parsers no validan nada de esto (solo lo estructural); `MarkdownToSpecService`
  * llama a `validar` cuando `parseSpec` no ha dado errores, porque sobre un
  * modelo parcial darían falsos positivos.
  */
 import { Injectable } from '@nestjs/common';
+import { normalizar, resolverActores } from './actores.js';
+import type { AccionIntermedia } from './parser/bloques/accion.js';
 import type { EntidadIntermedia } from './parser/bloques/entidad.js';
 import { ErrorConversion, type ReglaIntermedia } from './parser/helpers.js';
 import type { PasoIntermedio } from './parser/helpers.js';
@@ -91,10 +98,6 @@ const RE_NOMBRE_ENTIDAD = /^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ0-9]
 const RE_NOMBRE_CAMPO = /^[a-zA-Z][a-zA-Z0-9]*$/;
 const RE_VALOR_ENUM = /^[A-Z][A-Z0-9_]*$/;
 const RE_TIPO_CAMPO = /^([\w-]+)(?:\((.*)\))?$/;
-
-/** Minúsculas y sin tildes. */
-const normalizar = (s: string): string =>
-  s.trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** Valores de un tipo `enum(A, B)` tal cual están escritos; `null` si el tipo no es un enum con paréntesis. */
 const valoresEnum = (tipo: string): string[] | null => {
@@ -181,7 +184,8 @@ export class SpecSemanticaService {
       for (const a of p.acciones) ops.add(`${a.entidad}.${a.nombre}`);
       declaradasEn.set(p.id, ops);
     }
-    const nombresActor = m.actores.map((a) => normalizar(a.nombre));
+    const actoresDeclarados = m.actores.map((a) => a.nombre);
+    const nombresActor = actoresDeclarados.map(normalizar);
 
     const reglasEnSitio: ReglaEnSitio[] = [
       ...m.entidades.flatMap((e) => [
@@ -535,12 +539,30 @@ export class SpecSemanticaService {
 
     // ---- Acciones ----------------------------------------------------------------
     for (const a of m.acciones) {
-      refEntidad(a.entidad, a.linea, `La operación ${a.entidad} · ${a.nombre}`);
-      refRequisitos(
-        a.requisitos,
-        a.lineaRequisitos ?? a.linea,
-        `La operación ${a.entidad} · ${a.nombre}`,
-      );
+      const donde = `La operación ${a.entidad} · ${a.nombre}`;
+      refEntidad(a.entidad, a.linea, donde);
+      refRequisitos(a.requisitos, a.lineaRequisitos ?? a.linea, donde);
+      // Un `no:` sin motivo no cuenta, como al armar el JSON
+      if (!a.no) validarActor(a, donde);
+    }
+
+    /** El actor de una operación que se permite: tiene que haberlo y existir. */
+    function validarActor(a: AccionIntermedia, donde: string) {
+      // Sin los trozos vacíos que deja una coma de más
+      const trozos = a.actor.split(',').filter((t) => t.trim());
+      if (!trozos.length) {
+        error(
+          a.linea,
+          `${donde} no tiene actor (toda operación que se permite lo lleva)`,
+        );
+        return;
+      }
+      const { noExisten } = resolverActores(trozos.join(), actoresDeclarados);
+      if (noExisten.length)
+        error(
+          a.lineaActor ?? a.linea,
+          `${donde} tiene como actor «${noExisten.join(', ')}», que no existe (no hay ningún bloque actor con ese nombre)`,
+        );
     }
 
     // ---- Estados -----------------------------------------------------------------
@@ -581,20 +603,14 @@ export class SpecSemanticaService {
             c.lineaPantallas ?? c.linea,
             `${donde} cita la pantalla ${id}, que no existe (no hay ningún wireframe ni breadboard con ese id)`,
           );
-      if (c.actor) {
-        // «Cliente» vale para «Cliente particular»: el actor o su primera(s) palabra(s)
-        const esActor = (x: string) => {
-          const n = normalizar(x);
-          return nombresActor.some(
-            (nombre) => nombre === n || nombre.startsWith(`${n} `),
-          );
-        };
-        if (!c.actor.split(',').every(esActor))
-          error(
-            c.lineaActor ?? c.linea,
-            `${donde} tiene como actor «${c.actor}», que no existe (no hay ningún bloque actor con ese nombre)`,
-          );
-      }
+      if (
+        c.actor &&
+        resolverActores(c.actor, actoresDeclarados).noExisten.length
+      )
+        error(
+          c.lineaActor ?? c.linea,
+          `${donde} tiene como actor «${c.actor}», que no existe (no hay ningún bloque actor con ese nombre)`,
+        );
       const enPasos = pantallasDePasos(c);
       c.pasos.forEach((p, i) =>
         validarPaso(

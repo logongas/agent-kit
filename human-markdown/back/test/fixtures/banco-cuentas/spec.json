@@ -47,6 +47,11 @@
         "CU-08"
       ],
       "nota": "no tiene pantallas; sus peticiones llegan a una cola (P-08)"
+    },
+    {
+      "nombre": "System",
+      "icono": "sistema",
+      "nota": "es la propia aplicación cuando hace algo sola"
     }
   ],
   "requisitos": [
@@ -269,6 +274,10 @@
           {
             "nombre": "Crear",
             "actor": "Cliente",
+            "actores": [
+              "Cliente particular",
+              "Cliente empresa"
+            ],
             "requisitos": [
               "R-02"
             ],
@@ -293,6 +302,10 @@
           {
             "nombre": "Leer",
             "actor": "Cliente",
+            "actores": [
+              "Cliente particular",
+              "Cliente empresa"
+            ],
             "requisitos": [
               "R-01"
             ],
@@ -305,6 +318,10 @@
           {
             "nombre": "Cerrar",
             "actor": "Cliente",
+            "actores": [
+              "Cliente particular",
+              "Cliente empresa"
+            ],
             "requisitos": [
               "R-08"
             ],
@@ -428,11 +445,18 @@
         "operaciones": [
           {
             "nombre": "Crear",
-            "actor": "el sistema, nunca el cliente (RN-02, RN-04, RN-06)"
+            "actor": "System",
+            "actores": [
+              "System"
+            ]
           },
           {
             "nombre": "Leer",
             "actor": "Cliente",
+            "actores": [
+              "Cliente particular",
+              "Cliente empresa"
+            ],
             "requisitos": [
               "R-03",
               "R-04"
@@ -520,6 +544,9 @@
           {
             "nombre": "Crear",
             "actor": "VISA",
+            "actores": [
+              "VISA"
+            ],
             "requisitos": [
               "R-05",
               "R-07"
@@ -547,6 +574,10 @@
           {
             "nombre": "Leer",
             "actor": "Cliente",
+            "actores": [
+              "Cliente particular",
+              "Cliente empresa"
+            ],
             "requisitos": [
               "R-05"
             ],
@@ -555,6 +586,9 @@
           {
             "nombre": "Cobrar",
             "actor": "VISA",
+            "actores": [
+              "VISA"
+            ],
             "requisitos": [
               "R-05"
             ],
@@ -646,6 +680,10 @@
           {
             "nombre": "Crear",
             "actor": "Cliente",
+            "actores": [
+              "Cliente particular",
+              "Cliente empresa"
+            ],
             "requisitos": [
               "R-06",
               "R-07"
@@ -713,6 +751,10 @@
           {
             "nombre": "Leer",
             "actor": "Cliente",
+            "actores": [
+              "Cliente particular",
+              "Cliente empresa"
+            ],
             "requisitos": [
               "R-06"
             ],
@@ -757,6 +799,10 @@
           {
             "nombre": "Leer",
             "actor": "Cliente",
+            "actores": [
+              "Cliente particular",
+              "Cliente empresa"
+            ],
             "requisitos": [
               "R-01"
             ],
@@ -840,6 +886,10 @@
       "id": "CU-01",
       "nombre": "Consultar mis cuentas",
       "actor": "Cliente",
+      "actores": [
+        "Cliente particular",
+        "Cliente empresa"
+      ],
       "requisitos": [
         "R-01"
       ],
@@ -959,6 +1009,10 @@
       "id": "CU-02",
       "nombre": "Abrir una cuenta",
       "actor": "Cliente",
+      "actores": [
+        "Cliente particular",
+        "Cliente empresa"
+      ],
       "requisitos": [
         "R-02"
       ],
@@ -1094,6 +1148,10 @@
       "id": "CU-03",
       "nombre": "Consultar movimientos",
       "actor": "Cliente",
+      "actores": [
+        "Cliente particular",
+        "Cliente empresa"
+      ],
       "requisitos": [
         "R-03",
         "R-04"
@@ -1285,6 +1343,10 @@
       "id": "CU-04",
       "nombre": "Hacer una transferencia",
       "actor": "Cliente",
+      "actores": [
+        "Cliente particular",
+        "Cliente empresa"
+      ],
       "requisitos": [
         "R-06",
         "R-07"
@@ -1624,6 +1686,10 @@
       "id": "CU-05",
       "nombre": "Cerrar una cuenta",
       "actor": "Cliente",
+      "actores": [
+        "Cliente particular",
+        "Cliente empresa"
+      ],
       "requisitos": [
         "R-08"
       ],
@@ -1755,6 +1821,10 @@
       "id": "CU-06",
       "nombre": "Ver retenciones",
       "actor": "Cliente",
+      "actores": [
+        "Cliente particular",
+        "Cliente empresa"
+      ],
       "requisitos": [
         "R-05"
       ],
@@ -1812,6 +1882,9 @@
       "id": "CU-07",
       "nombre": "Retener un pago con tarjeta",
       "actor": "VISA",
+      "actores": [
+        "VISA"
+      ],
       "requisitos": [
         "R-05",
         "R-07"
@@ -1897,6 +1970,9 @@
       "id": "CU-08",
       "nombre": "Cobrar una retención",
       "actor": "VISA",
+      "actores": [
+        "VISA"
+      ],
       "requisitos": [
         "R-05"
       ],
