@@ -3,6 +3,8 @@
 Barras de progreso a partir de los checks de ficheros markdown enlazados.
 Necesita Python 3 y Rich (`pip install -r requirements.txt`).
 
+![agent-progress con un plan al 60 %: una barra del plan, otra por cada fase, la tarea actual y el estado del agente](screenshot.png)
+
 ## Instalada
 
 `agent-kit-install.sh` copia la app a `~/.local/share/agent-progress/app` y deja la orden
