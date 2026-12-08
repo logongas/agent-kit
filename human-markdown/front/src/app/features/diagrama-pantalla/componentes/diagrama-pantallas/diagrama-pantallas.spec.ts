@@ -52,7 +52,9 @@ describe('DiagramaPantallas', () => {
     progreso: () => ({ hechos: 1, total: 2 }),
     toggle: () => undefined,
   };
-  const [declarado, completo] = m.diagramasDe('pantallas');
+  const [declarado] = m.diagramasDe('pantallas');
+  /** El que lo tiene todo: el que sale cuando no hay ninguno declarado. */
+  const [completo] = new Especificacion({ ...json, pantallas: { ...json.pantallas, diagramas: [] } }).diagramasDe('pantallas');
 
   beforeEach(async () => {
     posiciones.posiciones.mockClear();
@@ -136,7 +138,7 @@ describe('DiagramaPantallas', () => {
     expect(lienzo(fixture).aristas()).toEqual([{ from: 'P-01', to: 'P-02', label: 'Ver cuenta', both: true, labelBack: 'Volver' }]);
   });
 
-  it('el diagrama completo usa la clave diagramas-pantallas', async () => {
+  it('sin diagramas declarados usa la clave diagramas-pantallas', async () => {
     await crear(completo);
     expect(posiciones.posiciones).toHaveBeenCalledWith('diagramas-pantallas');
     expect(posiciones.posiciones).not.toHaveBeenCalledWith(expect.stringContaining('diagramas-pantallas/'));

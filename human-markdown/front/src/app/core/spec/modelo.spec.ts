@@ -487,11 +487,10 @@ describe('Especificacion · reglas y operaciones', () => {
 });
 
 describe('Especificacion · diagramasDe', () => {
-  it('entidades con diagramas declarados: lo declarado primero (con lo que falta) y el completo al final', () => {
+  it('entidades con diagramas declarados: solo los declarados, con lo que falta', () => {
     const d = crear().diagramasDe('entidades');
-    expect(d).toHaveLength(2);
+    expect(d).toHaveLength(1);
     expect(d[0]).toEqual({ nombre: 'Cuentas', items: ['Cuenta'], faltan: ['Fantasma'], completo: false, sub: '1 entidad' });
-    expect(d[1]).toEqual({ nombre: 'Diagrama completo', items: ['Cuenta', 'Transferencia'], faltan: [], completo: true, sub: '2 entidades' });
   });
 
   it('entidades sin diagramas declarados: solo «Todas las entidades»', () => {
@@ -506,13 +505,12 @@ describe('Especificacion · diagramasDe', () => {
     expect(d).toEqual([{ nombre: 'Todas las pantallas', items: ['P-01', 'P-02'], faltan: [], completo: true, sub: '2 pantallas' }]);
   });
 
-  it('pantallas declaradas: se marcan las que faltan y el completo se llama «Diagrama completo»', () => {
+  it('pantallas declaradas: se marcan las que faltan', () => {
     const d = crear((j) => {
       j.pantallas.diagramas = [{ nombre: 'Flujo', pantallas: ['P-02', 'P-99'] }];
     }).diagramasDe('pantallas');
-    expect(d.map((x) => x.nombre)).toEqual(['Flujo', 'Diagrama completo']);
+    expect(d.map((x) => x.nombre)).toEqual(['Flujo']);
     expect(d[0]).toMatchObject({ items: ['P-02'], faltan: ['P-99'], completo: false, sub: '1 pantalla' });
-    expect(d[1].completo).toBe(true);
   });
 
   it('un declarado vacío tiene «0 entidades»', () => {
@@ -527,7 +525,7 @@ describe('Especificacion · revisables', () => {
   const m = crear();
 
   it('hay un revisable por artefacto y los hijos referencian a otros', () => {
-    for (const k of ['seccion:Resumen', 'actor:Cliente', 'R-01', 'RES-01', 'entidad:Cuenta', 'accion:Cuenta.Crear', 'estados:Cuenta', 'P-01', 'CU-01', 'flujo:CU-01', 'ESC-01', 'diagrama:entidades', 'diagrama:pantallas', 'diagrama:entidades/Cuentas']) {
+    for (const k of ['seccion:Resumen', 'actor:Cliente', 'R-01', 'RES-01', 'entidad:Cuenta', 'accion:Cuenta.Crear', 'estados:Cuenta', 'P-01', 'CU-01', 'flujo:CU-01', 'ESC-01', 'diagrama:pantallas', 'diagrama:entidades/Cuentas']) {
       expect(m.revisables.has(k), k).toBe(true);
     }
     expect(m.revisables.get('CU-01')!.hijos).toEqual(['flujo:CU-01', 'ESC-01']);

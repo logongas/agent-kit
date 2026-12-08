@@ -1,0 +1,1 @@
+import{t}from"./chunk-BP_8av4N.js";var r=[{matcher:t(`diagrama`),title:`Diagramas de entidades`,loadComponent:()=>import(`./chunk-Dpq3CuI5.js`).then(t=>t.DiagramaEntidadPagina)}];export{r as routes};

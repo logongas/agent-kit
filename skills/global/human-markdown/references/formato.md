@@ -243,7 +243,9 @@ Cuenta, Movimiento, Retencion
 ```
 ````
 
-Un diagrama parcial cuando el completo es demasiado grande. Primera línea, el nombre; debajo, los elementos
+Un diagrama parcial cuando uno con todo es demasiado grande. Sin ningún bloque, la app enseña un diagrama con
+todo; al declarar alguno enseña solo los declarados, así que lo que no salga en ninguno no sale en los diagramas.
+Primera línea, el nombre; debajo, los elementos
 separados por comas (en una o varias líneas). En `## Entidades`, entidades que existen; en otra sección
 (`## Breadboards`, `## Pantallas`), pantallas `P-nn` (o `P-nn Nombre`). Sin repetir elementos.
 

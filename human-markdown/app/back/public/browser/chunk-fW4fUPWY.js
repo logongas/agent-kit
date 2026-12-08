@@ -1,1 +1,0 @@
-import{t}from"./chunk-BP_8av4N.js";var r=[{matcher:t(`id`),title:`Pendiente de decidir`,loadComponent:()=>import(`./chunk-CxBU4ppb.js`).then(t=>t.PendientePagina)}];export{r as routes};

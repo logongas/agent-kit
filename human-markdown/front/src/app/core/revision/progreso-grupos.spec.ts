@@ -104,9 +104,9 @@ describe('gruposProgreso', () => {
     ]);
   });
 
-  it('los diagramas usan la clave de revisado: declarados con nombre y el completo sin él', () => {
+  it('los diagramas usan la clave de revisado: los declarados con su nombre y, sin ninguno, la del que lo tiene todo', () => {
     const t = tipos(modelo());
-    expect(t['Diagramas de entidades'].claves).toEqual(['diagrama:entidades/Solo cuenta', 'diagrama:entidades']);
+    expect(t['Diagramas de entidades'].claves).toEqual(['diagrama:entidades/Solo cuenta']);
     expect(t['Diagramas de pantallas'].claves).toEqual(['diagrama:pantallas']);
   });
 

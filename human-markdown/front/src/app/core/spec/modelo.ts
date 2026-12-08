@@ -210,9 +210,9 @@ export interface Cobertura {
   reglas: Regla[];
 }
 
-/** Un diagrama listo para enseñar: lo declarado que existe, lo que falta y el completo. */
+/** Un diagrama listo para enseñar: uno declarado (lo que existe y lo que falta) o, si no hay ninguno, el que lo tiene todo. */
 export interface DiagramaVista {
-  /** «Diagrama completo» / «Todas las entidades» / «Todas las pantallas» en el completo. */
+  /** En el completo, «Todas las entidades» / «Todas las pantallas». */
   nombre: string;
   /** Solo los que existen en la spec. */
   items: string[];
@@ -552,25 +552,20 @@ export class Especificacion {
 
   /* diagramas */
 
-  /** Los diagramas declarados (con lo que existe y lo que falta) y, siempre al final, el completo. */
+  /** Los diagramas declarados (con lo que existe y lo que falta); sin ninguno declarado, solo el que lo tiene todo. */
   diagramasDe(tipo: 'entidades' | 'pantallas'): DiagramaVista[] {
     const uno = tipo === 'entidades' ? 'entidad' : 'pantalla';
     const varios = tipo === 'entidades' ? 'entidades' : 'pantallas';
     const todos = tipo === 'entidades' ? this.entidades.map((e) => e.nombre) : this.breadboard().map((p) => p.id);
-    const conocidos = new Set(todos);
     const declarados = this.diagramas[tipo];
-    const vistas: DiagramaVista[] = declarados.map((d) => {
+    if (!declarados.length) {
+      return [{ nombre: `Todas las ${varios}`, items: todos, faltan: [], completo: true, sub: cuantos(todos.length, uno, varios) }];
+    }
+    const conocidos = new Set(todos);
+    return declarados.map((d) => {
       const items = d.items.filter((x) => conocidos.has(x));
       return { nombre: d.nombre, items, faltan: d.items.filter((x) => !conocidos.has(x)), completo: false, sub: cuantos(items.length, uno, varios) };
     });
-    vistas.push({
-      nombre: declarados.length ? 'Diagrama completo' : `Todas las ${varios}`,
-      items: todos,
-      faltan: [],
-      completo: true,
-      sub: cuantos(todos.length, uno, varios),
-    });
-    return vistas;
   }
 
   /* ---------------------------- revisado ---------------------------- */
@@ -630,12 +625,12 @@ export class Especificacion {
         ...this.escenariosDe(c.id).map((x) => x.id),
       ]);
     });
-    add('diagrama:entidades', 'el diagrama completo de entidades: que no falte ni sobre nada y que las relaciones tengan sentido', this.entidades.map((e) => h(`entidad:${e.nombre}`)));
+    if (!this.diagramas.entidades.length) add('diagrama:entidades', 'el diagrama completo de entidades: que no falte ni sobre nada y que las relaciones tengan sentido', this.entidades.map((e) => h(`entidad:${e.nombre}`)));
     this.diagramas.entidades.forEach((d) =>
       add(`diagrama:entidades/${d.nombre}`, `el diagrama «${d.nombre}»: qué entra en él y cómo se ve`, [d.nombre, ...d.items, ...d.items.map((x) => h(`entidad:${x}`))]),
     );
     const bb = this.pantallas.map((p) => [p.id, p.affs]);
-    add('diagrama:pantallas', 'el diagrama completo de pantallas: que no falte ni sobre nada', [bb, ...this.pantallas.map((p) => h(p.id))]);
+    if (!this.diagramas.pantallas.length) add('diagrama:pantallas', 'el diagrama completo de pantallas: que no falte ni sobre nada', [bb, ...this.pantallas.map((p) => h(p.id))]);
     this.diagramas.pantallas.forEach((d) =>
       add(`diagrama:pantallas/${d.nombre}`, `el diagrama «${d.nombre}»: qué entra en él y cómo se ve`, [d.nombre, ...d.items, bb, ...d.items.map(h)]),
     );

@@ -1,0 +1,1 @@
+import{n as u}from"./chunk-BP_8av4N.js";var s=[{matcher:u,title:`Casos de uso`,loadComponent:()=>import(`./chunk-yT2sVp3L.js`).then(t=>t.CasoUsoPagina)}];export{s as routes};

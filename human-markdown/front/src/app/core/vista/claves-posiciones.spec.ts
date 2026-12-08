@@ -1,8 +1,8 @@
 import { clavePosicionesDiagrama, clavePosicionesEstados } from './claves-posiciones';
 
 describe('clavePosicionesDiagrama', () => {
-  it('el diagrama completo no lleva nombre', () => {
-    expect(clavePosicionesDiagrama('entidades', { nombre: 'Diagrama completo', completo: true })).toBe('diagramas-entidades');
+  it('el que lo tiene todo no lleva nombre', () => {
+    expect(clavePosicionesDiagrama('entidades', { nombre: 'Todas las entidades', completo: true })).toBe('diagramas-entidades');
     expect(clavePosicionesDiagrama('pantallas', { nombre: 'Todas las pantallas', completo: true })).toBe('diagramas-pantallas');
   });
 

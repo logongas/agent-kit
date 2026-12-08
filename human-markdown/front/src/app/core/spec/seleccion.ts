@@ -8,8 +8,8 @@ export function elegir<T>(items: readonly T[], clave: string | null | undefined,
 }
 
 /**
- * El diagrama que enseña la página: el llamado `nombre`; si hay `elemento` y no sale en él, el primer diagrama (declarados antes que el completo)
- * que lo tiene; sin `nombre`, el primero. `m.diagramasDe(tipo)` siempre trae al menos el diagrama completo (el último).
+ * El diagrama que enseña la página: el llamado `nombre`; si hay `elemento` y no sale en él, el primer diagrama
+ * que lo tiene; sin `nombre`, el primero. `m.diagramasDe(tipo)` siempre trae al menos uno.
  */
 export function diagramaActivo(m: Especificacion, tipo: TipoDiagrama, nombre?: string | null, elemento?: string | null): DiagramaVista {
   const diagramas = m.diagramasDe(tipo);

@@ -58,7 +58,8 @@ que ha hecho la persona en la app (ver [Revisado](revisado.md)).
   `pantalla`. Sus pasos cumplen lo mismo que los de su caso de uso: solo disparan operaciones de la
   pantalla en la que ocurren.
 - **Diagrama parcial**: un subconjunto con nombre de las entidades o de las pantallas, para cuando
-  el diagrama completo es demasiado grande.
+  un diagrama con todas es demasiado grande. Si hay alguno, solo se enseñan los parciales; si no
+  hay ninguno, uno con todas.
 - **Supuesto** (`S-nn`): algo que el agente decidió sin preguntar. La persona lo confirma o lo
   corrige.
 - **Pregunta abierta** (`Q-nn`): algo que el agente no pudo decidir. La persona la responde.
@@ -82,7 +83,7 @@ La especificación se recorre por vistas, todas enlazadas entre sí:
 | Contexto | Resumen y problema |
 | Requisitos | Los requisitos y qué los cubre |
 | Actores | Cada actor y los casos de uso que hace |
-| Datos | El diagrama de entidades (completo y parciales) y la ficha de cada entidad con sus operaciones y reglas |
+| Datos | Los diagramas de entidades y la ficha de cada entidad con sus operaciones y reglas |
 | Pantallas | El mapa de navegación con los bocetos. Al abrir una pantalla se ve su boceto, los datos, los casos de uso en los que está y, sobre todo, qué se puede hacer en ella: las operaciones que declara, cada una con cuándo se lanza, sus validaciones y sus reglas de negocio. También sus supuestos y preguntas abiertas, que se pueden contestar allí mismo |
 | Casos de uso | El flujo dibujado y sus escenarios |
 | Reglas y validaciones | Todas las reglas |

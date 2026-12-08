@@ -14,7 +14,7 @@ description: Las palabras de human-markdown (especificación, entidad, regla, re
 - **Campo calculado (`CC`)**: valor de una entidad que pone el sistema y nadie escribe.
 - **Caso de uso (`CU-nn`)**: lo que hace un actor paso a paso, con las pantallas por las que pasa y la operación que dispara cada paso. Cada paso ocurre en una pantalla y solo dispara una acción de esa pantalla.
 - **Cola**: lo que tiene en lugar de pantalla un actor sin pantallas: las peticiones que deja, atendidas una tras otra.
-- **Diagrama parcial**: subconjunto con nombre de las entidades o de las pantallas, para cuando el diagrama completo no se entiende.
+- **Diagrama parcial**: subconjunto con nombre de las entidades o de las pantallas, para cuando un diagrama con todas no se entiende. Si hay alguno, solo se enseñan los parciales.
 - **Diseño**: `design/design.md`. Cuenta cómo se construye lo especificado: tecnologías, C4, clases, datos, secuencias, estados, decisiones y cobertura de requisitos.
 - **Entidad**: concepto de la especificación con sus campos, relaciones y operaciones, como una clase.
 - **Escenario (`ESC-nn`)**: un caso de uso contado con datos concretos. Es la definición de «hecho».

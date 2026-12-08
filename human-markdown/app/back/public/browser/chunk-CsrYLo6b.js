@@ -1,0 +1,1 @@
+import{t}from"./chunk-BP_8av4N.js";var a=[{matcher:t(`id`),title:`Reglas y validaciones`,loadComponent:()=>import(`./chunk-xYhOv7hl.js`).then(t=>t.ReglaPagina)}];export{a as routes};

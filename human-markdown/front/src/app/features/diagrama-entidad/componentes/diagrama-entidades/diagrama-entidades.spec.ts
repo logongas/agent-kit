@@ -50,7 +50,9 @@ describe('DiagramaEntidades', () => {
     progreso: () => ({ hechos: 0, total: 1 }),
     toggle: () => undefined,
   };
-  const [declarado, completo] = m.diagramasDe('entidades');
+  const [declarado] = m.diagramasDe('entidades');
+  /** El que lo tiene todo: el que sale cuando no hay ninguno declarado. */
+  const [completo] = new Especificacion({ ...json, datos: { ...json.datos, diagramas: [] } }).diagramasDe('entidades');
 
   beforeEach(async () => {
     posiciones.posiciones.mockClear();
@@ -84,7 +86,7 @@ describe('DiagramaEntidades', () => {
 
   it('el modelo de prueba separa lo declarado de lo que falta', () => {
     expect(declarado).toMatchObject({ nombre: 'Núcleo', items: ['Cuenta'], faltan: ['Fantasma'], completo: false });
-    expect(completo).toMatchObject({ nombre: 'Diagrama completo', items: ['Cuenta', 'Cliente'], completo: true });
+    expect(completo).toMatchObject({ nombre: 'Todas las entidades', items: ['Cuenta', 'Cliente'], completo: true });
   });
 
   it('pinta una caja por entidad del diagrama con su nombre y su data-ask', async () => {
@@ -142,7 +144,7 @@ describe('DiagramaEntidades', () => {
     expect(raiz(fixture).querySelector('.c-diagrama')!.getAttribute('data-ask')).toBe('diagrama «Núcleo»');
   });
 
-  it('el diagrama completo guarda y lee las posiciones con la clave diagramas-entidades', async () => {
+  it('sin diagramas declarados guarda y lee las posiciones con la clave diagramas-entidades', async () => {
     await crear(completo);
     expect(posiciones.posiciones).toHaveBeenCalledWith('diagramas-entidades');
     expect(posiciones.posiciones).not.toHaveBeenCalledWith(expect.stringContaining('diagramas-entidades/'));

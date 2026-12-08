@@ -14,6 +14,7 @@ describe('MenuLateral', () => {
     actores: [{ nombre: 'Cliente' }],
     entidades: [],
     diagramas: { entidades: [], pantallas: [] },
+    diagramasDe: () => [{}],
     pantallas: [],
     casos: [],
     reglas: [],

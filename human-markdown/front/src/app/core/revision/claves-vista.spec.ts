@@ -2,14 +2,14 @@ import { claveDiagrama, clavesDeDiagrama } from './claves-vista';
 
 describe('claveDiagrama', () => {
   it('el completo es diagrama:<tipo>; uno declarado añade su nombre', () => {
-    expect(claveDiagrama('entidades', { nombre: 'Diagrama completo', completo: true })).toBe('diagrama:entidades');
+    expect(claveDiagrama('entidades', { nombre: 'Todas las entidades', completo: true })).toBe('diagrama:entidades');
     expect(claveDiagrama('pantallas', { nombre: 'Consulta' })).toBe('diagrama:pantallas/Consulta');
   });
 });
 
 describe('clavesDeDiagrama', () => {
   it('entidades, completo: la del diagrama y entidad:<nombre> por cada una', () => {
-    expect(clavesDeDiagrama('entidades', { nombre: 'Diagrama completo', completo: true, items: ['Cuenta', 'Movimiento'] })).toEqual([
+    expect(clavesDeDiagrama('entidades', { nombre: 'Todas las entidades', completo: true, items: ['Cuenta', 'Movimiento'] })).toEqual([
       'diagrama:entidades',
       'entidad:Cuenta',
       'entidad:Movimiento',

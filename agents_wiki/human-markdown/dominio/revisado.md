@@ -20,7 +20,7 @@ revisar sus reglas, y revisar una entidad no es revisar sus operaciones. Por eje
 - El **caso de uso** cubre sus pasos, pantallas y alternativas; no las reglas de las operaciones
   que dispara ni sus escenarios.
 - La **pantalla** cubre su boceto y adónde lleva cada botón; no sus `RUI`.
-- Cada **diagrama** (completo, parcial, mapa de navegación, flujo de un caso de uso) tiene su
+- Cada **diagrama** (de entidades, mapa de navegación, flujo de un caso de uso) tiene su
   propia marca: se revisa que la imagen de conjunto cuenta lo correcto.
 - Los **supuestos** y las **preguntas** se marcan solos al confirmarlos, corregirlos o
   responderlos.

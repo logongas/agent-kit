@@ -108,23 +108,23 @@ describe('DiagramaEntidadPagina', () => {
     expect(raiz(fixture).querySelector('h1')!.textContent).toContain('Diagramas de entidades');
   });
 
-  it('la lista tiene los diagramas declarados y el completo, con su recuento', async () => {
+  it('la lista tiene los diagramas declarados, con su recuento', async () => {
     const fixture = await crear();
     const lista = items(fixture);
-    expect(lista.map((i) => i.querySelector('.c-vista-partida-item__titulo')!.textContent)).toEqual(['Núcleo', 'Aparte', 'Diagrama completo']);
-    expect(lista.map((i) => i.querySelector('.c-vista-partida-item__sub')!.textContent)).toEqual(['2 entidades', '1 entidad', '3 entidades']);
+    expect(lista.map((i) => i.querySelector('.c-vista-partida-item__titulo')!.textContent)).toEqual(['Núcleo', 'Aparte']);
+    expect(lista.map((i) => i.querySelector('.c-vista-partida-item__sub')!.textContent)).toEqual(['2 entidades', '1 entidad']);
   });
 
   it('cada elemento de la lista lleva data-ask con el nombre del diagrama entre comillas «»', async () => {
     const fixture = await crear();
     const asks = items(fixture).map((i) => i.querySelector('a')!.getAttribute('data-ask'));
-    expect(asks).toEqual(['diagrama «Núcleo»', 'diagrama «Aparte»', 'diagrama «Diagrama completo»']);
+    expect(asks).toEqual(['diagrama «Núcleo»', 'diagrama «Aparte»']);
   });
 
   it('los enlaces de la lista van a /diagramas-entidades/<diagrama>', async () => {
     const fixture = await crear();
     const hrefs = items(fixture).map((i) => decodeURIComponent(i.querySelector('a')!.getAttribute('href')!));
-    expect(hrefs).toEqual(['/diagramas-entidades/Núcleo', '/diagramas-entidades/Aparte', '/diagramas-entidades/Diagrama completo']);
+    expect(hrefs).toEqual(['/diagramas-entidades/Núcleo', '/diagramas-entidades/Aparte']);
   });
 
   it('cada elemento lleva el progreso de sus entidades', async () => {
@@ -142,12 +142,6 @@ describe('DiagramaEntidadPagina', () => {
     const fixture = await crear({ diagrama: 'Aparte' });
     expect(activo(fixture)).toBe('Aparte');
     expect(cajas(fixture)).toEqual(['Banco']);
-  });
-
-  it('el diagrama completo se elige por su nombre, con espacios', async () => {
-    const fixture = await crear({ diagrama: 'Diagrama completo' });
-    expect(activo(fixture)).toBe('Diagrama completo');
-    expect(cajas(fixture)).toEqual(['Cuenta', 'Cliente', 'Banco']);
   });
 
   it('un diagrama desconocido elige el primero', async () => {
@@ -202,11 +196,6 @@ describe('DiagramaEntidadPagina', () => {
     expect(personalizada).toHaveBeenCalledWith('diagramas-entidades/Aparte');
   });
 
-  it('la clave de posiciones del diagrama completo no lleva el nombre', async () => {
-    await crear({ diagrama: 'Diagrama completo' });
-    expect(personalizada).toHaveBeenCalledWith('diagramas-entidades');
-  });
-
   it('el botón de colocación automática solo se ve con posiciones personalizadas', async () => {
     const oculto = await crear({ diagrama: 'Aparte' });
     expect(raiz(oculto).querySelector<HTMLElement>('mlt-centrar-diagrama')!.hidden).toBe(true);
@@ -222,12 +211,6 @@ describe('DiagramaEntidadPagina', () => {
       caja(fixture, 'Cliente').click();
       expect(navegar).toHaveBeenCalledTimes(1);
       expect(navegar).toHaveBeenCalledWith(['/diagramas-entidades', 'Núcleo'], { queryParams: { entidad: 'Cliente' } });
-    });
-
-    it('en el diagrama completo navega con el nombre del completo', async () => {
-      const fixture = await crear({ diagrama: 'Diagrama completo' });
-      caja(fixture, 'Banco').click();
-      expect(navegar).toHaveBeenCalledWith(['/diagramas-entidades', 'Diagrama completo'], { queryParams: { entidad: 'Banco' } });
     });
 
     it('sin diagrama en la URL navega al diagrama activo (el primero)', async () => {

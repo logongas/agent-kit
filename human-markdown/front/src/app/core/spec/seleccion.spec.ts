@@ -80,12 +80,6 @@ describe('diagramaActivo', () => {
     expect(diagramaActivo(m, 'pantallas', 'Edición').nombre).toBe('Edición');
   });
 
-  it('con el nombre del diagrama completo devuelve el completo', () => {
-    const d = diagramaActivo(m, 'entidades', 'Diagrama completo');
-    expect(d.completo).toBe(true);
-    expect(d.items).toEqual(['Cuenta', 'Movimiento', 'Titular']);
-  });
-
   it('con un nombre desconocido devuelve el primero', () => {
     expect(diagramaActivo(m, 'entidades', 'Nada').nombre).toBe('Núcleo');
   });
@@ -103,11 +97,6 @@ describe('diagramaActivo', () => {
   it('sin nombre y con un elemento devuelve el primer diagrama declarado que lo tiene', () => {
     expect(diagramaActivo(m, 'entidades', undefined, 'Cuenta').nombre).toBe('Núcleo');
     expect(diagramaActivo(m, 'entidades', undefined, 'Titular').nombre).toBe('Personas');
-  });
-
-  it('con el completo nombrado y el elemento en él devuelve el completo; sin nombre prefiere un declarado que lo tenga', () => {
-    expect(diagramaActivo(m, 'pantallas', 'Diagrama completo', 'P-03').nombre).toBe('Diagrama completo');
-    expect(diagramaActivo(m, 'pantallas', undefined, 'P-03').completo).toBe(false);
   });
 
   it('con un elemento que no sale en ningún diagrama cae al nombrado o al primero', () => {
