@@ -18,3 +18,23 @@
     font-size: var(--reglas-pantalla-ejemplo-font-size);
   }
 }
+
+// En una ficha: cabecera discreta, sin línea bajo la última fila y los ejemplos debajo del texto
+.c-reglas-pantalla--ficha {
+  --reglas-pantalla-ejemplo-font-family: var(--mlt-sys-font-default);
+  --reglas-pantalla-apagado: var(--mlt-sys-color-pizarra-5);
+  --tabla-border-color: var(--mlt-sys-color-pizarra-8);
+  --tabla-cabecera-font-weight: var(--mlt-sys-font-weight-normal);
+  --tabla-cabecera-letter-spacing: var(--mlt-sys-letter-spacing-normal);
+  --tabla-cabecera-text-transform: none;
+  --tabla-ultima-fila-border-width: 0;
+
+  .c-reglas-pantalla__debajo {
+    margin-top: var(--mlt-sys-margin-2);
+    color: var(--reglas-pantalla-apagado);
+  }
+
+  .c-reglas-pantalla__rotulo {
+    font-size: var(--reglas-pantalla-ejemplo-font-size);
+  }
+}

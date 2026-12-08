@@ -84,7 +84,7 @@ La especificación se recorre por vistas, todas enlazadas entre sí:
 | Requisitos | Los requisitos y qué los cubre |
 | Actores | Cada actor y los casos de uso que hace |
 | Datos | Los diagramas de entidades y la ficha de cada entidad con sus operaciones y reglas |
-| Pantallas | El mapa de navegación con los bocetos. Al abrir una pantalla se ve su boceto, los datos, los casos de uso en los que está y, sobre todo, qué se puede hacer en ella: las operaciones que declara, cada una con cuándo se lanza, sus validaciones y sus reglas de negocio. También sus supuestos y preguntas abiertas, que se pueden contestar allí mismo |
+| Pantallas | El mapa de navegación con los bocetos. Al abrir una pantalla se ve su boceto, qué se puede hacer en ella (las operaciones que declara, cada una un enlace a su ficha en la entidad), los casos de uso en los que está y cómo se comporta. También sus supuestos y preguntas abiertas, que se pueden contestar allí mismo |
 | Casos de uso | El flujo dibujado y sus escenarios |
 | Reglas y validaciones | Todas las reglas |
 | Estados | El diagrama de estados de cada entidad que tiene ciclo de vida |

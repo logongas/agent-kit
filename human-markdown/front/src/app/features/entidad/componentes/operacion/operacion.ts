@@ -58,7 +58,7 @@ export class OperacionFicha extends Artefacto<Operacion> {
     const o = this.artefacto();
     return !o.valida.length && !o.hace.length && !o.alcance;
   });
-  /** El enlace del chip resumido: la ficha de la entidad. */
+  /** El enlace del chip resumido: la ficha de la entidad (con la operación en la consulta, para abrirla en ella). */
   protected readonly ruta = computed(() => rutaDeEntidad(this.artefacto().entidad));
   protected readonly tituloEnlace = computed(() => `Acción ${this.artefacto().nombre} de ${this.artefacto().entidad}`);
 

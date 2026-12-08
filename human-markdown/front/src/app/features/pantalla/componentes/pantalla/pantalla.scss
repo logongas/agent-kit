@@ -1,5 +1,5 @@
-// La ficha de una pantalla: un panel blanco con su cabecera y dos pestañas debajo (datos y bocetos en gris claro, y
-// acciones). Es el `.card.det` del prototipo. El resumido y el solo-código son solo su chip.
+// La ficha de una pantalla: un panel blanco con su cabecera y debajo el boceto con una columna lateral y los paneles a todo
+// el ancho. Es el `.card.det` del prototipo. El resumido y el solo-código son solo su chip.
 // El bloque es el host (`mlt-pantalla`), por eso los tokens van en :host y un padre (el diálogo) puede redefinirlos.
 
 :host {
@@ -14,14 +14,13 @@
   --ficha-pantalla-cabecera-padding-top: var(--mlt-sys-padding-7);
   --ficha-pantalla-cabecera-padding-bottom: var(--mlt-sys-padding-6);
   --ficha-pantalla-cabecera-padding-horizontal: var(--mlt-sys-padding-9);
-  --ficha-pantalla-datos-background: var(--mlt-sys-color-pizarra-9);
   --ficha-pantalla-datos-padding-top: var(--mlt-sys-padding-8);
   --ficha-pantalla-datos-padding-bottom: var(--mlt-sys-padding-11);
   --ficha-pantalla-datos-padding-horizontal: var(--mlt-sys-padding-9);
   --ficha-pantalla-boceto-margin-top: var(--mlt-sys-margin-7);
-  --ficha-pantalla-cuando-font-size: var(--mlt-sys-font-size-4);
-  --ficha-pantalla-cuando-color: var(--mlt-sys-color-pizarra-4);
-  --ficha-pantalla-cuando-font-style: italic;
+  --ficha-pantalla-lateral-ancho: 16rem; // la columna de operaciones y casos de uso, sin token de sistema
+  --ficha-pantalla-elemento-padding-vertical: var(--mlt-sys-padding-5);
+  --ficha-pantalla-elemento-padding-horizontal: var(--mlt-sys-padding-8);
 
   // Propiedades CSS
   // Excepción a «flex solo en los l-*»: en un diálogo la cadena de flex con `min-height: 0` es la que deja que solo se desplace el cuerpo,
@@ -29,7 +28,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden; // recorta el gris de los datos con el radio del marco
+  overflow: hidden; // recorta el contenido con el radio del marco
   border: var(--ficha-pantalla-marco-borde-ancho) solid var(--ficha-pantalla-borde-color);
   border-radius: var(--ficha-pantalla-border-radius);
   background: var(--ficha-pantalla-background);
@@ -60,24 +59,8 @@
     --titulo-subtitulo-margin-bottom: 0;
   }
 
-  // Los títulos de las pestañas se alinean con la cabecera y el contenido empieza justo debajo de su barra
-  &__pestanas {
-    --pestanas-barra-padding-horizontal: var(--ficha-pantalla-cabecera-padding-horizontal);
-    --pestanas-panel-padding-top: 0;
-  }
-
   &__datos {
     padding: var(--ficha-pantalla-datos-padding-top) var(--ficha-pantalla-datos-padding-horizontal) var(--ficha-pantalla-datos-padding-bottom);
-    background: var(--ficha-pantalla-datos-background);
-  }
-
-  &__acciones {
-    padding: var(--ficha-pantalla-datos-padding-top) var(--ficha-pantalla-datos-padding-horizontal) var(--ficha-pantalla-datos-padding-bottom);
-  }
-
-  // El primer rótulo de los datos no lleva margen superior (va dentro de un bloque)
-  &__datos > :first-child > mlt-etiqueta-seccion:first-child {
-    --etiqueta-seccion-margin-top: 0;
   }
 
   // El primer boceto no se separa de lo que hay encima: no hay nada encima
@@ -89,10 +72,13 @@
     }
   }
 
-  // Cuándo se lanza la operación, encima de su caja
-  &__cuando {
-    font-size: var(--ficha-pantalla-cuando-font-size);
-    font-style: var(--ficha-pantalla-cuando-font-style);
-    color: var(--ficha-pantalla-cuando-color);
+  &__lateral {
+    width: var(--ficha-pantalla-lateral-ancho);
+  }
+
+  // Cada línea o bloque dentro de un panel
+  &__elemento {
+    padding: var(--ficha-pantalla-elemento-padding-vertical) var(--ficha-pantalla-elemento-padding-horizontal);
+    border-top: var(--ficha-pantalla-borde-ancho) solid var(--ficha-pantalla-borde-color);
   }
 }

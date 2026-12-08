@@ -1,5 +1,5 @@
 ---
-description: Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura, desarrollo con ng build --watch y sin proxy, un componente singular (con tres estilos) y uno plural por artefacto fichas a una columna antes que apretar las tablas de reglas y, en el diálogo de una ficha, la X en la cabecera fija de la ficha
+description: Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura, desarrollo con ng build --watch y sin proxy, un componente singular (con tres estilos) y uno plural por artefacto, la ficha de entidad en pestañas antes que apretar las tablas de reglas, la de pantalla solo enlaza sus operaciones y, en el diálogo de una ficha, la X en la cabecera fija de la ficha
 ---
 
 # Decisiones del front
@@ -238,10 +238,10 @@ va en las clases base `Artefacto<T, E>` (donde `E` son los estilos que admite el
 otro, y su `resumido` usa `mlt-chip-resumido`. Los tipos están en
 [Artefactos](artefacto.md#los-tipos).
 
-## ADR-15 · Las fichas ponen los datos y las operaciones en pestañas
+## ADR-15 · La ficha de entidad pone los datos y las operaciones en pestañas
 
-**Contexto:** las fichas de entidad y de pantalla tienen datos y operaciones, y dentro van tablas de
-reglas de hasta seis columnas, que necesitan todo el ancho de la ficha.
+**Contexto:** la ficha de entidad tiene datos y operaciones, y dentro van tablas de reglas que
+necesitan todo el ancho de la ficha.
 **Decisión:** dos pestañas, una para los datos y otra para las operaciones. Las tablas siguen siendo
 tablas.
 **Alternativas descartadas:**
@@ -269,3 +269,19 @@ hueco `[acciones-cabecera]` de la cabecera de la ficha.
 diálogo con `sinCabecera` tiene que poner su forma de cerrar. Ver
 [La cabecera y el cuerpo de las fichas](artefacto.md#la-cabecera-y-el-cuerpo-de-las-fichas) y
 [Diálogos](dialogo/TEMA.md).
+
+## ADR-17 · La ficha de pantalla solo enlaza sus operaciones, sin pestañas
+
+**Contexto:** la ficha de pantalla repetía en una pestaña cada operación entera, con sus
+validaciones y reglas, que ya están en la ficha de su entidad.
+**Decisión:** una sola vista. El boceto va suelto, sin panel, y a su derecha el enlace «Entidad ›
+Operación» de cada una y los casos de uso; las reglas de la pantalla, debajo a todo el ancho.
+**Alternativas descartadas:**
+- Las operaciones completas en su pestaña: es información repetida.
+- Un panel con las entidades que usa la pantalla: son las que ya nombran las operaciones.
+- El boceto dentro de un panel: el boceto ya parece un panel.
+- Juntar entidades y operaciones agrupando por entidad: se deja de leer «Entidad › Operación».
+- Los casos de uso encima del boceto o al final: o lo bajan o quedan lejos.
+**Consecuencias:** una entidad que la pantalla solo enseña, sin ninguna operación suya, no sale.
+Cuándo se lanza cada operación no se ve: solo va en el `data-ask`, para las peticiones.
+

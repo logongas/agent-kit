@@ -142,4 +142,11 @@ describe('ReglasPantalla', () => {
     await fixture.whenStable();
     expect(filas(fixture).map((f) => f.getAttribute('id'))).toEqual(['RUI-07', 'RUI-08']);
   });
+
+  it('en una ficha pone los ejemplos debajo del texto en vez de en su columna', async () => {
+    const fixture = await crear([regla({ ejemplos: ['uno', 'dos'] })], { enFicha: true });
+    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Regla']);
+    expect(celdas(fixture, 0)[2]).toContain('Ejemplos');
+    expect(raiz(fixture).querySelectorAll('.c-reglas-pantalla__ejemplo')).toHaveLength(2);
+  });
 });

@@ -13,7 +13,7 @@ description: Las palabras propias del front (artefacto, estilo, ficha, funcional
 - **Diálogo**: ventana modal hecha con `MatDialog`. Son dos piezas: un componente de contenido y un servicio con `open()`, que es el único sitio desde el que se abre.
 - **Estado privado**: variables `--<componente>-privateState-*` con lo que le toca ahora al componente según sus modificadores. Solo lo cambian los modificadores; desde fuera no se toca.
 - **Estilo**: cómo enseña un artefacto su componente singular: `completo`, `resumido` (un chip que lleva a él) o `solo-codigo` (el chip con solo su código, en los tipos que tienen código). Ver [Artefactos](artefacto.md).
-- **Ficha**: el `completo` de una entidad, una pantalla o un actor, que es lo que enseña su página. Las de entidad y pantalla se abren además en un diálogo desde los diagramas y se parten en cabecera y cuerpo. Ver [Artefactos](artefacto.md).
+- **Ficha**: el `completo` de una entidad, una pantalla o un actor, que es lo que enseña su página. Las de entidad y pantalla se abren además en un diálogo desde los diagramas y se parten en cabecera y cuerpo. También se llama ficha a la caja con banda y filas (la de una operación y los paneles `mlt-ficha`), de ahí `enFicha`. Ver [Artefactos](artefacto.md).
 - **Flash**: destacado temporal (clase global `g--flash`, ~1,2 s) del elemento al que se llega por la URL. Lo hace `FlashService` de `core/navegacion/` y lo piden las páginas.
 - **Funcionalidad**: una opción del menú, con su carpeta en singular en `features/`. Si tiene partes con opción propia en el menú, cada una es una **subfuncionalidad**.
 - **Marco**: lo que rodea a todas las páginas (cabecera, menú lateral, pie), en `shared/common/main-layout`. El marco de un diálogo es `mlt-dialogo`.

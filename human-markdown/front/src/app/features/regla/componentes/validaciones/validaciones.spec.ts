@@ -128,7 +128,7 @@ describe('Validaciones', () => {
     const donde = filas(fixture)[0].querySelector('td:last-child mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
     expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › Crear');
-    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta?operacion=Crear');
     expect(Array.from(donde.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-02']);
   });
 

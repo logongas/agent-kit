@@ -88,10 +88,10 @@ describe('RequisitoCobertura', () => {
     expect(hijos).toEqual(['mlt-ref:CU-01', 'mlt-operacion:Cuenta › Crear', 'mlt-operacion:Cuenta › Cerrar', 'mlt-ref:VAL-01']);
   });
 
-  it('las operaciones enlazan a la entidad', async () => {
+  it('las operaciones enlazan a su operación en la entidad', async () => {
     const el = await crear('R-01');
     const enlaces = Array.from(el.querySelectorAll('mlt-operacion a'));
-    expect(enlaces.map((a) => a.getAttribute('href'))).toEqual(['/entidades/Cuenta', '/entidades/Cuenta']);
+    expect(enlaces.map((a) => a.getAttribute('href'))).toEqual(['/entidades/Cuenta?operacion=Crear', '/entidades/Cuenta?operacion=Cerrar']);
   });
 
   it('con cobertura no pinta «sin cubrir» ni «—»', async () => {

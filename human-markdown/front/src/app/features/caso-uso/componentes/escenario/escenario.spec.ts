@@ -241,7 +241,7 @@ describe('EscenarioArtefacto', () => {
       const fixture = await crear(esc('ESC-01'));
       const pasos = raiz(fixture).querySelectorAll('.c-escenario__pasos li');
       expect(pasos[1].querySelector('mlt-operacion .c-chip-resumido__texto')!.textContent!.trim()).toBe('Cuenta › Cerrar');
-      expect(pasos[1].querySelector('mlt-operacion a')!.getAttribute('href')).toBe('/entidades/Cuenta');
+      expect(pasos[1].querySelector('mlt-operacion a')!.getAttribute('href')).toBe('/entidades/Cuenta?operacion=Cerrar');
       expect(pasos[1].querySelector('mlt-operacion mlt-tarjeta')).toBeNull();
       expect(pasos[0].querySelector('mlt-operacion')).toBeNull();
     });

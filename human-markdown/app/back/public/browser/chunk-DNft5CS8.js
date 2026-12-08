@@ -1,1 +1,0 @@
-import{t}from"./chunk-BP_8av4N.js";var r=[{matcher:t(`nombre`),title:`Entidades`,loadComponent:()=>import(`./chunk-ySiEiymG.js`).then(o=>o.EntidadPagina)}];export{r as routes};

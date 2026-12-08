@@ -1,5 +1,5 @@
 ---
-description: Cómo enseña el front cada tipo de artefacto - su componente singular y el plural, los tres estilos y las clases base, qué estilo se usa al mencionarlo, el chip del resumido, la ventana emergente, los plurales en tabla y el ancho que piden, la cabecera y el cuerpo de las fichas de entidad y de pantalla, y el ciclo de importación entre estos componentes
+description: Cómo enseña el front cada tipo de artefacto - su componente singular y el plural, los tres estilos y las clases base, qué estilo se usa al mencionarlo, el chip del resumido, la ventana emergente, los plurales en tabla y el ancho que piden, los paneles, la cabecera y el cuerpo de las fichas de entidad y de pantalla, y el ciclo de importación entre estos componentes
 ---
 
 # Artefactos
@@ -26,7 +26,7 @@ componentes, en los `componentes/` de su funcionalidad (ADR-14 de [ADR.md](ADR.m
 | Regla de pantalla (`RUI`) | `mlt-regla-pantalla` | `mlt-reglas-pantalla` | Sí | Tabla |
 | Operación | `mlt-operacion` | `mlt-operaciones` | No | Tarjetas |
 | Entidad | `mlt-entidad` | `mlt-entidades` | No | Tabla |
-| Campo | `mlt-campo` | `mlt-campos` | No | Tabla, con las relaciones |
+| Campo | `mlt-campo` | `mlt-campos` | No | Tabla; con `relaciones`, la de las relaciones |
 | Actor | `mlt-actor` | `mlt-actores` | No | Tabla |
 | Requisito (`R`) | `mlt-requisito` | `mlt-requisitos` | Sí | Tabla en tarjeta |
 | Caso de uso (`CU`) | `mlt-caso-uso` | `mlt-casos-uso` | Sí | Tabla |
@@ -73,7 +73,7 @@ Al nombrar un artefacto dentro de otro (ADR-14 de [ADR.md](ADR.md)):
   él. Donde solo se tiene el código (los textos, con `mlt-texto-enlazado`, y las listas de códigos,
   como los requisitos de un caso de uso) se usa `mlt-ref` directamente, sin buscar el artefacto en
   el modelo.
-- **Donde va el nombre, o el artefacto es un dato aparte**, `resumido`: las entidades de una
+- **Donde va el nombre, o el artefacto es un dato aparte**, `resumido`: las operaciones de una
   pantalla, el «Dónde» de una regla, la operación que dispara
   un paso o cubre un requisito, los casos de uso de un actor, los actores de una operación o de un
   caso de uso.
@@ -104,15 +104,16 @@ con una flecha al final. Recibe `codigo` (opcional, en monoespaciada), `texto`, 
 que no es un `mlt-artefacto` genérico (ADR-14 de [ADR.md](ADR.md)).
 
 - Con código pone «código · texto»; sin código, solo el texto. Lo que no tiene sitio propio (campo
-  y operación) lleva a la ficha de su entidad.
+  y operación) lleva a la ficha de su entidad. El de una operación añade `?operacion=<nombre>`, y la
+  ficha se abre en la pestaña «Operaciones» y la destaca.
 - Se recorta lo que es una frase (reglas, requisito, pendiente), no un nombre. El texto va sin
   marcas de formato (`textoPlano`), y en el campo calculado es «campo · cuando».
 - El recorte es con CSS, por ancho (`--chip-resumido-texto-ancho-maximo`) y no por número de
   letras, que no se adaptaría a la fuente.
 - Un contenedor puede pedir que todos los chips que tiene dentro, a cualquier profundidad, se vean
   como texto (sin caja ni flecha, los enlaces subrayados) definiendo las variables CSS
-  `--chip-sobrio-*`, que se heredan y que los chips nunca declaran. Lo hace `mlt-operacion`. La
-  ventana emergente se pinta fuera y no le afecta.
+  `--chip-sobrio-*`, que se heredan y que los chips nunca declaran. Lo hacen `mlt-operacion` y
+  `mlt-ficha`. La ventana emergente se pinta fuera y no le afecta.
 - Un tipo con código usa como `tono` el de su `solo-codigo` (`tonoDeTipo`), para que se reconozca
   el tipo en los dos.
 
@@ -143,7 +144,9 @@ un componente aparte que no hereda de las bases:
   (`mlt-regla-donde`): el `resumido` de la entidad, la operación o la pantalla en la que vive y sus
   requisitos. Lo que es igual en los cinco tipos está en `artefacto-regla.ts` (las clases
   `ArtefactoRegla` y `ArtefactosRegla`, de las que heredan) y en `regla-comun.ts` (el `data-ask` y
-  los títulos `CABECERAS_REGLAS`).
+  los títulos `CABECERAS_REGLAS`). Dentro de un panel de una ficha, las restricciones, los campos
+  calculados y las reglas de pantalla van con `enFicha`: menos columnas, con los ejemplos debajo del
+  texto.
 - **Operaciones** (`features/entidad/componentes/`): `mlt-operacion` completa es una ficha: una banda
   con el check, el nombre, su progreso, los actores y los requisitos, y debajo una fila por «Ve»,
   «Antes comprueba» y «Después hace», con la etiqueta a la izquierda. No lleva iconos,
@@ -175,13 +178,25 @@ Dentro de las fichas de entidad y de pantalla, las reglas son tablas de hasta se
   token de diseño `--tabla-celda-padding`: los plurales de reglas, `mlt-campos` y, solo sin
   tarjeta, `mlt-pendientes`. Esta, además, estrecha su columna de respuesta cuando mide 520px o
   menos (`@container`).
-- Las dos fichas (el `completo` de `mlt-entidad` y `mlt-pantalla`) ponen los datos y las operaciones
-  en dos pestañas (`mlt-pestanas`), cada una a todo el ancho de la ficha (ADR-15 de
-  [ADR.md](ADR.md)). La pestaña oculta sigue en el DOM (`[hidden]`), para no perder lo escrito en
-  `mlt-pendientes` al cambiar de pestaña.
+- La ficha de entidad pone los datos y las operaciones en dos pestañas (`mlt-pestanas`), cada una a
+  todo el ancho de la ficha (ADR-15 de [ADR.md](ADR.md)). La pestaña oculta sigue en el DOM
+  (`[hidden]`).
 - Una `mlt-tabla` sin tarjeta va envuelta en `.c-tabla__desplazable`, que se desplaza en horizontal
   si no cabe. Su holgura (`--tabla-desplazable-holgura`, compensada con margen negativo) es para
   que no se recorte el halo del flash de una fila.
+
+## Los paneles de las fichas
+
+Lo que hay dentro de las fichas de entidad y de pantalla son paneles `mlt-ficha`
+(`shared/ui/componentes/ficha/`): una banda con el título y un resumen, y debajo su contenido, que
+si va etiquetado son filas `mlt-ficha-fila` (la etiqueta a la izquierda). Un panel o una fila sin
+nada que enseñar no se pinta.
+
+- **Entidad, pestaña «Datos»**: el panel «Campos» (filas de campos y de relaciones) y el panel
+  «Reglas» (restricciones y cálculos).
+- **Pantalla** (ADR-17 de [ADR.md](ADR.md)): el boceto, sin panel, y a su derecha los paneles
+  «Operaciones» (solo el `resumido` de cada una) y «Casos de uso»; debajo, a todo el ancho, «Cómo se
+  comporta» y «Pendiente».
 
 ## La cabecera y el cuerpo de las fichas
 
@@ -190,10 +205,10 @@ El `completo` de `mlt-entidad` y de `mlt-pantalla` son dos bloques (ADR-16 de [A
 - `__cabecera`: el check, el código (en la pantalla), el título y, a la derecha, el hueco
   `<ng-content select="[acciones-cabecera]" />`. Como página no se proyecta nada; el diálogo pone
   ahí la × (ver [Diálogos](dialogo/TEMA.md)).
-- `__cuerpo`: las dos pestañas. Es lo único que se desplaza, con
+- `__cuerpo`: lo demás (en la entidad, sus dos pestañas). Es lo único que se desplaza, con
   `--ficha-entidad-cuerpo-overflow` o `--ficha-pantalla-cuerpo-overflow` (`hidden` por defecto; su
-  diálogo lo pone a `auto`). El host sigue con `overflow: hidden`, para recortar el gris de los
-  datos con el radio del marco.
+  diálogo lo pone a `auto`). El host sigue con `overflow: hidden`, para recortar el contenido con
+  el radio del marco.
 
 El host es flex en columna con `min-height: 0` en su propio `.scss`, no con `l-flex`: en un diálogo
 esa cadena de flex es la que deja que solo se desplace el cuerpo, y un `l-flex` fijo pintaría caja

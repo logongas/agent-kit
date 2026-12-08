@@ -1,5 +1,5 @@
 @if (estilo() === 'resumido') {
-  <mlt-chip-resumido [texto]="artefacto().entidad + ' › ' + artefacto().nombre" [enlace]="ruta()" [titulo]="tituloEnlace()" />
+  <mlt-chip-resumido [texto]="artefacto().entidad + ' › ' + artefacto().nombre" [enlace]="ruta()" [parametros]="{ operacion: artefacto().nombre }" [titulo]="tituloEnlace()" />
 } @else if (noPermitida()) {
   <mlt-tarjeta class="c-operacion c-operacion--no" [discontinua]="true" [ask]="ask()">
     <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">

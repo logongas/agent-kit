@@ -23,6 +23,8 @@ export class EntidadPagina {
 
   /** Nombre de la entidad elegida (segmento de la ruta). */
   readonly nombre = input<string>();
+  /** Operación a la que se llega por un enlace (`?operacion=Leer`). */
+  readonly operacion = input<string>();
 
   protected readonly entidades = computed(() => this.spec.m.entidades);
   protected readonly activa = computed(() => elegir(this.entidades(), this.nombre(), (e) => e.nombre));

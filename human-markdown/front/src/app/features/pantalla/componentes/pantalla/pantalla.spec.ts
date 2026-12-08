@@ -142,33 +142,6 @@ describe('PantallaArtefacto', () => {
     expect(cabecera.querySelector('h2')!.textContent!.trim()).toBe('Mis cuentas');
   });
 
-  describe('datos', () => {
-    it('enseña el chip resumido de cada entidad, en neutro y con flecha', async () => {
-      const fixture = await crear('P-01');
-      const bloque = raiz(fixture).querySelector('.c-ficha-pantalla__entidades')!;
-      const enlaces = [...bloque.querySelectorAll('mlt-entidad a')];
-      expect(bloque.querySelectorAll('mlt-entidad mlt-chip-resumido')).toHaveLength(2);
-      expect(enlaces.every((a) => a.classList.contains('c-chip--neutro'))).toBe(true);
-      expect(enlaces.map((a) => a.textContent!.replace('arrow_forward', '').trim())).toEqual(['Cuenta', 'Movimiento']);
-      expect(enlaces[0].querySelector('mat-icon')!.textContent).toBe('arrow_forward');
-      expect(enlaces[0].getAttribute('href')).toBe('/entidades/Cuenta');
-      expect(enlaces[0].getAttribute('title')).toBe('Ver la entidad Cuenta');
-      // Aquí solo son enlaces: sin robot
-      expect(bloque.querySelector('[data-ask]')).toBeNull();
-    });
-
-    it('sin datos no pinta el bloque', async () => {
-      const fixture = await crear('P-03');
-      expect(raiz(fixture).querySelector('.c-ficha-pantalla__entidades')).toBeNull();
-    });
-
-    it('sin la línea de datos usa las entidades de las operaciones que declara la pantalla', async () => {
-      const fixture = await crear('P-02');
-      const enlaces = [...raiz(fixture).querySelectorAll('.c-ficha-pantalla__entidades a')];
-      expect(enlaces.map((a) => a.textContent!.replace('arrow_forward', '').trim())).toEqual(['Cuenta']);
-    });
-  });
-
   describe('boceto', () => {
     it('una pantalla sin pestañas tiene un solo boceto, sin data-ask', async () => {
       const fixture = await crear('P-01');
@@ -199,8 +172,8 @@ describe('PantallaArtefacto', () => {
     it('enseña lo pendiente que nombra la pantalla en una tabla sin tarjeta, con su data-ask', async () => {
       const fixture = await crear('P-01');
       const bloque = raiz(fixture).querySelector('[data-ask="pendiente de P-01"]')!;
-      expect(bloque.querySelector('mlt-etiqueta-seccion + mlt-pendientes')).not.toBeNull();
-      expect(bloque.querySelector('mat-card')).toBeNull();
+      expect(bloque.querySelector('.c-ficha__titulo')!.textContent).toBe('Pendiente');
+      expect(bloque.querySelector('mlt-pendientes mat-card')).toBeNull();
       const filas = bloque.querySelectorAll('mlt-pendientes tr.c-tabla__fila');
       expect(filas).toHaveLength(1);
       expect(filas[0].getAttribute('data-ask')).toBe('supuesto S-01');
@@ -259,21 +232,22 @@ describe('PantallaArtefacto', () => {
       expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones')!.getAttribute('data-ask')).toBe('acciones en P-01');
     });
 
-    it('cada acción lleva su data-ask con la operación, la pantalla y cuándo', async () => {
+    it('cada operación lleva su data-ask con la operación, la pantalla y cuándo', async () => {
       const fixture = await crear('P-02');
-      expect(raiz(fixture).querySelector('mlt-operaciones .c-operaciones__elemento')!.getAttribute('data-ask')).toBe(
+      expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones .c-ficha-pantalla__elemento')!.getAttribute('data-ask')).toBe(
         'acción Cuenta.Cerrar de P-02 (al cargar · al pulsar un elemento)',
       );
     });
 
-    it('pinta una caja por operación declarada, con sus «cuándo» encima', async () => {
+    it('pinta por cada operación declarada solo el enlace «Entidad › Operación», que lleva a ella', async () => {
       const fixture = await crear('P-02');
-      const acciones = [...raiz(fixture).querySelectorAll('.c-ficha-pantalla__acciones mlt-operaciones .c-operaciones__elemento')];
-      expect(acciones).toHaveLength(1);
-      expect(acciones[0].querySelector('.c-ficha-pantalla__cuando')!.textContent!.trim()).toBe('al cargar · al pulsar un elemento');
-      expect(acciones[0].querySelectorAll('mlt-operacion')).toHaveLength(1);
-      expect(acciones[0].querySelector('mlt-operacion .c-operacion__titulo')!.textContent!.trim()).toBe('Cuenta › Cerrar');
-      expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones mlt-tarjeta[id]')).toBeNull();
+      const enlaces = [...raiz(fixture).querySelectorAll('.c-ficha-pantalla__acciones mlt-operacion a')];
+      expect(enlaces).toHaveLength(1);
+      expect(enlaces[0].querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › Cerrar');
+      expect(enlaces[0].getAttribute('href')).toBe('/entidades/Cuenta?operacion=Cerrar');
+      expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones .c-ficha__resumen')!.textContent).toBe('1');
+      // La operación completa está en su entidad
+      expect(raiz(fixture).querySelector('.c-operacion__titulo, mlt-validaciones')).toBeNull();
       expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones mlt-nota')).toBeNull();
     });
 
@@ -286,12 +260,25 @@ describe('PantallaArtefacto', () => {
     });
   });
 
+  describe('casos de uso', () => {
+    it('lista cada caso de uso con su referencia y su nombre', async () => {
+      const panel = raiz(await crear('P-01')).querySelector('.c-ficha-pantalla__casos')!;
+      expect(panel.querySelector('mlt-ref [data-ref]')!.getAttribute('data-ref')).toBe('CU-05');
+      expect(panel.textContent).toContain('Cerrar cuenta');
+    });
+
+    it('sin casos de uso no pinta el panel', async () => {
+      expect(raiz(await crear('P-03')).querySelector('.c-ficha-pantalla__casos')).toBeNull();
+    });
+  });
+
   describe('cómo se comporta (reglas RUI)', () => {
-    it('con reglas de pantalla pinta el bloque con una fila por regla', async () => {
+    it('con reglas de pantalla pinta el panel con una fila por regla', async () => {
       const fixture = await crear('P-02');
       const bloque = raiz(fixture).querySelector('[data-ask="reglas de la pantalla P-02"]')!;
-      expect(bloque.textContent).toContain('Cómo se comporta esta pantalla');
-      expect(bloque.querySelector('mlt-etiqueta-seccion + mlt-reglas-pantalla')).not.toBeNull();
+      expect(bloque.querySelector('.c-ficha__titulo')!.textContent).toBe('Cómo se comporta');
+      expect(bloque.querySelector('.c-ficha__resumen')!.textContent).toBe('1 regla');
+      expect(bloque.querySelector('mlt-reglas-pantalla .c-reglas-pantalla--ficha')).not.toBeNull();
       expect([...bloque.querySelectorAll('mlt-reglas-pantalla tr[id]')].map((f) => f.getAttribute('id'))).toEqual(['RUI-01']);
       expect(bloque.querySelector('mlt-reglas-pantalla mlt-revision-check')).not.toBeNull();
       expect(bloque.querySelector('mlt-regla-donde')).toBeNull();
@@ -299,7 +286,7 @@ describe('PantallaArtefacto', () => {
 
     it('sin reglas de pantalla no pinta el bloque', async () => {
       const fixture = await crear('P-01');
-      expect(raiz(fixture).textContent).not.toContain('Cómo se comporta esta pantalla');
+      expect(raiz(fixture).textContent).not.toContain('Cómo se comporta');
       expect(askDe(fixture, '[data-ask^="reglas de la pantalla"]')).toEqual([]);
       expect(raiz(fixture).querySelector('mlt-reglas-pantalla')).toBeNull();
     });

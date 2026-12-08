@@ -103,7 +103,7 @@ describe('Validacion', () => {
     const donde = raiz(await crear(regla({ entidad: 'Cuenta', accion: 'Crear', requisitos: ['R-01', 'R-02'] }), { conDonde: true })).querySelector('mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
     expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › Crear');
-    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta?operacion=Crear');
     expect(Array.from(donde.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-02']);
   });
 

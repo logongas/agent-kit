@@ -7,7 +7,7 @@
       </mlt-vista-partida-item>
     }
     @if (activa(); as e) {
-      <mlt-entidad [artefacto]="e" />
+      <mlt-entidad [artefacto]="e" [operacion]="operacion()" />
     } @else {
       <mlt-nota>No hay nada que mostrar.</mlt-nota>
     }

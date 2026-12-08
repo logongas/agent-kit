@@ -144,8 +144,8 @@ los pasos como lo que se ve hasta que se regenera. Como `ocurreEn` y `esAccion` 
 la huella de revisión de un caso de uso o un escenario no los cuenta: regenerar `spec.json` no da
 por cambiado lo ya revisado. La operación de `lanza=` no puede llevar espacios (llega
 hasta el primer espacio, porque detrás van otros atributos); si los lleva, se declara con `accion:`.
-La ficha de pantalla enseña una caja por operación con todos sus «cuándo». Ver
-[Conversión](conversion.md).
+La ficha de pantalla enlaza cada operación una vez, y sus «cuándo» solo van en el contexto de las
+peticiones (ADR-17 de [front/ADR.md](../front/ADR.md)). Ver [Conversión](conversion.md).
 
 ## ADR-06 · Toda operación que se permite tiene un actor que existe, y build resuelve los actores
 

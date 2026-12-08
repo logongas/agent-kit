@@ -1,4 +1,4 @@
-import { Component, forwardRef } from '@angular/core';
+import { booleanAttribute, Component, forwardRef, input } from '@angular/core';
 
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { Columna } from '../../../../shared/ui/componentes/columna/columna';
@@ -15,4 +15,7 @@ import { ReglaDonde } from '../regla-donde/regla-donde';
   templateUrl: './reglas-pantalla.html',
   styleUrl: './reglas-pantalla.scss',
 })
-export class ReglasPantalla extends ArtefactosRegla {}
+export class ReglasPantalla extends ArtefactosRegla {
+  /** Dentro de la ficha de una pantalla: los ejemplos van debajo del texto en vez de en su columna. */
+  readonly enFicha = input(false, { transform: booleanAttribute });
+}

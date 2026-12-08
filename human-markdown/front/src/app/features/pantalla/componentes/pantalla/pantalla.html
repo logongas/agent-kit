@@ -10,29 +10,9 @@
     <ng-content select="[acciones-cabecera]" />
   </div>
   <div class="c-ficha-pantalla__cuerpo">
-    <mlt-pestanas class="c-ficha-pantalla__pestanas" [pestanas]="pestanas()" [(activa)]="pestana">
-      <div [hidden]="pestana() !== 'pantalla'">
-        <div class="c-ficha-pantalla__datos l-flex l-flex--direction-column l-flex--gap-4">
-          @if (datos().length) {
-            <div class="c-ficha-pantalla__entidades l-flex l-flex--direction-column l-flex--gap-2">
-              <mlt-etiqueta-seccion>Datos</mlt-etiqueta-seccion>
-              <div class="l-flex l-flex--wrap l-flex--gap-2">
-                @for (entidad of datos(); track entidad.nombre) {
-                  <mlt-entidad [artefacto]="entidad" estilo="resumido" />
-                }
-              </div>
-            </div>
-          }
-          @if (casos().length) {
-            <div class="c-ficha-pantalla__casos l-flex l-flex--direction-column l-flex--gap-2">
-              <mlt-etiqueta-seccion>Casos de uso</mlt-etiqueta-seccion>
-              <div class="l-flex l-flex--wrap l-flex--gap-2">
-                @for (caso of casos(); track caso.id) {
-                  <mlt-ref [id]="caso.id" />
-                }
-              </div>
-            </div>
-          }
+    <div class="c-ficha-pantalla__datos l-flex l-flex--direction-column l-flex--gap-8">
+      <div class="l-flex l-flex--gap-8 l-flex--align-items-flex-start">
+        <div class="l-flex__area--grow l-flex__area--min0">
           @for (vista of vistas(); track $index) {
             <div class="c-ficha-pantalla__boceto" [attr.data-ask]="vista.pestana ? 'pestaña ' + vista.pestana : null">
               @if (vista.filas.length) {
@@ -42,32 +22,43 @@
               }
             </div>
           }
-          @if (artefacto().ui.length) {
-            <div class="l-flex l-flex--direction-column l-flex--gap-2" [attr.data-ask]="askReglas()">
-              <mlt-etiqueta-seccion>Cómo se comporta esta pantalla</mlt-etiqueta-seccion>
-              <mlt-reglas-pantalla [artefactos]="artefacto().ui" />
-            </div>
-          }
-          @if (pendientes().length) {
-            <div class="l-flex l-flex--direction-column l-flex--gap-2" [attr.data-ask]="askPendiente()">
-              <mlt-etiqueta-seccion>Pendiente</mlt-etiqueta-seccion>
-              <mlt-pendientes [artefactos]="pendientes()" sinId [conTarjeta]="false" />
-            </div>
+        </div>
+        <div class="c-ficha-pantalla__lateral l-flex__area--none l-flex l-flex--direction-column l-flex--gap-8">
+          <mlt-ficha class="c-ficha-pantalla__acciones" titulo="Operaciones" [resumen]="operaciones().length ? '' + operaciones().length : ''" [attr.data-ask]="askAcciones()">
+            @for (operacion of operaciones(); track operacion.key) {
+              <div class="c-ficha-pantalla__elemento" [attr.data-ask]="askAccion(operacion)">
+                <mlt-operacion [artefacto]="operacion" estilo="resumido" />
+              </div>
+            } @empty {
+              <div class="c-ficha-pantalla__elemento"><mlt-nota>Esta pantalla no declara ninguna acción.</mlt-nota></div>
+            }
+          </mlt-ficha>
+          @if (casos().length) {
+            <mlt-ficha class="c-ficha-pantalla__casos" titulo="Casos de uso" [resumen]="'' + casos().length">
+              @for (caso of casos(); track caso.id) {
+                <div class="c-ficha-pantalla__elemento l-flex l-flex--gap-4 l-flex--align-items-baseline">
+                  <mlt-ref class="l-flex__area--none" [id]="caso.id" />
+                  <span class="l-flex__area--min0">{{ caso.nombre }}</span>
+                </div>
+              }
+            </mlt-ficha>
           }
         </div>
       </div>
-      <div [hidden]="pestana() !== 'acciones'">
-        <div class="c-ficha-pantalla__acciones l-flex l-flex--direction-column l-flex--gap-4" [attr.data-ask]="askAcciones()">
-          <mlt-operaciones [artefactos]="operaciones()" [conDonde]="true" [sinId]="true" [askElemento]="askAccion">
-            <ng-template let-operacion>
-              <span class="c-ficha-pantalla__cuando">{{ cuandoDe(operacion) }}</span>
-            </ng-template>
-          </mlt-operaciones>
-          @if (!operaciones().length) {
-            <mlt-nota>Esta pantalla no declara ninguna acción.</mlt-nota>
-          }
-        </div>
-      </div>
-    </mlt-pestanas>
+      @if (artefacto().ui.length) {
+        <mlt-ficha class="c-ficha-pantalla__reglas" titulo="Cómo se comporta" [resumen]="resumenReglas()" [attr.data-ask]="askReglas()">
+          <div class="c-ficha-pantalla__elemento">
+            <mlt-reglas-pantalla [artefactos]="artefacto().ui" [enFicha]="true" />
+          </div>
+        </mlt-ficha>
+      }
+      @if (pendientes().length) {
+        <mlt-ficha class="c-ficha-pantalla__pendientes" titulo="Pendiente" [resumen]="'' + pendientes().length" [attr.data-ask]="askPendiente()">
+          <div class="c-ficha-pantalla__elemento">
+            <mlt-pendientes [artefactos]="pendientes()" sinId [conTarjeta]="false" />
+          </div>
+        </mlt-ficha>
+      }
+    </div>
   </div>
 }

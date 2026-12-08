@@ -1,37 +1,34 @@
-import { Component, computed, forwardRef, inject, signal } from '@angular/core';
+import { Component, computed, forwardRef, inject } from '@angular/core';
 
 import { rutaDePantalla } from '../../../../core/spec/enlaces';
 import { Operacion, Pantalla, vistasDePestanas } from '../../../../core/spec/modelo';
+import { cuantos } from '../../../../core/spec/referencias';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { Artefacto, EstiloArtefacto } from '../../../../shared/common/artefacto/artefacto';
 import { ChipResumido } from '../../../../shared/common/artefacto/chip-resumido/chip-resumido';
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
-import { EtiquetaSeccion } from '../../../../shared/ui/componentes/etiqueta-seccion/etiqueta-seccion';
+import { Ficha } from '../../../../shared/ui/componentes/ficha/ficha';
 import { Nota } from '../../../../shared/ui/componentes/nota/nota';
-import { Pestanas } from '../../../../shared/ui/componentes/pestanas/pestanas';
 import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
 import { tonoDeTipo } from '../../../referencia/componentes/chip-tipo/chip-tipo';
 import { Ref } from '../../../referencia/componentes/ref/ref';
-import { EntidadArtefacto } from '../../../entidad/componentes/entidad/entidad';
-import { Operaciones } from '../../../entidad/componentes/operaciones/operaciones';
+import { OperacionFicha } from '../../../entidad/componentes/operacion/operacion';
 import { Pendientes } from '../../../pendiente/componentes/pendientes/pendientes';
 import { ReglasPantalla } from '../../../regla/componentes/reglas-pantalla/reglas-pantalla';
 import { Wireframe } from '../wireframe/wireframe';
 
 /**
- * Una pantalla. Completa: su ficha, con una pestaña para sus datos, un boceto por pestaña, cómo se comporta y lo pendiente, y otra para
- * sus acciones (qué operación se lanza y cuándo). Resumida: el chip «P-nn · nombre» que lleva a ella. Solo código: `mlt-ref`.
+ * Una pantalla. Completa: su ficha, con un boceto por pestaña y a su derecha las operaciones que se lanzan desde ella (solo el
+ * enlace a cada una) y sus casos de uso; debajo, cómo se comporta y lo pendiente. Resumida: el chip «P-nn · nombre» que lleva a ella. Solo código: `mlt-ref`.
  */
 @Component({
   selector: 'mlt-pantalla',
   imports: [
     ChipResumido,
-    forwardRef(() => EntidadArtefacto),
-    EtiquetaSeccion,
+    Ficha,
     Nota,
-    forwardRef(() => Operaciones),
+    forwardRef(() => OperacionFicha),
     forwardRef(() => Pendientes),
-    Pestanas,
     forwardRef(() => Ref),
     forwardRef(() => ReglasPantalla),
     RevisionCheck,
@@ -62,7 +59,7 @@ export class PantallaArtefacto extends Artefacto<Pantalla, EstiloArtefacto> {
   protected readonly askPendiente = computed(() => `pendiente de ${this.artefacto().id}`);
   protected readonly askAcciones = computed(() => `acciones en ${this.artefacto().id}`);
   protected readonly askReglas = computed(() => `reglas de la pantalla ${this.artefacto().id}`);
-  protected readonly datos = computed(() => this.spec.m.datosDePantalla(this.artefacto().id));
+  protected readonly resumenReglas = computed(() => cuantos(this.artefacto().ui.length, 'regla'));
   protected readonly casos = computed(() => this.spec.m.casosDePantalla(this.artefacto().id));
   protected readonly vistas = computed(() => vistasDePestanas(this.artefacto()));
   protected readonly pendientes = computed(() => this.spec.m.pendienteDePantalla(this.artefacto().id));
@@ -76,13 +73,6 @@ export class PantallaArtefacto extends Artefacto<Pantalla, EstiloArtefacto> {
   protected cuandoDe(operacion: Operacion): string {
     return this.cuandos().get(operacion.key) ?? '';
   }
-
-  /** La pestaña abierta de la ficha; se mantiene al pasar a otra pantalla. */
-  protected readonly pestana = signal('pantalla');
-  protected readonly pestanas = computed(() => [
-    { id: 'pantalla', titulo: 'Pantalla' },
-    { id: 'acciones', titulo: 'Qué puedes hacer aquí', contador: this.operaciones().length },
-  ]);
 
   /** Para pedir un cambio sobre una acción: qué operación, desde qué pantalla y cuándo. */
   protected readonly askAccion = (operacion: Operacion): string =>

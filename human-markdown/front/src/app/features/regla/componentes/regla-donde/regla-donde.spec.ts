@@ -46,7 +46,7 @@ describe('ReglaDonde', () => {
     const enlace = raiz.querySelector('.c-regla-donde mlt-operacion a')!;
     expect(texto(enlace)).toBe('Cuenta › Crear');
     expect(enlace.querySelector('mat-icon')!.textContent!.trim()).toBe('arrow_forward');
-    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta?operacion=Crear');
     expect(enlace.getAttribute('title')).toBe('Acción Crear de Cuenta');
   });
 

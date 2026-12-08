@@ -146,7 +146,7 @@ describe('ActorArtefacto', () => {
 
     it('el chip de una operación suelta lleva a su entidad', async () => {
       const chip = lineas(await crear('Cliente'))[1].querySelector('mlt-operacion a')!;
-      expect(chip.getAttribute('href')).toBe('/entidades/Cuenta');
+      expect(chip.getAttribute('href')).toBe('/entidades/Cuenta?operacion=Cerrar');
     });
 
     it('no hay tarjetas, requisitos ni recuentos', async () => {

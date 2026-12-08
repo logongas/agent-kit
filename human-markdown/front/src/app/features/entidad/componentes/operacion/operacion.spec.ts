@@ -294,8 +294,8 @@ describe('OperacionFicha', () => {
       expect(raiz(fixture).querySelector('mlt-chip-resumido')!.classList.contains('c-chip-resumido--recortado')).toBe(false);
     });
 
-    it('enlaza a la ficha de la entidad', async () => {
-      expect(enlace(await resumida(operacion())).getAttribute('href')).toBe('/entidades/Cuenta');
+    it('enlaza a la ficha de la entidad, con la operación en la consulta', async () => {
+      expect(enlace(await resumida(operacion())).getAttribute('href')).toBe('/entidades/Cuenta?operacion=Crear');
     });
 
     it('el título dice la acción y la entidad', async () => {
@@ -317,7 +317,7 @@ describe('OperacionFicha', () => {
     it('una operación que no se permite también es el chip', async () => {
       const fixture = await resumida(operacion({ no: 'las cuentas no se borran' }));
       expect(texto(fixture)).toBe('Cuenta › Crear');
-      expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Cuenta');
+      expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Cuenta?operacion=Crear');
       expect(enlace(fixture).querySelector('mat-icon')!.textContent).toContain('arrow_forward');
       expect(raiz(fixture).querySelector('[id]')).toBeNull();
       expect(raiz(fixture).querySelector('[data-ask]')).toBeNull();
@@ -329,7 +329,7 @@ describe('OperacionFicha', () => {
       fixture.componentRef.setInput('artefacto', operacion({ key: 'Movimiento.Ver', entidad: 'Movimiento', nombre: 'Ver' }));
       await fixture.whenStable();
       expect(texto(fixture)).toBe('Movimiento › Ver');
-      expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Movimiento');
+      expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Movimiento?operacion=Ver');
     });
   });
 });
