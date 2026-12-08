@@ -1,5 +1,5 @@
 ---
-description: Carpetas de front/src/app (api, core, shared, features), dónde va cada cosa, cómo se nombra, las rutas, quién puede importar de quién y cómo se compila (en back/public) y se trabaja con el back que lo sirve, el token y las APIs que usa, el polling de la versión de spec.json y cómo guarda lo que hace la persona
+description: Carpetas de front/src/app (api, core, shared, features), dónde va cada cosa, cómo se nombra, las rutas, quién puede importar de quién y cómo se compila (en back/public) y se trabaja con el back que lo sirve, el token y las APIs que usa, el polling de la versión de spec.json, cómo guarda lo que hace la persona, los artefactos (un componente singular y uno plural por tipo) y cuánto ancho piden las tablas de reglas y las fichas
 ---
 
 # Arquitectura del front
@@ -40,7 +40,7 @@ front/src/
    │  │  ├─ componentes/<nombre>/         componente de interfaz reutilizable, con selector mlt-*
    │  │  ├─ dialogos/<nombre>/            diálogo reutilizable, con su -service.ts
    │  │  └─ layout/<nombre>/              contenedor que coloca a otros componentes
-   │  └─ common/<nombre>/                 pieza propia de esta app que no es funcionalidad (el marco)
+   │  └─ common/<nombre>/                 pieza propia de esta app que no es funcionalidad (el marco…)
    └─ features/
       └─ <funcionalidad>/                 una funcionalidad del menú, en singular
          ├─ paginas/                      <funcionalidad>.routes.ts y las páginas
@@ -133,7 +133,8 @@ ruta). Un tema puede usar a otro de `core/` si no hay ciclos.
     (ver [Diálogos](dialogo/TEMA.md)).
   - `layout/`: contenedores que colocan a otros componentes (`mlt-pagina`,
     `mlt-layout-formulario`).
-- `common/`: lo propio de esta app que no es una funcionalidad: el marco.
+- `common/`: lo propio de esta app que no es una funcionalidad: el marco y lo que usan varias
+  funcionalidades.
   - `main-layout`: `mat-sidenav-container` con el menú a la izquierda y el `<router-outlet>` a la
     derecha. En móvil el menú flota (`mode="over"`) y en escritorio se queda fijo (`mode="side"`).
     El menú y el `<router-outlet>` solo se crean cuando los datos que leen ya han cargado
@@ -141,6 +142,8 @@ ruta). Un tema puede usar a otro de `core/` si no hay ciclos.
   - `cabecera`: `mat-toolbar`, con el menú del usuario en un `mat-menu`.
   - `menu-lateral`: `mat-nav-list` con un `<a mat-list-item routerLink="...">` por opción.
   - `pie`.
+  - `artefacto`: no es un componente, son las clases base de los que enseñan
+    [artefactos](#artefactos).
 
 ### Cuándo se crea un componente en shared/ui/componentes
 
@@ -157,7 +160,7 @@ dentro es un `mat-icon` solo esconde la API de Material. Por eso `mat-icon` se u
 
 | Componente | Por dentro | Qué aporta |
 |------------|------------|------------|
-| `mlt-tabla` | `mat-card` y `mat-table` | Las columnas con `<mlt-columna>` |
+| `mlt-tabla` | `mat-card` y `mat-table` | Las columnas con `<mlt-columna>`, el `id` y el `data-ask` de cada fila (`idFila`, para el flash, y `askFila`, para el robot) y, sin tarjeta, desplazamiento horizontal si no cabe |
 | `mlt-tarjeta` | `mat-card` | El título con icono y que se pueda plegar |
 | `mlt-campo-edicion` | `mat-form-field` y `matInput` | Etiqueta, campo y el botón de ver la contraseña |
 | `mlt-cargando` | `mat-progress-bar` | La barra mientras carga, los errores si falla y el contenido al terminar |
@@ -193,7 +196,7 @@ una subcarpeta por componente y solo si tiene algo:
     <mlt-recurso [recurso]="recursoListado">
       <mlt-tabla pulsable (filaPulsada)="abrir($event)">
         <mlt-columna campo="nombre" titulo="Nombre" destacada />
-        <mlt-columna campo="precio" titulo="Precio" numerico />
+        <mlt-columna campo="precio" titulo="Precio" numerica />
       </mlt-tabla>
     </mlt-recurso>
   </mlt-pagina>
@@ -203,6 +206,71 @@ una subcarpeta por componente y solo si tiene algo:
   `componentes/`.
 - Una funcionalidad puede usar los `componentes/` y los `dialogos/` de otra. Las `paginas/` de otra
   no se importan nunca: se llega a ellas navegando con el router.
+
+## Artefactos
+
+Un **artefacto** es una pieza de la especificación de un tipo concreto. Cada tipo tiene dos
+componentes, en los `componentes/` de su funcionalidad (ADR-14 de [ADR.md](ADR.md)):
+
+- **Singular** (`mlt-validacion`): enseña uno, con `estilo` `completo` (el de por defecto, con todo
+  lo que tiene) o `resumido` (una línea o un chip).
+- **Plural** (`mlt-validaciones`): enseña varios del mismo tipo. No pone título, que lo pone quien
+  lo usa, y con la lista vacía no pinta nada: el título va dentro de un `@if` que mira si hay
+  alguno.
+
+No hay un `mlt-artefacto` que se use en las plantillas. Lo común está en las clases base abstractas
+de `shared/common/artefacto/`:
+
+| Clase | Inputs | Qué define cada tipo |
+|-------|--------|----------------------|
+| `Artefacto<T>` | `artefacto` (lo que se enseña) y `estilo` | `claveRevision` (la del check), `idDom` (el `id` que destaca el flash, o `null`) y `ask` (el `data-ask`) |
+| `Artefactos<T>` | `artefactos` (la lista) y `conDonde` (decir dónde vive cada uno; por defecto no) | Su plantilla |
+
+Los inputs se llaman igual en todos los tipos (`[artefacto]`, `[artefactos]`, no `[regla]` ni
+`[operacion]`). El estilo propio de un tipo (sus columnas, sus tonos) va en sus componentes, en lo
+que pintan ellos: `shared/ui` no recibe nada de negocio.
+
+| Tipo | Singular | Plural |
+|------|----------|--------|
+| Validación (`VAL`) | `mlt-validacion` | `mlt-validaciones` |
+| Regla de negocio (`RN`) | `mlt-regla-negocio` | `mlt-reglas-negocio` |
+| Restricción (`RES`) | `mlt-restriccion` | `mlt-restricciones` |
+| Campo calculado (`CC`) | `mlt-campo-calculado` | `mlt-campos-calculados` |
+| Regla de pantalla (`RUI`) | `mlt-regla-pantalla` | `mlt-reglas-pantalla` |
+| Operación | `mlt-operacion` | `mlt-operaciones` |
+
+**Pendientes de seguir el patrón:** entidad, campo, caso de uso, escenario, pantalla, requisito,
+actor y pendiente. Aunque alguno tenga ya un componente con su nombre (`mlt-escenario`), no hereda
+de estas clases.
+
+- **Reglas** (`features/regla/componentes/`): el plural es una tabla (`mlt-tabla` sin tarjeta) con
+  el check de revisión en cada fila, y con `conDonde` añade la columna «Dónde»
+  (`mlt-regla-donde`). Lo que es igual en los cinco tipos está en `artefacto-regla.ts` (las clases
+  `ArtefactoRegla` y `ArtefactosRegla`, de las que heredan) y en `regla-comun.ts` (el `data-ask`,
+  el enlace del «Dónde» y los títulos `CABECERAS_REGLAS`).
+- **Operaciones** (`features/entidad/componentes/`): `mlt-operacion` completa es una tarjeta, con
+  sus validaciones y reglas de negocio en tablas, y resumida es el chip «Entidad › Operación» que
+  lleva a la entidad. `mlt-operaciones` es una lista de tarjetas: admite un
+  `<ng-template let-operacion>` que pinta encima de cada una y un `askElemento` para el `data-ask`
+  de cada bloque, y con `conDonde` cada tarjeta dice su entidad.
+- **`sinId`**: quita el `id` cuando lo mismo puede estar dos veces en pantalla, como la ficha
+  emergente de una regla abierta encima de la tabla que tiene su fila.
+- La ficha emergente de una referencia (`ref-popover`) usa los singulares de las reglas, que a su
+  vez usan `mlt-ref`, que abre esa ficha: por eso los importa con `forwardRef`.
+
+### Las tablas de reglas piden ancho
+
+Dentro de las fichas de entidad y de pantalla son tablas de hasta seis columnas:
+
+- Cada plural de reglas compacta las celdas redefiniendo el token de diseño `--tabla-celda-padding`.
+- Las dos fichas solo ponen sus dos paneles lado a lado desde 1280px de ancho **de la ficha**
+  (`@container`, `$ancho-dos-columnas` en su `.scss`); por debajo, las operaciones van debajo de
+  los datos (ADR-15 de [ADR.md](ADR.md)).
+- Una `mlt-tabla` sin tarjeta va envuelta en `.c-tabla__desplazable`, que se desplaza en horizontal
+  si no cabe. Su holgura (`--tabla-desplazable-holgura`, compensada con margen negativo) es para
+  que no se recorte el halo del flash de una fila.
+- La ficha recorta lo que sale de su marco (`--ficha-entidad-overflow`,
+  `--ficha-pantalla-overflow`); su diálogo lo pone a `auto` para que se pueda llegar al final.
 
 ## Rutas
 

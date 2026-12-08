@@ -43,9 +43,7 @@
     @if (pantalla().ui.length) {
       <div class="l-flex l-flex--direction-column l-flex--gap-2" [attr.data-ask]="askReglas()">
         <mlt-etiqueta-seccion>Cómo se comporta esta pantalla</mlt-etiqueta-seccion>
-        @for (regla of pantalla().ui; track regla.id) {
-          <mlt-regla-fila [regla]="regla" />
-        }
+        <mlt-reglas-pantalla [artefactos]="pantalla().ui" />
       </div>
     }
     @if (pendientes().length) {
@@ -61,12 +59,12 @@
   </div>
   <div derecha class="c-ficha-pantalla__acciones l-flex l-flex--direction-column l-flex--gap-4" [attr.data-ask]="askAcciones()">
     <mlt-etiqueta-seccion>Qué puedes hacer aquí</mlt-etiqueta-seccion>
-    @for (item of acciones(); track item.operacion.key) {
-      <div class="c-ficha-pantalla__accion l-flex l-flex--direction-column l-flex--gap-1" [attr.data-ask]="askAccion(item)">
-        <span class="c-ficha-pantalla__cuando">{{ item.cuando.join(' · ') }}</span>
-        <mlt-operacion [operacion]="item.operacion" [conEntidad]="true" [sinId]="true" />
-      </div>
-    } @empty {
+    <mlt-operaciones [artefactos]="operaciones()" [conDonde]="true" [sinId]="true" [askElemento]="askAccion">
+      <ng-template let-operacion>
+        <span class="c-ficha-pantalla__cuando">{{ cuandoDe(operacion) }}</span>
+      </ng-template>
+    </mlt-operaciones>
+    @if (!operaciones().length) {
       <mlt-nota>Esta pantalla no declara ninguna acción.</mlt-nota>
     }
   </div>

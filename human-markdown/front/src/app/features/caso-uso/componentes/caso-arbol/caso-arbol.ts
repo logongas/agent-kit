@@ -13,11 +13,11 @@ import {
 } from '@angular/core';
 
 import { rutaDePantalla } from '../../../../core/spec/enlaces';
-import { CasoUso, Especificacion, Pantalla, vistasDePestanas } from '../../../../core/spec/modelo';
+import { CasoUso, Especificacion, Operacion, Pantalla, vistasDePestanas } from '../../../../core/spec/modelo';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { Chip } from '../../../../shared/ui/componentes/chip/chip';
 import { Contador } from '../../../../shared/ui/componentes/contador/contador';
-import { OperacionEnlace } from '../../../entidad/componentes/operacion-enlace/operacion-enlace';
+import { OperacionFicha } from '../../../entidad/componentes/operacion/operacion';
 import { TarjetaPantalla } from '../../../pantalla/componentes/tarjeta-pantalla/tarjeta-pantalla';
 import { Ref } from '../../../referencia/componentes/ref/ref';
 import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/texto-enlazado';
@@ -41,7 +41,7 @@ interface NotaVista {
   id: string;
   nota: NotaArbol;
   lado: 'izquierda' | 'derecha';
-  operacion: { entidad: string; nombre: string } | null;
+  operacion: Operacion | null;
 }
 
 interface RamaVista {
@@ -79,7 +79,7 @@ const porPaso = (a: NotaArbol, b: NotaArbol): number =>
 /** El flujo de un caso de uso como árbol de pantallas, con una nota por paso y flechas rojas hasta lo que señala cada una. */
 @Component({
   selector: 'mlt-caso-arbol',
-  imports: [NgTemplateOutlet, TarjetaPantalla, Chip, Contador, Ref, TextoEnlazado, OperacionEnlace],
+  imports: [NgTemplateOutlet, TarjetaPantalla, Chip, Contador, Ref, TextoEnlazado, OperacionFicha],
   templateUrl: './caso-arbol.html',
   styleUrls: ['./caso-arbol.scss', './caso-arbol-notas.scss'],
 })
@@ -137,7 +137,7 @@ export class CasoArbol {
     const nota = (n: NotaArbol, lado: 'izquierda' | 'derecha'): Omit<NotaVista, 'id'> => ({
       nota: n,
       lado,
-      operacion: n.paso.accion && m.accion(n.paso.accion.entidad, n.paso.accion.nombre) ? n.paso.accion : null,
+      operacion: (n.paso.accion && m.accion(n.paso.accion.entidad, n.paso.accion.nombre)) ?? null,
     });
     const izquierda = ordenadas.filter((n) => fork && n.alternativa).map((n) => nota(n, 'izquierda'));
     const derecha = ordenadas.filter((n) => !(fork && n.alternativa)).map((n) => nota(n, 'derecha'));

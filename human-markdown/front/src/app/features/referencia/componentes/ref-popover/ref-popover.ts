@@ -10,10 +10,19 @@ import { EtiquetaSeccion } from '../../../../shared/ui/componentes/etiqueta-secc
 import { Texto } from '../../../../shared/ui/componentes/texto/texto';
 import { Tono } from '../../../../shared/ui/tono';
 import { Wireframe } from '../../../pantalla/componentes/wireframe/wireframe';
+import { CampoCalculado } from '../../../regla/componentes/campo-calculado/campo-calculado';
+import { ReglaNegocio } from '../../../regla/componentes/regla-negocio/regla-negocio';
+import { ReglaPantalla } from '../../../regla/componentes/regla-pantalla/regla-pantalla';
+import { Restriccion } from '../../../regla/componentes/restriccion/restriccion';
+import { Validacion } from '../../../regla/componentes/validacion/validacion';
 import { Ref } from '../ref/ref';
 import { TextoEnlazado } from '../texto-enlazado/texto-enlazado';
 
-/** Ficha emergente de una referencia (`R-01`, `VAL-04`, `CU-02`…): su contenido según el tipo y el botón «Ir a…». */
+/**
+ * Ficha emergente de una referencia (`R-01`, `VAL-04`, `CU-02`…): su contenido según el tipo y el botón «Ir a…».
+ * Una regla se enseña con el componente de su tipo (`mlt-validacion`…), sin `id`: la ficha puede estar abierta encima de la tabla que tiene su fila.
+ * Los componentes de `forwardRef` usan `mlt-ref`, que abre esta ficha: se importan entre sí.
+ */
 @Component({
   selector: 'mlt-ref-popover',
   imports: [
@@ -21,9 +30,14 @@ import { TextoEnlazado } from '../texto-enlazado/texto-enlazado';
     Chip,
     EtiquetaSeccion,
     Texto,
-    forwardRef(() => Wireframe),
+    forwardRef(() => CampoCalculado),
     forwardRef(() => Ref),
+    forwardRef(() => ReglaNegocio),
+    forwardRef(() => ReglaPantalla),
+    forwardRef(() => Restriccion),
     forwardRef(() => TextoEnlazado),
+    forwardRef(() => Validacion),
+    forwardRef(() => Wireframe),
   ],
   templateUrl: './ref-popover.html',
   styleUrl: './ref-popover.scss',

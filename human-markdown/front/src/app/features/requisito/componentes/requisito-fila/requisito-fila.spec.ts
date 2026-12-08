@@ -108,12 +108,12 @@ describe('RequisitoFila', () => {
     it('pinta los casos de uso, después las operaciones y después las reglas', async () => {
       const fixture = await crear('R-01');
       const hijos = Array.from(cobertura(fixture).children).map((h) => `${h.tagName.toLowerCase()}:${h.textContent!.trim()}`);
-      expect(hijos).toEqual(['mlt-ref:CU-01', 'mlt-operacion-enlace:Cuenta › Crear', 'mlt-operacion-enlace:Cuenta › Cerrar', 'mlt-ref:VAL-01']);
+      expect(hijos).toEqual(['mlt-ref:CU-01', 'mlt-operacion:Cuenta › Crear', 'mlt-operacion:Cuenta › Cerrar', 'mlt-ref:VAL-01']);
     });
 
     it('las operaciones enlazan a la entidad', async () => {
       const fixture = await crear('R-01');
-      const enlaces = Array.from(cobertura(fixture).querySelectorAll('mlt-operacion-enlace a'));
+      const enlaces = Array.from(cobertura(fixture).querySelectorAll('mlt-operacion a'));
       expect(enlaces.map((a) => a.getAttribute('href'))).toEqual(['/entidades/Cuenta', '/entidades/Cuenta']);
     });
 
@@ -126,7 +126,7 @@ describe('RequisitoFila', () => {
     it('un requisito cubierto solo por una regla pinta solo esa referencia', async () => {
       const fixture = await crear('R-04');
       expect(Array.from(cobertura(fixture).querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['RES-01']);
-      expect(cobertura(fixture).querySelector('mlt-operacion-enlace')).toBeNull();
+      expect(cobertura(fixture).querySelector('mlt-operacion')).toBeNull();
       expect(cobertura(fixture).textContent).not.toContain('sin cubrir');
     });
 

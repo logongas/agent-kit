@@ -240,18 +240,18 @@ describe('CasoArbol', () => {
       expect(paso.querySelector('mlt-contador')!.textContent!.trim()).toBe('2a');
       expect(paso.textContent).toContain('Pulsa Transferir');
       expect(paso.querySelector('mlt-ref [data-ref]')!.getAttribute('data-ref')).toBe('VAL-01');
-      expect(paso.querySelector('mlt-operacion-enlace')!.textContent!.trim()).toBe('Cuenta › Transferir');
+      expect(paso.querySelector('mlt-operacion')!.textContent!.trim()).toBe('Cuenta › Transferir');
     });
 
     it('sin reglas ni operación la nota no pinta referencias ni enlace', async () => {
       const fixture = await crear('CU-01');
       expect(nota(fixture, '0.1').querySelector('mlt-ref')).toBeNull();
-      expect(nota(fixture, '0.1').querySelector('mlt-operacion-enlace')).toBeNull();
+      expect(nota(fixture, '0.1').querySelector('mlt-operacion')).toBeNull();
     });
 
     it('una operación que no existe en la spec no pinta el enlace', async () => {
       const fixture = await crear('CU-02');
-      expect(raiz(fixture).querySelector('mlt-operacion-enlace')).toBeNull();
+      expect(raiz(fixture).querySelector('mlt-operacion')).toBeNull();
     });
 
     it('si bifurca, cada rama lleva el número del paso que la provoca', async () => {

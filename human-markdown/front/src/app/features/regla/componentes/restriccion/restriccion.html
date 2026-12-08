@@ -1,0 +1,30 @@
+@if (estilo() === 'resumido') {
+  <div class="c-restriccion c-restriccion--resumido l-flex l-flex--gap-2 l-flex--align-items-center" [attr.id]="idDom()" [attr.data-ask]="ask()">
+    <mlt-revision-check [clave]="claveRevision()" />
+    <mlt-ref [id]="artefacto().id" />
+    <div class="c-restriccion__texto l-flex__area--grow l-flex__area--min0">
+      <mlt-texto-enlazado [texto]="artefacto().texto" />
+    </div>
+  </div>
+} @else {
+  <div class="c-restriccion l-flex l-flex--gap-4 l-flex--align-items-flex-start" [attr.id]="idDom()" [attr.data-ask]="ask()">
+    <div class="c-restriccion__clave l-flex l-flex--gap-2 l-flex--align-items-center l-flex__area--none">
+      <mlt-revision-check [clave]="claveRevision()" />
+      <mlt-ref [id]="artefacto().id" />
+    </div>
+    <div class="c-restriccion__cuerpo l-flex l-flex--direction-column l-flex--gap-2 l-flex__area--grow l-flex__area--min0">
+      <div class="c-restriccion__texto">
+        <mlt-texto-enlazado [texto]="artefacto().texto" />
+      </div>
+      @if (artefacto().mensaje) {
+        <mlt-llamada [tono]="'peligro'" [cita]="true" prefijo="Si no:">{{ artefacto().mensaje }}</mlt-llamada>
+      }
+      @for (ejemplo of artefacto().ejemplos; track $index) {
+        <mlt-llamada [mono]="true" prefijo="p. ej."><mlt-texto-enlazado [texto]="ejemplo" /></mlt-llamada>
+      }
+      @if (conDonde()) {
+        <mlt-regla-donde [regla]="artefacto()" />
+      }
+    </div>
+  </div>
+}

@@ -1,7 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 
 import { rutaDeEntidad } from '../../../../core/spec/enlaces';
-import { AccionDePantalla, Pantalla, vistasDePestanas } from '../../../../core/spec/modelo';
+import { Operacion, Pantalla, vistasDePestanas } from '../../../../core/spec/modelo';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { Chip } from '../../../../shared/ui/componentes/chip/chip';
@@ -11,8 +11,8 @@ import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
 import { DosPaneles } from '../../../../shared/ui/layout/dos-paneles/dos-paneles';
 import { Ref } from '../../../referencia/componentes/ref/ref';
 import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/texto-enlazado';
-import { ReglaFila } from '../../../regla/componentes/regla-fila/regla-fila';
-import { OperacionFicha } from '../../../entidad/componentes/operacion/operacion';
+import { Operaciones } from '../../../entidad/componentes/operaciones/operaciones';
+import { ReglasPantalla } from '../../../regla/componentes/reglas-pantalla/reglas-pantalla';
 import { Wireframe } from '../wireframe/wireframe';
 
 /** La ficha de una pantalla: sus datos, un boceto por pestaña, lo pendiente, sus acciones (qué operación se lanza y cuándo) y cómo se comporta. */
@@ -23,9 +23,9 @@ import { Wireframe } from '../wireframe/wireframe';
     DosPaneles,
     EtiquetaSeccion,
     Nota,
-    OperacionFicha,
-    ReglaFila,
+    Operaciones,
     Ref,
+    ReglasPantalla,
     RevisionCheck,
     TextoEnlazado,
     Titulo,
@@ -53,8 +53,16 @@ export class FichaPantalla {
   protected readonly pendientes = computed(() => this.spec.m.pendienteDePantalla(this.pantalla().id));
   protected readonly acciones = computed(() => this.spec.m.accionesDePantalla(this.pantalla().id));
 
-  /** Para pedir un cambio sobre una acción: qué operación, desde qué pantalla y cuándo. */
-  protected askAccion(a: AccionDePantalla): string {
-    return `acción ${a.operacion.entidad}.${a.operacion.nombre} de ${this.pantalla().id} (${a.cuando.join(' · ')})`;
+  /** Las operaciones que se lanzan desde la pantalla, en el orden de sus acciones. */
+  protected readonly operaciones = computed(() => this.acciones().map((a) => a.operacion));
+  /** Cuándo se lanza cada operación («al cargar · al pulsar un elemento»), por su `key`. */
+  private readonly cuandos = computed(() => new Map(this.acciones().map((a) => [a.operacion.key, a.cuando.join(' · ')])));
+
+  protected cuandoDe(operacion: Operacion): string {
+    return this.cuandos().get(operacion.key) ?? '';
   }
+
+  /** Para pedir un cambio sobre una acción: qué operación, desde qué pantalla y cuándo. */
+  protected readonly askAccion = (operacion: Operacion): string =>
+    `acción ${operacion.entidad}.${operacion.nombre} de ${this.pantalla().id} (${this.cuandoDe(operacion)})`;
 }

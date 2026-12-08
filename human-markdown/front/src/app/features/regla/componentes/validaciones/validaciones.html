@@ -1,0 +1,32 @@
+@if (artefactos().length) {
+  <mlt-tabla class="c-validaciones" [datos]="artefactos()" [conTarjeta]="false" [idFila]="idFila" [askFila]="askFila">
+    <mlt-columna campo="check" titulo="">
+      <ng-template let-regla><mlt-revision-check [clave]="regla.id" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="id" titulo="Id">
+      <ng-template let-regla><mlt-ref [id]="regla.id" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="texto" titulo="Validación">
+      <ng-template let-regla><mlt-texto-enlazado [texto]="regla.texto" /></ng-template>
+    </mlt-columna>
+    <mlt-columna campo="mensaje" titulo="Si no">
+      <ng-template let-regla>
+        @if (regla.mensaje) {
+          <mlt-llamada [tono]="'peligro'" [cita]="true">{{ regla.mensaje }}</mlt-llamada>
+        }
+      </ng-template>
+    </mlt-columna>
+    <mlt-columna campo="ejemplos" titulo="Ejemplos">
+      <ng-template let-regla>
+        @for (ejemplo of regla.ejemplos; track $index) {
+          <div class="c-validaciones__ejemplo"><mlt-texto-enlazado [texto]="ejemplo" /></div>
+        }
+      </ng-template>
+    </mlt-columna>
+    @if (conDonde()) {
+      <mlt-columna campo="donde" titulo="Dónde">
+        <ng-template let-regla><mlt-regla-donde [regla]="regla" /></ng-template>
+      </mlt-columna>
+    }
+  </mlt-tabla>
+}

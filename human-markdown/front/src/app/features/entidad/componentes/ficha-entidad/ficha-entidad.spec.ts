@@ -80,7 +80,8 @@ describe('FichaEntidad', () => {
   }
 
   const raiz = (f: { nativeElement: unknown }) => f.nativeElement as HTMLElement;
-  const filas = (f: { nativeElement: unknown }) => Array.from(raiz(f).querySelectorAll('tr.c-tabla__fila'));
+  /** Las filas de la tabla de campos (las reglas van en sus propias tablas, debajo). */
+  const filas = (f: { nativeElement: unknown }) => Array.from(raiz(f).querySelectorAll('.c-ficha-entidad__datos > mlt-tabla tr.c-tabla__fila'));
   const celdas = (fila: Element) => Array.from(fila.querySelectorAll('td')).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
 
   it('se crea', async () => {
@@ -177,17 +178,24 @@ describe('FichaEntidad', () => {
 
   it('pinta los grupos de restricciones y de cálculos', async () => {
     const fixture = await crear();
-    const grupos = Array.from(raiz(fixture).querySelectorAll('.c-ficha-entidad__datos mlt-grupo-reglas'));
+    const grupos = Array.from(raiz(fixture).querySelectorAll('.c-ficha-entidad__datos .c-ficha-entidad__reglas'));
     expect(grupos.length).toBe(2);
-    expect(grupos[0].textContent).toContain('Siempre se cumple');
-    expect(grupos[0].querySelector('.c-regla-fila')!.getAttribute('id')).toBe('RES-01');
-    expect(grupos[1].textContent).toContain('Lo calcula el sistema');
-    expect(grupos[1].querySelector('.c-regla-fila')!.getAttribute('id')).toBe('CC-01');
+    expect(grupos[0].querySelector('mlt-etiqueta-seccion')!.textContent).toContain('Siempre se cumple');
+    expect(grupos[0].querySelector('mlt-etiqueta-seccion')!.textContent).toContain('en todas sus acciones');
+    expect(Array.from(grupos[0].querySelectorAll('mlt-restricciones tr[id]')).map((f) => f.getAttribute('id'))).toEqual(['RES-01']);
+    expect(grupos[0].querySelector('mlt-restricciones mlt-revision-check')).not.toBeNull();
+    expect(grupos[1].querySelector('mlt-etiqueta-seccion')!.textContent).toContain('Lo calcula el sistema');
+    expect(Array.from(grupos[1].querySelectorAll('mlt-campos-calculados tr[id]')).map((f) => f.getAttribute('id'))).toEqual(['CC-01']);
+    expect(raiz(fixture).querySelector('.c-ficha-entidad__datos mlt-regla-donde')).toBeNull();
   });
 
   it('una entidad sin restricciones ni cálculos no pinta esos grupos', async () => {
     const fixture = await crear('Movimiento');
-    expect(raiz(fixture).querySelector('.c-grupo-reglas')).toBeNull();
+    expect(raiz(fixture).querySelector('.c-ficha-entidad__reglas')).toBeNull();
+    expect(raiz(fixture).querySelector('mlt-restricciones')).toBeNull();
+    expect(raiz(fixture).querySelector('mlt-campos-calculados')).toBeNull();
+    expect(raiz(fixture).textContent).not.toContain('Siempre se cumple');
+    expect(raiz(fixture).textContent).not.toContain('Lo calcula el sistema');
     expect(filas(fixture).length).toBe(1);
   });
 

@@ -4,14 +4,14 @@ import { Requisito } from '../../../../core/spec/modelo';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { Chip } from '../../../../shared/ui/componentes/chip/chip';
-import { OperacionEnlace } from '../../../entidad/componentes/operacion-enlace/operacion-enlace';
+import { OperacionFicha } from '../../../entidad/componentes/operacion/operacion';
 import { Ref } from '../../../referencia/componentes/ref/ref';
 import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/texto-enlazado';
 
 /** Una fila de la vista Requisitos: check, referencia, texto y qué casos de uso, operaciones y reglas lo cubren. */
 @Component({
   selector: 'mlt-requisito-fila',
-  imports: [Chip, OperacionEnlace, Ref, RevisionCheck, TextoEnlazado],
+  imports: [Chip, OperacionFicha, Ref, RevisionCheck, TextoEnlazado],
   templateUrl: './requisito-fila.html',
   styleUrl: './requisito-fila.scss',
 })

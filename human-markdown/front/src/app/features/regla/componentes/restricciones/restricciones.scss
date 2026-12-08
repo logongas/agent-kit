@@ -1,0 +1,20 @@
+// Las restricciones (RES) en una tabla. La tabla la pinta `mlt-tabla`; aquí solo va lo que este tipo pinta dentro de sus celdas.
+:host {
+  display: block;
+}
+
+.c-restricciones {
+  // Tokens de diseño
+  --restricciones-celda-padding: var(--mlt-sys-padding-2); // celdas compactas: son muchas columnas en poco sitio
+  --restricciones-ejemplo-font-family: var(--mlt-sys-font-monospace);
+  --restricciones-ejemplo-font-size: var(--mlt-sys-font-size-3);
+
+  // Propiedades CSS: el bloque es la `mlt-tabla`, de la que redefine un token de diseño
+  --tabla-celda-padding: var(--restricciones-celda-padding);
+
+  // Los ejemplos, uno por línea
+  &__ejemplo {
+    font-family: var(--restricciones-ejemplo-font-family);
+    font-size: var(--restricciones-ejemplo-font-size);
+  }
+}

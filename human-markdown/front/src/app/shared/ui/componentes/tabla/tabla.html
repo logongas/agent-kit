@@ -23,6 +23,7 @@
     <tr mat-row *matRowDef="let fila; columns: campos()"
         class="c-tabla__fila"
         [class]="claseDe(fila)"
+        [attr.id]="idDe(fila)"
         [attr.data-ask]="askDe(fila)"
         [class.c-tabla__fila--pulsable]="pulsable()"
         [attr.tabindex]="pulsable() ? 0 : null"
@@ -39,5 +40,7 @@
     </mat-card-content>
   </mat-card>
 } @else {
-  <ng-container [ngTemplateOutlet]="tabla" />
+  <div class="c-tabla__desplazable">
+    <ng-container [ngTemplateOutlet]="tabla" />
+  </div>
 }

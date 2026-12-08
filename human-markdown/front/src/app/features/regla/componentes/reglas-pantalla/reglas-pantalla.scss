@@ -1,0 +1,20 @@
+// Las reglas de pantalla (RUI) en una tabla. La tabla la pinta `mlt-tabla`; aquí solo va lo que este tipo pinta dentro de sus celdas.
+:host {
+  display: block;
+}
+
+.c-reglas-pantalla {
+  // Tokens de diseño
+  --reglas-pantalla-celda-padding: var(--mlt-sys-padding-2); // celdas compactas: son muchas columnas en poco sitio
+  --reglas-pantalla-ejemplo-font-family: var(--mlt-sys-font-monospace);
+  --reglas-pantalla-ejemplo-font-size: var(--mlt-sys-font-size-3);
+
+  // Propiedades CSS: el bloque es la `mlt-tabla`, de la que redefine un token de diseño
+  --tabla-celda-padding: var(--reglas-pantalla-celda-padding);
+
+  // Los ejemplos, uno por línea
+  &__ejemplo {
+    font-family: var(--reglas-pantalla-ejemplo-font-family);
+    font-size: var(--reglas-pantalla-ejemplo-font-size);
+  }
+}

@@ -198,18 +198,19 @@ describe('FichaPantalla', () => {
 
     it('cada acción lleva su data-ask con la operación, la pantalla y cuándo', async () => {
       const fixture = await crear('P-02');
-      expect(raiz(fixture).querySelector('.c-ficha-pantalla__accion')!.getAttribute('data-ask')).toBe(
+      expect(raiz(fixture).querySelector('mlt-operaciones .c-operaciones__elemento')!.getAttribute('data-ask')).toBe(
         'acción Cuenta.Cerrar de P-02 (al cargar · al pulsar un elemento)',
       );
     });
 
     it('pinta una caja por operación declarada, con sus «cuándo» encima', async () => {
       const fixture = await crear('P-02');
-      const acciones = [...raiz(fixture).querySelectorAll('.c-ficha-pantalla__accion')];
+      const acciones = [...raiz(fixture).querySelectorAll('.c-ficha-pantalla__acciones mlt-operaciones .c-operaciones__elemento')];
       expect(acciones).toHaveLength(1);
       expect(acciones[0].querySelector('.c-ficha-pantalla__cuando')!.textContent!.trim()).toBe('al cargar · al pulsar un elemento');
       expect(acciones[0].querySelectorAll('mlt-operacion')).toHaveLength(1);
-      expect(acciones[0].querySelector('mlt-operacion')!.textContent).toContain('Cerrar');
+      expect(acciones[0].querySelector('mlt-operacion .c-operacion__titulo')!.textContent!.trim()).toBe('Cuenta › Cerrar');
+      expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones mlt-tarjeta[id]')).toBeNull();
       expect(raiz(fixture).querySelector('.c-ficha-pantalla__acciones mlt-nota')).toBeNull();
     });
 
@@ -227,14 +228,17 @@ describe('FichaPantalla', () => {
       const fixture = await crear('P-02');
       const bloque = raiz(fixture).querySelector('[data-ask="reglas de la pantalla P-02"]')!;
       expect(bloque.textContent).toContain('Cómo se comporta esta pantalla');
-      expect(bloque.querySelectorAll('mlt-regla-fila').length).toBe(1);
-      expect(bloque.querySelector('.c-regla-fila')!.getAttribute('id')).toBe('RUI-01');
+      expect(bloque.querySelector('mlt-etiqueta-seccion + mlt-reglas-pantalla')).not.toBeNull();
+      expect([...bloque.querySelectorAll('mlt-reglas-pantalla tr[id]')].map((f) => f.getAttribute('id'))).toEqual(['RUI-01']);
+      expect(bloque.querySelector('mlt-reglas-pantalla mlt-revision-check')).not.toBeNull();
+      expect(bloque.querySelector('mlt-regla-donde')).toBeNull();
     });
 
     it('sin reglas de pantalla no pinta el bloque', async () => {
       const fixture = await crear('P-01');
       expect(raiz(fixture).textContent).not.toContain('Cómo se comporta esta pantalla');
       expect(askDe(fixture, '[data-ask^="reglas de la pantalla"]')).toEqual([]);
+      expect(raiz(fixture).querySelector('mlt-reglas-pantalla')).toBeNull();
     });
   });
 });

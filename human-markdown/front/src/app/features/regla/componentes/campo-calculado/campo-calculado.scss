@@ -1,0 +1,36 @@
+// Un campo calculado (CC). El estilo completo ocupa las líneas que necesite; el resumido es una sola línea que se corta con puntos suspensivos.
+:host {
+  display: block;
+}
+
+.c-campo-calculado {
+  // Tokens de diseño
+  --campo-calculado-font-size: var(--mlt-sys-font-size-5);
+  --campo-calculado-line-height: var(--mlt-sys-line-height-normal);
+  --campo-calculado-campo-font-weight: var(--mlt-sys-font-weight-bold);
+
+  // Estado privado: por defecto, completo (el texto se parte en varias líneas)
+  --campo-calculado-privateState-texto-white-space: normal;
+  --campo-calculado-privateState-texto-overflow: visible;
+
+  // Propiedades
+  font-size: var(--campo-calculado-font-size);
+  line-height: var(--campo-calculado-line-height);
+
+  &__texto {
+    overflow: var(--campo-calculado-privateState-texto-overflow);
+    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: var(--campo-calculado-privateState-texto-white-space);
+  }
+
+  &__campo {
+    font-weight: var(--campo-calculado-campo-font-weight);
+  }
+
+  // Modificadores
+  &--resumido {
+    --campo-calculado-privateState-texto-white-space: nowrap;
+    --campo-calculado-privateState-texto-overflow: hidden;
+  }
+}

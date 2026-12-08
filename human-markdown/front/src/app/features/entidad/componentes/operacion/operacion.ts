@@ -1,39 +1,53 @@
 import { Component, computed, input } from '@angular/core';
 
+import { rutaDeEntidad } from '../../../../core/spec/enlaces';
 import { Operacion } from '../../../../core/spec/modelo';
+import { Artefacto } from '../../../../shared/common/artefacto/artefacto';
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { Chip } from '../../../../shared/ui/componentes/chip/chip';
+import { EtiquetaSeccion } from '../../../../shared/ui/componentes/etiqueta-seccion/etiqueta-seccion';
 import { Nota } from '../../../../shared/ui/componentes/nota/nota';
 import { Tarjeta } from '../../../../shared/ui/componentes/tarjeta/tarjeta';
 import { Ref } from '../../../referencia/componentes/ref/ref';
 import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/texto-enlazado';
-import { GrupoReglas } from '../../../regla/componentes/grupo-reglas/grupo-reglas';
+import { CABECERAS_REGLAS } from '../../../regla/componentes/regla-comun';
+import { ReglasNegocio } from '../../../regla/componentes/reglas-negocio/reglas-negocio';
+import { Validaciones } from '../../../regla/componentes/validaciones/validaciones';
 
-/** Una operación de una entidad: quién la hace, qué puede enviar, qué comprueba antes y qué hace después; o que no se permite. */
+/**
+ * Una operación de una entidad. Completa: quién la hace, qué puede enviar, qué comprueba antes y qué hace después; o que no se permite.
+ * Resumida: el chip «Entidad › Operación» que lleva a la ficha de la entidad.
+ */
 @Component({
   selector: 'mlt-operacion',
-  imports: [Chip, GrupoReglas, Nota, Ref, RevisionCheck, Tarjeta, TextoEnlazado],
+  imports: [Chip, EtiquetaSeccion, Nota, Ref, ReglasNegocio, RevisionCheck, Tarjeta, TextoEnlazado, Validaciones],
   templateUrl: './operacion.html',
   styleUrl: './operacion.scss',
 })
-export class OperacionFicha {
-  readonly operacion = input.required<Operacion>();
-  /** El título lleva delante la entidad: «Entidad › nombre». */
+export class OperacionFicha extends Artefacto<Operacion> {
+  /** El título lleva delante la entidad: «Entidad › nombre». Solo en el estilo `completo` (el resumido la lleva siempre). */
   readonly conEntidad = input(false);
   /** No pone el `id` (la operación sale en un sitio donde ya hay otro con ese id). */
   readonly sinId = input(false);
 
+  protected readonly cabeceras = CABECERAS_REGLAS;
+
   protected readonly titulo = computed(() => {
-    const o = this.operacion();
+    const o = this.artefacto();
     return this.conEntidad() ? `${o.entidad} › ${o.nombre}` : o.nombre;
   });
-  protected readonly claveRevision = computed(() => `accion:${this.operacion().key}`);
-  protected readonly noPermitida = computed(() => !!this.operacion().no || this.operacion().implicita);
-  protected readonly askNoPermitida = computed(() => `operación ${this.operacion().nombre} de ${this.operacion().entidad}`);
-  protected readonly ask = computed(() => `acción ${this.operacion().nombre} de ${this.operacion().entidad}`);
-  protected readonly id = computed(() => (this.sinId() ? null : this.operacion().key));
+  protected readonly noPermitida = computed(() => !!this.artefacto().no || this.artefacto().implicita);
   protected readonly sinReglas = computed(() => {
-    const o = this.operacion();
+    const o = this.artefacto();
     return !o.valida.length && !o.hace.length && !o.alcance;
   });
+  /** El enlace del chip resumido: la ficha de la entidad. */
+  protected readonly ruta = computed(() => rutaDeEntidad(this.artefacto().entidad));
+  protected readonly tituloEnlace = computed(() => `Acción ${this.artefacto().nombre} de ${this.artefacto().entidad}`);
+
+  readonly claveRevision = computed(() => `accion:${this.artefacto().key}`);
+  /** Solo la tarjeta de una operación permitida es el objetivo del flash, y solo si no se pide `sinId`. */
+  readonly idDom = computed(() => (this.estilo() === 'resumido' || this.sinId() || this.noPermitida() ? null : this.artefacto().key));
+  /** Una operación permitida se nombra «acción»; una que no se permite, «operación». */
+  readonly ask = computed(() => `${this.noPermitida() ? 'operación' : 'acción'} ${this.artefacto().nombre} de ${this.artefacto().entidad}`);
 }

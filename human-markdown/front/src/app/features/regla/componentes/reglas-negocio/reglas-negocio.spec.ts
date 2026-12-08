@@ -1,0 +1,140 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { RevisionService } from '../../../../core/revision/revision.service';
+import { Regla } from '../../../../core/spec/modelo';
+import { Artefactos } from '../../../../shared/common/artefacto/artefactos';
+import { ReglasNegocio } from './reglas-negocio';
+
+const revisionFalsa = {
+  has: () => true,
+  estado: () => 'no',
+  que: (k: string) => `la pieza ${k}`,
+  fecha: () => '2026-12-01',
+  progreso: () => ({ hechos: 0, total: 1 }),
+  toggle: () => undefined,
+};
+
+function regla(parcial: Partial<Regla>): Regla {
+  return { id: 'RN-01', tipo: 'RN', texto: 'El saldo es suficiente', ejemplos: [], requisitos: [], raw: { id: 'RN-01', texto: '' }, ...parcial };
+}
+
+/** Anfitrión que pone `conDonde` como atributo sin valor. */
+@Component({
+  imports: [ReglasNegocio],
+  template: `<mlt-reglas-negocio [artefactos]="reglas" conDonde />`,
+})
+class Anfitrion {
+  readonly reglas: readonly Regla[] = [regla({})];
+}
+
+describe('ReglasNegocio', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ReglasNegocio, Anfitrion],
+      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }],
+    }).compileComponents();
+  });
+
+  async function crear(reglas: readonly Regla[], entradas: Record<string, unknown> = {}) {
+    const fixture = TestBed.createComponent(ReglasNegocio);
+    fixture.componentRef.setInput('artefactos', reglas);
+    for (const [clave, valor] of Object.entries(entradas)) fixture.componentRef.setInput(clave, valor);
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  type Raiz = { nativeElement: unknown };
+  const raiz = (f: Raiz) => f.nativeElement as HTMLElement;
+  const cabeceras = (f: Raiz) => Array.from(raiz(f).querySelectorAll('th')).map((th) => th.textContent!.trim());
+  const filas = (f: Raiz) => Array.from(raiz(f).querySelectorAll<HTMLElement>('tr.c-tabla__fila'));
+  const celdas = (f: Raiz, fila: number) => Array.from(filas(f)[fila].querySelectorAll('td')).map((td) => td.textContent!.trim());
+
+  it('se crea y es un plural de artefactos', async () => {
+    const fixture = await crear([regla({})]);
+    expect(fixture.componentInstance).toBeInstanceOf(Artefactos);
+  });
+
+  it('es una tabla sin tarjeta ni título, con las columnas de su tipo', async () => {
+    const fixture = await crear([regla({})]);
+    expect(raiz(fixture).querySelector('table')).not.toBeNull();
+    expect(raiz(fixture).querySelector('mat-card')).toBeNull();
+    expect(raiz(fixture).querySelector('mlt-etiqueta-seccion')).toBeNull();
+    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Regla', 'Ejemplos']);
+  });
+
+  it('con la lista vacía no pinta nada', async () => {
+    const fixture = await crear([]);
+    expect(raiz(fixture).querySelector('mlt-tabla')).toBeNull();
+    expect(raiz(fixture).textContent!.trim()).toBe('');
+  });
+
+  it('pinta una fila por regla, con su id y su data-ask', async () => {
+    const fixture = await crear([regla({}), regla({ id: 'RN-02', texto: 'Otra' })]);
+    expect(filas(fixture).map((f) => f.getAttribute('id'))).toEqual(['RN-01', 'RN-02']);
+    expect(filas(fixture).map((f) => f.getAttribute('data-ask'))).toEqual(['regla de negocio RN-01 «El saldo es suficiente»', 'regla de negocio RN-02 «Otra»']);
+  });
+
+  it('cada fila lleva en la primera columna el check de revisión de su regla', async () => {
+    const fixture = await crear([regla({}), regla({ id: 'RN-02', texto: 'Otra' })]);
+    for (const fila of filas(fixture)) {
+      expect(fila.querySelectorAll('td')[0].querySelectorAll('mlt-revision-check').length).toBe(1);
+      expect(fila.querySelectorAll('mlt-revision-check').length).toBe(1);
+    }
+  });
+
+  it('el id de cada fila es una referencia con el tono acento', async () => {
+    const fixture = await crear([regla({})]);
+    const ref = filas(fixture)[0].querySelectorAll('td')[1].querySelector('mlt-ref')!;
+    expect(ref.textContent!.trim()).toBe('RN-01');
+    expect(ref.querySelector('.c-chip--acento')).not.toBeNull();
+  });
+
+  it('pinta el texto de cada regla en la columna Regla', async () => {
+    const fixture = await crear([regla({}), regla({ id: 'RN-02', texto: 'Otra' })]);
+    expect(celdas(fixture, 0)[2]).toBe('El saldo es suficiente');
+    expect(celdas(fixture, 1)[2]).toBe('Otra');
+  });
+
+  it('no tiene columna «Si no» aunque la regla tenga mensaje', async () => {
+    const fixture = await crear([regla({ mensaje: 'No vale' })]);
+    expect(cabeceras(fixture)).not.toContain('Si no');
+    expect(raiz(fixture).textContent).not.toContain('No vale');
+  });
+
+  it('pinta los ejemplos uno por línea', async () => {
+    const fixture = await crear([regla({ ejemplos: ['uno', 'dos'] })]);
+    const lineas = Array.from(filas(fixture)[0].querySelectorAll('td')[3].querySelectorAll('.c-reglas-negocio__ejemplo'));
+    expect(lineas.map((l) => l.textContent!.trim())).toEqual(['uno', 'dos']);
+  });
+
+  it('por defecto no tiene la columna «Dónde»', async () => {
+    const fixture = await crear([regla({ entidad: 'Cuenta', accion: 'Crear', requisitos: ['R-01', 'R-02'] })]);
+    expect(cabeceras(fixture)).not.toContain('Dónde');
+    expect(raiz(fixture).querySelector('mlt-regla-donde')).toBeNull();
+  });
+
+  it('con conDonde añade al final la columna «Dónde», con el enlace al propietario y sus requisitos', async () => {
+    const fixture = await crear([regla({ entidad: 'Cuenta', accion: 'Crear', requisitos: ['R-01', 'R-02'] })], { conDonde: true });
+    expect(cabeceras(fixture)).toEqual([...['', 'Id', 'Regla', 'Ejemplos'], 'Dónde']);
+    const donde = filas(fixture)[0].querySelector('td:last-child mlt-regla-donde')!;
+    const enlace = donde.querySelector('a')!;
+    expect(enlace.textContent!.trim()).toBe('Cuenta › Crear');
+    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+    expect(Array.from(donde.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-02']);
+  });
+
+  it('conDonde vale como atributo sin valor', async () => {
+    const fixture = TestBed.createComponent(Anfitrion);
+    await fixture.whenStable();
+    expect(cabeceras(fixture)).toContain('Dónde');
+  });
+
+  it('al cambiar las reglas cambian las filas', async () => {
+    const fixture = await crear([regla({})]);
+    fixture.componentRef.setInput('artefactos', [regla({ id: 'RN-07' }), regla({ id: 'RN-08' })]);
+    await fixture.whenStable();
+    expect(filas(fixture).map((f) => f.getAttribute('id'))).toEqual(['RN-07', 'RN-08']);
+  });
+});

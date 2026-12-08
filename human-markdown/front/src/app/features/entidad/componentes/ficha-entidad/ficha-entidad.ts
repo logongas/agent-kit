@@ -13,22 +13,25 @@ import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
 import { DosPaneles } from '../../../../shared/ui/layout/dos-paneles/dos-paneles';
 import { Ref } from '../../../referencia/componentes/ref/ref';
 import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/texto-enlazado';
-import { GrupoReglas } from '../../../regla/componentes/grupo-reglas/grupo-reglas';
-import { OperacionFicha } from '../operacion/operacion';
+import { CamposCalculados } from '../../../regla/componentes/campos-calculados/campos-calculados';
+import { CABECERAS_REGLAS } from '../../../regla/componentes/regla-comun';
+import { Restricciones } from '../../../regla/componentes/restricciones/restricciones';
+import { Operaciones } from '../operaciones/operaciones';
 import { FilaCampo, filasDeCampos } from './filas-campos';
 
 /** Ficha de una entidad: sus campos y relaciones, sus restricciones y cálculos, y sus operaciones. */
 @Component({
   selector: 'mlt-ficha-entidad',
   imports: [
+    CamposCalculados,
     Chip,
     Columna,
     DosPaneles,
     EtiquetaSeccion,
-    GrupoReglas,
     Nota,
-    OperacionFicha,
+    Operaciones,
     Ref,
+    Restricciones,
     RevisionCheck,
     Tabla,
     Texto,
@@ -46,6 +49,7 @@ export class FichaEntidad {
   /** Nombre del diagrama desde el que se abre la ficha; `null` si no se abre desde un diagrama. */
   readonly diagrama = input<string | null>(null);
 
+  protected readonly cabeceras = CABECERAS_REGLAS;
   protected readonly ask = computed(() => `entidad ${this.entidad().nombre}`);
   protected readonly askAcciones = computed(() => `acciones de ${this.entidad().nombre}`);
   protected readonly claveRevision = computed(() => `entidad:${this.entidad().nombre}`);

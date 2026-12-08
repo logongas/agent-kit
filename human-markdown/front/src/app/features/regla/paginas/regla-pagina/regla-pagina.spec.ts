@@ -23,6 +23,7 @@ const json: SpecJson = {
         nombre: 'Cuenta',
         campos: [{ nombre: 'saldo', tipo: 'decimal' }],
         restricciones: [{ id: 'RES-01', texto: 'El saldo no es negativo' }],
+        calculados: [{ id: 'CC-01', texto: 'saldo', cuando: 'siempre', calculo: 'suma' }],
         operaciones: [
           {
             nombre: 'Retirar',
@@ -36,7 +37,7 @@ const json: SpecJson = {
     ],
   },
   casosUso: [],
-  pantallas: { lista: [] },
+  pantallas: { lista: [{ id: 'P-01', nombre: 'Mis cuentas', ui: [{ id: 'RUI-01', texto: 'Si no hay cuentas se avisa' }] }] },
 };
 
 const revisionFalsa = {
@@ -75,7 +76,9 @@ describe('ReglaPagina', () => {
   const raiz = (f: ComponentFixture<unknown>) => f.nativeElement as HTMLElement;
   const items = (f: ComponentFixture<unknown>) => [...raiz(f).querySelectorAll<HTMLAnchorElement>('a.c-vista-partida-item')];
   const activo = (f: ComponentFixture<unknown>) => items(f).filter((a) => a.classList.contains('c-vista-partida-item--activo')).map((a) => a.dataset['key']);
-  const filas = (f: ComponentFixture<unknown>) => [...raiz(f).querySelectorAll('mlt-regla-fila .c-regla-fila')].map((e) => e.getAttribute('id'));
+  const filas = (f: ComponentFixture<unknown>) => [...raiz(f).querySelectorAll('mlt-tarjeta tr[id]')].map((e) => e.getAttribute('id'));
+  const PLURALES = ['mlt-validaciones', 'mlt-reglas-negocio', 'mlt-restricciones', 'mlt-campos-calculados', 'mlt-reglas-pantalla'];
+  const plurales = (f: ComponentFixture<unknown>) => [...raiz(f).querySelectorAll(PLURALES.join(', '))].map((e) => e.tagName.toLowerCase());
 
   it('se crea', async () => {
     const fixture = await crear('VAL-01');
@@ -99,12 +102,15 @@ describe('ReglaPagina', () => {
     expect(raiz(fixture).querySelector('mlt-cabecera-panel')!.getAttribute('data-ask')).toBe('validaciones (VAL)');
   });
 
-  it('sin id elige Validaciones, pinta sus reglas con propietario y no destaca nada', async () => {
+  it('sin id elige Validaciones, pinta su tabla con el «Dónde» de cada regla y no destaca nada', async () => {
     const fixture = await crear();
     expect(activo(fixture)).toEqual(['VAL']);
     expect(raiz(fixture).querySelector('mlt-cabecera-panel')!.textContent).toContain('Validaciones');
     expect(filas(fixture)).toEqual(['VAL-01', 'VAL-02']);
-    expect(raiz(fixture).querySelector('.c-regla-fila__propietario')).not.toBeNull();
+    expect(plurales(fixture)).toEqual(['mlt-validaciones']);
+    expect(raiz(fixture).querySelectorAll('mlt-tarjeta mlt-validaciones tr[id] mlt-regla-donde')).toHaveLength(2);
+    expect(raiz(fixture).querySelector('tr[id="VAL-01"] mlt-regla-donde')!.textContent).toContain('Cuenta › Retirar');
+    expect(raiz(fixture).querySelectorAll('tr[id] mlt-revision-check')).toHaveLength(2);
     expect(flash.destacar).toHaveBeenLastCalledWith(null);
   });
 
@@ -115,10 +121,34 @@ describe('ReglaPagina', () => {
     expect(flash.destacar).toHaveBeenLastCalledWith(null);
   });
 
+  it('cada tipo pinta el plural de su tipo', async () => {
+    const fixture = await crear('VAL');
+    for (const [tipo, plural, ids] of [
+      ['VAL', 'mlt-validaciones', ['VAL-01', 'VAL-02']],
+      ['RES', 'mlt-restricciones', ['RES-01']],
+      ['CC', 'mlt-campos-calculados', ['CC-01']],
+      ['RUI', 'mlt-reglas-pantalla', ['RUI-01']],
+    ] as const) {
+      fixture.componentRef.setInput('id', tipo);
+      await fixture.whenStable();
+      expect(plurales(fixture)).toEqual([plural]);
+      expect(filas(fixture)).toEqual(ids);
+      expect(raiz(fixture).querySelector('tr[id] mlt-regla-donde')).not.toBeNull();
+    }
+  });
+
   it('con el id de una regla elige su grupo y llama a flash con ese id', async () => {
     const fixture = await crear('RES-01');
     expect(activo(fixture)).toEqual(['RES']);
     expect(flash.destacar).toHaveBeenLastCalledWith('RES-01');
+  });
+
+  it('el id que se destaca es el de la fila de la tabla: es lo que encuentra el flash en el documento', async () => {
+    const fixture = await crear('RES-01');
+    const destacado = document.getElementById(flash.destacar.mock.lastCall![0]);
+    expect(destacado!.tagName).toBe('TR');
+    expect(raiz(fixture).contains(destacado)).toBe(true);
+    expect(document.querySelectorAll('[id="RES-01"]')).toHaveLength(1);
   });
 
   it('con un id desconocido elige el primer grupo', async () => {
@@ -130,6 +160,8 @@ describe('ReglaPagina', () => {
     const fixture = await crear('RN');
     expect(activo(fixture)).toEqual(['RN']);
     expect(filas(fixture)).toEqual([]);
+    expect(plurales(fixture)).toEqual([]);
+    expect(raiz(fixture).querySelector('mlt-tarjeta')).toBeNull();
     expect(raiz(fixture).querySelector('mlt-nota')!.textContent).toContain('No hay reglas de este tipo.');
   });
 

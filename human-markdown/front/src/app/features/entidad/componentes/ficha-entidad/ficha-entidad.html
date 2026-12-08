@@ -34,19 +34,25 @@
         </ng-template>
       </mlt-columna>
     </mlt-tabla>
-    <mlt-grupo-reglas tipo="res" [reglas]="entidad().restricciones" />
-    <mlt-grupo-reglas tipo="cc" [reglas]="entidad().calculados" />
+    @if (entidad().restricciones.length) {
+      <div class="c-ficha-entidad__reglas">
+        <mlt-etiqueta-seccion [como]="'h4'" [tono]="cabeceras.res.tono" [nota]="cabeceras.res.nota">{{ cabeceras.res.titulo }}</mlt-etiqueta-seccion>
+        <mlt-restricciones [artefactos]="entidad().restricciones" />
+      </div>
+    }
+    @if (entidad().calculados.length) {
+      <div class="c-ficha-entidad__reglas">
+        <mlt-etiqueta-seccion [como]="'h4'" [tono]="cabeceras.cc.tono" [nota]="cabeceras.cc.nota">{{ cabeceras.cc.titulo }}</mlt-etiqueta-seccion>
+        <mlt-campos-calculados [artefactos]="entidad().calculados" />
+      </div>
+    }
   </div>
   <div derecha class="c-ficha-entidad__acciones l-flex l-flex--direction-column l-flex--gap-5" [attr.data-ask]="askAcciones()">
     <mlt-etiqueta-seccion>Operaciones básicas</mlt-etiqueta-seccion>
-    @for (operacion of basicas(); track operacion.key) {
-      <mlt-operacion [operacion]="operacion" [sinId]="true" />
-    }
+    <mlt-operaciones [artefactos]="basicas()" [sinId]="true" />
     @if (otras().length) {
       <mlt-etiqueta-seccion>Otras operaciones</mlt-etiqueta-seccion>
-      @for (operacion of otras(); track operacion.key) {
-        <mlt-operacion [operacion]="operacion" [sinId]="true" />
-      }
+      <mlt-operaciones [artefactos]="otras()" [sinId]="true" />
     }
   </div>
 </mlt-dos-paneles>

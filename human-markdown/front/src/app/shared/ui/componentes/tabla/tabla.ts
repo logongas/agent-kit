@@ -19,6 +19,8 @@ export class Tabla<T = unknown> {
   readonly claseFila = input<(fila: T) => string | null>();
   /** Devuelve el `data-ask` de una fila (la pieza para el robot) o `null`/`undefined` si no lleva. */
   readonly askFila = input<(fila: T) => string | null | undefined>();
+  /** Devuelve el `id` de una fila (el objetivo del flash) o `null`/`undefined` si no lleva. */
+  readonly idFila = input<(fila: T) => string | null | undefined>();
   readonly filaPulsada = output<T>();
 
   protected readonly columnas = contentChildren(Columna);
@@ -34,6 +36,10 @@ export class Tabla<T = unknown> {
 
   protected askDe(fila: T): string | null {
     return this.askFila()?.(fila) ?? null;
+  }
+
+  protected idDe(fila: T): string | null {
+    return this.idFila()?.(fila) ?? null;
   }
 
   protected pulsar(fila: T): void {

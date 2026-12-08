@@ -19,6 +19,7 @@ interface Fila {
       [pulsable]="pulsable()"
       [claseFila]="claseFila"
       [askFila]="askFila()"
+      [idFila]="idFila()"
       (filaPulsada)="pulsadas.push($event)"
     >
       <mlt-columna campo="nombre" titulo="Nombre" destacada />
@@ -42,6 +43,7 @@ class HostPrueba {
   readonly pulsadas: unknown[] = [];
   readonly claseFila = (fila: Fila) => (fila.nombre === 'luis' ? 'fila-especial' : null);
   readonly askFila = signal<((fila: Fila) => string | null | undefined) | undefined>(undefined);
+  readonly idFila = signal<((fila: Fila) => string | null | undefined) | undefined>(undefined);
 }
 
 describe('Tabla', () => {
@@ -187,6 +189,57 @@ describe('Tabla', () => {
       fixture.componentInstance.askFila.set(undefined);
       await fixture.whenStable();
       expect(filas().every((f) => !f.hasAttribute('data-ask'))).toBe(true);
+    });
+  });
+
+  describe('idFila', () => {
+    it('sin idFila ninguna fila lleva id', async () => {
+      const { filas } = await crear();
+      expect(filas().every((f) => !f.hasAttribute('id'))).toBe(true);
+    });
+
+    it('con idFila cada fila lleva el id que devuelve', async () => {
+      const { fixture, filas } = await crear();
+      fixture.componentInstance.idFila.set((fila) => `fila-${fila.nombre}`);
+      await fixture.whenStable();
+      expect(filas().map((f) => f.id)).toEqual(['fila-ana', 'fila-luis']);
+      expect(document.getElementById('fila-luis')).toBe(filas()[1]);
+    });
+
+    it('si idFila devuelve null o undefined esa fila no lleva el atributo', async () => {
+      const { fixture, filas } = await crear();
+      fixture.componentInstance.idFila.set((fila) => (fila.nombre === 'ana' ? null : undefined));
+      await fixture.whenStable();
+      expect(filas().every((f) => !f.hasAttribute('id'))).toBe(true);
+    });
+
+    it('si idFila devuelve null solo en alguna fila, las demás sí lo llevan', async () => {
+      const { fixture, filas } = await crear();
+      fixture.componentInstance.idFila.set((fila) => (fila.nombre === 'ana' ? null : 'fila-luis'));
+      await fixture.whenStable();
+      expect(filas()[0].hasAttribute('id')).toBe(false);
+      expect(filas()[1].id).toBe('fila-luis');
+    });
+
+    it('idFila no quita el data-ask, la clase de claseFila ni la pulsable', async () => {
+      const { fixture, filas } = await crear();
+      fixture.componentInstance.pulsable.set(true);
+      fixture.componentInstance.askFila.set((fila) => `campo ${fila.nombre}`);
+      fixture.componentInstance.idFila.set((fila) => `fila-${fila.nombre}`);
+      await fixture.whenStable();
+      expect(filas()[1].id).toBe('fila-luis');
+      expect(filas()[1].getAttribute('data-ask')).toBe('campo luis');
+      expect(filas()[1].classList).toContain('fila-especial');
+      expect(filas()[1].classList).toContain('c-tabla__fila--pulsable');
+    });
+
+    it('quitar idFila quita el atributo', async () => {
+      const { fixture, filas } = await crear();
+      fixture.componentInstance.idFila.set((fila) => `fila-${fila.nombre}`);
+      await fixture.whenStable();
+      fixture.componentInstance.idFila.set(undefined);
+      await fixture.whenStable();
+      expect(filas().every((f) => !f.hasAttribute('id'))).toBe(true);
     });
   });
 });

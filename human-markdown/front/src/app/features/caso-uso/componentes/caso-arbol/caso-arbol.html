@@ -83,7 +83,7 @@
         <mlt-ref [id]="regla" />
       }
       @if (n.operacion) {
-        <mlt-operacion-enlace [entidad]="n.operacion.entidad" [nombre]="n.operacion.nombre" />
+        <mlt-operacion [artefacto]="n.operacion" estilo="resumido" />
       }
     </div>
   </div>

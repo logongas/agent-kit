@@ -23,8 +23,22 @@
     <mlt-cabecera-panel [titulo]="grupo.nombre" [ask]="grupo.nombre.toLowerCase() + ' (' + grupo.tipo + ')'" />
     @if (grupo.reglas.length) {
       <mlt-tarjeta>
-        @for (r of grupo.reglas; track r.id) {
-          <mlt-regla-fila [regla]="r" [conPropietario]="true" />
+        @switch (grupo.tipo) {
+          @case ('VAL') {
+            <mlt-validaciones [artefactos]="grupo.reglas" [conDonde]="true" />
+          }
+          @case ('RN') {
+            <mlt-reglas-negocio [artefactos]="grupo.reglas" [conDonde]="true" />
+          }
+          @case ('RES') {
+            <mlt-restricciones [artefactos]="grupo.reglas" [conDonde]="true" />
+          }
+          @case ('CC') {
+            <mlt-campos-calculados [artefactos]="grupo.reglas" [conDonde]="true" />
+          }
+          @case ('RUI') {
+            <mlt-reglas-pantalla [artefactos]="grupo.reglas" [conDonde]="true" />
+          }
         }
       </mlt-tarjeta>
     } @else {

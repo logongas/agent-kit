@@ -1,5 +1,5 @@
 ---
-description: Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura y desarrollo con ng build --watch y sin proxy
+description: Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura, desarrollo con ng build --watch y sin proxy, un componente singular y uno plural por artefacto y fichas a una columna antes que apretar las tablas de reglas
 ---
 
 # Decisiones del front
@@ -199,3 +199,43 @@ development`). El back lee el `index.html` en cada petición, así que basta rec
   `vista` que no se guarda y sin polling.
 **Consecuencias:** no hay environments ni proxy; el front llama siempre a `/api` del mismo origen.
 Para trabajar en el front hay que tener un `spec.json` y un panel de herdr con el back arrancado.
+
+## ADR-14 · Cada tipo de artefacto tiene un componente singular y uno plural, con nombre concreto
+
+**Contexto:** la especificación tiene muchos tipos de pieza que salen en varios sitios, y cada uno
+tiene sus datos y necesita su forma y su estilo (las reglas, en tablas). Un componente compartido
+por varios tipos acaba decidiendo con `if` qué enseña de cada uno.
+**Decisión:** cada pieza de la especificación (operación, regla de cada tipo, entidad, caso de uso,
+pantalla…) es un artefacto. Para cada tipo hay un componente que enseña uno (`mlt-validacion`), con
+estilo `completo` o `resumido`, y otro que enseña varios (`mlt-validaciones`). Lo común va en las
+clases base abstractas `Artefacto<T>` y `Artefactos<T>` de `shared/common/artefacto/`. El estilo
+propio de un tipo va en sus componentes de `features/`: los de `shared/ui`, como `mlt-tabla`, no
+reciben nada de negocio.
+**Alternativas descartadas:**
+- Un componente que pinte todos los tipos de regla (`mlt-reglas`) o un `mlt-artefacto` genérico:
+  mezcla los tipos con `if`, y en cada sitio solo hacen falta dos o tres etiquetas concretas.
+- Un atributo `estilo` con valores de negocio en `mlt-tabla` (`validaciones`, `reglasNegocio`…):
+  `shared/ui` pasaría a conocer la app.
+- Colorear por tipo con una entrada `tono` en `mlt-tabla` o cambiando sus colores desde fuera: el
+  color del tipo va en lo que pinta su componente dentro de las celdas.
+- Las mismas columnas para todos los tipos de regla: cada uno tiene datos distintos.
+- Que el plural pinte su título, con un `sinTitulo` para quitarlo: lo pone quien lo usa.
+- Inputs con el nombre de cada tipo (`[regla]`, `[operacion]`): la clase base no podría
+  declararlos.
+**Consecuencias:** un tipo nuevo son dos componentes con su plantilla, aunque se parezcan a los de
+otro. Los tipos que ya lo siguen y los pendientes están en
+[Artefactos](arquitectura.md#artefactos).
+
+## ADR-15 · Las fichas ponen las operaciones debajo de los datos antes que apretar las tablas de reglas
+
+**Contexto:** las fichas de entidad y de pantalla tienen dos paneles, datos y operaciones, y dentro
+de ellos van tablas de reglas de hasta seis columnas, que no caben si los paneles se reparten un
+ancho corriente.
+**Decisión:** los dos paneles solo van lado a lado desde 1280px de ancho de la ficha; por debajo,
+las operaciones van debajo de los datos. Las tablas siguen siendo tablas.
+**Alternativas descartadas:**
+- Dos columnas desde menos ancho: las tablas se salían de su tarjeta.
+- `overflow-wrap: anywhere` en las celdas para que encojan: partía las palabras a media letra.
+**Consecuencias:** en ventanas corrientes las operaciones quedan más abajo y hay que desplazarse
+para llegar a ellas. Si una tabla no cabe ni a una columna, se desplaza en horizontal. Ver
+[Las tablas de reglas piden ancho](arquitectura.md#las-tablas-de-reglas-piden-ancho).

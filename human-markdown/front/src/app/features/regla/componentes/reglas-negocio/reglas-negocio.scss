@@ -1,0 +1,20 @@
+// Las reglas de negocio (RN) en una tabla. La tabla la pinta `mlt-tabla`; aquí solo va lo que este tipo pinta dentro de sus celdas.
+:host {
+  display: block;
+}
+
+.c-reglas-negocio {
+  // Tokens de diseño
+  --reglas-negocio-celda-padding: var(--mlt-sys-padding-2); // celdas compactas: son muchas columnas en poco sitio
+  --reglas-negocio-ejemplo-font-family: var(--mlt-sys-font-monospace);
+  --reglas-negocio-ejemplo-font-size: var(--mlt-sys-font-size-3);
+
+  // Propiedades CSS: el bloque es la `mlt-tabla`, de la que redefine un token de diseño
+  --tabla-celda-padding: var(--reglas-negocio-celda-padding);
+
+  // Los ejemplos, uno por línea
+  &__ejemplo {
+    font-family: var(--reglas-negocio-ejemplo-font-family);
+    font-size: var(--reglas-negocio-ejemplo-font-size);
+  }
+}

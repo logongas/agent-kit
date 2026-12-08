@@ -12,12 +12,31 @@ import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partid
 import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { VistaPartida } from '../../../../shared/ui/layout/vista-partida/vista-partida';
 import { ChipTipo } from '../../../referencia/componentes/chip-tipo/chip-tipo';
-import { ReglaFila } from '../../componentes/regla-fila/regla-fila';
+import { CamposCalculados } from '../../componentes/campos-calculados/campos-calculados';
+import { ReglasNegocio } from '../../componentes/reglas-negocio/reglas-negocio';
+import { ReglasPantalla } from '../../componentes/reglas-pantalla/reglas-pantalla';
+import { Restricciones } from '../../componentes/restricciones/restricciones';
+import { Validaciones } from '../../componentes/validaciones/validaciones';
 import { GrupoRegla, gruposDeReglas, resolverGrupoRegla } from './tipos-regla';
 
-/** Vista Reglas y validaciones: los cinco tipos de regla a la izquierda y, a la derecha, las reglas del elegido con su propietario. */
+/** Vista Reglas y validaciones: los cinco tipos de regla a la izquierda y, a la derecha, la tabla de las reglas del elegido, con dónde vive cada una. */
 @Component({
-  imports: [CabeceraPanel, ChipTipo, Nota, Pagina, ReglaFila, RevisionProgreso, Tarjeta, Titulo, VistaPartida, VistaPartidaItem],
+  imports: [
+    CabeceraPanel,
+    CamposCalculados,
+    ChipTipo,
+    Nota,
+    Pagina,
+    ReglasNegocio,
+    ReglasPantalla,
+    Restricciones,
+    RevisionProgreso,
+    Tarjeta,
+    Titulo,
+    Validaciones,
+    VistaPartida,
+    VistaPartidaItem,
+  ],
   templateUrl: './regla-pagina.html',
 })
 export class ReglaPagina {

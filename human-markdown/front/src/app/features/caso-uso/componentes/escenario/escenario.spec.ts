@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { SpecJson } from '../../../../api/spec/spec.model';
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { Escenario, Especificacion } from '../../../../core/spec/modelo';
+import { SpecService } from '../../../../core/spec/spec.service';
 import { EscenarioFicha } from './escenario';
 
 const json: SpecJson = {
@@ -14,7 +15,7 @@ const json: SpecJson = {
   problema: '',
   actores: [],
   requisitos: [],
-  datos: { entidades: [] },
+  datos: { entidades: [{ nombre: 'Cuenta', campos: [], operaciones: [{ nombre: 'Cerrar' }] }] },
   casosUso: [
     {
       id: 'CU-05',
@@ -40,7 +41,7 @@ const json: SpecJson = {
           id: 'ESC-02',
           nombre: 'Cierra una cuenta con saldo',
           tipo: 'error',
-          pasos: [{ n: '1', texto: 'Ana pulsa Cerrar cuenta' }],
+          pasos: [{ n: '1', texto: 'Ana pulsa Cerrar cuenta', operacion: { entidad: 'Cuenta', operacion: 'Borrar' } }],
           espera: [{ texto: 'Se avisa «Salda la cuenta antes»' }],
         },
         { id: 'ESC-03', nombre: 'Cancela', tipo: 'alternativa', pasos: [], espera: [] },
@@ -65,7 +66,7 @@ describe('EscenarioFicha', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [EscenarioFicha],
-      providers: [provideRouter([]), { provide: RevisionService, useValue: revisionFalsa }],
+      providers: [provideRouter([]), { provide: SpecService, useValue: { m } }, { provide: RevisionService, useValue: revisionFalsa }],
     }).compileComponents();
   });
 
@@ -188,8 +189,15 @@ describe('EscenarioFicha', () => {
     it('un paso con operación enseña el chip Entidad › Operación', async () => {
       const fixture = await crear(esc('ESC-01'));
       const pasos = raiz(fixture).querySelectorAll('.c-escenario__pasos li');
-      expect(pasos[1].querySelector('mlt-operacion-enlace')!.textContent!.trim()).toBe('Cuenta › Cerrar');
-      expect(pasos[0].querySelector('mlt-operacion-enlace')).toBeNull();
+      expect(pasos[1].querySelector('mlt-operacion')!.textContent!.trim()).toBe('Cuenta › Cerrar');
+      expect(pasos[1].querySelector('mlt-operacion a')!.getAttribute('href')).toBe('/entidades/Cuenta');
+      expect(pasos[1].querySelector('mlt-operacion mlt-tarjeta')).toBeNull();
+      expect(pasos[0].querySelector('mlt-operacion')).toBeNull();
+    });
+
+    it('un paso con una operación que no existe en la spec no enseña el chip', async () => {
+      const fixture = await crear(esc('ESC-02'));
+      expect(raiz(fixture).querySelector('.c-escenario__pasos mlt-operacion')).toBeNull();
     });
 
     it('«Se espera» pinta cada resultado, con la flecha solo si lleva pantalla', async () => {

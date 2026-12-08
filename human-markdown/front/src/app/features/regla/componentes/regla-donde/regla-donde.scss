@@ -1,0 +1,12 @@
+// El «Dónde» de una regla: el chip de su propietario y sus requisitos, en una línea que puede partirse.
+:host {
+  display: block;
+}
+
+.c-regla-donde {
+  // Tokens de diseño
+  --regla-donde-font-size: var(--mlt-sys-font-size-3);
+
+  // Propiedades
+  font-size: var(--regla-donde-font-size);
+}

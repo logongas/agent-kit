@@ -16,6 +16,7 @@
   --tabla-celda-font-family: var(--mlt-sys-font-default);
   --tabla-celda-font-family-destacada: var(--mlt-sys-font-monospace);
   --tabla-celda-padding: var(--mlt-sys-padding-4);
+  --tabla-desplazable-holgura: var(--mlt-sys-padding-3); // sitio para el halo del flash de una fila, que si no se recortaría
   --tabla-fila-fondo: transparent;
   --tabla-fila-fondo-hover: var(--mlt-sys-color-pizarra-9);
   --tabla-fila-focus-offset: calc(var(--mlt-sys-border-width-medio) * -1); // el contorno de foco por dentro: la tarjeta recorta lo de fuera
@@ -84,6 +85,13 @@
     letter-spacing: var(--tabla-cabecera-letter-spacing);
     text-transform: uppercase;
     color: var(--tabla-cabecera-color);
+  }
+
+  // Sin tarjeta, una tabla que no cabe se desplaza dentro de su sitio. La holgura se compensa con margen negativo: no mueve nada
+  &__desplazable {
+    margin: calc(var(--tabla-desplazable-holgura) * -1);
+    padding: var(--tabla-desplazable-holgura);
+    overflow-x: auto;
   }
 
   // La tarjeta de `conTarjeta`: el padding es el de la tarjeta, no el de mat-card-content

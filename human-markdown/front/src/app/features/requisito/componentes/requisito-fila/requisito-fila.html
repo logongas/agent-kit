@@ -23,7 +23,7 @@
         <mlt-ref [id]="caso.id" />
       }
       @for (operacion of cobertura().operaciones; track operacion.key) {
-        <mlt-operacion-enlace [entidad]="operacion.entidad" [nombre]="operacion.nombre" />
+        <mlt-operacion [artefacto]="operacion" estilo="resumido" />
       }
       @for (regla of cobertura().reglas; track regla.id) {
         <mlt-ref [id]="regla.id" />

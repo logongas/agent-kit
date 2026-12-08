@@ -1,10 +1,11 @@
 ---
-description: Las palabras propias del front (funcionalidad, página, diálogo, marco, detalle, flash, vista partida, token de sistema, token de diseño, token de la API, versión, estado privado, global, layout…) y qué significan
+description: Las palabras propias del front (artefacto, funcionalidad, página, diálogo, marco, detalle, flash, vista partida, token de sistema, token de diseño, token de la API, versión, estado privado, global, layout…) y qué significan
 ---
 
 # Glosario del front
 
 - **Área**: hijo de un bloque de layout (`l-flex__area`, `l-extremo__area-izquierda`). Es lo que el layout coloca.
+- **Artefacto**: una [pieza](../dominio/glosario.md) de la especificación de un tipo concreto (validación, operación, entidad…) vista como algo que se enseña con sus propios componentes: uno singular y otro plural. Ver [Artefactos](arquitectura.md#artefactos).
 - **Bloque de layout**: clase `l-` que solo coloca a sus áreas con flex o grid, sin tocar su aspecto.
 - **Componente**: en `shared/ui/componentes/` o en `features/<funcionalidad>/componentes/`, componente de Angular reutilizable con selector `mlt-*`. En CSS, bloque `c-`.
 - **Componente de contenido**: el componente de un diálogo que pinta lo de dentro de la ventana, envuelto en `mlt-dialogo`.

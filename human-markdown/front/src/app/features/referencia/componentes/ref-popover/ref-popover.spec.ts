@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { SpecJson } from '../../../../api/spec/spec.model';
+import { RevisionService } from '../../../../core/revision/revision.service';
 import { Especificacion } from '../../../../core/spec/modelo';
 import { SpecService } from '../../../../core/spec/spec.service';
 // `Ref` antes que `RefPopover`: los dos se importan entre sí y, si no, el orden de carga puede dar TDZ.
@@ -85,6 +86,15 @@ const JSON_MINIMO: SpecJson = {
   preguntas: [{ id: 'Q-01', texto: '¿Hay límite diario?' }],
 };
 
+const revisionFalsa = {
+  has: () => true,
+  estado: () => 'no',
+  que: (k: string) => k,
+  fecha: () => '',
+  progreso: () => ({ hechos: 0, total: 1 }),
+  toggle: () => undefined,
+};
+
 describe('RefPopover', () => {
   const m = new Especificacion(JSON_MINIMO);
   let navigateByUrl: ReturnType<typeof vi.spyOn>;
@@ -92,7 +102,11 @@ describe('RefPopover', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [RefPopover, Ref],
-      providers: [provideRouter([]), { provide: SpecService, useValue: { m, modelo: () => m } }],
+      providers: [
+        provideRouter([]),
+        { provide: SpecService, useValue: { m, modelo: () => m } },
+        { provide: RevisionService, useValue: revisionFalsa },
+      ],
     }).compileComponents();
     navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   });
@@ -163,45 +177,70 @@ describe('RefPopover', () => {
   });
 
   describe('reglas', () => {
-    it('VAL: texto destacado, propietario, mensaje, ejemplos y escenarios', async () => {
+    it('VAL: propietario en la cabecera, la validación completa (check, texto, mensaje y ejemplos) y escenarios', async () => {
       const el = raiz(await crear('VAL-04'));
       expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Validación · Cuenta › Transferir');
-      expect(texto(el.querySelector('.c-ref-popover__cabecera p.c-texto--destacado'))).toBe('El importe es mayor que cero.');
-      expect(etiquetas(el)).toContain('Si no se cumple');
-      expect(el.textContent).toContain('«El importe debe ser mayor que 0»');
-      expect(Array.from(el.querySelectorAll('.c-ref-popover__ejemplos li')).map((l) => texto(l))).toEqual(['5 vale', '0 no vale']);
+      const regla = el.querySelector('mlt-validacion')!;
+      expect(regla.querySelector('.c-validacion--resumido')).toBeNull();
+      expect(regla.querySelector('mlt-revision-check')).not.toBeNull();
+      expect(texto(regla.querySelector('.c-validacion__texto'))).toBe('El importe es mayor que cero.');
+      expect(texto(regla)).toContain('El importe debe ser mayor que 0');
+      expect(texto(regla)).toContain('5 vale');
+      expect(texto(regla)).toContain('0 no vale');
+      expect(regla.querySelector('mlt-regla-donde')).toBeNull();
       expect(refsTras(el, 'Escenarios:')).toEqual(['ESC-01']);
       expect(irA(el)!.getAttribute('href')).toBe('/reglas/VAL-04');
     });
 
-    it('RN sin mensaje no enseña «Si no se cumple» ni ejemplos ni escenarios', async () => {
+    it('RN: la regla de negocio completa, con las referencias de su texto, y sin escenarios', async () => {
       const el = raiz(await crear('RN-01'));
       expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Regla de negocio · Cuenta › Transferir');
-      expect(etiquetas(el)).not.toContain('Si no se cumple');
-      expect(el.querySelector('.c-ref-popover__ejemplos')).toBeNull();
+      expect(el.querySelector('mlt-regla-negocio mlt-revision-check')).not.toBeNull();
       expect(etiquetas(el)).not.toContain('Escenarios:');
-      expect(el.querySelector('mlt-texto mlt-ref [data-ref="RES-01"]')).not.toBeNull();
+      expect(el.querySelector('mlt-regla-negocio mlt-ref [data-ref="RES-01"]')).not.toBeNull();
     });
 
-    it('RES: propietario es la entidad', async () => {
+    it('RES: propietario es la entidad y pinta la restricción completa', async () => {
       const el = raiz(await crear('RES-01'));
       expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Restricción · Cuenta');
+      expect(texto(el.querySelector('mlt-restriccion'))).toContain('El saldo no baja de cero.');
+      expect(el.querySelector('mlt-restriccion mlt-revision-check')).not.toBeNull();
     });
 
-    it('RUI: propietario es la pantalla', async () => {
+    it('RUI: propietario es la pantalla y pinta la regla de pantalla completa', async () => {
       const el = raiz(await crear('RUI-01'));
       expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Regla de pantalla · P-01');
+      expect(texto(el.querySelector('mlt-regla-pantalla'))).toContain('El botón se activa con importe válido.');
+      expect(el.querySelector('mlt-regla-pantalla mlt-revision-check')).not.toBeNull();
       expect(irA(el)!.getAttribute('href')).toBe('/reglas/RUI-01');
     });
 
-    it('CC: el campo en la cabecera y «Cuándo» y «Cálculo» en el cuerpo', async () => {
+    it('CC: pinta el campo calculado completo, con el campo, el cuándo y el cálculo', async () => {
       const el = raiz(await crear('CC-01'));
-      expect(texto(el.querySelector('.c-ref-popover__cabecera p.c-texto--destacado'))).toBe('saldo');
-      expect(etiquetas(el)).toEqual(expect.arrayContaining(['Cuándo', 'Cálculo']));
+      const regla = el.querySelector('mlt-campo-calculado')!;
+      expect(regla.querySelector('mlt-revision-check')).not.toBeNull();
+      expect(texto(regla.querySelector('.c-campo-calculado__campo'))).toBe('saldo');
       expect(etiquetas(el)).not.toContain('Escenarios:');
-      expect(texto(el)).toContain('Cuando hay un movimiento');
-      expect(texto(el)).toContain('Suma de los movimientos');
+      expect(texto(regla)).toContain('Cuando hay un movimiento');
+      expect(texto(regla)).toContain('Suma de los movimientos');
       expect(irA(el)!.getAttribute('href')).toBe('/reglas/CC-01');
+    });
+
+    it('pinta solo el componente del tipo de la regla', async () => {
+      const el = raiz(await crear('VAL-04'));
+      const reglas = 'mlt-validacion, mlt-regla-negocio, mlt-restriccion, mlt-campo-calculado, mlt-regla-pantalla';
+      expect(Array.from(el.querySelectorAll(reglas)).map((r) => r.tagName.toLowerCase())).toEqual(['mlt-validacion']);
+    });
+
+    it('la regla no lleva id (la ficha puede estar abierta encima de la tabla que tiene su fila) pero sí su data-ask', async () => {
+      const el = raiz(await crear('VAL-04'));
+      expect(el.querySelector('[id="VAL-04"]')).toBeNull();
+      expect(el.querySelector('.c-validacion')!.getAttribute('data-ask')).toBe('validación VAL-04 «El importe es mayor que cero.»');
+    });
+
+    it('un requisito no pinta ninguna regla', async () => {
+      const el = raiz(await crear('R-01'));
+      expect(el.querySelector('mlt-validacion, mlt-regla-negocio, mlt-restriccion, mlt-campo-calculado, mlt-regla-pantalla')).toBeNull();
     });
   });
 

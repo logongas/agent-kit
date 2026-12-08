@@ -6,15 +6,7 @@
         <small class="c-ref-popover__tipo">{{ nombreTipo() }}@if (esRegla() && propietario()) { · {{ propietario() }} }</small>
       }
     </div>
-    @if (regla(); as r) {
-      <mlt-texto class="c-ref-popover__titulo" [destacado]="true">
-        @if (r.tipo === 'CC') {
-          {{ r.campo }}
-        } @else {
-          <mlt-texto-enlazado [texto]="r.texto" />
-        }
-      </mlt-texto>
-    } @else if (caso(); as c) {
+    @if (caso(); as c) {
       <mlt-texto class="c-ref-popover__titulo" [destacado]="true">{{ c.nombre }}</mlt-texto>
     } @else if (escenario(); as e) {
       <mlt-texto class="c-ref-popover__titulo" [destacado]="true">{{ e.nombre }}</mlt-texto>
@@ -41,27 +33,22 @@
         </div>
       }
     } @else if (regla(); as r) {
-      @if (r.tipo === 'CC') {
-        <div>
-          <mlt-etiqueta-seccion [como]="'p'">Cuándo</mlt-etiqueta-seccion>
-          <mlt-texto><mlt-texto-enlazado [texto]="r.cuando" /></mlt-texto>
-        </div>
-        <div>
-          <mlt-etiqueta-seccion [como]="'p'">Cálculo</mlt-etiqueta-seccion>
-          <mlt-texto><mlt-texto-enlazado [texto]="r.calculo" /></mlt-texto>
-        </div>
-      } @else if (r.mensaje) {
-        <div>
-          <mlt-etiqueta-seccion [como]="'p'">Si no se cumple</mlt-etiqueta-seccion>
-          <mlt-texto>«{{ r.mensaje }}»</mlt-texto>
-        </div>
-      }
-      @if (r.ejemplos.length) {
-        <ul class="c-ref-popover__ejemplos">
-          @for (e of r.ejemplos; track $index) {
-            <li><mlt-texto-enlazado [texto]="e" /></li>
-          }
-        </ul>
+      @switch (r.tipo) {
+        @case ('VAL') {
+          <mlt-validacion [artefacto]="r" [sinId]="true" />
+        }
+        @case ('RN') {
+          <mlt-regla-negocio [artefacto]="r" [sinId]="true" />
+        }
+        @case ('RES') {
+          <mlt-restriccion [artefacto]="r" [sinId]="true" />
+        }
+        @case ('CC') {
+          <mlt-campo-calculado [artefacto]="r" [sinId]="true" />
+        }
+        @case ('RUI') {
+          <mlt-regla-pantalla [artefacto]="r" [sinId]="true" />
+        }
       }
       @if (r.tipo !== 'CC' && escenariosDeRegla().length) {
         <div class="l-flex l-flex--wrap l-flex--align-items-baseline l-flex--gap-2">

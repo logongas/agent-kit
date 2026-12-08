@@ -1,50 +1,58 @@
-@if (noPermitida()) {
-  <mlt-tarjeta class="c-operacion c-operacion--no" [discontinua]="true" [ask]="askNoPermitida()">
+@if (estilo() === 'resumido') {
+  <mlt-chip [enlace]="ruta()" [titulo]="tituloEnlace()">{{ artefacto().entidad }} › {{ artefacto().nombre }}</mlt-chip>
+} @else if (noPermitida()) {
+  <mlt-tarjeta class="c-operacion c-operacion--no" [discontinua]="true" [ask]="ask()">
     <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
       <mlt-revision-check [clave]="claveRevision()" />
       <b class="c-operacion__titulo">{{ titulo() }}</b>
       <span>
         🚫 no se permite
-        @if (operacion().no) {
-          — <mlt-texto-enlazado [texto]="operacion().no" />
+        @if (artefacto().no) {
+          — <mlt-texto-enlazado [texto]="artefacto().no" />
         }
       </span>
     </div>
   </mlt-tarjeta>
 } @else {
-  <mlt-tarjeta class="c-operacion" [attr.id]="id()" [ask]="ask()">
+  <mlt-tarjeta class="c-operacion" [attr.id]="idDom()" [ask]="ask()">
     <div class="c-operacion__cabecera l-extremo">
       <div class="l-extremo__area-izquierda l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
         <mlt-revision-check [clave]="claveRevision()" />
         <b class="c-operacion__titulo">{{ titulo() }}</b>
-        @if (operacion().actor) {
-          <span class="c-operacion__actor">👤 <mlt-texto-enlazado [texto]="operacion().actor" /></span>
+        @if (artefacto().actor) {
+          <span class="c-operacion__actor">👤 <mlt-texto-enlazado [texto]="artefacto().actor" /></span>
         }
       </div>
       <div class="l-extremo__area-derecha l-flex l-flex--wrap l-flex--gap-2">
-        @for (requisito of operacion().requisitos; track requisito) {
+        @for (requisito of artefacto().requisitos; track requisito) {
           <mlt-ref [id]="requisito" />
         }
       </div>
     </div>
-    @if (operacion().alcance) {
-      <mlt-nota class="c-operacion__nota">Ve: <mlt-texto-enlazado [texto]="operacion().alcance" /></mlt-nota>
+    @if (artefacto().alcance) {
+      <mlt-nota class="c-operacion__nota">Ve: <mlt-texto-enlazado [texto]="artefacto().alcance" /></mlt-nota>
     }
-    @if (operacion().tieneEnvia) {
+    @if (artefacto().tieneEnvia) {
       <mlt-nota class="c-operacion__nota">
         Puede enviar:
-        @for (campo of operacion().enviaCampos; track campo) {
+        @for (campo of artefacto().enviaCampos; track campo) {
           <mlt-chip [mono]="true">{{ campo }}</mlt-chip>
         }
-        @if (!operacion().enviaCampos.length) {
-          nada{{ operacion().enviaNota ? ' — ' + operacion().enviaNota : '' }}
-        } @else if (operacion().enviaNota) {
-          {{ operacion().enviaNota }}
+        @if (!artefacto().enviaCampos.length) {
+          nada{{ artefacto().enviaNota ? ' — ' + artefacto().enviaNota : '' }}
+        } @else if (artefacto().enviaNota) {
+          {{ artefacto().enviaNota }}
         }
       </mlt-nota>
     }
-    <mlt-grupo-reglas tipo="val" [reglas]="operacion().valida" />
-    <mlt-grupo-reglas tipo="rn" [reglas]="operacion().hace" />
+    @if (artefacto().valida.length) {
+      <mlt-etiqueta-seccion [como]="'h4'" [tono]="cabeceras.val.tono" [nota]="cabeceras.val.nota">{{ cabeceras.val.titulo }}</mlt-etiqueta-seccion>
+      <mlt-validaciones [artefactos]="artefacto().valida" />
+    }
+    @if (artefacto().hace.length) {
+      <mlt-etiqueta-seccion [como]="'h4'" [tono]="cabeceras.rn.tono" [nota]="cabeceras.rn.nota">{{ cabeceras.rn.titulo }}</mlt-etiqueta-seccion>
+      <mlt-reglas-negocio [artefactos]="artefacto().hace" />
+    }
     @if (sinReglas()) {
       <mlt-nota class="c-operacion__nota">Sin validaciones ni reglas.</mlt-nota>
     }

@@ -1,7 +1,7 @@
 <ng-template #linea let-paso>
   <mlt-texto-enlazado [texto]="paso.text" />
-  @if (paso.accion; as accion) {
-    <mlt-operacion-enlace [entidad]="accion.entidad" [nombre]="accion.nombre" />
+  @if (operacionDe(paso); as operacion) {
+    <mlt-operacion [artefacto]="operacion" estilo="resumido" />
   }
   @if (paso.llevaA && !paso.text.includes(paso.llevaA)) {
     →

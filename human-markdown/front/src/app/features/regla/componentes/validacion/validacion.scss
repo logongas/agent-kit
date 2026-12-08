@@ -1,0 +1,31 @@
+// Una validación (VAL). El estilo completo ocupa las líneas que necesite; el resumido es una sola línea que se corta con puntos suspensivos.
+:host {
+  display: block;
+}
+
+.c-validacion {
+  // Tokens de diseño
+  --validacion-font-size: var(--mlt-sys-font-size-5);
+  --validacion-line-height: var(--mlt-sys-line-height-normal);
+
+  // Estado privado: por defecto, completo (el texto se parte en varias líneas)
+  --validacion-privateState-texto-white-space: normal;
+  --validacion-privateState-texto-overflow: visible;
+
+  // Propiedades
+  font-size: var(--validacion-font-size);
+  line-height: var(--validacion-line-height);
+
+  &__texto {
+    overflow: var(--validacion-privateState-texto-overflow);
+    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: var(--validacion-privateState-texto-white-space);
+  }
+
+  // Modificadores
+  &--resumido {
+    --validacion-privateState-texto-white-space: nowrap;
+    --validacion-privateState-texto-overflow: hidden;
+  }
+}
