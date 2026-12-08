@@ -1,7 +1,7 @@
 @if (filas().length) {
   <mlt-tabla class="c-campos" [datos]="filas()" [conTarjeta]="false" [claseFila]="claseFila" [askFila]="askFila">
-    <mlt-columna campo="nombre" titulo="Campo" [destacada]="true" />
-    <mlt-columna campo="tipo" titulo="Tipo">
+    <mlt-columna campo="nombre" [titulo]="relaciones() ? 'Relación' : 'Campo'" [destacada]="true" ancho="var(--campos-columna-nombre-ancho)" />
+    <mlt-columna campo="tipo" [titulo]="relaciones() ? 'Con' : 'Tipo'" ancho="var(--campos-columna-tipo-ancho)">
       <ng-template let-fila>
         <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
           @if (fila.destino) {
@@ -11,15 +11,18 @@
           } @else {
             <mlt-chip [mono]="true">{{ fila.tipo }}</mlt-chip>
           }
-          @if (fila.mods) {
+          @if (fila.mods && !relaciones()) {
             <mlt-nota>{{ fila.mods }}</mlt-nota>
           }
         </div>
       </ng-template>
     </mlt-columna>
-    <mlt-columna campo="notas" titulo="Notas">
+    <mlt-columna campo="notas" [titulo]="relaciones() ? 'Cuántos' : 'Notas'">
       <ng-template let-fila>
         <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
+          @if (relaciones()) {
+            <mlt-nota>{{ fila.mods }}</mlt-nota>
+          }
           @if (fila.notas) {
             <mlt-texto-enlazado [texto]="fila.notas" />
           }

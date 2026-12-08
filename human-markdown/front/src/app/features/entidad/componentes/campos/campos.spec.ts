@@ -63,37 +63,50 @@ describe('Campos', () => {
     expect((await crear()).componentInstance).toBeInstanceOf(Artefactos);
   });
 
+  const cabeceras = (f: Raiz) => Array.from(raiz(f).querySelectorAll('th')).map((th) => th.textContent!.trim());
+  const asks = (f: Raiz) => filas(f).map((fila) => fila.getAttribute('data-ask'));
+  const relaciones = (nombre = 'Cuenta', entradas: Record<string, unknown> = {}) => crear(nombre, { relaciones: true, ...entradas });
+
   it('es una tabla sin tarjeta, título ni check, con sus columnas', async () => {
     const fixture = await crear();
     expect(raiz(fixture).querySelector('mat-card, mlt-etiqueta-seccion, mlt-revision-check')).toBeNull();
-    expect(Array.from(raiz(fixture).querySelectorAll('th')).map((th) => th.textContent!.trim())).toEqual(['Campo', 'Tipo', 'Notas']);
+    expect(cabeceras(fixture)).toEqual(['Campo', 'Tipo', 'Notas']);
   });
 
-  it('pinta los campos y después las relaciones, con su data-ask y la clase de relación', async () => {
+  it('pinta solo los campos, con su data-ask y sin la clase de relación', async () => {
     const fixture = await crear();
-    expect(filas(fixture).map((f) => f.getAttribute('data-ask'))).toEqual(['campo iban', 'campo estado', 'campo movimientos']);
-    expect(filas(fixture).map((f) => f.classList.contains('c-ficha-entidad__fila--relacion'))).toEqual([false, false, true]);
+    expect(asks(fixture)).toEqual(['campo iban', 'campo estado']);
+    expect(filas(fixture).some((f) => f.classList.contains('c-ficha-entidad__fila--relacion'))).toBe(false);
   });
 
-  it('solo pinta los campos que recibe, además de las relaciones de la entidad', async () => {
+  it('con `relaciones` pinta solo las relaciones, con sus columnas y la clase de relación', async () => {
+    const fixture = await relaciones();
+    expect(cabeceras(fixture)).toEqual(['Relación', 'Con', 'Cuántos']);
+    expect(asks(fixture)).toEqual(['campo movimientos']);
+    expect(filas(fixture)[0].classList.contains('c-ficha-entidad__fila--relacion')).toBe(true);
+  });
+
+  it('solo pinta los campos que recibe', async () => {
     const fixture = await crear('Cuenta', { artefactos: [m.campoMencionado('Cuenta', 'estado')] });
-    expect(filas(fixture).map((f) => f.getAttribute('data-ask'))).toEqual(['campo estado', 'campo movimientos']);
+    expect(asks(fixture)).toEqual(['campo estado']);
   });
 
-  it('el tipo de una relación es el chip de su entidad, con el texto de la relación', async () => {
-    const celda = tipo(await crear(), 2);
-    const enlace = celda.querySelector('mlt-entidad a')!;
+  it('el tipo de una relación es el chip de su entidad, con el texto de la relación, y cuántos en su columna', async () => {
+    const fixture = await relaciones();
+    const enlace = tipo(fixture, 0).querySelector('mlt-entidad a')!;
     expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Lista de Movimientos');
     expect(enlace.getAttribute('href')).toBe('/entidades/Movimiento');
     expect(enlace.getAttribute('title')).toBe('Ver la entidad Movimiento');
     expect(enlace.getAttribute('data-ask')).toBeNull();
-    expect(celda.querySelector('mlt-nota')!.textContent!.trim()).toBe('0 o más');
+    expect(tipo(fixture, 0).querySelector('mlt-nota')).toBeNull();
+    expect(filas(fixture)[0].querySelectorAll('td')[2].querySelector('mlt-nota')!.textContent!.trim()).toBe('0 o más');
   });
 
   it('con diagrama la relación lleva al detalle dentro de él y el campo de estado no cambia', async () => {
-    const fixture = await crear('Cuenta', { diagrama: 'Cuentas' });
-    expect(tipo(fixture, 2).querySelector('a')!.getAttribute('href')).toBe('/diagramas-entidades/Cuentas?entidad=Movimiento');
-    expect(tipo(fixture, 1).querySelector('a')!.getAttribute('href')).toBe('/estados/Cuenta');
+    const conRelaciones = await relaciones('Cuenta', { diagrama: 'Cuentas' });
+    expect(tipo(conRelaciones, 0).querySelector('a')!.getAttribute('href')).toBe('/diagramas-entidades/Cuentas?entidad=Movimiento');
+    const conCampos = await crear('Cuenta', { diagrama: 'Cuentas' });
+    expect(tipo(conCampos, 1).querySelector('a')!.getAttribute('href')).toBe('/estados/Cuenta');
   });
 
   it('el campo de estado y los demás tipos son chips mono', async () => {
@@ -109,8 +122,9 @@ describe('Campos', () => {
     expect(Array.from(notas.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['RN-01', 'VAL-01']);
   });
 
-  it('una entidad sin campos pero con relaciones pinta sus relaciones', async () => {
-    expect(filas(await crear('Movimiento')).map((f) => f.getAttribute('data-ask'))).toEqual(['campo cuenta']);
+  it('una entidad sin campos no pinta la tabla de campos, pero sí la de sus relaciones', async () => {
+    expect(raiz(await crear('Movimiento')).querySelector('mlt-tabla')).toBeNull();
+    expect(asks(await relaciones('Movimiento'))).toEqual(['campo cuenta']);
   });
 
   it('sin campos ni relaciones no pinta nada', async () => {

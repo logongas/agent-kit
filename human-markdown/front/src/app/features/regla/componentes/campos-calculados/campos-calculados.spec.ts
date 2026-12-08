@@ -150,4 +150,15 @@ describe('CamposCalculados', () => {
     await fixture.whenStable();
     expect(filas(fixture).map((f) => f.getAttribute('id'))).toEqual(['CC-07', 'CC-08']);
   });
+
+  it('en una ficha junta en una columna el campo, el cuándo, el cálculo y los ejemplos', async () => {
+    const fixture = await crear([regla({ calculo: 'suma de importes', ejemplos: ['uno'] })], { enFicha: true });
+    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Campo y cálculo']);
+    expect(raiz(fixture).querySelector('.c-campos-calculados__campo')!.textContent).toBe('saldoFinal');
+    expect(raiz(fixture).querySelector('mlt-campo')).toBeNull();
+    const texto = celdas(fixture, 0)[2];
+    expect(texto).toContain('Siempre que haya movimientos');
+    expect(texto).toContain('suma de importes');
+    expect(texto).toContain('Ejemplos');
+  });
 });

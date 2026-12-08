@@ -1,0 +1,9 @@
+<div class="c-ficha-fila__etiqueta l-flex__area--none">
+  <h4 class="c-ficha-fila__rotulo c-ficha-fila__rotulo--{{ tono() }}">{{ titulo() }}</h4>
+  @if (nota()) {
+    <p class="c-ficha-fila__nota">{{ nota() }}</p>
+  }
+</div>
+<div class="c-ficha-fila__contenido l-flex__area--grow l-flex__area--min0">
+  <ng-content />
+</div>

@@ -1,4 +1,4 @@
-import { Component, computed, forwardRef, inject, input } from '@angular/core';
+import { booleanAttribute, Component, computed, forwardRef, inject, input } from '@angular/core';
 
 import { Campo, Entidad } from '../../../../core/spec/modelo';
 import { SpecService } from '../../../../core/spec/spec.service';
@@ -13,8 +13,8 @@ import { EntidadArtefacto } from '../entidad/entidad';
 import { FilaCampo, filasDeCampos } from './filas-campos';
 
 /**
- * Los campos de una entidad en una tabla, seguidos de sus relaciones como campos: nombre, tipo y notas. Sin título ni check
- * (se revisan con la entidad); sin campos ni relaciones no pinta nada.
+ * Los campos de una entidad en una tabla (nombre, tipo y notas) o, con `relaciones`, sus relaciones como campos (nombre, con
+ * quién y cuántos). Sin título ni check (se revisan con la entidad); sin filas no pinta nada.
  * `mlt-entidad` usa esta tabla y la tabla usa `mlt-entidad`: se importan entre sí, de ahí el `forwardRef`.
  */
 @Component({
@@ -31,7 +31,12 @@ export class Campos extends Artefactos<Campo> {
   /** Nombre del diagrama desde el que se abre; las relaciones llevan al detalle dentro de él. `null` si no hay diagrama. */
   readonly diagrama = input<string | null>(null);
 
-  protected readonly filas = computed(() => filasDeCampos(this.spec.m, this.entidad(), this.artefactos()));
+  /** Pinta las relaciones de la entidad en vez de sus campos. */
+  readonly relaciones = input(false, { transform: booleanAttribute });
+
+  protected readonly filas = computed(() =>
+    filasDeCampos(this.spec.m, this.entidad(), this.artefactos()).filter((fila) => fila.relacion === this.relaciones()),
+  );
 
   protected readonly claseFila = (fila: FilaCampo): string | null => (fila.relacion ? 'c-ficha-entidad__fila--relacion' : null);
   protected readonly askFila = (fila: FilaCampo): string => `campo ${fila.nombre}`;

@@ -18,3 +18,31 @@
     font-size: var(--campos-calculados-ejemplo-font-size);
   }
 }
+
+// En una ficha: cabecera discreta, sin línea bajo la última fila y los ejemplos debajo del texto
+.c-campos-calculados--ficha {
+  --campos-calculados-ejemplo-font-family: var(--mlt-sys-font-default);
+  --campos-calculados-apagado: var(--mlt-sys-color-pizarra-5);
+  --tabla-border-color: var(--mlt-sys-color-pizarra-8);
+  --tabla-cabecera-font-weight: var(--mlt-sys-font-weight-normal);
+  --tabla-cabecera-letter-spacing: var(--mlt-sys-letter-spacing-normal);
+  --tabla-cabecera-text-transform: none;
+  --tabla-ultima-fila-border-width: 0;
+
+  .c-campos-calculados__debajo {
+    margin-top: var(--mlt-sys-margin-2);
+    color: var(--campos-calculados-apagado);
+  }
+
+  .c-campos-calculados__rotulo {
+    font-size: var(--campos-calculados-ejemplo-font-size);
+  }
+
+  .c-campos-calculados__campo {
+    font-family: var(--mlt-sys-font-monospace);
+  }
+
+  .c-campos-calculados__cuando {
+    color: var(--campos-calculados-apagado);
+  }
+}

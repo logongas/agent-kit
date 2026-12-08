@@ -13,6 +13,8 @@ export class Columna {
   /** La columna ocupa solo lo que su contenido. */
   readonly estrecha = input(false, { transform: booleanAttribute });
   readonly numerica = input(false, { transform: booleanAttribute });
+  /** Ancho de la columna (una medida CSS), para alinear tablas que van una debajo de otra. */
+  readonly ancho = input<string>();
   /** Plantilla de celda opcional: recibe la fila como `$implicit`. */
   readonly celda = contentChild(TemplateRef);
 }

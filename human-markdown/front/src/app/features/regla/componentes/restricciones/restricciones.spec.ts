@@ -144,4 +144,14 @@ describe('Restricciones', () => {
     await fixture.whenStable();
     expect(filas(fixture).map((f) => f.getAttribute('id'))).toEqual(['RES-07', 'RES-08']);
   });
+
+  it('en una ficha deja check, id y texto, con «Si no» y los ejemplos debajo', async () => {
+    const fixture = await crear([regla({ mensaje: 'No hay saldo', ejemplos: ['uno', 'dos'] })], { enFicha: true });
+    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Restricción']);
+    const texto = celdas(fixture, 0)[2];
+    expect(texto).toContain('El saldo es suficiente');
+    expect(texto).toContain('Si no: «No hay saldo»');
+    expect(texto).toContain('Ejemplos');
+    expect(raiz(fixture).querySelectorAll('.c-restricciones__ejemplo')).toHaveLength(2);
+  });
 });

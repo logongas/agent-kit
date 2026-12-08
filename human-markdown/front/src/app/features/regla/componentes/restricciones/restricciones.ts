@@ -1,4 +1,4 @@
-import { Component, forwardRef } from '@angular/core';
+import { booleanAttribute, Component, forwardRef, input } from '@angular/core';
 
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { Columna } from '../../../../shared/ui/componentes/columna/columna';
@@ -16,4 +16,7 @@ import { ReglaDonde } from '../regla-donde/regla-donde';
   templateUrl: './restricciones.html',
   styleUrl: './restricciones.scss',
 })
-export class Restricciones extends ArtefactosRegla {}
+export class Restricciones extends ArtefactosRegla {
+  /** Dentro de la ficha de una entidad: menos columnas, con los ejemplos debajo del texto. */
+  readonly enFicha = input(false, { transform: booleanAttribute });
+}

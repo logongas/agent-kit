@@ -1,12 +1,16 @@
-import { Component, computed, forwardRef, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, forwardRef, inject, input, linkedSignal, untracked } from '@angular/core';
 
+import { FlashService } from '../../../../core/navegacion/flash.service';
 import { parametrosDeDetalle, rutaDeDiagrama, rutaDeEntidad } from '../../../../core/spec/enlaces';
 import { CRUD, Entidad } from '../../../../core/spec/modelo';
+import { cuantos } from '../../../../core/spec/referencias';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { Artefacto } from '../../../../shared/common/artefacto/artefacto';
 import { ChipResumido } from '../../../../shared/common/artefacto/chip-resumido/chip-resumido';
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { EtiquetaSeccion } from '../../../../shared/ui/componentes/etiqueta-seccion/etiqueta-seccion';
+import { Ficha } from '../../../../shared/ui/componentes/ficha/ficha';
+import { FichaFila } from '../../../../shared/ui/componentes/ficha-fila/ficha-fila';
 import { Pestanas } from '../../../../shared/ui/componentes/pestanas/pestanas';
 import { Texto } from '../../../../shared/ui/componentes/texto/texto';
 import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
@@ -17,8 +21,16 @@ import { Restricciones } from '../../../regla/componentes/restricciones/restricc
 import { Campos } from '../campos/campos';
 import { Operaciones } from '../operaciones/operaciones';
 
+/** «2 campos · 1 relación», sin lo que no hay. */
+function contados(...partes: [numero: number, singular: string, plural?: string][]): string {
+  return partes
+    .filter(([numero]) => numero > 0)
+    .map(([numero, singular, plural]) => cuantos(numero, singular, plural))
+    .join(' · ');
+}
+
 /**
- * Una entidad. Completa: su ficha, con una pestaña para sus campos y relaciones, restricciones y cálculos, y otra para sus operaciones.
+ * Una entidad. Completa: su ficha, con una pestaña con un panel para sus campos y relaciones y otro para sus restricciones y cálculos, y otra para sus operaciones.
  * Resumida: el chip con su nombre (o `texto`) que lleva a ella.
  * `mlt-campos` usa `mlt-entidad` para el tipo de las relaciones: se importan entre sí, de ahí el `forwardRef`.
  */
@@ -29,6 +41,8 @@ import { Operaciones } from '../operaciones/operaciones';
     forwardRef(() => Campos),
     ChipResumido,
     EtiquetaSeccion,
+    Ficha,
+    FichaFila,
     Operaciones,
     Pestanas,
     Restricciones,
@@ -47,15 +61,31 @@ import { Operaciones } from '../operaciones/operaciones';
 })
 export class EntidadArtefacto extends Artefacto<Entidad> {
   private readonly spec = inject(SpecService);
+  private readonly flash = inject(FlashService);
 
   /** Nombre del diagrama desde el que se abre la ficha; `null` si no se abre desde un diagrama. */
   readonly diagrama = input<string | null>(null);
   /** Lo que pone el chip resumido en vez del nombre («Lista de Movimientos»). */
   readonly texto = input<string>();
 
+  /** Nombre de la operación a la que se llega por un enlace: se abre su pestaña y se destaca. */
+  readonly operacion = input<string | null>();
+
   protected readonly cabeceras = CABECERAS_REGLAS;
-  /** La pestaña abierta de la ficha; se mantiene al pasar a otra entidad. */
-  protected readonly pestana = signal('datos');
+  /** La pestaña abierta de la ficha; se mantiene al pasar a otra entidad, salvo que se llegue a una operación. */
+  protected readonly pestana = linkedSignal<string | null | undefined, string>({
+    source: this.operacion,
+    computation: (operacion, antes) => (operacion ? 'operaciones' : (antes?.value ?? 'datos')),
+  });
+
+  constructor() {
+    super();
+    effect(() => {
+      const nombre = this.operacion();
+      const entidad = this.artefacto().nombre;
+      if (nombre) untracked(() => this.flash.destacar(`${entidad}.${nombre}`));
+    });
+  }
   protected readonly pestanas = computed(() => [
     { id: 'datos', titulo: 'Datos' },
     { id: 'operaciones', titulo: 'Operaciones', contador: this.spec.m.operacionesPermitidasDe(this.artefacto().nombre).length },
@@ -73,6 +103,16 @@ export class EntidadArtefacto extends Artefacto<Entidad> {
   /** La ficha de una entidad no es el objetivo de ningún flash. */
   readonly idDom = computed(() => null);
   readonly ask = computed(() => `entidad ${this.artefacto().nombre}`);
+
+  /** Lo que dice la banda de cada panel de datos: «4 campos · 6 relaciones». */
+  protected readonly resumenCampos = computed(() => {
+    const e = this.artefacto();
+    return contados([e.campos.length, 'campo'], [e.relaciones.length, 'relación', 'relaciones']);
+  });
+  protected readonly resumenReglas = computed(() => {
+    const e = this.artefacto();
+    return contados([e.restricciones.length, 'restricción', 'restricciones'], [e.calculados.length, 'cálculo']);
+  });
 
   protected readonly askAcciones = computed(() => `acciones de ${this.artefacto().nombre}`);
   protected readonly basicas = computed(() =>

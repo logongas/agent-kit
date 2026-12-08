@@ -4,6 +4,7 @@
       <ng-container [matColumnDef]="columna.campo()">
         <th mat-header-cell *matHeaderCellDef
             class="c-tabla__celda"
+            [style.width]="columna.ancho() ?? null"
             [class.c-tabla__celda--estrecha]="columna.estrecha()"
             [class.c-tabla__celda--numerica]="columna.numerica()">
           {{ columna.titulo() }}

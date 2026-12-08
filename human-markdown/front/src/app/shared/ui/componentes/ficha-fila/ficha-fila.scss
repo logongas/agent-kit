@@ -1,0 +1,46 @@
+// Una fila de una ficha: etiqueta a la izquierda y contenido a la derecha, separadas por líneas finas. El bloque es el host.
+:host {
+  // Tokens de diseño
+  --ficha-fila-padding-vertical: var(--mlt-sys-padding-6);
+  --ficha-fila-padding-horizontal: var(--mlt-sys-padding-8);
+  --ficha-fila-borde: var(--mlt-sys-border-width-fino) solid var(--mlt-sys-color-pizarra-8);
+  --ficha-fila-etiqueta-ancho: 11rem; // medida de la columna de etiquetas, sin token de sistema
+  --ficha-fila-rotulo-font-size: var(--mlt-sys-font-size-4);
+  --ficha-fila-nota-font-size: var(--mlt-sys-font-size-3);
+  --ficha-fila-nota-color: var(--mlt-sys-color-pizarra-5);
+
+  border-top: var(--ficha-fila-borde);
+}
+
+.c-ficha-fila {
+  &__etiqueta {
+    box-sizing: border-box;
+    width: var(--ficha-fila-etiqueta-ancho);
+    padding: var(--ficha-fila-padding-vertical) var(--ficha-fila-padding-horizontal);
+    border-right: var(--ficha-fila-borde);
+  }
+
+  &__rotulo {
+    margin: 0;
+    font-size: var(--ficha-fila-rotulo-font-size);
+    font-weight: var(--mlt-sys-font-weight-bold);
+
+    &--peligro {
+      color: var(--mlt-sys-tono-peligro-texto);
+    }
+
+    &--acento {
+      color: var(--mlt-sys-tono-acento-texto);
+    }
+  }
+
+  &__nota {
+    margin: var(--mlt-sys-margin-2) 0 0;
+    color: var(--ficha-fila-nota-color);
+    font-size: var(--ficha-fila-nota-font-size);
+  }
+
+  &__contenido {
+    padding: var(--ficha-fila-padding-vertical) var(--ficha-fila-padding-horizontal);
+  }
+}

@@ -1,12 +1,19 @@
-// Los campos de una entidad en una tabla. La tabla la pinta `mlt-tabla`.
+// Los campos o las relaciones de una entidad en una tabla. La tabla la pinta `mlt-tabla`.
 :host {
   display: block;
 }
 
 .c-campos {
   // Tokens de diseño
-  --campos-celda-padding: var(--mlt-sys-padding-3); // más compacta que la de las listas, para que quepa junto a las operaciones de la ficha
+  --campos-celda-padding: var(--mlt-sys-padding-3); // más compacta que la de las listas
+  --campos-columna-nombre-ancho: 10rem; // las dos primeras columnas, iguales en la tabla de campos y en la de relaciones
+  --campos-columna-tipo-ancho: 15rem;
 
-  // Propiedades CSS: el bloque es la `mlt-tabla`, de la que redefine un token de diseño
+  // Propiedades CSS: el bloque es la `mlt-tabla`, de la que redefine tokens de diseño
   --tabla-celda-padding: var(--campos-celda-padding);
+  --tabla-border-color: var(--mlt-sys-color-pizarra-8);
+  --tabla-cabecera-font-weight: var(--mlt-sys-font-weight-normal);
+  --tabla-cabecera-letter-spacing: var(--mlt-sys-letter-spacing-normal);
+  --tabla-cabecera-text-transform: none;
+  --tabla-ultima-fila-border-width: 0;
 }

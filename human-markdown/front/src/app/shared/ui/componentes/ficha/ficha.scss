@@ -1,0 +1,47 @@
+// Un panel con banda y filas etiquetadas: la misma anatomía que la ficha de una operación. El bloque está en el host de
+// `mlt-tarjeta`: la caja la dibuja la tarjeta y aquí se redefinen sus tokens de diseño.
+:host {
+  display: block;
+}
+
+.c-ficha {
+  // Tokens de diseño
+  --ficha-padding-vertical: var(--mlt-sys-padding-6);
+  --ficha-padding-horizontal: var(--mlt-sys-padding-8);
+  --ficha-font-size: var(--mlt-sys-font-size-5);
+  --ficha-titulo-font-size: var(--mlt-sys-font-size-7);
+  --ficha-resumen-font-size: var(--mlt-sys-font-size-3);
+  --ficha-resumen-color: var(--mlt-sys-color-pizarra-5);
+  --ficha-banda-fondo: var(--mlt-sys-color-pizarra-9);
+
+  // Los chips de dentro se ven como texto: sin caja ni flecha, y los enlaces subrayados
+  --chip-sobrio-caja: transparent;
+  --chip-sobrio-padding: 0;
+  --chip-sobrio-font-weight: var(--mlt-sys-font-weight-normal);
+  --chip-sobrio-icono: none;
+  --chip-sobrio-enlace-color: var(--mlt-sys-tono-acento-texto);
+  --chip-sobrio-enlace-font-size: var(--ficha-font-size);
+  --chip-sobrio-enlace-decoration: underline;
+  --chip-sobrio-overflow: visible;
+
+  --tarjeta-padding: 0;
+  --tarjeta-sombra: none;
+
+  font-size: var(--ficha-font-size);
+
+  &__banda {
+    padding: var(--ficha-padding-vertical) var(--ficha-padding-horizontal);
+    border-radius: var(--mlt-sys-border-radius-6) var(--mlt-sys-border-radius-6) 0 0;
+    background: var(--ficha-banda-fondo);
+  }
+
+  &__titulo {
+    font-size: var(--ficha-titulo-font-size);
+    font-weight: var(--mlt-sys-font-weight-bold);
+  }
+
+  &__resumen {
+    color: var(--ficha-resumen-color);
+    font-size: var(--ficha-resumen-font-size);
+  }
+}

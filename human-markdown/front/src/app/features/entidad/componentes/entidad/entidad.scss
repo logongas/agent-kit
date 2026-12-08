@@ -1,7 +1,6 @@
-// La ficha de una entidad: un panel blanco con su cabecera y dos pestañas debajo (datos en gris claro y
+// La ficha de una entidad: un panel blanco con su cabecera y dos pestañas debajo (datos y
 // operaciones). Es el `.card.det` del prototipo. El resumido es solo su chip.
 // El bloque es el host (`mlt-entidad`), por eso los tokens van en :host y un padre (el diálogo) puede redefinirlos.
-@use '@angular/material' as mat;
 
 :host {
   // Tokens de diseño
@@ -15,11 +14,9 @@
   --ficha-entidad-cabecera-padding-top: var(--mlt-sys-padding-7);
   --ficha-entidad-cabecera-padding-bottom: var(--mlt-sys-padding-6);
   --ficha-entidad-cabecera-padding-horizontal: var(--mlt-sys-padding-9);
-  --ficha-entidad-datos-background: var(--mlt-sys-color-pizarra-9);
   --ficha-entidad-datos-padding-top: var(--mlt-sys-padding-8);
   --ficha-entidad-datos-padding-bottom: var(--mlt-sys-padding-11);
-  --ficha-entidad-datos-padding-horizontal: var(--mlt-sys-padding-6);
-  --ficha-entidad-acciones-padding-horizontal: var(--mlt-sys-padding-9);
+  --ficha-entidad-panel-padding-horizontal: var(--mlt-sys-padding-9);
   --ficha-entidad-intro-font-size: var(--mlt-sys-font-size-7);
 
   // Propiedades CSS
@@ -28,7 +25,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden; // recorta el gris de los datos con el radio del marco
+  overflow: hidden; // recorta el contenido con el radio del marco
   border: var(--ficha-entidad-marco-borde-ancho) solid var(--ficha-entidad-borde-color);
   border-radius: var(--ficha-entidad-border-radius);
   background: var(--ficha-entidad-background);
@@ -69,15 +66,11 @@
   }
 
   &__datos {
-    padding: var(--ficha-entidad-datos-padding-top) var(--ficha-entidad-datos-padding-horizontal) var(--ficha-entidad-datos-padding-bottom);
-    background: var(--ficha-entidad-datos-background);
-
-    // La tabla de Material es blanca en el resto de la app (ADR-02); aquí se ve el gris de la columna
-    @include mat.table-overrides((background-color: transparent));
+    padding: var(--ficha-entidad-datos-padding-top) var(--ficha-entidad-panel-padding-horizontal) var(--ficha-entidad-datos-padding-bottom);
   }
 
   &__acciones {
-    padding: var(--ficha-entidad-datos-padding-top) var(--ficha-entidad-acciones-padding-horizontal) var(--ficha-entidad-datos-padding-bottom);
+    padding: var(--ficha-entidad-datos-padding-top) var(--ficha-entidad-panel-padding-horizontal) var(--ficha-entidad-datos-padding-bottom);
 
     // «Otras operaciones» se separa más que las tarjetas entre sí, para que se vea que empieza otro grupo
     > mlt-etiqueta-seccion {

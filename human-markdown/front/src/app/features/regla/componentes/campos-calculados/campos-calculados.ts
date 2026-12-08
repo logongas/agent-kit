@@ -1,4 +1,4 @@
-import { Component, computed, forwardRef, inject } from '@angular/core';
+import { booleanAttribute, Component, computed, forwardRef, inject, input } from '@angular/core';
 
 import { SpecService } from '../../../../core/spec/spec.service';
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
@@ -19,6 +19,9 @@ import { ReglaDonde } from '../regla-donde/regla-donde';
 })
 export class CamposCalculados extends ArtefactosRegla {
   private readonly spec = inject(SpecService);
+
+  /** Dentro de la ficha de una entidad: menos columnas, con los ejemplos debajo del texto. */
+  readonly enFicha = input(false, { transform: booleanAttribute });
 
   /** El campo que calcula cada regla (por su id), para su chip. */
   protected readonly campos = computed(

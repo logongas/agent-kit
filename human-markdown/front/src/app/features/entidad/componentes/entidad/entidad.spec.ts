@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { SpecJson } from '../../../../api/spec/spec.model';
+import { FlashService } from '../../../../core/navegacion/flash.service';
 import { contextoDe } from '../../../../core/peticion/peticion';
 import { RevisionService } from '../../../../core/revision/revision.service';
 import { Especificacion } from '../../../../core/spec/modelo';
@@ -81,8 +82,8 @@ describe('EntidadArtefacto', () => {
   }
 
   const raiz = (f: { nativeElement: unknown }) => f.nativeElement as HTMLElement;
-  /** Las filas de la tabla de campos (las reglas van en sus propias tablas, debajo). */
-  const filas = (f: { nativeElement: unknown }) => Array.from(raiz(f).querySelectorAll('.c-ficha-entidad__datos > mlt-campos tr.c-tabla__fila'));
+  /** Las filas del panel de campos: las de los campos y después las de las relaciones. */
+  const filas = (f: { nativeElement: unknown }) => Array.from(raiz(f).querySelectorAll('.c-ficha-entidad__campos tr.c-tabla__fila'));
   const celdas = (fila: Element) => Array.from(fila.querySelectorAll('td')).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
 
   it('se crea', async () => {
@@ -161,14 +162,14 @@ describe('EntidadArtefacto', () => {
     expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Lista de Movimientos');
     expect(enlace.getAttribute('href')).toBe('/entidades/Movimiento');
     expect(relacion.classList.contains('c-ficha-entidad__fila--relacion')).toBe(true);
-    expect(relacion.querySelector('mlt-nota')!.textContent!.trim()).toBe('0 o más');
+    expect(celdas(relacion)[2]).toBe('0 o más');
     expect(filas(fixture)[0].classList.contains('c-ficha-entidad__fila--relacion')).toBe(false);
   });
 
   it('una relación a uno pinta el destino y «obligatorio»', async () => {
     const relacion = filas(await crear())[4];
     expect(relacion.querySelector('mlt-entidad a .c-chip-resumido__texto')!.textContent).toBe('Banco');
-    expect(relacion.querySelector('mlt-nota')!.textContent!.trim()).toBe('obligatorio');
+    expect(celdas(relacion)[2]).toBe('obligatorio');
   });
 
   it('diagrama hace que las relaciones enlacen a /diagramas-entidades/<diagrama>?entidad=<destino>', async () => {
@@ -177,39 +178,60 @@ describe('EntidadArtefacto', () => {
     expect(filas(fixture)[1].querySelector('a')!.getAttribute('href')).toBe('/estados/Cuenta');
   });
 
-  it('pinta los grupos de restricciones y de cálculos', async () => {
+  const textos = (f: { nativeElement: unknown }, selector: string) => Array.from(raiz(f).querySelectorAll(selector)).map((e) => e.textContent!.trim());
+
+  it('pinta un panel de campos y otro de reglas, con sus filas y lo que hay en cada uno', async () => {
     const fixture = await crear();
-    const grupos = Array.from(raiz(fixture).querySelectorAll('.c-ficha-entidad__datos .c-ficha-entidad__reglas'));
-    expect(grupos.length).toBe(2);
-    expect(grupos[0].querySelector('mlt-etiqueta-seccion')!.textContent).toContain('Siempre se cumple');
-    expect(grupos[0].querySelector('mlt-etiqueta-seccion')!.textContent).toContain('en todas sus acciones');
-    expect(Array.from(grupos[0].querySelectorAll('mlt-restricciones tr[id]')).map((f) => f.getAttribute('id'))).toEqual(['RES-01']);
-    expect(grupos[0].querySelector('mlt-restricciones mlt-revision-check')).not.toBeNull();
-    expect(grupos[1].querySelector('mlt-etiqueta-seccion')!.textContent).toContain('Lo calcula el sistema');
-    expect(Array.from(grupos[1].querySelectorAll('mlt-campos-calculados tr[id]')).map((f) => f.getAttribute('id'))).toEqual(['CC-01']);
+    expect(textos(fixture, '.c-ficha-entidad__datos .c-ficha__titulo')).toEqual(['Campos', 'Reglas']);
+    expect(textos(fixture, '.c-ficha-entidad__datos .c-ficha__resumen')).toEqual(['3 campos · 2 relaciones', '1 restricción · 1 cálculo']);
+    expect(textos(fixture, '.c-ficha-entidad__datos .c-ficha-fila__rotulo')).toEqual(['Campos', 'Relaciones', 'Siempre se cumple', 'Lo calcula el sistema']);
+  });
+
+  it('el panel de reglas lleva las restricciones y los cálculos en formato de ficha', async () => {
+    const fixture = await crear();
+    const reglas = raiz(fixture).querySelector('.c-ficha-entidad__reglas')!;
+    expect(Array.from(reglas.querySelectorAll('mlt-restricciones tr[id]')).map((f) => f.getAttribute('id'))).toEqual(['RES-01']);
+    expect(Array.from(reglas.querySelectorAll('mlt-campos-calculados tr[id]')).map((f) => f.getAttribute('id'))).toEqual(['CC-01']);
+    expect(reglas.querySelector('mlt-restricciones .c-restricciones--ficha')).not.toBeNull();
+    expect(reglas.querySelector('mlt-campos-calculados .c-campos-calculados--ficha')).not.toBeNull();
+    expect(reglas.querySelector('mlt-restricciones mlt-revision-check')).not.toBeNull();
     expect(raiz(fixture).querySelector('.c-ficha-entidad__datos mlt-regla-donde')).toBeNull();
   });
 
-  it('una entidad sin restricciones ni cálculos no pinta esos grupos', async () => {
+  it('una entidad sin relaciones, restricciones ni cálculos no pinta esas filas ni el panel de reglas', async () => {
     const fixture = await crear('Movimiento');
+    expect(textos(fixture, '.c-ficha-entidad__datos .c-ficha-fila__rotulo')).toEqual(['Campos']);
+    expect(textos(fixture, '.c-ficha-entidad__datos .c-ficha__resumen')).toEqual(['1 campo']);
     expect(raiz(fixture).querySelector('.c-ficha-entidad__reglas')).toBeNull();
-    expect(raiz(fixture).querySelector('mlt-restricciones')).toBeNull();
-    expect(raiz(fixture).querySelector('mlt-campos-calculados')).toBeNull();
-    expect(raiz(fixture).textContent).not.toContain('Siempre se cumple');
-    expect(raiz(fixture).textContent).not.toContain('Lo calcula el sistema');
     expect(filas(fixture).length).toBe(1);
+  });
+
+  it('una entidad sin campos ni relaciones no pinta el panel de campos', async () => {
+    expect(raiz(await crear('Banco')).querySelector('.c-ficha-entidad__campos')).toBeNull();
   });
 
   it('el panel derecho tiene data-ask de las acciones', async () => {
     expect(raiz(await crear()).querySelector('.c-ficha-entidad__acciones')!.getAttribute('data-ask')).toBe('acciones de Cuenta');
   });
 
-  it('pinta las cuatro operaciones básicas, en orden y sin id', async () => {
+  it('pinta las cuatro operaciones básicas, en orden, y las permitidas con su id', async () => {
     const fixture = await crear();
     const basicas = Array.from(raiz(fixture).querySelectorAll('.c-ficha-entidad__acciones mlt-operacion'));
     expect(basicas.length).toBe(5);
     expect(basicas.slice(0, 4).map((o) => o.querySelector('.c-operacion__titulo')!.textContent!.trim())).toEqual(['Crear', 'Leer', 'Modificar', 'Borrar']);
-    expect(raiz(fixture).querySelector('.c-ficha-entidad__acciones mlt-tarjeta[id]')).toBeNull();
+    const ids = Array.from(raiz(fixture).querySelectorAll('.c-ficha-entidad__acciones mlt-tarjeta[id]')).map((t) => t.getAttribute('id'));
+    expect(ids).toEqual(['Cuenta.Crear', 'Cuenta.Cerrar']);
+  });
+
+  it('abre en los datos y, si se llega a una operación, abre su pestaña y la destaca', async () => {
+    const destacar = vi.spyOn(TestBed.inject(FlashService), 'destacar').mockImplementation(() => undefined);
+    const activa = (f: { nativeElement: unknown }) => raiz(f).querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim();
+    expect(activa(await crear())).toBe('Datos');
+    expect(destacar).not.toHaveBeenCalled();
+
+    const fixture = await crear('Cuenta', { operacion: 'Cerrar' });
+    expect(activa(fixture)).toContain('Operaciones');
+    expect(destacar).toHaveBeenCalledWith('Cuenta.Cerrar');
   });
 
   it('las no permitidas (declaradas con «no» o implícitas) salen como no permitidas', async () => {

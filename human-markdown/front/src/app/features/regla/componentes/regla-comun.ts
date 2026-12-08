@@ -16,8 +16,8 @@ export interface CabeceraReglas {
 export const CABECERAS_REGLAS: Record<TipoCabeceraRegla, CabeceraReglas> = {
   val: { titulo: 'Antes comprueba', nota: 'si algo falla, no cambia nada y se ve el mensaje', tono: 'peligro' },
   rn: { titulo: 'Después hace', nota: 'automáticamente, una vez aceptada', tono: 'acento' },
-  res: { titulo: '🔒 Siempre se cumple', nota: 'en todas sus acciones', tono: 'neutro' },
-  cc: { titulo: '🧮 Lo calcula el sistema', nota: 'nadie lo escribe', tono: 'neutro' },
+  res: { titulo: 'Siempre se cumple', nota: 'en todas sus acciones', tono: 'peligro' },
+  cc: { titulo: 'Lo calcula el sistema', nota: 'nadie lo escribe', tono: 'acento' },
 };
 
 /** El `data-ask` de una regla: «validación VAL-04 «Hay saldo»». */

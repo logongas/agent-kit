@@ -1,0 +1,9 @@
+<mlt-tarjeta class="c-ficha">
+  <div class="c-ficha__banda l-extremo">
+    <b class="c-ficha__titulo l-extremo__area-izquierda">{{ titulo() }}</b>
+    @if (resumen()) {
+      <span class="c-ficha__resumen l-extremo__area-derecha">{{ resumen() }}</span>
+    }
+  </div>
+  <ng-content />
+</mlt-tarjeta>
