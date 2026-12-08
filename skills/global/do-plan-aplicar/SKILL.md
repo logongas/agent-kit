@@ -1,6 +1,6 @@
 ---
 name: do-plan-aplicar
-description: Aplica un plan guardado en la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans), en AAAAMMDD-HHMMSS-n-slug/ (o el antiguo AAAA-MM-DD-slug/), sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su título y su description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Si el plan tiene tareas con check (- [ ]), hace cada una pendiente en un subagente, sin reintentos, y la marca con ✅ si acaba bien o con ❌ si acaba mal; si alguna queda en ❌ (también si ya lo estaba al empezar) se para y no hace nada más. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
+description: Aplica un plan guardado en la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans), en AAAAMMDD-HHMMSS-n-slug/ (o el antiguo AAAA-MM-DD-slug/), sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su título y su description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Si el plan tiene tareas con check (- [ ]), hace cada una pendiente en un subagente, sin reintentos, y la marca con ✅ si acaba bien o con ❌ si acaba mal; si alguna queda en ❌ (también si ya lo estaba al empezar) se para y no hace nada más. Si las tareas están repartidas en fases (tareas-001.md, tareas-002.md...), las aplica todas seguidas en orden, actualizando la wiki al acabar cada una. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
 argument-hint: "[ruta del plan .md, carpeta del proyecto o slug]"
 ---
 
@@ -101,6 +101,16 @@ Si ya es Sonnet, no se pregunta nada.
   leer la cadena, ni aplicar nada, ni actualizar la documentación. Solo se
   dice qué tareas están en ❌ (fichero y texto) y que, para seguir, hay que
   arreglar lo que falla y volver a dejarlas como `- [ ]`.
+- **Ofrecer ver el progreso**, solo si el plan o sus partes tienen checks **y
+  te ha lanzado la persona directamente**. Si eres un subagente (otro agente te
+  ha encargado aplicar el plan), ni se pregunta ni se lanza. Preguntar con
+  **`AskUserQuestion`**:
+
+  > ¿Abro agent-progress para seguir el progreso del plan?
+
+  Opciones: «Sí, abrirlo (Recomendado)» y «No». Con el sí, seguir el skill
+  `do-agent-progress` con este plan. Con el no, o si no se puede abrir, se
+  aplica el plan igual.
 - **Se aplica el plan que se pida, sea de la clase que sea**: saber si un plan
   se puede aplicar es cosa del usuario.
 - **Leer la cadena entera**: `planes.py cadena <plan>` y leer cada fichero de
@@ -176,6 +186,23 @@ las de cada parte, de `001` en adelante), sin tocar las que están en ✅:
 Si el plan no tiene checks, se aplica como hasta ahora, sin subagentes
 obligatorios.
 
+### Fases
+
+Si los checks están en las partes del plan (`tareas-001.md`, `tareas-002.md`...),
+cada parte es una **fase**. Se aplican todas en la misma ejecución, en el orden
+de su número y sin preguntar entre una y otra. Por cada fase:
+
+1. Hacer sus tareas pendientes, como dice «Tareas con check».
+2. Con todas en ✅, **actualizar la documentación de esa fase** (paso 4) antes
+   de empezar la siguiente.
+
+Una tarea en ❌ para todo: ni el resto de la fase, ni su documentación, ni las
+fases siguientes.
+
+Al retomar un plan empezado, las fases con todo en ✅ no se repiten. Si a la
+última de ellas le falta la documentación (la sesión se cortó antes), se
+actualiza antes de seguir.
+
 ## 4. Actualizar la documentación
 
 Es el último paso de aplicar un plan, siempre, aunque el plan no lo pida: la
@@ -240,8 +267,10 @@ entre sí ni con el código, que `index.md` tenga todas las páginas con su
 `description`, que los ADR se citen con su número y que no haya enlaces rotos
 ni menciones a `<planes>/`.
 
-**Si el plan se aplica por partes** (varias sesiones o commits), cada parte
-actualiza así la documentación de lo que deja hecho: no se espera al final.
+**Si el plan tiene fases o se aplica por partes** (varias sesiones o commits),
+cada una actualiza así la documentación de lo que deja hecho: no se espera al
+final. Con fases, un subagente por fase, al que se le dice cuál se ha aplicado
+y que no documente lo de las siguientes.
 Si el subagente no ha cambiado nada, se dice en el resumen.
 
 ## 5. Al terminar
@@ -253,6 +282,6 @@ Resumen breve:
   han reescrito.
 - Lo que no se ha podido hacer o se ha hecho distinto del plan, y por qué. Si
   el plan tiene checks, cuántas tareas han acabado en ✅ y cuáles quedan
-  pendientes.
+  pendientes; con fases, cuáles han quedado terminadas.
 - Lo que se haya visto fuera de alcance que convendría hacer otro día.
 - Si se han cambiado muchas cosas, sugerir commit.

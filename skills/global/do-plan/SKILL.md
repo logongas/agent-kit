@@ -1,6 +1,6 @@
 ---
 name: do-plan
-description: Modo de planificación y reflexión en solo lectura. No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica nada. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAAMMDD-HHMMSS-n-slug/ (n, el número del issue si se está en su rama, o 0), con cabecera YAML y sources hacia el plan del que parte, y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
+description: Modo de planificación y reflexión en solo lectura. No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica nada. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAAMMDD-HHMMSS-n-slug/ (n, el número del issue si se está en su rama, o 0), con cabecera YAML y sources hacia el plan del que parte (si las tareas son muchas propone, o hace si se le pide, repartirlas en fases numeradas), y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
 argument-hint: "[qué se quiere planificar o pensar]"
 disable-model-invocation: true
 hooks:
@@ -255,8 +255,8 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   cuerpo. El plan se queda con el esqueleto (intención, contexto, decisiones,
   documentación, dudas, descartado, fuera de alcance) y, en el cuerpo, un
   enlace a cada parte, en orden, con una línea de lo que contiene. Si el
-  plan tiene tareas con check (ver abajo), los checks van en las partes y no
-  se repiten en el plan.
+  plan tiene tareas con check (ver abajo), las partes son **fases** (ver
+  «Fases»).
 - **Plan, parte o anexo** lo decide solo dónde está el fichero y cómo se
   llama: un `.md` directamente en la carpeta del proyecto es un plan, salvo que
   se llame como otro plan seguido de un guion y tres cifras, que es una parte de ese plan;
@@ -268,6 +268,8 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   hacer, sobre qué y cómo se sabe que está hecho. Si necesita más detalle que
   una línea, se pone debajo, sangrado, o en un anexo enlazado. Los checks se
   escriben siempre sin marcar.
+- **Fases**, si las tareas son muchas: las partes de un plan con checks (ver
+  «Fases»).
 - **Cabecera YAML**: todo plan y todo anexo empieza por esta cabecera, con el
   mismo formato que las páginas de la wiki, y nada más (salvo en una
   especificación de human-markdown, ver abajo):
@@ -348,6 +350,34 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   ejecutarlo. Si después el usuario pide cambios al plan, se actualiza el mismo
   fichero; si pide ejecutarlo, eso ya es salir de `/do-plan`: recordarle que
   abra una sesión nueva y lance `/do-plan-aplicar`.
+
+### Fases
+
+Una fase es una parte de un plan que tiene tareas con check: `tareas.md` →
+`tareas-001.md`, `tareas-002.md`... El número es el orden en que se aplican.
+
+- **Cuándo**: cuando el usuario lo pida o cuando las tareas sean muchas (más de
+  unas diez) o formen bloques claramente separados. En el segundo caso se
+  propone con `AskUserQuestion`, diciendo qué fases saldrían y qué deja hecho
+  cada una, y no se reparte sin que lo acepte. Se pregunta antes de ofrecer
+  guardar.
+- **Cada fase deja todo funcionando**: al acabarla, el proyecto compila, pasa
+  sus tests y se puede usar, aunque falten las siguientes (en un plan que no es
+  técnico, deja algo completo y utilizable). Si un corte no lo cumple, las
+  tareas se agrupan de otra forma. Una fase solo depende de las anteriores.
+- **El fichero de cada fase**: su cabecera YAML (solo `description`), el título
+  `# Fase n · nombre`, una o dos frases con lo que deja hecho y sus tareas con
+  check, en orden. Su **última tarea** es comprobar que todo funciona, diciendo
+  cómo (las órdenes de compilar y probar, lo que haya que mirar).
+- **El plan original** se queda con el esqueleto y, en el cuerpo, la lista
+  numerada de fases, cada una con su enlace y lo que deja hecho. No tiene
+  checks: están todos en las fases y no se repiten.
+- **Documentación**: la sección del plan original dice qué hay que actualizar
+  al acabar cada fase. No es una tarea con check: de la wiki se encarga
+  `/do-plan-aplicar`.
+- **Repartir un plan ya guardado**: si se pide, sus checks se mueven a las
+  fases tal como estén (los marcados siguen marcados) y el original queda como
+  se acaba de decir.
 
 ### El cuerpo depende de lo que se esté haciendo
 
