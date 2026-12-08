@@ -9,9 +9,8 @@ import { VistaPartidaItem } from './vista-partida-item';
   imports: [VistaPartida, VistaPartidaItem],
   template: `
     <mlt-vista-partida [seleccion]="seleccion()">
-      <mlt-vista-partida-item clave="a" titulo="Alfa" sub="Primera" [enlace]="['/x', 'a']" ask="Item A">
+      <mlt-vista-partida-item clave="a" titulo="Alfa" [enlace]="['/x', 'a']" ask="Item A">
         <span progreso class="prog">3/4</span>
-        <b class="extra">REF</b>
       </mlt-vista-partida-item>
       <mlt-vista-partida-item clave="b" titulo="Beta" [enlace]="['/x', 'b']" />
       <p class="panel">Panel</p>
@@ -59,23 +58,20 @@ describe('VistaPartidaItem', () => {
     expect(items().some((i) => i.classList.contains('c-vista-partida-item--activo'))).toBe(false);
   });
 
-  it('pinta título, sub, clave, enlace y ask', async () => {
+  it('pinta título, clave, enlace y ask', async () => {
     const { items } = await crear();
     const [a, b] = items();
     expect(a.querySelector('.c-vista-partida-item__titulo')?.textContent).toBe('Alfa');
-    expect(a.querySelector('small')?.textContent).toBe('Primera');
     expect(a.getAttribute('data-key')).toBe('a');
     expect(a.getAttribute('href')).toBe('/x/a');
     expect(a.getAttribute('data-ask')).toBe('Item A');
-    expect(b.querySelector('small')).toBeNull();
     expect(b.hasAttribute('data-ask')).toBe(false);
   });
 
-  it('proyecta el progreso y el contenido extra dentro del item, y el resto en el panel', async () => {
+  it('proyecta el progreso dentro del item, y el resto en el panel', async () => {
     const { raiz, items } = await crear();
     const [a] = items();
     expect(a.querySelector('.prog')?.textContent).toBe('3/4');
-    expect(a.querySelector('.extra')?.textContent).toBe('REF');
     const lista = raiz.querySelector('.l-vista-partida__area-lista');
     const panel = raiz.querySelector('.l-vista-partida__area-panel');
     expect(lista?.querySelectorAll('a.c-vista-partida-item').length).toBe(2);
@@ -83,15 +79,9 @@ describe('VistaPartidaItem', () => {
     expect(lista?.querySelector('.panel')).toBeNull();
   });
 
-  it('el DOM va en orden: contenido proyectado por defecto, título, [progreso] y sub', async () => {
+  it('el título va antes que el progreso, los dos hijos directos del enlace', async () => {
     const { items } = await crear();
     const [a] = items();
-    const orden = ['.extra', '.c-vista-partida-item__titulo', '.prog', '.c-vista-partida-item__sub'].map((s) => a.querySelector(s)!);
-    expect(orden.every((e) => e !== null)).toBe(true);
-    for (let i = 0; i < orden.length - 1; i++) {
-      expect(orden[i].compareDocumentPosition(orden[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
-    // Todos son hijos directos del enlace.
-    expect(orden.every((e) => e.parentElement === a)).toBe(true);
+    expect(Array.from(a.children).map((e) => e.className)).toEqual(['c-vista-partida-item__titulo', 'prog']);
   });
 });

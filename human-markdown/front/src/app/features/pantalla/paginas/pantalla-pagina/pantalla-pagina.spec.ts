@@ -94,13 +94,12 @@ describe('PantallaPagina', () => {
     const fixture = await crear('P-01');
     const lista = items(fixture);
     expect(lista.map((i) => i.querySelector('.c-vista-partida-item__titulo')!.textContent)).toEqual(['Mis cuentas', 'Detalle']);
-    expect(lista.map((i) => i.querySelector('.c-vista-partida-item__sub')!.textContent)).toEqual(['CU-01', 'ningún caso de uso']);
   });
 
-  it('cada elemento lleva el chip del tipo con el id y el progreso', async () => {
+  it('cada elemento lleva su progreso, sin chip', async () => {
     const fixture = await crear('P-01');
     const lista = items(fixture);
-    expect(lista.map((i) => i.querySelector('mlt-chip-tipo')!.textContent!.trim())).toEqual(['P-01', 'P-02']);
+    expect(lista.some((i) => i.querySelector('mlt-chip-tipo'))).toBe(false);
     expect(lista.every((i) => i.querySelector('mlt-revision-progreso') !== null)).toBe(true);
   });
 

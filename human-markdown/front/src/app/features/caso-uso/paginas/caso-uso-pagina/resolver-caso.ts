@@ -34,8 +34,3 @@ export function resolverCaso(m: Especificacion, id: string | null | undefined, p
 
   return { caso: m.casos[0], pestana: deUrl, destacar: null };
 }
-
-/** «5 pasos · 2 alternativas · 3 escenarios». */
-export function resumenDeCaso(m: Especificacion, c: CasoUso): string {
-  return [cuantos(c.pasos.length, 'paso'), cuantos(c.alternativas.length, 'alternativa'), cuantos(m.escenariosDe(c.id).length, 'escenario')].join(' · ');
-}

@@ -81,7 +81,6 @@ describe('ActorPagina', () => {
     const fixture = await crear('Gestor');
     const lista = items(fixture);
     expect(lista.map((i) => i.querySelector('.c-vista-partida-item__titulo')!.textContent)).toEqual(['Cliente', 'Gestor', 'Pasarela']);
-    expect(lista.map((i) => i.querySelector('.c-vista-partida-item__sub')!.textContent)).toEqual(['1 caso de uso', '1 operación', 'sin casos de uso']);
   });
 
   it('los enlaces de la lista van a /actores/<nombre>', async () => {

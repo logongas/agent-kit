@@ -112,7 +112,6 @@ describe('DiagramaEntidadPagina', () => {
     const fixture = await crear();
     const lista = items(fixture);
     expect(lista.map((i) => i.querySelector('.c-vista-partida-item__titulo')!.textContent)).toEqual(['Núcleo', 'Aparte']);
-    expect(lista.map((i) => i.querySelector('.c-vista-partida-item__sub')!.textContent)).toEqual(['2 entidades', '1 entidad']);
   });
 
   it('cada elemento de la lista lleva data-ask con el nombre del diagrama entre comillas «»', async () => {

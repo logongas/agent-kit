@@ -1,7 +1,6 @@
 import { Component, computed, effect, inject, input } from '@angular/core';
 
 import { FlashService } from '../../../../core/navegacion/flash.service';
-import { cuantos } from '../../../../core/spec/referencias';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { CabeceraPanel } from '../../../../shared/common/cabecera-panel/cabecera-panel';
 import { RevisionProgreso } from '../../../../shared/common/revision-progreso/revision-progreso';
@@ -26,7 +25,6 @@ export class RequisitoPagina {
   /** Una prioridad (`imprescindible`) o un `R-nn`; sin segmento llega `undefined`. */
   readonly id = input<string>();
 
-  protected readonly cuantos = cuantos;
   protected readonly grupos = computed(() => gruposDePrioridad(this.spec.m));
   protected readonly resolucion = computed(() => resolverPrioridad(this.spec.m, this.id()));
   protected readonly sinCubrir = computed(() => this.spec.m.requisitosSinCubrir().length);

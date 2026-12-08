@@ -41,14 +41,8 @@ describe('gruposDeReglas', () => {
     expect(gruposDeReglas(m).map((g) => g.tipo)).toEqual(['VAL', 'RN', 'RES', 'CC', 'RUI']);
   });
 
-  it('cada grupo trae su nombre y lo que significa', () => {
-    expect(gruposDeReglas(m).map((g) => [g.nombre, g.que])).toEqual([
-      ['Validaciones', 'se comprueban antes; si fallan, no cambia nada'],
-      ['Reglas de negocio', 'lo que el sistema hace después'],
-      ['Restricciones', 'se cumplen siempre'],
-      ['Campos calculados', 'los pone el sistema'],
-      ['Reglas de pantalla', 'solo cambian lo que se ve'],
-    ]);
+  it('cada grupo trae su nombre', () => {
+    expect(gruposDeReglas(m).map((g) => g.nombre)).toEqual(['Validaciones', 'Reglas de negocio', 'Restricciones', 'Campos calculados', 'Reglas de pantalla']);
   });
 
   it('cada grupo trae las reglas de su tipo', () => {

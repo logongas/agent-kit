@@ -87,7 +87,6 @@ describe('EntidadPagina', () => {
     const fixture = await crear('Cuenta');
     const lista = items(fixture);
     expect(lista.map((i) => i.querySelector('.c-vista-partida-item__titulo')!.textContent)).toEqual(['Cuenta', 'Movimiento']);
-    expect(lista.map((i) => i.querySelector('.c-vista-partida-item__sub')!.textContent)).toEqual(['2 campos · 1 operación', '1 campo · 0 operaciones']);
   });
 
   it('los enlaces de la lista van a /entidades/<nombre>', async () => {

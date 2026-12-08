@@ -215,8 +215,6 @@ export interface DiagramaVista {
   /** Los declarados que no existen. */
   faltan: string[];
   completo: boolean;
-  /** «3 entidades», «1 pantalla». */
-  sub: string;
 }
 
 /** Dónde vive una regla: «Transferencia › Enviar», «Cuenta» o «P-04». */
@@ -551,12 +549,12 @@ export class Especificacion {
     const todos = tipo === 'entidades' ? this.entidades.map((e) => e.nombre) : this.breadboard().map((p) => p.id);
     const declarados = this.diagramas[tipo];
     if (!declarados.length) {
-      return [{ nombre: `Todas las ${varios}`, items: todos, faltan: [], completo: true, sub: cuantos(todos.length, uno, varios) }];
+      return [{ nombre: `Todas las ${varios}`, items: todos, faltan: [], completo: true }];
     }
     const conocidos = new Set(todos);
     return declarados.map((d) => {
       const items = d.items.filter((x) => conocidos.has(x));
-      return { nombre: d.nombre, items, faltan: d.items.filter((x) => !conocidos.has(x)), completo: false, sub: cuantos(items.length, uno, varios) };
+      return { nombre: d.nombre, items, faltan: d.items.filter((x) => !conocidos.has(x)), completo: false };
     });
   }
 

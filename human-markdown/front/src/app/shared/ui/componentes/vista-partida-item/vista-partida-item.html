@@ -6,10 +6,6 @@
   [attr.data-key]="clave()"
   [attr.data-ask]="ask()"
 >
-  <ng-content />
   <span class="c-vista-partida-item__titulo">{{ titulo() }}</span>
   <ng-content select="[progreso]" />
-  @if (sub()) {
-    <small class="c-vista-partida-item__sub">{{ sub() }}</small>
-  }
 </a>

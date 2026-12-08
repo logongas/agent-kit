@@ -1,0 +1,13 @@
+// El marco de la lista (el aspecto no puede ir en la hoja del layout): una sola tarjeta con los elementos dentro.
+.c-vista-partida-lista {
+  // Tokens de diseño
+  --vista-partida-lista-fondo: var(--mlt-sys-color-blanco-9);
+  --vista-partida-lista-borde: var(--mlt-sys-border-width-fino) solid var(--mlt-sys-color-pizarra-8);
+  --vista-partida-lista-border-radius: var(--mlt-sys-border-radius-6);
+  --vista-partida-lista-padding: var(--mlt-sys-padding-4);
+
+  padding: var(--vista-partida-lista-padding);
+  border: var(--vista-partida-lista-borde);
+  border-radius: var(--vista-partida-lista-border-radius);
+  background: var(--vista-partida-lista-fondo);
+}

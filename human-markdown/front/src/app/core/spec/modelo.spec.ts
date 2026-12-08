@@ -484,19 +484,19 @@ describe('Especificacion · diagramasDe', () => {
   it('entidades con diagramas declarados: solo los declarados, con lo que falta', () => {
     const d = crear().diagramasDe('entidades');
     expect(d).toHaveLength(1);
-    expect(d[0]).toEqual({ nombre: 'Cuentas', items: ['Cuenta'], faltan: ['Fantasma'], completo: false, sub: '1 entidad' });
+    expect(d[0]).toEqual({ nombre: 'Cuentas', items: ['Cuenta'], faltan: ['Fantasma'], completo: false });
   });
 
   it('entidades sin diagramas declarados: solo «Todas las entidades»', () => {
     const d = crear((j) => {
       delete j.datos.diagramas;
     }).diagramasDe('entidades');
-    expect(d).toEqual([{ nombre: 'Todas las entidades', items: ['Cuenta', 'Transferencia'], faltan: [], completo: true, sub: '2 entidades' }]);
+    expect(d).toEqual([{ nombre: 'Todas las entidades', items: ['Cuenta', 'Transferencia'], faltan: [], completo: true }]);
   });
 
   it('pantallas sin declarar: «Todas las pantallas» con los ids', () => {
     const d = crear().diagramasDe('pantallas');
-    expect(d).toEqual([{ nombre: 'Todas las pantallas', items: ['P-01', 'P-02'], faltan: [], completo: true, sub: '2 pantallas' }]);
+    expect(d).toEqual([{ nombre: 'Todas las pantallas', items: ['P-01', 'P-02'], faltan: [], completo: true }]);
   });
 
   it('pantallas declaradas: se marcan las que faltan', () => {
@@ -504,14 +504,14 @@ describe('Especificacion · diagramasDe', () => {
       j.pantallas.diagramas = [{ nombre: 'Flujo', pantallas: ['P-02', 'P-99'] }];
     }).diagramasDe('pantallas');
     expect(d.map((x) => x.nombre)).toEqual(['Flujo']);
-    expect(d[0]).toMatchObject({ items: ['P-02'], faltan: ['P-99'], completo: false, sub: '1 pantalla' });
+    expect(d[0]).toMatchObject({ items: ['P-02'], faltan: ['P-99'], completo: false });
   });
 
   it('un declarado vacío tiene «0 entidades»', () => {
     const d = crear((j) => {
       j.datos.diagramas = [{ nombre: 'Vacío', entidades: [] }];
     }).diagramasDe('entidades');
-    expect(d[0]).toMatchObject({ items: [], faltan: [], sub: '0 entidades' });
+    expect(d[0]).toMatchObject({ items: [], faltan: [] });
   });
 });
 

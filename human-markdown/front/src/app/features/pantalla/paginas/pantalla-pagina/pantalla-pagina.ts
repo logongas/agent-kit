@@ -10,13 +10,11 @@ import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
 import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partida-item/vista-partida-item';
 import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { VistaPartida } from '../../../../shared/ui/layout/vista-partida/vista-partida';
-import { ChipTipo } from '../../../referencia/componentes/chip-tipo/chip-tipo';
 import { PantallaArtefacto } from '../../componentes/pantalla/pantalla';
-import { resumenDePantalla } from './resumen-pantalla';
 
 /** Vista Pantallas: la lista de pantallas y, a la derecha, la ficha de la elegida (la primera si no hay id o no existe). */
 @Component({
-  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, ChipTipo, PantallaArtefacto, Nota],
+  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, PantallaArtefacto, Nota],
   templateUrl: './pantalla-pagina.html',
 })
 export class PantallaPagina {
@@ -28,8 +26,4 @@ export class PantallaPagina {
   protected readonly activa = computed(() => elegir(this.spec.m.pantallas, this.id(), (p) => p.id));
 
   protected readonly rutaDePantalla = rutaDePantalla;
-
-  protected resumen(p: Pantalla): string {
-    return resumenDePantalla(this.spec.m, p);
-  }
 }

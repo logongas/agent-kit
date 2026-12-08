@@ -1,6 +1,6 @@
 import { SpecJson } from '../../../../api/spec/spec.model';
 import { Especificacion } from '../../../../core/spec/modelo';
-import { resolverCaso, resumenDeCaso } from './resolver-caso';
+import { resolverCaso } from './resolver-caso';
 
 const json: SpecJson = {
   formato: 'human-spec/spec@1',
@@ -97,21 +97,5 @@ describe('resolverCaso', () => {
     const vacio = new Especificacion({ ...json, casosUso: [] });
     expect(resolverCaso(vacio, 'CU-01', null).caso).toBeUndefined();
     expect(resolverCaso(vacio, undefined, null).caso).toBeUndefined();
-  });
-});
-
-describe('resumenDeCaso', () => {
-  const m = new Especificacion(json);
-
-  it('cuenta pasos, alternativas y escenarios en plural', () => {
-    expect(resumenDeCaso(m, m.caso('CU-01')!)).toBe('3 pasos · 1 alternativa · 2 escenarios');
-  });
-
-  it('usa el singular cuando hay uno', () => {
-    expect(resumenDeCaso(m, m.caso('CU-02')!)).toBe('1 paso · 0 alternativas · 1 escenario');
-  });
-
-  it('con cero de todo usa el plural', () => {
-    expect(resumenDeCaso(m, m.caso('CU-03')!)).toBe('0 pasos · 0 alternativas · 0 escenarios');
   });
 });

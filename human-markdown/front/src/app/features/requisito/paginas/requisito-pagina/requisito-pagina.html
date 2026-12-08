@@ -9,7 +9,6 @@
       <mlt-vista-partida-item
         [clave]="g.clave"
         [titulo]="g.nombre"
-        [sub]="cuantos(g.requisitos.length, 'requisito') + ' · ' + g.que"
         [enlace]="['/requisitos', g.clave]"
         [ask]="'requisitos: ' + g.nombre.toLowerCase()"
       >

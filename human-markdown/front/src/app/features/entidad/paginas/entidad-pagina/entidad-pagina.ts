@@ -11,7 +11,6 @@ import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partid
 import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { VistaPartida } from '../../../../shared/ui/layout/vista-partida/vista-partida';
 import { EntidadArtefacto } from '../../componentes/entidad/entidad';
-import { resumenDeEntidad } from './resumen-entidad';
 
 /** Vista Entidades: la lista de entidades y, a la derecha, la ficha de la elegida. */
 @Component({
@@ -30,8 +29,4 @@ export class EntidadPagina {
   protected readonly activa = computed(() => elegir(this.entidades(), this.nombre(), (e) => e.nombre));
 
   protected readonly rutaDeEntidad = rutaDeEntidad;
-
-  protected resumen(entidad: Entidad): string {
-    return resumenDeEntidad(this.spec.m, entidad);
-  }
 }

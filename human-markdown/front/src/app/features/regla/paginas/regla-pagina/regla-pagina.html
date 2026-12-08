@@ -11,12 +11,10 @@
       <mlt-vista-partida-item
         [clave]="g.tipo"
         [titulo]="g.nombre"
-        [sub]="cuantos(g.reglas.length, 'regla') + ' · ' + g.que"
         [enlace]="['/reglas', g.tipo]"
         [ask]="g.nombre.toLowerCase() + ' (' + g.tipo + ')'"
       >
         <mlt-revision-progreso progreso [claves]="idsDe(g)" />
-        <mlt-chip-tipo [tipo]="g.tipo" />
       </mlt-vista-partida-item>
     }
 

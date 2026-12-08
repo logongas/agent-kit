@@ -11,13 +11,12 @@ import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
 import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partida-item/vista-partida-item';
 import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { VistaPartida } from '../../../../shared/ui/layout/vista-partida/vista-partida';
-import { ChipTipo } from '../../../referencia/componentes/chip-tipo/chip-tipo';
 import { CasoUsoArtefacto } from '../../componentes/caso-uso/caso-uso';
-import { PestanaCaso, resolverCaso, resumenDeCaso } from './resolver-caso';
+import { PestanaCaso, resolverCaso } from './resolver-caso';
 
 /** Vista Casos de uso: la lista de casos a la izquierda y el elegido a la derecha, con la pestaña Flujo/Escenarios en la URL. */
 @Component({
-  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, ChipTipo, CasoUsoArtefacto, Nota],
+  imports: [Pagina, Titulo, VistaPartida, VistaPartidaItem, RevisionProgreso, CasoUsoArtefacto, Nota],
   templateUrl: './caso-uso-pagina.html',
 })
 export class CasoUsoPagina {
@@ -36,7 +35,6 @@ export class CasoUsoPagina {
   protected readonly activa = computed(() => this.resolucion().pestana ?? this.recordada());
 
   protected readonly rutaDeCaso = rutaDeCaso;
-  protected readonly resumen = (c: CasoUso) => resumenDeCaso(this.spec.m, c);
 
   constructor() {
     effect(() => {

@@ -7,9 +7,8 @@
   >
   <mlt-vista-partida [seleccion]="resolucion().caso?.id ?? null" ask="lista de casos de uso">
     @for (c of spec.m.casos; track c.id) {
-      <mlt-vista-partida-item [clave]="c.id" [titulo]="c.nombre" [sub]="resumen(c)" [enlace]="rutaDeCaso(c.id, recordada())" [ask]="'caso de uso ' + c.id + ' · ' + c.nombre">
+      <mlt-vista-partida-item [clave]="c.id" [titulo]="c.nombre" [enlace]="rutaDeCaso(c.id, recordada())" [ask]="'caso de uso ' + c.id + ' · ' + c.nombre">
         <mlt-revision-progreso progreso [claves]="[c.id]" />
-        <mlt-chip-tipo tipo="CU">{{ c.id }}</mlt-chip-tipo>
       </mlt-vista-partida-item>
     }
     @if (resolucion().caso; as c) {

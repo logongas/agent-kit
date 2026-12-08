@@ -1,20 +1,19 @@
 import { Especificacion, Regla } from '../../../../core/spec/modelo';
 import { REGLA_TIPOS, TipoRegla } from '../../../../core/spec/referencias';
 
-/** Un tipo de regla con su nombre, qué significa y las reglas que tiene. */
+/** Un tipo de regla con su nombre y las reglas que tiene. */
 export interface GrupoRegla {
   tipo: TipoRegla;
   nombre: string;
-  que: string;
   reglas: Regla[];
 }
 
-const TIPOS: Record<TipoRegla, { nombre: string; que: string }> = {
-  VAL: { nombre: 'Validaciones', que: 'se comprueban antes; si fallan, no cambia nada' },
-  RN: { nombre: 'Reglas de negocio', que: 'lo que el sistema hace después' },
-  RES: { nombre: 'Restricciones', que: 'se cumplen siempre' },
-  CC: { nombre: 'Campos calculados', que: 'los pone el sistema' },
-  RUI: { nombre: 'Reglas de pantalla', que: 'solo cambian lo que se ve' },
+const TIPOS: Record<TipoRegla, { nombre: string }> = {
+  VAL: { nombre: 'Validaciones' },
+  RN: { nombre: 'Reglas de negocio' },
+  RES: { nombre: 'Restricciones' },
+  CC: { nombre: 'Campos calculados' },
+  RUI: { nombre: 'Reglas de pantalla' },
 };
 
 /** Los cinco tipos de regla, en orden, cada uno con sus reglas. */

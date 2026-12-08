@@ -89,9 +89,6 @@ describe('ReglaPagina', () => {
     const fixture = await crear();
     expect(items(fixture).map((a) => a.dataset['key'])).toEqual(['VAL', 'RN', 'RES', 'CC', 'RUI']);
     expect(items(fixture).map((a) => a.getAttribute('href'))).toEqual(['/reglas/VAL', '/reglas/RN', '/reglas/RES', '/reglas/CC', '/reglas/RUI']);
-    expect(items(fixture)[0].querySelector('.c-vista-partida-item__sub')!.textContent).toBe('2 reglas · se comprueban antes; si fallan, no cambia nada');
-    expect(items(fixture)[2].querySelector('.c-vista-partida-item__sub')!.textContent).toBe('1 regla · se cumplen siempre');
-    expect(items(fixture)[0].querySelector('mlt-chip-tipo')).not.toBeNull();
     expect(items(fixture)[0].querySelector('mlt-revision-progreso')).not.toBeNull();
   });
 

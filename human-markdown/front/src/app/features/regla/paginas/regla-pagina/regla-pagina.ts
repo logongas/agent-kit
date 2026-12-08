@@ -1,7 +1,6 @@
 import { Component, computed, effect, inject, input } from '@angular/core';
 
 import { FlashService } from '../../../../core/navegacion/flash.service';
-import { cuantos } from '../../../../core/spec/referencias';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { CabeceraPanel } from '../../../../shared/common/cabecera-panel/cabecera-panel';
 import { RevisionProgreso } from '../../../../shared/common/revision-progreso/revision-progreso';
@@ -46,7 +45,6 @@ export class ReglaPagina {
   /** Un tipo de regla o el id de una regla; sin él (o desconocido) se elige el primer tipo. */
   readonly id = input<string>();
 
-  protected readonly cuantos = cuantos;
   protected readonly grupos = computed(() => gruposDeReglas(this.spec.m));
   protected readonly resolucion = computed(() => resolverGrupoRegla(this.spec.m, this.id()));
 

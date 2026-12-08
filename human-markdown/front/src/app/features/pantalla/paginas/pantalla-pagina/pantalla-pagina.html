@@ -4,9 +4,8 @@
   >
   <mlt-vista-partida [seleccion]="activa()?.id ?? null" ask="lista de pantallas">
     @for (p of spec.m.pantallas; track p.id) {
-      <mlt-vista-partida-item [clave]="p.id" [titulo]="p.nombre" [sub]="resumen(p)" [enlace]="rutaDePantalla(p.id)" [ask]="'pantalla ' + p.id + ' · ' + p.nombre">
+      <mlt-vista-partida-item [clave]="p.id" [titulo]="p.nombre" [enlace]="rutaDePantalla(p.id)" [ask]="'pantalla ' + p.id + ' · ' + p.nombre">
         <mlt-revision-progreso progreso [claves]="[p.id]" />
-        <mlt-chip-tipo tipo="P">{{ p.id }}</mlt-chip-tipo>
       </mlt-vista-partida-item>
     }
     @if (activa(); as p) {

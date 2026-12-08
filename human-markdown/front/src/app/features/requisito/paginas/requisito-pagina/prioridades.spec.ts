@@ -29,10 +29,9 @@ describe('gruposDePrioridad', () => {
     expect(gruposDePrioridad(m).map((g) => g.clave)).toEqual(['imprescindible', 'deseable', 'fuera-de-alcance']);
   });
 
-  it('los nombres y las descripciones son los de la lista', () => {
+  it('los nombres son los de la lista', () => {
     const grupos = gruposDePrioridad(m);
     expect(grupos.map((g) => g.nombre)).toEqual(['Imprescindibles', 'Deseables', 'Fuera de alcance']);
-    expect(grupos.map((g) => g.que)).toEqual(['tienen que estar cubiertos', 'se hacen si da tiempo', 'no se hacen en esta versión']);
   });
 
   it('la prioridad de «fuera-de-alcance» es «fuera de alcance» (la del requisito)', () => {

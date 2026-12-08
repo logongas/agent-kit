@@ -92,7 +92,6 @@ describe('CasoUsoPagina', () => {
     const fixture = await crear({ id: 'CU-01' });
     expect(raiz(fixture).querySelector('mlt-titulo')!.textContent).toContain('Lo que hace cada usuario');
     expect(items(fixture).map((a) => a.dataset['key'])).toEqual(['CU-01', 'CU-02']);
-    expect(items(fixture)[0].querySelector('.c-vista-partida-item__sub')!.textContent).toBe('1 paso · 0 alternativas · 1 escenario');
     expect(items(fixture)[1].getAttribute('href')).toBe('/casos/CU-02');
     expect(items(fixture)[0].getAttribute('data-ask')).toBe('caso de uso CU-01 · Consultar mis cuentas');
   });

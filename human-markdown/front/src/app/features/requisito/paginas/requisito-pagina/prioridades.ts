@@ -7,14 +7,13 @@ export interface GrupoPrioridad {
   /** El valor de `Requisito.prioridad`. */
   prioridad: string;
   nombre: string;
-  que: string;
   requisitos: Requisito[];
 }
 
 const PRIORIDADES: Omit<GrupoPrioridad, 'requisitos'>[] = [
-  { clave: 'imprescindible', prioridad: 'imprescindible', nombre: 'Imprescindibles', que: 'tienen que estar cubiertos' },
-  { clave: 'deseable', prioridad: 'deseable', nombre: 'Deseables', que: 'se hacen si da tiempo' },
-  { clave: 'fuera-de-alcance', prioridad: 'fuera de alcance', nombre: 'Fuera de alcance', que: 'no se hacen en esta versión' },
+  { clave: 'imprescindible', prioridad: 'imprescindible', nombre: 'Imprescindibles' },
+  { clave: 'deseable', prioridad: 'deseable', nombre: 'Deseables' },
+  { clave: 'fuera-de-alcance', prioridad: 'fuera de alcance', nombre: 'Fuera de alcance' },
 ];
 
 /** Los tres grupos de prioridad, siempre en ese orden, con sus requisitos. */

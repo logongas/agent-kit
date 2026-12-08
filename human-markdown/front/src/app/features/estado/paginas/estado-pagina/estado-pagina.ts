@@ -13,7 +13,6 @@ import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partid
 import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { VistaPartida } from '../../../../shared/ui/layout/vista-partida/vista-partida';
 import { DiagramaEstados } from '../../componentes/diagrama-estados/diagrama-estados';
-import { resumenDeEstados } from './resumen-estados';
 
 /** Vista Estados: la lista de entidades con ciclo de vida y, a la derecha, su diagrama de estados. */
 @Component({
@@ -28,7 +27,6 @@ export class EstadoPagina {
 
   protected readonly activo = computed(() => elegir(this.spec.m.estados, this.entidad(), (s) => s.entidad));
 
-  protected readonly resumen = resumenDeEstados;
   protected readonly rutaDeEstados = rutaDeEstados;
   protected readonly clavePosicionesEstados = clavePosicionesEstados;
 }

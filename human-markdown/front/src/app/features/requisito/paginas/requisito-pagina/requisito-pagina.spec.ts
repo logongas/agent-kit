@@ -87,8 +87,6 @@ describe('RequisitoPagina', () => {
     const fixture = await crear('R-01');
     const lista = items(fixture);
     expect(lista.map((i) => i.querySelector('.c-vista-partida-item__titulo')!.textContent)).toEqual(['Imprescindibles', 'Deseables', 'Fuera de alcance']);
-    expect(lista[0].querySelector('.c-vista-partida-item__sub')!.textContent).toBe('2 requisitos · tienen que estar cubiertos');
-    expect(lista[1].querySelector('.c-vista-partida-item__sub')!.textContent).toBe('1 requisito · se hacen si da tiempo');
   });
 
   it('los enlaces de la lista van a /requisitos/<clave>', async () => {

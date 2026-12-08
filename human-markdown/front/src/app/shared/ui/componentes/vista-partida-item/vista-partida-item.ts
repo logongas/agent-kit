@@ -15,7 +15,6 @@ export class VistaPartidaItem {
 
   readonly clave = input.required<string>();
   readonly titulo = input.required<string>();
-  readonly sub = input<string>();
   /** Destino del enlace, tal como lo recibe `routerLink`. */
   readonly enlace = input.required<string | unknown[]>();
   readonly ask = input<string>();

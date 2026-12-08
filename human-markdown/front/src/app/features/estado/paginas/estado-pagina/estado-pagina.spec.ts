@@ -95,8 +95,6 @@ describe('EstadoPagina', () => {
     const fixture = await crear();
     expect(items(fixture).map((a) => a.dataset['key'])).toEqual(['Cuenta', 'Cliente']);
     expect(items(fixture).map((a) => a.querySelector('.c-vista-partida-item__titulo')!.textContent)).toEqual(['Estados de Cuenta', 'Estados de Cliente']);
-    expect(items(fixture)[0].querySelector('.c-vista-partida-item__sub')!.textContent).toBe('2 estados · 3 cambios');
-    expect(items(fixture)[1].querySelector('.c-vista-partida-item__sub')!.textContent).toBe('1 estado · 1 cambio');
     expect(items(fixture).map((a) => a.getAttribute('href'))).toEqual(['/estados/Cuenta', '/estados/Cliente']);
   });
 

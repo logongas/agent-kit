@@ -11,7 +11,6 @@ import { Pagina } from '../../../../shared/ui/layout/pagina/pagina';
 import { VistaPartida } from '../../../../shared/ui/layout/vista-partida/vista-partida';
 import { VistaPartidaItem } from '../../../../shared/ui/componentes/vista-partida-item/vista-partida-item';
 import { ActorArtefacto } from '../../componentes/actor/actor';
-import { resumenDeActor } from './resumen-actor';
 
 /** Vista Actores: la lista de actores y, a la derecha, la ficha del elegido. */
 @Component({
@@ -28,8 +27,4 @@ export class ActorPagina {
   protected readonly activo = computed(() => elegir(this.actores(), this.nombre(), (a) => a.nombre));
 
   protected readonly rutaDeActor = rutaDeActor;
-
-  protected resumen(actor: SpecActor): string {
-    return resumenDeActor(this.spec.m, actor);
-  }
 }

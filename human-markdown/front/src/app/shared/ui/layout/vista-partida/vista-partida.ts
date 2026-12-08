@@ -4,7 +4,7 @@ import { Component, input } from '@angular/core';
 @Component({
   selector: 'mlt-vista-partida',
   templateUrl: './vista-partida.html',
-  styleUrl: './vista-partida.scss',
+  styleUrls: ['./vista-partida.scss', './vista-partida-lista.scss'],
   host: { class: 'l-vista-partida' },
 })
 export class VistaPartida {
