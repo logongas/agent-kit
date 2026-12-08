@@ -1,5 +1,5 @@
 ---
-description: Cómo se convierte spec.md en spec.json (back/src/conversion) - el parser con un fichero por tipo de bloque, las acciones de pantalla del wireframe (lanza= y accion:, con su «cuándo»), el modelo intermedio con líneas, en qué pantalla ocurre un paso (pantalla-del-paso.ts), las validaciones de ids, referencias, valores y operaciones de pantalla, el armado del JSON con acciones, ocurreEn y la vista migrada, el schema con ajv y cómo se prueba con banco-cuentas
+description: Cómo se convierte spec.md en spec.json (back/src/conversion) - el parser con un fichero por tipo de bloque, las acciones de pantalla del wireframe (lanza= y accion:, con su «cuándo»), el modelo intermedio con líneas, en qué pantalla ocurre un paso y si es una acción de la persona (pantalla-del-paso.ts), las validaciones de ids, referencias, valores y operaciones de pantalla, el armado del JSON con acciones, ocurreEn, esAccion y la vista migrada, el schema con ajv y cómo se prueba con banco-cuentas
 ---
 
 # Conversión de spec.md a spec.json
@@ -79,13 +79,22 @@ conversor las usa para los errores de la semántica y las descarta al armar el J
 
 ## En qué pantalla ocurre un paso
 
-`pantalla-del-paso.ts` (puro, sobre el modelo intermedio) es el único sitio con la regla de en qué
-pantalla ocurre un paso (ADR-05 de [ADR.md](ADR.md)); la usan la semántica y el armado, y el front
-solo lee el resultado (`ocurreEn`). No es la pantalla a la que lleva el paso (`-> P-nn`, `llevaA` en el front):
+`pantalla-del-paso.ts` (puro, sobre el modelo intermedio) es el único sitio con dos reglas (ADR-05
+de [ADR.md](ADR.md)): si un paso es una acción de la persona y en qué pantalla ocurre. Las usan la
+semántica y el armado, y el front solo lee el resultado (`esAccion` y `ocurreEn`).
+
+**Acción de la persona**: `esAccionDePersona(texto)` dice si el paso es algo que hace la persona
+(y no lo que ve o lo que pasa). Lo es si el texto tiene, como palabra entera y sin distinguir
+mayúsculas, una de `pulsa`, `toca`, `selecciona`, `elige`, `escribe`, `rellena`, `marca`,
+`introduce` o `pestaña` (la regex privada `ACCION_DE_PERSONA`). Solo esas formas: «pulsando» o
+«Pulsar» no casan.
+
+**Pantalla en la que ocurre.** No es la pantalla a la que lleva el paso (`-> P-nn`, `llevaA` en el
+front):
 
 - Un paso de un caso de uso ocurre en la última pantalla a la que han llevado los anteriores (al
-  principio, la primera de `pantallas:`), salvo que lleve `-> P-nn` y no diga `pulsa`, `toca` ni
-  `selecciona` (`ACCION_PANTALLA`): entonces ocurre en esa.
+  principio, la primera de `pantallas:`), salvo que lleve `-> P-nn` y no sea una acción de la
+  persona: entonces ocurre en esa.
 - Una alternativa ocurre en la pantalla del paso del que sale (`2b`, en la del `2`, que en el modelo
   intermedio es `2a`), buscado por su número. Si no hay paso con ese número, se toma el de la
   posición `número - 1`.
@@ -148,8 +157,9 @@ El resto de `convertir` (porte de `mdToJson` del prototipo) pasa el modelo a `Sp
 - Cada pantalla lleva `acciones` (`{ entidad, nombre, cuando }`, sin la línea), las operaciones que
   declara su wireframe, en su orden; sin ninguna, `limpiar` quita la clave.
 - Cada paso de un caso de uso, alternativa o escenario lleva `ocurreEn`, la pantalla en la que
-  ocurre ([arriba](#en-qué-pantalla-ocurre-un-paso)); si es `null`, la clave no sale. Las líneas de
-  `espera` no la llevan.
+  ocurre ([arriba](#en-qué-pantalla-ocurre-un-paso)); si es `null`, la clave no sale. Y lleva
+  `esAccion: true` si es una acción de la persona (`esAccionDePersona`); si no, la clave no sale.
+  Las líneas de `espera` no llevan ninguna de las dos.
 - **`vista`**: la `vistaAnterior` pasa por `migrarVista` (`migrar-vista.ts`) y, si no hay, es `{}`.
   `spec.md` nunca la lleva: es lo que ha hecho la persona, y regenerar el fichero no la pierde.
   `migrarVista` renombra las claves antiguas: en `posiciones`, `datos` pasa a `diagramas-entidades`

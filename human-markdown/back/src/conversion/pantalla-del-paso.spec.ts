@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  esAccionDePersona,
   pantallaDeAlternativa,
   pantallaDelPaso,
   pantallasDeAlternativas,
@@ -120,6 +121,69 @@ describe('pantallaDelPaso (portado del front)', () => {
   it('pantallasDePasos da la de cada paso en orden', () => {
     expect(pantallasDePasos(cu01)).toEqual(['P-01', 'P-02', 'P-02']);
     expect(pantallasDePasos(cu03)).toEqual([]);
+  });
+});
+
+describe('esAccionDePersona', () => {
+  it.each([
+    'Pulsa Guardar',
+    'Toca el botón',
+    'Selecciona la cuenta',
+    'Elige la cuenta',
+    'Escribe el importe',
+    'Rellena el formulario',
+    'Marca la casilla',
+    'Introduce el PIN',
+    'Pulsa la pestaña Datos',
+    'Pestaña Movimientos',
+    'Ve la pestaña',
+  ])('«%s» es una acción de la persona', (texto) => {
+    expect(esAccionDePersona(texto)).toBe(true);
+  });
+
+  it('no distingue mayúsculas', () => {
+    expect(esAccionDePersona('PULSA Enviar')).toBe(true);
+    expect(esAccionDePersona('Él ELIGE la cuenta')).toBe(true);
+    expect(esAccionDePersona('PESTAÑA Datos')).toBe(true);
+  });
+
+  it.each([
+    'Pulsar Guardar',
+    'Guarda pulsando «Entrar»',
+    'Repulsado el aviso',
+    'Ve las pestañas',
+  ])('solo cuenta la palabra entera: «%s» no lo es', (texto) => {
+    expect(esAccionDePersona(texto)).toBe(false);
+  });
+
+  it.each([
+    'Ve la lista',
+    'El sistema guarda la cuenta',
+    'Muestra un error',
+    '',
+  ])('«%s» no es una acción de la persona', (texto) => {
+    expect(esAccionDePersona(texto)).toBe(false);
+  });
+});
+
+describe('los verbos de la lista larga ocurren en la pantalla vigente', () => {
+  it.each([
+    'Elige la cuenta',
+    'Escribe el importe',
+    'Rellena el formulario',
+    'Marca la casilla',
+    'Introduce el PIN',
+    'Abre la pestaña Movimientos',
+  ])('«%s -> P-02» ocurre en P-01, no en P-02', (texto) => {
+    const c = caso(
+      ['P-01'],
+      [paso('1', texto, 'P-02'), paso('2', 'Ve el resultado')],
+    );
+    expect(pantallaDelPaso(c, 0)).toBe('P-01');
+    expect(pantallaDelPaso(c, 1)).toBe('P-02');
+    expect(
+      pantallasDeEscenario(c, { pasos: [paso('1', texto, 'P-02')] }),
+    ).toEqual(['P-01']);
   });
 });
 

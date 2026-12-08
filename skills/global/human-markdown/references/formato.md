@@ -291,13 +291,17 @@ CU-04 · Hacer una transferencia
   fallo de una regla (cancelar, volver…): los fallos ya están en las `VAL` con su mensaje.
 - **En qué pantalla ocurre un paso** (no confundir con `-> P-nn`, que es a la que lleva):
   - en la última pantalla a la que han llevado los pasos anteriores; al principio, la primera de `pantallas:`;
-  - salvo que el paso lleve `-> P-nn` y no diga `pulsa`, `toca` ni `selecciona` (la palabra entera, en
-    mayúsculas o minúsculas): entonces ocurre en esa `P-nn` (es lo que pasa al llegar a ella);
+  - salvo que el paso lleve `-> P-nn` y no diga ninguna de estas palabras: `pulsa`, `toca`, `selecciona`,
+    `elige`, `escribe`, `rellena`, `marca`, `introduce`, `pestaña` (la palabra entera, en mayúsculas o
+    minúsculas): entonces ocurre en esa `P-nn` (es lo que pasa al llegar a ella). Esas palabras dicen que el
+    paso es algo que hace la persona en la pantalla en la que está. Solo cuentan tal cual: «pulsando»,
+    «pulsar» o «pestañas» no cuentan;
   - una alternativa ocurre en la pantalla del paso del que sale (`2b`, en la del paso `2`); su `-> P-nn` no
     cuenta.
 
-  En el ejemplo, el paso 1 ocurre en P-02 (dice «pulsa»); el 2, en P-04, que es la que declara
-  `lanza=Transferencia.Crear`; el 3, en P-05; y la alternativa `2b`, en P-04, como el paso 2.
+  En el ejemplo, el paso 1 ocurre en P-02 (dice «pulsa»); el 2, en P-04 (dice «rellena» y «pulsa», así que
+  ocurre en la pantalla a la que llevó el paso 1), que es la que declara `lanza=Transferencia.Crear`; el 3,
+  en P-05; y la alternativa `2b`, en P-04, como el paso 2.
 - Si el caso de uso no tiene `pantallas:`, no se sabe en qué pantalla ocurren sus pasos y no se comprueba que
   la declaren. Tampoco si la pantalla solo tiene `breadboard`.
 

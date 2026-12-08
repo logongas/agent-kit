@@ -867,7 +867,8 @@
           "n": "3",
           "texto": "Pulsa una cuenta",
           "pantalla": "P-02",
-          "ocurreEn": "P-01"
+          "ocurreEn": "P-01",
+          "esAccion": true
         },
         {
           "n": "4",
@@ -895,7 +896,8 @@
               "n": "2",
               "texto": "Pulsa la cuenta ES91 … 3456",
               "pantalla": "P-02",
-              "ocurreEn": "P-01"
+              "ocurreEn": "P-01",
+              "esAccion": true
             }
           ],
           "espera": [
@@ -970,12 +972,14 @@
           "n": "1",
           "texto": "En \"Mis cuentas\" pulsa Abrir cuenta",
           "pantalla": "P-03",
-          "ocurreEn": "P-01"
+          "ocurreEn": "P-01",
+          "esAccion": true
         },
         {
           "n": "2",
           "texto": "Lee que la cuenta empieza con 1.000 € y pulsa Confirmar",
           "ocurreEn": "P-03",
+          "esAccion": true,
           "operacion": {
             "entidad": "Cuenta",
             "operacion": "Crear"
@@ -993,7 +997,8 @@
           "n": "2b",
           "texto": "Pulsa Cancelar",
           "pantalla": "P-01",
-          "ocurreEn": "P-03"
+          "ocurreEn": "P-03",
+          "esAccion": true
         }
       ],
       "escenarios": [
@@ -1020,12 +1025,14 @@
               "n": "2",
               "texto": "Pulsa Abrir cuenta",
               "pantalla": "P-03",
-              "ocurreEn": "P-01"
+              "ocurreEn": "P-01",
+              "esAccion": true
             },
             {
               "n": "3",
               "texto": "Pulsa Confirmar",
               "ocurreEn": "P-03",
+              "esAccion": true,
               "operacion": {
                 "entidad": "Cuenta",
                 "operacion": "Crear"
@@ -1064,13 +1071,15 @@
               "n": "2",
               "texto": "Pulsa Abrir cuenta",
               "pantalla": "P-03",
-              "ocurreEn": "P-01"
+              "ocurreEn": "P-01",
+              "esAccion": true
             },
             {
               "n": "3",
               "texto": "Pulsa Cancelar",
               "pantalla": "P-01",
-              "ocurreEn": "P-03"
+              "ocurreEn": "P-03",
+              "esAccion": true
             }
           ],
           "espera": [
@@ -1098,12 +1107,14 @@
           "n": "1",
           "texto": "En el detalle de cuenta, pestaña Movimientos",
           "pantalla": "P-02",
-          "ocurreEn": "P-02"
+          "ocurreEn": "P-02",
+          "esAccion": true
         },
         {
           "n": "2",
           "texto": "Elige fechas Desde y Hasta y pulsa Buscar",
           "ocurreEn": "P-02",
+          "esAccion": true,
           "operacion": {
             "entidad": "Movimiento",
             "operacion": "Leer"
@@ -1113,12 +1124,14 @@
           "n": "3",
           "texto": "Pulsa un movimiento",
           "pantalla": "P-06",
-          "ocurreEn": "P-02"
+          "ocurreEn": "P-02",
+          "esAccion": true
         },
         {
           "n": "4",
           "texto": "Pulsa Descargar PDF",
-          "ocurreEn": "P-06"
+          "ocurreEn": "P-06",
+          "esAccion": true
         }
       ],
       "escenarios": [
@@ -1135,12 +1148,14 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456, pestaña Movimientos",
               "pantalla": "P-02",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Escribe Desde «01/12/2026» y Hasta «31/12/2026» y pulsa Buscar",
               "ocurreEn": "P-02",
+              "esAccion": true,
               "operacion": {
                 "entidad": "Movimiento",
                 "operacion": "Leer"
@@ -1150,12 +1165,14 @@
               "n": "3",
               "texto": "Pulsa «Alquiler diciembre»",
               "pantalla": "P-06",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "4",
               "texto": "Pulsa Descargar PDF",
-              "ocurreEn": "P-06"
+              "ocurreEn": "P-06",
+              "esAccion": true
             }
           ],
           "espera": [
@@ -1183,12 +1200,14 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456, pestaña Movimientos",
               "pantalla": "P-02",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Escribe Desde «31/12/2026» y Hasta «01/12/2026» y pulsa Buscar",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             }
           ],
           "espera": [
@@ -1210,12 +1229,14 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456, pestaña Movimientos",
               "pantalla": "P-02",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Escribe Desde «01/11/2026» y Hasta «30/11/2026» y pulsa Buscar",
               "ocurreEn": "P-02",
+              "esAccion": true,
               "operacion": {
                 "entidad": "Movimiento",
                 "operacion": "Leer"
@@ -1241,13 +1262,15 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456, pestaña Movimientos",
               "pantalla": "P-02",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Pulsa «Alquiler diciembre»",
               "pantalla": "P-06",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             }
           ],
           "espera": [
@@ -1276,17 +1299,20 @@
           "n": "1",
           "texto": "En el detalle de cuenta pulsa Transferir",
           "pantalla": "P-04",
-          "ocurreEn": "P-02"
+          "ocurreEn": "P-02",
+          "esAccion": true
         },
         {
           "n": "2",
           "texto": "Escribe IBAN destino, nombre, importe y concepto",
-          "ocurreEn": "P-04"
+          "ocurreEn": "P-04",
+          "esAccion": true
         },
         {
           "n": "3",
           "texto": "Pulsa Enviar",
           "ocurreEn": "P-04",
+          "esAccion": true,
           "operacion": {
             "entidad": "Transferencia",
             "operacion": "Crear"
@@ -1302,7 +1328,8 @@
           "n": "5",
           "texto": "Pulsa Volver a la cuenta y ve el movimiento nuevo",
           "pantalla": "P-02",
-          "ocurreEn": "P-05"
+          "ocurreEn": "P-05",
+          "esAccion": true
         }
       ],
       "escenarios": [
@@ -1321,17 +1348,20 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
               "pantalla": "P-04",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Escribe IBAN «ES76 1234 0000 4400 0011 2233», nombre «Luis Pérez», importe «150» y concepto «Cena»",
-              "ocurreEn": "P-04"
+              "ocurreEn": "P-04",
+              "esAccion": true
             },
             {
               "n": "3",
               "texto": "Pulsa Enviar",
               "ocurreEn": "P-04",
+              "esAccion": true,
               "operacion": {
                 "entidad": "Transferencia",
                 "operacion": "Crear"
@@ -1341,7 +1371,8 @@
               "n": "4",
               "texto": "Pulsa Volver a la cuenta",
               "pantalla": "P-02",
-              "ocurreEn": "P-04"
+              "ocurreEn": "P-04",
+              "esAccion": true
             }
           ],
           "espera": [
@@ -1374,17 +1405,20 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
               "pantalla": "P-04",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Escribe IBAN «ES76 1234 0000 4400 0011 2233», nombre «Luis Pérez» e importe «1.000»",
-              "ocurreEn": "P-04"
+              "ocurreEn": "P-04",
+              "esAccion": true
             },
             {
               "n": "3",
               "texto": "Pulsa Enviar",
               "ocurreEn": "P-04",
+              "esAccion": true,
               "operacion": {
                 "entidad": "Transferencia",
                 "operacion": "Crear"
@@ -1414,17 +1448,20 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
               "pantalla": "P-04",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Escribe IBAN «ES91 1234 0000», nombre «Luis Pérez» e importe «50»",
-              "ocurreEn": "P-04"
+              "ocurreEn": "P-04",
+              "esAccion": true
             },
             {
               "n": "3",
               "texto": "Pulsa Enviar",
               "ocurreEn": "P-04",
+              "esAccion": true,
               "operacion": {
                 "entidad": "Transferencia",
                 "operacion": "Crear"
@@ -1450,17 +1487,20 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
               "pantalla": "P-04",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Escribe IBAN «ES76 1234 0000 4400 0011 2233» e importe «50» y deja el nombre vacío",
-              "ocurreEn": "P-04"
+              "ocurreEn": "P-04",
+              "esAccion": true
             },
             {
               "n": "3",
               "texto": "Pulsa Enviar",
               "ocurreEn": "P-04",
+              "esAccion": true,
               "operacion": {
                 "entidad": "Transferencia",
                 "operacion": "Crear"
@@ -1486,17 +1526,20 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
               "pantalla": "P-04",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Escribe IBAN «ES76 1234 0000 4400 0011 2233», nombre «Luis Pérez» e importe «0»",
-              "ocurreEn": "P-04"
+              "ocurreEn": "P-04",
+              "esAccion": true
             },
             {
               "n": "3",
               "texto": "Pulsa Enviar",
               "ocurreEn": "P-04",
+              "esAccion": true,
               "operacion": {
                 "entidad": "Transferencia",
                 "operacion": "Crear"
@@ -1522,17 +1565,20 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456 y pulsa Transferir",
               "pantalla": "P-04",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Escribe IBAN «ES21 0049 0001 5000 1234 5678» (otro banco), nombre «Marta Gil» e importe «100»",
-              "ocurreEn": "P-04"
+              "ocurreEn": "P-04",
+              "esAccion": true
             },
             {
               "n": "3",
               "texto": "Pulsa Enviar",
               "ocurreEn": "P-04",
+              "esAccion": true,
               "operacion": {
                 "entidad": "Transferencia",
                 "operacion": "Crear"
@@ -1591,12 +1637,14 @@
           "n": "1",
           "texto": "En el detalle de cuenta pulsa Cerrar cuenta",
           "pantalla": "P-07",
-          "ocurreEn": "P-02"
+          "ocurreEn": "P-02",
+          "esAccion": true
         },
         {
           "n": "2",
           "texto": "Ve que se cancelarán sus tarjetas y pulsa Cerrar definitivamente",
           "ocurreEn": "P-07",
+          "esAccion": true,
           "operacion": {
             "entidad": "Cuenta",
             "operacion": "Cerrar"
@@ -1626,12 +1674,14 @@
               "n": "1",
               "texto": "Ana abre ES55 … 6612 y pulsa Cerrar cuenta",
               "pantalla": "P-07",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             },
             {
               "n": "2",
               "texto": "Pulsa Cerrar definitivamente",
               "ocurreEn": "P-07",
+              "esAccion": true,
               "operacion": {
                 "entidad": "Cuenta",
                 "operacion": "Cerrar"
@@ -1662,7 +1712,8 @@
               "n": "1",
               "texto": "Ana abre ES12 … 7781 y pulsa Cerrar cuenta",
               "pantalla": "P-07",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             }
           ],
           "espera": [
@@ -1688,7 +1739,8 @@
               "n": "1",
               "texto": "Ana abre ES55 … 6612 y pulsa Cerrar cuenta",
               "pantalla": "P-07",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             }
           ],
           "espera": [
@@ -1714,7 +1766,8 @@
           "n": "1",
           "texto": "En el detalle de cuenta, pestaña Retenciones",
           "pantalla": "P-02",
-          "ocurreEn": "P-02"
+          "ocurreEn": "P-02",
+          "esAccion": true
         },
         {
           "n": "2",
@@ -1740,7 +1793,8 @@
               "n": "1",
               "texto": "Ana abre ES91 … 3456, pestaña Retenciones",
               "pantalla": "P-02",
-              "ocurreEn": "P-02"
+              "ocurreEn": "P-02",
+              "esAccion": true
             }
           ],
           "espera": [

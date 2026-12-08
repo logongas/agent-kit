@@ -25,12 +25,6 @@ export interface NodoArbol {
   ramas: RamaArbol[];
 }
 
-// Un paso es algo que hace la persona (y lleva a una pantalla, aunque sea la misma) si tiene uno de estos verbos;
-// si no («Ve…», «La transferencia se ejecuta…») es lo que ve o lo que pasa, y se apunta debajo de la pantalla.
-const USER_ACT = /\b(pulsa|toca|selecciona|elige|escribe|rellena|marca|introduce|pestaña)\b/i;
-
-export const esAccionDeUsuario = (texto: string): boolean => USER_ACT.test(texto);
-
 const escapar = (w: string): string => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** `w` aparece como palabra en `texto` (ambos ya normalizados). */
@@ -64,7 +58,9 @@ export function construirArbol(m: Especificacion, caso: CasoUso): NodoArbol {
     }
     pasoEn[parseInt(p.n, 10)] = cur;
 
-    if (!esAccionDeUsuario(p.text)) {
+    // Si un paso es algo que hace la persona (y lleva a una pantalla, aunque sea la misma) lo calcula el back
+    // (`esAccion`); si no («Ve…», «La transferencia se ejecuta…») es lo que ve o lo que pasa, y se apunta debajo.
+    if (!p.esAccion) {
       cur.notas.push({ paso: p, alternativa: false, entera: true, destino: null });
       return;
     }

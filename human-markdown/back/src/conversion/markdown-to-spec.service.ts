@@ -30,6 +30,7 @@ import type {
   ReglaIntermedia,
 } from './parser/helpers.js';
 import {
+  esAccionDePersona,
   pantallasDeAlternativas,
   pantallasDeEscenario,
   pantallasDePasos,
@@ -180,12 +181,15 @@ function operacion(a: AccionIntermedia) {
 /**
  * Paso del JSON. `ocurreEn` es la pantalla en la que ocurre (de
  * `pantalla-del-paso.ts`); `null` si no se puede calcular, y `limpiar` la quita.
+ * `esAccion` es `true` si el paso es algo que hace la persona
+ * (`esAccionDePersona`); si no, `undefined`, y `limpiar` lo quita.
  */
 const paso = (p: PasoIntermedio, ocurreEn: string | null) => ({
   n: p.n.replace(/a$/, ''),
   texto: p.text,
   pantalla: p.screen,
   ocurreEn,
+  esAccion: esAccionDePersona(p.text) || undefined,
   operacion: p.accion && {
     entidad: p.accion.entidad,
     operacion: p.accion.nombre,

@@ -42,7 +42,8 @@ que ha hecho la persona en la app (ver [Revisado](revisado.md)).
 - **Caso de uso** (`CU-nn`): lo que hace un actor, paso a paso, con las pantallas por las que pasa
   y la operación que dispara cada paso (`[Transferencia.Crear]`). Cada paso **ocurre en una
   pantalla**: en la que se está cuando se da (la última a la que han llevado los pasos anteriores),
-  salvo que el paso sea llegar a otra; una alternativa ocurre en la pantalla del paso del que sale.
+  salvo que el paso sea llegar a otra (lleva a ella y no es una *acción de la persona*, como pulsar,
+  elegir o escribir); una alternativa ocurre en la pantalla del paso del que sale.
   Un paso solo puede disparar una operación que se permita y que declare la pantalla en la que
   ocurre. Las alternativas (`2b`, `2c`…) son solo lo que no es el fallo de una regla: cancelar,
   volver…

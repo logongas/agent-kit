@@ -162,6 +162,11 @@ export interface SpecPaso {
    * (`pantalla-del-paso.ts`). Falta si el caso de uso no tiene pantallas.
    */
   ocurreEn?: string;
+  /**
+   * El paso es algo que hace la persona, calculado por el back
+   * (`esAccionDePersona` de `pantalla-del-paso.ts`). Falta si no lo es.
+   */
+  esAccion?: true;
   operacion?: { entidad: string; operacion: string };
   /** `[VAL-nn]` explícitas en el paso. */
   reglas?: string[];

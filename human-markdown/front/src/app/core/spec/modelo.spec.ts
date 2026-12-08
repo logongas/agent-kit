@@ -69,7 +69,7 @@ function jsonMinimo(): SpecJson {
         requisitos: ['R-04'],
         pantallas: ['P-01', 'P-02'],
         pasos: [
-          { n: '1', texto: 'Pulsa Cerrar', pantalla: 'P-02', ocurreEn: 'P-01', operacion: { entidad: 'Cuenta', operacion: 'Cerrar' }, reglas: ['RN-01'] },
+          { n: '1', texto: 'Pulsa Cerrar', pantalla: 'P-02', ocurreEn: 'P-01', esAccion: true, operacion: { entidad: 'Cuenta', operacion: 'Cerrar' }, reglas: ['RN-01'] },
           { n: '2', texto: 'Ve la cuenta cerrada', pantalla: 'P-02', ocurreEn: 'P-02' },
           { n: '3', texto: 'Revisa el saldo', ocurreEn: 'P-02' },
         ],
@@ -240,6 +240,12 @@ describe('Especificacion · pantallas', () => {
     expect(cu01.pasos.map((p) => p.ocurreEn)).toEqual(['P-01', 'P-02', 'P-02']);
     expect(cu01.alternativas[0].ocurreEn).toBe('P-01');
     expect(m.caso('CU-02')!.pasos[0].ocurreEn).toBeNull();
+  });
+
+  it('los pasos leen esAccion de spec.json (false si no viene) y las líneas de lo que se espera no lo son', () => {
+    expect(m.caso('CU-01')!.pasos.map((p) => p.esAccion)).toEqual([true, false, false]);
+    expect(m.caso('CU-01')!.alternativas[0].esAccion).toBe(false);
+    expect(m.escenario('ESC-01')!.espera.map((e) => e.esAccion)).toEqual([false]);
   });
 
   it('la pantalla lee sus acciones declaradas (vacías si no hay)', () => {
@@ -497,6 +503,21 @@ describe('Especificacion · revisables', () => {
     });
     const conEscenario = crear((j) => {
       j.casosUso[0].escenarios![0].pasos = [{ n: '1', texto: 'Pulsa Cerrar', ocurreEn: 'P-01' }];
+    });
+    expect(otro.revisables.get('CU-01')!.huella).toBe(m.revisables.get('CU-01')!.huella);
+    expect(otro.revisables.get('ESC-01')!.huella).toBe(conEscenario.revisables.get('ESC-01')!.huella);
+    expect(otro.revisables.get('flujo:CU-01')!.huella).not.toBe(m.revisables.get('flujo:CU-01')!.huella);
+  });
+
+  it('cambiar esAccion (lo calcula el back) no cambia la huella del caso de uso ni del escenario, pero sí la del dibujo', () => {
+    const otro = crear((j) => {
+      delete j.casosUso[0].pasos[0].esAccion;
+      j.casosUso[0].pasos[2].esAccion = true;
+      j.casosUso[0].alternativas![0].esAccion = true;
+      j.casosUso[0].escenarios![0].pasos = [{ n: '1', texto: 'Pulsa Cerrar', esAccion: true }];
+    });
+    const conEscenario = crear((j) => {
+      j.casosUso[0].escenarios![0].pasos = [{ n: '1', texto: 'Pulsa Cerrar' }];
     });
     expect(otro.revisables.get('CU-01')!.huella).toBe(m.revisables.get('CU-01')!.huella);
     expect(otro.revisables.get('ESC-01')!.huella).toBe(conEscenario.revisables.get('ESC-01')!.huella);

@@ -309,8 +309,9 @@
       "properties": {
         "n": { "type": "string", "pattern": "^\\d+[b-z]?$", "description": "1, 2, 3… En las alternativas, el paso del que salen y una letra desde la b (2b). La rama principal «2a» la deduce la vista." },
         "texto": { "$ref": "#/$defs/texto" },
-        "pantalla": { "$ref": "#/$defs/idP", "description": "-> P-nn: a qué pantalla lleva (o en cuál ocurre, si el paso no es pulsar/tocar/seleccionar)." },
+        "pantalla": { "$ref": "#/$defs/idP", "description": "-> P-nn: a qué pantalla lleva (o en cuál ocurre, si el paso no es una acción de la persona, ver `esAccion`)." },
         "ocurreEn": { "$ref": "#/$defs/idP", "description": "Pantalla en la que ocurre el paso, calculada por el back. Falta si el caso de uso no tiene pantallas." },
+        "esAccion": { "const": true, "description": "El paso es algo que hace la persona (pulsa, toca, selecciona, elige, escribe, rellena, marca, introduce, pestaña), calculado por el back. Falta si no lo es." },
         "operacion": { "$ref": "#/$defs/refOperacion" },
         "reglas": { "type": "array", "items": { "$ref": "#/$defs/idRegla" }, "description": "[VAL-nn] explícitas en el paso." }
       }

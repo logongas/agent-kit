@@ -110,9 +110,13 @@ ruta). Un tema puede usar a otro de `core/` si no hay ciclos.
   Consulta `GET /api/spec/version` al crearse y cada 2 s y, si cambia, lo vuelve a leer sin tapar
   la pantalla: `modelo` conserva el último bueno mientras carga o si la recarga falla, y
   `anotarVersion()` da por conocida la versión de una escritura propia para no recargar por ella
-  (ADR-11 de [ADR.md](ADR.md)). En qué pantalla ocurre cada paso no se calcula en el front: se
-  lee de `ocurreEn`; y las operaciones de una pantalla, con su «cuándo», salen de sus `acciones`
-  (ADR-05 de [back/ADR.md](../back/ADR.md)).
+  (ADR-11 de [ADR.md](ADR.md)). En qué pantalla ocurre cada paso y si es una acción de la
+  persona no se deciden en el front: se leen de `ocurreEn` y `esAccion` (`Paso` de
+  `core/spec/modelo.ts`; el árbol del caso de uso, `construirArbol`, usa `esAccion` y no mira los
+  verbos del texto); y las operaciones de una pantalla, con su «cuándo», salen de sus `acciones`
+  (ADR-05 de [back/ADR.md](../back/ADR.md)). Como los calcula el back, la huella de revisión de un
+  caso de uso o un escenario no cuenta el `ocurreEn` ni el `esAccion` de sus pasos
+  (`sinCalculadoPorElBack`): regenerar `spec.json` no da por cambiado lo revisado.
 - `core/revision/` y `core/vista/`: el revisado, los pendientes y las posiciones de los diagramas
   (`RevisionService`, `PendienteService`, `PosicionesService`). Parten de la `vista` de
   `spec.json` y guardan cada cambio con `VistaApi.guardar`; no usan `localStorage` ni hay botón

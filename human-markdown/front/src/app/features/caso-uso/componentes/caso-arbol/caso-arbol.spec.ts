@@ -38,6 +38,7 @@ const json: SpecJson = {
           texto: 'Pulsa Transferir',
           pantalla: 'P-02',
           ocurreEn: 'P-01',
+          esAccion: true,
           operacion: { entidad: 'Cuenta', operacion: 'Transferir' },
           reglas: ['VAL-01'],
         },
@@ -53,7 +54,7 @@ const json: SpecJson = {
       pantallas: ['P-01', 'P-02'],
       pasos: [
         { n: '1', texto: 'El cliente entra en Cuentas', pantalla: 'P-01', ocurreEn: 'P-01' },
-        { n: '2', texto: 'Pulsa Transferir', pantalla: 'P-02', ocurreEn: 'P-01', operacion: { entidad: 'Cuenta', operacion: 'Fantasma' } },
+        { n: '2', texto: 'Pulsa Transferir', pantalla: 'P-02', ocurreEn: 'P-01', esAccion: true, operacion: { entidad: 'Cuenta', operacion: 'Fantasma' } },
         { n: '3', texto: 'Ve la confirmación', ocurreEn: 'P-02' },
       ],
       alternativas: [{ n: '2', texto: 'IBAN incorrecto -> P-01', pantalla: 'P-01' }],
@@ -66,7 +67,7 @@ const json: SpecJson = {
       pantallas: ['P-02'],
       pasos: [
         { n: '1', texto: 'El cliente entra en el detalle', pantalla: 'P-02', ocurreEn: 'P-02' },
-        { n: '2', texto: 'Pulsa la pestaña Retenciones', pantalla: 'P-02', ocurreEn: 'P-02' },
+        { n: '2', texto: 'Pulsa la pestaña Retenciones', pantalla: 'P-02', ocurreEn: 'P-02', esAccion: true },
       ],
     },
   ],

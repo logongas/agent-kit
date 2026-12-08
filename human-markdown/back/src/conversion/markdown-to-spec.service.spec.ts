@@ -654,6 +654,7 @@ describe('MarkdownToSpecService: casos de uso y escenarios', () => {
           n: '2',
           texto: 'Pulsa Confirmar',
           ocurreEn: 'P-01',
+          esAccion: true,
           operacion: { entidad: 'Cuenta', operacion: 'Crear' },
         },
       ],
@@ -733,6 +734,52 @@ describe('MarkdownToSpecService: casos de uso y escenarios', () => {
       'P-01',
       'P-02',
     ]); // y el JSON, con ocurreEn en los tres sitios, valida con el schema
+    expect(new SpecValidatorService().validar(json)).toEqual([]);
+  });
+
+  it('esAccion sale en los pasos, alternativas y pasos de escenario que son una acción de la persona, y no en los demás ni en espera', () => {
+    const json = convertir(
+      doc(
+        CABECERA,
+        bloque(
+          'caso-uso',
+          'CU-07 · Acciones',
+          '  actor: A',
+          '  pantallas: P-01, P-02',
+          '  pasos:',
+          '    1. Ve la lista',
+          '    2. Elige una cuenta -> P-02',
+          '  alternativas:',
+          '    2b. Escribe el IBAN',
+          '    2c. Se cancela',
+        ),
+        bloque(
+          'escenario',
+          'ESC-07 · Elige',
+          '  caso: CU-07',
+          '  tipo: feliz',
+          '  partida: Sin nada',
+          '  pasos:',
+          '    1. Marca «Recordar»',
+          '    2. Llega el aviso',
+          '  espera:',
+          '    - Pulsa «Ver» y ve la cuenta -> P-02',
+        ),
+      ),
+    );
+    const [cu] = json.casosUso;
+    expect(cu.pasos.map((p: any) => p.esAccion)).toEqual([undefined, true]);
+    expect(cu.pasos[0]).not.toHaveProperty('esAccion');
+    expect(cu.alternativas.map((p: any) => [p.n, p.esAccion])).toEqual([
+      ['2b', true],
+      ['2c', undefined],
+    ]);
+    expect(cu.alternativas[1]).not.toHaveProperty('esAccion');
+    const [esc] = cu.escenarios;
+    expect(esc.pasos[0].esAccion).toBe(true);
+    expect(esc.pasos[1]).not.toHaveProperty('esAccion');
+    for (const e of esc.espera) expect(e).not.toHaveProperty('esAccion');
+    // y el JSON, con esAccion en los tres sitios, valida con el schema
     expect(new SpecValidatorService().validar(json)).toEqual([]);
   });
 

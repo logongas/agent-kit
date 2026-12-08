@@ -1,16 +1,22 @@
 /**
  * En qué pantalla ocurre un paso de un caso de uso, de una alternativa o de un
- * escenario, sobre el modelo intermedio. Es la regla que antes calculaba el
- * front, sin cambios: ahora solo la calcula el back (`ocurreEn` en `spec.json`
- * y la comprobación de `build`) y el front solo la lee.
+ * escenario, sobre el modelo intermedio, y si un paso es algo que hace la
+ * persona. Solo lo calcula el back (`ocurreEn` en `spec.json` y la
+ * comprobación de `build`) y el front solo lo lee.
  *
  * No confundir con `screen` del paso (`-> P-nn`), que es la pantalla a la que
  * lleva el paso.
  */
 import type { PasoLeido } from './parser/helpers.js';
 
-/** Verbos de un paso que es una acción sobre la pantalla en la que se está. */
-export const ACCION_PANTALLA = /\b(pulsa|toca|selecciona)\b/i;
+/** Verbos de un paso que es algo que hace la persona en la pantalla en la que está. */
+const ACCION_DE_PERSONA =
+  /\b(pulsa|toca|selecciona|elige|escribe|rellena|marca|introduce|pestaña)\b/i;
+
+/** El paso es algo que hace la persona (y no lo que ve o lo que pasa). */
+export function esAccionDePersona(texto: string): boolean {
+  return ACCION_DE_PERSONA.test(texto);
+}
 
 /** Lo que usa la regla de un paso. */
 export type PasoConPantalla = Pick<PasoLeido, 'text' | 'screen'>;
@@ -26,8 +32,8 @@ export interface CasoConPantallas {
 /**
  * Pantalla en la que ocurre el paso `i` de `pasos`, empezando por `inicial`:
  * la última pantalla a la que han llevado los pasos anteriores (o `inicial`),
- * salvo que el paso lleve a una pantalla (`-> P-nn`) y no sea una acción de
- * pantalla («pulsa», «toca», «selecciona»), que entonces ocurre en esa.
+ * salvo que el paso lleve a una pantalla (`-> P-nn`) y no sea algo que hace la
+ * persona (`esAccionDePersona`), que entonces ocurre en esa.
  * Un `i` negativo cuenta como 0 y uno fuera de `pasos` da la pantalla vigente
  * tras el último paso.
  */
@@ -37,7 +43,7 @@ function regla(inicial: string, pasos: PasoConPantalla[], i: number): string {
   for (let k = 0; k < Math.min(i, pasos.length); k++)
     if (pasos[k].screen) s = pasos[k].screen!;
   const p = pasos[i];
-  return p?.screen && !ACCION_PANTALLA.test(p.text) ? p.screen : s;
+  return p?.screen && !esAccionDePersona(p.text) ? p.screen : s;
 }
 
 /**

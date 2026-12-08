@@ -90,6 +90,8 @@ export interface Paso {
   accion: { entidad: string; nombre: string } | null;
   /** Pantalla en la que ocurre (la calcula el back); `null` si no se sabe. */
   ocurreEn: string | null;
+  /** El paso es algo que hace la persona (lo calcula el back); `false` si no lo es o no se sabe. */
+  esAccion: boolean;
 }
 
 export interface Escenario {
@@ -323,7 +325,7 @@ export class Especificacion {
           prueba: lista(x.prueba),
           partida: x.partida ?? '',
           pasos: lista(x.pasos).map(pasoDe),
-          espera: lista(x.espera).map((e) => ({ n: '', text: e.texto, llevaA: e.pantalla ?? null, rules: [], accion: null, ocurreEn: null })),
+          espera: lista(x.espera).map((e) => ({ n: '', text: e.texto, llevaA: e.pantalla ?? null, rules: [], accion: null, ocurreEn: null, esAccion: false })),
           raw: x,
         });
       }
@@ -592,11 +594,11 @@ export class Especificacion {
     this.pantallas.forEach((p) =>
       add(p.id, `la pantalla ${p.id}: qué hay, dónde, pestañas, datos y adónde lleva cada botón y qué acciones declara y cuándo (no sus RUI ni las validaciones y reglas de esas operaciones)`, p.raw, p.ui.map((r) => r.id)),
     );
-    this.escenarios.forEach((x) => add(x.id, `el escenario ${x.id}: partida, pasos, lo que se espera y lo que prueba`, sinOcurreEn(x.raw)));
+    this.escenarios.forEach((x) => add(x.id, `el escenario ${x.id}: partida, pasos, lo que se espera y lo que prueba`, sinCalculadoPorElBack(x.raw)));
     this.casos.forEach((c) => {
       const scrs = [...new Set([...c.pantallas, ...c.pasos.map((p) => p.llevaA), ...c.alternativas.map((p) => p.llevaA)].filter((x): x is string => !!x))];
       add(`flujo:${c.id}`, `el dibujo del flujo de ${c.id}`, [c.raw, ...scrs.map(h)]);
-      add(c.id, `el caso de uso ${c.id}: actor, pantallas, pasos, alternativas y operaciones que dispara (no sus reglas ni escenarios)`, sinOcurreEn(c.raw), [
+      add(c.id, `el caso de uso ${c.id}: actor, pantallas, pasos, alternativas y operaciones que dispara (no sus reglas ni escenarios)`, sinCalculadoPorElBack(c.raw), [
         `flujo:${c.id}`,
         ...this.escenariosDe(c.id).map((x) => x.id),
       ]);
@@ -640,11 +642,12 @@ function campoDe(c: SpecCampo): Campo {
 }
 
 /**
- * El JSON de un caso de uso o escenario sin el `ocurreEn` de sus pasos, para su huella: lo calcula el back,
- * no lo escribe la persona, y si cambia la regla no debe invalidar lo revisado (el dibujo del flujo sí lo usa).
+ * El JSON de un caso de uso o escenario sin el `ocurreEn` ni el `esAccion` de sus pasos, para su huella: los
+ * calcula el back, no los escribe la persona, y si cambia la regla no debe invalidar lo revisado (el dibujo del
+ * flujo sí los usa).
  */
-function sinOcurreEn(raw: unknown): unknown {
-  const sin = (pasos: SpecPaso[] | undefined) => pasos?.map(({ ocurreEn: _, ...p }) => p);
+function sinCalculadoPorElBack(raw: unknown): unknown {
+  const sin = (pasos: SpecPaso[] | undefined) => pasos?.map(({ ocurreEn: _o, esAccion: _a, ...p }) => p);
   const r = raw as { pasos?: SpecPaso[]; alternativas?: SpecPaso[] };
   return { ...r, pasos: sin(r.pasos), alternativas: sin(r.alternativas) };
 }
@@ -657,6 +660,7 @@ function pasoDe(p: SpecPaso): Paso {
     rules: lista(p.reglas),
     accion: p.operacion ? { entidad: p.operacion.entidad, nombre: p.operacion.operacion } : null,
     ocurreEn: p.ocurreEn ?? null,
+    esAccion: !!p.esAccion,
   };
 }
 

@@ -106,6 +106,8 @@ export interface SpecPaso {
   reglas?: string[];
   /** Pantalla en la que ocurre el paso (la calcula el back); no sale si no se puede calcular. */
   ocurreEn?: string;
+  /** El paso es algo que hace la persona (lo calcula el back); no sale si no lo es. */
+  esAccion?: true;
 }
 
 export interface SpecEspera {

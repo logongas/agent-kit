@@ -4,6 +4,7 @@ description: Las palabras de human-markdown (especificación, entidad, regla, re
 
 # Glosario
 
+- **Acción de la persona**: paso de un caso de uso o de un escenario que es algo que hace la persona en la pantalla en la que está, y no lo que ve o lo que pasa. Lo es si su texto dice una de estas palabras, tal cual: pulsa, toca, selecciona, elige, escribe, rellena, marca, introduce o pestaña («pulsando» no cuenta). Un paso así ocurre en la pantalla en la que se está, aunque lleve a otra. No confundir con *acción de pantalla*.
 - **Acción de pantalla**: una operación de entidad que se hace en una pantalla, con cuándo se lanza (al cargar, al pulsar «Buscar»…). La declara el boceto de la pantalla; la operación sigue siendo de su entidad, con sus validaciones y reglas. Un paso de un caso de uso solo puede disparar las acciones de la pantalla en la que ocurre.
 - **Actor**: quien usa el sistema que se especifica. Puede ser una persona o un sistema externo sin pantallas (como VISA).
 - **Agente**: Claude Code abierto en un panel de herdr. Escribe la especificación y el diseño y atiende las peticiones de cambio.
