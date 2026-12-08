@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# agent-progress — barras de progreso de las tareas de un plan, en la terminal.
+#
+# Lo enlaza agent-kit-install.sh en ~/.local/bin. La app (que copia también el instalador desde
+# agent-progress/ del kit) está en ~/.local/share/agent-progress/app y, si el Python del sistema no
+# tiene Rich, en ~/.local/share/agent-progress/venv hay un entorno que lo tiene.
+#
+#   agent-progress [--refresco SEGUNDOS] [--panel <panel de herdr del agente>] <plan>/tareas.md
+#
+# Para probar la app del kit sin instalarla:
+#   AGENT_PROGRESS_APP=<kit>/agent-progress agent-progress ...
+
+set -euo pipefail
+
+DATOS="${XDG_DATA_HOME:-$HOME/.local/share}/agent-progress"
+APP="${AGENT_PROGRESS_APP:-$DATOS/app}"
+PYTHON="$DATOS/venv/bin/python"
+[ -x "$PYTHON" ] || PYTHON=python3
+
+error() { printf 'agent-progress: %s\n' "$*" >&2; exit 1; }
+
+command -v "$PYTHON" >/dev/null || error "falta python3."
+[ -f "$APP/progreso.py" ] || error "no está la app ($APP). Ejecuta agent-kit-install.sh --solo-global para instalarla."
+
+exec "$PYTHON" -B "$APP/progreso.py" "$@"

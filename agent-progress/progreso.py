@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Muestra el progreso de un fichero markdown y lo refresca periódicamente.
+
+Uso: python3 progreso.py [--refresco SEGUNDOS] [--panel ID] fichero.md
+"""
+
+import argparse
+import os
+import select
+import sys
+import termios
+import time
+import tty
+from contextlib import contextmanager
+from pathlib import Path
+
+from rich.console import Console, Group
+from rich.live import Live
+from rich.text import Text
+
+from agente import consultar
+from extraer import extraer
+from pintar import pintar
+
+SEGUNDOS = 10  # refresco por defecto
+
+
+def segundos_validos(texto):
+    try:
+        valor = float(texto.replace(",", "."))
+    except ValueError:
+        valor = 0
+    if not 0 < valor < float("inf"):
+        raise argparse.ArgumentTypeError(f"debe ser un número mayor que 0: {texto}")
+    return valor
+
+
+def argumentos():
+    parser = argparse.ArgumentParser(
+        description="Barras de progreso de los checks de un fichero markdown.")
+    parser.add_argument("fichero", help="fichero markdown raíz")
+    parser.add_argument("--refresco", type=segundos_validos,
+                        metavar="SEGUNDOS", help=f"cada cuánto se actualiza (por defecto {SEGUNDOS})")
+    parser.add_argument("--panel", metavar="ID",
+                        help="panel de herdr del agente, para avisar si necesita atención")
+    return parser.parse_args()
+
+
+def vista(fichero, panel=None):
+    """Lee los markdown y el agente y devuelve lo que hay que dibujar."""
+    try:
+        datos = extraer(fichero)
+    except OSError as error:
+        return Text(f"No se puede leer {fichero}: {error.strerror}", style="red")
+    if panel:
+        datos["agente"] = consultar(panel)
+    return pintar(datos)
+
+
+def con_pie(contenido, segundos):
+    pie = f"Se actualiza cada {segundos:g} s · q para salir"
+    return Group(contenido, Text(pie, style="dim"))
+
+
+@contextmanager
+def tecla_a_tecla():
+    """Las teclas llegan sin esperar a Intro y sin escribirse en pantalla."""
+    if not sys.stdin.isatty():
+        yield
+        return
+    fd = sys.stdin.fileno()
+    antes = termios.tcgetattr(fd)
+    try:
+        tty.setcbreak(fd)
+        yield
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, antes)
+
+
+def pulsada_q(espera):
+    """Espera como mucho esos segundos y dice si se ha pulsado la q."""
+    if not sys.stdin.isatty():
+        time.sleep(espera)
+        return False
+    if not select.select([sys.stdin], [], [], espera)[0]:
+        return False
+    return b"q" in os.read(sys.stdin.fileno(), 1024).lower()
+
+
+def main():
+    consola = Console()
+    opciones = argumentos()
+    segundos = opciones.refresco or SEGUNDOS
+    fichero = Path(opciones.fichero).expanduser().resolve()
+    if not fichero.is_file():
+        consola.print(f"No existe el fichero: {fichero}", style="red",
+                      markup=False, soft_wrap=True)
+        sys.exit(1)
+
+    contenido = vista(fichero, opciones.panel)
+    try:
+        # screen=True: usa la pantalla completa y redibuja siempre desde arriba
+        with tecla_a_tecla(), Live(con_pie(contenido, segundos), console=consola,
+                                   screen=True, auto_refresh=False) as live:
+            live.refresh()
+            tamano = consola.size
+            proxima = time.monotonic() + segundos
+            while not pulsada_q(min(0.2, segundos)):
+                toca_leer = time.monotonic() >= proxima
+                if toca_leer:
+                    contenido = vista(fichero, opciones.panel)
+                    live.update(con_pie(contenido, segundos))
+                    proxima = time.monotonic() + segundos
+                # Se redibuja con datos nuevos o si cambia el tamaño de la ventana
+                if toca_leer or consola.size != tamano:
+                    tamano = consola.size
+                    live.refresh()
+    except KeyboardInterrupt:
+        pass
+    # Al cerrar la pantalla completa se deja escrito lo último que se veía
+    consola.print(contenido)
+
+
+if __name__ == "__main__":
+    main()
