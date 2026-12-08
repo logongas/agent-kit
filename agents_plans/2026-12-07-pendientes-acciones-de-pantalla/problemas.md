@@ -1,5 +1,5 @@
 ---
-description: Dos problemas de human-markdown que dejó a la vista la revisión de arquitectura de las acciones de pantalla - la regla de qué es una acción de la persona está en el back y en el front con verbos distintos, y un spec.json antiguo se ve mal en el front sin avisar. Solo dice el problema y la solución; cómo se hace se decidirá en otro plan.
+description: problema de human-markdown que dejó a la vista la revisión de arquitectura de las acciones de pantalla - la regla de qué es una acción de la persona está en el back y en el front con verbos distintos. Solo dice el problema y la solución; cómo se hace se decidirá en otro plan.
 sources:
   - resource: /agents_plans/2026-12-07-acciones-de-pantalla/diseno.md
 ---
@@ -40,23 +40,3 @@ Unificar las dos listas cambia en qué pantalla ocurren algunos pasos de las esp
 Por eso hay que decidir qué lista se queda, y documentarlo en la ADR-05 y en
 `agents_wiki/human-markdown/back/conversion.md`.
 
-## 2. Un `spec.json` antiguo se ve mal sin avisar
-
-### Problema
-
-El back sirve el `spec.json` tal como está en el disco, y su `formato` sigue siendo `human-spec/spec@1`. Uno
-generado antes de las acciones de pantalla, sin `acciones` en las pantallas ni `ocurreEn` en los pasos, se
-carga sin ningún error, pero:
-
-- todas las pantallas dicen «Esta pantalla no declara ninguna acción»;
-- el árbol del caso de uso pierde las ramas de los pasos que no son acciones, porque sin `ocurreEn` todo se
-  queda en la primera pantalla.
-
-La persona ve una especificación aparentemente vacía o mal dibujada, y nada le dice que el problema es que el
-`spec.json` está desfasado.
-
-### Solución
-
-Que el **formato** de `spec.json` diga qué versión es, subiéndolo de versión con este cambio, y que la app,
-al cargar un `spec.json` de una versión anterior, **avise** a la persona de que tiene que regenerarlo, en vez
-de enseñarlo mal.
