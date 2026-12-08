@@ -238,19 +238,18 @@ va en las clases base `Artefacto<T, E>` (donde `E` son los estilos que admite el
 otro, y su `resumido` usa `mlt-chip-resumido`. Los tipos están en
 [Artefactos](artefacto.md#los-tipos).
 
-## ADR-15 · Las fichas ponen las operaciones debajo de los datos antes que apretar las tablas de reglas
+## ADR-15 · Las fichas ponen los datos y las operaciones en pestañas
 
-**Contexto:** las fichas de entidad y de pantalla tienen dos paneles, datos y operaciones, y dentro
-de ellos van tablas de reglas de hasta seis columnas, que no caben si los paneles se reparten un
-ancho corriente.
-**Decisión:** los dos paneles solo van lado a lado desde 1280px de ancho de la ficha; por debajo,
-las operaciones van debajo de los datos. Las tablas siguen siendo tablas.
+**Contexto:** las fichas de entidad y de pantalla tienen datos y operaciones, y dentro van tablas de
+reglas de hasta seis columnas, que necesitan todo el ancho de la ficha.
+**Decisión:** dos pestañas, una para los datos y otra para las operaciones. Las tablas siguen siendo
+tablas.
 **Alternativas descartadas:**
-- Dos columnas desde menos ancho: las tablas se salían de su tarjeta.
+- Dos paneles lado a lado, aunque solo en fichas muy anchas: todo quedaba muy estrecho.
+- Las operaciones debajo de los datos: quedaban muy abajo y había que desplazarse hasta ellas.
 - `overflow-wrap: anywhere` en las celdas para que encojan: partía las palabras a media letra.
-**Consecuencias:** en ventanas corrientes las operaciones quedan más abajo y hay que desplazarse
-para llegar a ellas. Si una tabla no cabe ni a una columna, se desplaza en horizontal. Ver
-[Las tablas de reglas piden ancho](artefacto.md#las-tablas-de-reglas-piden-ancho).
+**Consecuencias:** no se ven a la vez los datos y las operaciones. Si una tabla no cabe, se desplaza
+en horizontal. Ver [Las tablas de reglas piden ancho](artefacto.md#las-tablas-de-reglas-piden-ancho).
 
 ## ADR-16 · En el diálogo de una ficha, la X va en la cabecera de la ficha y solo se desplaza el cuerpo
 

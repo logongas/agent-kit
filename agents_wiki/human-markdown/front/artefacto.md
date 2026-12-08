@@ -168,9 +168,10 @@ Dentro de las fichas de entidad y de pantalla, las reglas son tablas de hasta se
   token de diseño `--tabla-celda-padding`: los plurales de reglas, `mlt-campos` y, solo sin
   tarjeta, `mlt-pendientes`. Esta, además, estrecha su columna de respuesta cuando mide 520px o
   menos (`@container`).
-- Las dos fichas (el `completo` de `mlt-entidad` y `mlt-pantalla`) solo ponen sus dos paneles lado a
-  lado desde 1280px de ancho **de la ficha** (`@container`, `$ancho-dos-columnas` en su `.scss`);
-  por debajo, las operaciones van debajo de los datos (ADR-15 de [ADR.md](ADR.md)).
+- Las dos fichas (el `completo` de `mlt-entidad` y `mlt-pantalla`) ponen los datos y las operaciones
+  en dos pestañas (`mlt-pestanas`), cada una a todo el ancho de la ficha (ADR-15 de
+  [ADR.md](ADR.md)). La pestaña oculta sigue en el DOM (`[hidden]`), para no perder lo escrito en
+  `mlt-pendientes` al cambiar de pestaña.
 - Una `mlt-tabla` sin tarjeta va envuelta en `.c-tabla__desplazable`, que se desplaza en horizontal
   si no cabe. Su holgura (`--tabla-desplazable-holgura`, compensada con margen negativo) es para
   que no se recorte el halo del flash de una fila.
@@ -182,7 +183,7 @@ El `completo` de `mlt-entidad` y de `mlt-pantalla` son dos bloques (ADR-16 de [A
 - `__cabecera`: el check, el código (en la pantalla), el título y, a la derecha, el hueco
   `<ng-content select="[acciones-cabecera]" />`. Como página no se proyecta nada; el diálogo pone
   ahí la × (ver [Diálogos](dialogo/TEMA.md)).
-- `__cuerpo`: los dos paneles. Es lo único que se desplaza, con
+- `__cuerpo`: las dos pestañas. Es lo único que se desplaza, con
   `--ficha-entidad-cuerpo-overflow` o `--ficha-pantalla-cuerpo-overflow` (`hidden` por defecto; su
   diálogo lo pone a `auto`). El host sigue con `overflow: hidden`, para recortar el gris de los
   datos con el radio del marco.

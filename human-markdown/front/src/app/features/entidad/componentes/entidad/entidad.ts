@@ -1,4 +1,4 @@
-import { Component, computed, forwardRef, inject, input } from '@angular/core';
+import { Component, computed, forwardRef, inject, input, signal } from '@angular/core';
 
 import { parametrosDeDetalle, rutaDeDiagrama, rutaDeEntidad } from '../../../../core/spec/enlaces';
 import { CRUD, Entidad } from '../../../../core/spec/modelo';
@@ -7,9 +7,9 @@ import { Artefacto } from '../../../../shared/common/artefacto/artefacto';
 import { ChipResumido } from '../../../../shared/common/artefacto/chip-resumido/chip-resumido';
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { EtiquetaSeccion } from '../../../../shared/ui/componentes/etiqueta-seccion/etiqueta-seccion';
+import { Pestanas } from '../../../../shared/ui/componentes/pestanas/pestanas';
 import { Texto } from '../../../../shared/ui/componentes/texto/texto';
 import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
-import { DosPaneles } from '../../../../shared/ui/layout/dos-paneles/dos-paneles';
 import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/texto-enlazado';
 import { CamposCalculados } from '../../../regla/componentes/campos-calculados/campos-calculados';
 import { CABECERAS_REGLAS } from '../../../regla/componentes/regla-comun';
@@ -18,7 +18,7 @@ import { Campos } from '../campos/campos';
 import { Operaciones } from '../operaciones/operaciones';
 
 /**
- * Una entidad. Completa: su ficha, con sus campos y relaciones, sus restricciones y cálculos, y sus operaciones.
+ * Una entidad. Completa: su ficha, con una pestaña para sus campos y relaciones, restricciones y cálculos, y otra para sus operaciones.
  * Resumida: el chip con su nombre (o `texto`) que lleva a ella.
  * `mlt-campos` usa `mlt-entidad` para el tipo de las relaciones: se importan entre sí, de ahí el `forwardRef`.
  */
@@ -28,9 +28,9 @@ import { Operaciones } from '../operaciones/operaciones';
     CamposCalculados,
     forwardRef(() => Campos),
     ChipResumido,
-    DosPaneles,
     EtiquetaSeccion,
     Operaciones,
+    Pestanas,
     Restricciones,
     RevisionCheck,
     Texto,
@@ -54,6 +54,12 @@ export class EntidadArtefacto extends Artefacto<Entidad> {
   readonly texto = input<string>();
 
   protected readonly cabeceras = CABECERAS_REGLAS;
+  /** La pestaña abierta de la ficha; se mantiene al pasar a otra entidad. */
+  protected readonly pestana = signal('datos');
+  protected readonly pestanas = computed(() => [
+    { id: 'datos', titulo: 'Datos' },
+    { id: 'operaciones', titulo: 'Operaciones', contador: this.spec.m.operacionesPermitidasDe(this.artefacto().nombre).length },
+  ]);
   /** El enlace del chip resumido: la ficha de la entidad o, desde un diagrama, su detalle dentro de él. */
   protected readonly ruta = computed(() => {
     const diagrama = this.diagrama();

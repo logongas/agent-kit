@@ -254,7 +254,7 @@ describe('EntidadArtefacto', () => {
       expect(enlace(fixture).classList.contains('c-chip--neutro')).toBe(true);
       expect(enlace(fixture).querySelector('mat-icon')!.textContent).toBe('arrow_forward');
       expect(raiz(fixture).querySelector('mlt-revision-check')).toBeNull();
-      expect(raiz(fixture).querySelector('mlt-dos-paneles')).toBeNull();
+      expect(raiz(fixture).querySelector('mlt-pestanas')).toBeNull();
       expect(raiz(fixture).classList.contains('c-ficha-entidad--resumido')).toBe(true);
     });
 

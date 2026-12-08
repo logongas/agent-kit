@@ -1,11 +1,7 @@
-// La ficha de una entidad: un panel blanco con su cabecera y dos paneles debajo (datos a la izquierda en gris claro,
-// operaciones a la derecha). Es el `.card.det` del prototipo. El resumido es solo su chip.
+// La ficha de una entidad: un panel blanco con su cabecera y dos pestañas debajo (datos en gris claro y
+// operaciones). Es el `.card.det` del prototipo. El resumido es solo su chip.
 // El bloque es el host (`mlt-entidad`), por eso los tokens van en :host y un padre (el diálogo) puede redefinirlos.
 @use '@angular/material' as mat;
-
-// Ancho de la ficha desde el que los dos paneles van lado a lado: a los dos lados hay tablas de reglas de cinco o seis columnas, y con
-// menos no caben. Medida de esta ficha, sin breakpoint de sistema (los de `u.$breakpoints` son 576 y 768 y un @container no admite var()).
-$ancho-dos-columnas: 1280px;
 
 :host {
   // Tokens de diseño
@@ -24,11 +20,7 @@ $ancho-dos-columnas: 1280px;
   --ficha-entidad-datos-padding-bottom: var(--mlt-sys-padding-11);
   --ficha-entidad-datos-padding-horizontal: var(--mlt-sys-padding-6);
   --ficha-entidad-acciones-padding-horizontal: var(--mlt-sys-padding-9);
-  --ficha-entidad-columnas: minmax(min-content, 6fr) 5fr; // medida del prototipo, sin token de sistema: los datos llevan las tablas más anchas, nunca más estrechas que su contenido, y necesitan más sitio que las operaciones
   --ficha-entidad-intro-font-size: var(--mlt-sys-font-size-7);
-
-  // Estado privado: una sola columna, la separación de los datos va debajo
-  --ficha-entidad-privateState-datos-borde: 0 0 var(--ficha-entidad-borde-ancho) 0;
 
   // Propiedades CSS
   // Excepción a «flex solo en los l-*»: en un diálogo la cadena de flex con `min-height: 0` es la que deja que solo se desplace el cuerpo,
@@ -36,7 +28,6 @@ $ancho-dos-columnas: 1280px;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  container-type: inline-size; // las columnas dependen del ancho de la ficha, no del de la ventana (la ficha también va en un diálogo)
   overflow: hidden; // recorta el gris de los datos con el radio del marco
   border: var(--ficha-entidad-marco-borde-ancho) solid var(--ficha-entidad-borde-color);
   border-radius: var(--ficha-entidad-border-radius);
@@ -67,10 +58,10 @@ $ancho-dos-columnas: 1280px;
     --titulo-subtitulo-margin-bottom: 0;
   }
 
-  // Sin separación entre columnas: la columna de datos llega hasta el borde del panel
-  &__paneles {
-    --dos-paneles-gap-normal: 0;
-    --dos-paneles-columnas: minmax(0, 1fr);
+  // Los títulos de las pestañas se alinean con la cabecera y el contenido empieza justo debajo de su barra
+  &__pestanas {
+    --pestanas-barra-padding-horizontal: var(--ficha-entidad-cabecera-padding-horizontal);
+    --pestanas-panel-padding-top: 0;
   }
 
   &__intro {
@@ -78,11 +69,7 @@ $ancho-dos-columnas: 1280px;
   }
 
   &__datos {
-    flex: 1;
     padding: var(--ficha-entidad-datos-padding-top) var(--ficha-entidad-datos-padding-horizontal) var(--ficha-entidad-datos-padding-bottom);
-    border-style: solid;
-    border-color: var(--ficha-entidad-borde-color);
-    border-width: var(--ficha-entidad-privateState-datos-borde);
     background: var(--ficha-entidad-datos-background);
 
     // La tabla de Material es blanca en el resto de la app (ADR-02); aquí se ve el gris de la columna
@@ -90,23 +77,11 @@ $ancho-dos-columnas: 1280px;
   }
 
   &__acciones {
-    flex: 1;
     padding: var(--ficha-entidad-datos-padding-top) var(--ficha-entidad-acciones-padding-horizontal) var(--ficha-entidad-datos-padding-bottom);
 
     // El primer rótulo del panel no lleva margen superior
     > mlt-etiqueta-seccion:first-child {
       --etiqueta-seccion-margin-top: 0;
     }
-  }
-}
-
-// Con sitio suficiente los dos paneles van lado a lado y la separación pasa a la derecha de los datos
-@container (min-width: #{$ancho-dos-columnas}) {
-  .c-ficha-entidad__paneles {
-    --dos-paneles-columnas: var(--ficha-entidad-columnas);
-  }
-
-  .c-ficha-entidad__datos {
-    --ficha-entidad-privateState-datos-borde: 0 var(--ficha-entidad-borde-ancho) 0 0;
   }
 }

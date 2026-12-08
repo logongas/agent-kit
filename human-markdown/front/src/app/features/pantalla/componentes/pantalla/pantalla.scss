@@ -1,10 +1,6 @@
-// La ficha de una pantalla: un panel blanco con su cabecera y dos paneles debajo (datos y bocetos a la izquierda en gris
-// claro, acciones a la derecha). Es el `.card.det` del prototipo. El resumido y el solo-código son solo su chip.
+// La ficha de una pantalla: un panel blanco con su cabecera y dos pestañas debajo (datos y bocetos en gris claro, y
+// acciones). Es el `.card.det` del prototipo. El resumido y el solo-código son solo su chip.
 // El bloque es el host (`mlt-pantalla`), por eso los tokens van en :host y un padre (el diálogo) puede redefinirlos.
-
-// Ancho de la ficha desde el que los dos paneles van lado a lado: las tablas de reglas de las operaciones (hasta cinco columnas) no
-// caben con menos. Medida de esta ficha, sin breakpoint de sistema (los de `u.$breakpoints` son 576 y 768 y un @container no admite var()).
-$ancho-dos-columnas: 1280px;
 
 :host {
   // Tokens de diseño
@@ -22,14 +18,10 @@ $ancho-dos-columnas: 1280px;
   --ficha-pantalla-datos-padding-top: var(--mlt-sys-padding-8);
   --ficha-pantalla-datos-padding-bottom: var(--mlt-sys-padding-11);
   --ficha-pantalla-datos-padding-horizontal: var(--mlt-sys-padding-9);
-  --ficha-pantalla-columnas: 5fr 6fr; // medida del prototipo, sin token de sistema
   --ficha-pantalla-boceto-margin-top: var(--mlt-sys-margin-7);
   --ficha-pantalla-cuando-font-size: var(--mlt-sys-font-size-4);
   --ficha-pantalla-cuando-color: var(--mlt-sys-color-pizarra-4);
   --ficha-pantalla-cuando-font-style: italic;
-
-  // Estado privado: una sola columna, la separación de los datos va debajo
-  --ficha-pantalla-privateState-datos-borde: 0 0 var(--ficha-pantalla-borde-ancho) 0;
 
   // Propiedades CSS
   // Excepción a «flex solo en los l-*»: en un diálogo la cadena de flex con `min-height: 0` es la que deja que solo se desplace el cuerpo,
@@ -37,7 +29,6 @@ $ancho-dos-columnas: 1280px;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  container-type: inline-size; // las columnas dependen del ancho de la ficha, no del de la ventana (la ficha también va en un diálogo)
   overflow: hidden; // recorta el gris de los datos con el radio del marco
   border: var(--ficha-pantalla-marco-borde-ancho) solid var(--ficha-pantalla-borde-color);
   border-radius: var(--ficha-pantalla-border-radius);
@@ -69,28 +60,22 @@ $ancho-dos-columnas: 1280px;
     --titulo-subtitulo-margin-bottom: 0;
   }
 
-  // Sin separación entre columnas: la columna de datos llega hasta el borde del panel
-  &__paneles {
-    --dos-paneles-gap-normal: 0;
-    --dos-paneles-columnas: minmax(0, 1fr);
+  // Los títulos de las pestañas se alinean con la cabecera y el contenido empieza justo debajo de su barra
+  &__pestanas {
+    --pestanas-barra-padding-horizontal: var(--ficha-pantalla-cabecera-padding-horizontal);
+    --pestanas-panel-padding-top: 0;
   }
 
   &__datos {
-    flex: 1;
     padding: var(--ficha-pantalla-datos-padding-top) var(--ficha-pantalla-datos-padding-horizontal) var(--ficha-pantalla-datos-padding-bottom);
-    border-style: solid;
-    border-color: var(--ficha-pantalla-borde-color);
-    border-width: var(--ficha-pantalla-privateState-datos-borde);
     background: var(--ficha-pantalla-datos-background);
   }
 
   &__acciones {
-    flex: 1;
     padding: var(--ficha-pantalla-datos-padding-top) var(--ficha-pantalla-datos-padding-horizontal) var(--ficha-pantalla-datos-padding-bottom);
   }
 
-  // El primer rótulo de cada panel no lleva margen superior (el de datos va dentro de un bloque)
-  &__acciones > mlt-etiqueta-seccion:first-child,
+  // El primer rótulo de los datos no lleva margen superior (va dentro de un bloque)
   &__datos > :first-child > mlt-etiqueta-seccion:first-child {
     --etiqueta-seccion-margin-top: 0;
   }
@@ -109,16 +94,5 @@ $ancho-dos-columnas: 1280px;
     font-size: var(--ficha-pantalla-cuando-font-size);
     font-style: var(--ficha-pantalla-cuando-font-style);
     color: var(--ficha-pantalla-cuando-color);
-  }
-}
-
-// Con sitio suficiente los dos paneles van lado a lado y la separación pasa a la derecha de los datos
-@container (min-width: #{$ancho-dos-columnas}) {
-  .c-ficha-pantalla__paneles {
-    --dos-paneles-columnas: var(--ficha-pantalla-columnas);
-  }
-
-  .c-ficha-pantalla__datos {
-    --ficha-pantalla-privateState-datos-borde: 0 var(--ficha-pantalla-borde-ancho) 0 0;
   }
 }

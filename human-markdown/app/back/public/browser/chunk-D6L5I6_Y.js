@@ -1,1 +1,0 @@
-var o=[{path:``,title:`Contexto`,loadComponent:()=>import(`./chunk-CqpY2rpR.js`).then(t=>t.ContextoPagina)}];export{o as routes};

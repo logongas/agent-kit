@@ -6,12 +6,15 @@
   --pestanas-contador-font-size: var(--mlt-sys-font-size-3);
   --pestanas-contador-font-weight: var(--mlt-sys-font-weight-medium);
   --pestanas-contador-margin-left: var(--mlt-sys-margin-2);
+  --pestanas-barra-padding-horizontal: 0;
   --pestanas-panel-padding-top: var(--mlt-sys-padding-6);
 
   display: block;
 }
 
 .c-pestanas {
+  padding: 0 var(--pestanas-barra-padding-horizontal);
+
   &__contador {
     margin-left: var(--pestanas-contador-margin-left);
     font-size: var(--pestanas-contador-font-size);

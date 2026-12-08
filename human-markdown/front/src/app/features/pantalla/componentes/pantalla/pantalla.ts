@@ -1,4 +1,4 @@
-import { Component, computed, forwardRef, inject } from '@angular/core';
+import { Component, computed, forwardRef, inject, signal } from '@angular/core';
 
 import { rutaDePantalla } from '../../../../core/spec/enlaces';
 import { Operacion, Pantalla, vistasDePestanas } from '../../../../core/spec/modelo';
@@ -8,8 +8,8 @@ import { ChipResumido } from '../../../../shared/common/artefacto/chip-resumido/
 import { RevisionCheck } from '../../../../shared/common/revision-check/revision-check';
 import { EtiquetaSeccion } from '../../../../shared/ui/componentes/etiqueta-seccion/etiqueta-seccion';
 import { Nota } from '../../../../shared/ui/componentes/nota/nota';
+import { Pestanas } from '../../../../shared/ui/componentes/pestanas/pestanas';
 import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
-import { DosPaneles } from '../../../../shared/ui/layout/dos-paneles/dos-paneles';
 import { tonoDeTipo } from '../../../referencia/componentes/chip-tipo/chip-tipo';
 import { Ref } from '../../../referencia/componentes/ref/ref';
 import { EntidadArtefacto } from '../../../entidad/componentes/entidad/entidad';
@@ -19,19 +19,19 @@ import { ReglasPantalla } from '../../../regla/componentes/reglas-pantalla/regla
 import { Wireframe } from '../wireframe/wireframe';
 
 /**
- * Una pantalla. Completa: su ficha, con sus datos, un boceto por pestaña, cómo se comporta, lo pendiente y sus acciones (qué operación
- * se lanza y cuándo). Resumida: el chip «P-nn · nombre» que lleva a ella. Solo código: `mlt-ref`.
+ * Una pantalla. Completa: su ficha, con una pestaña para sus datos, un boceto por pestaña, cómo se comporta y lo pendiente, y otra para
+ * sus acciones (qué operación se lanza y cuándo). Resumida: el chip «P-nn · nombre» que lleva a ella. Solo código: `mlt-ref`.
  */
 @Component({
   selector: 'mlt-pantalla',
   imports: [
     ChipResumido,
-    DosPaneles,
     forwardRef(() => EntidadArtefacto),
     EtiquetaSeccion,
     Nota,
     forwardRef(() => Operaciones),
     forwardRef(() => Pendientes),
+    Pestanas,
     forwardRef(() => Ref),
     forwardRef(() => ReglasPantalla),
     RevisionCheck,
@@ -78,6 +78,13 @@ export class PantallaArtefacto extends Artefacto<Pantalla, EstiloArtefacto> {
   protected cuandoDe(operacion: Operacion): string {
     return this.cuandos().get(operacion.key) ?? '';
   }
+
+  /** La pestaña abierta de la ficha; se mantiene al pasar a otra pantalla. */
+  protected readonly pestana = signal('pantalla');
+  protected readonly pestanas = computed(() => [
+    { id: 'pantalla', titulo: 'Pantalla' },
+    { id: 'acciones', titulo: 'Qué puedes hacer aquí', contador: this.operaciones().length },
+  ]);
 
   /** Para pedir un cambio sobre una acción: qué operación, desde qué pantalla y cuándo. */
   protected readonly askAccion = (operacion: Operacion): string =>

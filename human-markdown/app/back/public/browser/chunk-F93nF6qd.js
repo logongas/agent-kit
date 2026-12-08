@@ -1,0 +1,1 @@
+import{t}from"./chunk-BP_8av4N.js";var e=[{matcher:t(`nombre`),title:`Actores`,loadComponent:()=>import(`./chunk-D3JEUsOv.js`).then(t=>t.ActorPagina)}];export{e as routes};
