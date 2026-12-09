@@ -15,7 +15,9 @@
   --diagrama-sombra-arrastre: var(--mlt-sys-box-shadow-4);
   --diagrama-z-arrastre: var(--mlt-sys-z-index-arrastre);
   --diagrama-transicion: var(--mlt-sys-transicion-normal);
-  --diagrama-lienzo-fondo: var(--mlt-sys-color-pizarra-9);
+  // Lila casi blanco (el color principal muy diluido en blanco): se separa del fondo de la página (pizarra-9) sin competir con las cajas blancas
+  --diagrama-lienzo-fondo-porcentaje: 2.5%;
+  --diagrama-lienzo-fondo: color-mix(in srgb, var(--mlt-sys-color-principal-4) var(--diagrama-lienzo-fondo-porcentaje), var(--mlt-sys-color-blanco-9));
   --diagrama-lienzo-puntos: radial-gradient(circle, var(--mlt-sys-color-pizarra-7) var(--mlt-sys-border-width-fino), transparent var(--mlt-sys-border-width-fino));
   --diagrama-lienzo-paso: var(--mlt-sys-margin-8);
   --diagrama-lienzo-borde: var(--mlt-sys-border-width-fino) solid var(--mlt-sys-color-pizarra-8);

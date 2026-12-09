@@ -1,1 +1,0 @@
-import{t}from"./chunk-BP_8av4N.js";var r=[{matcher:t(`diagrama`),title:`Diagramas de pantallas`,loadComponent:()=>import(`./chunk-CuHNOmtD.js`).then(t=>t.DiagramaPantallaPagina)}];export{r as routes};
