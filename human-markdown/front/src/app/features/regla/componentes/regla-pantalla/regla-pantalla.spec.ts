@@ -78,7 +78,7 @@ describe('ReglaPantalla', () => {
     expect(texto.textContent).toContain('El saldo es suficiente');
   });
 
-  it('no pinta «Si no» aunque la regla tenga mensaje', async () => {
+  it('no pinta «Mensaje si falla» aunque la regla tenga mensaje', async () => {
     expect(raiz(await crear(regla({ mensaje: 'No vale' }))).querySelector('mlt-llamada')).toBeNull();
   });
 
@@ -126,7 +126,7 @@ describe('ReglaPantalla', () => {
       expect(raiz(fixture).querySelector('[id]')).toBeNull();
     });
 
-    it('no pinta «Si no», ejemplos ni dónde vive, aunque se pida conDonde', async () => {
+    it('no pinta «Mensaje si falla», ejemplos ni dónde vive, aunque se pida conDonde', async () => {
       const fixture = await crear(completa(), { estilo: 'resumido', conDonde: true });
       expect(Array.from(raiz(fixture).children).map((h) => h.tagName.toLowerCase())).toEqual(['mlt-chip-resumido']);
       expect(raiz(fixture).querySelector('mlt-llamada, mlt-nota, mlt-regla-donde, mlt-ref')).toBeNull();

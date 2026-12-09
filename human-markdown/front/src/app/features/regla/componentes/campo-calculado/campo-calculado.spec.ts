@@ -90,7 +90,7 @@ describe('CampoCalculado', () => {
     expect(raiz(await crear(regla({}))).querySelector('mlt-nota')).toBeNull();
   });
 
-  it('no pinta «Si no» aunque la regla tenga mensaje', async () => {
+  it('no pinta «Mensaje si falla» aunque la regla tenga mensaje', async () => {
     expect(raiz(await crear(regla({ mensaje: 'No vale' }))).querySelector('mlt-llamada')).toBeNull();
   });
 

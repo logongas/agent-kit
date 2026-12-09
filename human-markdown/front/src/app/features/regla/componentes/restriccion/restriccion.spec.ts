@@ -78,15 +78,15 @@ describe('Restriccion', () => {
     expect(texto.textContent).toContain('El saldo es suficiente');
   });
 
-  it('sin mensaje no pinta «Si no:»', async () => {
+  it('sin mensaje no pinta «Mensaje si falla:»', async () => {
     expect(raiz(await crear(regla({}))).querySelector('mlt-llamada')).toBeNull();
   });
 
-  it('con mensaje pinta «Si no:» y el mensaje en tono peligro', async () => {
+  it('con mensaje pinta «Mensaje si falla:» y el mensaje en tono neutro', async () => {
     const llamada = raiz(await crear(regla({ mensaje: 'Saldo insuficiente' }))).querySelector('mlt-llamada')!;
-    expect(llamada.textContent).toContain('Si no:');
+    expect(llamada.textContent).toContain('Mensaje si falla:');
     expect(llamada.textContent).toContain('Saldo insuficiente');
-    expect(llamada.querySelector('.c-llamada--peligro')).not.toBeNull();
+    expect(llamada.querySelector('.c-llamada--neutro')).not.toBeNull();
   });
 
   it('pinta una llamada «p. ej.» por cada ejemplo', async () => {
@@ -132,7 +132,7 @@ describe('Restriccion', () => {
       expect(raiz(fixture).querySelector('[id]')).toBeNull();
     });
 
-    it('no pinta «Si no», ejemplos ni dónde vive, aunque se pida conDonde', async () => {
+    it('no pinta «Mensaje si falla», ejemplos ni dónde vive, aunque se pida conDonde', async () => {
       const fixture = await crear(completa(), { estilo: 'resumido', conDonde: true });
       expect(Array.from(raiz(fixture).children).map((h) => h.tagName.toLowerCase())).toEqual(['mlt-chip-resumido']);
       expect(raiz(fixture).querySelector('mlt-llamada, mlt-nota, mlt-regla-donde, mlt-ref')).toBeNull();

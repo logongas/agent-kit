@@ -1,0 +1,1 @@
+import{t}from"./chunk-BP_8av4N.js";var r=[{matcher:t(`id`),title:`Requisitos`,loadComponent:()=>import(`./chunk-D8_Ct63z.js`).then(o=>o.RequisitoPagina)}];export{r as routes};

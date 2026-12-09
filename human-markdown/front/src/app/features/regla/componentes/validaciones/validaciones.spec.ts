@@ -65,7 +65,7 @@ describe('Validaciones', () => {
     expect(raiz(fixture).querySelector('table')).not.toBeNull();
     expect(raiz(fixture).querySelector('mat-card')).toBeNull();
     expect(raiz(fixture).querySelector('mlt-etiqueta-seccion')).toBeNull();
-    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Validación', 'Si no', 'Ejemplos']);
+    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Validación', 'Mensaje si falla', 'Ejemplos']);
   });
 
   it('con la lista vacía no pinta nada', async () => {
@@ -101,11 +101,11 @@ describe('Validaciones', () => {
     expect(celdas(fixture, 1)[2]).toBe('Otra');
   });
 
-  it('la celda «Si no» pinta el mensaje en tono peligro, y nada si no lo hay', async () => {
+  it('la celda «Mensaje si falla» pinta el mensaje sin destacarlo, y nada si no lo hay', async () => {
     const fixture = await crear([regla({ mensaje: 'Saldo insuficiente' }), regla({ id: 'VAL-02' })]);
     const [conMensaje, sinMensaje] = filas(fixture).map((f) => f.querySelectorAll('td')[3]);
     expect(conMensaje.textContent).toContain('Saldo insuficiente');
-    expect(conMensaje.querySelector('.c-llamada--peligro')).not.toBeNull();
+    expect(conMensaje.querySelector('mlt-llamada')).toBeNull();
     expect(sinMensaje.textContent!.trim()).toBe('');
     expect(sinMensaje.querySelector('mlt-llamada')).toBeNull();
   });
@@ -124,7 +124,7 @@ describe('Validaciones', () => {
 
   it('con conDonde añade al final la columna «Dónde», con el enlace al propietario y sus requisitos', async () => {
     const fixture = await crear([regla({ entidad: 'Cuenta', accion: 'Crear', requisitos: ['R-01', 'R-02'] })], { conDonde: true });
-    expect(cabeceras(fixture)).toEqual([...['', 'Id', 'Validación', 'Si no', 'Ejemplos'], 'Dónde']);
+    expect(cabeceras(fixture)).toEqual([...['', 'Id', 'Validación', 'Mensaje si falla', 'Ejemplos'], 'Dónde']);
     const donde = filas(fixture)[0].querySelector('td:last-child mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
     expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › Crear');
@@ -147,7 +147,7 @@ describe('Validaciones', () => {
 
   it('con enFicha no tiene la columna «Ejemplos»: los pone debajo del texto', async () => {
     const fixture = await crear([regla({ ejemplos: ['uno', 'dos'] })], { enFicha: true });
-    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Validación', 'Si no']);
+    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Validación', 'Mensaje si falla']);
     const debajo = filas(fixture)[0].querySelector('.c-validaciones__debajo')!;
     expect(debajo.querySelector('.c-validaciones__rotulo')!.textContent).toBe('Ejemplos');
     expect(Array.from(debajo.querySelectorAll('.c-validaciones__ejemplo')).map((e) => e.textContent!.trim())).toEqual(['uno', 'dos']);

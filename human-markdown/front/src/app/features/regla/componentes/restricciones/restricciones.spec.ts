@@ -65,7 +65,7 @@ describe('Restricciones', () => {
     expect(raiz(fixture).querySelector('table')).not.toBeNull();
     expect(raiz(fixture).querySelector('mat-card')).toBeNull();
     expect(raiz(fixture).querySelector('mlt-etiqueta-seccion')).toBeNull();
-    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Restricción', 'Si no', 'Ejemplos']);
+    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Restricción', 'Mensaje si falla', 'Ejemplos']);
   });
 
   it('con la lista vacía no pinta nada', async () => {
@@ -101,11 +101,11 @@ describe('Restricciones', () => {
     expect(celdas(fixture, 1)[2]).toBe('Otra');
   });
 
-  it('la celda «Si no» pinta el mensaje en tono peligro, y nada si no lo hay', async () => {
+  it('la celda «Mensaje si falla» pinta el mensaje sin destacarlo, y nada si no lo hay', async () => {
     const fixture = await crear([regla({ mensaje: 'Saldo insuficiente' }), regla({ id: 'RES-02' })]);
     const [conMensaje, sinMensaje] = filas(fixture).map((f) => f.querySelectorAll('td')[3]);
     expect(conMensaje.textContent).toContain('Saldo insuficiente');
-    expect(conMensaje.querySelector('.c-llamada--peligro')).not.toBeNull();
+    expect(conMensaje.querySelector('mlt-llamada')).toBeNull();
     expect(sinMensaje.textContent!.trim()).toBe('');
     expect(sinMensaje.querySelector('mlt-llamada')).toBeNull();
   });
@@ -124,7 +124,7 @@ describe('Restricciones', () => {
 
   it('con conDonde añade al final la columna «Dónde», con el enlace al propietario y sus requisitos', async () => {
     const fixture = await crear([regla({ entidad: 'Cuenta', requisitos: ['R-01', 'R-02'] })], { conDonde: true });
-    expect(cabeceras(fixture)).toEqual([...['', 'Id', 'Restricción', 'Si no', 'Ejemplos'], 'Dónde']);
+    expect(cabeceras(fixture)).toEqual([...['', 'Id', 'Restricción', 'Mensaje si falla', 'Ejemplos'], 'Dónde']);
     const donde = filas(fixture)[0].querySelector('td:last-child mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
     expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta');
@@ -145,12 +145,12 @@ describe('Restricciones', () => {
     expect(filas(fixture).map((f) => f.getAttribute('id'))).toEqual(['RES-07', 'RES-08']);
   });
 
-  it('en una ficha deja check, id y texto, con «Si no» y los ejemplos debajo', async () => {
+  it('en una ficha deja check, id y texto, con «Mensaje si falla» y los ejemplos debajo', async () => {
     const fixture = await crear([regla({ mensaje: 'No hay saldo', ejemplos: ['uno', 'dos'] })], { enFicha: true });
     expect(cabeceras(fixture)).toEqual(['', 'Id', 'Restricción']);
     const texto = celdas(fixture, 0)[2];
     expect(texto).toContain('El saldo es suficiente');
-    expect(texto).toContain('Si no: «No hay saldo»');
+    expect(texto).toContain('Mensaje si falla: «No hay saldo»');
     expect(texto).toContain('Ejemplos');
     expect(raiz(fixture).querySelectorAll('.c-restricciones__ejemplo')).toHaveLength(2);
   });

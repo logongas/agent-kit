@@ -10,7 +10,7 @@
       <ng-template let-regla>
         <mlt-texto-enlazado [texto]="regla.texto" />
         @if (enFicha() && regla.mensaje) {
-          <div class="c-restricciones__mensaje">Si no: «{{ regla.mensaje }}»</div>
+          <div class="c-restricciones__mensaje">Mensaje si falla: «{{ regla.mensaje }}»</div>
         }
         @if (enFicha() && regla.ejemplos.length) {
           <div class="c-restricciones__debajo l-flex l-flex--gap-4 l-flex--align-items-baseline">
@@ -25,10 +25,10 @@
       </ng-template>
     </mlt-columna>
     @if (!enFicha()) {
-      <mlt-columna campo="mensaje" titulo="Si no">
+      <mlt-columna campo="mensaje" titulo="Mensaje si falla">
         <ng-template let-regla>
           @if (regla.mensaje) {
-            <mlt-llamada [tono]="'peligro'" [cita]="true">{{ regla.mensaje }}</mlt-llamada>
+            <span>«{{ regla.mensaje }}»</span>
           }
         </ng-template>
       </mlt-columna>

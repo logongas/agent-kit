@@ -13,7 +13,7 @@
         <mlt-texto-enlazado [texto]="artefacto().texto" />
       </div>
       @if (artefacto().mensaje) {
-        <mlt-llamada [tono]="'peligro'" [cita]="true" prefijo="Si no:">{{ artefacto().mensaje }}</mlt-llamada>
+        <mlt-llamada [cita]="true" prefijo="Mensaje si falla:">{{ artefacto().mensaje }}</mlt-llamada>
       }
       @for (ejemplo of artefacto().ejemplos; track $index) {
         <mlt-llamada [mono]="true" prefijo="p. ej."><mlt-texto-enlazado [texto]="ejemplo" /></mlt-llamada>

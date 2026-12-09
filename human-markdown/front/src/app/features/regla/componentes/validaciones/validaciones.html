@@ -21,12 +21,10 @@
         }
       </ng-template>
     </mlt-columna>
-    <mlt-columna campo="mensaje" titulo="Si no" [estrecha]="enFicha()">
+    <mlt-columna campo="mensaje" titulo="Mensaje si falla" [estrecha]="enFicha()">
       <ng-template let-regla>
-        @if (regla.mensaje && enFicha()) {
+        @if (regla.mensaje) {
           <span class="c-validaciones__mensaje">«{{ regla.mensaje }}»</span>
-        } @else if (regla.mensaje) {
-          <mlt-llamada [tono]="'peligro'" [cita]="true">{{ regla.mensaje }}</mlt-llamada>
         }
       </ng-template>
     </mlt-columna>

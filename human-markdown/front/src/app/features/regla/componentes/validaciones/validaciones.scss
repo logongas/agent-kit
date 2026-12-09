@@ -35,12 +35,11 @@
   --tabla-cabecera-text-transform: none;
   --tabla-ultima-fila-border-width: 0;
 
-  --validaciones-mensaje-ancho: 13rem; // la columna «Si no», igual en todas las operaciones; sin token de sistema
+  --validaciones-mensaje-ancho: 13rem; // la columna «Mensaje si falla», igual en todas las operaciones; sin token de sistema
 
   .c-validaciones__mensaje {
     display: block;
     width: var(--validaciones-mensaje-ancho);
-    color: var(--mlt-sys-tono-peligro-texto);
   }
 
   .c-validaciones__debajo {

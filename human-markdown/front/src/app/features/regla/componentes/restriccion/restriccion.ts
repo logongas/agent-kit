@@ -8,7 +8,7 @@ import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/te
 import { ArtefactoRegla } from '../artefacto-regla';
 import { ReglaDonde } from '../regla-donde/regla-donde';
 
-/** Una restricción (RES): completa (check, id, su texto, el mensaje de «Si no» y los ejemplos y, con `conDonde`, dónde vive), como chip «código · texto» (`resumido`) o solo con su código (`solo-codigo`). */
+/** Una restricción (RES): completa (check, id, su texto, el mensaje de «Mensaje si falla» y los ejemplos y, con `conDonde`, dónde vive), como chip «código · texto» (`resumido`) o solo con su código (`solo-codigo`). */
 @Component({
   selector: 'mlt-restriccion',
   imports: [ChipResumido, Llamada, Ref, forwardRef(() => ReglaDonde), RevisionCheck, TextoEnlazado],

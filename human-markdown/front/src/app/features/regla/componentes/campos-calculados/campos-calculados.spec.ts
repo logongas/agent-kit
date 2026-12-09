@@ -110,9 +110,9 @@ describe('CamposCalculados', () => {
     expect(enlace.getAttribute('data-ask')).toBeNull();
   });
 
-  it('no tiene columna «Si no» aunque la regla tenga mensaje', async () => {
+  it('no tiene columna «Mensaje si falla» aunque la regla tenga mensaje', async () => {
     const fixture = await crear([regla({ mensaje: 'No vale' })]);
-    expect(cabeceras(fixture)).not.toContain('Si no');
+    expect(cabeceras(fixture)).not.toContain('Mensaje si falla');
     expect(raiz(fixture).textContent).not.toContain('No vale');
   });
 
