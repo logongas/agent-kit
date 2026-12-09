@@ -10,6 +10,7 @@ const specFalsa = {
   m: {
     entidad: (nombre: string) => (nombre === 'Cuenta' ? { nombre } : undefined),
     accion: (entidad: string, nombre: string) => (entidad === 'Cuenta' && nombre === 'Crear' ? { entidad, nombre } : undefined),
+    campoMencionado: (entidad: string, nombre: string) => ({ entidad, nombre }),
     pantalla: (id: string) => (id === 'P-03' ? { id, nombre: 'Detalle de cuenta' } : undefined),
   },
 };
@@ -61,6 +62,14 @@ describe('ReglaDonde', () => {
     expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
     expect(enlace.getAttribute('title')).toBe('Ver la entidad Cuenta');
     expect(enlace.getAttribute('data-ask')).toBeNull();
+  });
+
+  it('una CC con campo enseña «Entidad › campo», a la entidad', async () => {
+    const raiz = await crear(regla({ id: 'CC-01', tipo: 'CC', entidad: 'Cuenta', campo: 'saldo' }));
+    const enlace = raiz.querySelector('.c-regla-donde mlt-campo a')!;
+    expect(texto(enlace)).toBe('Cuenta › saldo');
+    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+    expect(raiz.querySelector('mlt-entidad')).toBeNull();
   });
 
   it('una RUI enseña su pantalla resumida: «P-nn · nombre», a la pantalla', async () => {

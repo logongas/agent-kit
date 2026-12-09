@@ -10,7 +10,7 @@
       <mlt-columna campo="calculo" titulo="Campo y cálculo">
         <ng-template let-regla>
           <div class="l-flex l-flex--wrap l-flex--gap-4 l-flex--align-items-baseline">
-            <b class="c-campos-calculados__campo">{{ campos().get(regla.id)!.nombre }}</b>
+            <b class="c-campos-calculados__campo">{{ regla.campo }}</b>
             <span class="c-campos-calculados__cuando"><mlt-texto-enlazado [texto]="regla.cuando" /></span>
           </div>
           <div><mlt-texto-enlazado [texto]="regla.calculo" /></div>
@@ -27,9 +27,6 @@
         </ng-template>
       </mlt-columna>
     } @else {
-      <mlt-columna campo="campo" titulo="Campo">
-        <ng-template let-regla><mlt-campo [artefacto]="campos().get(regla.id)!" estilo="resumido" /></ng-template>
-      </mlt-columna>
       <mlt-columna campo="cuando" titulo="Cuándo">
         <ng-template let-regla><mlt-texto-enlazado [texto]="regla.cuando" /></ng-template>
       </mlt-columna>

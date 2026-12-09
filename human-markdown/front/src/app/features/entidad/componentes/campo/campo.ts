@@ -12,7 +12,7 @@ import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/te
 
 /**
  * Un campo de una entidad. Completo: una línea con su nombre, tipo, si es obligatorio o calculado, notas y reglas.
- * Resumido: el chip con su nombre (con `conEntidad`, `Entidad.nombre`) que lleva a su entidad. No tiene check: se revisa con la entidad.
+ * Resumido: el chip con su nombre (con `conEntidad`, `Entidad.nombre` o con el `separador` que se pida) que lleva a su entidad. No tiene check: se revisa con la entidad.
  */
 @Component({
   selector: 'mlt-campo',
@@ -30,10 +30,12 @@ export class CampoArtefacto extends Artefacto<Campo> {
 
   /** El chip resumido lleva delante la entidad: donde no se sabe por dónde se está. */
   readonly conEntidad = input(false, { transform: booleanAttribute });
+  /** Lo que va entre la entidad y el nombre con `conEntidad`. */
+  readonly separador = input('.');
 
   protected readonly texto = computed(() => {
     const c = this.artefacto();
-    return this.conEntidad() ? `${c.entidad}.${c.nombre}` : c.nombre;
+    return this.conEntidad() ? `${c.entidad}${this.separador()}${c.nombre}` : c.nombre;
   });
   protected readonly ruta = computed(() => rutaDeEntidad(this.artefacto().entidad));
   protected readonly marcas = computed(() => {

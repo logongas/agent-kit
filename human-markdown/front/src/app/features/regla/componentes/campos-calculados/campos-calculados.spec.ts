@@ -17,7 +17,7 @@ const revisionFalsa = {
   toggle: () => undefined,
 };
 
-/** Lo que se usa del modelo: el campo que calcula cada regla y, en «Dónde», su entidad. */
+/** Lo que usa el «Dónde» del modelo: la entidad y el campo que calcula cada regla. */
 const specFalsa = { m: { campoMencionado: (entidad: string, nombre: string) => ({ entidad, nombre }), entidad: (nombre: string) => ({ nombre }) } };
 
 function regla(parcial: Partial<Regla>): Regla {
@@ -65,7 +65,7 @@ describe('CamposCalculados', () => {
     expect(raiz(fixture).querySelector('table')).not.toBeNull();
     expect(raiz(fixture).querySelector('mat-card')).toBeNull();
     expect(raiz(fixture).querySelector('mlt-etiqueta-seccion')).toBeNull();
-    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Campo', 'Cuándo', 'Cálculo', 'Ejemplos']);
+    expect(cabeceras(fixture)).toEqual(['', 'Id', 'Cuándo', 'Cálculo', 'Ejemplos']);
   });
 
   it('con la lista vacía no pinta nada', async () => {
@@ -95,19 +95,17 @@ describe('CamposCalculados', () => {
     expect(celda.querySelector('mlt-ref, mlt-chip')).toBeNull();
   });
 
-  it('pinta el campo, el cuándo y el cálculo de cada regla en su columna', async () => {
-    const fixture = await crear([regla({ calculo: 'suma de importes' }), regla({ id: 'CC-02', campo: 'total', cuando: 'Al cerrar' })]);
-    const campo = (fila: number) => filas(fixture)[fila].querySelector('mlt-campo .c-chip-resumido__texto')!.textContent;
-    expect([campo(0), ...celdas(fixture, 0).slice(3, 5)]).toEqual(['saldoFinal', 'Siempre que haya movimientos', 'suma de importes']);
-    expect([campo(1), ...celdas(fixture, 1).slice(3, 5)]).toEqual(['total', 'Al cerrar', '']);
+  it('pinta el cuándo y el cálculo de cada regla en su columna', async () => {
+    const fixture = await crear([regla({ calculo: 'suma de importes' }), regla({ id: 'CC-02', cuando: 'Al cerrar' })]);
+    expect(celdas(fixture, 0).slice(2, 4)).toEqual(['Siempre que haya movimientos', 'suma de importes']);
+    expect(celdas(fixture, 1).slice(2, 4)).toEqual(['Al cerrar', '']);
   });
 
-  it('el campo es un chip que lleva a su entidad, sin ponerla delante', async () => {
+  it('en «Dónde» pone «Entidad › campo», en un chip que lleva a la entidad', async () => {
     const fixture = await crear([regla({ entidad: 'Cuenta' })], { conDonde: true });
-    const enlace = filas(fixture)[0].querySelectorAll('td')[2].querySelector('mlt-campo a')!;
-    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('saldoFinal');
+    const enlace = filas(fixture)[0].querySelector('td:last-child mlt-campo a')!;
+    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › saldoFinal');
     expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
-    expect(enlace.getAttribute('data-ask')).toBeNull();
   });
 
   it('no tiene columna «Mensaje si falla» aunque la regla tenga mensaje', async () => {
@@ -118,7 +116,7 @@ describe('CamposCalculados', () => {
 
   it('pinta los ejemplos uno por línea', async () => {
     const fixture = await crear([regla({ ejemplos: ['uno', 'dos'] })]);
-    const lineas = Array.from(filas(fixture)[0].querySelectorAll('td')[5].querySelectorAll('.c-campos-calculados__ejemplo'));
+    const lineas = Array.from(filas(fixture)[0].querySelectorAll('td')[4].querySelectorAll('.c-campos-calculados__ejemplo'));
     expect(lineas.map((l) => l.textContent!.trim())).toEqual(['uno', 'dos']);
   });
 
@@ -130,10 +128,10 @@ describe('CamposCalculados', () => {
 
   it('con conDonde añade al final la columna «Dónde», con el enlace al propietario y sus requisitos', async () => {
     const fixture = await crear([regla({ entidad: 'Cuenta', requisitos: ['R-01', 'R-02'] })], { conDonde: true });
-    expect(cabeceras(fixture)).toEqual([...['', 'Id', 'Campo', 'Cuándo', 'Cálculo', 'Ejemplos'], 'Dónde']);
+    expect(cabeceras(fixture)).toEqual([...['', 'Id', 'Cuándo', 'Cálculo', 'Ejemplos'], 'Dónde']);
     const donde = filas(fixture)[0].querySelector('td:last-child mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
-    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta');
+    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › saldoFinal');
     expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
     expect(Array.from(donde.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-02']);
   });

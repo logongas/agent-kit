@@ -3,6 +3,8 @@
     <mlt-pantalla [artefacto]="pantalla" estilo="resumido" />
   } @else if (operacion(); as operacion) {
     <mlt-operacion [artefacto]="operacion" estilo="resumido" />
+  } @else if (campo(); as campo) {
+    <mlt-campo [artefacto]="campo" estilo="resumido" conEntidad separador=" › " />
   } @else if (entidad(); as entidad) {
     <mlt-entidad [artefacto]="entidad" estilo="resumido" />
   } @else if (propietario()) {

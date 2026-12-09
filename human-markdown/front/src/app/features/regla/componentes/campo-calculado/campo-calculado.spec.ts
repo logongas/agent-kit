@@ -17,7 +17,7 @@ const revisionFalsa = {
 };
 
 /** Lo que usa el «Dónde» del modelo: el propietario de la regla. */
-const specFalsa = { m: { entidad: (nombre: string) => ({ nombre }) } };
+const specFalsa = { m: { entidad: (nombre: string) => ({ nombre }), campoMencionado: (entidad: string, nombre: string) => ({ entidad, nombre }) } };
 
 function regla(parcial: Partial<Regla>): Regla {
   return { id: 'CC-01', tipo: 'CC', texto: 'saldoFinal', campo: 'saldoFinal', cuando: 'Siempre que haya movimientos', ejemplos: [], requisitos: [], raw: { id: 'CC-01', texto: '' }, ...parcial };
@@ -107,7 +107,7 @@ describe('CampoCalculado', () => {
   it('con conDonde enlaza a su propietario y pinta sus requisitos', async () => {
     const donde = raiz(await crear(regla({ entidad: 'Cuenta', requisitos: ['R-01', 'R-02'] }), { conDonde: true })).querySelector('mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
-    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta');
+    expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › saldoFinal');
     expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
     expect(Array.from(donde.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-02']);
   });
