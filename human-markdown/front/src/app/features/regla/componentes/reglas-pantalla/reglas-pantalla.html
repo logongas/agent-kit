@@ -4,7 +4,7 @@
       <ng-template let-regla><mlt-revision-check [clave]="regla.id" /></ng-template>
     </mlt-columna>
     <mlt-columna campo="id" titulo="Id" [estrecha]="enFicha()">
-      <ng-template let-regla><mlt-ref [id]="regla.id" /></ng-template>
+      <ng-template let-regla><span class="c-reglas-pantalla__codigo">{{ regla.id }}</span></ng-template>
     </mlt-columna>
     <mlt-columna campo="texto" titulo="Regla">
       <ng-template let-regla>

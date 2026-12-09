@@ -12,6 +12,12 @@
   // Propiedades CSS: el bloque es la `mlt-tabla`, de la que redefine un token de diseño
   --tabla-celda-padding: var(--campos-calculados-celda-padding);
 
+  // El código de la regla, como texto y sin partirse por el guion
+  &__codigo {
+    font-family: var(--mlt-sys-font-monospace);
+    white-space: nowrap;
+  }
+
   // Los ejemplos, uno por línea
   &__ejemplo {
     font-family: var(--campos-calculados-ejemplo-font-family);

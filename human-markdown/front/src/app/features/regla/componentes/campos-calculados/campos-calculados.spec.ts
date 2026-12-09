@@ -88,11 +88,11 @@ describe('CamposCalculados', () => {
     }
   });
 
-  it('el id de cada fila es una referencia con el tono neutro', async () => {
+  it('el id de cada fila es solo el texto del código, sin chip', async () => {
     const fixture = await crear([regla({})]);
-    const ref = filas(fixture)[0].querySelectorAll('td')[1].querySelector('mlt-ref')!;
-    expect(ref.textContent!.trim()).toBe('CC-01');
-    expect(ref.querySelector('.c-chip--neutro')).not.toBeNull();
+    const celda = filas(fixture)[0].querySelectorAll('td')[1];
+    expect(celda.textContent!.trim()).toBe('CC-01');
+    expect(celda.querySelector('mlt-ref, mlt-chip')).toBeNull();
   });
 
   it('pinta el campo, el cuándo y el cálculo de cada regla en su columna', async () => {
