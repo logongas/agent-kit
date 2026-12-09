@@ -144,7 +144,7 @@ describe('DiagramaEstados', () => {
       const enlace = nota.querySelector('a')!;
       expect(nota.querySelector('mlt-campo .c-chip-resumido__texto')!.textContent).toBe('Cuenta.estado');
       expect(enlace.querySelector('mat-icon')!.textContent).toBe('arrow_forward');
-      expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+      expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta?campo=estado');
       expect(enlace.getAttribute('data-ask')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-aviso')).toBeNull();
     });

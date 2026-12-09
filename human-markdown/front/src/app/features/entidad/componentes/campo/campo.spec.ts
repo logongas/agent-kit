@@ -106,7 +106,7 @@ describe('CampoArtefacto', () => {
     it('es solo el chip con el nombre y la flecha, en neutro, que lleva a la entidad', async () => {
       const fixture = await crear('iban', { estilo: 'resumido' });
       expect(texto(fixture)).toBe('iban');
-      expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Cuenta');
+      expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Cuenta?campo=iban');
       expect(enlace(fixture).classList.contains('c-chip--neutro')).toBe(true);
       expect(enlace(fixture).querySelector('mat-icon')!.textContent).toBe('arrow_forward');
       expect(raiz(fixture).querySelector('mlt-ref, mlt-nota, mlt-revision-check')).toBeNull();
@@ -128,7 +128,7 @@ describe('CampoArtefacto', () => {
     it('un nombre que no es un campo (una relación) lleva igual a la entidad', async () => {
       const fixture = await crear('movimientos', { estilo: 'resumido' });
       expect(texto(fixture)).toBe('movimientos');
-      expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Cuenta');
+      expect(enlace(fixture).getAttribute('href')).toBe('/entidades/Cuenta?campo=movimientos');
     });
   });
 });

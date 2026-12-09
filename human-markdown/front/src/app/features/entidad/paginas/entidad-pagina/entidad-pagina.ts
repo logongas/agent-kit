@@ -24,6 +24,8 @@ export class EntidadPagina {
   readonly nombre = input<string>();
   /** Operación a la que se llega por un enlace (`?operacion=Leer`). */
   readonly operacion = input<string>();
+  /** Campo al que se llega por un enlace (`?campo=saldo`). */
+  readonly campo = input<string>();
 
   protected readonly entidades = computed(() => this.spec.m.entidades);
   protected readonly activa = computed(() => elegir(this.entidades(), this.nombre(), (e) => e.nombre));

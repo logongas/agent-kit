@@ -81,8 +81,9 @@ Al nombrar un artefacto dentro de otro (ADR-14 de [ADR.md](ADR.md)):
 
 Casos que no salen solos de esa regla:
 
-- El campo se escribe solo con su nombre, porque la entidad se sabe por dónde se está; en la vista
-  Estados lleva `conEntidad` (`Cuenta.estado`). El chip de un campo del que solo se sabe el nombre
+- El campo se escribe solo con su nombre, porque la entidad se sabe por dónde se está. Donde no se
+  sabe lleva `conEntidad`: en la vista Estados (`Cuenta.estado`) y en el «Dónde» de un campo
+  calculado (`Cuenta › saldo`, con `separador`). El chip de un campo del que solo se sabe el nombre
   sale de `campoMencionado` (ver [core/](arquitectura.md#core)).
 - El tipo de una relación en la tabla de campos es el `resumido` de la entidad destino con otro
   `texto` («Lista de Movimientos»).
@@ -104,8 +105,9 @@ con una flecha al final. Recibe `codigo` (opcional, en monoespaciada), `texto`, 
 que no es un `mlt-artefacto` genérico (ADR-14 de [ADR.md](ADR.md)).
 
 - Con código pone «código · texto»; sin código, solo el texto. Lo que no tiene sitio propio (campo
-  y operación) lleva a la ficha de su entidad. El de una operación añade `?operacion=<nombre>`, y la
-  ficha se abre en la pestaña «Operaciones» y la destaca.
+  y operación) lleva a la ficha de su entidad y dice a qué se va: el de una operación añade
+  `?operacion=<nombre>` y la ficha se abre en la pestaña «Operaciones»; el de un campo añade
+  `?campo=<nombre>` y se abre en «Datos». En los dos casos se destaca.
 - Se recorta lo que es una frase (reglas, requisito, pendiente), no un nombre. El texto va sin
   marcas de formato (`textoPlano`), y en el campo calculado es «campo · cuando».
 - El recorte es con CSS, por ancho (`--chip-resumido-texto-ancho-maximo`) y no por número de
@@ -141,8 +143,9 @@ un componente aparte que no hereda de las bases:
 
 - **Reglas** (`features/regla/componentes/`): el plural es una tabla (`mlt-tabla` sin tarjeta) con
   el check de revisión en cada fila, y con `conDonde` añade la columna «Dónde»
-  (`mlt-regla-donde`): el `resumido` de la entidad, la operación o la pantalla en la que vive y sus
-  requisitos. Lo que es igual en los cinco tipos está en `artefacto-regla.ts` (las clases
+  (`mlt-regla-donde`): el `resumido` de la entidad, la operación o la pantalla en la que vive (en un
+  campo calculado, el del campo) y sus requisitos. En la tabla el código es texto y no `mlt-ref`:
+  la ventana solo repetiría la fila. Lo que es igual en los cinco tipos está en `artefacto-regla.ts` (las clases
   `ArtefactoRegla` y `ArtefactosRegla`, de las que heredan) y en `regla-comun.ts` (el `data-ask` y
   los títulos `CABECERAS_REGLAS`). Dentro de un panel de una ficha, las restricciones, los campos
   calculados y las reglas de pantalla van con `enFicha`: menos columnas, con los ejemplos debajo del
@@ -152,12 +155,13 @@ un componente aparte que no hereda de las bases:
   «Antes comprueba» y «Después hace», con la etiqueta a la izquierda. No lleva iconos,
   y sus chips se ven como texto (ver [El chip del `resumido`](#el-chip-del-resumido)). Sus
   validaciones y reglas de negocio son tablas con `enFicha`: sin la columna «Ejemplos», que va debajo
-  del texto, y el «Si no» como texto en vez de llamada. Resumida es el chip «Entidad › Operación», en
+  del texto. Resumida es el chip «Entidad › Operación», en
   tono neutro. `mlt-operaciones` es una lista de tarjetas.
 
 ## Los plurales en tabla
 
-Usan `mlt-tabla` con `askFila` y, en los tipos con código, `idFila` (el código, para el flash).
+Usan `mlt-tabla` con `askFila` y, para el flash, `idFila` en los tipos con código (el código) y en
+`mlt-campos` (`idDeCampo`).
 
 - La fila la pinta `mlt-tabla`, así que el `.scss` del plural no la alcanza: la clase que se le
   pone con `claseFila` se viste en `styles/s04_components/` (el requisito fuera de alcance,

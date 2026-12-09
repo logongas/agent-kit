@@ -23,6 +23,9 @@ export interface FilaCampo {
   relacion: boolean;
 }
 
+/** El `id` de la fila de un campo en la ficha de su entidad: el objetivo del flash. */
+export const idDeCampo = (entidad: string, campo: string): string => `campo:${entidad}.${campo}`;
+
 const minuscula = (texto: string): string => texto.charAt(0).toLowerCase() + texto.slice(1);
 
 function modsDeRelacion(card: string): string {

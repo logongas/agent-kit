@@ -234,6 +234,16 @@ describe('EntidadArtefacto', () => {
     expect(destacar).toHaveBeenCalledWith('Cuenta.Cerrar');
   });
 
+  it('si se llega a un campo, abre los datos y lo destaca', async () => {
+    const destacar = vi.spyOn(TestBed.inject(FlashService), 'destacar').mockImplementation(() => undefined);
+    const fixture = await crear('Cuenta', { operacion: 'Cerrar' });
+    fixture.componentRef.setInput('operacion', undefined);
+    fixture.componentRef.setInput('campo', 'iban');
+    await fixture.whenStable();
+    expect(raiz(fixture).querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim()).toBe('Datos');
+    expect(destacar).toHaveBeenLastCalledWith('campo:Cuenta.iban');
+  });
+
   it('las no permitidas (declaradas con «no» o implícitas) salen como no permitidas', async () => {
     const fixture = await crear();
     const ops = Array.from(raiz(fixture).querySelectorAll('.c-ficha-entidad__acciones mlt-operacion'));

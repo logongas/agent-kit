@@ -10,7 +10,7 @@ import { Tabla } from '../../../../shared/ui/componentes/tabla/tabla';
 import { Ref } from '../../../referencia/componentes/ref/ref';
 import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/texto-enlazado';
 import { EntidadArtefacto } from '../entidad/entidad';
-import { FilaCampo, filasDeCampos } from './filas-campos';
+import { FilaCampo, filasDeCampos, idDeCampo } from './filas-campos';
 
 /**
  * Los campos de una entidad en una tabla (nombre, tipo y notas) o, con `relaciones`, sus relaciones como campos (nombre, con
@@ -39,5 +39,6 @@ export class Campos extends Artefactos<Campo> {
   );
 
   protected readonly claseFila = (fila: FilaCampo): string | null => (fila.relacion ? 'c-ficha-entidad__fila--relacion' : null);
+  protected readonly idFila = (fila: FilaCampo): string => idDeCampo(this.entidad().nombre, fila.nombre);
   protected readonly askFila = (fila: FilaCampo): string => `campo ${fila.nombre}`;
 }

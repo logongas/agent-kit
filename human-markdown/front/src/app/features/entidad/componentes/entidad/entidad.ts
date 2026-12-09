@@ -19,6 +19,7 @@ import { CamposCalculados } from '../../../regla/componentes/campos-calculados/c
 import { CABECERAS_REGLAS } from '../../../regla/componentes/regla-comun';
 import { Restricciones } from '../../../regla/componentes/restricciones/restricciones';
 import { Campos } from '../campos/campos';
+import { idDeCampo } from '../campos/filas-campos';
 import { Operaciones } from '../operaciones/operaciones';
 
 /** «2 campos · 1 relación», sin lo que no hay. */
@@ -70,20 +71,24 @@ export class EntidadArtefacto extends Artefacto<Entidad> {
 
   /** Nombre de la operación a la que se llega por un enlace: se abre su pestaña y se destaca. */
   readonly operacion = input<string | null>();
+  /** Nombre del campo al que se llega por un enlace: se abre la pestaña de datos y se destaca. */
+  readonly campo = input<string | null>();
 
   protected readonly cabeceras = CABECERAS_REGLAS;
-  /** La pestaña abierta de la ficha; se mantiene al pasar a otra entidad, salvo que se llegue a una operación. */
-  protected readonly pestana = linkedSignal<string | null | undefined, string>({
-    source: this.operacion,
-    computation: (operacion, antes) => (operacion ? 'operaciones' : (antes?.value ?? 'datos')),
+  /** La pestaña abierta de la ficha; se mantiene al pasar a otra entidad, salvo que se llegue a una operación o a un campo. */
+  protected readonly pestana = linkedSignal<{ operacion: string | null | undefined; campo: string | null | undefined }, string>({
+    source: () => ({ operacion: this.operacion(), campo: this.campo() }),
+    computation: ({ operacion, campo }, antes) => (operacion ? 'operaciones' : campo ? 'datos' : (antes?.value ?? 'datos')),
   });
 
   constructor() {
     super();
     effect(() => {
-      const nombre = this.operacion();
+      const operacion = this.operacion();
+      const campo = this.campo();
       const entidad = this.artefacto().nombre;
-      if (nombre) untracked(() => this.flash.destacar(`${entidad}.${nombre}`));
+      const destino = operacion ? `${entidad}.${operacion}` : campo ? idDeCampo(entidad, campo) : null;
+      if (destino) untracked(() => this.flash.destacar(destino));
     });
   }
   protected readonly pestanas = computed(() => [

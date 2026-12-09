@@ -105,7 +105,7 @@ describe('CamposCalculados', () => {
     const fixture = await crear([regla({ entidad: 'Cuenta' })], { conDonde: true });
     const enlace = filas(fixture)[0].querySelector('td:last-child mlt-campo a')!;
     expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › saldoFinal');
-    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta?campo=saldoFinal');
   });
 
   it('no tiene columna «Mensaje si falla» aunque la regla tenga mensaje', async () => {
@@ -132,7 +132,7 @@ describe('CamposCalculados', () => {
     const donde = filas(fixture)[0].querySelector('td:last-child mlt-regla-donde')!;
     const enlace = donde.querySelector('a')!;
     expect(enlace.querySelector('.c-chip-resumido__texto')!.textContent).toBe('Cuenta › saldoFinal');
-    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta?campo=saldoFinal');
     expect(Array.from(donde.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['R-01', 'R-02']);
   });
 

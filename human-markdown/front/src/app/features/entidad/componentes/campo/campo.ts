@@ -12,7 +12,7 @@ import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/te
 
 /**
  * Un campo de una entidad. Completo: una línea con su nombre, tipo, si es obligatorio o calculado, notas y reglas.
- * Resumido: el chip con su nombre (con `conEntidad`, `Entidad.nombre` o con el `separador` que se pida) que lleva a su entidad. No tiene check: se revisa con la entidad.
+ * Resumido: el chip con su nombre (con `conEntidad`, `Entidad.nombre` o con el `separador` que se pida) que lleva a su entidad y destaca allí el campo. No tiene check: se revisa con la entidad.
  */
 @Component({
   selector: 'mlt-campo',

@@ -1,5 +1,5 @@
 @if (filas().length) {
-  <mlt-tabla class="c-campos" [datos]="filas()" [conTarjeta]="false" [claseFila]="claseFila" [askFila]="askFila">
+  <mlt-tabla class="c-campos" [datos]="filas()" [conTarjeta]="false" [claseFila]="claseFila" [idFila]="idFila" [askFila]="askFila">
     <mlt-columna campo="nombre" [titulo]="relaciones() ? 'Relación' : 'Campo'" [destacada]="true" ancho="var(--campos-columna-nombre-ancho)" />
     <mlt-columna campo="tipo" [titulo]="relaciones() ? 'Con' : 'Tipo'" ancho="var(--campos-columna-tipo-ancho)">
       <ng-template let-fila>

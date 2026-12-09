@@ -68,7 +68,7 @@ describe('ReglaDonde', () => {
     const raiz = await crear(regla({ id: 'CC-01', tipo: 'CC', entidad: 'Cuenta', campo: 'saldo' }));
     const enlace = raiz.querySelector('.c-regla-donde mlt-campo a')!;
     expect(texto(enlace)).toBe('Cuenta › saldo');
-    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta');
+    expect(enlace.getAttribute('href')).toBe('/entidades/Cuenta?campo=saldo');
     expect(raiz.querySelector('mlt-entidad')).toBeNull();
   });
 

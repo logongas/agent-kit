@@ -73,6 +73,11 @@ describe('Campos', () => {
     expect(cabeceras(fixture)).toEqual(['Campo', 'Tipo', 'Notas']);
   });
 
+  it('cada fila, de campo o de relación, lleva el id con el que se destaca', async () => {
+    expect(filas(await crear()).map((f) => f.getAttribute('id'))).toEqual(['campo:Cuenta.iban', 'campo:Cuenta.estado']);
+    expect(filas(await relaciones()).map((f) => f.getAttribute('id'))).toEqual(['campo:Cuenta.movimientos']);
+  });
+
   it('pinta solo los campos, con su data-ask y sin la clase de relación', async () => {
     const fixture = await crear();
     expect(asks(fixture)).toEqual(['campo iban', 'campo estado']);
