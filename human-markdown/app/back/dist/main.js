@@ -2,11 +2,12 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
-import { ArranqueConfig, ArranqueConfigError, cargarArranqueConfig, } from './config/arranque.config.js';
+import { ArranqueConfig, ArranqueConfigError, arranqueConfigDelProceso, } from './config/arranque.config.js';
+import { comprobarAgente } from './peticion/comprobar-agente.js';
 const HOST = '127.0.0.1';
 function validarConfiguracion() {
     try {
-        return cargarArranqueConfig();
+        return arranqueConfigDelProceso();
     }
     catch (error) {
         if (error instanceof ArranqueConfigError) {
@@ -17,8 +18,14 @@ function validarConfiguracion() {
     }
 }
 async function bootstrap() {
-    const validada = validarConfiguracion();
-    process.env.HM_TOKEN = validada.token;
+    const configValidada = validarConfiguracion();
+    if (configValidada.panel !== null) {
+        const problema = await comprobarAgente(configValidada.panel);
+        if (problema !== null) {
+            process.stderr.write(`${problema}\n`);
+            process.exit(1);
+        }
+    }
     const app = await NestFactory.create(AppModule);
     configureApp(app);
     app.enableShutdownHooks();

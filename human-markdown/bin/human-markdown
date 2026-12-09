@@ -5,7 +5,7 @@
 # human-markdown/app (está en git: la deja ahí bin/compilar-app).
 #
 #   human-markdown build --spec <carpeta>/spec.json
-#   human-markdown start --spec <carpeta>/spec.json --panel <panel de herdr> [--port N]
+#   human-markdown start --spec <carpeta>/spec.json [--panel <panel de herdr>] [--port N] [--front <carpeta>]
 #   human-markdown stop  --spec <carpeta>/spec.json
 #
 # Para usar lo compilado en las carpetas de desarrollo (back/dist y back/public) en vez de app/:

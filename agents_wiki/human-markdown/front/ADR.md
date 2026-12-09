@@ -170,19 +170,21 @@ parado. Ver
 ## ADR-12 · El diálogo de petición enseña el agente destino, no lo pide
 
 **Contexto:** el prototipo pedía en cada petición el panel de herdr del agente y lo recordaba en
-`localStorage`. Hoy lo recibe el back al arrancar (`HM_PANEL`, lo pasa Claude con `start`), y es
+`localStorage`. Hoy lo recibe el back al arrancar (`--panel`, lo pasa Claude con `start`; es opcional), y es
 el único destino de `POST /api/Peticion`.
 **Decisión:** `DialogoPeticion` enseña en solo lectura el panel («Agente») que `PeticionService`
 lee con `GET /api/Agente` cuando se abre el diálogo, y el cuerpo del POST es solo `{ mensaje }`.
-El front no lo recuerda ni lo escribe. Un 409 (el agente espera un permiso) o un 502 (herdr
-falla) se enseñan en el diálogo con el mensaje del back, que se queda abierto.
+El front no lo recuerda ni lo escribe. Un 409 (el agente espera un permiso, o el servidor se
+arrancó sin panel) o un 502 (herdr falla) se enseñan en el diálogo con el mensaje del back, que se
+queda abierto.
 **Alternativas descartadas:**
 - Mantener el campo editable y mandarlo en el cuerpo: dos sitios con la verdad y la posibilidad de
   mandar a un panel que no es el del arranque, que el back ya no admite.
 - Leerlo al arrancar la app: una petición más que casi nunca se usa; el panel se lee al abrir el
   diálogo.
 **Consecuencias:** si el back no responde, el diálogo enseña «—» y el error. `GET /api/Agente` no
-pregunta a herdr, así que no dice si el panel existe: eso lo descubre el POST.
+pregunta a herdr, así que no dice si el panel existe: eso lo comprueba el servidor al arrancar con
+`--panel`, y el POST descubre si el agente ya no está.
 
 ## ADR-13 · El front se desarrolla con `ng build --watch` y el back sirviéndolo, no con `ng serve`
 

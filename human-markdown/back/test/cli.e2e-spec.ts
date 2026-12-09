@@ -20,6 +20,7 @@ import {
   puertoSinServidor,
   vivo,
 } from './helpers/procesos.js';
+import { leerTokenDe } from './helpers/token.js';
 
 /**
  * Prueba de extremo a extremo del CLI: lo que hacen Claude y la persona de
@@ -74,7 +75,6 @@ describe('CLI de punta a punta (procesos reales)', () => {
       pid: number;
       port: number;
       url: string;
-      token: string;
     };
 
   const get = (ruta: string) =>
@@ -126,7 +126,7 @@ describe('CLI de punta a punta (procesos reales)', () => {
     expect(spec.vista).toEqual({});
   }, 30_000);
 
-  it('2. start imprime la URL y deja la URL y el token en .human-markdown.json', async () => {
+  it('2. start imprime la URL y deja la URL en .human-markdown.json', async () => {
     const { codigo, stdout, stderr } = await lanzarCli(
       ['start', '--spec', rutaSpec, '--panel', PANEL, '--port', String(puerto)],
       { extra: { HM_FAKE_HERDR_PROMPT_FILE: rutaPrompt } },
@@ -143,10 +143,12 @@ describe('CLI de punta a punta (procesos reales)', () => {
     const estado = await leerEstado();
     expect(estado.url).toBe(`http://127.0.0.1:${puerto}/`);
     expect(estado.port).toBe(puerto);
-    expect(estado.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(Object.keys(estado).sort()).toEqual(['pid', 'port', 'url']);
     expect(stdout).toBe(`${estado.url}\n`);
     expect(vivo(estado.pid)).toBe(true);
-    ({ url, token } = estado);
+    url = estado.url;
+    token = await leerTokenDe(url);
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
   }, 30_000);
 
   it('3. GET / trae el meta con el token; con el token, /api/spec.json da la especificación y /api/spec/version la versión', async () => {

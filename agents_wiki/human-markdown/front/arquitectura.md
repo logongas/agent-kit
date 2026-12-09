@@ -295,8 +295,8 @@ El back reparte el `index.html` con el token de la API en un `<meta name="hm-tok
 [Arquitectura del back](../back/arquitectura.md) y [API](../comun/api.md).
 
 - **Compilar**: `cd front && npx ng build`.
-- **Desarrollar**: dos procesos, el back arrancado (`HM_SPEC` y `HM_PANEL`, o con su comando
-  `start`) y `cd front && npm start`, que es `ng build --watch --configuration development`. El
+- **Desarrollar**: dos procesos, el back arrancado (con su comando `start`, o a mano con
+  `--spec` y, para mandar peticiones al agente, `--panel`) y `cd front && npm start`, que es `ng build --watch --configuration development`. El
   back lee el `index.html` del disco en cada petición, así que basta recargar el navegador en
   `http://127.0.0.1:3000/`. No hay proxy ni mock: no se usa `ng serve` contra el back, porque la
   página tiene que venir del back para llevar el token y para que `Host` y `Origin` sean los suyos

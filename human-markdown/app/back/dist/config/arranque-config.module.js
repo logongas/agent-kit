@@ -5,13 +5,13 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
 import { Module } from '@nestjs/common';
-import { ArranqueConfig, cargarArranqueConfig } from './arranque.config.js';
+import { ArranqueConfig, arranqueConfigDelProceso } from './arranque.config.js';
 let ArranqueConfigModule = class ArranqueConfigModule {
 };
 ArranqueConfigModule = __decorate([
     Module({
         providers: [
-            { provide: ArranqueConfig, useFactory: () => cargarArranqueConfig() },
+            { provide: ArranqueConfig, useFactory: () => arranqueConfigDelProceso() },
         ],
         exports: [ArranqueConfig],
     })

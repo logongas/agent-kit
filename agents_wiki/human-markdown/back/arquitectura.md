@@ -1,5 +1,5 @@
 ---
-description: Carpetas de back/src (config, seguridad, spec, vista, peticion, front, common, conversion), schema/ y test/, app.setup.ts y el prefijo api con sus excepciones, la configuración de arranque con las variables HM_*, los guards del token y de Host y Origin (@Publico), el FrontController que sirve el front compilado con el token en index.html, el formato de errores {mensajes}, la validación con Zod, la lectura tolerante de spec.json y su versión, la escritura de la vista con PATCH /api/vista, el envío de peticiones al agente con herdr (POST /api/Peticion, GET /api/Agente, HerdrService), el ciclo de vida (los comandos start y stop, .human-markdown.json y .human-markdown.log), la escritura atómica y el lock, y cómo se compila y se prueba el back
+description: Carpetas de back/src (config, seguridad, spec, vista, peticion, front, common, conversion), schema/ y test/, app.setup.ts y el prefijo api con sus excepciones, la configuración de arranque con los argumentos del servidor (--spec, --panel opcional, --port, --front, --token), cargada una vez por proceso, los guards del token y de Host y Origin (@Publico), el FrontController que sirve el front compilado con el token en index.html, el formato de errores {mensajes}, la validación con Zod, la lectura tolerante de spec.json y su versión, la escritura de la vista con PATCH /api/vista, el envío de peticiones al agente con herdr (POST /api/Peticion, GET /api/Agente, HerdrService), el ciclo de vida (los comandos start y stop, .human-markdown.json y .human-markdown.log), la escritura atómica y el lock, y cómo se compila y se prueba el back
 ---
 
 # Arquitectura del back
@@ -18,7 +18,7 @@ back/
 ├─ schema/spec.schema.json                    el JSON Schema de spec.json
 ├─ test/                                      e2e (*.e2e-spec.ts), fixtures/ y helpers/ de los tests
 └─ src/
-   ├─ main.ts                                 valida la configuración, crea la app y escucha
+   ├─ main.ts                                 valida la configuración y el agente, crea la app y escucha
    ├─ cli.ts                                  los comandos build, start y stop (sin Nest): ver cli.md
    ├─ app.setup.ts                            configureApp(app): lo que comparten main.ts y los e2e
    ├─ app.module.ts                           módulo raíz: importa los módulos y registra el filtro y el pipe globales
@@ -47,12 +47,16 @@ módulo: son funciones que usa `cli.ts`.
 
 `main.ts` hace, por este orden:
 
-1. Valida la configuración de arranque. Si no es válida escribe los errores en `stderr` y sale con
-   código 1, antes de crear la app.
-2. Crea la app con `AppModule` y le aplica `configureApp`.
-3. Activa los hooks de apagado (`app.enableShutdownHooks()`): `SIGTERM` (la señal con la que `stop`
+1. Valida la configuración de arranque (`arranqueConfigDelProceso()`). Si no es válida escribe los
+   errores en `stderr` y sale con código 1, antes de crear la app.
+2. Si se pasó `--panel`, comprueba que hay un agente en herdr con `comprobarAgente`
+   (`src/peticion/comprobar-agente.ts`, que usa `HerdrService.agente`): si el panel no existe o no
+   tiene agente, o herdr no responde, escribe el motivo en `stderr` y sale con código 1, sin
+   escuchar. Sin panel no se consulta herdr.
+3. Crea la app con `AppModule` y le aplica `configureApp`.
+4. Activa los hooks de apagado (`app.enableShutdownHooks()`): `SIGTERM` (la señal con la que `stop`
    para el servidor) y `SIGINT` cierran la app de forma ordenada antes de salir.
-4. Escucha en `127.0.0.1` y en el puerto configurado.
+5. Escucha en `127.0.0.1` y en el puerto configurado.
 
 `configureApp(app)` (`src/app.setup.ts`) es lo que hay que hacer a la app además de crearla: hoy,
 el prefijo global `api`, del que se excluye la ruta del `FrontController` (`RUTAS_FUERA_DEL_PREFIJO`,
@@ -62,27 +66,37 @@ configurar la app va ahí, no en `main.ts`.
 
 ## Configuración de arranque
 
-Lo que el servidor necesita saber al arrancar viene de variables de entorno `HM_*`, se valida con
-Zod y se guarda en `ArranqueConfig` (`src/config/arranque.config.ts`). La carga
-(`cargarArranqueConfig`) lanza un `ArranqueConfigError` con **un mensaje por variable**
-(`HM_PORT: debe estar entre 1 y 65535`). Una variable opcional vacía cuenta como no puesta.
+Lo que el servidor necesita saber al arrancar viene de **argumentos de línea de comandos**, no del
+entorno (ADR-08 de [ADR.md](ADR.md)): ninguna variable `HM_*` lo configura. Se leen con `parseArgs`
+de `node:util` (todos de texto, sin posicionales), se validan con Zod y se guardan en
+`ArranqueConfig` (`src/config/arranque.config.ts`). `cargarArranqueConfig(argv)` es una función pura
+que recibe los argumentos (sin `node` ni el script) y lanza un `ArranqueConfigError` con **un mensaje
+por argumento** (`--port: debe estar entre 1 y 65535`); un argumento desconocido también es un
+error. Un argumento opcional vacío cuenta como no puesto.
 
-| Variable | Qué es | Si falta |
-|----------|--------|----------|
-| `HM_SPEC` | Ruta del `spec.json`. Se pasa a absoluta y tiene que ser un fichero que existe | Error |
-| `HM_PANEL` | Id del panel de herdr al que se mandan las peticiones (`w11:p2`) | Error |
-| `HM_PORT` | Puerto, un entero de 1 a 65535 (`esquemaPuerto`, que reutiliza también `--port` de `start`) | 3000 |
-| `HM_TOKEN` | Token de esta ejecución | Uno aleatorio (32 bytes en hexadecimal) |
-| `HM_FRONT` | Carpeta del front compilado, la que sirve `front/`. Se pasa a absoluta; no hace falta que exista | `back/public/browser` (`FRONT_POR_DEFECTO`) |
+| Argumento | Qué es | Si falta |
+|-----------|--------|----------|
+| `--spec` | Ruta del `spec.json`. Se pasa a absoluta y tiene que ser un fichero que existe | Error |
+| `--panel` | Id del panel de herdr al que se mandan las peticiones (`w11:p2`). Opcional (`ArranqueConfig.panel` es `string \| null`) | `null`: sin agente |
+| `--port` | Puerto, un entero de 1 a 65535 (`esquemaPuerto`, que reutiliza también `--port` de `start`) | 3000 |
+| `--front` | Carpeta del front compilado, la que sirve `front/`. Se pasa a absoluta; no hace falta que exista | `back/public/browser` (`FRONT_POR_DEFECTO`) |
+| `--token` | Token de esta ejecución. Solo para los tests: queda visible en `ps` y en el historial (ADR-07 de [ADR.md](ADR.md)) | Uno aleatorio (32 bytes en hexadecimal) |
 
-`ArranqueConfigModule` (`src/config/arranque-config.module.ts`) ofrece `ArranqueConfig` a la app.
-No es `@Global()`: lo importa cada módulo que lo necesite (hoy, `AppModule`, `SeguridadModule`, `SpecModule`, `VistaModule`, `PeticionModule` y `FrontModule`). Como el módulo vuelve
-a leer el entorno al crear la app, `main.ts` guarda el token ya resuelto en `process.env.HM_TOKEN`
-para que el que usa la app sea el mismo que el validado.
+`arranqueConfigDelProceso()` carga la configuración **una sola vez por proceso** de
+`process.argv.slice(2)` y devuelve siempre el mismo objeto, para que el token generado sea único:
+la usan `main.ts` y el `useFactory` de `ArranqueConfigModule`
+(`src/config/arranque-config.module.ts`), que ofrece `ArranqueConfig` a la app. No es `@Global()`: lo
+importa cada módulo que lo necesite (hoy, `AppModule`, `SeguridadModule`, `SpecModule`,
+`VistaModule`, `PeticionModule` y `FrontModule`). Los e2e lo sustituyen con
+`overrideProvider(ArranqueConfig)` y no leen los argumentos.
 
-`npm run start` (`nest start`) lanza `main.ts` y por tanto también necesita `HM_SPEC` y
-`HM_PANEL`. Quien normalmente las pone es el comando `start` (ver
-[`ciclo-vida/`](#ciclo-vida-lanzar-y-parar-el-servidor)).
+Sin `--panel`, el servidor arranca pero no tiene a quién mandar peticiones: `POST /api/Peticion` y
+`GET /api/Agente` responden 409 (ver [`peticion/`](#peticion-hablar-con-el-agente)).
+
+Quien normalmente lanza el servidor es el comando `start` (ver
+[`ciclo-vida/`](#ciclo-vida-lanzar-y-parar-el-servidor)). A mano, tras `npm run build`,
+`node dist/main.js --spec <ruta/spec.json> [--panel <id>]`; y con `npm run start` (`nest start`),
+que lanza `main.ts`, los argumentos van tras `--`: `npm run start -- --spec <ruta/spec.json> [--panel <id>]`.
 
 ## `spec/`: leer `spec.json` y su versión
 
@@ -161,13 +175,21 @@ endpoints y sus errores están en [API](../comun/api.md); qué es un panel y un 
 
 - **`PeticionController`** (`src/peticion/peticion.controller.ts`): solo HTTP. `POST /api/Peticion`
   (200, no 201) valida el cuerpo con `@Body({ schema })` y llama a
-  `HerdrService.enviar(ArranqueConfig.panel, mensaje)`: siempre el panel del arranque, nunca uno
-  del cuerpo.
+  `HerdrService.enviar(panel, mensaje)` con el panel del arranque, nunca uno del cuerpo. Si el
+  servidor se arrancó sin `--panel` responde 409 sin llamar a herdr.
 - **`peticionSchema`** (`src/peticion/peticion.schema.ts`): `z.object({ mensaje })` con
   `mensaje` = texto sin espacios en los extremos y de al menos un carácter. No es estricto (a
   diferencia del de `vista/`): una clave de más, como un `panel`, se ignora.
 - **`AgenteController`** (`src/peticion/agente.controller.ts`): `GET /api/Agente` devuelve
-  `{ panel }` de `ArranqueConfig`. No llama a herdr.
+  `{ panel }` de `ArranqueConfig`. No llama a herdr. Sin `--panel` responde 409.
+- **`panelRequerido`** (`src/peticion/panel-requerido.ts`): lo que usan los dos controladores para
+  leer el panel de `ArranqueConfig`; si es `null` lanza un `ConflictException` (409, que el filtro
+  deja como `{ mensajes }`) con «El servidor se arrancó sin --panel: no hay agente al que mandar
+  peticiones».
+- **`comprobarAgente`** (`src/peticion/comprobar-agente.ts`): `comprobarAgente(panel)` pregunta con
+  `HerdrService.agente` (instanciado a mano, con `ejecutarProceso`) y devuelve `null` si el panel
+  tiene un agente (cualquiera) o el mensaje del problema («El panel X no existe o no tiene ningún
+  agente», «No se pudo consultar herdr: …»). Lo usa `main.ts` al arrancar con `--panel`.
 - **`HerdrService`** (`src/peticion/herdr.service.ts`): el único sitio que ejecuta `herdr`. Lanza el
   programa con los argumentos separados (`execFile`, sin shell, así que el mensaje no se interpreta)
   a través de la función `EjecutarProceso` que recibe inyectada con el token `EJECUTAR_PROCESO`
@@ -184,9 +206,9 @@ endpoints y sus errores están en [API](../comun/api.md); qué es un panel y un 
     el nombre está en `result.agent.agent` y el estado en `result.agent.agent_status`. Un panel que
     no existe y un panel sin agente dan lo mismo: salida con código 1 y
     `{"error":{"code":"agent_not_found",…}}` por la salida de error, que se traduce en `null`. Otro
-    fallo, o una respuesta que no es lo esperado, es un 502. Ningún endpoint lo usa: solo el
-    comando `start`, para comprobar que el panel tiene un agente `claude` (ver
-    [`ciclo-vida/`](#ciclo-vida-lanzar-y-parar-el-servidor)).
+    fallo, o una respuesta que no es lo esperado, es un 502. Ningún endpoint lo usa: solo
+    `comprobarAgente`, para comprobar al arrancar que el panel tiene un agente (ver
+    [`main.ts`](#maints-y-appsetupts)).
 
 Limitaciones conocidas de `enviar`: no hay tiempo máximo (`execFile` se llama sin `timeout`) y no
 se ha comprobado qué hace herdr con un mensaje que empieza por `-` (podría tomarlo por una opción
@@ -264,7 +286,7 @@ exporta `front.controller.ts`. La ruta `{*ruta}` va **escapada** en esa lista (`
 (también con `spec.json`, que perdería su prefijo).
 
 El front compilado sale en `back/public/browser` (lo escribe `ng build` del front, ver
-[Arquitectura del front](../front/arquitectura.md)); `HM_FRONT` apunta a otra carpeta si hace
+[Arquitectura del front](../front/arquitectura.md)); `--front` apunta a otra carpeta si hace
 falta. `back/public/` está en `.gitignore`.
 
 ## `ciclo-vida/`: lanzar y parar el servidor
@@ -275,19 +297,22 @@ llama `cli.ts` y que corren **fuera** del servidor, en el proceso del comando.
 
 - **`estado.ts`** (`src/ciclo-vida/estado.ts`): el fichero de estado y el de log.
   - `.human-markdown.json` (`rutaEstado`) va **junto al `spec.json`** (no en el directorio
-    temporal del sistema) y guarda `{ pid, port, url, token }` (`EstadoServidor`): el PID del
-    servidor, su puerto, la URL que se le da a la persona y el token de ese arranque. Quien lo lee
+    temporal del sistema) y guarda `{ pid, port, url }` (`EstadoServidor`): el PID del
+    servidor, su puerto y la URL que se le da a la persona; el token no se guarda. Quien lo lee
     (`stop`, el siguiente `start`) sabe qué proceso es y cómo hablarle. Hay uno por `spec.json`.
   - `.human-markdown.log` (`rutaLog`) recibe la salida estándar y de error del servidor; es donde
     mirar si algo falla, y lo que `start` enseña si el servidor no llega a arrancar.
   - `escribirEstado` escribe con `escribirAtomico` (ver [`common/`](#common)); `leerEstado` da
-    `null` si no existe **o no tiene la forma de un estado** (no es JSON, o le falta un campo):
-    un estado ilegible se trata como «no arrancado»; `borrarEstado` no falla si no existe;
+    `null` si no existe **o no tiene la forma de un estado** (no es JSON, le falta un campo o lleva un
+    `token`, de una versión anterior que lo guardaba): un estado ilegible se trata como «no arrancado»; `borrarEstado` no falla si no existe;
     `pidVivo(pid)` comprueba con la señal 0, sin molestar al proceso (un proceso de otro usuario,
     `EPERM`, también existe).
 - **`start.ts`**: `start(opciones)` comprueba, lanza `dist/main.js` desacoplado con la
-  configuración de arranque en `HM_*` y escribe el estado cuando el servidor responde. Reutiliza
-  `HerdrService.agente` (instanciado a mano, con `ejecutarProceso`) y `esquemaPuerto`.
+  configuración de arranque como argumentos (`--spec`, `--port`, y `--panel`, `--front` y `--token`
+  solo si se le dieron; rutas absolutas) y escribe el estado cuando `GET /` responde. El entorno del
+  servidor es el de `start`, sin variables propias de la app. No comprueba el agente: lo hace el
+  servidor al arrancar. Reutiliza `esquemaPuerto`, `PUERTO_POR_DEFECTO` y `FRONT_POR_DEFECTO` de la
+  configuración.
 - **`stop.ts`**: `stop(opciones)` para el PID del estado (`SIGTERM`, y `SIGKILL` si no termina) y
   borra el estado. Siempre por PID.
 
@@ -348,12 +373,13 @@ Desde `/human-markdown/back`:
 | `npm run lint` | oxlint |
 
 Los e2e crean la app con `Test.createTestingModule({ imports: [AppModule] })`, sustituyen la
-configuración con `overrideProvider(ArranqueConfig).useValue(...)` (no dependen de variables de
-entorno) y llaman a `configureApp(app)`. Como los guards son globales, toda llamada de un e2e pasa
+configuración con `overrideProvider(ArranqueConfig).useValue(...)` (no leen los argumentos del
+proceso: construyen `new ArranqueConfig(spec, panel, port, token, front)`) y llaman a `configureApp(app)`. Como los guards son globales, toda llamada de un e2e pasa
 por ellos: `test/helpers/token.ts` da `conHost(app)` (un cliente de supertest con el `Host`
 `127.0.0.1:3000`, el del puerto de la configuración de prueba, porque supertest escucha en un
 puerto al azar y `OriginGuard` lo rechazaría) y `conToken(app)` (lo mismo más `X-HM-Token` con el
-token de prueba); los tests de seguridad (`seguridad.e2e-spec.ts`, `origin.e2e-spec.ts`) comprueban
+token de prueba); `leerTokenDe(url)` saca el token de un servidor en marcha del `<meta name="hm-token">`
+de su `GET /`; los tests de seguridad (`seguridad.e2e-spec.ts`, `origin.e2e-spec.ts`) comprueban
 cada endpoint de `/api` sin token, con uno incorrecto y con el bueno. Los del front
 (`test/front.e2e-spec.ts`) usan la carpeta `test/fixtures/front/` (un `index.html` mínimo y un
 `main.js`) y no necesitan compilar el front. **No se debe ejecutar `prettier --write` sobre
@@ -370,11 +396,18 @@ ejecuta procesos de verdad, y lo hace con `node`.
 Los e2e del CLI (`test/start.e2e-spec.ts`, `test/stop.e2e-spec.ts` y `test/cli.e2e-spec.ts`)
 lanzan **procesos de verdad** (`node dist/cli.js …` y el servidor que arranca `start`), así que
 necesitan `npm run build` hecho antes. Usan los helpers de `test/helpers/procesos.ts` (puertos
-libres elegidos por el test, `lanzarCli`, matar por PID), el front de `test/fixtures/front/` (por
-`HM_FRONT`) y un `herdr` falso, `test/fixtures/bin/herdr`, que va el primero en el `PATH`: responde
-a `agent get` según `HM_FAKE_HERDR_AGENTE` (`claude`, `otro` o `ninguno`) y a `agent prompt`
+libres elegidos por el test, `lanzarCli`, `lanzarMain`, matar por PID), el front de
+`test/fixtures/front/` y un `herdr` falso, `test/fixtures/bin/herdr`, que va el primero en el `PATH`: responde
+a `agent get` según `HM_FAKE_HERDR_AGENTE` (`claude`, `otro` o `ninguno`; es una variable del herdr falso, no de la app) y a `agent prompt`
 guardando sus argumentos en el fichero de `HM_FAKE_HERDR_PROMPT_FILE`. `cli.e2e-spec.ts` recorre el
 uso real: `build`, `start`, lectura de la especificación, `PATCH /api/vista`, `POST /api/Peticion`
 al herdr falso, un `build` nuevo que conserva la vista y `stop`; siempre para el servidor al final,
-por PID. Los unitarios de `ciclo-vida/` (`estado.spec.ts`, `stop.spec.ts`) usan ficheros
+por PID. `lanzarCli` quita del entorno las `HM_*` heredadas y, solo para el comando `start`, añade
+`--front` con el front de los tests (`build` y `stop` no lo conocen); `lanzarMain` lanza
+`node dist/main.js` directo con los argumentos que se le den. Como el estado no guarda el token, las
+llamadas a `/api` lo sacan del servidor con `leerTokenDe(url)`, o lo fijan con `start --token`.
+`start.e2e-spec.ts` cubre también un panel sin agente (el servidor sale y `start` cuenta el motivo
+con las últimas líneas del log), un panel con un agente que no es `claude`, el arranque sin
+`--panel` (sin consultar herdr y con el 409 de `POST /api/Peticion` y `GET /api/Agente`) y el
+servidor lanzado directo sin `--spec`. Los unitarios de `ciclo-vida/` (`estado.spec.ts`, `stop.spec.ts`) usan ficheros
 temporales y procesos de usar y tirar.

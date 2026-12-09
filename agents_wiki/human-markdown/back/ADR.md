@@ -1,5 +1,5 @@
 ---
-description: Decisiones del back - el front detecta los cambios de spec.json por polling de una versión, el back es el único que escribe la vista (lo que hace la persona) en spec.json, spec.json lo genera un comando que ejecuta Claude con el parser portado a TypeScript, ese comando valida con el schema, no escribe si hay errores y es estricto con bloques y atributos desconocidos, la pantalla declara sus operaciones en el wireframe y los pasos solo usan las de la pantalla en la que ocurren, que calcula el back, igual que si un paso es una acción de la persona, y toda operación que se permite tiene un actor que existe, que también resuelve el back
+description: Decisiones del back - el front detecta los cambios de spec.json por polling de una versión, el back es el único que escribe la vista (lo que hace la persona) en spec.json, spec.json lo genera un comando que ejecuta Claude con el parser portado a TypeScript, ese comando valida con el schema, no escribe si hay errores y es estricto con bloques y atributos desconocidos, la pantalla declara sus operaciones en el wireframe y los pasos solo usan las de la pantalla en la que ocurren, que calcula el back, igual que si un paso es una acción de la persona, y toda operación que se permite tiene un actor que existe, que también resuelve el back, el token lo genera siempre el servidor y solo se fija con --token en los tests, y la configuración de arranque va por argumentos y no por entorno, con el panel opcional
 ---
 
 # Decisiones del back
@@ -171,3 +171,66 @@ con `conversion/actores.ts`, que es también lo que usa la comprobación. El fro
 **Consecuencias:** las especificaciones con una operación permitida sin actor o con un actor que no
 existe dejan de pasar `build` hasta que se declare ese actor. `actores` lo calcula el back, así que
 la huella de revisado del front no lo cuenta. Ver [Conversión](conversion.md).
+
+## ADR-07 · El token lo genera siempre el servidor y solo se fija con `--token` en los tests
+
+**Contexto:** `start` generaba el token, se lo pasaba al servidor, lo guardaba en
+`.human-markdown.json` y lo usaba para saber que el servidor ya respondía. El token solo tiene
+sentido dentro del servidor: es él quien lo reparte al front en el `<meta name="hm-token">` de su
+`index.html`, y una web ajena no puede leerlo (necesitaría un `Origin` válido, y con DNS rebinding el
+`Host` ajeno da 403). Nadie fuera de `start` y de los tests leía el del fichero de estado, así que
+solo obligaba a que el token viajara por el entorno y por un fichero.
+**Decisión:** el servidor genera su token al arrancar (32 bytes aleatorios en hexadecimal). Solo se
+fija con `--token`, que existe para los tests: `start` lo reenvía tal cual si se le da, y si no, no
+lo conoce. `start` no lo genera, no lo guarda (el estado es `{ pid, port, url }`) ni lo usa para
+comprobar el arranque, que hace con `GET /`, público y sin cabeceras. Un token dado como argumento
+queda visible en `ps` y en el historial del shell, por eso es solo para los tests. Un
+`.human-markdown.json` con un campo `token`, de una versión anterior, se trata como ilegible.
+**Alternativas descartadas:**
+- Pasar el token por stdin o por un fichero temporal `0600`: más trabajo, y solo gana frente a quien
+  pueda leer `/proc`, que ya sería el mismo usuario.
+- Comprobar el arranque con `GET /` para sacar el token del `<meta>` y después con
+  `GET /api/spec/version`: dos peticiones y una expresión regular sobre el HTML, solo para saber que
+  `spec.json` se lee.
+- Aceptar un estado viejo con `token` ignorando el campo: se prefiere tratarlo como ilegible.
+**Consecuencias:** `GET /` prueba que el servidor escucha y sirve el front, no que lea `spec.json`.
+Los tests de procesos reales sacan el token del `<meta>` de `GET /` con `leerTokenDe(url)`
+(`test/helpers/token.ts`) o lo fijan con `start --token`. Un servidor arrancado con la versión
+anterior no lo para `stop` (su estado es ilegible): hay que cerrarlo a mano una vez, y el siguiente
+`start` borra ese estado y arranca otro. El token sigue exigiéndose en la API, frente a otros usuarios
+de la misma máquina, y `Host` y `Origin` frente al DNS rebinding. Ver [API](../comun/api.md),
+[Configuración de arranque](arquitectura.md) y [Comandos](cli.md).
+
+## ADR-08 · La configuración de arranque va por argumentos, no por entorno, y el panel es opcional
+
+**Contexto:** el servidor leía su configuración de variables de entorno `HM_*`, y el panel era
+obligatorio (`start` comprobaba que tenía un agente). Eso obligaba a que `start` pasara por el
+entorno lo que ya recibía como opciones, y a tener el panel aunque la persona solo quisiera revisar
+una especificación sin un agente al que mandar peticiones.
+**Decisión:** el servidor se lanza con
+`node dist/main.js --spec <ruta> [--panel <id>] [--port N] [--front <carpeta>] [--token <t>]` y no lee
+ninguna variable `HM_*`. Son los mismos nombres que tiene `start`, que los reenvía con las rutas
+absolutas. Los argumentos se leen con `parseArgs` de `node:util` y se validan con los esquemas de
+Zod de siempre; cada argumento erróneo da su mensaje (`--port: debe estar entre 1 y 65535`) y uno
+desconocido es un error. El panel es opcional:
+- Con `--panel`, el servidor comprueba al arrancar que hay un agente en herdr (cualquiera, no solo
+  `claude`) y, si no, escribe el motivo en `stderr` y sale con 1 sin escuchar. `start` ya no
+  comprueba el agente: lanza y espera, y si el servidor muere al arrancar cuenta las últimas líneas
+  del log.
+- Sin `--panel` el servidor no consulta herdr y arranca; `POST /api/Peticion` y `GET /api/Agente`
+  responden 409 con «El servidor se arrancó sin --panel: no hay agente al que mandar peticiones». El
+  front no cambia.
+
+La configuración se carga una sola vez por proceso (`arranqueConfigDelProceso()`), así que el token
+generado es el mismo para `main.ts` y para el módulo `ArranqueConfigModule`.
+**Alternativas descartadas:**
+- Mantener las `HM_*` como respaldo de los argumentos: dos formas de hacer lo mismo.
+- Que `main.ts` pase la configuración ya cargada al módulo con un módulo dinámico: obliga a cambiar
+  cómo importan `ArranqueConfigModule` todos los módulos; se carga una vez por proceso y los módulos
+  no cambian.
+- Que el front deshabilite el envío cuando no hay panel, o que `GET /api/Agente` dé 200 con el panel
+  nulo: se prefiere el 409 en los dos endpoints y el front sin tocar, que enseña el mensaje del back.
+**Consecuencias:** un servidor lanzado a mano necesita `--spec`; quien lo lanza normalmente es
+`start`. Quien arranque el servidor sin panel no tendrá peticiones al agente, y se entera por el 409.
+Los tests de procesos reales lanzan `node dist/main.js` con argumentos (`lanzarMain`). Ver
+[Configuración de arranque](arquitectura.md), [Comandos](cli.md) y [API](../comun/api.md).

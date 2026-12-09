@@ -13,6 +13,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { ArranqueConfig } from '../config/arranque.config.js';
 import { HerdrService } from './herdr.service.js';
+import { panelRequerido } from './panel-requerido.js';
 import { peticionSchema } from './peticion.schema.js';
 let PeticionController = class PeticionController {
     herdr;
@@ -22,7 +23,7 @@ let PeticionController = class PeticionController {
         this.config = config;
     }
     async enviar({ mensaje }) {
-        return this.herdr.enviar(this.config.panel, mensaje);
+        return this.herdr.enviar(panelRequerido(this.config), mensaje);
     }
 };
 __decorate([

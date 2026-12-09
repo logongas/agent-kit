@@ -20,11 +20,20 @@ import {
   expect,
   it,
   vi,
+  type MockedFunction,
   type MockInstance,
 } from 'vitest';
 import { main } from './cli.js';
+import { start } from './ciclo-vida/start.js';
 import { textoJson } from './common/escritura-atomica.js';
 import type { SpecJson, SpecVista } from './conversion/spec.model.js';
+
+// `start` real por defecto; un test lo sustituye para ver qué opciones recibe.
+vi.mock('./ciclo-vida/start.js', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('./ciclo-vida/start.js')>();
+  return { ...original, start: vi.fn(original.start) };
+});
 
 const FIXTURES = join(import.meta.dirname, '../test/fixtures/banco-cuentas');
 const MD_ORO = await readFile(join(FIXTURES, 'spec.md'), 'utf8');
@@ -570,6 +579,15 @@ describe('main (comando build)', () => {
   });
 });
 
+/** Devuelve el `start` simulado a su implementación real. */
+async function restaurarStart(mock: MockedFunction<typeof start>) {
+  mock.mockReset();
+  const original = await vi.importActual<
+    typeof import('./ciclo-vida/start.js')
+  >('./ciclo-vida/start.js');
+  mock.mockImplementation(original.start);
+}
+
 describe('main (comando start: uso y argumentos erróneos)', () => {
   let carpeta: string;
   let rutaJson: string;
@@ -591,12 +609,14 @@ describe('main (comando start: uso y argumentos erróneos)', () => {
     await rm(carpeta, { recursive: true, force: true });
   });
 
-  it('el uso explica el comando start con --spec, --panel y --port', async () => {
+  it('el uso explica el comando start con --spec, --panel (opcional), --port, --front y --token', async () => {
     expect(await main([])).toBe(1);
 
     expect(errores()).toContain('start --spec');
-    expect(errores()).toContain('--panel');
+    expect(errores()).toContain('[--panel <id>]');
     expect(errores()).toContain('--port');
+    expect(errores()).toContain('--front');
+    expect(errores()).toContain('--token');
   });
 
   it('start sin --spec: error y uso, 1 y nada escrito', async () => {
@@ -608,13 +628,53 @@ describe('main (comando start: uso y argumentos erróneos)', () => {
     expect(await readdir(carpeta)).toEqual([]);
   });
 
-  it('start sin --panel: error y uso, 1 y nada escrito', async () => {
-    expect(await main(['start', '--spec', rutaJson])).toBe(1);
+  it('start sin --panel no es un error: el panel es opcional y se pasa a start sin él', async () => {
+    const mock = vi.mocked(start);
+    mock.mockResolvedValue(0);
 
-    expect(errores()).toContain('--panel');
-    expect(errores()).toContain('Uso:');
-    expect(salida()).toBe('');
-    expect(await readdir(carpeta)).toEqual([]);
+    try {
+      expect(await main(['start', '--spec', rutaJson])).toBe(0);
+
+      expect(mock).toHaveBeenCalledTimes(1);
+      expect(mock.mock.lastCall?.[0].spec).toBe(rutaJson);
+      expect(mock.mock.lastCall?.[0].panel).toBeUndefined();
+      expect(errores()).toBe('');
+    } finally {
+      await restaurarStart(mock);
+    }
+  });
+
+  it('start pasa --panel, --port, --front y --token a start tal como se dan', async () => {
+    const mock = vi.mocked(start);
+    mock.mockResolvedValue(0);
+
+    try {
+      expect(
+        await main([
+          'start',
+          '--spec',
+          rutaJson,
+          '--panel',
+          'w1:p1',
+          '--port',
+          '4567',
+          '--front',
+          'mi/front',
+          '--token',
+          'mi-token',
+        ]),
+      ).toBe(0);
+
+      expect(mock).toHaveBeenLastCalledWith({
+        spec: rutaJson,
+        panel: 'w1:p1',
+        port: '4567',
+        front: 'mi/front',
+        token: 'mi-token',
+      });
+    } finally {
+      await restaurarStart(mock);
+    }
   });
 
   it('start sin argumentos: 1 y uso', async () => {
@@ -668,7 +728,6 @@ describe('main (comando start: uso y argumentos erróneos)', () => {
         pid: muerto,
         port: 1,
         url: 'http://127.0.0.1:1/',
-        token: 't',
       }),
     );
 
@@ -687,12 +746,42 @@ describe('main (comando start: uso y argumentos erróneos)', () => {
     expect(await readdir(carpeta)).toEqual([]);
   });
 
+  it('start pasa el --token a start si se da, y no lo pasa si falta', async () => {
+    const mock = vi.mocked(start);
+    mock.mockResolvedValue(0);
+
+    try {
+      expect(
+        await main([
+          'start',
+          '--spec',
+          rutaJson,
+          '--panel',
+          'p',
+          '--token',
+          'mi-token',
+        ]),
+      ).toBe(0);
+      expect(mock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          spec: rutaJson,
+          panel: 'p',
+          token: 'mi-token',
+        }),
+      );
+
+      expect(await main(['start', '--spec', rutaJson, '--panel', 'p'])).toBe(0);
+      expect(mock.mock.lastCall?.[0].token).toBeUndefined();
+    } finally {
+      await restaurarStart(mock);
+    }
+  });
+
   it('start con el servidor ya arrancado (PID vivo): «Ya está arrancado» con su URL, 1 y estado intacto', async () => {
     const estado = JSON.stringify({
       pid: process.pid,
       port: 4,
       url: 'http://127.0.0.1:4/',
-      token: 't',
     });
     await writeFile(join(carpeta, '.human-markdown.json'), estado);
 
@@ -783,7 +872,6 @@ describe('main (comando stop)', () => {
         pid: muerto,
         port: 1,
         url: 'http://127.0.0.1:1/',
-        token: 't',
       }),
     );
 

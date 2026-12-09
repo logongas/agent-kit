@@ -1,12 +1,19 @@
 import { BadGatewayException, ConflictException } from '@nestjs/common';
 import { ArranqueConfig } from '../config/arranque.config.js';
 import type { HerdrService } from './herdr.service.js';
+import { MENSAJE_SIN_PANEL } from './panel-requerido.js';
 import { PeticionController } from './peticion.controller.js';
 
 const config = new ArranqueConfig('/tmp/spec.json', 'w1:p1', 3000, 't', '/f');
 
-function crear(enviar: ReturnType<typeof vi.fn>): PeticionController {
-  return new PeticionController({ enviar } as unknown as HerdrService, config);
+function crear(
+  enviar: ReturnType<typeof vi.fn>,
+  configuracion: ArranqueConfig = config,
+): PeticionController {
+  return new PeticionController(
+    { enviar } as unknown as HerdrService,
+    configuracion,
+  );
 }
 
 describe('PeticionController', () => {
@@ -36,4 +43,23 @@ describe('PeticionController', () => {
       await expect(crear(enviar).enviar({ mensaje: 'x' })).rejects.toBe(error);
     },
   );
+
+  it('sin panel (servidor arrancado sin --panel): 409 con su mensaje y sin llamar a herdr', async () => {
+    const enviar = vi.fn();
+    const sinPanel = new ArranqueConfig(
+      '/tmp/spec.json',
+      null,
+      3000,
+      't',
+      '/f',
+    );
+
+    const resultado = crear(enviar, sinPanel).enviar({ mensaje: 'x' });
+
+    await expect(resultado).rejects.toBeInstanceOf(ConflictException);
+    await expect(resultado).rejects.toMatchObject({
+      message: MENSAJE_SIN_PANEL,
+    });
+    expect(enviar).not.toHaveBeenCalled();
+  });
 });

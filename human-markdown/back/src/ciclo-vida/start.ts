@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { access, readFile, stat } from 'node:fs/promises';
@@ -10,8 +9,6 @@ import {
   PUERTO_POR_DEFECTO,
   esquemaPuerto,
 } from '../config/arranque.config.js';
-import { HerdrService } from '../peticion/herdr.service.js';
-import { ejecutarProceso } from '../peticion/ejecutar-proceso.js';
 import {
   borrarEstado,
   escribirEstado,
@@ -36,14 +33,19 @@ const LINEAS_DE_LOG = 20;
 export interface OpcionesStart {
   /** Ruta de `spec.json` (existente o no). */
   spec: string;
-  /** Id del panel de herdr. */
-  panel: string;
+  /** Id del panel de herdr; sin él, el servidor arranca sin agente. */
+  panel?: string;
   /** Puerto como texto, tal como se escribió en `--port`; sin él, 3000. */
   port?: string;
+  /** Token fijo para el servidor (solo para tests); sin él lo genera el servidor. */
+  token?: string;
+  /** Carpeta del front compilado; sin ella, la de por defecto. */
+  front?: string;
 }
 
 /**
- * Comando `start`: comprueba que todo está listo, lanza el servidor (`main.js`
+ * Comando `start`: comprueba que todo está listo (el spec, el puerto y el
+ * front; el agente lo comprueba el propio servidor), lanza el servidor (`main.js`
  * junto a este módulo compilado) en segundo plano, espera a que responda y
  * escribe el fichero de estado. Devuelve el código de salida: los fallos se
  * cuentan por `stderr` y no escriben el estado.
@@ -59,19 +61,24 @@ export async function start(opciones: OpcionesStart): Promise<number> {
   const puerto = leerPuerto(opciones.port);
   if (typeof puerto === 'string') return fallar(puerto);
 
+  const front = opciones.front ? resolve(opciones.front) : undefined;
   const problema =
     (await comprobarSpec(rutaSpec)) ??
-    (await comprobarAgente(opciones.panel)) ??
     (await comprobarPuerto(puerto)) ??
-    (await comprobarFront());
+    (await comprobarFront(front));
   if (problema !== null) return fallar(problema);
 
-  const token = randomBytes(32).toString('hex');
-  const arrancado = await lanzar(rutaSpec, opciones.panel, puerto, token);
+  const arrancado = await lanzar({
+    spec: rutaSpec,
+    panel: opciones.panel,
+    puerto,
+    front,
+    token: opciones.token,
+  });
   if (typeof arrancado === 'string') return fallar(arrancado);
 
   const url = `http://${HOST}:${puerto}/`;
-  await escribirEstado(rutaSpec, { pid: arrancado, port: puerto, url, token });
+  await escribirEstado(rutaSpec, { pid: arrancado, port: puerto, url });
   process.stdout.write(`${url}\n`);
   return 0;
 }
@@ -111,22 +118,6 @@ async function comprobarSpec(rutaSpec: string): Promise<string | null> {
   return `No existe ${rutaSpec}: ejecuta antes \`build\``;
 }
 
-async function comprobarAgente(panel: string): Promise<string | null> {
-  let agente;
-  try {
-    agente = await new HerdrService(ejecutarProceso).agente(panel);
-  } catch (error) {
-    return `No se pudo consultar herdr: ${(error as Error).message}`;
-  }
-  if (agente === null) {
-    return `El panel ${panel} no existe o no tiene ningún agente`;
-  }
-  if (agente.agente !== 'claude') {
-    return `El panel ${panel} tiene el agente ${agente.agente}, no claude`;
-  }
-  return null;
-}
-
 /** Libre si se puede escuchar en él (y se cierra enseguida). */
 async function comprobarPuerto(puerto: number): Promise<string | null> {
   const libre = await new Promise<boolean>((fin) => {
@@ -137,11 +128,11 @@ async function comprobarPuerto(puerto: number): Promise<string | null> {
   return libre ? null : `El puerto ${puerto} está ocupado; usa --port`;
 }
 
-/** El front es el de `HM_FRONT` si está puesta (el servidor la hereda), si no el de por defecto. */
-async function comprobarFront(): Promise<string | null> {
-  const carpeta = process.env.HM_FRONT
-    ? resolve(process.env.HM_FRONT)
-    : FRONT_POR_DEFECTO;
+/** El front es el de `--front` (ya absoluto) si se pasó, si no el de por defecto. */
+async function comprobarFront(
+  front: string | undefined,
+): Promise<string | null> {
+  const carpeta = front ?? FRONT_POR_DEFECTO;
   try {
     await access(join(carpeta, 'index.html'));
     return null;
@@ -150,36 +141,41 @@ async function comprobarFront(): Promise<string | null> {
   }
 }
 
+/** Lo que se le pasa al servidor por argumentos (rutas ya absolutas). */
+interface ArgumentosServidor {
+  spec: string;
+  panel: string | undefined;
+  puerto: number;
+  front: string | undefined;
+  token: string | undefined;
+}
+
 /**
  * Lanza el servidor desacoplado y espera a que responda. Devuelve su PID, o el
  * mensaje de error (con las últimas líneas del log) si no ha arrancado a
  * tiempo; en ese caso el proceso queda muerto.
  */
-async function lanzar(
-  rutaSpec: string,
-  panel: string,
-  puerto: number,
-  token: string,
-): Promise<number | string> {
-  const log = rutaLog(rutaSpec);
+async function lanzar(servidor: ArgumentosServidor): Promise<number | string> {
+  const { spec, panel, puerto, front, token } = servidor;
+  const log = rutaLog(spec);
   const salida = openSync(log, 'w');
+  const argumentos = [
+    join(import.meta.dirname, '..', 'main.js'),
+    '--spec',
+    spec,
+    '--port',
+    String(puerto),
+  ];
+  if (panel) argumentos.push('--panel', panel);
+  if (front !== undefined) argumentos.push('--front', front);
+  if (token !== undefined) argumentos.push('--token', token);
   let hijo;
   try {
-    hijo = spawn(
-      process.execPath,
-      [join(import.meta.dirname, '..', 'main.js')],
-      {
-        detached: true,
-        stdio: ['ignore', salida, salida],
-        env: {
-          ...process.env,
-          HM_SPEC: rutaSpec,
-          HM_PANEL: panel,
-          HM_PORT: String(puerto),
-          HM_TOKEN: token,
-        },
-      },
-    );
+    hijo = spawn(process.execPath, argumentos, {
+      detached: true,
+      stdio: ['ignore', salida, salida],
+      env: process.env,
+    });
   } finally {
     closeSync(salida);
   }
@@ -194,7 +190,7 @@ async function lanzar(
 
   const limite = Date.now() + ESPERA_MAXIMA_MS;
   while (!terminado && Date.now() < limite) {
-    if (await responde(puerto, token)) {
+    if (await responde(puerto)) {
       hijo.removeAllListeners();
       hijo.unref();
       return hijo.pid as number;
@@ -213,11 +209,10 @@ async function lanzar(
   return `${motivo}. Últimas líneas de ${log}:\n${await ultimasLineas(log)}`;
 }
 
-/** `true` si `GET /api/spec/version` con el token responde 200. */
-async function responde(puerto: number, token: string): Promise<boolean> {
+/** `true` si `GET /` responde 200. */
+async function responde(puerto: number): Promise<boolean> {
   try {
-    const respuesta = await fetch(`http://${HOST}:${puerto}/api/spec/version`, {
-      headers: { 'X-HM-Token': token },
+    const respuesta = await fetch(`http://${HOST}:${puerto}/`, {
       signal: AbortSignal.timeout(1000),
     });
     await respuesta.arrayBuffer();

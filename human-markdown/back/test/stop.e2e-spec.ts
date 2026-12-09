@@ -219,7 +219,6 @@ describe('Comando stop (integración, procesos reales)', () => {
           pid: await pidMuerto(),
           port: 1,
           url: 'http://127.0.0.1:1/',
-          token: 'viejo',
         }),
       );
 
@@ -250,7 +249,6 @@ describe('Comando stop (integración, procesos reales)', () => {
           pid,
           port: 1,
           url: 'http://127.0.0.1:1/',
-          token: 'x',
         }),
       );
 

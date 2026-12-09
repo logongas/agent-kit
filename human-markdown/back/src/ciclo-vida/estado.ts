@@ -16,8 +16,6 @@ export interface EstadoServidor {
   port: number;
   /** URL que se le da a la persona: `http://127.0.0.1:<puerto>/`. */
   url: string;
-  /** Token de ese arranque (cabecera `X-HM-Token`). */
-  token: string;
 }
 
 /** Ruta del fichero de estado del `spec.json` dado. */
@@ -40,7 +38,8 @@ export async function escribirEstado(
 
 /**
  * El estado guardado junto al `spec.json`. `null` si no existe o no tiene la
- * forma de un estado (no es JSON, o le falta algún campo).
+ * forma de un estado (no es JSON, le falta algún campo o lleva un `token` de
+ * una versión anterior).
  */
 export async function leerEstado(
   rutaSpec: string,
@@ -79,16 +78,18 @@ export function pidVivo(pid: number): boolean {
 
 function comoEstado(valor: unknown): EstadoServidor | null {
   if (typeof valor !== 'object' || valor === null) return null;
-  const { pid, port, url, token } = valor as Record<string, unknown>;
+  // Un estado con `token` es de una versión anterior (que lo guardaba): se
+  // trata como ilegible.
+  if ('token' in valor) return null;
+  const { pid, port, url } = valor as Record<string, unknown>;
   if (
     typeof pid === 'number' &&
     Number.isInteger(pid) &&
     pid > 0 &&
     typeof port === 'number' &&
-    typeof url === 'string' &&
-    typeof token === 'string'
+    typeof url === 'string'
   ) {
-    return { pid, port, url, token };
+    return { pid, port, url };
   }
   return null;
 }

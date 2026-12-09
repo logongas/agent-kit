@@ -24,6 +24,7 @@ import {
   MAIN,
   CLI,
   lanzarCli,
+  lanzarMain,
   matar,
   ocuparPuerto,
   pidMuerto,
@@ -33,6 +34,7 @@ import {
   type Entorno,
   type Salida,
 } from './helpers/procesos.js';
+import { leerTokenDe } from './helpers/token.js';
 
 /**
  * Integración del comando `start`: lanza `node dist/cli.js start ...` como un
@@ -41,7 +43,6 @@ import {
  */
 
 const PANEL = 'panel-de-prueba';
-const TOKEN_HEX = /^[0-9a-f]{64}$/;
 
 describe('Comando start (integración, procesos reales)', () => {
   let carpeta: string;
@@ -92,15 +93,31 @@ describe('Comando start (integración, procesos reales)', () => {
 
   const cli = lanzarCli;
 
-  const start = (puerto: number, entorno?: Entorno, panel = PANEL) =>
+  /** `start` con su panel; con `panel` a `null`, sin `--panel`. */
+  const start = (
+    puerto: number,
+    entorno?: Entorno,
+    panel: string | null = PANEL,
+  ) =>
     cli(
-      ['start', '--spec', rutaSpec, '--panel', panel, '--port', String(puerto)],
+      [
+        'start',
+        '--spec',
+        rutaSpec,
+        ...(panel === null ? [] : ['--panel', panel]),
+        '--port',
+        String(puerto),
+      ],
       entorno,
     );
 
   /** Arranca bien y apunta el PID para matarlo al final. */
-  async function arrancar(puerto: number, entorno?: Entorno): Promise<Salida> {
-    const salida = await start(puerto, entorno);
+  async function arrancar(
+    puerto: number,
+    entorno?: Entorno,
+    panel: string | null = PANEL,
+  ): Promise<Salida> {
+    const salida = await start(puerto, entorno, panel);
     try {
       const estado = JSON.parse(await readFile(rutaEstado, 'utf8')) as {
         pid: number;
@@ -117,7 +134,6 @@ describe('Comando start (integración, procesos reales)', () => {
       pid: number;
       port: number;
       url: string;
-      token: string;
     };
 
   /** La carpeta no tiene ni estado ni log: no se escribió nada del arranque. */
@@ -139,33 +155,28 @@ describe('Comando start (integración, procesos reales)', () => {
       expect(vivo((await leerEstado()).pid)).toBe(true);
     }, 30_000);
 
-    it('escribe .human-markdown.json válido: {pid, port, url, token}', async () => {
+    it('escribe .human-markdown.json válido: {pid, port, url}', async () => {
       const puerto = await puertoLibre();
 
       await arrancar(puerto);
 
       const texto = await readFile(rutaEstado, 'utf8');
       const estado = JSON.parse(texto) as Record<string, unknown>;
-      expect(Object.keys(estado).sort()).toEqual([
-        'pid',
-        'port',
-        'token',
-        'url',
-      ]);
+      expect(Object.keys(estado).sort()).toEqual(['pid', 'port', 'url']);
       expect(Number.isInteger(estado.pid)).toBe(true);
       expect(estado.pid).toBeGreaterThan(0);
       expect(estado.pid).not.toBe(process.pid);
       expect(vivo(estado.pid as number)).toBe(true);
       expect(estado.port).toBe(puerto);
       expect(estado.url).toBe(`http://127.0.0.1:${puerto}/`);
-      expect(estado.token).toMatch(TOKEN_HEX);
       expect(texto).toBe(JSON.stringify(estado, null, 2) + '\n');
     }, 30_000);
 
     it('no imprime el token', async () => {
       const { stdout, stderr } = await arrancar(await puertoLibre());
 
-      const { token } = await leerEstado();
+      const { url } = await leerEstado();
+      const token = await leerTokenDe(url);
       expect(stdout).not.toContain(token);
       expect(stderr).not.toContain(token);
     }, 30_000);
@@ -187,7 +198,8 @@ describe('Comando start (integración, procesos reales)', () => {
     it('GET /api/spec/version con X-HM-Token (y su Host) responde 200', async () => {
       const puerto = await puertoLibre();
       await arrancar(puerto);
-      const { token, url } = await leerEstado();
+      const { url } = await leerEstado();
+      const token = await leerTokenDe(url);
 
       const respuesta = await fetch(`${url}api/spec/version`, {
         headers: { 'X-HM-Token': token },
@@ -213,22 +225,23 @@ describe('Comando start (integración, procesos reales)', () => {
       await otro.arrayBuffer();
     }, 30_000);
 
-    it('sirve el front con el token del estado en la meta hm-token', async () => {
+    it('sirve el front con un token de 64 hex en la meta hm-token', async () => {
       const puerto = await puertoLibre();
       await arrancar(puerto);
-      const { token, url } = await leerEstado();
+      const { url } = await leerEstado();
 
       const respuesta = await fetch(url);
       const html = await respuesta.text();
 
       expect(respuesta.status).toBe(200);
-      expect(html).toContain(`<meta name="hm-token" content="${token}">`);
+      expect(html).toMatch(/<meta name="hm-token" content="[0-9a-f]{64}">/);
     }, 30_000);
 
     it('el servidor trabaja con el spec.json de la carpeta (GET /api/spec.json)', async () => {
       const puerto = await puertoLibre();
       await arrancar(puerto);
-      const { token, url } = await leerEstado();
+      const { url } = await leerEstado();
+      const token = await leerTokenDe(url);
 
       const respuesta = await fetch(`${url}api/spec.json`, {
         headers: { 'X-HM-Token': token },
@@ -246,18 +259,55 @@ describe('Comando start (integración, procesos reales)', () => {
       expect(existsSync(rutaLog)).toBe(true);
     }, 30_000);
 
-    it('cada arranque usa un token distinto', async () => {
+    it('cada arranque genera un token distinto (el del meta del front)', async () => {
       await arrancar(await puertoLibre());
       const primero = await leerEstado();
+      const tokenPrimero = await leerTokenDe(primero.url);
       await matar(primero.pid);
       await rm(rutaEstado);
 
       await arrancar(await puertoLibre());
       const segundo = await leerEstado();
+      const tokenSegundo = await leerTokenDe(segundo.url);
 
-      expect(segundo.token).toMatch(TOKEN_HEX);
-      expect(segundo.token).not.toBe(primero.token);
+      expect(tokenPrimero).toMatch(/^[0-9a-f]{64}$/);
+      expect(tokenSegundo).toMatch(/^[0-9a-f]{64}$/);
+      expect(tokenSegundo).not.toBe(tokenPrimero);
       expect(segundo.pid).not.toBe(primero.pid);
+    }, 30_000);
+
+    it('con --token fijo, el meta hm-token lleva ese token y solo ese vale', async () => {
+      const puerto = await puertoLibre();
+      const fijo = 'token-fijo-de-prueba';
+
+      const salida = await cli([
+        'start',
+        '--spec',
+        rutaSpec,
+        '--panel',
+        PANEL,
+        '--port',
+        String(puerto),
+        '--token',
+        fijo,
+      ]);
+      pids.add((await leerEstado()).pid);
+
+      expect(salida.stderr).toBe('');
+      expect(salida.codigo).toBe(0);
+      const { url } = await leerEstado();
+      expect(await leerTokenDe(url)).toBe(fijo);
+      const bien = await fetch(`${url}api/spec/version`, {
+        headers: { 'X-HM-Token': fijo },
+      });
+      const mal = await fetch(`${url}api/spec/version`, {
+        headers: { 'X-HM-Token': '0'.repeat(64) },
+      });
+      expect(bien.status).toBe(200);
+      expect(mal.status).toBe(401);
+      await bien.arrayBuffer();
+      await mal.arrayBuffer();
+      expect(salida.stdout).not.toContain(fijo);
     }, 30_000);
 
     it('con el agente claude del herdr falso y sin tocar `agent prompt`', async () => {
@@ -267,6 +317,46 @@ describe('Comando start (integración, procesos reales)', () => {
       });
 
       expect(existsSync(prompt)).toBe(false);
+    }, 30_000);
+  });
+
+  describe('sin --panel', () => {
+    const MENSAJE =
+      'El servidor se arrancó sin --panel: no hay agente al que mandar peticiones';
+
+    it('arranca, y POST /api/Peticion y GET /api/Agente dan 409 con su mensaje', async () => {
+      const puerto = await puertoLibre();
+
+      const salida = await arrancar(puerto, undefined, null);
+
+      expect(salida.stderr).toBe('');
+      expect(salida.codigo).toBe(0);
+      const { url } = await leerEstado();
+      const token = await leerTokenDe(url);
+      const peticion = await fetch(`${url}api/Peticion`, {
+        method: 'POST',
+        headers: { 'X-HM-Token': token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mensaje: 'hola' }),
+      });
+      const agente = await fetch(`${url}api/Agente`, {
+        headers: { 'X-HM-Token': token },
+      });
+      expect(peticion.status).toBe(409);
+      expect(await peticion.json()).toEqual({ mensajes: [MENSAJE] });
+      expect(agente.status).toBe(409);
+      expect(await agente.json()).toEqual({ mensajes: [MENSAJE] });
+    }, 30_000);
+
+    it('no consulta herdr: arranca aunque el herdr falso no tenga agente (`ninguno`)', async () => {
+      const salida = await arrancar(
+        await puertoLibre(),
+        { agente: 'ninguno' },
+        null,
+      );
+
+      expect(salida.stderr).toBe('');
+      expect(salida.codigo).toBe(0);
+      expect(vivo((await leerEstado()).pid)).toBe(true);
     }, 30_000);
   });
 
@@ -304,7 +394,6 @@ describe('Comando start (integración, procesos reales)', () => {
           pid: muerto,
           port: 1,
           url: 'http://127.0.0.1:1/',
-          token: 'viejo',
         }),
       );
       const puerto = await puertoLibre();
@@ -316,7 +405,28 @@ describe('Comando start (integración, procesos reales)', () => {
       expect(stdout).toBe(`http://127.0.0.1:${puerto}/\n`);
       const estado = await leerEstado();
       expect(estado.pid).not.toBe(muerto);
-      expect(estado.token).toMatch(TOKEN_HEX);
+      expect(estado.port).toBe(puerto);
+      expect(vivo(estado.pid)).toBe(true);
+    }, 30_000);
+
+    it('con un estado que lleva token (formato antiguo): se trata como ilegible, se borra y arranca de nuevo', async () => {
+      await writeFile(
+        rutaEstado,
+        JSON.stringify({
+          pid: await pidMuerto(),
+          port: 1,
+          url: 'http://127.0.0.1:1/',
+          token: 'viejo',
+        }),
+      );
+      const puerto = await puertoLibre();
+
+      const { codigo, stderr } = await arrancar(puerto);
+
+      expect(stderr).toBe('');
+      expect(codigo).toBe(0);
+      const estado = await leerEstado();
+      expect(Object.keys(estado).sort()).toEqual(['pid', 'port', 'url']);
       expect(estado.port).toBe(puerto);
       expect(vivo(estado.pid)).toBe(true);
     }, 30_000);
@@ -338,11 +448,12 @@ describe('Comando start (integración, procesos reales)', () => {
           pid: await pidMuerto(),
           port: 1,
           url: 'http://127.0.0.1:1/',
-          token: 'viejo',
         }),
       );
 
-      const { codigo } = await start(await puertoLibre(), { agente: 'otro' });
+      const { codigo } = await start(await puertoLibre(), {
+        agente: 'ninguno',
+      });
 
       expect(codigo).toBe(1);
       expect(existsSync(rutaEstado)).toBe(false);
@@ -365,23 +476,13 @@ describe('Comando start (integración, procesos reales)', () => {
       await puertoSinServidor(puerto);
     }, 30_000);
 
-    it('panel con otro agente: lo dice, y no arranca', async () => {
-      const puerto = await puertoLibre();
+    it('panel con otro agente (no claude): arranca igual', async () => {
+      await arrancar(await puertoLibre(), { agente: 'otro' });
 
-      const { codigo, stdout, stderr } = await start(puerto, {
-        agente: 'otro',
-      });
-
-      expect(codigo).toBe(1);
-      expect(stderr).toContain(PANEL);
-      expect(stderr).toContain('codex');
-      expect(stderr).toContain('claude');
-      expect(stdout).toBe('');
-      await sinRastros();
-      await puertoSinServidor(puerto);
+      expect((await leerEstado()).pid).toBeGreaterThan(0);
     }, 30_000);
 
-    it('panel sin agente: lo dice, y no arranca', async () => {
+    it('panel sin agente: el servidor sale, `start` cuenta el motivo con las últimas líneas del log y no arranca', async () => {
       const puerto = await puertoLibre();
 
       const { codigo, stdout, stderr } = await start(puerto, {
@@ -389,10 +490,13 @@ describe('Comando start (integración, procesos reales)', () => {
       });
 
       expect(codigo).toBe(1);
+      expect(stderr).toContain('ha terminado al arrancar');
+      expect(stderr).toContain(rutaLog);
       expect(stderr).toContain(PANEL);
       expect(stderr.toLowerCase()).toContain('agente');
       expect(stdout).toBe('');
-      await sinRastros();
+      expect(await readFile(rutaLog, 'utf8')).toContain(PANEL);
+      expect(existsSync(rutaEstado)).toBe(false);
       await puertoSinServidor(puerto);
     }, 30_000);
 
@@ -409,7 +513,7 @@ describe('Comando start (integración, procesos reales)', () => {
       await sinRastros();
     }, 30_000);
 
-    it('front sin compilar (HM_FRONT sin index.html): dice que se compile el front', async () => {
+    it('front sin compilar (--front sin index.html): dice que se compile el front', async () => {
       const vacia = await mkdtemp(join(tmpdir(), 'hm-front-vacio-'));
       try {
         const puerto = await puertoLibre();
@@ -445,12 +549,26 @@ describe('Comando start (integración, procesos reales)', () => {
       await sinRastros();
     }, 30_000);
 
-    it('sin --panel: uso y 1', async () => {
-      const { codigo, stderr } = await cli(['start', '--spec', rutaSpec]);
+    it('sin --spec: uso y 1', async () => {
+      const { codigo, stderr } = await cli(['start', '--panel', PANEL]);
 
       expect(codigo).toBe(1);
-      expect(stderr).toContain('--panel');
+      expect(stderr).toContain('--spec');
       expect(stderr).toContain('Uso:');
+      await sinRastros();
+    }, 30_000);
+
+    it('el servidor lanzado directo (node dist/main.js) sin --spec sale con 1 y `--spec: …`', async () => {
+      const { codigo, stdout, stderr } = await lanzarMain([
+        '--panel',
+        PANEL,
+        '--port',
+        String(await puertoLibre()),
+      ]);
+
+      expect(codigo).toBe(1);
+      expect(stdout).toBe('');
+      expect(stderr).toContain('--spec: ');
       await sinRastros();
     }, 30_000);
 

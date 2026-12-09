@@ -44,7 +44,6 @@ describe('stop', () => {
     pid,
     port: 3456,
     url: 'http://127.0.0.1:3456/',
-    token: 'a'.repeat(64),
   });
 
   beforeEach(async () => {

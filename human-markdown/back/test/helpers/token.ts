@@ -23,3 +23,26 @@ export function conHost(app: INestApplication) {
 export function conToken(app: INestApplication) {
   return conHost(app).set('X-HM-Token', TOKEN_DE_PRUEBA);
 }
+
+/**
+ * Token que el servidor en marcha en `url` lleva en el `<meta name="hm-token"
+ * content="…">` de `GET /` (el mismo formato que escribe `FrontService`; ahí el
+ * valor se escapa con entidades HTML, que aquí se deshacen). Lanza un error si
+ * la respuesta no lleva el meta.
+ */
+export async function leerTokenDe(url: string): Promise<string> {
+  const respuesta = await fetch(url);
+  const html = await respuesta.text();
+  const coincidencia = /<meta name="hm-token" content="([^"]*)">/.exec(html);
+  if (!coincidencia) {
+    throw new Error(
+      `GET ${url} (${respuesta.status}) no devuelve <meta name="hm-token" content="…">`,
+    );
+  }
+  return coincidencia[1]
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&quot;', '"')
+    .replaceAll('&amp;', '&');
+}

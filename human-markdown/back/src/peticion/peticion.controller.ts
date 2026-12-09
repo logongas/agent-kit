@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { ArranqueConfig } from '../config/arranque.config.js';
 import { HerdrService, type PeticionEnviada } from './herdr.service.js';
+import { panelRequerido } from './panel-requerido.js';
 import { peticionSchema, type PeticionDto } from './peticion.schema.js';
 
 /** Envío de peticiones de cambio al agente: solo HTTP, herdr está en `HerdrService`. */
@@ -20,6 +21,6 @@ export class PeticionController {
   async enviar(
     @Body({ schema: peticionSchema }) { mensaje }: PeticionDto,
   ): Promise<PeticionEnviada> {
-    return this.herdr.enviar(this.config.panel, mensaje);
+    return this.herdr.enviar(panelRequerido(this.config), mensaje);
   }
 }

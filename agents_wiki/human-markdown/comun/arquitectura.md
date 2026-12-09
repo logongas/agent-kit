@@ -41,12 +41,13 @@ Front ──POST /api/Peticion──▶ Back ──herdr agent prompt <panel> "<
 El flujo normal es **`start` → `build` (las veces que haga falta, mientras se edita `spec.md`) →
 `stop`**:
 
-- `start --spec <spec.json> --panel <id> [--port N]` comprueba que el `spec.json` existe, que el
-  panel de herdr tiene un agente `claude`, que el puerto está libre y que el front está
-  compilado; lanza el back en segundo plano con el panel y un token nuevo, espera a que
-  responda, escribe `.human-markdown.json` junto al `spec.json` (con `pid`, `port`, `url` y
-  `token`) y **imprime la URL**, que es la que abre la persona. La salida del servidor queda en
-  `.human-markdown.log`.
+- `start --spec <spec.json> [--panel <id>] [--port N]` comprueba que el `spec.json` existe, que el
+  puerto está libre y que el front está compilado; lanza el back en segundo plano pasándole la
+  configuración como argumentos (el token lo genera el servidor, no `start`), espera a que responda
+  a `GET /`, escribe `.human-markdown.json` junto al `spec.json` (con `pid`, `port` y `url`) y
+  **imprime la URL**, que es la que abre la persona. Con `--panel`, es el servidor quien comprueba
+  al arrancar que el panel de herdr tiene un agente, y si no sale con error. La salida del servidor
+  queda en `.human-markdown.log`.
 - `build` no necesita que el servidor esté arrancado; si lo está, el front ve el cambio por
   su polling (ver [Cómo se entera el front de los cambios](#cómo-se-entera-el-front-de-los-cambios)).
 - `stop --spec <spec.json>` lee `.human-markdown.json`, para el servidor por su PID y borra el
@@ -70,8 +71,9 @@ fixture `banco-cuentas/spec.md` de los tests, para que el ejemplo no se quede de
 hay que cambiar `formato.md`. Dos cosas del
 skill no salen de los comandos:
 
-- **El panel propio.** `start` necesita `--panel`, y Claude lo toma de la variable de entorno
-  `HERDR_PANE_ID` que pone herdr, comprobándolo con `herdr agent get` (solo lectura). Nunca usa
+- **El panel propio.** `--panel` es opcional en `start`, pero sin él las peticiones al agente no
+  funcionan (dan 409), así que Claude lo pasa siempre, tomándolo de la variable de entorno
+  `HERDR_PANE_ID` que pone herdr y comprobándolo con `herdr agent get` (solo lectura). Nunca usa
   `herdr agent prompt` para probar: mandaría un prompt de verdad al agente.
 - **Las peticiones.** Al recibir una petición cambia solo lo afectado de `spec.md` y ejecuta `build`;
   no marca nada como revisado, porque eso solo lo hace la persona.
@@ -138,15 +140,16 @@ back y se ve al momento, y se deshace si el back lo rechaza (ADR-10 de
 ## Cómo llega una petición al agente
 
 El navegador no puede ejecutar `herdr`, así que el front manda `POST /api/Peticion` con el mensaje y
-el back lo entrega al panel de herdr con el que arrancó (`HM_PANEL`; el diálogo del front lo lee
+el back lo entrega al panel de herdr con el que arrancó (`--panel`; si arrancó sin panel, un 409; el diálogo del front lo lee
 con `GET /api/Agente` y lo enseña, la persona no lo elige, ADR-12 de
 [front/ADR.md](../front/ADR.md)) ejecutando
 `herdr agent prompt <panel> <mensaje>`, con los argumentos separados y sin pasar por un shell. **No
 espera a que el agente termine** (no usa `--wait`): responde en cuanto herdr acepta el mensaje. Si
 el agente está esperando un permiso, herdr lo rechaza (`agent_blocked`) y el back lo devuelve como
 un 409; cualquier otro fallo de herdr es un 502. Para comprobar un panel, el back sabe llamar a
-`herdr agent get <panel>`, que dice qué agente hay en él y en qué estado; solo lo usa el
-comando `start` al arrancar (el panel tiene que tener un agente `claude`), ningún endpoint. En los
+`herdr agent get <panel>`, que dice qué agente hay en él y en qué estado; solo lo usa el propio
+servidor al arrancar con `--panel` (el panel tiene que tener un agente, si no sale con error),
+ningún endpoint. En los
 tests nunca se manda un prompt real: `HerdrService`, la ejecución del proceso o el propio `herdr`
 (uno falso en el `PATH`) se simulan. Ver [API](api.md) y [HerdrService](../back/arquitectura.md).
 
@@ -179,8 +182,8 @@ sus dependencias. Los comandos se lanzan desde la carpeta de cada uno:
 | Back  | `cd back && npm run build` | `cd back && npm test` (unitarios) y `npm run test:e2e` |
 
 Para arrancar el back se usa el comando `start` (ver [Cómo usa Claude el
-back](#cómo-usa-claude-el-back)), que le pasa lo que necesita; arrancado a mano hacen falta
-`HM_SPEC` y `HM_PANEL` (ver [Configuración de arranque](../back/arquitectura.md)). Escucha solo en `127.0.0.1`, por defecto
+back](#cómo-usa-claude-el-back)), que le pasa lo que necesita; arrancado a mano hace falta `--spec`
+y, para mandar peticiones al agente, `--panel` (ver [Configuración de arranque](../back/arquitectura.md)). Escucha solo en `127.0.0.1`, por defecto
 en el puerto 3000, y sirve el front que haya compilado en `back/public/browser`. Para trabajar en
 el front se deja compilando (`npx ng build --watch --configuration development`) y se usa el
 back arrancado; ver [Arquitectura del front](../front/arquitectura.md).

@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ArranqueConfig, cargarArranqueConfig } from './arranque.config.js';
+import { ArranqueConfig, arranqueConfigDelProceso } from './arranque.config.js';
 
 /**
  * Exporta `ArranqueConfig`. No es global: lo importan los módulos que lo
@@ -7,7 +7,7 @@ import { ArranqueConfig, cargarArranqueConfig } from './arranque.config.js';
  */
 @Module({
   providers: [
-    { provide: ArranqueConfig, useFactory: () => cargarArranqueConfig() },
+    { provide: ArranqueConfig, useFactory: () => arranqueConfigDelProceso() },
   ],
   exports: [ArranqueConfig],
 })

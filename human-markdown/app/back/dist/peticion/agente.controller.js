@@ -9,13 +9,14 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 import { Controller, Get } from '@nestjs/common';
 import { ArranqueConfig } from '../config/arranque.config.js';
+import { panelRequerido } from './panel-requerido.js';
 let AgenteController = class AgenteController {
     config;
     constructor(config) {
         this.config = config;
     }
     obtener() {
-        return { panel: this.config.panel };
+        return { panel: panelRequerido(this.config) };
     }
 };
 __decorate([

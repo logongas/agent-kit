@@ -1,5 +1,5 @@
 ---
-description: Contrato entre el front y el back - GET /api/spec.json, GET /api/spec/version (la versión que consulta el polling), PATCH /api/vista (guardar revisado, pendientes y posiciones), POST /api/Peticion (mandar una petición al agente, con sus 400, 409 y 502), GET /api/Agente (a qué panel van), el token X-HM-Token (401), la comprobación de Host y Origin (403), @Publico y las rutas del front fuera de /api, y el formato de errores {mensajes}
+description: Contrato entre el front y el back - GET /api/spec.json, GET /api/spec/version (la versión que consulta el polling), PATCH /api/vista (guardar revisado, pendientes y posiciones), POST /api/Peticion (mandar una petición al agente, con sus 400, 409 y 502), GET /api/Agente (a qué panel van; 409 sin panel), el token X-HM-Token (401), la comprobación de Host y Origin (403), @Publico y las rutas del front fuera de /api, y el formato de errores {mensajes}
 ---
 
 # API entre el front y el back
@@ -79,10 +79,10 @@ provisional hasta que llegue la del back.
 | Endpoint | Respuesta |
 |----------|-----------|
 | `POST /api/Peticion` | 200 con `{ "aviso"?: "<texto>" }` |
-| `GET /api/Agente` | 200 con `{ "panel": "<id>" }` |
+| `GET /api/Agente` | 200 con `{ "panel": "<id>" }`; 409 si el servidor se arrancó sin panel |
 
 `POST /api/Peticion` manda el mensaje al agente del panel de herdr con el que arrancó el back
-(`HM_PANEL`, ver [Configuración de arranque](../back/arquitectura.md)). El cuerpo es
+(`--panel`, ver [Configuración de arranque](../back/arquitectura.md)). El cuerpo es
 `{ "mensaje": "<texto>" }`: el texto que ha construido el front (ver
 [Petición de cambio](../dominio/peticion-de-cambio.md)), que el back reenvía tal cual salvo los
 espacios de los extremos.
@@ -98,12 +98,14 @@ espacios de los extremos.
   | Status | Cuándo |
   |--------|--------|
   | 400 | `mensaje` falta, no es texto, o está vacío o solo tiene espacios |
-  | 409 | El agente está esperando un permiso (herdr responde `agent_blocked`): «El agente está esperando un permiso; respóndele en herdr y vuelve a enviar.» No se ha enviado nada |
+  | 409 | El agente está esperando un permiso (herdr responde `agent_blocked`): «El agente está esperando un permiso; respóndele en herdr y vuelve a enviar.» No se ha enviado nada. También si el servidor se arrancó sin `--panel`: «El servidor se arrancó sin --panel: no hay agente al que mandar peticiones», sin llamar a herdr |
   | 502 | Cualquier otro fallo de herdr (panel inexistente, `herdr` no instalado…). El mensaje es lo que herdr escribió por su salida de error, o el texto del error si no escribió nada |
 
 `GET /api/Agente` dice, en solo lectura, a qué panel van las peticiones, para que el front lo enseñe
 en el diálogo en vez de pedirlo. Es el panel del arranque: no llama a herdr, así que no dice si el
-panel existe ni si tiene agente.
+panel existe ni si tiene agente (eso lo comprueba el servidor al arrancar con `--panel`). Si el
+servidor se arrancó sin `--panel`, responde 409 con `{ "mensajes": ["El servidor se arrancó sin
+--panel: no hay agente al que mandar peticiones"] }`.
 
 El front lo lee (`front/src/app/api/agente/agente-api.ts`) cada vez que abre el diálogo de
 petición y lo enseña como «Agente» (ADR-12 de [front/ADR.md](../front/ADR.md)); un 409 o un 502 al
@@ -123,8 +125,8 @@ falla antes que la segunda):
 | `Host` y `Origin` | `Host` es `127.0.0.1:<puerto>` o `localhost:<puerto>`, con el puerto del back. `Origin`, si viene, es exactamente `http://127.0.0.1:<puerto>` o `http://localhost:<puerto>`; sin `Origin` pasa | 403 |
 | Token | La cabecera `X-HM-Token` es igual al token de este arranque | 401 con `{ "mensajes": ["Falta el token o no es válido"] }` |
 
-- **El token** es un valor aleatorio por arranque (o el de `HM_TOKEN`, ver
-  [Configuración de arranque](../back/arquitectura.md)) que solo conoce la página que sirve el
+- **El token** es un valor aleatorio que genera el propio servidor en cada arranque (solo en los
+  tests se fija con `--token`; ADR-07 de [back/ADR.md](../back/ADR.md)), que solo conoce la página que sirve el
   propio back: lo lleva en el `<meta name="hm-token" content="…">` de su `index.html`. El front lo
   lee de ahí y lo manda en `X-HM-Token` en cada llamada a `/api`. Una web ajena no puede leerlo
   (no puede cargar ese `index.html`) ni mandar un `Origin` o `Host` válidos. El front lo lee con

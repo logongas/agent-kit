@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { access, readFile, stat } from 'node:fs/promises';
@@ -6,8 +5,6 @@ import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { FRONT_POR_DEFECTO, PUERTO_POR_DEFECTO, esquemaPuerto, } from '../config/arranque.config.js';
-import { HerdrService } from '../peticion/herdr.service.js';
-import { ejecutarProceso } from '../peticion/ejecutar-proceso.js';
 import { borrarEstado, escribirEstado, leerEstado, pidVivo, rutaLog, } from './estado.js';
 const HOST = '127.0.0.1';
 const ESPERA_MAXIMA_MS = 10_000;
@@ -22,18 +19,23 @@ export async function start(opciones) {
     const puerto = leerPuerto(opciones.port);
     if (typeof puerto === 'string')
         return fallar(puerto);
+    const front = opciones.front ? resolve(opciones.front) : undefined;
     const problema = (await comprobarSpec(rutaSpec)) ??
-        (await comprobarAgente(opciones.panel)) ??
         (await comprobarPuerto(puerto)) ??
-        (await comprobarFront());
+        (await comprobarFront(front));
     if (problema !== null)
         return fallar(problema);
-    const token = randomBytes(32).toString('hex');
-    const arrancado = await lanzar(rutaSpec, opciones.panel, puerto, token);
+    const arrancado = await lanzar({
+        spec: rutaSpec,
+        panel: opciones.panel,
+        puerto,
+        front,
+        token: opciones.token,
+    });
     if (typeof arrancado === 'string')
         return fallar(arrancado);
     const url = `http://${HOST}:${puerto}/`;
-    await escribirEstado(rutaSpec, { pid: arrancado, port: puerto, url, token });
+    await escribirEstado(rutaSpec, { pid: arrancado, port: puerto, url });
     process.stdout.write(`${url}\n`);
     return 0;
 }
@@ -67,22 +69,6 @@ async function comprobarSpec(rutaSpec) {
     }
     return `No existe ${rutaSpec}: ejecuta antes \`build\``;
 }
-async function comprobarAgente(panel) {
-    let agente;
-    try {
-        agente = await new HerdrService(ejecutarProceso).agente(panel);
-    }
-    catch (error) {
-        return `No se pudo consultar herdr: ${error.message}`;
-    }
-    if (agente === null) {
-        return `El panel ${panel} no existe o no tiene ningún agente`;
-    }
-    if (agente.agente !== 'claude') {
-        return `El panel ${panel} tiene el agente ${agente.agente}, no claude`;
-    }
-    return null;
-}
 async function comprobarPuerto(puerto) {
     const libre = await new Promise((fin) => {
         const servidor = createServer();
@@ -91,10 +77,8 @@ async function comprobarPuerto(puerto) {
     });
     return libre ? null : `El puerto ${puerto} está ocupado; usa --port`;
 }
-async function comprobarFront() {
-    const carpeta = process.env.HM_FRONT
-        ? resolve(process.env.HM_FRONT)
-        : FRONT_POR_DEFECTO;
+async function comprobarFront(front) {
+    const carpeta = front ?? FRONT_POR_DEFECTO;
     try {
         await access(join(carpeta, 'index.html'));
         return null;
@@ -103,21 +87,29 @@ async function comprobarFront() {
         return `No existe ${join(carpeta, 'index.html')}: compila el front: \`cd front && npx ng build\``;
     }
 }
-async function lanzar(rutaSpec, panel, puerto, token) {
-    const log = rutaLog(rutaSpec);
+async function lanzar(servidor) {
+    const { spec, panel, puerto, front, token } = servidor;
+    const log = rutaLog(spec);
     const salida = openSync(log, 'w');
+    const argumentos = [
+        join(import.meta.dirname, '..', 'main.js'),
+        '--spec',
+        spec,
+        '--port',
+        String(puerto),
+    ];
+    if (panel)
+        argumentos.push('--panel', panel);
+    if (front !== undefined)
+        argumentos.push('--front', front);
+    if (token !== undefined)
+        argumentos.push('--token', token);
     let hijo;
     try {
-        hijo = spawn(process.execPath, [join(import.meta.dirname, '..', 'main.js')], {
+        hijo = spawn(process.execPath, argumentos, {
             detached: true,
             stdio: ['ignore', salida, salida],
-            env: {
-                ...process.env,
-                HM_SPEC: rutaSpec,
-                HM_PANEL: panel,
-                HM_PORT: String(puerto),
-                HM_TOKEN: token,
-            },
+            env: process.env,
         });
     }
     finally {
@@ -132,7 +124,7 @@ async function lanzar(rutaSpec, panel, puerto, token) {
     });
     const limite = Date.now() + ESPERA_MAXIMA_MS;
     while (!terminado && Date.now() < limite) {
-        if (await responde(puerto, token)) {
+        if (await responde(puerto)) {
             hijo.removeAllListeners();
             hijo.unref();
             return hijo.pid;
@@ -150,10 +142,9 @@ async function lanzar(rutaSpec, panel, puerto, token) {
             : `El servidor no ha respondido en ${ESPERA_MAXIMA_MS / 1000} s`;
     return `${motivo}. Últimas líneas de ${log}:\n${await ultimasLineas(log)}`;
 }
-async function responde(puerto, token) {
+async function responde(puerto) {
     try {
-        const respuesta = await fetch(`http://${HOST}:${puerto}/api/spec/version`, {
-            headers: { 'X-HM-Token': token },
+        const respuesta = await fetch(`http://${HOST}:${puerto}/`, {
             signal: AbortSignal.timeout(1000),
         });
         await respuesta.arrayBuffer();

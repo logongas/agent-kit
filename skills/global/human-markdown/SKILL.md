@@ -47,12 +47,14 @@ Necesita `node` 20 o posterior y `herdr`.
 
 ## Tu panel de herdr
 
-Las peticiones llegan a **tu propio panel** de herdr, y `start` lo necesita (`--panel`). herdr pone su id en la
+Las peticiones llegan a **tu propio panel** de herdr, y se lo das a `start` con `--panel`. Es opcional, pero
+**sin él la app arranca y se puede revisar, y las peticiones al agente no funcionan** (dan 409 y la persona no puede
+pedirte cambios desde la app): pásalo siempre que sepas tu panel. herdr pone su id en la
 variable de entorno `HERDR_PANE_ID` (por ejemplo `w12:p1`):
 
 ```bash
 echo "$HERDR_PANE_ID"
-herdr agent get "$HERDR_PANE_ID"    # solo lectura: debe salir "agent":"claude"
+herdr agent get "$HERDR_PANE_ID"    # solo lectura: debe salir un agente (no "agent_not_found")
 ```
 
 Si la variable está vacía (no estás en herdr), mira `herdr agent list` (solo lectura) y busca el panel con
@@ -81,7 +83,7 @@ human-markdown start --spec <carpeta>/spec.json --panel "$HERDR_PANE_ID"
 
 `spec.json` tiene que existir (haz `build` antes). Si todo va bien, imprime **la URL** (`http://127.0.0.1:3000/`) y
 vuelve enseguida, dejando el servidor en segundo plano. **Dale esa URL a la persona** para que la abra en su navegador.
-`start` escribe junto al `spec.json` los ficheros `.human-markdown.json` (PID, puerto, URL y token) y el log del
+`start` escribe junto al `spec.json` los ficheros `.human-markdown.json` (PID, puerto y URL) y el log del
 servidor; no los edites ni los borres.
 
 Si falla (código 1, mensaje por `stderr`):
@@ -91,8 +93,8 @@ Si falla (código 1, mensaje por `stderr`):
 - `No existe .../index.html: compila el front`: la instalación está incompleta; la persona tiene que volver a lanzar
   `agent-kit-install.sh --solo-global`.
 - `No existe <spec.json>: ejecuta antes build`.
-- `El panel X no existe o no tiene ningún agente` / `...tiene el agente Y, no claude`: el panel no es el tuyo;
-  revisa el apartado «Tu panel de herdr».
+- `El panel X no existe o no tiene ningún agente` (lo dice el servidor al arrancar, en las últimas líneas del log que
+  trae `start`): el panel no es el tuyo; revisa el apartado «Tu panel de herdr».
 - `El servidor no ha respondido...` o `ha terminado al arrancar`: el mensaje trae las últimas líneas del log.
 
 Mientras esté levantada, **la app se actualiza sola** cuando cambia `spec.json`: no hay que reiniciarla tras un `build`.

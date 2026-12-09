@@ -26,7 +26,6 @@ const ESTADO: EstadoServidor = {
   pid: 4242,
   port: 3456,
   url: 'http://127.0.0.1:3456/',
-  token: 'a'.repeat(64),
 };
 
 /** PID de un proceso que ya ha terminado. */
@@ -110,7 +109,7 @@ describe('estado del servidor', () => {
       ['le falta el pid', JSON.stringify({ ...ESTADO, pid: undefined })],
       ['le falta el puerto', JSON.stringify({ ...ESTADO, port: undefined })],
       ['le falta la url', JSON.stringify({ ...ESTADO, url: undefined })],
-      ['le falta el token', JSON.stringify({ ...ESTADO, token: undefined })],
+      ['lleva un token antiguo', JSON.stringify({ ...ESTADO, token: 'a' })],
       ['el pid es texto', JSON.stringify({ ...ESTADO, pid: '4242' })],
       ['el pid es 0', JSON.stringify({ ...ESTADO, pid: 0 })],
       ['el pid es negativo', JSON.stringify({ ...ESTADO, pid: -3 })],

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
 /** Carpeta del front compilado por defecto: `back/public/browser` (desde `src/config` o `dist/config`). */
@@ -19,8 +20,8 @@ export class ArranqueConfig {
   constructor(
     /** Ruta absoluta de `spec.json` (existe). */
     readonly spec: string,
-    /** Id del panel de herdr al que se mandan las peticiones. */
-    readonly panel: string,
+    /** Id del panel de herdr al que se mandan las peticiones (`null`: sin panel). */
+    readonly panel: string | null,
     /** Puerto donde se escucha (en 127.0.0.1). */
     readonly port: number,
     /** Token de esta ejecución (el que se pasó o uno aleatorio). */
@@ -30,7 +31,7 @@ export class ArranqueConfig {
   ) {}
 }
 
-/** La configuración de arranque no es válida: un mensaje por variable. */
+/** La configuración de arranque no es válida: un mensaje por argumento. */
 export class ArranqueConfigError extends Error {
   constructor(readonly mensajes: string[]) {
     super(`Configuración de arranque no válida:\n- ${mensajes.join('\n- ')}`);
@@ -38,19 +39,19 @@ export class ArranqueConfigError extends Error {
   }
 }
 
-/** Una variable opcional vacía cuenta como no puesta. */
+/** Un argumento opcional vacío cuenta como no puesto. */
 const opcional = <T extends z.ZodType>(esquema: T) =>
   z.preprocess((v) => (v === '' ? undefined : v), esquema.optional());
 
-/** Un puerto como texto (`HM_PORT`, `--port`): entero entre 1 y 65535. */
+/** Un puerto como texto (`--port`): entero entre 1 y 65535. */
 export const esquemaPuerto = z
   .string()
   .regex(/^\d+$/, 'debe ser un entero entre 1 y 65535')
   .transform(Number)
   .refine((n) => n >= 1 && n <= 65535, 'debe estar entre 1 y 65535');
 
-const esquemaEnv = z.object({
-  HM_SPEC: z
+const esquemaArgumentos = z.object({
+  spec: z
     .string({ error: 'obligatoria: ruta de spec.json' })
     .trim()
     .min(1, 'obligatoria: ruta de spec.json')
@@ -58,13 +59,13 @@ const esquemaEnv = z.object({
     .refine(esFichero, {
       error: (iss) => `no existe el fichero ${String(iss.input)}`,
     }),
-  HM_PANEL: z
-    .string({ error: 'obligatoria: id del panel de herdr' })
-    .trim()
-    .min(1, 'obligatoria: id del panel de herdr'),
-  HM_PORT: opcional(esquemaPuerto),
-  HM_TOKEN: opcional(z.string().trim().min(1)),
-  HM_FRONT: opcional(z.string().trim().min(1)),
+  panel: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().trim().optional(),
+  ),
+  port: opcional(esquemaPuerto),
+  token: opcional(z.string().trim().min(1)),
+  front: opcional(z.string().trim().min(1)),
 });
 
 function esFichero(ruta: string): boolean {
@@ -76,27 +77,60 @@ function esFichero(ruta: string): boolean {
 }
 
 /**
- * Lee y valida la configuración de arranque de las variables `HM_*`.
- * Lanza `ArranqueConfigError` (un mensaje por variable) si no es válida.
+ * Lee y valida la configuración de arranque de los argumentos del servidor
+ * (`--spec`, `--panel`, `--port`, `--front`, `--token`), sin los de `node` y
+ * el script (`process.argv.slice(2)`). Función pura: no guarda nada.
+ * Lanza `ArranqueConfigError` (un mensaje por argumento) si no es válida.
  */
-export function cargarArranqueConfig(
-  env: Record<string, string | undefined> = process.env,
-): ArranqueConfig {
-  const resultado = esquemaEnv.safeParse(env);
+export function cargarArranqueConfig(argv: string[]): ArranqueConfig {
+  let valores: Record<string, string | undefined>;
+  try {
+    valores = parseArgs({
+      args: argv,
+      allowPositionals: false,
+      strict: true,
+      options: {
+        spec: { type: 'string' },
+        panel: { type: 'string' },
+        port: { type: 'string' },
+        front: { type: 'string' },
+        token: { type: 'string' },
+      },
+    }).values;
+  } catch (error) {
+    throw new ArranqueConfigError([
+      error instanceof Error ? error.message : String(error),
+    ]);
+  }
+
+  const resultado = esquemaArgumentos.safeParse(valores);
   if (!resultado.success) {
     throw new ArranqueConfigError(
       resultado.error.issues.map(
-        (i) => `${i.path.join('.') || 'configuración'}: ${i.message}`,
+        (i) =>
+          `${i.path.length > 0 ? `--${i.path.join('.')}` : 'configuración'}: ${i.message}`,
       ),
     );
   }
 
   const v = resultado.data;
   return new ArranqueConfig(
-    v.HM_SPEC,
-    v.HM_PANEL,
-    v.HM_PORT ?? PUERTO_POR_DEFECTO,
-    v.HM_TOKEN ?? randomBytes(32).toString('hex'),
-    v.HM_FRONT === undefined ? FRONT_POR_DEFECTO : resolve(v.HM_FRONT),
+    v.spec,
+    v.panel ?? null,
+    v.port ?? PUERTO_POR_DEFECTO,
+    v.token ?? randomBytes(32).toString('hex'),
+    v.front === undefined ? FRONT_POR_DEFECTO : resolve(v.front),
   );
+}
+
+let delProceso: ArranqueConfig | undefined;
+
+/**
+ * La configuración de este proceso: se carga una sola vez de
+ * `process.argv.slice(2)` y se devuelve siempre la misma (así el token
+ * generado es único). Lanza `ArranqueConfigError` si no es válida.
+ */
+export function arranqueConfigDelProceso(): ArranqueConfig {
+  delProceso ??= cargarArranqueConfig(process.argv.slice(2));
+  return delProceso;
 }

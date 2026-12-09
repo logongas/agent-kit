@@ -92,23 +92,29 @@ export async function pidMuerto(): Promise<number> {
   return hijo.pid as number;
 }
 
-/** Lanza `node dist/cli.js <args>` con el herdr falso el primero en el PATH. */
-export function lanzarCli(
-  args: string[],
-  entorno: Entorno = {},
-): Promise<Salida> {
+/** Entorno de los procesos: sin las `HM_*` heredadas y con el herdr falso el primero en el PATH. */
+function entornoDeProceso(
+  entorno: Entorno,
+): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [clave, valor] of Object.entries(process.env)) {
     if (!clave.startsWith('HM_')) env[clave] = valor;
   }
   env.PATH = `${BIN_FALSO}:${process.env.PATH ?? ''}`;
-  env.HM_FRONT = entorno.front ?? FRONT;
+  // Variable del herdr falso (no de la app).
   env.HM_FAKE_HERDR_AGENTE = entorno.agente ?? 'claude';
   Object.assign(env, entorno.extra);
+  return env;
+}
+
+function lanzarNode(
+  args: string[],
+  env: Record<string, string | undefined>,
+): Promise<Salida> {
   return new Promise((fin, rechazar) => {
     execFile(
       process.execPath,
-      [CLI, ...args],
+      args,
       { env, encoding: 'utf8', timeout: 25_000 },
       (error, stdout, stderr) => {
         if (error && typeof error.code !== 'number') {
@@ -119,4 +125,25 @@ export function lanzarCli(
       },
     );
   });
+}
+
+/**
+ * Lanza `node dist/cli.js <args>` con el herdr falso el primero en el PATH. El
+ * front (`--front`) solo lo conoce `start`: se añade solo a ese comando.
+ */
+export function lanzarCli(
+  args: string[],
+  entorno: Entorno = {},
+): Promise<Salida> {
+  const todos =
+    args[0] === 'start' ? [...args, '--front', entorno.front ?? FRONT] : args;
+  return lanzarNode([CLI, ...todos], entornoDeProceso(entorno));
+}
+
+/** Lanza el servidor directo, `node dist/main.js <args>`, y espera a que salga. */
+export function lanzarMain(
+  args: string[],
+  entorno: Entorno = {},
+): Promise<Salida> {
+  return lanzarNode([MAIN, ...args], entornoDeProceso(entorno));
 }

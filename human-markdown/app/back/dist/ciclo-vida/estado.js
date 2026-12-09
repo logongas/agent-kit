@@ -44,14 +44,15 @@ export function pidVivo(pid) {
 function comoEstado(valor) {
     if (typeof valor !== 'object' || valor === null)
         return null;
-    const { pid, port, url, token } = valor;
+    if ('token' in valor)
+        return null;
+    const { pid, port, url } = valor;
     if (typeof pid === 'number' &&
         Number.isInteger(pid) &&
         pid > 0 &&
         typeof port === 'number' &&
-        typeof url === 'string' &&
-        typeof token === 'string') {
-        return { pid, port, url, token };
+        typeof url === 'string') {
+        return { pid, port, url };
     }
     return null;
 }

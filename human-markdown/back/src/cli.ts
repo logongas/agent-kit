@@ -15,7 +15,7 @@ const USO = `Uso: node dist/cli.js <comando> [opciones]
 
 Comandos:
   build --spec <ruta/spec.json>   Genera spec.json a partir del spec.md de la misma carpeta
-  start --spec <ruta/spec.json> --panel <id> [--port N]
+  start --spec <ruta/spec.json> [--panel <id>] [--port N] [--front <carpeta>] [--token <t>]
                                   Arranca el servidor en segundo plano y escribe .human-markdown.json
   stop --spec <ruta/spec.json>    Para el servidor arrancado con start y borra .human-markdown.json
 `;
@@ -47,7 +47,13 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 async function arrancar(argv: string[]): Promise<number> {
-  let valores: { spec?: string; panel?: string; port?: string };
+  let valores: {
+    spec?: string;
+    panel?: string;
+    port?: string;
+    front?: string;
+    token?: string;
+  };
   try {
     ({ values: valores } = parseArgs({
       args: argv,
@@ -55,6 +61,8 @@ async function arrancar(argv: string[]): Promise<number> {
         spec: { type: 'string' },
         panel: { type: 'string' },
         port: { type: 'string' },
+        front: { type: 'string' },
+        token: { type: 'string' },
       },
       allowPositionals: false,
     }));
@@ -62,17 +70,13 @@ async function arrancar(argv: string[]): Promise<number> {
     process.stderr.write(`${(error as Error).message}\n${USO}`);
     return 1;
   }
-  const { spec, panel, port } = valores;
+  const { spec, panel, port, front, token } = valores;
   if (!spec) {
     process.stderr.write(`Falta --spec <ruta/spec.json>\n${USO}`);
     return 1;
   }
-  if (!panel) {
-    process.stderr.write(`Falta --panel <id>\n${USO}`);
-    return 1;
-  }
   try {
-    return await start({ spec, panel, port });
+    return await start({ spec, panel, port, front, token });
   } catch (error) {
     process.stderr.write(`${(error as Error).message}\n`);
     return 1;

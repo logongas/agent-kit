@@ -4,7 +4,6 @@ export interface EstadoServidor {
     pid: number;
     port: number;
     url: string;
-    token: string;
 }
 export declare function rutaEstado(rutaSpec: string): string;
 export declare function rutaLog(rutaSpec: string): string;

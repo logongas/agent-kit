@@ -5,8 +5,9 @@ import { configureApp } from './app.setup.js';
 import {
   ArranqueConfig,
   ArranqueConfigError,
-  cargarArranqueConfig,
+  arranqueConfigDelProceso,
 } from './config/arranque.config.js';
+import { comprobarAgente } from './peticion/comprobar-agente.js';
 
 /** El back solo escucha en la máquina local (decisión 10 de back.md). */
 const HOST = '127.0.0.1';
@@ -14,7 +15,7 @@ const HOST = '127.0.0.1';
 /** Valida la configuración antes de crear la app; si no valida, sale con código 1. */
 function validarConfiguracion(): ArranqueConfig {
   try {
-    return cargarArranqueConfig();
+    return arranqueConfigDelProceso();
   } catch (error) {
     if (error instanceof ArranqueConfigError) {
       process.stderr.write(`${error.message}\n`);
@@ -25,10 +26,14 @@ function validarConfiguracion(): ArranqueConfig {
 }
 
 async function bootstrap() {
-  const validada = validarConfiguracion();
-  // `ArranqueConfigModule` vuelve a leer el entorno al crear la app: se fija
-  // el token (que puede ser el generado) para que sea el mismo.
-  process.env.HM_TOKEN = validada.token;
+  const configValidada = validarConfiguracion();
+  if (configValidada.panel !== null) {
+    const problema = await comprobarAgente(configValidada.panel);
+    if (problema !== null) {
+      process.stderr.write(`${problema}\n`);
+      process.exit(1);
+    }
+  }
 
   const app = await NestFactory.create(AppModule);
   configureApp(app);
