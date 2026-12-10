@@ -23,8 +23,12 @@ Se le pasa el fichero **principal** de tareas: de él salen las fases que enlaza
   esta conversación. Si no hay ninguno, el que tenga los checks modificados más
   recientemente:
 
+  El python es el primero de `python3`, `python` y `py` que arranque (en
+  Windows `python3` puede no existir o ser el falso de la Store):
+
   ```bash
-  planes="$(python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas | cut -f1)"
+  py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; break; }; done)"
+  planes="$("$py" "$HOME/.claude/skills/do-plan/planes.py" carpetas | cut -f1)"
   grep -rlE '^\s*([-*+]|[0-9]+\.) \[( |x|X|✅|❌)\]' "$planes" --include='*.md' | xargs -d '\n' ls -t | head -n1
   ```
 
@@ -33,17 +37,30 @@ Se le pasa el fichero **principal** de tareas: de él salen las fases que enlaza
 
 ## 2. Lanzarlo
 
+En Linux, con bash:
+
 ```bash
 bash "$HOME/.claude/skills/do-agent-progress/lanzar.sh" <ruta/tareas.md>
 ```
 
-Se abre sin preguntar dónde. **Solo si la persona la pide dentro de herdr**, con
-`--herdr` delante del fichero: va en un panel debajo del tuyo y sin aviso, porque
-herdr ya enseña el estado del agente.
+En Windows, con PowerShell:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\do-agent-progress\lanzar.ps1" <ruta\tareas.md>
+```
+
+La app está en `agent-progress/` dentro del skill. La primera vez, el lanzador
+prepara Rich en un venv, lo que puede tardar unos segundos.
+
+Se abre sin preguntar dónde. Los dos lanzadores pasan a la app los argumentos
+que vengan después del fichero, tal cual (`--refresco 2`, por ejemplo). **Solo si
+la persona la pide dentro de herdr**, con `--herdr` delante del fichero (vale en
+los dos): va en un panel debajo del tuyo y sin aviso, porque herdr ya enseña el
+estado del agente.
 
 No cierres ventanas ni paneles abiertos antes: eso lo hace la persona. Decir en
 una línea qué plan se está mostrando y que se sale con `q`.
 
 Si falla, contar el mensaje: si no se puede abrir la ventana, da la orden para
-lanzarlo a mano; si falta la app, se instala con
-`agent-kit-install.sh --solo-global`.
+lanzarlo a mano; si falta python o no se puede instalar Rich, se cuenta el
+mensaje del lanzador.

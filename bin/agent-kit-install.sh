@@ -23,8 +23,7 @@
 #    inicial) y de los planes que digan si no existen.
 # Además, siempre: baja el Engine de la Software Factory (la última release de GitHub, si no
 # la tiene ya) y enlaza su lanzador en ~/.local/bin (ver instalar_software_factory()). El de
-# human-markdown usa la app compilada que está en el kit (ver instalar_human_markdown()). La de agent-progress se
-# copia desde el propio kit (ver instalar_agent_progress()).
+# human-markdown usa la app compilada que está en el kit (ver instalar_human_markdown()).
 #
 # Solo toca enlaces que apuntan al kit: una carpeta o fichero real o un enlace
 # a otro sitio con el mismo nombre se respeta y se avisa.
@@ -46,13 +45,10 @@ Sin opciones pregunta qué grupos instalar en el proyecto de la carpeta actual.
                      Grupos a dejar instalados en el proyecto, sin preguntar
                      (--grupos "" quita todos). Disponibles: $(grupos_disponibles | tr '\n' ' ')
   --no-config        No crear agents.config.json si no existe
-  --solo-global      Solo actualizar ~/.claude/skills y ~/.claude/agents (y la Software Factory,
-                     human-markdown y agent-progress)
+  --solo-global      Solo actualizar ~/.claude/skills y ~/.claude/agents (y la Software Factory y human-markdown)
   --sin-factory      No instalar ni actualizar la Software Factory
   --sin-human-markdown
                      No instalar ni actualizar la app de human-markdown
-  --sin-agent-progress
-                     No instalar ni actualizar la app de agent-progress
   -h, --help         Esta ayuda
 EOF
 }
@@ -322,69 +318,9 @@ HOOK
     command -v herdr >/dev/null || aviso "  falta herdr: las peticiones de human-markdown no llegan al agente"
 }
 
-# ---------- agent-progress ----------
-
-# Deja instalado agent-progress (la app del skill global do-agent-progress):
-#   - la app, copiada de agent-progress/ del kit (es Python: no hay que compilar ni publicar), en
-#     ~/.local/share/agent-progress/app, solo si ha cambiado;
-#   - si el python3 del sistema no tiene Rich, un entorno virtual con él al lado;
-#   - su lanzador (agent-progress/bin/agent-progress del kit) enlazado en ~/.local/bin.
-# Si falla algo, avisa y sigue.
-instalar_agent_progress() {
-    local datos="${XDG_DATA_HOME:-$HOME/.local/share}/agent-progress"
-    local bin_dir="$HOME/.local/bin" origen="$KIT/agent-progress"
-    local lanzador="$origen/bin/agent-progress" tmp f cambiada=0
-
-    info "agent-progress"
-
-    # La app
-    for f in "$origen"/*.py "$origen/requirements.txt"; do
-        cmp -s "$f" "$datos/app/$(basename "$f")" || cambiada=1
-    done
-    if [ "$cambiada" = 1 ]; then
-        mkdir -p "$datos"
-        tmp="$(mktemp -d "$datos/.app.XXXXXX")"
-        if cp "$origen"/*.py "$origen/requirements.txt" "$tmp"; then
-            rm -rf "$datos/app"
-            mv "$tmp" "$datos/app"
-            info "  + agent-progress copiado en $datos/app"
-        else
-            rm -rf "$tmp"
-            aviso "  no se pudo copiar agent-progress en $datos/app"
-        fi
-    else
-        info "  agent-progress (ya está al día)"
-    fi
-
-    # El lanzador
-    if [ "$(readlink -f "$bin_dir/agent-progress" 2>/dev/null)" = "$lanzador" ]; then
-        :
-    elif [ -e "$bin_dir/agent-progress" ] && [ ! -L "$bin_dir/agent-progress" ]; then
-        aviso "  $bin_dir/agent-progress existe y no es un enlace: bórralo y vuelve a lanzar esto"
-    else
-        mkdir -p "$bin_dir"
-        ln -sfn "$lanzador" "$bin_dir/agent-progress"
-        info "  + agent-progress enlazado en $bin_dir"
-    fi
-
-    # Lo que necesita para arrancar
-    if ! command -v python3 >/dev/null; then
-        aviso "  falta python3: agent-progress no puede arrancar"
-    elif ! "$datos/venv/bin/python" -c 'import rich' 2>/dev/null && ! python3 -c 'import rich' 2>/dev/null; then
-        if python3 -m venv --clear "$datos/venv" >/dev/null 2>&1 &&
-            "$datos/venv/bin/python" -m pip install -q -r "$origen/requirements.txt"; then
-            info "  + Rich instalado en $datos/venv"
-        else
-            rm -rf "$datos/venv"
-            aviso "  no se pudo instalar Rich (¿sin red o sin python3-venv?): agent-progress no puede arrancar"
-        fi
-    fi
-    command -v herdr >/dev/null || aviso "  falta herdr: agent-progress no puede vigilar al agente"
-}
-
 # ---------- opciones ----------
 
-GRUPOS_SET=0; GRUPOS_ARG=""; SOLO_GLOBAL=0; CONFIG=1; FACTORY=1; HUMAN_MARKDOWN=1; AGENT_PROGRESS=1
+GRUPOS_SET=0; GRUPOS_ARG=""; SOLO_GLOBAL=0; CONFIG=1; FACTORY=1; HUMAN_MARKDOWN=1
 while [ $# -gt 0 ]; do
     case "$1" in
         --grupos) [ $# -ge 2 ] || { uso >&2; exit 1; }; GRUPOS_SET=1; GRUPOS_ARG="$2"; shift 2 ;;
@@ -393,7 +329,6 @@ while [ $# -gt 0 ]; do
         --solo-global) SOLO_GLOBAL=1; shift ;;
         --sin-factory) FACTORY=0; shift ;;
         --sin-human-markdown) HUMAN_MARKDOWN=0; shift ;;
-        --sin-agent-progress) AGENT_PROGRESS=0; shift ;;
         -h|--help) uso; exit 0 ;;
         *) aviso "Opción desconocida: $1"; uso >&2; exit 1 ;;
     esac
@@ -447,7 +382,6 @@ fi
 
 if [ "$FACTORY" = 1 ]; then instalar_software_factory; fi
 if [ "$HUMAN_MARKDOWN" = 1 ]; then instalar_human_markdown; fi
-if [ "$AGENT_PROGRESS" = 1 ]; then instalar_agent_progress; fi
 
 # ---------- 2. proyecto ----------
 

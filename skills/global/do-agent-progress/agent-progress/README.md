@@ -7,10 +7,11 @@ Necesita Python 3 y Rich (`pip install -r requirements.txt`).
 
 ## Instalada
 
-`agent-kit-install.sh` copia la app a `~/.local/share/agent-progress/app` y deja la orden
-`agent-progress` en `~/.local/bin` (con `--sin-agent-progress` no lo toca). El skill global
-[`do-agent-progress`](../skills/global/do-agent-progress/SKILL.md) la abre en una ventana de
-terminal nueva. Tras cambiar algo aquí, `agent-kit-install.sh --solo-global` actualiza la copia.
+La app vive en el skill global `do-agent-progress`. El skill
+[`do-agent-progress`](../SKILL.md) la abre en una ventana de terminal nueva con
+`lanzar.sh` (Linux) o `lanzar.ps1` (Windows). A mano, con `bin/agent-progress` o
+`bin/agent-progress.ps1`. Si hace falta, el lanzador crea el venv con Rich en
+`~/.local/share/agent-progress/venv`. El instalador no hace nada con ella.
 
 ## Desde el código
 
@@ -28,7 +29,7 @@ está parado (`idle` o `done`) y quedan tareas. El id de un panel es la variable
 `HERDR_PANE_ID` dentro de él, o se ve con `herdr agent list`.
 
 Se sale con `q` (o Ctrl+C) y lo último que se veía queda escrito en la terminal.
-Funciona en Linux y macOS.
+Funciona en Linux, macOS y Windows.
 
 ## Arquitectura
 

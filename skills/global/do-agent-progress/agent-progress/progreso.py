@@ -6,11 +6,8 @@ Uso: python3 progreso.py [--refresco SEGUNDOS] [--panel ID] fichero.md
 
 import argparse
 import os
-import select
 import sys
-import termios
 import time
-import tty
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -21,6 +18,15 @@ from rich.text import Text
 from agente import consultar
 from extraer import extraer
 from pintar import pintar
+
+if os.name == "nt":
+    # El teclado de la consola de Windows no usa termios ni select (solo sirven
+    # para sockets ahí); msvcrt lee teclas sueltas y sin eco por sí solo.
+    import msvcrt
+else:
+    import select
+    import termios
+    import tty
 
 SEGUNDOS = 10  # refresco por defecto
 
@@ -67,14 +73,18 @@ def tecla_a_tecla():
     """Las teclas llegan sin esperar a Intro y sin escribirse en pantalla."""
     if not sys.stdin.isatty():
         yield
-        return
-    fd = sys.stdin.fileno()
-    antes = termios.tcgetattr(fd)
-    try:
-        tty.setcbreak(fd)
+    elif os.name == "nt":
+        # En Windows no hay que cambiar nada de modo: getwch ya lee tecla a
+        # tecla y sin eco.
         yield
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, antes)
+    else:
+        fd = sys.stdin.fileno()
+        antes = termios.tcgetattr(fd)
+        try:
+            tty.setcbreak(fd)
+            yield
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, antes)
 
 
 def pulsada_q(espera):
@@ -82,12 +92,27 @@ def pulsada_q(espera):
     if not sys.stdin.isatty():
         time.sleep(espera)
         return False
+    if os.name == "nt":
+        limite = time.monotonic() + espera
+        while time.monotonic() < limite:
+            if msvcrt.kbhit():
+                teclas = ""
+                while msvcrt.kbhit():
+                    teclas += msvcrt.getwch()
+                return "q" in teclas.lower()
+            time.sleep(min(0.05, espera))
+        return False
     if not select.select([sys.stdin], [], [], espera)[0]:
         return False
     return b"q" in os.read(sys.stdin.fileno(), 1024).lower()
 
 
 def main():
+    # La consola clásica de Windows no sabe codificar símbolos como ▶ o █: mejor
+    # que los sustituya por ? a que pete al pintar.
+    for flujo in (sys.stdout, sys.stderr):
+        if hasattr(flujo, "reconfigure"):
+            flujo.reconfigure(errors="replace")
     consola = Console()
     opciones = argumentos()
     segundos = opciones.refresco or SEGUNDOS

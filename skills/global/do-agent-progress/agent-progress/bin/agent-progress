@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# agent-progress — barras de progreso de las tareas de un plan, en la terminal.
+#
+# No hace falta instalarlo: la app es la carpeta padre de la de este script (la del skill
+# do-agent-progress del kit). Si hay un entorno en ~/.local/share/agent-progress/venv (lo crea
+# lanzar.sh con Rich) se usa su Python; si no, el primero de python3, python o py que arranque.
+#
+#   agent-progress [--refresco SEGUNDOS] [--panel <panel de herdr del agente>] <plan>/tareas.md
+
+set -euo pipefail
+
+APP="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.."
+PYTHON="${XDG_DATA_HOME:-$HOME/.local/share}/agent-progress/venv/bin/python"
+
+error() { printf 'agent-progress: %s\n' "$*" >&2; exit 1; }
+
+if [ ! -x "$PYTHON" ]; then
+    PYTHON=""
+    for p in python3 python py; do
+        if command -v "$p" >/dev/null 2>&1 && "$p" -c '' >/dev/null 2>&1; then
+            PYTHON="$p"
+            break
+        fi
+    done
+    [ -n "$PYTHON" ] || error "falta python (se ha probado python3, python y py)."
+fi
+[ -f "$APP/progreso.py" ] || error "no está la app ($APP/progreso.py)."
+
+exec "$PYTHON" -B "$APP/progreso.py" "$@"
