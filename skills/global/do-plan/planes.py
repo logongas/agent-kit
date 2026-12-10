@@ -3,10 +3,12 @@
 
 Solo necesita python3, sin dependencias. Uso:
 
-    python3 ~/.claude/skills/do-plan/planes.py hojas [carpeta]
+    python3 ~/.claude/skills/do-plan/planes.py hojas [--todas] [carpeta]
     python3 ~/.claude/skills/do-plan/planes.py cadena <ruta-del-plan>
     python3 ~/.claude/skills/do-plan/planes.py carpetas
     python3 ~/.claude/skills/do-plan/planes.py nueva <slug>
+    python3 ~/.claude/skills/do-plan/planes.py sesion-inicio <ruta-del-plan>
+    python3 ~/.claude/skills/do-plan/planes.py sesion-fin <ruta-del-plan> [--aplicado]
 
 La carpeta de los planes es la entrada «planes» del agents.config.json de la raíz
 del repositorio (por defecto agents_plans), y la de la wiki, la entrada «wiki»
@@ -29,8 +31,13 @@ nada en la cabecera para distinguirlos.
 - hojas: lista los planes que ningún otro nombra en su sources (las hojas),
   del modificado más recientemente al más antiguo. Una línea por hoja, con los
   campos separados por tabuladores: ruta, fecha de modificación, título (el
-  primer «# » del cuerpo o, si no hay, el nombre del fichero) y description. La carpeta (por defecto <planes>) puede ser la de todos los
-  proyectos o la de uno solo.
+  primer «# » del cuerpo o, si no hay, el nombre del fichero) y description.
+  La carpeta (por defecto <planes>) puede ser la de todos los proyectos o la de
+  uno solo. Deja fuera los planes aplicados, los que tienen su X.aplicado.json
+  (el definitivo; el temporal no cuenta), también con una carpeta; con --todas
+  (antes o después de la carpeta) los incluye. Qué es una hoja no cambia: un
+  plan aplicado sigue contando como nombrador de sus sources, así que si la
+  hoja de un proyecto está aplicada, el proyecto no da ninguna hoja.
 - cadena: lista el plan y todos sus antecesores siguiendo sources, del
   primero de la cadena al pedido, con el mismo formato. Tras cada plan salen
   sus partes (plan-001.md, plan-002.md...), en orden. Las rutas de sources
@@ -41,6 +48,37 @@ nada en la cabecera para distinguirlos.
   un proyecto nuevo: <planes>/AAAAMMDD-HHMMSS-n-slug, con la fecha y la hora
   de ahora. n es el número del issue si la rama actual es la de un issue
   (issue_nnn_..., la que crea /do-git-issue-create) y 0 si no.
+- sesion-inicio: abre una sesión de /do-plan-aplicar en el temporal del plan.
+- sesion-fin: cierra la última sesión del temporal; con --aplicado, además,
+  deja el plan como aplicado (escribe el definitivo y borra el temporal).
+
+Los dos subcomandos de sesión reciben la ruta de un plan (un .md de la raíz de
+la carpeta de un proyecto que no es una parte); si no lo es, dan error. Para un
+plan <carpeta>/X.md guardan el tiempo de aplicarlo en dos ficheros:
+
+    <carpeta>/.X.aplicado.json   <- temporal: las sesiones mientras se aplica
+    <carpeta>/X.aplicado.json    <- definitivo: el plan se aplicó bien
+
+Los dos tienen el mismo formato (JSON con sangrado de 2 espacios). Las horas
+van en ISO 8601 local con zona, sin microsegundos, y las duraciones en segundos
+enteros. «duracion» de nivel superior solo está en el definitivo: es la suma
+de las duraciones de las sesiones que no son null.
+
+    {
+      "sesiones": [
+        {"inicio": "2026-12-10T23:21:05+01:00", "fin": "2026-12-10T23:51:39+01:00", "duracion": 1834},
+        {"inicio": "2026-12-11T09:00:00+01:00", "fin": null, "duracion": null}
+      ],
+      "duracion": 1834
+    }
+
+sesion-inicio lee el temporal (si no hay, empieza sin sesiones), añade una
+sesión con el inicio de ahora y fin y duracion a null, y lo escribe. Una sesión
+anterior con fin null (se cortó) se deja como está: no se le inventa un fin. No
+toca el definitivo. sesion-fin pone el fin de ahora y la duración a la última
+sesión del temporal; si no hay temporal o ya está cerrada, da error. Con
+--aplicado añade las sesiones del temporal a las del definitivo (si ya había
+uno), calcula la duracion total, escribe el definitivo y borra el temporal.
 
 Las carpetas antiguas, AAAA-MM-DD-slug, se siguen reconociendo.
 
@@ -218,7 +256,13 @@ def linea(ruta, fecha=None):
                       titulo(ruta), cabecera(ruta).get("description", "")])
 
 
-def hojas(carpeta):
+def aplicado(ruta):
+    """Si el plan <carpeta>/X.md tiene su X.aplicado.json (el definitivo; el
+    temporal no cuenta)."""
+    return os.path.isfile(os.path.splitext(ruta)[0] + ".aplicado.json")
+
+
+def hojas(carpeta, todas=False):
     carpeta = os.path.abspath(carpeta)
     if not os.path.isdir(carpeta):
         sys.exit(f"No existe la carpeta {carpeta}")
@@ -230,7 +274,8 @@ def hojas(carpeta):
     resultado = []
     for p in proyectos:
         usados = nombrados(p)
-        resultado += [r for r in planes_raiz(p) if os.path.normpath(r) not in usados]
+        resultado += [r for r in planes_raiz(p) if os.path.normpath(r) not in usados
+                      and (todas or not aplicado(r))]
     resultado.sort(key=os.path.getmtime, reverse=True)
     for r in resultado:
         print(linea(r))
@@ -284,10 +329,75 @@ def nueva(slug):
     print(config("planes", raiz_repositorio()) + "/" + nombre)
 
 
+def rutas_aplicado(ruta):
+    """Valida que «ruta» es un plan y devuelve (temporal, definitivo): los
+    ficheros .X.aplicado.json y X.aplicado.json junto a <carpeta>/X.md."""
+    if not os.path.isfile(ruta):
+        sys.exit(f"No existe el plan {ruta}")
+    ruta = os.path.abspath(ruta)
+    carpeta, nombre = os.path.split(ruta)
+    if not nombre.endswith(".md") or not PROYECTO.match(os.path.basename(carpeta)) or es_parte(ruta):
+        sys.exit(f"{os.path.relpath(ruta)} no es un plan (un .md de la raíz de la carpeta de un "
+                 "proyecto que no es una parte)")
+    base = nombre[:-len(".md")]
+    return (os.path.join(carpeta, f".{base}.aplicado.json"),
+            os.path.join(carpeta, f"{base}.aplicado.json"))
+
+
+def leer_sesiones(fichero):
+    """La lista de sesiones del JSON de aplicado, o [] si el fichero no existe."""
+    if not os.path.isfile(fichero):
+        return []
+    try:
+        with open(fichero, encoding="utf-8") as f:
+            return json.load(f)["sesiones"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit(f"No se puede leer {os.path.relpath(fichero)}: {e}")
+
+
+def escribir_json(fichero, datos):
+    with open(fichero, "w", encoding="utf-8") as f:
+        json.dump(datos, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+
+
+def ahora():
+    return datetime.now().astimezone().replace(microsecond=0)
+
+
+def sesion_inicio(ruta):
+    temporal, _ = rutas_aplicado(ruta)
+    sesiones = leer_sesiones(temporal)
+    sesiones.append({"inicio": ahora().isoformat(), "fin": None, "duracion": None})
+    escribir_json(temporal, {"sesiones": sesiones})
+
+
+def sesion_fin(ruta, aplicado):
+    temporal, definitivo = rutas_aplicado(ruta)
+    sesiones = leer_sesiones(temporal)
+    if not sesiones or sesiones[-1].get("fin") is not None:
+        sys.exit(f"No hay ninguna sesión abierta de {os.path.relpath(ruta)}")
+    fin = ahora()
+    inicio = datetime.fromisoformat(sesiones[-1]["inicio"])
+    sesiones[-1]["fin"] = fin.isoformat()
+    sesiones[-1]["duracion"] = max(0, int((fin - inicio).total_seconds()))
+    if not aplicado:
+        escribir_json(temporal, {"sesiones": sesiones})
+        return
+    todas = leer_sesiones(definitivo) + sesiones
+    escribir_json(definitivo, {"sesiones": todas,
+                               "duracion": sum(s["duracion"] for s in todas
+                                               if s.get("duracion") is not None)})
+    os.remove(temporal)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) >= 2 and sys.argv[1] == "hojas" and len(sys.argv) <= 3:
+    if len(sys.argv) >= 2 and sys.argv[1] == "hojas" and len(sys.argv) <= 4 and \
+            len(sys.argv[2:]) - sys.argv[2:].count("--todas") <= 1 and sys.argv[2:].count("--todas") <= 1:
         raiz = raiz_repositorio()
-        hojas(sys.argv[2] if len(sys.argv) == 3 else os.path.join(raiz, config("planes", raiz)))
+        args = [a for a in sys.argv[2:] if a != "--todas"]
+        hojas(args[0] if args else os.path.join(raiz, config("planes", raiz)),
+              "--todas" in sys.argv[2:])
     elif len(sys.argv) == 3 and sys.argv[1] == "cadena":
         cadena(sys.argv[2])
     elif len(sys.argv) == 2 and sys.argv[1] == "carpetas":
@@ -295,5 +405,10 @@ if __name__ == "__main__":
         print(config("planes", raiz) + "\t" + config("wiki", raiz))
     elif len(sys.argv) == 3 and sys.argv[1] == "nueva":
         nueva(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "sesion-inicio":
+        sesion_inicio(sys.argv[2])
+    elif len(sys.argv) in (3, 4) and sys.argv[1] == "sesion-fin" and (
+            len(sys.argv) == 3 or sys.argv[3] == "--aplicado"):
+        sesion_fin(sys.argv[2], len(sys.argv) == 4)
     else:
         sys.exit(__doc__)

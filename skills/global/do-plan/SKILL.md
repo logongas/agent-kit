@@ -119,7 +119,9 @@ proyecto viven en la misma carpeta (ver «Guardar el plan»).
   Da las **hojas** (los planes que ningún otro nombra en su `sources`), de la
   modificada más recientemente a la más antigua: ruta, fecha, título (el
   primer `# ` del plan o, si no tiene, el nombre del fichero) y `description`,
-  separados por tabuladores.
+  separados por tabuladores. No da los planes ya aplicados (los que tienen
+  su `X.aplicado.json`, que deja `/do-plan-aplicar`), así que nunca se
+  propone continuar uno ya hecho.
 - Si hay alguna, preguntar con **`AskUserQuestion`** si el plan nuevo
   **continúa el último proyecto**, nombrando su hoja (ruta y título), o si es
   un **proyecto nuevo**. Si el proyecto tiene varias hojas, se ofrecen como
@@ -260,7 +262,10 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
 - **Plan, parte o anexo** lo decide solo dónde está el fichero y cómo se
   llama: un `.md` directamente en la carpeta del proyecto es un plan, salvo que
   se llame como otro plan seguido de un guion y tres cifras, que es una parte de ese plan;
-  uno en una subcarpeta es un anexo. La cabecera no dice nada de eso.
+  uno en una subcarpeta es un anexo. La cabecera no dice nada de eso. Los
+  `.json` no cuentan: `X.aplicado.json` y `.X.aplicado.json` los escribe
+  `/do-plan-aplicar` para marcar que el plan `X.md` se ha aplicado y el tiempo
+  que costó. No son planes, ni partes, ni anexos, y `/do-plan` no los toca.
 - **Tareas con check**, opcionales: si el plan se va a aplicar por pasos, cada
   paso puede ser una línea `- [ ] ...`. `/do-plan-aplicar` hace cada check en
   un subagente, así que cada una tiene que poder hacerse leyendo solo su

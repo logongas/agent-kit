@@ -1,6 +1,6 @@
 ---
 name: do-plan-aplicar
-description: Aplica un plan guardado en la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans), en AAAAMMDD-HHMMSS-n-slug/ (o el antiguo AAAA-MM-DD-slug/), sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su título y su description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Si el plan tiene tareas con check (- [ ]), hace cada una pendiente en un subagente, sin reintentos, y la marca con ✅ si acaba bien o con ❌ si acaba mal; si alguna queda en ❌ (también si ya lo estaba al empezar) se para y no hace nada más. Si las tareas están repartidas en fases (tareas-001.md, tareas-002.md...), las aplica todas seguidas en orden, actualizando la wiki al acabar cada una. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
+description: Aplica un plan guardado en la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans), en AAAAMMDD-HHMMSS-n-slug/ (o el antiguo AAAA-MM-DD-slug/), sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su título y su description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Si el plan tiene tareas con check (- [ ]), hace cada una pendiente en un subagente, sin reintentos, y la marca con ✅ si acaba bien o con ❌ si acaba mal; si alguna queda en ❌ (también si ya lo estaba al empezar) se para y no hace nada más (solo registra el fin de la sesión, si la había abierto). Si las tareas están repartidas en fases (tareas-001.md, tareas-002.md...), las aplica todas seguidas en orden, actualizando la wiki al acabar cada una. Registra con planes.py el tiempo de cada sesión y, al acabar bien, deja <plan>.aplicado.json junto al plan; no propone planes ya aplicados y, si se le pide uno expresamente, avisa y pregunta si se vuelve a aplicar. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
 argument-hint: "[ruta del plan .md, carpeta del proyecto o slug]"
 ---
 
@@ -28,6 +28,8 @@ la que se arrancó Claude (la misma que usa `/do-plan`):
 python3 "$HOME/.claude/skills/do-plan/planes.py" hojas [carpeta]
 python3 "$HOME/.claude/skills/do-plan/planes.py" cadena <ruta-del-plan>
 python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
+python3 "$HOME/.claude/skills/do-plan/planes.py" sesion-inicio <ruta-del-plan>
+python3 "$HOME/.claude/skills/do-plan/planes.py" sesion-fin <ruta-del-plan> [--aplicado]
 ```
 
 - `hojas`: los planes que ningún otro nombra en su `sources` (las **hojas**: el
@@ -35,12 +37,35 @@ python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
   Sin carpeta mira todo `<planes>`; con la carpeta de un proyecto, solo ese.
   Una línea por hoja: ruta, fecha, título (el primer `# ` del plan o, si no
   tiene, el nombre del fichero) y `description`, separados por
-  tabuladores. Los anexos y las partes nunca salen.
+  tabuladores. Los anexos y las partes nunca salen. **No da los planes ya
+  aplicados** (los que tienen su `X.aplicado.json`, ver más abajo), así que
+  nunca se proponen; si la hoja de un proyecto está aplicada, el proyecto no
+  da ninguna hoja. Con `--todas` sí los da, pero aquí no se usa.
 - `cadena`: el plan y todos sus antecesores siguiendo `sources`, del primero
   al pedido, con el mismo formato y cada plan seguido de sus partes; avisa de las rutas que no existen. Si un
   `sources` nombra un fichero que no es un plan (un anexo, una página de la
   wiki), sale también en la lista; las URLs no se siguen.
 - `carpetas`: `<planes>` y `<wiki>`, separadas por un tabulador.
+- `sesion-inicio` y `sesion-fin`: guardan el tiempo que lleva aplicar un plan.
+  Reciben la ruta del plan (el `tareas.md`, no sus partes) y escriben, junto a
+  él, dos ficheros con el mismo formato (una lista de sesiones, cada una con su
+  `inicio`, su `fin` y su `duracion` en segundos, y en el definitivo la
+  `duracion` total):
+  - `.X.aplicado.json` (el **temporal**, con punto delante): las sesiones
+    mientras se aplica el plan.
+  - `X.aplicado.json` (el **definitivo**): el plan se aplicó bien. Es lo que
+    hace que `hojas` deje de dar el plan.
+
+  `sesion-inicio` abre una sesión en el temporal. `sesion-fin` cierra la última
+  (le pone el fin y la duración) y da error si no hay ninguna abierta; con
+  `--aplicado`, además, pasa las sesiones del temporal al definitivo (si ya
+  había uno, las añade al final de las suyas), calcula la duración total y
+  borra el temporal. Una sesión que se corta sin cerrarse se queda sin fin y no
+  cuenta en el total. Las horas y las duraciones las pone el script: el modelo
+  no escribe estos ficheros.
+
+  Los dos ficheros son parte del cambio y se commitean con lo demás. El
+  temporal también: así no se pierde si se retoma el plan en otro sitio.
 
 ## 0. Comprobar el modelo
 
@@ -70,6 +95,9 @@ Si ya es Sonnet, no se pregunta nada.
     preguntar cuál): el plan es su hoja (`planes.py hojas
     <carpeta>`). Si tiene varias, preguntar con `AskUserQuestion` cuál.
   - Si no existe, decirlo y pedir la ruta.
+  - Si es un proyecto y `planes.py hojas <carpeta>` no da ninguna hoja (todo
+    está aplicado), decirlo y pedir la ruta del plan, como cuando no hay
+    planes.
 - **Sin argumento**: el último plan es la primera línea de `planes.py hojas`
   (la hoja modificada más recientemente). Si su proyecto tiene más hojas, se
   pregunta cuál en la misma pregunta, cada hoja como una opción.
@@ -93,14 +121,39 @@ Si ya es Sonnet, no se pregunta nada.
   - **Si responde «No»**, o escribe otra cosa en «Other»: si lo escrito es una
     ruta o un slug, ese es el plan; si no, pedir en texto la ruta del plan y
     esperar. Con la ruta nueva no se vuelve a preguntar si es ese.
+- **Plan ya aplicado**: con cualquier forma de elegirlo (ruta, carpeta o la
+  lista), si el plan elegido tiene su `X.aplicado.json` (el definitivo, junto
+  al plan; el temporal no cuenta), avisar con **`AskUserQuestion`**, diciendo
+  cuándo se aplicó (el `fin` de la última sesión del JSON) y cuánto tardó (su
+  `duracion` total). Por ejemplo:
+
+  > El plan `<planes>/20261122-174512-0-exportar-a-csv/tareas.md` ya se
+  > aplicó el 2026-12-10 a las 23:51 y tardó 30 minutos. ¿Lo vuelvo a aplicar?
+
+  Opciones:
+  - «No, no aplicarlo (Recomendado)».
+  - «Sí, volver a aplicarlo».
+
+  Si responde «No», parar sin hacer nada más. Con el «Sí», se sigue con el
+  paso 2: las sesiones nuevas se añadirán a las que ya tiene el JSON.
 
 ## 2. Antes de empezar
 
 - **Lo primero, buscar checks con ❌** en el plan y en sus partes (ver
   «Tareas con check»). Si hay alguno, **se para y no se hace nada más**: ni
-  leer la cadena, ni aplicar nada, ni actualizar la documentación. Solo se
-  dice qué tareas están en ❌ (fichero y texto) y que, para seguir, hay que
-  arreglar lo que falla y volver a dejarlas como `- [ ]`.
+  abrir la sesión, ni leer la cadena, ni aplicar nada, ni actualizar la
+  documentación. Solo se dice qué tareas están en ❌ (fichero y texto) y que,
+  para seguir, hay que arreglar lo que falla y volver a dejarlas como `- [ ]`.
+- **Abrir la sesión**, justo después de comprobar que no hay ❌ y antes de lo
+  demás: `planes.py sesion-inicio <plan>`. Así se mide el trabajo de aplicar,
+  no las preguntas de antes. Es una sola sesión para todo el plan (con fases,
+  todas las que se apliquen seguidas): el JSON es del plan (`tareas.md`), no de
+  cada fase. Si se pidió una parte (`tareas-001.md`), el plan para el JSON es el
+  que la tiene (`tareas.md`). Desde aquí, **toda parada antes de acabar cierra
+  la sesión** con `planes.py sesion-fin <plan>` (sin `--aplicado`): la de un ❌
+  (paso 3), la de un plan que ya no vale o la de una pregunta al usuario cuyo
+  «no» o falta de respuesta deja el plan sin aplicar. Eso es lo único que se
+  hace al parar: lo de «no se hace nada más» sigue valiendo para todo lo demás.
 - **Ofrecer ver el progreso**, solo si el plan o sus partes tienen checks **y
   te ha lanzado la persona directamente**. Si eres un subagente (otro agente te
   ha encargado aplicar el plan), ni se pregunta ni se lanza. Preguntar con
@@ -177,8 +230,11 @@ las de cada parte, de `001` en adelante), sin tocar las que están en ✅:
   a `- [✅]`** en el plan o en su parte, antes de pasar a la siguiente.
 - **Si falla** (no la ha terminado, o la comprobación no pasa), **su check
   pasa a `- [❌]` y se para: no se reintenta ni se hace nada más**, ni las
-  tareas siguientes ni la documentación (paso 4). Solo se cuenta qué tarea ha
-  fallado y qué falla. Las que están en ✅ se quedan así.
+  tareas siguientes ni la documentación (paso 4). Lo único que se hace antes
+  de parar es cerrar la sesión con `planes.py sesion-fin <plan>` (sin
+  `--aplicado`: el plan no está aplicado y se seguirá proponiendo para
+  retomarlo). Solo se cuenta qué tarea ha fallado y qué falla. Las que están en
+  ✅ se quedan así.
 - Si una tarea choca con la realidad o con la intención del plan, o aparece una
   decisión que solo puede tomar el usuario, se le pregunta antes de lanzarla,
   como en el resto del plan.
@@ -197,7 +253,9 @@ de su número y sin preguntar entre una y otra. Por cada fase:
    de empezar la siguiente.
 
 Una tarea en ❌ para todo: ni el resto de la fase, ni su documentación, ni las
-fases siguientes.
+fases siguientes (salvo cerrar la sesión). Las fases comparten la sesión que se
+abrió en el paso 2: no se abre una por fase, y la sesión solo se cierra con
+`--aplicado` al acabar la última.
 
 Al retomar un plan empezado, las fases con todo en ✅ no se repiten. Si a la
 última de ellas le falta la documentación (la sesión se cortó antes), se
@@ -275,13 +333,23 @@ Si el subagente no ha cambiado nada, se dice en el resumen.
 
 ## 5. Al terminar
 
+**Si todo ha acabado bien** (todas las tareas en ✅ y la wiki actualizada, o el
+plan sin checks aplicado), antes del resumen cerrar la sesión y dejar el plan
+como aplicado: `planes.py sesion-fin <plan> --aplicado`. Si no ha acabado bien
+(se ha parado por un ❌ o por otra cosa), la sesión ya se cerró al parar, sin
+`--aplicado`, y el plan no se marca como aplicado.
+
 Resumen breve:
 
 - Qué se ha hecho, paso por paso del plan, y lo que se haya cambiado.
+- Cuánto ha durado esta sesión y cuánto en total (la `duracion` del
+  `X.aplicado.json`), si el plan ha quedado aplicado.
 - Qué páginas de la documentación se han actualizado y qué ADR son nuevos o se
   han reescrito.
 - Lo que no se ha podido hacer o se ha hecho distinto del plan, y por qué. Si
   el plan tiene checks, cuántas tareas han acabado en ✅ y cuáles quedan
   pendientes; con fases, cuáles han quedado terminadas.
 - Lo que se haya visto fuera de alcance que convendría hacer otro día.
-- Si se han cambiado muchas cosas, sugerir commit.
+- Si se han cambiado muchas cosas, sugerir commit. El `X.aplicado.json` (o el
+  temporal, si el plan no ha acabado) forma parte del cambio y se commitea con
+  lo demás.
