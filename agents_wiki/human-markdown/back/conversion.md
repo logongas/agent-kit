@@ -1,5 +1,5 @@
 ---
-description: Cómo se convierte spec.md en spec.json (back/src/conversion) - el parser con un fichero por tipo de bloque, las acciones de pantalla del wireframe (lanza= y accion:, con su «cuándo»), el modelo intermedio con líneas, en qué pantalla ocurre un paso y si es una acción de la persona (pantalla-del-paso.ts), de qué actores es una operación o un caso de uso (actores.ts), las validaciones de ids, referencias, valores, operaciones de pantalla y actores, el armado del JSON con acciones, ocurreEn, esAccion, actores y la vista migrada, el schema con ajv y cómo se prueba con banco-cuentas
+description: Cómo se convierte spec.md en spec.json (back/src/conversion) - el parser con un fichero por tipo de bloque, las acciones de pantalla del wireframe (lanza= y accion:, con su «cuándo»), el modelo intermedio con líneas, en qué pantalla ocurre un paso y si es una acción de la persona (pantalla-del-paso.ts), de qué actores es una operación o un caso de uso (actores.ts), las validaciones de ids, referencias, valores, modificadores de un campo, `campo:` de una restricción, operaciones de pantalla y actores, el armado del JSON con acciones, ocurreEn, esAccion, actores y la vista migrada, el schema con ajv y cómo se prueba con banco-cuentas
 ---
 
 # Conversión de spec.md a spec.json
@@ -131,6 +131,18 @@ errores. Comprueba:
   valores…), cardinalidad, tipo de componente, formato de los ids, que el tipo de una regla case
   con su sitio (`VAL` bajo `valida:`, `RUI` bajo `ui:`…), que una `VAL` tenga mensaje y que los
   estados de un bloque `estados` coincidan con los valores del `enum` de su entidad.
+- **Modificadores de un campo** (`validarCampo`, `spec-semantica.service.ts`; ADR-09 de
+  [ADR.md](ADR.md)): `obligatorio`, `único` (o `unico`) y `autogenerado` ya no son modificadores y
+  dan error con la línea del campo y un mensaje que dice qué escribir (`MODIFICADORES_QUE_YA_NO_EXISTEN`):
+  `requerido`; una `RES` sin `campo:`; y `calculado` con una `CC` de `calculo: número consecutivo`.
+  Se comparan sin tildes, como `calculado` y `opcional`. El error no sale al armar el JSON
+  (`campo()` en `markdown-to-spec.service.ts` solo convierte `calculado` en booleano) sino aquí, que
+  es donde ya se recogen los errores con su línea.
+- **`campo:` de una `RES`** (solo las del bloque `restricciones:`): tiene que ser un atributo
+  declarado de su entidad, y es error si no existe, si es una relación (el mensaje dice que una regla
+  sobre una relación es de entidad y que se le quite el `campo:`). Un campo `calculado` sí vale: sus
+  restricciones son el contrato de su `CC`. El `campo:` de una `VAL` no se comprueba: dice en
+  qué campo del formulario sale el mensaje.
 - **Operaciones** (`refOperacion`, la misma para pasos y pantallas): que exista la entidad, que
   exista su operación (su bloque `accion`; una básica que no se escribe no existe) y que no lleve
   `no:`. La comprueba cada paso, alternativa y paso de escenario que dispara `[E.Op]` («… dispara
@@ -154,7 +166,7 @@ Quién da cada mensaje lo dice su principio: «El paso 2 del caso de uso CU-01»
 rama principal), «La alternativa 3b del caso de uso CU-01», «El paso 1 del escenario ESC-01».
 
 Los errores salen ordenados por línea. Qué no se comprueba está explicado en la cabecera del fichero
-(por ejemplo, el `campo:` de una `VAL` o `RES`, que puede nombrar una relación).
+(por ejemplo, el `campo:` de una `VAL`).
 
 ## Armado del JSON
 
@@ -169,6 +181,11 @@ El resto de `convertir` (porte de `mdToJson` del prototipo) pasa el modelo a `Sp
   y `pantallas.lista`, que el schema también exige, son las únicas rutas que `limpiar` conserva
   vacías; el resto de claves vacías (`''`, `false`, listas vacías salvo `campos`, `filas`, `pasos`
   y `transiciones`) se quitan. Ver ADR-04.
+- **Campos de una entidad** (`campo()`): `tipo`, `tamano` o `valores` salen del tipo, y de los
+  modificadores solo `calculado` (booleano) tiene propiedad propia; `opcional` se ignora y todo lo
+  demás, tal como está escrito (`requerido`, `> 0`, `solo dígitos`…), va a `condiciones`, una lista de
+  textos. No hay propiedades `obligatorio`, `unico` ni `autogenerado`, y el schema las rechaza
+  (ADR-09 de [ADR.md](ADR.md)).
 - Las pantallas fusionan el wireframe y el breadboard de cada `P-nn`; los escenarios van dentro de
   su caso de uso; las acciones (bloques `accion`), dentro de su entidad.
 - Cada pantalla lleva `acciones` (`{ entidad, nombre, cuando }`, sin la línea), las operaciones que

@@ -2,12 +2,12 @@
   class="c-ref"
   [class]="'c-ref--' + tipo()"
   [tono]="tono()"
-  [mono]="true"
+  [mono]="!texto()"
   [pulsable]="true"
   [titulo]="nombreTipo()"
   [attr.data-ref]="id()"
   (click)="pulsar($event)"
->{{ id() }}</mlt-chip>
+>{{ texto() || id() }}</mlt-chip>
 <mlt-popover [ancla]="ancla" [(abierto)]="abierta" [titulo]="nombreTipo()">
   @defer (when abierta()) {
     <mlt-ref-popover [id]="id()" (ir)="abierta.set(false)" />

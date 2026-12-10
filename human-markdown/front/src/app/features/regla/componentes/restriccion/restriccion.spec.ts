@@ -67,6 +67,12 @@ describe('Restriccion', () => {
     expect(raiz(fixture).querySelectorAll('mlt-revision-check').length).toBe(1);
   });
 
+  it('una RES de campo (con campo) no pinta la casilla de revisado', async () => {
+    const fixture = await crear(regla({ campo: 'iban' }));
+    expect(raiz(fixture).querySelectorAll('mlt-revision-check').length).toBe(0);
+    expect(raiz(fixture).querySelector('.c-restriccion__texto')!.textContent).toContain('El saldo es suficiente');
+  });
+
   it('pinta el id con el tono neutro', async () => {
     const ref = raiz(await crear(regla({}))).querySelector('.c-restriccion__clave mlt-ref')!;
     expect(ref.textContent!.trim()).toBe('RES-01');
@@ -116,6 +122,11 @@ describe('Restriccion', () => {
       expect(chip(fixture).getAttribute('href')).toBe('/reglas/RES-01');
       expect(chip(fixture).querySelector('.c-chip-resumido__codigo')!.textContent).toBe('RES-01');
       expect(chip(fixture).classList.contains('c-chip--neutro')).toBe(true);
+    });
+
+    it('una RES de campo enlaza a su entidad con el campo destacado', async () => {
+      const fixture = await crear(regla({ entidad: 'Cuenta', campo: 'iban' }), { estilo: 'resumido' });
+      expect(chip(fixture).getAttribute('href')).toBe('/entidades/Cuenta?campo=iban');
     });
 
     it('recorta el texto, sin marcas de formato, y lo pone entero en el title', async () => {

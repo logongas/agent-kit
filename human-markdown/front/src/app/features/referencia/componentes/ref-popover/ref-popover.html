@@ -75,7 +75,7 @@
 
     @if (ruta(); as destino) {
       <div>
-        <mlt-chip class="c-ref-popover__ir" [enlace]="destino" [tono]="'acento'" [iconoFinal]="'arrow_forward'" (click)="ir.emit()">Ir a {{ id() }}</mlt-chip>
+        <mlt-chip class="c-ref-popover__ir" [enlace]="destino" [parametros]="parametros()" [tono]="'acento'" [iconoFinal]="'arrow_forward'" (click)="ir.emit()">Ir a {{ id() }}</mlt-chip>
       </div>
     }
   }

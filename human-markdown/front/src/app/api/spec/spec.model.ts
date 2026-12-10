@@ -30,10 +30,7 @@ export interface SpecCampo {
   tipo: 'entero' | 'decimal' | 'texto' | 'fecha' | 'fecha-hora' | 'booleano' | 'enum';
   valores?: string[];
   tamano?: number;
-  obligatorio?: boolean;
   calculado?: boolean;
-  autogenerado?: boolean;
-  unico?: boolean;
   condiciones?: string[];
   nota?: string;
 }

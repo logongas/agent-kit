@@ -25,8 +25,8 @@ concreto. Cada petición te llega a ti como un prompt que empieza por `[human-ma
 - Para una especificación nueva, **parte de [`references/ejemplo-spec.md`](references/ejemplo-spec.md)**, una
   especificación completa que `build` acepta: misma estructura, mismas secciones y mismos bloques, con el contenido
   del proyecto.
-- Escribe todo lo que haga falta para entender qué se construye, también lo obvio (que un campo es obligatorio es una
-  `VAL` con su mensaje). Lo que decidas sin preguntar va como supuesto (`S-nn`) y lo que no puedas decidir, como
+- Escribe todo lo que haga falta para entender qué se construye, también lo obvio (que un campo es requerido va en su línea y,
+  en la operación, es una `VAL` con su mensaje). Lo que decidas sin preguntar va como supuesto (`S-nn`) y lo que no puedas decidir, como
   pregunta abierta (`Q-nn`).
 - Tras cada cambio, `build` (paso 1 del flujo) hasta que pase. Sus errores dicen la línea y qué se esperaba.
 - Si la especificación es un **plan de `/do-plan`** (se está planificando o va en la carpeta de planes), sigue

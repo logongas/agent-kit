@@ -199,17 +199,31 @@ describe('Especificacion · índices y búsquedas', () => {
     ['un campo de otra entidad', 'Transferencia', 'saldo'],
     ['de una entidad que no existe', 'Nada', 'saldo'],
   ])('campoMencionado de %s devuelve uno solo con la entidad y el nombre', (_caso, entidad, nombre) => {
-    expect(m.campoMencionado(entidad, nombre)).toMatchObject({ entidad, nombre, tipo: '', mods: [], nota: '', obligatorio: false, calculado: false });
+    expect(m.campoMencionado(entidad, nombre)).toMatchObject({ entidad, nombre, tipo: '', mods: [], nota: '', calculado: false });
   });
 
-  it('reglasDe filtra por entidad y campo; reglasExtraDe quita las que ya están en la nota', () => {
+  it('reglasDe filtra por entidad y campo; restriccionesDeCampo da solo las RES de campo de un campo', () => {
     expect(ids(m.reglasDe('Cuenta')).sort()).toEqual(['CC-01', 'RES-01', 'RN-01', 'VAL-01']);
     expect(ids(m.reglasDe('Cuenta', 'saldo'))).toEqual(['RES-01', 'CC-01']);
     expect(ids(m.reglasDe('Cuenta', 'iban'))).toEqual(['VAL-01']);
-    const saldo = { ...m.entidad('Cuenta')!.campos[1] };
-    expect(ids(m.reglasExtraDe('Cuenta', saldo))).toContain('RES-01');
-    saldo.nota = 'Ver RES-01';
-    expect(ids(m.reglasExtraDe('Cuenta', saldo))).not.toContain('RES-01');
+    expect(ids(m.restriccionesDeCampo('Cuenta', 'saldo'))).toEqual(['RES-01']);
+    expect(m.restriccionesDeCampo('Cuenta', 'iban')).toEqual([]);
+    expect(m.restriccionesDeCampo('Cuenta', 'noExiste')).toEqual([]);
+    expect(m.restriccionesDeCampo('Nada', 'saldo')).toEqual([]);
+  });
+
+  it('separa las RES de entidad (sin campo) de las de campo (con campo), y las dos están en reglas y byId', () => {
+    const sep = crear((j) =>
+      j.datos.entidades[0].restricciones!.push({ id: 'RES-02', texto: 'Una cuenta por IBAN' }, { id: 'RES-03', texto: 'IBAN de 24', campo: 'iban' }),
+    );
+    const cuenta = sep.entidad('Cuenta')!;
+    expect(ids(cuenta.restricciones)).toEqual(['RES-02']);
+    expect(ids(cuenta.restriccionesCampo)).toEqual(['RES-01', 'RES-03']);
+    expect(ids(sep.restriccionesDeCampo('Cuenta', 'iban'))).toEqual(['RES-03']);
+    expect(ids(sep.restriccionesDeCampo('Cuenta', 'saldo'))).toEqual(['RES-01']);
+    expect(sep.restriccionesDeCampo('Cuenta', 'iban')[0].campo).toBe('iban');
+    expect(sep.regla('RES-03')).toMatchObject({ entidad: 'Cuenta', campo: 'iban' });
+    expect(sep.reglas.map((r) => r.id)).toContain('RES-03');
   });
 
   it('casosDeReq, accionesDeReq, reglasDeReq y casosDePantalla', () => {
@@ -445,9 +459,15 @@ describe('Especificacion · reglas y operaciones', () => {
   it('reglasDeTipo filtra por tipo', () => {
     expect(ids(m.reglasDeTipo('VAL'))).toEqual(['VAL-01']);
     expect(ids(m.reglasDeTipo('RN'))).toEqual(['RN-01']);
-    expect(ids(m.reglasDeTipo('RES'))).toEqual(['RES-01']);
     expect(ids(m.reglasDeTipo('CC'))).toEqual(['CC-01']);
     expect(ids(m.reglasDeTipo('RUI'))).toEqual(['RUI-01']);
+  });
+
+  it('reglasDeTipo(RES) solo da las RES de entidad: RES-01 lleva campo y no sale', () => {
+    expect(m.reglasDeTipo('RES')).toEqual([]);
+    const con = crear((j) => j.datos.entidades[0].restricciones!.push({ id: 'RES-02', texto: 'Una cuenta por IBAN' }));
+    expect(ids(con.reglasDeTipo('RES'))).toEqual(['RES-02']);
+    expect(ids(con.reglas.filter((r) => r.tipo === 'RES')).sort()).toEqual(['RES-01', 'RES-02']);
   });
 
   it('reglasDeTipo es [] si no hay ninguna de ese tipo', () => {
@@ -519,10 +539,42 @@ describe('Especificacion · revisables', () => {
   const m = crear();
 
   it('hay un revisable por artefacto y los hijos referencian a otros', () => {
-    for (const k of ['seccion:Resumen', 'actor:Cliente', 'R-01', 'RES-01', 'entidad:Cuenta', 'accion:Cuenta.Crear', 'estados:Cuenta', 'P-01', 'CU-01', 'flujo:CU-01', 'ESC-01', 'diagrama:pantallas', 'diagrama:entidades/Cuentas']) {
+    for (const k of ['seccion:Resumen', 'actor:Cliente', 'R-01', 'CC-01', 'VAL-01', 'RN-01', 'entidad:Cuenta', 'accion:Cuenta.Crear', 'estados:Cuenta', 'P-01', 'CU-01', 'flujo:CU-01', 'ESC-01', 'diagrama:pantallas', 'diagrama:entidades/Cuentas']) {
       expect(m.revisables.has(k), k).toBe(true);
     }
     expect(m.revisables.get('CU-01')!.hijos).toEqual(['flujo:CU-01', 'ESC-01']);
+  });
+
+  it('una RES de campo no tiene clave de revisión propia ni sale en los hijos de su entidad; una de entidad sí', () => {
+    expect(m.regla('RES-01')!.campo).toBe('saldo');
+    expect(m.revisables.has('RES-01')).toBe(false);
+    expect(m.revisables.get('entidad:Cuenta')!.hijos).toEqual(['CC-01', 'accion:Cuenta.Crear', 'accion:Cuenta.Leer', 'accion:Cuenta.Modificar', 'accion:Cuenta.Borrar', 'accion:Cuenta.Cerrar']);
+    const con = crear((j) => j.datos.entidades[0].restricciones!.push({ id: 'RES-02', texto: 'Una cuenta por IBAN' }));
+    expect(con.revisables.has('RES-02')).toBe(true);
+    expect(con.revisables.get('entidad:Cuenta')!.hijos).toContain('RES-02');
+    expect(con.revisables.get('entidad:Cuenta')!.hijos).not.toContain('RES-01');
+  });
+
+  it('el texto, el mensaje o el ejemplo de una RES de campo cambian la huella de su entidad y no la de las demás', () => {
+    const huellaCuenta = m.revisables.get('entidad:Cuenta')!.huella;
+    const cambios: ((r: { texto: string; mensaje?: string; ejemplos?: string[] }) => void)[] = [
+      (r) => (r.texto = 'El saldo nunca es negativo'),
+      (r) => (r.mensaje = 'El saldo no puede ser negativo'),
+      (r) => (r.ejemplos = ['-5 no vale']),
+    ];
+    for (const cambia of cambios) {
+      const otro = crear((j) => cambia(j.datos.entidades[0].restricciones![0]));
+      expect(otro.revisables.get('entidad:Cuenta')!.huella).not.toBe(huellaCuenta);
+      expect(otro.revisables.get('entidad:Transferencia')!.huella).toBe(m.revisables.get('entidad:Transferencia')!.huella);
+      expect(otro.revisables.has('RES-01')).toBe(false);
+    }
+  });
+
+  it('cambiar una RES de entidad no cambia la huella de su entidad (tiene la suya)', () => {
+    const base = crear((j) => j.datos.entidades[0].restricciones!.push({ id: 'RES-02', texto: 'Una cuenta por IBAN' }));
+    const otro = crear((j) => j.datos.entidades[0].restricciones!.push({ id: 'RES-02', texto: 'Otro texto' }));
+    expect(otro.revisables.get('entidad:Cuenta')!.huella).toBe(base.revisables.get('entidad:Cuenta')!.huella);
+    expect(otro.revisables.get('RES-02')!.huella).not.toBe(base.revisables.get('RES-02')!.huella);
   });
 
   it('la huella cambia cuando cambia el contenido del artefacto', () => {

@@ -13,8 +13,9 @@ artefacto lleva una marca de **revisado** (✅ marcado, ☐ sin marcar).
 propio tiene su propia marca, aunque se vea dentro de otro artefacto: revisar una pantalla no es
 revisar sus reglas, y revisar una entidad no es revisar sus operaciones. Por ejemplo:
 
-- La **entidad** cubre su descripción, sus campos y sus relaciones; no sus `RES`, sus `CC` ni sus
-  operaciones.
+- La **entidad** cubre su descripción, sus campos, sus relaciones y sus restricciones de campo (las
+  `RES` con `campo:`, que no tienen marca propia: si cambia el texto, el mensaje o el ejemplo de una,
+  la entidad vuelve a quedar sin revisar); no sus `RES` de entidad, sus `CC` ni sus operaciones.
 - La **operación** cubre quién la hace y qué ve; no sus `VAL` ni sus `RN`.
 - Una **operación no declarada** se revisa para confirmar que de verdad no se permite.
 - El **caso de uso** cubre sus pasos, pantallas y alternativas; no las reglas de las operaciones

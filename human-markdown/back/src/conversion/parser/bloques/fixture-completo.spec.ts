@@ -119,8 +119,8 @@ describe('banco-cuentas completo con el registro por defecto de parseSpec', () =
         calculados: unknown[];
       }[]
     ).find((e) => e.nombre === 'Cuenta');
-    expect(cuenta?.restricciones).toHaveLength(1);
-    expect(cuenta?.calculados).toHaveLength(4);
+    expect(cuenta?.restricciones).toHaveLength(2);
+    expect(cuenta?.calculados).toHaveLength(5);
     const cerrar = (
       modelo.acciones as { key: string; valida: unknown[]; hace: unknown[] }[]
     ).find((a) => a.key === 'Cuenta.Cerrar');

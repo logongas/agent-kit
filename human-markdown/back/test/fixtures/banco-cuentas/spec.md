@@ -78,22 +78,29 @@ negocio, `RN`). Una operación básica que no aparece **no se permite**.
 ```entidad
 Cliente
   descripcion: Persona o empresa que tiene cuentas en el banco. Aquí solo están los campos que usa Cuentas.
-  id: entero, autogenerado
-  tipo: enum(PARTICULAR, EMPRESA), obligatorio
-  nombre: texto(100), obligatorio
-  documento: texto(9), obligatorio, único — DNI o CIF
+  id: entero, calculado
+  tipo: enum(PARTICULAR, EMPRESA), requerido
+  nombre: texto(100), requerido
+  documento: texto(9), requerido — DNI o CIF
   relaciones:
     tiene 0..N Cuenta
+  restricciones:
+    RES-03 · El documento de un titular no se repite: no hay dos clientes con el mismo documento
+      ejemplo: ya existe un cliente con el DNI 12345678Z → no se puede dar de alta otro con ese DNI
+  calculados:
+    CC-09 · id
+      cuando: al crearse
+      calculo: número consecutivo
 ```
 
 ```entidad
 Cuenta
   descripcion: Donde se guarda el dinero del cliente.
-  id: entero, autogenerado
-  iban: texto(24), calculado, único
+  id: entero, calculado
+  iban: texto(24), calculado
   saldo: decimal(2), calculado
   disponible: decimal(2), calculado — no se guarda
-  estado: enum(ABIERTA, CERRADA), obligatorio
+  estado: enum(ABIERTA, CERRADA), requerido
   fechaApertura: fecha, calculado
   relaciones:
     pertenece a 1 Cliente
@@ -104,6 +111,7 @@ Cuenta
   restricciones:
     RES-01 · El disponible nunca es negativo: lo garantizan VAL-04 y VAL-09
       requisitos: R-07
+    RES-04 · El IBAN de una cuenta no se repite: no hay dos cuentas con el mismo IBAN
   calculados:
     CC-01 · iban
       cuando: al abrir la cuenta
@@ -123,6 +131,9 @@ Cuenta
     CC-04 · fechaApertura
       cuando: al abrir la cuenta
       calculo: el día en que se abre
+    CC-10 · id
+      cuando: al crearse
+      calculo: número consecutivo
 ```
 
 ```accion
@@ -170,10 +181,10 @@ Cuenta · Cerrar
 ```entidad
 Movimiento
   descripcion: Cada cambio del saldo. Nunca se modifica ni se borra.
-  id: entero, autogenerado
+  id: entero, calculado
   fecha: fecha-hora, calculado
-  concepto: texto(140), obligatorio
-  importe: decimal(2), obligatorio — negativo si sale dinero
+  concepto: texto(140), requerido
+  importe: decimal(2), requerido — negativo si sale dinero
   saldoResultante: decimal(2), calculado
   comercio: texto(100), opcional — si viene de una tarjeta
   relaciones:
@@ -191,6 +202,9 @@ Movimiento
       cuando: al crearse
       calculo: saldo de la cuenta después de aplicar el importe
       ejemplo: saldo 1.200 €, movimiento de −150 € → 1.050 €
+    CC-11 · id
+      cuando: al crearse
+      calculo: número consecutivo
 ```
 
 ```accion
@@ -218,19 +232,24 @@ Movimiento · Borrar
 ```entidad
 Retencion
   descripcion: Dinero apartado por un pago con tarjeta que aún no se ha cobrado.
-  id: entero, autogenerado
-  idOperacion: texto(40), obligatorio, único — lo da VISA
+  id: entero, calculado
+  idOperacion: texto(40), requerido — lo da VISA
   fecha: fecha-hora, calculado
-  importe: decimal(2), obligatorio, > 0
-  comercio: texto(100), obligatorio
-  estado: enum(PENDIENTE, COBRADA), obligatorio
+  importe: decimal(2), requerido, > 0
+  comercio: texto(100), requerido
+  estado: enum(PENDIENTE, COBRADA), requerido
   relaciones:
     pertenece a 1 Cuenta
     hecha con 1 Tarjeta
+  restricciones:
+    RES-05 · El idOperacion de una retención no se repite: es el que da VISA y no hay dos retenciones con el mismo
   calculados:
     CC-07 · fecha
       cuando: al crearse
       calculo: el momento en que VISA la pide
+    CC-12 · id
+      cuando: al crearse
+      calculo: número consecutivo
 ```
 
 ```accion
@@ -269,11 +288,11 @@ Retencion · Cobrar
 ```entidad
 Transferencia
   descripcion: Orden de mover dinero a otra cuenta. Se ejecuta al momento o se rechaza.
-  id: entero, autogenerado
+  id: entero, calculado
   fecha: fecha-hora, calculado
-  ibanDestino: texto(24), obligatorio
-  nombreDestino: texto(100), obligatorio
-  importe: decimal(2), obligatorio
+  ibanDestino: texto(24), requerido
+  nombreDestino: texto(100), requerido
+  importe: decimal(2), requerido
   concepto: texto(140), opcional
   relaciones:
     sale de 1 Cuenta
@@ -282,6 +301,9 @@ Transferencia
     CC-08 · fecha
       cuando: al enviarse
       calculo: el momento en que el cliente pulsa Enviar
+    CC-13 · id
+      cuando: al crearse
+      calculo: número consecutivo
 ```
 
 ```accion
@@ -323,11 +345,21 @@ Transferencia · Leer
 ```entidad
 Tarjeta
   descripcion: Tarjeta asociada a una cuenta.
-  id: entero, autogenerado
-  numero: texto(16), obligatorio
-  estado: enum(ACTIVA, BLOQUEADA, CANCELADA), obligatorio
+  id: entero, calculado
+  numero: texto(16), requerido
+  estado: enum(ACTIVA, BLOQUEADA, CANCELADA), requerido
   relaciones:
     asociada a 1 Cuenta
+  restricciones:
+    RES-06 · El número de la tarjeta son 16 dígitos
+      campo: numero
+      mensaje: "El número de la tarjeta debe tener 16 dígitos"
+      ejemplo: 4000123412341234 → válido
+      ejemplo: 4000 1234 → rechazado
+  calculados:
+    CC-14 · id
+      cuando: al crearse
+      calculo: número consecutivo
 ```
 
 ```accion

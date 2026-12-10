@@ -1,6 +1,8 @@
 import { Component, computed, effect, inject, input } from '@angular/core';
+import { Router } from '@angular/router';
 
 import { FlashService } from '../../../../core/navegacion/flash.service';
+import { parametrosDeReferencia, rutaDeReferencia } from '../../../../core/spec/enlaces';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { CabeceraPanel } from '../../../../shared/common/cabecera-panel/cabecera-panel';
 import { RevisionProgreso } from '../../../../shared/common/revision-progreso/revision-progreso';
@@ -41,6 +43,7 @@ import { GrupoRegla, gruposDeReglas, resolverGrupoRegla } from './tipos-regla';
 export class ReglaPagina {
   private readonly spec = inject(SpecService);
   private readonly flash = inject(FlashService);
+  private readonly router = inject(Router);
 
   /** Un tipo de regla o el id de una regla; sin él (o desconocido) se elige el primer tipo. */
   readonly id = input<string>();
@@ -50,6 +53,12 @@ export class ReglaPagina {
 
   constructor() {
     effect(() => this.flash.destacar(this.resolucion().destacar));
+    // Una RES de campo no tiene página propia: su enlace lleva a la fila de su campo en la entidad.
+    effect(() => {
+      const regla = this.resolucion().redirigir;
+      const ruta = regla && rutaDeReferencia(regla.id, regla);
+      if (regla && ruta) void this.router.navigate(ruta, { queryParams: parametrosDeReferencia(regla), replaceUrl: true });
+    });
   }
 
   protected idsDe(g: GrupoRegla): string[] {

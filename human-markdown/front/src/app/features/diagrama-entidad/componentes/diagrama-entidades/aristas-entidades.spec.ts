@@ -7,6 +7,7 @@ const entidad = (nombre: string, relaciones: [string, string, string][] = []): E
   campos: [],
   relaciones: relaciones.map(([verbo, card, destino]) => ({ verbo, card, destino })),
   restricciones: [],
+  restriccionesCampo: [],
   calculados: [],
 });
 

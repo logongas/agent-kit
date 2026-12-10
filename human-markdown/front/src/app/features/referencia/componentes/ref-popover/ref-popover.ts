@@ -1,7 +1,7 @@
 import { Component, computed, forwardRef, inject, input, output } from '@angular/core';
 
 import { propietarioDeRegla } from '../../../../core/spec/modelo';
-import { rutaDeReferencia } from '../../../../core/spec/enlaces';
+import { parametrosDeReferencia, rutaDeReferencia } from '../../../../core/spec/enlaces';
 import { NOMBRES_TIPO, REGLA_TIPOS, tipoRef } from '../../../../core/spec/referencias';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { Aviso } from '../../../../shared/ui/componentes/aviso/aviso';
@@ -59,7 +59,9 @@ export class RefPopover {
   protected readonly tipo = computed(() => tipoRef(this.id()));
   protected readonly nombreTipo = computed(() => NOMBRES_TIPO[this.tipo()] ?? this.tipo());
   protected readonly existe = computed(() => !!this.spec.m.byId[this.id()]);
-  protected readonly ruta = computed(() => rutaDeReferencia(this.id()));
+  protected readonly ruta = computed(() => rutaDeReferencia(this.id(), this.regla()));
+  /** Los parámetros de `ruta`: el campo a destacar si la regla es una `RES` de campo. */
+  protected readonly parametros = computed(() => parametrosDeReferencia(this.regla()));
 
   protected readonly requisito = computed(() => this.spec.m.requisito(this.id()));
   protected readonly regla = computed(() => this.spec.m.regla(this.id()));

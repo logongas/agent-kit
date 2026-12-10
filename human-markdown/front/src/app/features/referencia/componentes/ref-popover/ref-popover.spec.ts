@@ -28,7 +28,10 @@ const JSON_MINIMO: SpecJson = {
       {
         nombre: 'Cuenta',
         campos: [{ nombre: 'saldo', tipo: 'decimal' }],
-        restricciones: [{ id: 'RES-01', texto: 'El saldo no baja de cero.', requisitos: ['R-02'] }],
+        restricciones: [
+          { id: 'RES-01', texto: 'El saldo no baja de cero.', requisitos: ['R-02'] },
+          { id: 'RES-02', texto: 'El saldo lleva dos decimales.', mensaje: 'Usa dos decimales', ejemplos: ['10,50 vale', '10,5 no vale'], campo: 'saldo' },
+        ],
         calculados: [{ id: 'CC-01', texto: 'saldo', cuando: 'Cuando hay un movimiento', calculo: 'Suma de los movimientos' }],
         operaciones: [
           {
@@ -215,6 +218,21 @@ describe('RefPopover', () => {
       expect(texto(el.querySelector('.c-ref-popover__tipo'))).toBe('Restricción · Cuenta');
       expect(texto(el.querySelector('mlt-restriccion'))).toContain('El saldo no baja de cero.');
       expect(el.querySelector('mlt-restriccion mlt-revision-check')).not.toBeNull();
+    });
+
+    it('«Ir a» de una RES de campo lleva a su entidad con el campo destacado; el de una RES de entidad, a /reglas', async () => {
+      expect(irA(raiz(await crear('RES-02')))!.getAttribute('href')).toBe('/entidades/Cuenta?campo=saldo');
+      expect(irA(raiz(await crear('RES-01')))!.getAttribute('href')).toBe('/reglas/RES-01');
+    });
+
+    it('RES de campo: pinta mensaje y ejemplos y no la casilla de revisado', async () => {
+      const el = raiz(await crear('RES-02'));
+      const regla = el.querySelector('mlt-restriccion')!;
+      expect(texto(regla)).toContain('El saldo lleva dos decimales.');
+      expect(texto(regla)).toContain('Usa dos decimales');
+      expect(texto(regla)).toContain('10,50 vale');
+      expect(texto(regla)).toContain('10,5 no vale');
+      expect(regla.querySelector('mlt-revision-check')).toBeNull();
     });
 
     it('RUI: propietario es la pantalla y pinta la regla de pantalla completa', async () => {

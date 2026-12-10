@@ -38,33 +38,29 @@
         {
           "nombre": "id",
           "tipo": "entero",
-          "mods": ["autogenerado"],
+          "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
-          "calculado": false
+          "calculado": true
         },
         {
           "nombre": "tipo",
           "tipo": "enum(PARTICULAR, EMPRESA)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         },
         {
           "nombre": "nombre",
           "tipo": "texto(100)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         },
         {
           "nombre": "documento",
           "tipo": "texto(9)",
-          "mods": ["obligatorio", "único"],
+          "mods": ["requerido"],
           "nota": "DNI o CIF",
-          "obligatorio": true,
           "calculado": false
         }
       ],
@@ -75,8 +71,33 @@
           "destino": "Cuenta"
         }
       ],
-      "restricciones": [],
-      "calculados": []
+      "restricciones": [
+        {
+          "id": "RES-03",
+          "tipo": "RES",
+          "texto": "El documento de un titular no se repite: no hay dos clientes con el mismo documento",
+          "ejemplos": [
+            "ya existe un cliente con el DNI 12345678Z → no se puede dar de alta otro con ese DNI"
+          ],
+          "requisitos": [],
+          "entidad": "Cliente",
+          "nombre": "El documento de un titular no se repite: no hay dos clientes con el mismo documento"
+        }
+      ],
+      "calculados": [
+        {
+          "id": "CC-09",
+          "tipo": "CC",
+          "texto": "id",
+          "ejemplos": [],
+          "requisitos": [],
+          "entidad": "Cliente",
+          "nombre": "id",
+          "cuando": "al crearse",
+          "calculo": "número consecutivo",
+          "campo": "id"
+        }
+      ]
     },
     {
       "nombre": "Cuenta",
@@ -85,17 +106,15 @@
         {
           "nombre": "id",
           "tipo": "entero",
-          "mods": ["autogenerado"],
+          "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
-          "calculado": false
+          "calculado": true
         },
         {
           "nombre": "iban",
           "tipo": "texto(24)",
-          "mods": ["calculado", "único"],
+          "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
           "calculado": true
         },
         {
@@ -103,7 +122,6 @@
           "tipo": "decimal(2)",
           "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
           "calculado": true
         },
         {
@@ -111,15 +129,13 @@
           "tipo": "decimal(2)",
           "mods": ["calculado"],
           "nota": "no se guarda",
-          "obligatorio": false,
           "calculado": true
         },
         {
           "nombre": "estado",
           "tipo": "enum(ABIERTA, CERRADA)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         },
         {
@@ -127,7 +143,6 @@
           "tipo": "fecha",
           "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
           "calculado": true
         }
       ],
@@ -167,6 +182,15 @@
           "requisitos": ["R-07"],
           "entidad": "Cuenta",
           "nombre": "El disponible nunca es negativo: lo garantizan VAL-04 y VAL-09"
+        },
+        {
+          "id": "RES-04",
+          "tipo": "RES",
+          "texto": "El IBAN de una cuenta no se repite: no hay dos cuentas con el mismo IBAN",
+          "ejemplos": [],
+          "requisitos": [],
+          "entidad": "Cuenta",
+          "nombre": "El IBAN de una cuenta no se repite: no hay dos cuentas con el mismo IBAN"
         }
       ],
       "calculados": [
@@ -177,9 +201,9 @@
           "ejemplos": ["ES91 1234 0000 1100 0012 3456"],
           "requisitos": ["R-02"],
           "entidad": "Cuenta",
+          "nombre": "iban",
           "cuando": "al abrir la cuenta",
           "calculo": "ES + 2 dígitos de control + 1234 (código de Banco Mislata) + número de cuenta; 24 caracteres",
-          "nombre": "iban",
           "campo": "iban"
         },
         {
@@ -189,9 +213,9 @@
           "ejemplos": ["abre con 1.000 € y paga 150 € con tarjeta → 850 €"],
           "requisitos": ["R-02"],
           "entidad": "Cuenta",
+          "nombre": "saldo",
           "cuando": "al abrir la cuenta y con cada movimiento",
           "calculo": "empieza en 1.000 € y suma el importe de cada movimiento (negativo si sale dinero)",
-          "nombre": "saldo",
           "campo": "saldo"
         },
         {
@@ -201,9 +225,9 @@
           "ejemplos": ["saldo 1.200 €, retenciones 300 € → disponible 900 €"],
           "requisitos": ["R-01", "R-05"],
           "entidad": "Cuenta",
+          "nombre": "disponible",
           "cuando": "cada vez que se muestra o se comprueba",
           "calculo": "saldo − suma de las retenciones pendientes",
-          "nombre": "disponible",
           "campo": "disponible"
         },
         {
@@ -213,10 +237,22 @@
           "ejemplos": [],
           "requisitos": [],
           "entidad": "Cuenta",
+          "nombre": "fechaApertura",
           "cuando": "al abrir la cuenta",
           "calculo": "el día en que se abre",
-          "nombre": "fechaApertura",
           "campo": "fechaApertura"
+        },
+        {
+          "id": "CC-10",
+          "tipo": "CC",
+          "texto": "id",
+          "ejemplos": [],
+          "requisitos": [],
+          "entidad": "Cuenta",
+          "nombre": "id",
+          "cuando": "al crearse",
+          "calculo": "número consecutivo",
+          "campo": "id"
         }
       ]
     },
@@ -227,33 +263,29 @@
         {
           "nombre": "id",
           "tipo": "entero",
-          "mods": ["autogenerado"],
+          "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
-          "calculado": false
+          "calculado": true
         },
         {
           "nombre": "fecha",
           "tipo": "fecha-hora",
           "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
           "calculado": true
         },
         {
           "nombre": "concepto",
           "tipo": "texto(140)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         },
         {
           "nombre": "importe",
           "tipo": "decimal(2)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "negativo si sale dinero",
-          "obligatorio": true,
           "calculado": false
         },
         {
@@ -261,7 +293,6 @@
           "tipo": "decimal(2)",
           "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
           "calculado": true
         },
         {
@@ -269,7 +300,6 @@
           "tipo": "texto(100)",
           "mods": ["opcional"],
           "nota": "si viene de una tarjeta",
-          "obligatorio": false,
           "calculado": false
         }
       ],
@@ -309,9 +339,9 @@
           "ejemplos": [],
           "requisitos": [],
           "entidad": "Movimiento",
+          "nombre": "fecha",
           "cuando": "al crearse",
           "calculo": "el momento en que se produce",
-          "nombre": "fecha",
           "campo": "fecha"
         },
         {
@@ -321,10 +351,22 @@
           "ejemplos": ["saldo 1.200 €, movimiento de −150 € → 1.050 €"],
           "requisitos": [],
           "entidad": "Movimiento",
+          "nombre": "saldoResultante",
           "cuando": "al crearse",
           "calculo": "saldo de la cuenta después de aplicar el importe",
-          "nombre": "saldoResultante",
           "campo": "saldoResultante"
+        },
+        {
+          "id": "CC-11",
+          "tipo": "CC",
+          "texto": "id",
+          "ejemplos": [],
+          "requisitos": [],
+          "entidad": "Movimiento",
+          "nombre": "id",
+          "cuando": "al crearse",
+          "calculo": "número consecutivo",
+          "campo": "id"
         }
       ]
     },
@@ -335,17 +377,15 @@
         {
           "nombre": "id",
           "tipo": "entero",
-          "mods": ["autogenerado"],
+          "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
-          "calculado": false
+          "calculado": true
         },
         {
           "nombre": "idOperacion",
           "tipo": "texto(40)",
-          "mods": ["obligatorio", "único"],
+          "mods": ["requerido"],
           "nota": "lo da VISA",
-          "obligatorio": true,
           "calculado": false
         },
         {
@@ -353,31 +393,27 @@
           "tipo": "fecha-hora",
           "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
           "calculado": true
         },
         {
           "nombre": "importe",
           "tipo": "decimal(2)",
-          "mods": ["obligatorio", "> 0"],
+          "mods": ["requerido", "> 0"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         },
         {
           "nombre": "comercio",
           "tipo": "texto(100)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         },
         {
           "nombre": "estado",
           "tipo": "enum(PENDIENTE, COBRADA)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         }
       ],
@@ -393,7 +429,17 @@
           "destino": "Tarjeta"
         }
       ],
-      "restricciones": [],
+      "restricciones": [
+        {
+          "id": "RES-05",
+          "tipo": "RES",
+          "texto": "El idOperacion de una retención no se repite: es el que da VISA y no hay dos retenciones con el mismo",
+          "ejemplos": [],
+          "requisitos": [],
+          "entidad": "Retencion",
+          "nombre": "El idOperacion de una retención no se repite: es el que da VISA y no hay dos retenciones con el mismo"
+        }
+      ],
       "calculados": [
         {
           "id": "CC-07",
@@ -402,10 +448,22 @@
           "ejemplos": [],
           "requisitos": [],
           "entidad": "Retencion",
+          "nombre": "fecha",
           "cuando": "al crearse",
           "calculo": "el momento en que VISA la pide",
-          "nombre": "fecha",
           "campo": "fecha"
+        },
+        {
+          "id": "CC-12",
+          "tipo": "CC",
+          "texto": "id",
+          "ejemplos": [],
+          "requisitos": [],
+          "entidad": "Retencion",
+          "nombre": "id",
+          "cuando": "al crearse",
+          "calculo": "número consecutivo",
+          "campo": "id"
         }
       ]
     },
@@ -416,41 +474,36 @@
         {
           "nombre": "id",
           "tipo": "entero",
-          "mods": ["autogenerado"],
+          "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
-          "calculado": false
+          "calculado": true
         },
         {
           "nombre": "fecha",
           "tipo": "fecha-hora",
           "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
           "calculado": true
         },
         {
           "nombre": "ibanDestino",
           "tipo": "texto(24)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         },
         {
           "nombre": "nombreDestino",
           "tipo": "texto(100)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         },
         {
           "nombre": "importe",
           "tipo": "decimal(2)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         },
         {
@@ -458,7 +511,6 @@
           "tipo": "texto(140)",
           "mods": ["opcional"],
           "nota": "",
-          "obligatorio": false,
           "calculado": false
         }
       ],
@@ -483,10 +535,22 @@
           "ejemplos": [],
           "requisitos": [],
           "entidad": "Transferencia",
+          "nombre": "fecha",
           "cuando": "al enviarse",
           "calculo": "el momento en que el cliente pulsa Enviar",
-          "nombre": "fecha",
           "campo": "fecha"
+        },
+        {
+          "id": "CC-13",
+          "tipo": "CC",
+          "texto": "id",
+          "ejemplos": [],
+          "requisitos": [],
+          "entidad": "Transferencia",
+          "nombre": "id",
+          "cuando": "al crearse",
+          "calculo": "número consecutivo",
+          "campo": "id"
         }
       ]
     },
@@ -497,25 +561,22 @@
         {
           "nombre": "id",
           "tipo": "entero",
-          "mods": ["autogenerado"],
+          "mods": ["calculado"],
           "nota": "",
-          "obligatorio": false,
-          "calculado": false
+          "calculado": true
         },
         {
           "nombre": "numero",
           "tipo": "texto(16)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         },
         {
           "nombre": "estado",
           "tipo": "enum(ACTIVA, BLOQUEADA, CANCELADA)",
-          "mods": ["obligatorio"],
+          "mods": ["requerido"],
           "nota": "",
-          "obligatorio": true,
           "calculado": false
         }
       ],
@@ -526,8 +587,33 @@
           "destino": "Cuenta"
         }
       ],
-      "restricciones": [],
-      "calculados": []
+      "restricciones": [
+        {
+          "id": "RES-06",
+          "tipo": "RES",
+          "texto": "El número de la tarjeta son 16 dígitos",
+          "ejemplos": ["4000123412341234 → válido", "4000 1234 → rechazado"],
+          "requisitos": [],
+          "entidad": "Tarjeta",
+          "nombre": "El número de la tarjeta son 16 dígitos",
+          "campo": "numero",
+          "mensaje": "El número de la tarjeta debe tener 16 dígitos"
+        }
+      ],
+      "calculados": [
+        {
+          "id": "CC-14",
+          "tipo": "CC",
+          "texto": "id",
+          "ejemplos": [],
+          "requisitos": [],
+          "entidad": "Tarjeta",
+          "nombre": "id",
+          "cuando": "al crearse",
+          "calculo": "número consecutivo",
+          "campo": "id"
+        }
+      ]
     }
   ],
   "acciones": [

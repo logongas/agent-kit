@@ -1,6 +1,7 @@
 import { booleanAttribute, Component, computed, forwardRef, inject, input } from '@angular/core';
 
-import { Campo, Entidad } from '../../../../core/spec/modelo';
+import { Campo, Entidad, Regla } from '../../../../core/spec/modelo';
+import { textoPlano } from '../../../../core/spec/referencias';
 import { SpecService } from '../../../../core/spec/spec.service';
 import { Artefactos } from '../../../../shared/common/artefacto/artefactos';
 import { Chip } from '../../../../shared/ui/componentes/chip/chip';
@@ -13,7 +14,7 @@ import { EntidadArtefacto } from '../entidad/entidad';
 import { FilaCampo, filasDeCampos, idDeCampo } from './filas-campos';
 
 /**
- * Los campos de una entidad en una tabla (nombre, tipo y notas) o, con `relaciones`, sus relaciones como campos (nombre, con
+ * Los campos de una entidad en una tabla (nombre, tipo, restricciones y notas) o, con `relaciones`, sus relaciones como campos (nombre, con
  * quién y cuántos). Sin título ni check (se revisan con la entidad); sin filas no pinta nada.
  * `mlt-entidad` usa esta tabla y la tabla usa `mlt-entidad`: se importan entre sí, de ahí el `forwardRef`.
  */
@@ -38,6 +39,8 @@ export class Campos extends Artefactos<Campo> {
     filasDeCampos(this.spec.m, this.entidad(), this.artefactos()).filter((fila) => fila.relacion === this.relaciones()),
   );
 
+  /** Lo que dice el chip de una `RES` de campo: su texto sin marcas de formato. */
+  protected readonly textoDe = (regla: Regla): string => textoPlano(regla.texto);
   protected readonly claseFila = (fila: FilaCampo): string | null => (fila.relacion ? 'c-ficha-entidad__fila--relacion' : null);
   protected readonly idFila = (fila: FilaCampo): string => idDeCampo(this.entidad().nombre, fila.nombre);
   protected readonly askFila = (fila: FilaCampo): string => `campo ${fila.nombre}`;

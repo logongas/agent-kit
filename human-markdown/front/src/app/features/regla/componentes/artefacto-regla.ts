@@ -1,6 +1,6 @@
 import { booleanAttribute, computed, Directive, input } from '@angular/core';
 
-import { rutaDeReferencia } from '../../../core/spec/enlaces';
+import { parametrosDeReferencia, rutaDeReferencia } from '../../../core/spec/enlaces';
 import { Regla } from '../../../core/spec/modelo';
 import { textoPlano } from '../../../core/spec/referencias';
 import { Artefacto, EstiloArtefacto } from '../../../shared/common/artefacto/artefacto';
@@ -23,8 +23,10 @@ export abstract class ArtefactoRegla extends Artefacto<Regla, EstiloArtefacto> {
   readonly idDom = computed(() => (this.estilo() === 'completo' && !this.sinId() ? this.artefacto().id : null));
   readonly ask = computed(() => askDeRegla(this.artefacto()));
 
-  /** A dónde lleva el chip del `resumido`: `/reglas/ID`. */
-  protected readonly ruta = computed(() => rutaDeReferencia(this.artefacto().id));
+  /** A dónde lleva el chip del `resumido`: `/reglas/ID` o, en una `RES` de campo, su entidad. */
+  protected readonly ruta = computed(() => rutaDeReferencia(this.artefacto().id, this.artefacto()));
+  /** Los parámetros de `ruta`: el campo a destacar en una `RES` de campo. */
+  protected readonly parametros = computed(() => parametrosDeReferencia(this.artefacto()));
   /** El tono del chip del `resumido`: el del tipo de la regla. */
   protected readonly tono = computed(() => tonoDeTipo(this.artefacto().tipo));
   /** Lo que pone el chip del `resumido` detrás del código, sin marcas de formato. */

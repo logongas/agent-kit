@@ -111,7 +111,7 @@
           {
             "nombre": "id",
             "tipo": "entero",
-            "autogenerado": true
+            "calculado": true
           },
           {
             "nombre": "tipo",
@@ -120,20 +120,25 @@
               "PARTICULAR",
               "EMPRESA"
             ],
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           },
           {
             "nombre": "nombre",
             "tipo": "texto",
             "tamano": 100,
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           },
           {
             "nombre": "documento",
             "tipo": "texto",
             "tamano": 9,
-            "obligatorio": true,
-            "unico": true,
+            "condiciones": [
+              "requerido"
+            ],
             "nota": "DNI o CIF"
           }
         ],
@@ -142,6 +147,23 @@
             "verbo": "tiene",
             "cardinalidad": "0..N",
             "destino": "Cuenta"
+          }
+        ],
+        "restricciones": [
+          {
+            "id": "RES-03",
+            "texto": "El documento de un titular no se repite: no hay dos clientes con el mismo documento",
+            "ejemplos": [
+              "ya existe un cliente con el DNI 12345678Z → no se puede dar de alta otro con ese DNI"
+            ]
+          }
+        ],
+        "calculados": [
+          {
+            "id": "CC-09",
+            "texto": "id",
+            "cuando": "al crearse",
+            "calculo": "número consecutivo"
           }
         ]
       },
@@ -152,14 +174,13 @@
           {
             "nombre": "id",
             "tipo": "entero",
-            "autogenerado": true
+            "calculado": true
           },
           {
             "nombre": "iban",
             "tipo": "texto",
             "tamano": 24,
-            "calculado": true,
-            "unico": true
+            "calculado": true
           },
           {
             "nombre": "saldo",
@@ -181,7 +202,9 @@
               "ABIERTA",
               "CERRADA"
             ],
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           },
           {
             "nombre": "fechaApertura",
@@ -223,6 +246,10 @@
             "requisitos": [
               "R-07"
             ]
+          },
+          {
+            "id": "RES-04",
+            "texto": "El IBAN de una cuenta no se repite: no hay dos cuentas con el mismo IBAN"
           }
         ],
         "calculados": [
@@ -268,6 +295,12 @@
             "texto": "fechaApertura",
             "cuando": "al abrir la cuenta",
             "calculo": "el día en que se abre"
+          },
+          {
+            "id": "CC-10",
+            "texto": "id",
+            "cuando": "al crearse",
+            "calculo": "número consecutivo"
           }
         ],
         "operaciones": [
@@ -359,7 +392,7 @@
           {
             "nombre": "id",
             "tipo": "entero",
-            "autogenerado": true
+            "calculado": true
           },
           {
             "nombre": "fecha",
@@ -370,13 +403,17 @@
             "nombre": "concepto",
             "tipo": "texto",
             "tamano": 140,
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           },
           {
             "nombre": "importe",
             "tipo": "decimal",
             "tamano": 2,
-            "obligatorio": true,
+            "condiciones": [
+              "requerido"
+            ],
             "nota": "negativo si sale dinero"
           },
           {
@@ -433,6 +470,12 @@
             "ejemplos": [
               "saldo 1.200 €, movimiento de −150 € → 1.050 €"
             ]
+          },
+          {
+            "id": "CC-11",
+            "texto": "id",
+            "cuando": "al crearse",
+            "calculo": "número consecutivo"
           }
         ],
         "operaciones": [
@@ -473,14 +516,15 @@
           {
             "nombre": "id",
             "tipo": "entero",
-            "autogenerado": true
+            "calculado": true
           },
           {
             "nombre": "idOperacion",
             "tipo": "texto",
             "tamano": 40,
-            "obligatorio": true,
-            "unico": true,
+            "condiciones": [
+              "requerido"
+            ],
             "nota": "lo da VISA"
           },
           {
@@ -492,8 +536,8 @@
             "nombre": "importe",
             "tipo": "decimal",
             "tamano": 2,
-            "obligatorio": true,
             "condiciones": [
+              "requerido",
               "> 0"
             ]
           },
@@ -501,7 +545,9 @@
             "nombre": "comercio",
             "tipo": "texto",
             "tamano": 100,
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           },
           {
             "nombre": "estado",
@@ -510,7 +556,9 @@
               "PENDIENTE",
               "COBRADA"
             ],
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           }
         ],
         "relaciones": [
@@ -525,12 +573,24 @@
             "destino": "Tarjeta"
           }
         ],
+        "restricciones": [
+          {
+            "id": "RES-05",
+            "texto": "El idOperacion de una retención no se repite: es el que da VISA y no hay dos retenciones con el mismo"
+          }
+        ],
         "calculados": [
           {
             "id": "CC-07",
             "texto": "fecha",
             "cuando": "al crearse",
             "calculo": "el momento en que VISA la pide"
+          },
+          {
+            "id": "CC-12",
+            "texto": "id",
+            "cuando": "al crearse",
+            "calculo": "número consecutivo"
           }
         ],
         "operaciones": [
@@ -605,7 +665,7 @@
           {
             "nombre": "id",
             "tipo": "entero",
-            "autogenerado": true
+            "calculado": true
           },
           {
             "nombre": "fecha",
@@ -616,19 +676,25 @@
             "nombre": "ibanDestino",
             "tipo": "texto",
             "tamano": 24,
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           },
           {
             "nombre": "nombreDestino",
             "tipo": "texto",
             "tamano": 100,
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           },
           {
             "nombre": "importe",
             "tipo": "decimal",
             "tamano": 2,
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           },
           {
             "nombre": "concepto",
@@ -654,6 +720,12 @@
             "texto": "fecha",
             "cuando": "al enviarse",
             "calculo": "el momento en que el cliente pulsa Enviar"
+          },
+          {
+            "id": "CC-13",
+            "texto": "id",
+            "cuando": "al crearse",
+            "calculo": "número consecutivo"
           }
         ],
         "operaciones": [
@@ -741,13 +813,15 @@
           {
             "nombre": "id",
             "tipo": "entero",
-            "autogenerado": true
+            "calculado": true
           },
           {
             "nombre": "numero",
             "tipo": "texto",
             "tamano": 16,
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           },
           {
             "nombre": "estado",
@@ -757,7 +831,9 @@
               "BLOQUEADA",
               "CANCELADA"
             ],
-            "obligatorio": true
+            "condiciones": [
+              "requerido"
+            ]
           }
         ],
         "relaciones": [
@@ -765,6 +841,26 @@
             "verbo": "asociada a",
             "cardinalidad": "1",
             "destino": "Cuenta"
+          }
+        ],
+        "restricciones": [
+          {
+            "id": "RES-06",
+            "texto": "El número de la tarjeta son 16 dígitos",
+            "campo": "numero",
+            "mensaje": "El número de la tarjeta debe tener 16 dígitos",
+            "ejemplos": [
+              "4000123412341234 → válido",
+              "4000 1234 → rechazado"
+            ]
+          }
+        ],
+        "calculados": [
+          {
+            "id": "CC-14",
+            "texto": "id",
+            "cuando": "al crearse",
+            "calculo": "número consecutivo"
           }
         ],
         "operaciones": [

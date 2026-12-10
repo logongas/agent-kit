@@ -15,7 +15,10 @@ const json: SpecJson = {
       {
         nombre: 'Cuenta',
         campos: [{ nombre: 'saldo', tipo: 'decimal' }],
-        restricciones: [{ id: 'RES-01', texto: 'El saldo no es negativo' }],
+        restricciones: [
+          { id: 'RES-01', texto: 'El saldo no es negativo' },
+          { id: 'RES-02', texto: 'El saldo tiene dos decimales', campo: 'saldo' },
+        ],
         calculados: [{ id: 'CC-01', texto: 'saldoTotal' }],
         operaciones: [
           {
@@ -50,6 +53,10 @@ describe('gruposDeReglas', () => {
     expect(ids).toEqual([['VAL-01', 'VAL-02'], ['RN-01'], ['RES-01'], ['CC-01'], ['RUI-01']]);
   });
 
+  it('el grupo RES solo trae las RES de entidad, no las de campo', () => {
+    expect(gruposDeReglas(m).find((g) => g.tipo === 'RES')!.reglas.map((r) => r.id)).toEqual(['RES-01']);
+  });
+
   it('con una spec sin reglas devuelve los cinco grupos vacíos', () => {
     const vacio = new Especificacion({ ...json, datos: { entidades: [] }, pantallas: { lista: [] } });
     const grupos = gruposDeReglas(vacio);
@@ -78,6 +85,17 @@ describe('resolverGrupoRegla', () => {
     expect(resolverGrupoRegla(m, 'RES-01').grupo.tipo).toBe('RES');
     expect(resolverGrupoRegla(m, 'VAL-02').grupo.tipo).toBe('VAL');
     expect(resolverGrupoRegla(m, 'RUI-01').grupo.tipo).toBe('RUI');
+  });
+
+  it('el id de una RES de campo no destaca nada y pide redirigir a esa regla', () => {
+    const r = resolverGrupoRegla(m, 'RES-02');
+    expect(r.destacar).toBeNull();
+    expect(r.redirigir).toMatchObject({ id: 'RES-02', entidad: 'Cuenta', campo: 'saldo' });
+    expect(r.grupo.reglas.map((x) => x.id)).toEqual(['RES-01']);
+  });
+
+  it('el resto de ids y los tipos no piden redirigir', () => {
+    for (const id of ['RES', 'RES-01', 'VAL-01', 'XX-99', undefined]) expect(resolverGrupoRegla(m, id).redirigir).toBeNull();
   });
 
   it('un id desconocido elige el primer grupo y no destaca', () => {

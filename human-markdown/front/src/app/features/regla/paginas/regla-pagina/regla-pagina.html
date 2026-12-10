@@ -19,6 +19,9 @@
     }
 
     <mlt-cabecera-panel [titulo]="grupo.nombre" [ask]="grupo.nombre.toLowerCase() + ' (' + grupo.tipo + ')'" />
+    @if (grupo.tipo === 'RES') {
+      <mlt-nota>Las restricciones de campo se ven en Entidades, junto a su campo.</mlt-nota>
+    }
     @if (grupo.reglas.length) {
       <mlt-tarjeta>
         @switch (grupo.tipo) {

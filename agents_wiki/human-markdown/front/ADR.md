@@ -1,5 +1,5 @@
 ---
-description: Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura, desarrollo con ng build --watch y sin proxy, un componente singular (con tres estilos) y uno plural por artefacto, la ficha de entidad en pestañas antes que apretar las tablas de reglas, la de pantalla solo enlaza sus operaciones y, en el diálogo de una ficha, la X en la cabecera fija de la ficha
+description: Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura, desarrollo con ng build --watch y sin proxy, un componente singular (con tres estilos) y uno plural por artefacto, la ficha de entidad en pestañas antes que apretar las tablas de reglas, la de pantalla solo enlaza sus operaciones, en el diálogo de una ficha, la X en la cabecera fija de la ficha y las restricciones de campo en la columna de su campo, sin casilla propia
 ---
 
 # Decisiones del front
@@ -287,3 +287,24 @@ Operación» de cada una y los casos de uso; las reglas de la pantalla, debajo a
 **Consecuencias:** una entidad que la pantalla solo enseña, sin ninguna operación suya, no sale.
 Cuándo se lanza cada operación no se ve: solo va en el `data-ask`, para las peticiones.
 
+
+## ADR-18 · Las restricciones de campo se ven y se revisan con su campo, sin casilla propia
+
+**Contexto:** las `RES` con `campo:` salían en la lista de restricciones de la entidad y en
+`/reglas/RES`, lejos del campo al que restringen, cada una con su casilla de revisado.
+**Decisión:** salen en la columna «Restricciones» de la tabla de campos, como una frase; el mensaje y
+los ejemplos, en la ventana emergente de referencias. No tienen clave ni casilla: se revisan con la
+entidad y su contenido entra en la huella de la entidad. `/reglas/RES` y el panel «Reglas» de la
+ficha solo listan las de entidad, y el enlace a una de campo lleva a su fila en la entidad (la
+página `/reglas/<id>` de una de campo redirige allí).
+**Alternativas descartadas:**
+- Dibujarlas enteras bajo la fila del campo: la tabla se hace muy larga.
+- Darles casilla propia: la restricción se revisa con el campo, y el avance de `/reglas/RES` dejaría
+  de coincidir con su lista.
+- Un componente nuevo para la frase, o `mlt-restriccion` con estilo `resumido`: el chip de `mlt-ref`
+  ya abre la ventana emergente y su doble clic ya va al artefacto; bastó darle un input `texto`
+  para decir la frase en vez del código.
+**Consecuencias:** un cambio en una restricción de campo vuelve a marcar la entidad como cambiada;
+una de entidad, que sigue siendo hija de la entidad con su propia clave, no. Cada `RES` de campo solo
+se ve en su entidad, no en `/reglas/RES`. Ver
+[La tabla de campos](artefacto.md#la-tabla-de-campos-y-las-restricciones-de-campo).

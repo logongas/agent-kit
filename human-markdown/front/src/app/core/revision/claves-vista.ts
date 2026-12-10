@@ -35,7 +35,7 @@ export function clavesDeVista(m: Especificacion): Partial<Record<IdVista, string
     pantallas: m.pantallas.map((p) => p.id),
     'diagramas-pantallas': m.diagramasDe('pantallas').map((d) => claveDiagrama('pantallas', d)),
     casos: m.casos.map((c) => c.id),
-    reglas: m.reglas.map((r) => r.id),
+    reglas: m.reglas.filter((r) => m.revisables.has(r.id)).map((r) => r.id),
     estados: m.estados.map((st) => `estados:${st.entidad}`),
   };
 }

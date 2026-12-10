@@ -21,7 +21,7 @@ const json: SpecJson = {
       {
         nombre: 'Cuenta',
         campos: [
-          { nombre: 'iban', tipo: 'texto', tamano: 24, obligatorio: true, nota: 'Es **único** (VAL-01)' },
+          { nombre: 'iban', tipo: 'texto', tamano: 24, nota: 'Es **único** (VAL-01)' },
           { nombre: 'saldo', tipo: 'decimal', calculado: true },
           { nombre: 'alias', tipo: 'texto' },
         ],
@@ -75,12 +75,12 @@ describe('CampoArtefacto', () => {
   });
 
   describe('completo', () => {
-    it('pinta el nombre, el tipo en un chip mono, «obligatorio», las notas y sus reglas, sin check', async () => {
+    it('pinta el nombre, el tipo en un chip mono, las notas y sus reglas, sin check y sin marca de obligatorio', async () => {
       const fixture = await crear('iban');
       expect(raiz(fixture).getAttribute('data-ask')).toBe('campo iban de Cuenta');
       expect(raiz(fixture).querySelector('.c-campo__nombre')!.textContent).toBe('iban');
       expect(raiz(fixture).querySelector('.c-chip--mono')!.textContent!.trim()).toBe('texto(24)');
-      expect(raiz(fixture).querySelector('mlt-nota')!.textContent!.trim()).toBe('obligatorio');
+      expect(raiz(fixture).querySelector('mlt-nota')).toBeNull();
       expect(raiz(fixture).querySelector('mlt-texto-enlazado strong')!.textContent).toBe('único');
       expect(refs(fixture)).toEqual(['VAL-01']);
       expect(raiz(fixture).querySelector('mlt-revision-check')).toBeNull();

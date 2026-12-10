@@ -63,8 +63,8 @@ const BASE = doc(
   F + 'entidad',
   'Cliente',
   '  descripcion: Persona.',
-  '  id: entero, autogenerado',
-  '  nombre: texto(100), obligatorio',
+  '  id: entero, calculado',
+  '  nombre: texto(100), requerido',
   '  relaciones:',
   '    tiene 0..N Cuenta',
   F,
@@ -72,9 +72,9 @@ const BASE = doc(
   F + 'entidad',
   'Cuenta',
   '  descripcion: Donde se guarda el dinero.',
-  '  id: entero, autogenerado',
+  '  id: entero, calculado',
   '  saldo: decimal(2), calculado',
-  '  estado: enum(ABIERTA, CERRADA), obligatorio',
+  '  estado: enum(ABIERTA, CERRADA), requerido',
   '  relaciones:',
   '    pertenece a 1 Cliente',
   '  restricciones:',
@@ -305,8 +305,8 @@ describe('SpecSemanticaService: spec.md válidos', () => {
       ...bloque(
         'entidad',
         'Pedido',
-        '  id: entero, autogenerado',
-        '  estado: enum(PENDIENTE, TRANSITO), obligatorio',
+        '  id: entero, calculado',
+        '  estado: enum(PENDIENTE, TRANSITO), requerido',
       ),
       '',
       ...bloque(
@@ -535,7 +535,7 @@ describe('SpecSemanticaService: ids duplicados', () => {
       ...bloque(
         'entidad',
         'Otra',
-        '  id: entero, autogenerado',
+        '  id: entero, calculado',
         '  restricciones:',
         '    RES-01 · Repetida',
       ),
@@ -604,7 +604,7 @@ describe('SpecSemanticaService: ids duplicados', () => {
     const primera = BASE.split('\n').indexOf('Cliente') + 1;
     const { md, linea } = anadir(
       BASE,
-      ...bloque('entidad', 'Cliente', '  id: entero, autogenerado'),
+      ...bloque('entidad', 'Cliente', '  id: entero, calculado'),
     );
     unico(validar(md), linea + 1, 'Cliente', 'repetida', `línea ${primera}`);
   });
@@ -987,6 +987,48 @@ describe('SpecSemanticaService: referencias rotas', () => {
     const c = editar(BASE, 'CC-01 ·', 'CC-01 · saldo', 'CC-01 · fantasma');
     unico(validar(c.md), c.linea, 'CC-01', 'fantasma', 'Cuenta');
   });
+
+  describe('campo: de una RES', () => {
+    const conCampo = (campo: string) =>
+      insertar(BASE, 'RES-01 ·', `      campo: ${campo}`);
+
+    it('un atributo de su entidad no da error', () => {
+      expect(validar(conCampo('estado').md)).toEqual([]);
+    });
+
+    it('un campo que la entidad no tiene', () => {
+      const c = conCampo('fantasma');
+      unico(
+        validar(c.md),
+        c.linea - 1,
+        'RES-01',
+        'fantasma',
+        'Cuenta',
+        'no tiene',
+      );
+    });
+
+    it('una relación: una regla sobre una relación es de entidad', () => {
+      const c = conCampo('Cliente');
+      unico(
+        validar(c.md),
+        c.linea - 1,
+        'RES-01',
+        'Cliente',
+        'relación',
+        'es de entidad',
+      );
+    });
+
+    it('un campo calculado: admite restricciones (el contrato de su CC)', () => {
+      expect(validar(conCampo('saldo').md)).toEqual([]);
+    });
+
+    it('el campo: de una VAL no se comprueba', () => {
+      const c = insertar(BASE, 'VAL-01 ·', '      campo: fantasma');
+      expect(validar(c.md)).toEqual([]);
+    });
+  });
 });
 
 describe('SpecSemanticaService: valores', () => {
@@ -1038,7 +1080,7 @@ describe('SpecSemanticaService: valores', () => {
     const c = insertar(
       BASE,
       'nombre: texto(100)',
-      '  tipoCliente: enum, obligatorio',
+      '  tipoCliente: enum, requerido',
     );
     unico(validar(c.md), c.linea, 'tipoCliente', 'Cliente', 'enum');
   });
@@ -1421,6 +1463,47 @@ describe('SpecSemanticaService: operaciones de pantalla', () => {
       ),
     );
     expect(validar(c.md)).toEqual([]);
+  });
+});
+
+describe('SpecSemanticaService: modificadores de campo que ya no existen', () => {
+  const conCampo = (def: string) =>
+    doc('# Spec', '', '## Entidades', '', ...bloque('entidad', 'Titular', def));
+
+  it('`obligatorio` y `único` dan un error cada uno, con la línea del campo', () => {
+    const md = conCampo('  documento: texto(9), obligatorio, único');
+    const errores = validar(md);
+    expect(errores).toHaveLength(2);
+    expect(errores.map((e) => e.linea)).toEqual([7, 7]);
+    expect(errores[0].mensaje).toContain(
+      '`obligatorio` ya no es un modificador: escribe `requerido`',
+    );
+    expect(errores[1].mensaje).toContain(
+      '`único` es una restricción de entidad: escribe una `RES` sin `campo:`',
+    );
+  });
+
+  it('`unico` (sin tilde) también da error', () => {
+    const errores = validar(conCampo('  documento: texto(9), unico'));
+    expect(errores).toHaveLength(1);
+    expect(errores[0].mensaje).toContain('`único` es una restricción');
+  });
+
+  it('`autogenerado` da error y dice qué escribir', () => {
+    const errores = validar(conCampo('  id: entero, autogenerado'));
+    expect(errores).toHaveLength(1);
+    expect(errores[0].linea).toBe(7);
+    expect(errores[0].mensaje).toContain(
+      '`autogenerado` ya no es un modificador: escribe `calculado` y una `CC` con `calculo: número consecutivo`',
+    );
+  });
+
+  it('`requerido`, `calculado`, `opcional` y una condición libre no dan error', () => {
+    expect(validar(conCampo('  documento: texto(9), requerido, > 0'))).toEqual(
+      [],
+    );
+    expect(validar(conCampo('  id: entero, calculado'))).toEqual([]);
+    expect(validar(conCampo('  nota: texto(9), opcional'))).toEqual([]);
   });
 });
 

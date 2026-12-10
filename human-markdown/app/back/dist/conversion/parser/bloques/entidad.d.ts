@@ -4,7 +4,6 @@ export interface CampoIntermedio {
     tipo: string;
     mods: string[];
     nota: string;
-    obligatorio: boolean;
     calculado: boolean;
     linea: number;
 }

@@ -20,10 +20,13 @@ const json: SpecJson = {
       {
         nombre: 'Cuenta',
         campos: [
-          { nombre: 'iban', tipo: 'texto', tamano: 24, obligatorio: true, nota: 'Ver RN-01' },
+          { nombre: 'iban', tipo: 'texto', tamano: 24, condiciones: ['requerido'], nota: 'Ver RN-01' },
           { nombre: 'estado', tipo: 'enum', valores: ['ABIERTA', 'CERRADA'] },
+          { nombre: 'codigo', tipo: 'texto', calculado: true, condiciones: ['requerido'] },
+          { nombre: 'alias', tipo: 'texto' },
         ],
         relaciones: [{ verbo: 'tiene', cardinalidad: '0..N', destino: 'Movimiento' }],
+        restricciones: [{ id: 'RES-01', texto: 'IBAN de 24 caracteres', campo: 'iban' }],
         operaciones: [{ nombre: 'Crear', valida: [{ id: 'VAL-01', texto: 'IBAN válido', campo: 'iban' }] }],
       },
       { nombre: 'Movimiento', campos: [], relaciones: [{ verbo: 'sale de', cardinalidad: '1', destino: 'Cuenta' }] },
@@ -70,17 +73,17 @@ describe('Campos', () => {
   it('es una tabla sin tarjeta, título ni check, con sus columnas', async () => {
     const fixture = await crear();
     expect(raiz(fixture).querySelector('mat-card, mlt-etiqueta-seccion, mlt-revision-check')).toBeNull();
-    expect(cabeceras(fixture)).toEqual(['Campo', 'Tipo', 'Notas']);
+    expect(cabeceras(fixture)).toEqual(['Campo', 'Tipo', 'Restricciones', 'Notas']);
   });
 
   it('cada fila, de campo o de relación, lleva el id con el que se destaca', async () => {
-    expect(filas(await crear()).map((f) => f.getAttribute('id'))).toEqual(['campo:Cuenta.iban', 'campo:Cuenta.estado']);
+    expect(filas(await crear()).map((f) => f.getAttribute('id'))).toEqual(['campo:Cuenta.iban', 'campo:Cuenta.estado', 'campo:Cuenta.codigo', 'campo:Cuenta.alias']);
     expect(filas(await relaciones()).map((f) => f.getAttribute('id'))).toEqual(['campo:Cuenta.movimientos']);
   });
 
   it('pinta solo los campos, con su data-ask y sin la clase de relación', async () => {
     const fixture = await crear();
-    expect(asks(fixture)).toEqual(['campo iban', 'campo estado']);
+    expect(asks(fixture)).toEqual(['campo iban', 'campo estado', 'campo codigo', 'campo alias']);
     expect(filas(fixture).some((f) => f.classList.contains('c-ficha-entidad__fila--relacion'))).toBe(false);
   });
 
@@ -122,9 +125,44 @@ describe('Campos', () => {
     expect(tipo(fixture, 1).querySelector('mlt-entidad')).toBeNull();
   });
 
-  it('las notas llevan las reglas del campo que no están ya en la nota', async () => {
-    const notas = filas(await crear())[0].querySelectorAll('td')[2];
-    expect(Array.from(notas.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['RN-01', 'VAL-01']);
+  const celda = (f: Raiz, fila: number, columna: number) => filas(f)[fila].querySelectorAll('td')[columna];
+
+  it('el tipo solo lleva el chip, sin las restricciones', async () => {
+    const fixture = await crear();
+    expect(tipo(fixture, 0).textContent!.trim()).toBe('texto(24)');
+    expect(tipo(fixture, 0).querySelector('mlt-nota')).toBeNull();
+  });
+
+  it('las restricciones llevan las condiciones de la línea y después cada RES de campo como frase', async () => {
+    const restricciones = celda(await crear(), 0, 2);
+    expect(Array.from(restricciones.querySelectorAll('span')).map((x) => x.textContent!.trim())).toEqual(['requerido']);
+    const refs = Array.from(restricciones.querySelectorAll('mlt-ref'));
+    expect(refs.map((x) => x.textContent!.trim())).toEqual(['IBAN de 24 caracteres']);
+    expect(refs[0].querySelector('button')!.textContent).not.toContain('RES-01');
+    expect(refs[0].querySelector('[data-ref]')!.getAttribute('data-ref')).toBe('RES-01');
+    expect(restricciones.querySelector('mlt-nota')).toBeNull();
+  });
+
+  it('un enum enseña sus valores en las restricciones', async () => {
+    expect(celda(await crear(), 1, 2).textContent!.trim()).toBe('Valores: ABIERTA · CERRADA');
+  });
+
+  it('un campo calculado dice «Calculado», en una nota gris, y sigue con sus condiciones', async () => {
+    const restricciones = celda(await crear(), 2, 2);
+    expect(restricciones.textContent!.trim()).toBe('Calculadorequerido');
+    expect(restricciones.querySelector('mlt-nota')!.textContent!.trim()).toBe('Calculado');
+  });
+
+  it('un campo sin restricciones deja la celda vacía', async () => {
+    expect(celda(await crear(), 3, 2).textContent!.trim()).toBe('');
+  });
+
+  it('las notas llevan solo la nota libre, sin las RES de campo', async () => {
+    const fixture = await crear();
+    const notas = celda(fixture, 0, 3);
+    expect(notas.textContent!.trim()).toBe('Ver RN-01');
+    expect(Array.from(notas.querySelectorAll('mlt-ref')).map((r) => r.textContent!.trim())).toEqual(['RN-01']);
+    expect(celda(fixture, 1, 3).textContent!.trim()).toBe('');
   });
 
   it('una entidad sin campos no pinta la tabla de campos, pero sí la de sus relaciones', async () => {

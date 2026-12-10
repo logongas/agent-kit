@@ -180,6 +180,30 @@ describe('RevisionService', () => {
       expect(p).toEqual({ hechos: 0, total: 6 });
     });
 
+    it('las RES de campo no suman: se revisan con la entidad', async () => {
+      modelo.set(
+        new Especificacion({
+          ...jsonMinimo(),
+          datos: {
+            entidades: [
+              {
+                nombre: 'Cuenta',
+                campos: [{ nombre: 'saldo', tipo: 'decimal' }],
+                restricciones: [
+                  { id: 'RES-01', texto: 'Saldo >= 0' },
+                  { id: 'RES-02', texto: 'El saldo no es negativo', campo: 'saldo' },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      const s = TestBed.inject(RevisionService);
+      expect(s.progreso('entidad:Cuenta')).toEqual({ hechos: 0, total: 6 });
+      await s.toggle('RES-02');
+      expect(guardar).not.toHaveBeenCalled();
+    });
+
     it('una lista de claves suma sin repetir', () => {
       const s = servicio({ 'R-01': { huella: huellaDe('R-01') } });
       expect(s.progreso(['R-01', 'R-02', 'R-01'])).toEqual({ hechos: 1, total: 2 });

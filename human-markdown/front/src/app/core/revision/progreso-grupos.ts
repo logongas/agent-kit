@@ -17,7 +17,8 @@ export interface GrupoProgreso {
 
 /** Los grupos de la vista Progreso. Se descartan los tipos sin claves y los grupos sin tipos. */
 export function gruposProgreso(m: Especificacion): GrupoProgreso[] {
-  const reglas = (tipo: string) => m.reglas.filter((r) => r.tipo === tipo).map((r) => r.id);
+  // Solo las reglas con clave de revisión: las RES de campo se revisan con su entidad.
+  const reglas = (tipo: string) => m.reglas.filter((r) => r.tipo === tipo && m.revisables.has(r.id)).map((r) => r.id);
   const grupos: GrupoProgreso[] = [
     {
       nombre: 'Contexto',

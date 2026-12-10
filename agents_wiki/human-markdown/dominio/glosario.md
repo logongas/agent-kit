@@ -11,7 +11,7 @@ description: Las palabras de human-markdown (especificación, entidad, regla, re
 - **Alternativa**: camino de un caso de uso que no es el principal ni el fallo de una regla (cancelar, volver…). Se numera con el paso del que sale y una letra desde la b (`2b`).
 - **Artefacto**: cualquier cosa de la especificación que se puede señalar, revisar o pedir que cambie (entidad, regla, pantalla, paso…).
 - **Breadboard**: flujo entre pantallas: qué lugares hay, qué se puede hacer en cada uno y adónde lleva. No dice nada del aspecto.
-- **Campo calculado (`CC`)**: valor de una entidad que pone el sistema y nadie escribe.
+- **Campo calculado (`CC`)**: valor de una entidad que pone el sistema y nadie escribe. Tiene restricciones, como cualquier campo (el contrato de su `CC`: lo que el cálculo tiene que cumplir siempre); cómo se calcula lo dice su `CC`. Un campo autogenerado (un `id`) es uno cuyo cálculo es «número consecutivo».
 - **Caso de uso (`CU-nn`)**: lo que hace un actor paso a paso, con las pantallas por las que pasa y la operación que dispara cada paso. Cada paso ocurre en una pantalla y solo dispara una acción de esa pantalla.
 - **Cola**: lo que tiene en lugar de pantalla un actor sin pantallas: las peticiones que deja, atendidas una tras otra.
 - **Diagrama parcial**: subconjunto con nombre de las entidades o de las pantallas, para cuando un diagrama con todas no se entiende. Si hay alguno, solo se enseñan los parciales.
@@ -32,7 +32,8 @@ description: Las palabras de human-markdown (especificación, entidad, regla, re
 - **Regla de negocio (`RN`)**: lo que el sistema hace después de una operación aceptada. Nunca bloquea.
 - **Regla de pantalla (`RUI`)**: regla que solo cambia lo que se ve.
 - **Requisito (`R-nn`)**: lo que tiene que cumplir el sistema, con prioridad `imprescindible`, `deseable` o `fuera de alcance`.
-- **Restricción (`RES`)**: regla de una entidad que se cumple siempre.
+- **Restricción (`RES`)**: regla de una entidad que se cumple siempre. Sin `campo:` es **de entidad**: necesita otros campos, otros registros, el estado anterior, otra entidad o un algoritmo (que algo no se repita, «el código no se cambia»). Con `campo:` es una *restricción de campo*.
+- **Restricción de campo**: restricción que se comprueba con solo el valor de ese campo (y el reloj: `hoy`, `ahora`) y es corta, una pequeña expresión que da verdadero o falso. Si es corta se escribe en la línea del campo como texto libre (`requerido`, `> 0`); si necesita mensaje o ejemplo, es una `RES` con `campo:`. Un algoritmo (la letra del DNI) no cuenta: es de entidad. En la duda, de entidad. No hay lista cerrada de ellas.
 - **Revisado**: marca que pone la persona en un artefacto para decir que lo ha revisado. Cubre solo lo escrito en ese artefacto.
 - **Robot (🤖)**: el botón para hablar con el agente. No se usa para nada más.
 - **Supuesto (`S-nn`)**: algo que el agente decidió sin preguntar. La persona lo confirma o lo corrige.

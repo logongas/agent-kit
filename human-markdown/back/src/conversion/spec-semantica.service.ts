@@ -13,8 +13,9 @@
  *   `[VAL-nn]` y `[Entidad.Operación]` de los pasos, relaciones, entidad de una
  *   acción o de unos `estados`, items de los diagramas, destinos del breadboard
  *   y del wireframe, `datos:` y `sistema:` de un wireframe y el campo de un
- *   campo calculado (`CC`). El `campo:` de una `VAL` o `RES` no se comprueba: puede
- *   nombrar algo que no es un campo (una relación).
+ *   campo calculado (`CC`). El `campo:` de una `RES` tiene que ser un atributo de
+ *   su entidad que no sea una relación (un campo `calculado` sí vale). El de una `VAL`
+ *   no se comprueba: dice en qué campo del formulario sale el mensaje.
  * - **valores**: icono de actor, prioridad de requisito, tipo de escenario, tipo
  *   de campo (`texto(10`, `enum` sin valores…), cardinalidad de una relación,
  *   tipo de componente, formato de los ids, que el tipo de una regla case con su
@@ -57,6 +58,14 @@ import {
 
 const ICONOS = ['persona', 'empresa', 'sistema'];
 const PRIORIDADES = ['imprescindible', 'deseable', 'fuera de alcance'];
+/** Modificadores de un campo que ya no se interpretan (sin tildes) y qué escribir en su lugar. */
+const MODIFICADORES_QUE_YA_NO_EXISTEN: Record<string, string> = {
+  obligatorio: '`obligatorio` ya no es un modificador: escribe `requerido`',
+  unico:
+    '`único` es una restricción de entidad: escribe una `RES` sin `campo:`',
+  autogenerado:
+    '`autogenerado` ya no es un modificador: escribe `calculado` y una `CC` con `calculo: número consecutivo`',
+};
 const TIPOS_ESCENARIO = ['feliz', 'error', 'alternativa', 'pantalla'];
 const TIPOS_CAMPO = [
   'entero',
@@ -447,12 +456,17 @@ export class SpecSemanticaService {
       }
     }
 
-    /** Un campo de entidad: nombre, tipo y argumento del tipo. */
+    /** Un campo de entidad: nombre, tipo, argumento del tipo y modificadores que ya no existen. */
     function validarCampo(
       c: EntidadIntermedia['campos'][number],
       e: EntidadIntermedia,
     ) {
       const campo = `El campo «${c.nombre}» de la entidad ${e.nombre}`;
+      for (const m of c.mods) {
+        const sinTildes = m.normalize('NFD').replace(/[̀-ͯ]/g, '');
+        const mensaje = MODIFICADORES_QUE_YA_NO_EXISTEN[sinTildes];
+        if (mensaje) error(c.linea, `${campo}: ${mensaje}`);
+      }
       if (!RE_NOMBRE_CAMPO.test(c.nombre))
         error(
           c.linea,
@@ -535,6 +549,22 @@ export class SpecSemanticaService {
           r.linea,
           `La regla ${r.id} cita el campo «${r.texto}», que la entidad ${entidad.nombre} no tiene`,
         );
+      // El `campo:` de una RES es un atributo de su entidad; el de una VAL no se comprueba
+      if (entidad && esperado === 'RES' && r.tipo === 'RES' && r.campo) {
+        const nombre = r.campo;
+        const atributo = entidad.campos.find((c) => c.nombre === nombre);
+        if (!atributo) {
+          const esRelacion = entidad.relaciones.some(
+            (rel) => rel.verbo === nombre || rel.destino === nombre,
+          );
+          error(
+            r.linea,
+            esRelacion
+              ? `La restricción ${r.id} tiene el campo «${nombre}», que es una relación de la entidad ${entidad.nombre}, no un atributo: una regla sobre una relación es de entidad, quita el \`campo:\``
+              : `La restricción ${r.id} tiene el campo «${nombre}», que la entidad ${entidad.nombre} no tiene`,
+          );
+        }
+      }
     }
 
     // ---- Acciones ----------------------------------------------------------------

@@ -11,7 +11,7 @@ import { Ref } from '../../../referencia/componentes/ref/ref';
 import { TextoEnlazado } from '../../../referencia/componentes/texto-enlazado/texto-enlazado';
 
 /**
- * Un campo de una entidad. Completo: una línea con su nombre, tipo, si es obligatorio o calculado, notas y reglas.
+ * Un campo de una entidad. Completo: una línea con su nombre, tipo, si es calculado, notas y reglas.
  * Resumido: el chip con su nombre (con `conEntidad`, `Entidad.nombre` o con el `separador` que se pida) que lleva a su entidad y destaca allí el campo. No tiene check: se revisa con la entidad.
  */
 @Component({
@@ -40,7 +40,7 @@ export class CampoArtefacto extends Artefacto<Campo> {
   protected readonly ruta = computed(() => rutaDeEntidad(this.artefacto().entidad));
   protected readonly marcas = computed(() => {
     const c = this.artefacto();
-    return [c.obligatorio ? 'obligatorio' : '', c.calculado ? 'calculado' : ''].filter(Boolean).join(' · ');
+    return c.calculado ? 'calculado' : '';
   });
   protected readonly reglas = computed(() => this.spec.m.reglasDe(this.artefacto().entidad, this.artefacto().nombre));
 

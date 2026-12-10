@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 
 import { SpecJson } from '../../../../api/spec/spec.model';
 import { FlashService } from '../../../../core/navegacion/flash.service';
@@ -22,7 +22,10 @@ const json: SpecJson = {
       {
         nombre: 'Cuenta',
         campos: [{ nombre: 'saldo', tipo: 'decimal' }],
-        restricciones: [{ id: 'RES-01', texto: 'El saldo no es negativo' }],
+        restricciones: [
+          { id: 'RES-01', texto: 'El saldo no es negativo' },
+          { id: 'RES-02', texto: 'El saldo tiene dos decimales', campo: 'saldo' },
+        ],
         calculados: [{ id: 'CC-01', texto: 'saldo', cuando: 'siempre', calculo: 'suma' }],
         operaciones: [
           {
@@ -146,6 +149,41 @@ describe('ReglaPagina', () => {
     expect(destacado!.tagName).toBe('TR');
     expect(raiz(fixture).contains(destacado)).toBe(true);
     expect(document.querySelectorAll('[id="RES-01"]')).toHaveLength(1);
+  });
+
+  it('/reglas/RES solo lista y cuenta las RES de entidad y enseña la nota de las de campo', async () => {
+    const fixture = await crear('RES');
+    expect(filas(fixture)).toEqual(['RES-01']);
+    const res = items(fixture).find((a) => a.dataset['key'] === 'RES')!;
+    expect(res.querySelector('mlt-revision-progreso')).not.toBeNull();
+    expect(raiz(fixture).querySelector('mlt-cabecera-panel + mlt-nota')!.textContent).toContain('Las restricciones de campo se ven en Entidades, junto a su campo');
+    expect(raiz(fixture).querySelectorAll('mlt-nota')).toHaveLength(1);
+  });
+
+  it('la nota de las restricciones de campo solo sale en el tipo RES', async () => {
+    const fixture = await crear('VAL');
+    expect(raiz(fixture).textContent).not.toContain('Las restricciones de campo');
+  });
+
+  it('el avance de RES solo cuenta los ids de las RES de entidad', async () => {
+    const fixture = await crear();
+    const pagina = fixture.componentInstance as unknown as { grupos(): { tipo: string }[]; idsDe(g: { tipo: string }): string[] };
+    expect(pagina.idsDe(pagina.grupos().find((g) => g.tipo === 'RES')!)).toEqual(['RES-01']);
+  });
+
+  it('el id de una RES de campo redirige a la fila de su campo en la entidad', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = await crear('RES-02');
+    expect(navigate).toHaveBeenCalledWith(['/entidades', 'Cuenta'], { queryParams: { campo: 'saldo' }, replaceUrl: true });
+    expect(filas(fixture)).toEqual(['RES-01']);
+    expect(flash.destacar).toHaveBeenLastCalledWith(null);
+  });
+
+  it('el id de una regla de entidad o de un tipo no redirige', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await crear('RES-01');
+    await crear('RES');
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('con un id desconocido elige el primer grupo', async () => {

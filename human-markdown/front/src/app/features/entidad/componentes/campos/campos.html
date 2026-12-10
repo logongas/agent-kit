@@ -11,12 +11,26 @@
           } @else {
             <mlt-chip [mono]="true">{{ fila.tipo }}</mlt-chip>
           }
-          @if (fila.mods && !relaciones()) {
-            <mlt-nota>{{ fila.mods }}</mlt-nota>
-          }
         </div>
       </ng-template>
     </mlt-columna>
+    @if (!relaciones()) {
+      <mlt-columna campo="restricciones" titulo="Restricciones">
+        <ng-template let-fila>
+          <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
+            @if (fila.calculado) {
+              <mlt-nota>Calculado</mlt-nota>
+            }
+            @if (fila.restricciones) {
+              <span>{{ fila.restricciones }}</span>
+            }
+            @for (regla of fila.reglasCampo; track regla.id) {
+              <mlt-ref [id]="regla.id" [texto]="textoDe(regla)" />
+            }
+          </div>
+        </ng-template>
+      </mlt-columna>
+    }
     <mlt-columna campo="notas" [titulo]="relaciones() ? 'Cuántos' : 'Notas'">
       <ng-template let-fila>
         <div class="l-flex l-flex--wrap l-flex--gap-2 l-flex--align-items-center">
@@ -25,9 +39,6 @@
           }
           @if (fila.notas) {
             <mlt-texto-enlazado [texto]="fila.notas" />
-          }
-          @for (regla of fila.reglasExtra; track regla) {
-            <mlt-ref [id]="regla" />
           }
         </div>
       </ng-template>

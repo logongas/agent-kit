@@ -154,10 +154,7 @@
         "tipo": { "enum": ["entero", "decimal", "texto", "fecha", "fecha-hora", "booleano", "enum"] },
         "tamano": { "type": "integer", "minimum": 1, "description": "texto(24) → 24; decimal(2) → 2 decimales." },
         "valores": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }, "minItems": 1, "uniqueItems": true, "description": "Solo para tipo enum." },
-        "obligatorio": { "type": "boolean", "default": false },
         "calculado": { "type": "boolean", "default": false, "description": "Lo pone el sistema (su CC lo explica)." },
-        "autogenerado": { "type": "boolean", "default": false },
-        "unico": { "type": "boolean", "default": false },
         "condiciones": { "type": "array", "items": { "type": "string" }, "description": "Otras condiciones del tipo, p. ej. \"> 0\"." },
         "nota": { "type": "string", "description": "Lo que va tras « — » en spec.md." }
       },

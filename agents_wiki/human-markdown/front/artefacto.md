@@ -1,5 +1,5 @@
 ---
-description: Cómo enseña el front cada tipo de artefacto - su componente singular y el plural, los tres estilos y las clases base, qué estilo se usa al mencionarlo, el chip del resumido, la ventana emergente, los plurales en tabla y el ancho que piden, los paneles, la cabecera y el cuerpo de las fichas de entidad y de pantalla, y el ciclo de importación entre estos componentes
+description: Cómo enseña el front cada tipo de artefacto - su componente singular y el plural, los tres estilos y las clases base, qué estilo se usa al mencionarlo, el chip del resumido, la ventana emergente, los plurales en tabla y el ancho que piden, la tabla de campos con su columna Restricciones y las restricciones de campo (frase con ventana, sin casilla, enlace a su fila), los paneles, la cabecera y el cuerpo de las fichas de entidad y de pantalla, y el ciclo de importación entre estos componentes
 ---
 
 # Artefactos
@@ -38,8 +38,9 @@ componentes, en los `componentes/` de su funcionalidad (ADR-14 de [ADR.md](ADR.m
 no salen todavía en ninguna pantalla: están para que cada tipo tenga el juego entero, y solo los
 usan sus specs.
 
-El campo no tiene check (se revisa con su entidad) y el pendiente no tiene check de revisión, sino
-uno que se marca solo al contestarlo.
+El campo no tiene check (se revisa con su entidad), ni tampoco la restricción de campo (ver
+[La tabla de campos](#la-tabla-de-campos-y-las-restricciones-de-campo)); y el pendiente no tiene
+check de revisión, sino uno que se marca solo al contestarlo.
 
 ## Las clases base
 
@@ -72,7 +73,8 @@ Al nombrar un artefacto dentro de otro (ADR-14 de [ADR.md](ADR.md)):
   (`features/referencia/componentes/ref/`): un clic abre la ventana emergente y un doble clic va a
   él. Donde solo se tiene el código (los textos, con `mlt-texto-enlazado`, y las listas de códigos,
   como los requisitos de un caso de uso) se usa `mlt-ref` directamente, sin buscar el artefacto en
-  el modelo.
+  el modelo. Con su input opcional `texto`, el chip dice esa frase en vez del código (que deja de
+  ir en monoespaciada): lo usa la tabla de campos para las restricciones de campo.
 - **Donde va el nombre, o el artefacto es un dato aparte**, `resumido`: las operaciones de una
   pantalla, el «Dónde» de una regla, la operación que dispara
   un paso o cubre un requisito, los casos de uso de un actor, los actores de una operación o de un
@@ -107,7 +109,9 @@ que no es un `mlt-artefacto` genérico (ADR-14 de [ADR.md](ADR.md)).
 - Con código pone «código · texto»; sin código, solo el texto. Lo que no tiene sitio propio (campo
   y operación) lleva a la ficha de su entidad y dice a qué se va: el de una operación añade
   `?operacion=<nombre>` y la ficha se abre en la pestaña «Operaciones»; el de un campo añade
-  `?campo=<nombre>` y se abre en «Datos». En los dos casos se destaca.
+  `?campo=<nombre>` y se abre en «Datos». En los dos casos se destaca. Lo mismo hace el de una
+  restricción de campo, que no tiene página propia (ver
+  [La tabla de campos](#la-tabla-de-campos-y-las-restricciones-de-campo)).
 - Se recorta lo que es una frase (reglas, requisito, pendiente), no un nombre. El texto va sin
   marcas de formato (`textoPlano`), y en el campo calculado es «campo · cuando».
 - El recorte es con CSS, por ancho (`--chip-resumido-texto-ancho-maximo`) y no por número de
@@ -128,7 +132,9 @@ Es `mlt-ref-popover`, la que abre `mlt-ref`:
 | Reglas, requisito, escenario, pendiente | El `completo` de su componente, con `sinId` |
 | Caso de uso, pantalla | Un resumen propio de la ventana: su ficha no cabe |
 
-Por usar el `completo`, desde ella se revisa y un pendiente se puede contestar.
+Por usar el `completo`, desde ella se revisa y un pendiente se puede contestar. La de una
+restricción de campo no lleva casilla de revisado (se revisa con su entidad) y su «Ir a…» lleva a
+la fila de su campo.
 
 ## Lo que comparten un singular y su plural
 
@@ -142,7 +148,9 @@ un componente aparte que no hereda de las bases:
 ## Reglas y operaciones
 
 - **Reglas** (`features/regla/componentes/`): el plural es una tabla (`mlt-tabla` sin tarjeta) con
-  el check de revisión en cada fila, y con `conDonde` añade la columna «Dónde»
+  el check de revisión en cada fila (a `mlt-restricciones` solo se le pasan las de entidad: las de
+  campo van en la tabla de campos, ver
+  [La tabla de campos](#la-tabla-de-campos-y-las-restricciones-de-campo)), y con `conDonde` añade la columna «Dónde»
   (`mlt-regla-donde`): el `resumido` de la entidad, la operación o la pantalla en la que vive (en un
   campo calculado, el del campo) y sus requisitos. En la tabla el código es texto y no `mlt-ref`:
   la ventana solo repetiría la fila. Lo que es igual en los cinco tipos está en `artefacto-regla.ts` (las clases
@@ -157,6 +165,47 @@ un componente aparte que no hereda de las bases:
   validaciones y reglas de negocio son tablas con `enFicha`: sin la columna «Ejemplos», que va debajo
   del texto. Resumida es el chip «Entidad › Operación», en
   tono neutro. `mlt-operaciones` es una lista de tarjetas.
+
+## La tabla de campos y las restricciones de campo
+
+La tabla de atributos de `mlt-campos` (`features/entidad/componentes/campos/`; las filas salen de
+`filas-campos.ts`) tiene las columnas Campo · Tipo · Restricciones · Notas. La de relaciones
+(`relaciones`) es otra: Relación · Con · Cuántos, sin Restricciones.
+
+- **Tipo**: solo el chip del tipo con su tamaño (`texto(9)`, `decimal(2)`); ya no lleva
+  modificadores.
+- **Restricciones**: siempre visible y sin color. De izquierda a derecha, las condiciones de la
+  línea del campo (`condiciones`) separadas por « · »; si el tipo es un enumerado, «Valores: A · B ·
+  C»; y después, una a una, las `RES` de campo del campo. Un campo calculado empieza con la palabra
+  «Calculado» en gris (`mlt-nota`) y sigue con sus restricciones, que son el contrato de su `CC`; cómo
+  se calcula lo dice la `CC`, en el panel «Reglas». Sin nada que decir, la celda queda vacía.
+- **Notas**: solo la nota libre del campo, con sus referencias enlazables.
+
+Una `RES` de campo (la que lleva `campo:`) se ve solo ahí, con su campo, y no en las listas de
+reglas (ADR-18 de [ADR.md](ADR.md)):
+
+- **Como frase**: es un `mlt-ref` con `texto` (la frase de la regla sin marcas de formato). Al
+  clicar sale la ventana emergente con su mensaje y sus ejemplos, sin casilla de revisado:
+  `mlt-restriccion` no pinta `mlt-revision-check` cuando la regla tiene `campo`.
+- **Sin clave de revisión propia**: se revisa con la entidad. Su contenido entra en la huella de
+  `entidad:<nombre>`, así que cambiar su texto, su mensaje o su ejemplo vuelve a marcar la entidad
+  como cambiada. Las de entidad, en cambio, siguen siendo hijas de la entidad con su propia clave:
+  cambiarlas no cambia la huella de la entidad. El avance «Restricciones (RES)» de Progreso y la
+  vista de claves `reglas` cuentan solo las que tienen clave.
+- **En el modelo** (`core/spec/modelo.ts`): `Entidad.restricciones` solo tiene las de entidad;
+  `Entidad.restriccionesCampo` y `restriccionesDeCampo(entidad, campo)` dan las de campo. Siguen en
+  `m.reglas` y `byId` para que los enlaces y la ventana emergente las resuelvan por su id, pero
+  `reglasDeTipo('RES')` devuelve solo las de entidad.
+- **El enlace** va a su fila: `rutaDeReferencia(id, regla)` y `parametrosDeReferencia(regla)`
+  (`core/spec/enlaces.ts`) dan `/entidades/<Entidad>?campo=<campo>`, que abre la pestaña «Datos» y
+  destaca la fila. Lo usan el doble clic en el chip, el «Ir a…» de la ventana, el chip `resumido` de
+  `mlt-restriccion` y los enlaces desde notas y casos de uso. Las de entidad siguen yendo a
+  `/reglas/<id>`.
+- **`/reglas/RES`** lista y cuenta solo las de entidad, con la nota «Las restricciones de campo se
+  ven en Entidades, junto a su campo.»; y `/reglas/<id de una RES de campo>` redirige (con
+  `replaceUrl`) a la fila de su campo. El panel «Reglas» de la ficha de entidad (y su resumen) solo
+  cuenta las de entidad.
+- `mlt-campo` (el `completo`) ya no marca los obligatorios: solo dice «calculado».
 
 ## Los plurales en tabla
 
@@ -194,8 +243,9 @@ Lo que hay dentro de las fichas de entidad y de pantalla son paneles `mlt-ficha`
 si va etiquetado son filas `mlt-ficha-fila` (la etiqueta a la izquierda). Un panel o una fila sin
 nada que enseñar no se pinta.
 
-- **Entidad, pestaña «Datos»**: el panel «Campos» (filas de campos y de relaciones) y el panel
-  «Reglas» (restricciones y cálculos).
+- **Entidad, pestaña «Datos»**: el panel «Campos» (filas de campos, con su columna Restricciones, y
+  de relaciones) y el panel «Reglas» (restricciones de entidad y cálculos). Las restricciones de
+  campo no salen en él: están en la tabla de campos.
 - **Pantalla** (ADR-17 de [ADR.md](ADR.md)): el boceto, sin panel, y a su derecha los paneles
   «Operaciones» (solo el `resumido` de cada una) y «Casos de uso»; debajo, a todo el ancho, «Cómo se
   comporta» y «Pendiente».

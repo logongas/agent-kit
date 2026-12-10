@@ -47,10 +47,7 @@ export interface SpecCampo {
   tamano?: number;
   /** Solo (y siempre) para tipo `enum`. */
   valores?: string[];
-  obligatorio?: boolean;
   calculado?: boolean;
-  autogenerado?: boolean;
-  unico?: boolean;
   /** Otras condiciones del tipo, p. ej. `> 0`. */
   condiciones?: string[];
   nota?: string;

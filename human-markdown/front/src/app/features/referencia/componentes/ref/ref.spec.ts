@@ -33,6 +33,16 @@ describe('Ref', () => {
     expect(boton(fixture).classList.contains('c-chip--mono')).toBe(true);
   });
 
+  it('con texto, el chip dice esa frase en vez del id, sin monoespaciada, y conserva data-ref', async () => {
+    const fixture = TestBed.createComponent(Ref);
+    fixture.componentRef.setInput('id', 'RES-01');
+    fixture.componentRef.setInput('texto', 'El DNI lleva letra válida');
+    await fixture.whenStable();
+    expect(boton(fixture).textContent!.trim()).toBe('El DNI lleva letra válida');
+    expect(boton(fixture).classList.contains('c-chip--mono')).toBe(false);
+    expect(chip(fixture).getAttribute('data-ref')).toBe('RES-01');
+  });
+
   it('pone data-ref y la clase c-ref', async () => {
     const el = chip(await crear('VAL-04'));
     expect(el.getAttribute('data-ref')).toBe('VAL-04');
@@ -121,7 +131,18 @@ describe('Ref · popover', () => {
     problema: '',
     actores: [],
     requisitos: [{ id: 'R-01', texto: 'El cliente transfiere dinero.', prioridad: 'imprescindible' }],
-    datos: { entidades: [] },
+    datos: {
+      entidades: [
+        {
+          nombre: 'Cliente',
+          campos: [{ nombre: 'dni', tipo: 'texto' }],
+          restricciones: [
+            { id: 'RES-01', texto: 'El cliente es mayor de edad.' },
+            { id: 'RES-02', texto: 'El DNI lleva letra válida', campo: 'dni' },
+          ],
+        },
+      ],
+    },
     casosUso: [],
     pantallas: { lista: [] },
   };
@@ -203,7 +224,7 @@ describe('Ref · popover', () => {
     fixture.componentInstance.pulsada.subscribe((p) => emitidas.push(p));
     await pulsar(fixture, 2);
     expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith(['/reglas', 'VAL-04']);
+    expect(navigate).toHaveBeenCalledWith(['/reglas', 'VAL-04'], { queryParams: undefined });
     expect(emitidas).toEqual([expect.objectContaining({ id: 'VAL-04', doble: true })]);
     expect(panel()).toBeNull();
   });
@@ -216,7 +237,18 @@ describe('Ref · popover', () => {
     ['Q-01', ['/pendiente', 'Q-01']],
   ])('doble clic en %s navega a %j', async (id, ruta) => {
     await pulsar(await crear(id), 2);
-    expect(navigate).toHaveBeenCalledWith(ruta);
+    expect(navigate).toHaveBeenCalledWith(ruta, { queryParams: undefined });
+  });
+
+  it('doble clic en una RES de campo navega a su entidad con el campo destacado', async () => {
+    await pulsar(await crear('RES-02'), 2);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/entidades', 'Cliente'], { queryParams: { campo: 'dni' } });
+  });
+
+  it('doble clic en una RES de entidad sigue yendo a /reglas/<id>', async () => {
+    await pulsar(await crear('RES-01'), 2);
+    expect(navigate).toHaveBeenCalledWith(['/reglas', 'RES-01'], { queryParams: undefined });
   });
 
   it('doble clic con el popover abierto navega y lo cierra', async () => {
@@ -224,7 +256,7 @@ describe('Ref · popover', () => {
     await pulsar(fixture);
     expect(panel()).not.toBeNull();
     await pulsar(fixture, 2);
-    expect(navigate).toHaveBeenCalledWith(['/requisitos', 'R-01']);
+    expect(navigate).toHaveBeenCalledWith(['/requisitos', 'R-01'], { queryParams: undefined });
     expect(panel()).toBeNull();
   });
 

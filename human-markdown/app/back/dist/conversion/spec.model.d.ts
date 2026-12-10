@@ -28,10 +28,7 @@ export interface SpecCampo {
     tipo: TipoCampo;
     tamano?: number;
     valores?: string[];
-    obligatorio?: boolean;
     calculado?: boolean;
-    autogenerado?: boolean;
-    unico?: boolean;
     condiciones?: string[];
     nota?: string;
 }

@@ -1,11 +1,13 @@
 @if (estilo() === 'resumido') {
-  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="textoResumido()" recortar [enlace]="ruta()" [tono]="tono()" />
+  <mlt-chip-resumido [codigo]="artefacto().id" [texto]="textoResumido()" recortar [enlace]="ruta()" [parametros]="parametros()" [tono]="tono()" />
 } @else if (estilo() === 'solo-codigo') {
   <mlt-ref [id]="artefacto().id" />
 } @else {
   <div class="c-restriccion l-flex l-flex--gap-4 l-flex--align-items-flex-start" [attr.id]="idDom()" [attr.data-ask]="ask()">
     <div class="c-restriccion__clave l-flex l-flex--gap-2 l-flex--align-items-center l-flex__area--none">
-      <mlt-revision-check [clave]="claveRevision()" />
+      @if (!artefacto().campo) {
+        <mlt-revision-check [clave]="claveRevision()" />
+      }
       <mlt-ref [id]="artefacto().id" />
     </div>
     <div class="c-restriccion__cuerpo l-flex l-flex--direction-column l-flex--gap-2 l-flex__area--grow l-flex__area--min0">

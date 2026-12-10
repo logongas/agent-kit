@@ -320,11 +320,12 @@ const ENTIDADES = doc(
     'entidad',
     'Cuenta',
     '  descripcion: Donde está el dinero.',
-    '  id: entero, autogenerado',
-    '  estado: enum(ABIERTA, CERRADA), obligatorio',
-    '  iban: texto(24), calculado, único',
+    '  id: entero, calculado',
+    '  estado: enum(ABIERTA, CERRADA), requerido',
+    '  iban: texto(24), calculado',
     '  alias: texto(30), opcional, solo letras — para mostrar',
     '  saldo: decimal(2)',
+    '  tope: decimal(2), requerido, > 0',
     '  relaciones:',
     '    pertenece a 1 Cliente',
     '    tiene 0..N Movimiento',
@@ -363,7 +364,7 @@ const ENTIDADES = doc(
     '    RN-02 · Cancela las tarjetas',
   ),
   bloque('accion', 'Cuenta · Borrar', '  no: una cuenta no se borra'),
-  bloque('entidad', 'Cliente', '  nombre: texto(100), obligatorio'),
+  bloque('entidad', 'Cliente', '  nombre: texto(100), requerido'),
   bloque('accion', 'Cliente · Leer', '  actor: Cliente'),
   bloque('diagrama', 'Cuentas', '  Cliente, Cuenta'),
   bloque('actor', 'Cliente particular', '  icono: persona'),
@@ -387,20 +388,19 @@ describe('MarkdownToSpecService: entidades', () => {
     expect(campos[0]).toEqual({
       nombre: 'id',
       tipo: 'entero',
-      autogenerado: true,
+      calculado: true,
     });
     expect(campos[1]).toEqual({
       nombre: 'estado',
       tipo: 'enum',
       valores: ['ABIERTA', 'CERRADA'],
-      obligatorio: true,
+      condiciones: ['requerido'],
     });
     expect(campos[2]).toEqual({
       nombre: 'iban',
       tipo: 'texto',
       tamano: 24,
       calculado: true,
-      unico: true,
     });
   });
 
@@ -422,6 +422,34 @@ describe('MarkdownToSpecService: entidades', () => {
       tipo: 'decimal',
       tamano: 2,
     });
+  });
+
+  it('campos: `requerido` y `> 0` van a condiciones, en el orden en que se escriben', () => {
+    expect(datos().entidades[0].campos[5]).toEqual({
+      nombre: 'tope',
+      tipo: 'decimal',
+      tamano: 2,
+      condiciones: ['requerido', '> 0'],
+    });
+  });
+
+  it('campos: `obligatorio` falla con su mensaje y la línea del campo (servicio con validaciones)', () => {
+    const md = doc(
+      CABECERA,
+      '## Entidades',
+      '',
+      bloque('entidad', 'Titular', '  documento: texto(9), obligatorio'),
+    );
+    const { json, errores } = servicio.convertir(md);
+    expect(json).toBeUndefined();
+    expect(errores).toHaveLength(1);
+    expect(errores[0]).toBeInstanceOf(ErrorConversion);
+    expect(errores[0].linea).toBe(
+      md.split('\n').findIndex((l) => l.includes('documento: texto(9)')) + 1,
+    );
+    expect(errores[0].mensaje).toContain(
+      '`obligatorio` ya no es un modificador: escribe `requerido`',
+    );
   });
 
   it('relaciones: verbo, cardinalidad y destino', () => {
@@ -1294,7 +1322,7 @@ describe('MarkdownToSpecService: validaciones semánticas', () => {
       bloque(
         'entidad',
         'Cuenta',
-        '  id: entero, autogenerado',
+        '  id: entero, calculado',
         '  saldo: decimal(2), calculado',
         '  restricciones:',
         '    RES-01 · Sin negativo',

@@ -1,19 +1,34 @@
 import type { Params } from '@angular/router';
 
 import type { IdVista } from '../revision/claves-vista';
+import type { Regla } from './modelo';
 import { REGLA_TIPOS, tipoRef } from './referencias';
 
-/** Ruta de una referencia al artefacto de la spec que nombra; `null` si el tipo no se conoce. */
-export function rutaDeReferencia(id: string): string[] | null {
+/** La regla de la que depende el destino: una `RES` de campo no tiene página propia, vive en la fila de su campo. */
+type ReglaDeEnlace = Pick<Regla, 'tipo' | 'entidad' | 'campo'>;
+
+/** `true` si la regla es una `RES` de campo (la que lleva `campo:` y su entidad). */
+const esRestriccionDeCampo = (regla?: ReglaDeEnlace): regla is ReglaDeEnlace & { entidad: string; campo: string } =>
+  regla?.tipo === 'RES' && !!regla.campo && !!regla.entidad;
+
+/**
+ * Ruta de una referencia al artefacto de la spec que nombra; `null` si el tipo no se conoce.
+ * Con la `regla` a la que se refiere el id, una `RES` de campo lleva a su entidad (la fila del campo, con `parametrosDeReferencia`).
+ */
+export function rutaDeReferencia(id: string, regla?: ReglaDeEnlace): string[] | null {
   if (!/^[A-Z]+-\d{2}$/.test(id)) return null;
   const tipo = tipoRef(id);
   if (tipo === 'R') return ['/requisitos', id];
-  if ((REGLA_TIPOS as readonly string[]).includes(tipo)) return ['/reglas', id];
+  if ((REGLA_TIPOS as readonly string[]).includes(tipo)) return esRestriccionDeCampo(regla) ? ['/entidades', regla.entidad] : ['/reglas', id];
   if (tipo === 'CU' || tipo === 'ESC') return ['/casos', id];
   if (tipo === 'P') return ['/pantallas', id];
   if (tipo === 'S' || tipo === 'Q') return ['/pendiente', id];
   return null;
 }
+
+/** Parámetros de consulta de `rutaDeReferencia`: `{ campo }` para una `RES` de campo, que abre su entidad con el campo destacado; sin ellos para el resto. */
+export const parametrosDeReferencia = (regla?: ReglaDeEnlace): Params | undefined =>
+  esRestriccionDeCampo(regla) ? { campo: regla.campo } : undefined;
 
 export const rutaDeEntidad = (nombre: string): string[] => ['/entidades', nombre];
 export const rutaDeEstados = (entidad: string): string[] => ['/estados', entidad];

@@ -1,4 +1,4 @@
-import { Campo, Entidad, Especificacion } from '../../../../core/spec/modelo';
+import { Campo, Entidad, Especificacion, Regla } from '../../../../core/spec/modelo';
 import { plural } from '../../../../core/spec/referencias';
 import { rutaDeEstados } from '../../../../core/spec/enlaces';
 
@@ -8,7 +8,7 @@ export interface FilaCampo {
   nombre: string;
   /** Texto del tipo. */
   tipo: string;
-  /** Modificadores unidos por « · ». */
+  /** Solo en las relaciones: lo que dice «Cuántos» (obligatorio, opcional, «0 o más»...). Vacío en un campo. */
   mods: string;
   /** Ruta del diagrama de estados, solo en el campo de estado. */
   tipoEnlace?: string[];
@@ -16,10 +16,14 @@ export interface FilaCampo {
   destino?: Entidad;
   /** Lo que se escribe en el chip del tipo cuando enlaza: «Enumerado EstadoCuenta», «Lista de Movimientos» o la entidad destino. */
   tipoTexto?: string;
-  /** Notas del campo (con referencias enlazables) o, en el campo de estado, los valores del enum. */
+  /** La nota libre del campo (con referencias enlazables). */
   notas: string;
-  /** Ids de las reglas del campo que no están ya en la nota. */
-  reglasExtra: string[];
+  /** Columna «Restricciones»: las condiciones de la línea del campo y, si es un enum, «Valores: A · B · C», unidos por « · ». También en un calculado: es el contrato de su `CC`. */
+  restricciones: string;
+  /** El campo es calculado: la columna «Restricciones» empieza diciendo «Calculado», y sigue con sus restricciones. */
+  calculado: boolean;
+  /** Las `RES` de campo de ese campo, que salen tras las condiciones en la columna «Restricciones» (también las de un calculado). */
+  reglasCampo: Regla[];
   relacion: boolean;
 }
 
@@ -39,24 +43,28 @@ export function filasDeCampos(m: Especificacion, e: Entidad, listados: readonly 
   const campoEstado = m.campoDeEstado(e.nombre);
 
   const campos = listados.map<FilaCampo>((c) => {
-    const reglasExtra = m.reglasExtraDe(e.nombre, c).map((r) => r.id);
-    if (c.nombre === campoEstado) {
-      return {
-        nombre: c.nombre,
-        tipo: c.tipo,
-        mods: c.mods.join(' · '),
-        tipoEnlace: rutaDeEstados(e.nombre),
-        tipoTexto: `Enumerado Estado${e.nombre}`,
-        notas: c.tipo
+    const valores = c.tipo.startsWith('enum(')
+      ? `Valores: ${c.tipo
           .slice(5, -1)
           .split(',')
           .map((x) => x.trim())
-          .join(', '),
-        reglasExtra,
-        relacion: false,
-      };
+          .join(' · ')}`
+      : '';
+    const base: FilaCampo = {
+      nombre: c.nombre,
+      // Un enum es solo «enum» en el chip: sus valores salen en la columna «Restricciones».
+      tipo: valores ? 'enum' : c.tipo,
+      mods: '',
+      notas: c.nota,
+      restricciones: [...(c.raw.condiciones ?? []), valores].filter(Boolean).join(' · '),
+      calculado: c.calculado,
+      reglasCampo: m.restriccionesDeCampo(e.nombre, c.nombre),
+      relacion: false,
+    };
+    if (c.nombre === campoEstado) {
+      return { ...base, tipoEnlace: rutaDeEstados(e.nombre), tipoTexto: `Enumerado Estado${e.nombre}` };
     }
-    return { nombre: c.nombre, tipo: c.tipo, mods: c.mods.join(' · '), notas: c.nota, reglasExtra, relacion: false };
+    return base;
   });
 
   const relaciones = e.relaciones.map<FilaCampo>((r) => {
@@ -70,7 +78,9 @@ export function filasDeCampos(m: Especificacion, e: Entidad, listados: readonly 
       destino: m.entidad(r.destino),
       tipoTexto,
       notas: '',
-      reglasExtra: [],
+      restricciones: '',
+      calculado: false,
+      reglasCampo: [],
       relacion: true,
     };
   });

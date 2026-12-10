@@ -49,7 +49,6 @@ export function parseEntidad(lineas, lineaInicial) {
                 tipo,
                 mods,
                 nota: nota || '',
-                obligatorio: mods.includes('obligatorio'),
                 calculado: mods.includes('calculado'),
                 linea: n.linea,
             });

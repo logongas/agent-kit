@@ -94,6 +94,23 @@ describe('gruposProgreso', () => {
     expect(t['Supuestos y preguntas'].claves).toEqual(['S-01', 'Q-01']);
   });
 
+  it('Restricciones (RES) cuenta solo las de entidad, no las de campo (que se revisan con su entidad)', () => {
+    const m = modelo((j) => {
+      j.datos.entidades[0].restricciones!.push({ id: 'RES-02', texto: 'Saldo >= 0', campo: 'saldo' });
+    });
+    expect(m.reglasDeTipo('RES').map((r) => r.id)).toEqual(['RES-01']);
+    expect(tipos(m)['Restricciones (RES)'].claves).toEqual(['RES-01']);
+  });
+
+  it('sin RES de entidad no sale el tipo aunque haya RES de campo', () => {
+    const t = tipos(
+      modelo((j) => {
+        j.datos.entidades[0].restricciones = [{ id: 'RES-02', texto: 'Saldo >= 0', campo: 'saldo' }];
+      }),
+    );
+    expect(t['Restricciones (RES)']).toBeUndefined();
+  });
+
   it('las operaciones incluyen las cuatro básicas (también las implícitas) y las propias', () => {
     expect(tipos(modelo())['Operaciones'].claves).toEqual([
       'accion:Cuenta.Crear',

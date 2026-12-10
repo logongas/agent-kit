@@ -96,8 +96,8 @@ function campo(c) {
     const otras = [];
     for (const m of c.mods) {
         const k = m.normalize('NFD').replace(/[̀-ͯ]/g, '');
-        if (['obligatorio', 'calculado', 'autogenerado', 'unico'].includes(k))
-            o[k] = true;
+        if (k === 'calculado')
+            o.calculado = true;
         else if (k !== 'opcional')
             otras.push(m);
     }

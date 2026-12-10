@@ -10,6 +10,11 @@ import { ErrorConversion } from './parser/helpers.js';
 import { pantallasDeAlternativas, pantallasDeEscenario, pantallasDePasos, } from './pantalla-del-paso.js';
 const ICONOS = ['persona', 'empresa', 'sistema'];
 const PRIORIDADES = ['imprescindible', 'deseable', 'fuera de alcance'];
+const MODIFICADORES_QUE_YA_NO_EXISTEN = {
+    obligatorio: '`obligatorio` ya no es un modificador: escribe `requerido`',
+    unico: '`único` es una restricción de entidad: escribe una `RES` sin `campo:`',
+    autogenerado: '`autogenerado` ya no es un modificador: escribe `calculado` y una `CC` con `calculo: número consecutivo`',
+};
 const TIPOS_ESCENARIO = ['feliz', 'error', 'alternativa', 'pantalla'];
 const TIPOS_CAMPO = [
     'entero',
@@ -202,6 +207,12 @@ let SpecSemanticaService = class SpecSemanticaService {
         }
         function validarCampo(c, e) {
             const campo = `El campo «${c.nombre}» de la entidad ${e.nombre}`;
+            for (const m of c.mods) {
+                const sinTildes = m.normalize('NFD').replace(/[̀-ͯ]/g, '');
+                const mensaje = MODIFICADORES_QUE_YA_NO_EXISTEN[sinTildes];
+                if (mensaje)
+                    error(c.linea, `${campo}: ${mensaje}`);
+            }
             if (!RE_NOMBRE_CAMPO.test(c.nombre))
                 error(c.linea, `${campo} no tiene un nombre válido: empieza por letra y solo lleva letras y dígitos`);
             const t = c.tipo.match(RE_TIPO_CAMPO);
@@ -239,6 +250,16 @@ let SpecSemanticaService = class SpecSemanticaService {
                 r.texto &&
                 !entidad.campos.some((c) => c.nombre === r.texto))
                 error(r.linea, `La regla ${r.id} cita el campo «${r.texto}», que la entidad ${entidad.nombre} no tiene`);
+            if (entidad && esperado === 'RES' && r.tipo === 'RES' && r.campo) {
+                const nombre = r.campo;
+                const atributo = entidad.campos.find((c) => c.nombre === nombre);
+                if (!atributo) {
+                    const esRelacion = entidad.relaciones.some((rel) => rel.verbo === nombre || rel.destino === nombre);
+                    error(r.linea, esRelacion
+                        ? `La restricción ${r.id} tiene el campo «${nombre}», que es una relación de la entidad ${entidad.nombre}, no un atributo: una regla sobre una relación es de entidad, quita el \`campo:\``
+                        : `La restricción ${r.id} tiene el campo «${nombre}», que la entidad ${entidad.nombre} no tiene`);
+                }
+            }
         }
         for (const a of m.acciones) {
             const donde = `La operación ${a.entidad} · ${a.nombre}`;

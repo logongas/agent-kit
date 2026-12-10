@@ -1,5 +1,5 @@
 ---
-description: Decisiones del back - el front detecta los cambios de spec.json por polling de una versión, el back es el único que escribe la vista (lo que hace la persona) en spec.json, spec.json lo genera un comando que ejecuta Claude con el parser portado a TypeScript, ese comando valida con el schema, no escribe si hay errores y es estricto con bloques y atributos desconocidos, la pantalla declara sus operaciones en el wireframe y los pasos solo usan las de la pantalla en la que ocurren, que calcula el back, igual que si un paso es una acción de la persona, y toda operación que se permite tiene un actor que existe, que también resuelve el back, el token lo genera siempre el servidor y solo se fija con --token en los tests, y la configuración de arranque va por argumentos y no por entorno, con el panel opcional
+description: Decisiones del back - el front detecta los cambios de spec.json por polling de una versión, el back es el único que escribe la vista (lo que hace la persona) en spec.json, spec.json lo genera un comando que ejecuta Claude con el parser portado a TypeScript, ese comando valida con el schema, no escribe si hay errores y es estricto con bloques y atributos desconocidos, la pantalla declara sus operaciones en el wireframe y los pasos solo usan las de la pantalla en la que ocurren, que calcula el back, igual que si un paso es una acción de la persona, y toda operación que se permite tiene un actor que existe, que también resuelve el back, el token lo genera siempre el servidor y solo se fija con --token en los tests, la configuración de arranque va por argumentos y no por entorno, con el panel opcional, y una restricción es de campo si solo necesita el valor del campo y no hay catálogo cerrado
 ---
 
 # Decisiones del back
@@ -234,3 +234,40 @@ generado es el mismo para `main.ts` y para el módulo `ArranqueConfigModule`.
 `start`. Quien arranque el servidor sin panel no tendrá peticiones al agente, y se entera por el 409.
 Los tests de procesos reales lanzan `node dist/main.js` con argumentos (`lanzarMain`). Ver
 [Configuración de arranque](arquitectura.md), [Comandos](cli.md) y [API](../comun/api.md).
+
+## ADR-09 · Una restricción es de campo si solo necesita el valor del campo; no hay catálogo cerrado
+
+**Contexto:** hacía falta decidir dónde vive cada restricción y cómo la ve la persona. En la línea de
+un campo se escribían modificadores libres (`obligatorio`, `único`, `> 0`) y una `RES` podía llevar un
+`campo:` que `build` no comprobaba, así que una restricción de entidad (que algo no se repita) se
+podía esconder bajo un campo y perderse. Se probó un catálogo cerrado de restricciones de campo (14
+ids, duplicado a mano en back, front y schema) y se rechazó.
+**Decisión:** una restricción es de campo si se comprueba con solo el valor del campo y el reloj
+(`hoy`, `ahora`) y es corta, una pequeña expresión que da verdadero o falso; si necesita otros campos,
+otros registros, el estado anterior, otra entidad o un algoritmo (la letra del DNI), es de entidad
+aunque nombre un solo campo. En la duda, de entidad. Lo decide el agente al escribir la spec y la
+persona lo revisa. Se marca con la propia `RES`: con `campo:` es de campo, sin él es de entidad. La
+corta va en la línea del campo como texto libre (`requerido`, `> 0`) y llega a `spec.json` en
+`condiciones`, una lista de textos que el back no interpreta. `obligatorio`, `único` y `autogenerado`
+no son modificadores y `build` da error con la línea del campo y qué escribir en su lugar: `requerido`;
+una `RES` de entidad (la unicidad); y un `calculado` con una `CC` de `calculo: número consecutivo`.
+`calculado` es el único modificador con significado propio (booleano) y un campo así no admite
+restricciones. `build` solo comprueba que el `campo:` de una `RES` es un atributo de su entidad que
+existe, no es una relación y no es calculado; el de una `VAL` no se comprueba (dice en qué campo del
+formulario sale el mensaje).
+**Alternativas descartadas:**
+- El catálogo cerrado: limita lo que se puede escribir y se duplica en tres sitios.
+- Un algoritmo como restricción de campo: no se puede escribir como una expresión.
+- Los atributos `afecta:` y `ambito:` en la `RES`: basta con `campo:` o no.
+- `único` como excepción en la línea del campo, como lo era `obligatorio`: necesita otros registros.
+- Mantener `obligatorio` y `autogenerado` como booleanos: `requerido` es una restricción más, y un
+  autogenerado es un calculado cuyo cálculo es un número consecutivo.
+- Avisos de `build` por palabras clave («otro», «solo uno», «no se cambia») y un canal de avisos: son
+  frágiles, y `build` solo tiene errores.
+**Consecuencias:** una restricción de entidad escondida bajo un campo se perdería, por eso en la duda
+es de entidad. Las especificaciones con `obligatorio`, `único` o `autogenerado` en un campo, o con un
+`campo:` en una `RES` que no es un atributo no calculado, dejan de pasar `build` hasta que se
+corrijan. El schema rechaza `obligatorio`, `unico` y `autogenerado` en un campo. Las reglas de
+escritura para el agente están en `formato.md` del skill `human-markdown`
+(`/skills/global/human-markdown/references/formato.md`). Ver [Conversión](conversion.md) y
+[Reglas](../dominio/reglas.md).

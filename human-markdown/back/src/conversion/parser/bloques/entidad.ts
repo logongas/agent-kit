@@ -22,11 +22,10 @@ export interface CampoIntermedio {
   nombre: string;
   /** Primer elemento de la definición, tal cual (`texto(24)`, `enum(A, B)`…). */
   tipo: string;
-  /** El resto de la definición (`obligatorio`, `único`, `> 0`…). */
+  /** El resto de la definición (`requerido`, `calculado`, `> 0`…). */
   mods: string[];
   /** Lo que sigue a ` — `; `''` si no hay. */
   nota: string;
-  obligatorio: boolean;
   calculado: boolean;
   /** Línea de `spec.md` del campo. */
   linea: number;
@@ -130,7 +129,6 @@ export function parseEntidad(
         tipo,
         mods,
         nota: nota || '',
-        obligatorio: mods.includes('obligatorio'),
         calculado: mods.includes('calculado'),
         linea: n.linea,
       });

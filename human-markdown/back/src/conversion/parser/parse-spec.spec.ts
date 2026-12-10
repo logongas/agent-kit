@@ -1108,7 +1108,7 @@ describe('parseSpec: fixture banco-cuentas (recuento exacto)', () => {
     const { parsers, llamadas } = parsersContadores();
     parseSpec(md, parsers);
     expect(llamadas['diagrama'].map(([, n]) => n)).toEqual([
-      344, 349, 838, 843, 848,
+      376, 381, 870, 875, 880,
     ]);
   });
 
@@ -1169,18 +1169,18 @@ describe('parseSpec: fixture banco-cuentas (recuento exacto)', () => {
       {
         id: 'Q-01',
         texto: '¿Hay un número máximo de cuentas por cliente?',
-        linea: 958,
+        linea: 990,
       },
       {
         id: 'Q-02',
         texto: '¿Una cuenta cerrada se puede volver a abrir?',
-        linea: 959,
+        linea: 991,
       },
       {
         id: 'Q-03',
         texto:
           '¿Las transferencias entre cuentas del mismo cliente se muestran de forma especial?',
-        linea: 960,
+        linea: 992,
       },
     ]);
   });

@@ -43,7 +43,6 @@ export interface Campo {
   tipo: string;
   mods: string[];
   nota: string;
-  obligatorio: boolean;
   calculado: boolean;
   raw: SpecCampo;
 }
@@ -59,7 +58,10 @@ export interface Entidad {
   descripcion: string;
   campos: Campo[];
   relaciones: Relacion[];
+  /** Las `RES` de entidad (sin `campo:`). */
   restricciones: Regla[];
+  /** Las `RES` de campo (con `campo:`): se ven junto a su campo, no en las listas de reglas de la entidad. */
+  restriccionesCampo: Regla[];
   calculados: Regla[];
 }
 
@@ -275,7 +277,8 @@ export class Especificacion {
         descripcion: e.descripcion ?? '',
         campos: e.campos.map((c) => campoDe(c, e.nombre)),
         relaciones: lista(e.relaciones).map((r) => ({ verbo: r.verbo, card: r.cardinalidad, destino: r.destino })),
-        restricciones: lista(e.restricciones).map((r) => reglaDe(r, { entidad: e.nombre })),
+        restricciones: lista(e.restricciones).filter((r) => !r.campo).map((r) => reglaDe(r, { entidad: e.nombre })),
+        restriccionesCampo: lista(e.restricciones).filter((r) => !!r.campo).map((r) => reglaDe(r, { entidad: e.nombre })),
         calculados: lista(e.calculados).map((r) => ({ ...reglaDe(r, { entidad: e.nombre }), campo: r.texto })),
       };
       this.entidades.push(entidad);
@@ -376,7 +379,7 @@ export class Especificacion {
   private indexar() {
     this.requisitos.forEach((x) => (this.byId[x.id] = x));
     this.reglas.push(
-      ...this.entidades.flatMap((e) => [...e.restricciones, ...e.calculados]),
+      ...this.entidades.flatMap((e) => [...e.restricciones, ...e.restriccionesCampo, ...e.calculados]),
       ...this.acciones.flatMap((a) => [...a.valida, ...a.hace]),
       ...this.pantallas.flatMap((p) => p.ui),
     );
@@ -429,12 +432,14 @@ export class Especificacion {
   campoMencionado(entidad: string, nombre: string): Campo {
     return (
       this.entidad(entidad)?.campos.find((c) => c.nombre === nombre) ??
-      { entidad, nombre, tipo: '', mods: [], nota: '', obligatorio: false, calculado: false, raw: { nombre } as SpecCampo }
+      { entidad, nombre, tipo: '', mods: [], nota: '', calculado: false, raw: { nombre } as SpecCampo }
     );
   }
 
   reglasDe = (entidad: string, campo?: string) => this.reglas.filter((r) => r.entidad === entidad && (!campo || r.campo === campo));
-  reglasExtraDe = (entidad: string, c: Campo) => this.reglasDe(entidad, c.nombre).filter((r) => !c.nota.includes(r.id));
+  /** Las `RES` de campo de un campo (las que llevan su nombre en `campo:`), en el orden de la spec. */
+  restriccionesDeCampo = (entidad: string, campo: string): Regla[] =>
+    this.entidad(entidad)?.restriccionesCampo.filter((r) => r.campo === campo) ?? [];
 
   /** Campo de la entidad que guarda su estado: el enum cuyos valores son los estados del diagrama. */
   campoDeEstado(entidad: string): string | null {
@@ -531,8 +536,9 @@ export class Especificacion {
 
   /* reglas y entidades */
 
+  /** Las reglas de un tipo; del tipo `RES` solo las de entidad: las de campo se ven en su campo (`restriccionesDeCampo`). */
   reglasDeTipo(tipo: TipoRegla): Regla[] {
-    return this.reglas.filter((r) => r.tipo === tipo);
+    return this.reglas.filter((r) => r.tipo === tipo && !(tipo === 'RES' && r.campo));
   }
 
   /** Operaciones de una entidad que se permiten (sin las declaradas con «no» ni las implícitas). */
@@ -580,7 +586,9 @@ export class Especificacion {
       RN: 'lo que hace el sistema y su ejemplo',
       RUI: 'lo que cambia en la vista',
     };
-    this.reglas.forEach((r) => add(r.id, `${r.id}: ${que[r.tipo] ?? 'su texto'}`, r.raw));
+    // Las RES de campo no tienen clave propia: se revisan con su entidad (entran en su huella).
+    const deCampo = new Set(this.entidades.flatMap((e) => e.restriccionesCampo.map((r) => r.id)));
+    this.reglas.filter((r) => !deCampo.has(r.id)).forEach((r) => add(r.id, `${r.id}: ${que[r.tipo] ?? 'su texto'}`, r.raw));
     const jsonEntidades = new Map(this.json.datos.entidades.map((e) => [e.nombre, e]));
     this.entidades.forEach((e) => {
       const ops = this.operacionesDe(e.nombre);
@@ -597,8 +605,8 @@ export class Especificacion {
       const j = jsonEntidades.get(e.nombre);
       add(
         `entidad:${e.nombre}`,
-        `la entidad ${e.nombre}: descripción, campos y relaciones (no sus reglas ni operaciones)`,
-        { nombre: j?.nombre, descripcion: j?.descripcion, campos: j?.campos, relaciones: j?.relaciones },
+        `la entidad ${e.nombre}: descripción, campos, restricciones de campo y relaciones (no sus reglas de entidad ni operaciones)`,
+        { nombre: j?.nombre, descripcion: j?.descripcion, campos: j?.campos, relaciones: j?.relaciones, restriccionesCampo: e.restriccionesCampo.map((r) => r.raw) },
         [...e.restricciones.map((r) => r.id), ...e.calculados.map((r) => r.id), ...ops.map((a) => `accion:${a.key}`)],
       );
     });
@@ -647,10 +655,8 @@ function reglaDe(r: SpecRegla, owner: { entidad?: string; accion?: string; panta
 
 function campoDe(c: SpecCampo, entidad: string): Campo {
   const tipo = c.tipo === 'enum' ? `enum(${lista(c.valores).join(', ')})` : c.tipo + (c.tamano != null ? `(${c.tamano})` : '');
-  const mods = [c.obligatorio && 'obligatorio', c.calculado && 'calculado', c.autogenerado && 'autogenerado', c.unico && 'único', ...lista(c.condiciones)].filter(
-    (x): x is string => !!x,
-  );
-  return { entidad, nombre: c.nombre, tipo, mods, nota: c.nota ?? '', obligatorio: !!c.obligatorio, calculado: !!c.calculado, raw: c };
+  const mods = [c.calculado && 'calculado', ...lista(c.condiciones)].filter((x): x is string => !!x);
+  return { entidad, nombre: c.nombre, tipo, mods, nota: c.nota ?? '', calculado: !!c.calculado, raw: c };
 }
 
 /**

@@ -59,14 +59,14 @@ describe('parseCasoUso: bloques reales de banco-cuentas (modelo del prototipo, s
       actor: 'Cliente',
       requisitos: ['R-02'],
       pantallas: ['P-01', 'P-03', 'P-02'],
-      linea: 423,
-      lineaActor: 424,
-      lineaRequisitos: 425,
-      lineaPantallas: 426,
+      linea: 455,
+      lineaActor: 456,
+      lineaRequisitos: 457,
+      lineaPantallas: 458,
       pasos: [
         {
           n: '1',
-          linea: 428,
+          linea: 460,
           text: 'En "Mis cuentas" pulsa Abrir cuenta',
           screen: 'P-03',
           rules: [],
@@ -74,7 +74,7 @@ describe('parseCasoUso: bloques reales de banco-cuentas (modelo del prototipo, s
         },
         {
           n: '2a',
-          linea: 429,
+          linea: 461,
           text: 'Lee que la cuenta empieza con 1.000 € y pulsa Confirmar',
           screen: null,
           rules: [],
@@ -82,7 +82,7 @@ describe('parseCasoUso: bloques reales de banco-cuentas (modelo del prototipo, s
         },
         {
           n: '3',
-          linea: 430,
+          linea: 462,
           text: 'Ve la cuenta nueva, con su IBAN y 1.000,00 €',
           screen: 'P-02',
           rules: [],
@@ -92,7 +92,7 @@ describe('parseCasoUso: bloques reales de banco-cuentas (modelo del prototipo, s
       alternativas: [
         {
           n: '2b',
-          linea: 432,
+          linea: 464,
           text: 'Pulsa Cancelar',
           screen: 'P-01',
           rules: [],
@@ -111,15 +111,15 @@ describe('parseCasoUso: bloques reales de banco-cuentas (modelo del prototipo, s
       requisitos: ['R-01'],
       pantallas: ['P-01', 'P-02'],
       alternativas: [],
-      linea: 373,
-      lineaActor: 374,
-      lineaRequisitos: 375,
-      lineaPantallas: 376,
+      linea: 405,
+      lineaActor: 406,
+      lineaRequisitos: 407,
+      lineaPantallas: 408,
     });
     expect(cu.pasos.map((p) => p.n)).toEqual(['1', '2', '3', '4']);
     expect(cu.pasos[1]).toEqual({
       n: '2',
-      linea: 379,
+      linea: 411,
       text: 'Ve sus cuentas con IBAN, saldo y disponible (CC-03)',
       screen: null,
       rules: [],

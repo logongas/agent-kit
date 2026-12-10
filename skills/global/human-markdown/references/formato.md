@@ -159,20 +159,25 @@ Cliente particular
 ```entidad
 Cuenta
   descripcion: Donde se guarda el dinero del cliente.
-  id: entero, autogenerado
-  iban: texto(24), obligatorio, único
-  estado: enum(ABIERTA, CERRADA), obligatorio
+  id: entero, calculado
+  iban: texto(24), requerido
+  estado: enum(ABIERTA, CERRADA), requerido
   saldo: decimal(2), calculado — se actualiza con cada movimiento
   relaciones:
     pertenece a 1 Cliente
     tiene 0..N Movimiento
   restricciones:
-    RES-01 · El disponible nunca es negativo
-      campo: disponible
-      mensaje: "No hay saldo suficiente"
-      ejemplo: saldo 100 €, retención de 150 € → no se permite
+    RES-01 · El IBAN son «ES» y 22 dígitos
+      campo: iban
+      mensaje: "El IBAN debe empezar por ES y llevar 22 dígitos"
+      ejemplo: ES9112340000110000123456 → válido
+      ejemplo: ES91 1234 → rechazado
+    RES-02 · El IBAN de una cuenta no se repite: no hay dos cuentas con el mismo IBAN
   calculados:
-    CC-01 · saldo
+    CC-01 · id
+      cuando: al crearse
+      calculo: número consecutivo
+    CC-02 · saldo
       cuando: cada vez que se registra un movimiento
       calculo: suma de los importes de sus movimientos
 ```
@@ -185,12 +190,95 @@ Cuenta
   - tipo: `entero`, `decimal`, `texto`, `fecha`, `fecha-hora`, `booleano` o `enum`. Con argumento:
     `texto(100)`, `decimal(2)` (entero mayor que 0), `enum(A, B, C)` (valores en MAYÚSCULAS, dígitos o `_`,
     sin repetir);
-  - modificadores libres separados por comas (`obligatorio`, `único`, `calculado`, `autogenerado`, `> 0`…);
+  - modificadores separados por comas: `calculado` o las **restricciones de campo**, que son texto libre
+    (`requerido`, `> 0`, `solo dígitos`…; ver más abajo). No existen `obligatorio`, `único` ni `autogenerado`:
+    `build` da error si aparecen (se escribe `requerido`; la unicidad es una `RES` de entidad);
+  - `calculado`: lo calcula el programa, no lo escribe la persona; cómo se calcula lo dice su `CC` de
+    `calculados:`. Un campo `calculado` **también tiene restricciones** (de campo, en su línea, o de entidad,
+    con `RES`): son el **contrato** de lo que produce su `CC`, que tiene que cumplirlas siempre (el formato de
+    un IBAN, un número que no se repite…). Un campo autogenerado (un `id`) es un `calculado` con una `CC` cuyo
+    `calculo:` es `número consecutivo`;
   - lo que va tras ` — ` (raya, con espacios) es una nota.
 - `relaciones:` una línea por relación, `verbo cardinalidad Entidad` (`tiene 0..N Movimiento`). Cardinalidad:
   `1`, `N`, `0..1`, `0..N`, `1..N`, `1..2`… La entidad destino tiene que existir.
-- `restricciones:` reglas `RES` (lo que siempre se cumple en la entidad).
+- `restricciones:` reglas `RES` (lo que siempre se cumple en la entidad). Con `campo:` es de un campo; sin él,
+  de la entidad (ver «Restricciones de campo y de entidad»).
 - `calculados:` reglas `CC`; su texto es **el nombre del campo** calculado, que tiene que existir.
+
+#### Restricciones de campo y de entidad
+
+Valen igual para un campo `calculado` y para uno que escribe la persona. En uno calculado son el **contrato**
+de su `CC`: lo que el cálculo tiene que cumplir siempre (`iban: texto(24), calculado, cumple /^ES\d{22}$/`),
+y la `CC` y el código que lo calcule responden de cumplirlo.
+
+Cada restricción es **de campo** o **de entidad**; lo decides tú al escribir la especificación y la persona lo
+revisa y lo corrige.
+
+**De campo**: se comprueba mirando **solo el valor de ese campo** en un registro.
+
+- El reloj no cuenta como valor externo: `hoy`, `ahora`, `hoy − 18 años`.
+- Es **corta**: una pequeña **expresión** que da verdadero o falso, escribible con solo el valor del campo y el
+  reloj. Si no se puede escribir así, es de entidad.
+- **Un algoritmo no es una expresión**: si para comprobarla hace falta un procedimiento (la letra del DNI, el
+  dígito de control de un IBAN), es de entidad **aunque solo mire un campo**.
+- Ejemplos: `requerido`, «mínimo 5 caracteres», «solo dígitos», `< 1000`, «cumple `/^[A-Z]{2}\d{6}$/`»,
+  «anterior a hoy».
+
+**De entidad**: necesita algo más que el valor del campo, o más que una expresión: otros registros, otros
+campos, el estado anterior, otra entidad o un algoritmo. Lo es aunque nombre un solo campo y aunque sea muy simple.
+
+- Ejemplos: único («no hay dos cuentas con el mismo IBAN»), «el código no se cambia», `fechaFin > fechaInicio`,
+  «`apiKey` es obligatoria si `tipo` es EMPRESA», «el DNI lleva la letra que le corresponde».
+
+**En la duda, de entidad**: una regla de entidad no se pierde; una escondida bajo un campo, sí.
+
+**Un caso que se confunde: la unicidad.** «El email es único entre todos los trabajadores, también los dados de
+baja» habla de **un solo campo** (`email`), pero **no es una restricción de campo**: para comprobarla no basta el
+valor del `email` de un registro, hace falta el de **todas las demás filas** de la entidad. Es siempre de
+entidad: una `RES` **sin** `campo:`, y nunca `campo: email`. Lo mismo vale para todo lo que compare un registro
+con los demás («no hay dos cuentas con el mismo IBAN», «solo una cuenta principal por cliente», «el número de
+factura no se repite en el año»). Que nombre un solo campo no lo hace de campo: el criterio es **qué necesita
+para comprobarse**, no cuántos campos nombra. `build` no puede detectarlo (un `campo:` que existe es válido):
+depende de ti.
+
+```
+restricciones:
+  RES-03 · El email es único entre todos los trabajadores, también los dados de baja
+    mensaje: "Ya hay un trabajador con ese email"
+    ejemplo: dos trabajadores con juan@empresa.es, uno de ellos de baja → no se permite
+```
+
+Cómo se escribe cada una:
+
+- **Corta**, en la línea del campo, como un modificador de texto libre: `importe: decimal(2), requerido, > 0`.
+- **Elaborada**, de campo pero con mensaje, ejemplo o una explicación (sigue siendo una expresión sobre el valor
+  del campo): una `RES` con `campo:` (la `RES-01` del ejemplo). `campo:` es **un atributo declarado** de la misma
+  entidad, calculado o no: `build` da error si no existe o si es una relación (una regla sobre una relación es
+  de entidad: quítale el `campo:`).
+- **De entidad**, incluidos los algoritmos (la letra del DNI): una `RES` **sin** `campo:` (la `RES-02` del
+  ejemplo). No hay más atributos que marquen el alcance: lo marca el propio `campo:`.
+- `campo:` dentro de `valida:` de una **acción** es otra cosa: dice en qué campo del formulario sale el mensaje
+  de error de la `VAL`. No se comprueba y no hace de campo a la regla.
+
+**Restricciones de campo habituales**, como ayuda para escribir la línea del campo. **No es un catálogo cerrado**:
+puede ser cualquier otra mientras sea una expresión corta sobre el valor del campo.
+
+| Familia | Ejemplos de cómo se escriben en la línea del campo |
+|---------|----------------------------------------------------|
+| Obligatoriedad | `requerido` (ni vacío ni en blanco) |
+| Longitud | `mínimo 5 caracteres`, `máximo 100 caracteres`, `entre 5 y 100 caracteres` |
+| Formato | `solo dígitos`, `solo letras`, `cumple /^[A-Z]{2}\d{6}$/`, `email`, `url`, `código postal de 5 dígitos` |
+| Valor numérico | `> 0`, `≥ 0`, `< 1000`, `entre 1 y 12` |
+| Fecha u hora | `anterior a hoy`, `hoy o anterior`, `posterior a hoy`, `hoy o posterior`, `anterior a hoy − 18 años`, `posterior a ahora` |
+| Valores posibles | los de un enumerado (van en el tipo: `enum(A, B, C)`) |
+| Lista | `mínimo 1 elemento`, `máximo 5 elementos` |
+
+No entran en esa lista porque **son de entidad** (`RES` sin `campo:`):
+
+- Los **algoritmos** (letra del DNI, dígito de control, IBAN, validez de un teléfono): no se pueden escribir como
+  una expresión, así que no son de campo aunque solo miren un campo.
+- Todo lo que necesita **otro campo, otros registros, el usuario o un fichero** (`único`, `fechaFin >
+  fechaInicio`, «obligatoria si `tipo` es EMPRESA», `igual que`, `distinto de`, tamaño o tipo de un fichero).
 
 ### `accion` (en `## Entidades`, después de su entidad)
 
@@ -426,7 +514,7 @@ Cinco tipos, cada uno en su sitio (en otro sitio es un error):
 
 | Tipo | Qué es | Dónde | Atributos (además de `ejemplo` y `requisitos`) |
 |------|--------|-------|-----------|
-| `RES` | Restricción: lo que **siempre** se cumple en una entidad | `restricciones:` de la entidad | `campo`, `mensaje` |
+| `RES` | Restricción: lo que **siempre** se cumple en una entidad (de un campo, con `campo`; o de la entidad) | `restricciones:` de la entidad | `campo` (un atributo no calculado de la entidad), `mensaje` |
 | `CC` | Campo calculado: un valor que pone el sistema | `calculados:` de la entidad | `cuando`, `calculo` |
 | `VAL` | Validación: lo que se comprueba antes de una operación («no puedes») | `valida:` de la acción | `campo`, `mensaje` (**obligatorio**) |
 | `RN` | Regla de negocio: lo que hace el sistema después («ahora hago esto») | `hace:` de la acción | — |
@@ -443,6 +531,7 @@ VAL-09 · El importe no supera el disponible de la cuenta
 
 - `TIPO-nn · texto`, con sus atributos sangrados debajo. Un atributo que el tipo no admite es un error.
 - `ejemplo` se puede repetir. `mensaje` entre comillas dobles.
-- Lo obvio también se escribe: que un campo es obligatorio es una `VAL` con su mensaje.
+- Lo obvio también se escribe: que un campo es requerido va en su línea (`requerido`) y, en la operación que lo
+  envía, es una `VAL` con su mensaje.
 - Desde el texto (pasos, supuestos, notas) se cita una regla por su id: `[VAL-09]` en un paso, `(RN-03)` en
   texto libre.

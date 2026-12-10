@@ -60,8 +60,8 @@ describe('parseDiagrama: bloques reales de banco-cuentas (modelo del prototipo, 
     expect(parseDelFixture('Cuentas y transferencias')).toEqual({
       nombre: 'Cuentas y transferencias',
       items: ['Cliente', 'Cuenta', 'Transferencia', 'Movimiento'],
-      lineasItems: [345, 345, 345, 345],
-      linea: 344,
+      lineasItems: [377, 377, 377, 377],
+      linea: 376,
     });
   });
 
@@ -69,8 +69,8 @@ describe('parseDiagrama: bloques reales de banco-cuentas (modelo del prototipo, 
     expect(parseDelFixture('Cuentas')).toEqual({
       nombre: 'Cuentas',
       items: ['P-01', 'P-03', 'P-07', 'P-02', 'P-06'],
-      lineasItems: [839, 839, 839, 839, 839],
-      linea: 838,
+      lineasItems: [871, 871, 871, 871, 871],
+      linea: 870,
     });
   });
 
@@ -78,8 +78,8 @@ describe('parseDiagrama: bloques reales de banco-cuentas (modelo del prototipo, 
     expect(parseDelFixture('VISA')).toEqual({
       nombre: 'VISA',
       items: ['P-08'],
-      lineasItems: [849],
-      linea: 848,
+      lineasItems: [881],
+      linea: 880,
     });
   });
 

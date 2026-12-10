@@ -8,6 +8,7 @@ import {
   rutaDeReferencia,
   parametrosDeDetalle,
   rutaDeVista,
+  parametrosDeReferencia,
 } from './enlaces';
 
 describe('rutaDeReferencia', () => {
@@ -29,6 +30,36 @@ describe('rutaDeReferencia', () => {
 
   it.each(['', 'X-01', 'ZZ-99', 'R01', 'R-1', 'R-001', 'r-01', 'R-01 ', ' R-01', 'Cuenta', 'R-', '-01'])('«%s» no es una referencia conocida', (id) => {
     expect(rutaDeReferencia(id)).toBeNull();
+  });
+});
+
+describe('rutaDeReferencia y parametrosDeReferencia con la regla', () => {
+  const resDeCampo = { tipo: 'RES' as const, entidad: 'Cliente', campo: 'dni' };
+  const resDeEntidad = { tipo: 'RES' as const, entidad: 'Cliente' };
+
+  it('una RES de campo lleva a su entidad y destaca su campo', () => {
+    expect(rutaDeReferencia('RES-02', resDeCampo)).toEqual(['/entidades', 'Cliente']);
+    expect(parametrosDeReferencia(resDeCampo)).toEqual({ campo: 'dni' });
+  });
+
+  it('una RES de entidad sigue yendo a /reglas/<id>, sin parámetros', () => {
+    expect(rutaDeReferencia('RES-01', resDeEntidad)).toEqual(['/reglas', 'RES-01']);
+    expect(parametrosDeReferencia(resDeEntidad)).toBeUndefined();
+  });
+
+  it('sin la regla (no se sabe cuál es) va a /reglas/<id>', () => {
+    expect(rutaDeReferencia('RES-02')).toEqual(['/reglas', 'RES-02']);
+    expect(parametrosDeReferencia(undefined)).toBeUndefined();
+  });
+
+  it('una regla de otro tipo con campo no cambia de destino', () => {
+    const cc = { tipo: 'CC' as const, entidad: 'Cliente', campo: 'saldo' };
+    expect(rutaDeReferencia('CC-01', cc)).toEqual(['/reglas', 'CC-01']);
+    expect(parametrosDeReferencia(cc)).toBeUndefined();
+  });
+
+  it('un id que no es una referencia sigue sin ruta', () => {
+    expect(rutaDeReferencia('X-01', resDeCampo)).toBeNull();
   });
 });
 

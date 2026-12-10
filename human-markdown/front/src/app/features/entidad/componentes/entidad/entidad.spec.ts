@@ -33,7 +33,7 @@ const json: SpecJson = {
         nombre: 'Cuenta',
         descripcion: 'Una **cuenta** del banco',
         campos: [
-          { nombre: 'titular', tipo: 'texto', tamano: 24, obligatorio: true, nota: 'Ver RN-01' },
+          { nombre: 'titular', tipo: 'texto', tamano: 24, condiciones: ['requerido'], nota: 'Ver RN-01' },
           { nombre: 'estado', tipo: 'enum', valores: ['ABIERTA', 'CERRADA'] },
           { nombre: 'saldo', tipo: 'decimal', calculado: true },
         ],
@@ -130,29 +130,31 @@ describe('EntidadArtefacto', () => {
     expect(filas(fixture).map((f) => celdas(f)[0])).toEqual(['titular', 'estado', 'saldo', 'movimientos', 'banco']);
   });
 
-  it('un campo normal pinta su tipo en un chip mono sin enlace, sus mods y su nota', async () => {
+  it('un campo normal pinta su tipo en un chip mono sin enlace, sus restricciones y su nota', async () => {
     const titular = filas(await crear())[0];
     const chip = titular.querySelector('mlt-chip')!;
     expect(chip.textContent!.trim()).toBe('texto(24)');
     expect(chip.querySelector('.c-chip--mono')).not.toBeNull();
     expect(chip.querySelector('a')).toBeNull();
-    expect(titular.querySelector('mlt-nota')!.textContent!.trim()).toBe('obligatorio');
+    expect(celdas(titular)).toEqual(['titular', 'texto(24)', 'requerido', 'Ver RN-01']);
     expect(titular.querySelector('mlt-texto-enlazado')!.textContent).toContain('Ver');
     expect(titular.querySelector('mlt-ref')!.textContent!.trim()).toBe('RN-01');
   });
 
-  it('un campo sin modificadores no pinta la nota de mods', async () => {
-    const estado = filas(await crear())[1];
-    expect(estado.querySelector('mlt-nota')).toBeNull();
+  it('un enum enseña sus valores y un calculado sin condiciones solo «Calculado» en las restricciones', async () => {
+    const campos = filas(await crear());
+    expect(celdas(campos[1])[2]).toBe('Valores: ABIERTA · CERRADA');
+    expect(celdas(campos[2])[2]).toBe('Calculado');
   });
 
-  it('el campo de estado enlaza a /estados/<entidad> y lista los valores en las notas', async () => {
+  it('el campo de estado enlaza a /estados/<entidad> y lista los valores en las restricciones', async () => {
     const estado = filas(await crear())[1];
     const enlace = estado.querySelector('a')!;
     expect(enlace.textContent!.trim()).toBe('Enumerado EstadoCuenta');
     expect(enlace.getAttribute('href')).toBe('/estados/Cuenta');
     expect(enlace.getAttribute('title')).toBe('Ver Enumerado EstadoCuenta');
-    expect(estado.querySelector('mlt-texto-enlazado')!.textContent!.trim()).toBe('ABIERTA, CERRADA');
+    expect(celdas(estado)[2]).toBe('Valores: ABIERTA · CERRADA');
+    expect(celdas(estado)[3]).toBe('');
   });
 
   it('una relación a muchos pinta «Lista de …», enlaza a la entidad y la fila tiene la clase de relación', async () => {
