@@ -1,6 +1,6 @@
 ---
 name: do-git-issue-close
-description: Termina el trabajo de un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json - busca el worktree y la rama del issue (los que llevan su número en el nombre), junta sus commits en un solo commit <tipo>(#nnn):<título del issue> (el tipo sale de la etiqueta del issue o de los cambios) en la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop) con squash, hace push de esa rama, cierra el issue con gh o glab y borra su worktree y su rama (local y en origin). Usar siempre que se pida cerrar, terminar o acabar un issue, o llevar a la rama principal de desarrollo el trabajo de un worktree o de una rama de issue.
+description: Termina el trabajo de un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json - busca el worktree y la rama del issue (los que llevan su número en el nombre), junta sus commits en un solo commit <tipo>(#nnn):<título del issue> (el tipo sale de la etiqueta del issue o de los cambios) en la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop) con squash, hace push de esa rama, cierra el issue con gh o glab y borra su worktree y su rama (local y en origin). Si hay conflictos, los resuelve con un subagente, enseña cómo y pregunta si se continúa o se aborta. Usar siempre que se pida cerrar, terminar o acabar un issue, o llevar a la rama principal de desarrollo el trabajo de un worktree o de una rama de issue.
 argument-hint: '[número del issue; si no se da, se elige de los worktrees abiertos]'
 ---
 
@@ -106,10 +106,53 @@ el skill los guarda **todos** en un stash y los vuelve a poner al final.
   después de haberlos guardado, antes de avisar al usuario.
 - Si en ese momento hay un merge o un rebase a medias en la carpeta principal, no se hace el `pop`:
   se le dice al usuario que, cuando lo termine, los recupere con `git stash pop`.
-- Si el `pop` da conflictos, **se para y se avisa** al usuario con los ficheros; el stash no se
-  borra (sigue en `git stash list`) para que no se pierda nada.
+- Si el `pop` da conflictos, ver «Conflictos». Mientras tanto el stash no se borra (sigue en
+  `git stash list`) para que no se pierda nada.
 
 Los ficheros que están en el `.gitignore` no se tocan.
+
+## Conflictos
+
+Si hay conflictos en el merge de la Fase 3, en el rebase de la Fase 5 o en el `stash pop`, el skill
+**no se para**: los resuelve un subagente y el usuario decide cómo seguir. La operación se queda a
+medias hasta que el usuario elige. Se hace así:
+
+1. **Lanzar el subagente.** Se lee [`agentes/resolver-conflictos.md`](agentes/resolver-conflictos.md)
+   (en la carpeta de este skill) y se lanza un subagente con ese texto entero como prompt, más al
+   final los datos de la operación: la carpeta (ruta absoluta: el worktree en el merge de la
+   Fase 3, la carpeta principal en el rebase y en el `stash pop`), la operación (`merge`, `rebase`
+   o `stash pop`), qué se está juntando (`<ramaPrincipalDesarrollo>` y `<rama>`; en el rebase,
+   `origin/<ramaPrincipalDesarrollo>` y el commit que se está aplicando; en el `stash pop`, el
+   stash) y el número del issue `<nnn>`. Modelo: **Opus si está disponible** (en Claude Code,
+   `model: "opus"` en la herramienta `Agent`); si no (por ejemplo en OpenCode), el que haya.
+2. **Enseñar la tabla.** Se le enseña al usuario lo que devuelve el subagente: la tabla con cómo se
+   ha resuelto cada trozo, el resultado de las comprobaciones y lo que no se haya podido resolver.
+   Se le dice qué operación está a medias y qué hará cada opción de las de abajo. Mientras decide,
+   puede mirar los ficheros resueltos en su editor.
+3. **Preguntar** (con `AskUserQuestion` o lo que haya): **Continuar**, **Abortar** o **Cambiar
+   algo**.
+   - **Cambiar algo**: se lanza un subagente **nuevo**, con el mismo prompt y los mismos datos más
+     lo que ha pedido el usuario y la tabla anterior, y se vuelve al paso 2.
+   - **Continuar**: el agente principal hace `git add` de los ficheros resueltos y termina la
+     operación (ver la tabla). En el rebase, si el siguiente commit vuelve a dar conflictos, se
+     vuelve al paso 1 (tabla y pregunta en cada parada). Después sigue con todo lo que le faltaba
+     al skill.
+   - **Abortar**: se aborta la operación y se deshace lo que ha hecho el skill (ver la tabla). Se
+     resume cómo queda todo.
+
+Solo el agente principal toca el estado de git: el subagente únicamente edita ficheros.
+
+| Sitio | Continuar | Abortar |
+|---|---|---|
+| Fase 3 (merge en el worktree) | `git -C <worktree> commit --no-edit` y Fase 4 en adelante | `git -C <worktree> merge --abort` y el `stash pop` de la carpeta principal si se guardó algo. El issue, el worktree y la rama quedan como estaban |
+| Fase 5 (rebase tras el squash) | `git rebase --continue` hasta acabar, `git push origin <ramaPrincipalDesarrollo>`, Fases 6 y 7 y el `stash pop` si se guardó algo | `git rebase --abort`; `git reset --hard <HEAD apuntado antes del squash>` (la carpeta principal está limpia por el stash); el `stash pop` si se guardó algo. El issue sigue abierto y el worktree y la rama siguen ahí: se puede volver a lanzar el skill |
+| `stash pop` | `git reset -q` (sacar del stage lo que deja el pop) y `git stash drop` | Los ficheros vuelven a como estaban antes del pop (`git reset --hard HEAD` y borrar los ficheros sin seguimiento que trajo el stash, que se ven con `git show --name-only --format= stash@{0}^3`; antes del pop el árbol estaba limpio) y el stash **se queda** en `git stash list`. Lo que el skill ya había hecho no se deshace |
+
+Para poder deshacer, el skill **apunta** en su momento lo que necesita: el `HEAD` de la carpeta
+principal antes del squash (Fase 4) y si ha guardado cambios en un stash (Fase 1). Si el `stash pop`
+de un «Abortar» da conflictos, se vuelve a esta sección con él.
+
+**Nunca** se hace `--force` ni `--force-with-lease`.
 
 ## Entrada
 
@@ -189,14 +232,13 @@ principal:
 git -C <worktree> merge <ramaPrincipalDesarrollo>
 ```
 
-Si hay conflictos, **se para y se avisa** al usuario con los ficheros en conflicto, sin resolverlos
-ni abortar el merge. El usuario los resuelve en el worktree y **commitea el merge** (por ejemplo,
-con `git -C <worktree> commit --no-edit`); mientras el merge no esté commiteado el worktree no
-está limpio y el paso 4 de la Fase 1 lo parará. Después se vuelve a lanzar el skill.
+Si hay conflictos, ver «Conflictos» (con el worktree como carpeta de la operación).
 
 ## Fase 4 — Squash en <ramaPrincipalDesarrollo>
 
-En la carpeta principal:
+En la carpeta principal, antes de tocar nada se **apunta** el `HEAD` actual (`git rev-parse HEAD`):
+es el punto al que se vuelve si en la Fase 5 el usuario aborta un rebase con conflictos (ver
+«Conflictos»). Después:
 
 ```bash
 git merge --squash <rama>
@@ -219,12 +261,12 @@ git rebase origin/<ramaPrincipalDesarrollo>
 git push origin <ramaPrincipalDesarrollo>
 ```
 
-Si el rebase da conflictos, **se para y se avisa** al usuario con los ficheros en conflicto, sin
-resolverlos ni abortar el rebase. En ese caso el skill **no se vuelve a lanzar** (el squash ya está
-en `<ramaPrincipalDesarrollo>` y se repetiría): el usuario resuelve los conflictos,
-`git rebase --continue` y `git push origin <ramaPrincipalDesarrollo>`, y después se hacen las
-Fases 6 y 7 (cerrar el issue y borrar el worktree y la rama) y, si se guardaron cambios en un
-stash, `git stash pop`.
+Si el rebase da conflictos, ver «Conflictos». El squash ya está en `<ramaPrincipalDesarrollo>`, así
+que el skill sigue en ejecución y, al continuar, termina el rebase, hace el push y sigue con las
+Fases 6 y 7 y el `stash pop`.
+
+Si el push de después de continuar vuelve a fallar, **se para y se avisa** al usuario con el error,
+sin reintentar.
 
 ## Fase 6 — Cerrar el issue
 
@@ -261,4 +303,9 @@ se avisa** al usuario con los ficheros, sin forzarlo.
 
 Se resume al usuario el commit en `<ramaPrincipalDesarrollo>` (`hash` y mensaje), si el push necesitó rebase, el
 cierre del issue, lo que se ha borrado y, si se guardaron cambios en un stash, que se han vuelto a
-poner.
+poner. Si hubo conflictos, también dónde (merge, rebase o `stash pop`), cuáles (los ficheros), cómo
+se resolvieron (qué se conservó de cada lado y qué se perdió, si algo), si el usuario pidió cambios
+y cuántas veces, y el resultado de las comprobaciones del subagente. Si el usuario abortó, se dice
+cómo ha quedado todo: en la Fase 3, que el issue, el worktree y la rama siguen como estaban; en la
+Fase 5, que `<ramaPrincipalDesarrollo>` ha vuelto a su `HEAD` de antes del squash y que se puede
+volver a lanzar el skill; en el `stash pop`, que el stash sigue en `git stash list`.

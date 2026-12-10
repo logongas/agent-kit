@@ -1,6 +1,6 @@
 ---
 name: do-git-issue-create
-description: Crea un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, a partir de la descripción que da el usuario, y para trabajar en él crea desde la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop) una rama issue_nnn_titulo_acortado y su git worktree en ../<repositorio>-wt-issue_nnn_titulo_acortado, lo prepara (npm ci) y sube la rama a origin. Usar siempre que se pida crear o abrir un issue nuevo, empezar a trabajar en un issue, o crear una rama o un worktree para un issue.
+description: Crea un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, a partir de la descripción que da el usuario, y para trabajar en él crea desde la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop) una rama issue_nnn_titulo_acortado y su git worktree en ../<repositorio>-wt-issue_nnn_titulo_acortado, lo prepara (npm ci) y sube la rama a origin. Si el stash pop da conflictos, los resuelve con un subagente, enseña cómo y pregunta si se continúa o se aborta. Usar siempre que se pida crear o abrir un issue nuevo, empezar a trabajar en un issue, o crear una rama o un worktree para un issue.
 argument-hint: '<descripción del issue>'
 ---
 
@@ -80,10 +80,42 @@ el skill los guarda **todos** en un stash y los vuelve a poner al final.
   después de haberlos guardado, antes de avisar al usuario.
 - Si en ese momento hay un merge o un rebase a medias en la carpeta principal, no se hace el `pop`:
   se le dice al usuario que, cuando lo termine, los recupere con `git stash pop`.
-- Si el `pop` da conflictos, **se para y se avisa** al usuario con los ficheros; el stash no se
-  borra (sigue en `git stash list`) para que no se pierda nada.
+- Si el `pop` da conflictos, ver «Conflictos». Mientras tanto el stash no se borra (sigue en
+  `git stash list`) para que no se pierda nada.
 
 Los ficheros que están en el `.gitignore` no se tocan.
+
+## Conflictos
+
+Si hay conflictos en el `stash pop`, el skill **no se para**: los resuelve un subagente y el usuario
+decide cómo seguir. El `pop` se queda a medias hasta que el usuario elige. Se hace así:
+
+1. **Lanzar el subagente.** Se lee [`agentes/resolver-conflictos.md`](agentes/resolver-conflictos.md)
+   (en la carpeta de este skill) y se lanza un subagente con ese texto entero como prompt, más al
+   final los datos de la operación: la carpeta (ruta absoluta de la carpeta principal), la
+   operación (`stash pop`), qué se está juntando (el stash `do-git-issue-create` y
+   `<ramaPrincipalDesarrollo>`) y el número del issue `<nnn>`, si ya se ha creado. Modelo: **Opus si
+   está disponible** (en Claude Code, `model: "opus"` en la herramienta `Agent`); si no (por
+   ejemplo en OpenCode), el que haya.
+2. **Enseñar la tabla.** Se le enseña al usuario lo que devuelve el subagente: la tabla con cómo se
+   ha resuelto cada trozo, el resultado de las comprobaciones y lo que no se haya podido resolver.
+   Se le dice que el `stash pop` está a medias y qué hará cada opción de las de abajo. Mientras
+   decide, puede mirar los ficheros resueltos en su editor.
+3. **Preguntar** (con `AskUserQuestion` o lo que haya): **Continuar**, **Abortar** o **Cambiar
+   algo**.
+   - **Cambiar algo**: se lanza un subagente **nuevo**, con el mismo prompt y los mismos datos más
+     lo que ha pedido el usuario y la tabla anterior, y se vuelve al paso 2.
+   - **Continuar**: el agente principal hace `git add` de los ficheros resueltos y termina la
+     operación (ver la tabla). Después sigue con todo lo que le faltaba al skill.
+   - **Abortar**: se aborta el `pop` (ver la tabla). Se resume cómo queda todo.
+
+Solo el agente principal toca el estado de git: el subagente únicamente edita ficheros.
+
+| Sitio | Continuar | Abortar |
+|---|---|---|
+| `stash pop` | `git reset -q` (sacar del stage lo que deja el pop) y `git stash drop` | Los ficheros vuelven a como estaban antes del pop (`git reset --hard HEAD` y borrar los ficheros sin seguimiento que trajo el stash, que se ven con `git show --name-only --format= stash@{0}^3`; antes del pop el árbol estaba limpio) y el stash **se queda** en `git stash list`. Lo que el skill ya había hecho (el issue, la rama, el worktree y el push de la rama) no se deshace |
+
+**Nunca** se hace `--force` ni `--force-with-lease`.
 
 ## Entrada
 
@@ -194,3 +226,7 @@ Así la rama está también en GitHub o GitLab y los `git push` del worktree ya 
 
 Se resume al usuario el número y la URL del issue, la rama, la ruta absoluta del worktree, si
 la preparación dio algún error y, si se guardaron cambios en un stash, que se han vuelto a poner.
+Si el `stash pop` dio conflictos, también cuáles (los ficheros), cómo se resolvieron (qué se
+conservó de cada lado y qué se perdió, si algo), si el usuario pidió cambios y cuántas veces, y el
+resultado de las comprobaciones del subagente. Si el usuario abortó, se dice cómo ha quedado todo:
+que el stash sigue en `git stash list` y que el issue, la rama y el worktree siguen creados.

@@ -1,6 +1,6 @@
 ---
 name: do-git-commit
-description: Commitea los cambios pendientes agrupándolos por funcionalidad o arreglo. En la carpeta principal y en la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop) crea antes un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, para cada grupo, con mensajes <tipo>(#nnn):<título del issue>, hace push (con fetch y rebase sobre la rama de origin si falla) y cierra los issues. En un worktree o en una rama con un número (la de un issue) nunca crea issues - solo hace los commits con mensajes sin tipo ni issue y el push de su rama. Usar siempre que se pida commitear, hacer commit, subir, hacer push o crear los issues de los cambios.
+description: Commitea los cambios pendientes agrupándolos por funcionalidad o arreglo. En la carpeta principal y en la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop) crea antes un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, para cada grupo, con mensajes <tipo>(#nnn):<título del issue>, hace push (con fetch y rebase sobre la rama de origin si falla) y cierra los issues. Si hay conflictos, los resuelve con un subagente, enseña cómo y pregunta si se continúa o se aborta. En un worktree o en una rama con un número (la de un issue) nunca crea issues - solo hace los commits con mensajes sin tipo ni issue y el push de su rama. Usar siempre que se pida commitear, hacer commit, subir, hacer push o crear los issues de los cambios.
 argument-hint: '[lo que se quiere commitear, opcionalmente con su tipo feat|fix]'
 ---
 
@@ -128,7 +128,8 @@ nada, se agrupan todos los cambios pendientes.
    - Modo `completo`: si `origin/<rama>` existe, `git rev-list --count HEAD..origin/<rama>` tiene que
      dar `0` (la rama local tiene la última versión). Si no, **se para y se avisa** al usuario de
      cuántos commits faltan, sin hacer pull, merge ni nada más.
-4. `git status --porcelain`: si no hay cambios, se salta a la Fase 4 (push).
+4. `git status --porcelain`: si no hay cambios, se salta a la Fase 4 (push), apuntando antes el
+   `HEAD` actual como dice la Fase 3 (no se crea ningún issue).
 
 ## Fase 2 — Agrupar y confirmar
 
@@ -190,7 +191,9 @@ nada, se agrupan todos los cambios pendientes.
 
 ## Fase 3 — Un commit por grupo
 
-Primero `git reset` para vaciar el stage (no toca los ficheros). Después, para cada grupo, en orden:
+Antes de tocar nada se **apunta** el `HEAD` actual (`git rev-parse HEAD`): es el punto al que se
+vuelve si en la Fase 4 el usuario aborta un rebase con conflictos (ver «Conflictos»). Después,
+`git reset` para vaciar el stage (no toca los ficheros). Después, para cada grupo, en orden:
 
 1. Solo en el modo `simple`, crear el issue con la descripción del grupo como título y la
    descripción del issue aprobada en la tabla:
@@ -202,7 +205,8 @@ Primero `git reset` para vaciar el stage (no toca los ficheros). Después, para 
    `gh label create <tipo>`. En GitLab no hace falta, `glab` la crea si no existe.
 
    El número `nnn` se saca de la URL que devuelve (GitHub: `.../issues/nnn`; GitLab:
-   `.../-/work_items/nnn` o `.../-/issues/nnn`) y se apunta para cerrarlo en la Fase 5.
+   `.../-/work_items/nnn` o `.../-/issues/nnn`) y se apunta para cerrarlo en la Fase 5 (o para
+   borrarlo si en la Fase 4 el usuario aborta, ver «Conflictos»).
 
    Si la CLI falla por autenticación o permisos, **se para sin hacer el commit** y se remite al
    usuario a lo que dice «Plataforma: GitHub o GitLab».
@@ -229,10 +233,46 @@ git rebase origin/<rama>
 git push origin <rama>
 ```
 
-Si el rebase da conflictos, **se para y se avisa** al usuario con los ficheros en conflicto, sin
-resolverlos ni abortar el rebase. En el modo `simple` se le dice también qué issues quedan
-abiertos: cuando haya resuelto los conflictos, `git rebase --continue` y el push, se cierran como
-dice la Fase 5.
+Si el rebase da conflictos, ver «Conflictos».
+
+### Conflictos
+
+Si el rebase da conflictos el skill **no se para**: los resuelve un subagente y el usuario decide
+cómo seguir. El rebase se queda a medias hasta que el usuario elige. Se hace así:
+
+1. **Lanzar el subagente.** Se lee [`agentes/resolver-conflictos.md`](agentes/resolver-conflictos.md)
+   (en la carpeta de este skill) y se lanza un subagente con ese texto entero como prompt, más al
+   final los datos de la operación: la carpeta (ruta absoluta de la carpeta donde se está), la
+   operación (`rebase`), qué se está juntando (los commits de la rama y `origin/<rama>`, y el
+   commit que se está aplicando) y, en el modo `simple`, los números de los issues de esos commits.
+   Modelo: **Opus si está disponible** (en Claude Code, `model: "opus"` en la herramienta `Agent`);
+   si no (por ejemplo en OpenCode), el que haya.
+2. **Enseñar la tabla.** Se le enseña al usuario lo que devuelve el subagente: la tabla con cómo se
+   ha resuelto cada trozo, el resultado de las comprobaciones y lo que no se haya podido resolver.
+   Se le dice que el `rebase` está a medias y qué hará cada opción de las de abajo. Mientras
+   decide, puede mirar los ficheros resueltos en su editor.
+3. **Preguntar** (con `AskUserQuestion` o lo que haya): **Continuar**, **Abortar** o **Cambiar
+   algo**.
+   - **Cambiar algo**: se lanza un subagente **nuevo**, con el mismo prompt y los mismos datos más
+     lo que ha pedido el usuario y la tabla anterior, y se vuelve al paso 2.
+   - **Continuar**: el agente principal hace `git add` de los ficheros resueltos y termina el
+     rebase (ver la tabla). Si el siguiente commit vuelve a dar conflictos, se vuelve al paso 1
+     (tabla y pregunta en cada parada). Después sigue con lo que faltaba: el push y, en el modo
+     `simple`, la Fase 5.
+   - **Abortar**: se aborta el rebase y se deshace lo que ha hecho el skill (ver la tabla). Se
+     resume cómo queda todo.
+
+Solo el agente principal toca el estado de git: el subagente únicamente edita ficheros.
+
+| Modo | Continuar | Abortar |
+|---|---|---|
+| `simple` | `git rebase --continue` hasta acabar, `git push origin <rama>` y Fase 5 (cerrar los issues) | `git rebase --abort`; `git reset --mixed <HEAD apuntado antes de la Fase 3>` (los cambios vuelven a quedar sin commitear); **borrar** los issues creados en la Fase 3 (GitHub: `gh issue delete <nnn> --yes`; GitLab: `glab issue delete <nnn>`) y, si no deja (permisos), cerrarlos como no hechos (GitHub: `gh issue close <nnn> --reason "not planned"`; GitLab: `glab issue close <nnn>`) avisando de que no se han podido borrar |
+| `completo` | `git rebase --continue` hasta acabar y `git push origin <rama>` | `git rebase --abort`; `git reset --mixed <HEAD apuntado antes de la Fase 3>` (los cambios vuelven a quedar sin commitear). No hay issues que deshacer |
+
+Si el push de después de continuar vuelve a fallar, **se para y se avisa** al usuario con el error,
+sin reintentar; en el modo `simple` se le dice también qué issues quedan abiertos.
+
+**Nunca** se hace `--force` ni `--force-with-lease`.
 
 ## Fase 5 — Cerrar los issues
 
@@ -253,4 +293,8 @@ glab issue close <nnn>
 ## Al terminar
 
 Se resume al usuario cada commit (`hash` y mensaje), con su issue en el modo `simple`, y si el
-push necesitó rebase.
+push necesitó rebase. Si hubo conflictos, también cuáles (los ficheros), cómo se resolvieron (qué se
+conservó de cada lado y qué se perdió, si algo), si el usuario pidió cambios y cuántas veces, y el
+resultado de las comprobaciones del subagente. Si el usuario abortó, se dice que los cambios han
+vuelto a quedar sin commitear, que no se ha hecho el push y, en el modo `simple`, si los issues se
+han borrado o (si no se pudo) se han cerrado como no hechos.
