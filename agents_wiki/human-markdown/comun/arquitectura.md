@@ -78,7 +78,7 @@ skill no salen de los comandos:
 - **Las peticiones.** Al recibir una petición cambia solo lo afectado de `spec.md` y ejecuta `build`;
   no marca nada como revisado, porque eso solo lo hace la persona.
 
-El skill vive en el kit, en `skills/global/`, y `agent-kit-install.sh` lo enlaza en
+El skill vive en el kit, en `skills/global/`, y el instalador del kit (`bin/agent-kit-install.py`) lo enlaza en
 `~/.claude/skills` como los demás globales. Llama al CLI con la orden `human-markdown`, no por una
 ruta, así que funciona desde cualquier carpeta de trabajo y en cualquier ordenador (ver
 [Cómo se instala y se compila](#cómo-se-instala-y-se-compila)).
@@ -97,13 +97,28 @@ descarga nada (ADR-01 de [comun/ADR.md](ADR.md)).
   la rama principal cambios de `back/` o `front/`, compila lo que está en el índice y mete `app/` en
   el mismo commit. En las demás ramas no hace nada. No se lanza en un `git pull` ni en un
   `git rebase`: si después de uno `app/` se queda atrás, se lanza `compilar-app` a mano y se commitea.
-- **Instalación.** `agent-kit-install.sh` (salvo con `--sin-human-markdown`) enlaza en `~/.local/bin`
-  el lanzador [`bin/human-markdown`](/human-markdown/bin/human-markdown), pone el hook `pre-commit` en
-  el kit y avisa si falta `node` 20 o `herdr`. Para actualizar basta `git pull`. Un servidor ya
-  arrancado sigue con el back que cargó hasta su `stop`.
+- **Instalación.** El instalador del kit (`bin/agent-kit-install.py`) solo instala human-markdown si se
+  lanza con `--con-human-markdown`: enlaza en `~/.local/bin` el lanzador
+  [`bin/human-markdown`](/human-markdown/bin/human-markdown), pone el hook `pre-commit` en el kit y
+  avisa si falta `node` 20 o `herdr`. Una vez instalado (su lanzador en `~/.local/bin` apunta al kit)
+  se sigue actualizando solo cada vez que se lanza el instalador, también con `--solo-global` y desde
+  el hook `post-merge` tras un `git pull`, sin repetir `--con-human-markdown`. Un proyecto que usa
+  human-markdown lo lleva en `"logongas/agent-kit".aplicaciones` de su `agents.config.json`:
+  `--con-human-markdown` lo añade ahí al lanzar el instalador en el proyecto, y al clonar el proyecto
+  en otra máquina el instalador lo vuelve a instalar solo, sin `--con-human-markdown`. Para quitarlo
+  del proyecto se edita el JSON a mano. Para actualizar basta `git pull`. Un servidor ya arrancado
+  sigue con el back que cargó hasta su `stop`.
 - **Lanzador.** `human-markdown <comando> ...` es `node <app>/back/dist/cli.js <comando> ...`. Con
   `HUMAN_MARKDOWN_APP=<kit>/human-markdown` usa lo compilado en las carpetas de desarrollo
   (`back/dist` y `back/public`, que no están en git).
+- **En Windows.** Funciona igual que en Linux, con Git for Windows. El instalador deja el comando
+  en `%USERPROFILE%\.local\bin` (que añade al `Path` de usuario) de dos maneras: `human-markdown.cmd`,
+  que hace `node "<kit>\human-markdown\app\back\dist\cli.js" %*` y es el que se usa desde PowerShell
+  y `cmd`, y el enlace `human-markdown` al lanzador del kit, para Git Bash. El `.cmd` se escribe en
+  `bin/agent-kit-install.py` y se rehace si cambia. En Windows `start` lanza el servidor sin
+  ventana de consola y el back reintenta el renombrado de la
+  [escritura atómica](../back/glosario.md) (ver [Comandos](../back/cli.md) y
+  [Arquitectura del back](../back/arquitectura.md)).
 
 ## Cómo se genera `spec.json`
 

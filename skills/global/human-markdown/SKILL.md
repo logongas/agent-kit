@@ -15,6 +15,8 @@ concreto. Cada petición te llega a ti como un prompt que empieza por `[human-ma
 - `spec.json` también guarda lo que hace la persona (lo revisado, los pendientes, las posiciones). `build` lo conserva;
   por eso no se borra ni se edita.
 
+Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
+
 ## Escribir `spec.md`
 
 `spec.md` no es markdown libre: es markdown con **bloques con tipo** (```` ```entidad ````, ```` ```accion ````,
@@ -43,6 +45,9 @@ human-markdown <comando> ...
 ```
 
 Si dice que no encuentra la orden o que no está la app, la persona tiene que lanzar `agent-kit-install.sh --solo-global`.
+En Windows, `agent-kit-install` deja la orden `human-markdown` como `human-markdown.cmd` (en
+`%USERPROFILE%\.local\bin`) y como enlace para Git Bash; se instala con `agent-kit-install --con-human-markdown`
+(en Linux, `agent-kit-install.sh --con-human-markdown`).
 Necesita `node` 20 o posterior y `herdr`.
 
 ## Tu panel de herdr

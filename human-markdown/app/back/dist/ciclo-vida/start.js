@@ -108,6 +108,7 @@ async function lanzar(servidor) {
     try {
         hijo = spawn(process.execPath, argumentos, {
             detached: true,
+            windowsHide: true,
             stdio: ['ignore', salida, salida],
             env: process.env,
         });

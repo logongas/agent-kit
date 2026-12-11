@@ -90,10 +90,11 @@ URL (`http://127.0.0.1:<puerto>/`) por `stdout` y sale con 0. El token no se imp
   «Espera»).
 - **Lanzamiento.** Ejecuta `main.js` con los argumentos del servidor (la configuración de arranque
   de [Arquitectura del back](arquitectura.md)): `--spec` y `--port` siempre, y `--panel`, `--front` y
-  `--token` solo si se le dieron, con las rutas ya absolutas. `detached` y `unref`, con el entorno
-  de `start` y su salida estándar y de error en `.human-markdown.log` junto al `spec.json` (se
-  sobrescribe en cada arranque). No genera ningún token: el servidor genera el suyo, salvo que se
-  le diera `--token`.
+  `--token` solo si se le dieron, con las rutas ya absolutas. `detached`, `unref` y
+  `windowsHide: true` (en Windows, sin él el servidor abriría una ventana de consola que la persona
+  tendría que dejar abierta; en Linux no tiene efecto), con el entorno de `start` y su salida
+  estándar y de error en `.human-markdown.log` junto al `spec.json` (se sobrescribe en cada
+  arranque). No genera ningún token: el servidor genera el suyo, salvo que se le diera `--token`.
 - **Espera.** Hasta 10 s a que `GET /` (público, sin cabeceras) responda 200. Eso prueba que el
   servidor escucha y sirve el front, no que lea el `spec.json`. Si el proceso termina antes, o no
   responde a tiempo, lo mata, enseña las últimas 20 líneas del log (con el motivo, por ejemplo que

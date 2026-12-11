@@ -173,6 +173,7 @@ async function lanzar(servidor: ArgumentosServidor): Promise<number | string> {
   try {
     hijo = spawn(process.execPath, argumentos, {
       detached: true,
+      windowsHide: true,
       stdio: ['ignore', salida, salida],
       env: process.env,
     });

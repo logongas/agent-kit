@@ -310,7 +310,8 @@ llama `cli.ts` y que corren **fuera** del servidor, en el proceso del comando.
 - **`start.ts`**: `start(opciones)` comprueba, lanza `dist/main.js` desacoplado con la
   configuración de arranque como argumentos (`--spec`, `--port`, y `--panel`, `--front` y `--token`
   solo si se le dieron; rutas absolutas) y escribe el estado cuando `GET /` responde. El entorno del
-  servidor es el de `start`, sin variables propias de la app. No comprueba el agente: lo hace el
+  servidor es el de `start`, sin variables propias de la app, y en Windows sale sin ventana de
+  consola (`windowsHide`, ver [Comandos](cli.md)). No comprueba el agente: lo hace el
   servidor al arrancar. Reutiliza `esquemaPuerto`, `PUERTO_POR_DEFECTO` y `FRONT_POR_DEFECTO` de la
   configuración.
 - **`stop.ts`**: `stop(opciones)` para el PID del estado (`SIGTERM`, y `SIGKILL` si no termina) y
@@ -344,8 +345,12 @@ back, con `VistaService`):
 
 - **`escribirAtomico(ruta, texto)`** (`src/common/escritura-atomica.ts`): ver
   [Escritura atómica](glosario.md). Escribe un temporal en la misma carpeta y lo renombra sobre
-  `ruta`; si algo falla borra el temporal y `ruta` queda como estaba. `textoJson(valor)` da el texto
-  con el que se escribe todo JSON (2 espacios y salto de línea final).
+  `ruta`; si algo falla borra el temporal y `ruta` queda como estaba. En Windows el `rename` falla un
+  momento con `EPERM`, `EBUSY` o `EACCES` si un antivirus o un lector tiene `ruta` abierta, así que
+  ante esos tres errores se reintenta hasta 10 veces, esperando 50 ms × intento (50, 100, 150…), y
+  luego se lanza el error; cualquier otro error se lanza al momento. Su tercer parámetro
+  (`rename` y `esperar` sustituibles) existe solo para probar el reintento.
+  `textoJson(valor)` da el texto con el que se escribe todo JSON (2 espacios y salto de línea final).
 - **`conLock(rutaSpec, fn, opciones?)`** (`src/common/lock.ts`): ver [Lock](glosario.md). Ejecuta
   `fn` con el fichero `<rutaSpec>.lock` en exclusiva.
   - Lo crea con la bandera `wx` y el PID de quien lo tiene dentro, y lo borra al acabar `fn`,
