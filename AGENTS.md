@@ -19,6 +19,10 @@ bin/
 └── test_agent_kit_install.py   → tests del instalador (python3 -m unittest)
 software-factory/   → la Software Factory (ver software-factory/README.md)
 human-markdown/     → la app del skill global human-markdown (ver human-markdown/README.md)
+README.md           → uso de los skills y flujo de trabajo (para quien usa el kit)
+INSTALACION.md      → instalación del kit, instalador, Windows y agents.config.json
+SOFTWARE-FACTORY.md → la Software Factory contada para quien usa el kit
+HUMAN-MARKDOWN.md   → human-markdown contado para quien usa el kit
 ```
 
 Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos. Un skill es una carpeta con su `SKILL.md`; un agente es un fichero `.md` (el `AGENTS.md` de una carpeta es su documentación, no un agente). Si un grupo está en las dos carpetas, el instalador lo pregunta una sola vez e instala sus skills y sus agentes.

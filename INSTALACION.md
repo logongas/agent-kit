@@ -1,0 +1,172 @@
+# Instalación del kit
+
+Cómo instalar agent-kit en tu máquina y en tus proyectos. Para saber cómo se usan los skills, mira el [README](README.md).
+
+agent-kit son skills y herramientas para los agentes de IA ([Claude Code](https://claude.com/claude-code) y [OpenCode](https://opencode.ai)).
+
+Los skills y los agentes se organizan en grupos (`global`, `java`, `angular`, `nestjs`…) y se **enlazan** con enlaces simbólicos en los proyectos: si editas un skill en el kit, se ve al momento en todos los proyectos que lo usan. OpenCode lee `~/.claude/skills` y `.claude/skills`, así que no hay que configurar nada para los skills.
+
+## Instalación (una vez por máquina)
+
+Descarga el kit y ejecuta el instalador:
+
+```bash
+git clone https://github.com/logongas/agent-kit.git
+cd agent-kit
+./bin/agent-kit-install.sh
+```
+
+`agent-kit-install.sh` solo busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `agent-kit-install.py` con los mismos argumentos; en Windows lo hace `agent-kit-install.ps1`.
+
+La primera vez que se ejecuta, el instalador:
+
+- Enlaza los skills globales en `~/.claude/skills` y los agentes globales en `~/.claude/agents`, e instala lo que necesiten en el ordenador (por ejemplo `playwright-cli`).
+- Se añade a sí mismo al `PATH` (enlace en `~/.local/bin`), así que a partir de ahí lo puedes lanzar desde cualquier carpeta con `agent-kit-install.sh`. Si hace falta, abre una terminal nueva.
+- Solo si se lo pides, instala la [Software Factory](SOFTWARE-FACTORY.md) (`--con-factory`, comando `software-factory`; más detalle en [software-factory/README.md](software-factory/README.md)) y [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown`, que usa el skill global del mismo nombre; más detalle en [human-markdown/README.md](human-markdown/README.md)). Una vez instaladas se siguen actualizando solas cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-factory` o `--con-human-markdown`.
+- Instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los skills globales solos.
+
+En los proyectos no hace falta volver a lanzar nada cuando editas un skill. Solo tienes que volver a lanzar el instalador en un proyecto cuando se añade o se borra un skill o agente de alguno de sus grupos.
+
+## Windows
+
+Todo el kit funciona en Windows menos la Software Factory (si está pedida, con `--con-factory` o en el config, se avisa, no se instala y se quita del config).
+
+- **Requisitos:**
+  - Git for Windows (da Git Bash).
+  - Modo de desarrollador (Configuración → Sistema → Para programadores), para crear enlaces simbólicos.
+  - Python 3.8 o posterior.
+  - node 20 o posterior, solo si usas human-markdown.
+- **Clonar**, con enlaces simbólicos y rutas largas (`human-markdown/app` lleva miles de ficheros en `node_modules`):
+
+  ```powershell
+  git clone -c core.symlinks=true -c core.longpaths=true https://github.com/logongas/agent-kit.git
+  ```
+
+- **Instalar** (una vez por máquina):
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File <kit>\bin\agent-kit-install.ps1 --solo-global
+  ```
+
+  `agent-kit-install.ps1` busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `agent-kit-install.py`. Antes de hacer nada, el instalador comprueba que se pueden crear enlaces simbólicos y que el kit tiene `core.symlinks=true` (y que sus enlaces son enlaces); si no, te explica cómo arreglarlo y para. Solo avisa si falta `core.longpaths`.
+- **Comandos:** quedan en `%USERPROFILE%\.local\bin`: `agent-kit-install.cmd` y `human-markdown.cmd` (este solo si instalas human-markdown), para PowerShell y cmd, más los enlaces `agent-kit-install.sh` y `human-markdown` para Git Bash. Esa carpeta se añade al `Path` del usuario (`HKCU\Environment`), así que abre una terminal nueva. No se toca `~/.bashrc`.
+- **Skills:** sus órdenes son de bash y van con la herramienta Bash de Claude Code (Git Bash), no con PowerShell. Cada skill con órdenes bash lo dice al principio. Los hooks de git del kit (`post-merge`, `pre-commit`) los lanza Git for Windows con su `sh`.
+- **Python:** las órdenes de los skills buscan `python3`, `python` o `py`. `.gitattributes` fuerza LF en todo el repositorio (menos `human-markdown/app`) para que los scripts de bash no lleguen con CRLF.
+
+## Uso en un proyecto
+
+Desde la carpeta del proyecto:
+
+```bash
+agent-kit-install.sh                               # pregunta grupos y agents.config.json
+agent-kit-install.sh --grupos java                 # sin preguntar los grupos
+agent-kit-install.sh --grupos ""                   # quita los grupos del proyecto
+agent-kit-install.sh --no-config                   # no crea agents.config.json
+agent-kit-install.sh --con-factory                 # instala también la Software Factory
+agent-kit-install.sh --con-human-markdown          # instala también human-markdown
+agent-kit-install.sh --solo-global                 # solo actualiza ~/.claude/skills y ~/.claude/agents
+```
+
+- `--con-factory`: instala también la [Software Factory](SOFTWARE-FACTORY.md). Solo en Linux x86_64.
+- `--con-human-markdown`: instala también [human-markdown](HUMAN-MARKDOWN.md).
+- `--solo-global`: no toca ningún proyecto; ni lee ni escribe el `agents.config.json`.
+
+Cada vez que se lanza, el instalador:
+
+1. Sincroniza `~/.claude/skills` con `skills/global/` y `~/.claude/agents` con `agents/global/`: añade los nuevos y quita los enlaces a los que ya no existen.
+2. En el proyecto:
+   - Si no tiene `agents.config.json`, pregunta sus valores y lo crea (repositorio, rama principal, carpeta de la wiki y de los planes; ver [más abajo](#agentsconfigjson)). Si ya lo tiene, no lo toca. Va antes del menú para que un proyecto nuevo guarde sus grupos en la misma ejecución.
+   - Instala las aplicaciones del config, las de `--con-*` y las ya instaladas en la máquina.
+   - Enlaza en `./.claude/skills` y `./.claude/agents` los grupos elegidos (los del config marcados en el menú) y quita los enlaces de los grupos no elegidos.
+   - Añade los enlaces a `.git/info/exclude`, para que no entren en el git del proyecto.
+   - Guarda los grupos elegidos y las aplicaciones en `agents.config.json`.
+3. Si hay `agents.config.json`, crea las carpetas de la wiki (con un `index.md` inicial) y de los planes (con un `.gitkeep`) que dice, si no existen.
+
+Al enlazar un skill o agente, lanza su `<nombre>.instalar.py` si lo tiene (ver [Estructura](#estructura-del-repositorio)).
+
+### El menú de grupos
+
+Los grupos se eligen en un menú de texto, igual en todos los sistemas: una lista numerada con los grupos marcados (`N) [x] grupo — 3 skills, 1 agente`). Escribes los números de los que quieres, separados por espacios; Intro deja los marcados como están y `-` no deja ninguno.
+
+Los grupos salen marcados según el `agents.config.json` del proyecto (clave `"logongas/agent-kit"`, ver abajo); los enlaces ya hechos no cuentan, así que un proyecto sin la clave sale todo desmarcado.
+
+Sin terminal no pregunta: con `--grupos` instala esos; sin `--grupos` instala exactamente los del config. Si el proyecto no tiene `agents.config.json`, sin terminal y sin `--grupos` no toca lo enlazado y avisa.
+
+### Qué enlaces toca
+
+Solo toca enlaces que apuntan al kit: una carpeta o fichero real, o un enlace a otro sitio, con el mismo nombre se deja como está y se avisa.
+
+## `agents.config.json`
+
+Los skills necesitan en la raíz del proyecto un `agents.config.json` con, al menos, estos valores:
+
+```json
+{
+    "repositorio": "gitlab",
+    "ramaPrincipalDesarrollo": "develop",
+    "wiki": "agents_wiki",
+    "planes": "agents_plans",
+    "logongas/agent-kit": {
+        "grupos": ["java", "angular"],
+        "aplicaciones": ["human-markdown"]
+    }
+}
+```
+
+- `repositorio`: `"github"` o `"gitlab"`.
+- `ramaPrincipalDesarrollo`: rama donde acaba el trabajo y de la que salen las de los issues.
+- `wiki`: carpeta de la wiki del proyecto.
+- `planes`: carpeta de los planes.
+- `logongas/agent-kit`: lo que el proyecto lleva del kit, para el instalador (los skills no la leen). Es opcional.
+  - `grupos`: los grupos del proyecto (`java`, `angular`, `nestjs`...).
+  - `aplicaciones`: `human-markdown` y/o `software-factory`.
+
+El instalador propone como valores por defecto la plataforma que dice la URL de `origin`, `develop`, `agents_wiki` y `agents_plans`, que son también los que usan los skills si falta una entrada. El fichero se commitea en el proyecto.
+
+Las claves de la raíz tienen que seguir en una línea cada una (`"clave": "valor"`), porque `human-markdown/bin/pre-commit` y `software-factory/bin/software-factory` las leen con `sed`. El instalador reescribe el JSON con el módulo `json` (4 espacios, mismo orden de claves, la clave nueva al final) solo si algo cambia. Si el JSON no es válido, avisa y para sin tocar nada.
+
+### Wiki y planes
+
+La wiki es una carpeta normal de Markdown que empieza solo con un `index.md` con el título, que crea el instalador: no hay plantilla. Cómo se lee y cómo se escribe lo dice el skill global `k-wiki`. Los planes los escriben y aplican `do-plan` y `do-plan-aplicar`. En los dos, una ruta con `/` inicial parte de la raíz del repositorio.
+
+### Qué lleva el proyecto
+
+Los enlaces de los grupos no se suben a git (van en `.git/info/exclude`, porque apuntan a rutas de cada máquina), así que el instalador guarda en el `agents.config.json` del proyecto (que sí se commitea) qué grupos y aplicaciones lleva, en la clave `"logongas/agent-kit"`:
+
+```json
+"logongas/agent-kit": {
+    "grupos": ["java", "angular"],
+    "aplicaciones": ["human-markdown"]
+}
+```
+
+Al clonar el proyecto en otra máquina, basta lanzar `agent-kit-install.sh`: propone esos grupos marcados e instala esas aplicaciones. Sin terminal (o desde un script) instala directamente lo del config, y sin `agents.config.json` y sin `--grupos` no toca lo enlazado y avisa.
+
+Se rellena sola: al acabar, el instalador guarda los grupos elegidos (en el menú o con `--grupos`) y las aplicaciones que ya tenía el config más las de `--con-factory` / `--con-human-markdown`. Las aplicaciones solo instaladas en la máquina no se añaden. No hay opción para quitar una aplicación: se quita editando el JSON a mano. Con `--no-config` y sin fichero, no se guarda nada. Si la Software Factory está pedida (config o `--con-factory`) en una máquina que no la admite (Windows o Linux que no es x86_64), se avisa, no se instala y se quita del config. `--solo-global` no lee ni escribe el config.
+
+## Estructura del repositorio
+
+```
+skills/
+├── global/     → enlazados en ~/.claude/skills (todos los proyectos)
+├── java/       → enlazados en ./.claude/skills del proyecto que los elija
+├── angular/
+└── nestjs/
+agents/
+└── global/     → enlazados en ~/.claude/agents (todos los proyectos)
+bin/
+├── agent-kit-install.py    → el instalador (Python 3.8+, sin dependencias)
+├── agent-kit-install.sh    → lanzador en Linux: busca python y lanza el .py
+├── agent-kit-install.ps1   → lanzador en Windows (PowerShell)
+└── test_agent_kit_install.py   → tests del instalador (python3 -m unittest)
+software-factory/   → la Software Factory (ver software-factory/README.md)
+human-markdown/     → la app del skill global human-markdown (ver human-markdown/README.md)
+```
+
+### Añadir un grupo, un skill o un agente
+
+- Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos. Si un grupo está en las dos carpetas, el instalador lo pregunta una sola vez e instala sus skills y sus agentes.
+- Un skill es una carpeta con su `SKILL.md`; un agente es un fichero `.md` (el `AGENTS.md` de una carpeta es su documentación, no un agente).
+- Skills y agentes se **enlazan** (enlace simbólico), así que si editas uno en el kit, se ve en todos los proyectos al momento.
+- Si un skill o agente necesita algo instalado en el ordenador, se pone a su lado un `<nombre>.instalar.py` (por ejemplo `skills/global/playwright-cli.instalar.py`). El instalador lo lanza, con el mismo python con el que corre él, cada vez que enlaza ese skill o agente, así que tiene que comprobar si ya está instalado y no hacer nada en ese caso. Si falla, avisa y sigue.
+- Tras añadir o borrar un skill o agente de un grupo, vuelve a lanzar el instalador en los proyectos que lo usan.

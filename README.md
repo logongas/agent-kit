@@ -1,93 +1,188 @@
 # agent-kit
 
-Skills y herramientas para los agentes de IA ([Claude Code](https://claude.com/claude-code) y [OpenCode](https://opencode.ai)).
+Skills para los agentes de IA ([Claude Code](https://claude.com/claude-code) y [OpenCode](https://opencode.ai)) que te dan un flujo de trabajo completo con issues, git, planes y wiki: creas un issue, planificas con el agente, aplicas el plan, corriges lo que haga falta y cierras el issue, con la wiki aprendiendo de tus correcciones.
 
-Los skills y los agentes se organizan en grupos (`global`, `java`, `angular`, `nestjs`…) y se **enlazan** con enlaces simbólicos en los proyectos: si se edita un skill aquí, se ve al momento en todos los proyectos que lo usan.
+Este README cuenta cómo usar los skills. Cómo instalar el kit y qué hace el instalador está en [`INSTALACION.md`](INSTALACION.md).
 
 ## Instalación
 
-Descarga el kit y ejecuta el instalador:
+Una vez por máquina:
 
 ```bash
-git clone https://github.com/logongas/agent-kit.git
-cd agent-kit
-./bin/agent-kit-install.sh
+git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
+ln -s ~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh ~/bin/agent-kit-install.sh
+agent-kit-install.sh --solo-global
 ```
 
-La primera vez que se ejecuta, el instalador:
-
-- Enlaza los skills globales en `~/.claude/skills` y los agentes globales en `~/.claude/agents`, e instala lo que necesiten en el ordenador (por ejemplo `playwright-cli`).
-- Se añade a sí mismo al `PATH` (enlace en `~/.local/bin`), así que a partir de ahí se puede lanzar desde cualquier carpeta con `agent-kit-install.sh`. Si hace falta, abre una terminal nueva.
-- Solo si se piden, instala la [Software Factory](software-factory/README.md) (`--con-factory`, comando `software-factory`) y [human-markdown](human-markdown/README.md) (`--con-human-markdown`, comando `human-markdown`, que usa el skill global del mismo nombre). Una vez instaladas se siguen actualizando solas cada vez que se lanza el instalador, también desde el hook `post-merge`.
-- Instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los skills globales solos.
-
-### Windows
-
-Todo funciona menos la Software Factory (se avisa, no se instala y se quita del config).
-
-- **Requisitos:** Git for Windows, Modo de desarrollador (Configuración → Sistema → Para programadores), Python 3.8+ y, solo para human-markdown, node 20+.
-- **Clonar:** `git clone -c core.symlinks=true -c core.longpaths=true https://github.com/logongas/agent-kit.git`
-- **Instalar:** `powershell -ExecutionPolicy Bypass -File <kit>\bin\agent-kit-install.ps1 --solo-global`
-- **Comandos:** quedan en `%USERPROFILE%\.local\bin` (`agent-kit-install.cmd`, `human-markdown.cmd` y los enlaces `agent-kit-install.sh` / `human-markdown` para Git Bash), que se añade al `Path` del usuario: abre una terminal nueva.
-- **Skills:** sus órdenes son de bash y van con la herramienta Bash de Claude Code (Git Bash), no con PowerShell.
-
-## Uso en un proyecto
-
-Desde la carpeta del proyecto:
+Y en la carpeta de cada proyecto donde quieras usar los skills:
 
 ```bash
-agent-kit-install.sh                               # pregunta grupos y agents.config.json
-agent-kit-install.sh --grupos java                 # sin preguntar los grupos
-agent-kit-install.sh --grupos ""                   # quita los grupos del proyecto
-agent-kit-install.sh --no-config                   # no crea agents.config.json
-agent-kit-install.sh --con-factory                 # instala también la Software Factory
-agent-kit-install.sh --con-human-markdown          # instala también human-markdown
-agent-kit-install.sh --solo-global                 # solo actualiza ~/.claude/skills y ~/.claude/agents
+agent-kit-install.sh
 ```
 
-Cada vez que se lanza, el instalador:
+Windows, las opciones del instalador y el fichero `agents.config.json` están en [`INSTALACION.md`](INSTALACION.md).
 
-1. Sincroniza `~/.claude/skills` con `skills/global/` y `~/.claude/agents` con `agents/global/`.
-2. Si el proyecto no tiene `agents.config.json`, pregunta sus valores y lo crea (repositorio, rama principal, carpeta de la wiki y de los planes).
-3. Enlaza en `./.claude/skills` y `./.claude/agents` los grupos elegidos y los añade a `.git/info/exclude`, para que no entren en el git del proyecto.
-4. Guarda los grupos y las aplicaciones del proyecto en su `agents.config.json`.
-5. Crea las carpetas de la wiki y de los planes si no existen.
+## El día a día
 
-Los grupos se eligen en un menú de texto: una lista numerada con los grupos marcados, y se escriben los números de los que se quieren, separados por espacios (Intro deja los marcados; `-` no deja ninguno). Salen marcados los grupos del `agents.config.json` del proyecto, no los ya enlazados.
+Cada tarea sigue este ciclo. Un issue puede dar varias vueltas (plan, aplicar, corregir) antes de cerrarse, y al cerrarlo empiezas otro.
 
-### Qué lleva el proyecto
-
-Los enlaces no se suben a git, así que el instalador guarda en el `agents.config.json` del proyecto (que sí se commitea) qué grupos y aplicaciones lleva, en la clave `"logongas/agent-kit"`:
-
-```json
-"logongas/agent-kit": {
-    "grupos": ["java", "angular"],
-    "aplicaciones": ["human-markdown"]
-}
+```mermaid
+flowchart TD
+    A["1. /do-git-issue-create (carpeta principal, en develop)"] --> B["2. Abrir Claude en el worktree"]
+    B --> C["3. /do-plan (Opus)"]
+    C --> D["4. /do-plan-aplicar (sesión nueva, Sonnet)"]
+    D --> E["5. /do-git-commit"]
+    E --> F["6. Revisar y corregir el código a mano"]
+    F --> G["7. /do-wiki-update y /do-git-commit"]
+    G --> H{"¿Le falta algo al issue?"}
+    H -->|"Sí, otra vuelta"| U["8. /do-git-update (si necesitas lo nuevo de develop)"]
+    U --> C
+    H -->|"No"| I["9. /do-git-issue-close nnn (carpeta principal)"]
+    I -->|"Otra tarea: issue nuevo"| A
 ```
 
-Al clonar el proyecto en otra máquina, basta lanzar `agent-kit-install.sh`: propone esos grupos marcados e instala esas aplicaciones. Sin terminal (o desde un script) instala directamente lo del config, y sin `agents.config.json` y sin `--grupos` no toca lo enlazado y avisa.
+1. **Empieza una tarea.** En la carpeta principal del proyecto, en la rama `develop`: `/do-git-issue-create "Crear la pantalla de login"`. Crea el issue, la rama `issue_nnn_...` y un worktree en `../<repo>-wt-issue_nnn_...`.
+2. **Abre Claude en el worktree.** Todo lo que sigue, hasta cerrar el issue, se hace allí.
+3. **Planifica con Opus.** `/do-plan ...` te va preguntando lo que no sabe y deja un `tareas.md` con checks. Si la tarea es grande, encadena planes: especificación, análisis, diseño y tareas.
+4. **Aplica en una sesión nueva y con Sonnet.** `/do-plan-aplicar` hace las tareas, te ofrece abrir agent-progress y, al acabar, actualiza la wiki.
+5. **Commitea lo que ha hecho el agente.** `/do-git-commit`. Se commitea antes de corregir para que el paso 7 vea solo tus cambios.
+6. **Revisa y corrige el código a mano.**
+7. **Que la wiki aprenda de tus correcciones.** `/do-wiki-update` (solo ve tus correcciones, porque lo del agente ya está commiteado) y después `/do-git-commit`.
+8. **Si al issue le falta algo**, vuelve al paso 3 con otro plan. Si `develop` ha avanzado y necesitas lo nuevo, antes lanza `/do-git-update`.
+9. **Termina en la carpeta principal.** `/do-git-issue-close 34`: un solo commit en `develop`, issue cerrado, y worktree y rama borrados. Y vuelta al paso 1 con la tarea siguiente.
+10. **Atajo para cambios pequeños.** Trabaja directamente en `develop`, en la carpeta principal, y lanza `/do-git-commit`: crea un issue por cada cambio, los commitea, hace push y los cierra.
 
-Se rellena sola con lo que se elige (menú o `--grupos`) y con `--con-factory` / `--con-human-markdown`. Para quitar una aplicación hay que editar el JSON a mano. La Software Factory en una máquina que no la admite se avisa, no se instala y se quita del config. `--solo-global` no lee ni escribe el config.
+## Git
 
-Solo toca enlaces que apuntan al kit: una carpeta o fichero real o un enlace a otro sitio con el mismo nombre se deja como está y se avisa.
+Skills: [`do-git-issue-create`](skills/global/do-git-issue-create/SKILL.md), [`do-git-update`](skills/global/do-git-update/SKILL.md), [`do-git-commit`](skills/global/do-git-commit/SKILL.md) y [`do-git-issue-close`](skills/global/do-git-issue-close/SKILL.md).
 
-## Estructura
+Requisitos: `gh` (GitHub) o `glab` (GitLab) con la sesión iniciada (`gh auth login` o `glab auth login`; `do-git-update` no lo necesita) y la rama de desarrollo, que sale de `ramaPrincipalDesarrollo` en `agents.config.json` (por defecto `develop`; ver [`INSTALACION.md`](INSTALACION.md#agentsconfigjson)).
 
+Los cuatro te enseñan lo que van a hacer y esperan tu OK antes de tocar nada. Si hay conflictos, los resuelve un subagente, te enseña una tabla de cómo lo ha hecho y te pregunta si continúas, abortas o cambias algo.
+
+### `/do-git-issue-create "<descripción>"`
+
+```text
+/do-git-issue-create "Hay que crear una nueva pantalla de login"
 ```
-skills/
-├── global/     → enlazados en ~/.claude/skills (todos los proyectos)
-├── java/       → enlazados en ./.claude/skills del proyecto que los elija
-├── angular/
-└── nestjs/
-agents/
-└── global/     → enlazados en ~/.claude/agents (todos los proyectos)
-bin/
-├── agent-kit-install.py    → el instalador (Python 3.8+)
-├── agent-kit-install.sh    → lanzador en Linux
-└── agent-kit-install.ps1   → lanzador en Windows (PowerShell)
-software-factory/   → la Software Factory
-human-markdown/     → la app del skill global human-markdown
+
+- Se lanza en la **carpeta principal**, en la rama de desarrollo. Desde otra rama o desde un worktree se para.
+- Te enseña el issue (título, problema y solución, y tipo) y la rama y el worktree que creará, y espera tu OK.
+- Crea el issue, la rama `issue_<nnn>_<título_acortado>` y el worktree `../<repo>-wt-issue_<nnn>_<título_acortado>`, hace `npm ci` en él y sube la rama a `origin`.
+- Si tenías cambios sin commitear en la carpeta principal, los guarda y te los vuelve a poner al acabar.
+- El título del issue acabará siendo el mensaje del commit final, así que redacta bien la descripción.
+
+### `/do-git-commit`
+
+```text
+/do-git-commit
+/do-git-commit solo lo del exportador, es un fix
 ```
 
-Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos (se pregunta una sola vez); un skill es una carpeta con su `SKILL.md` y un agente, un fichero `.md`. Si un skill o agente necesita algo instalado en el ordenador, se pone a su lado un `<nombre>.instalar.py`, que el instalador lanza al enlazarlo. Tras añadir o borrar un skill o agente de un grupo, vuelve a lanzar el instalador en los proyectos que lo usan.
+- Agrupa los cambios pendientes por funcionalidad o arreglo y te enseña una tabla con un commit por fila. Puedes decirle qué quieres commitear.
+- **En el worktree de un issue** (o en una rama con número): hace los commits con solo la descripción, sin tipo ni número, y el push de la rama. **Nunca crea issues**. Es lo que usas en el paso 5 y en el 7.
+- **En la carpeta principal, en `develop`** (el atajo): crea un issue por cada grupo, hace los commits `<tipo>(#nnn):<título>`, el push y cierra los issues.
+- Si el push falla, hace `fetch` y `rebase` sobre `origin`.
+
+### `/do-git-update`
+
+```text
+/do-git-update
+```
+
+- Trae a la rama actual lo último de `develop` y hace push de la rama.
+- **En el worktree de un issue** lo hace con un merge normal, así los conflictos se resuelven en la rama del issue y no en `develop`. En la carpeta principal, en `develop`, hace un rebase.
+- Exige que no haya nada pendiente de commitear: lanza antes `/do-git-commit`.
+
+### `/do-git-issue-close [nnn]`
+
+```text
+/do-git-issue-close 34
+```
+
+- Se lanza en la **carpeta principal**, en `develop`. Sin número, te enseña los issues con worktree abierto y te pregunta cuál.
+- La rama del issue tiene que estar toda commiteada.
+- Junta todos los commits de la rama en uno solo en `develop` (`<tipo>(#nnn):<título del issue>`), hace push, cierra el issue y borra el worktree y la rama (también en `origin`). Los commits intermedios del issue desaparecen.
+- Si `develop` ha avanzado, lo trae antes a la rama del issue. Si tenías cambios sin commitear en la carpeta principal, los guarda y los recupera al acabar.
+
+## Planes
+
+Skills: [`do-plan`](skills/global/do-plan/SKILL.md), [`do-plan-aplicar`](skills/global/do-plan-aplicar/SKILL.md) y [`do-agent-progress`](skills/global/do-agent-progress/SKILL.md).
+
+Los planes quedan en la carpeta `agents_plans/` del proyecto, una subcarpeta por tarea: `AAAAMMDD-HHMMSS-n-slug/`, donde `n` es el número del issue si estás en su rama (y `0` si no). Se commitean con el resto del proyecto.
+
+### `/do-plan [tema]`
+
+```text
+/do-plan exportar el listado de alumnos a CSV
+```
+
+- Se lanza con **Opus** (si no lo usas, te lo dice y te pregunta). Es solo lectura: investiga, te pregunta todo lo que no sabe y no toca nada que no sea el plan.
+- Al empezar te pregunta si continúa el último plan o es uno nuevo. Los planes se **encadenan**: especificación, análisis, diseño y tareas, cada uno parte del anterior. Para algo pequeño basta un `tareas.md`.
+- El plan acaba con tareas con check (`- [ ]`). Si son muchas, te propone repartirlas en **fases** (`tareas-001.md`, `tareas-002.md`...), cada una dejando el proyecto funcionando.
+- Solo guarda el plan cuando le dices que sí. También sirve para pensar un tema sin guardar nada.
+- **Después de planificar, abre una sesión nueva** para aplicarlo: la sesión de `/do-plan` sigue en solo lectura hasta que se cierra.
+
+### `/do-plan-aplicar [plan]`
+
+```text
+/do-plan-aplicar
+```
+
+- Se lanza en una **sesión nueva** y con **Sonnet** (si no, te lo dice y te pregunta).
+- Sin argumento propone el último plan sin aplicar y te pregunta si es ese; con argumento puedes darle la ruta, la carpeta o el slug.
+- Hace cada tarea en un subagente y la marca con `✅` si sale bien o con `❌` si sale mal. Con un `❌` se para y no hace nada más. Para seguir, arregla lo que falla y deja la tarea otra vez en `- [ ]`.
+- Con fases, las aplica todas seguidas y actualiza la wiki al acabar cada una. Si no hay fases, la wiki se actualiza al final.
+- Al acabar bien deja un `<plan>.aplicado.json` junto al plan y ya no te lo vuelve a proponer.
+- **No commitea**: eso lo haces tú con `/do-git-commit`.
+
+### `/do-agent-progress [plan]`
+
+```text
+/do-agent-progress
+```
+
+- `/do-plan-aplicar` te ofrece abrirlo; también puedes lanzarlo tú.
+- Abre en una ventana de terminal nueva las barras de progreso del plan y de cada fase, y la tarea que se está haciendo. Solo lee los planes, no cambia nada.
+- Sales de la ventana con `q`.
+- Si usas herdr, además te avisa cuando el agente está bloqueado o parado.
+
+## Wiki
+
+Skills: [`do-wiki-update`](skills/global/do-wiki-update/SKILL.md) y [`k-wiki`](skills/global/k-wiki/SKILL.md).
+
+### `/do-wiki-update [commit | rango | ruta]`
+
+```text
+/do-wiki-update
+/do-wiki-update HEAD~3..HEAD
+```
+
+- Úsalo cuando, tras aplicar un plan, modificas a mano el código que escribió el agente. De cada corrección saca la regla general y la escribe en la wiki, para que el agente no repita el error.
+- Sin argumento mira los cambios sin commitear (por eso se commitea lo del agente antes de corregirlo). También acepta un commit, un rango o una ruta.
+- Te pregunta cuando no ve el motivo de una corrección.
+- No cambia el código ni commitea: te lista el código que incumple la regla nueva, y el commit lo haces tú con `/do-git-commit`.
+
+### `k-wiki`
+
+No tienes que hacer nada con él: lo usa el agente solo, cuando necesita leer la wiki del proyecto o escribir en ella.
+
+## Herramientas por tecnología
+
+No son parte del flujo de trabajo, sino herramientas: skills de terceros para usar una tecnología concreta. Se instalan en un proyecto con `agent-kit-install.sh --grupos ...` (ver [`INSTALACION.md`](INSTALACION.md)). A medida que los agentes mejoran, dejan de hacer falta.
+
+| Grupo | Skills | Instalar |
+|---|---|---|
+| [`java`](skills/java) | `java-spring-framework` | `agent-kit-install.sh --grupos java` |
+| [`angular`](skills/angular) | `angular-developer`, `angular-material-developer` | `agent-kit-install.sh --grupos angular` |
+| [`nestjs`](skills/nestjs) | `nestjs`, `nestjs-auth`, `nestjs-data`, `nestjs-feature`, `nestjs-production`, `nestjs-testing` | `agent-kit-install.sh --grupos nestjs` |
+
+También hay herramientas de Playwright, que están en todos los proyectos sin pedirlas:
+
+- [`playwright-cli`](skills/global/playwright-cli/SKILL.md): skill para que el agente maneje un navegador, pruebe páginas web y trabaje con tests de Playwright.
+- Tres agentes: [`playwright-test-planner`](agents/global/playwright-test-planner.md) (crea un plan de pruebas de una web), [`playwright-test-generator`](agents/global/playwright-test-generator.md) (genera los tests) y [`playwright-test-healer`](agents/global/playwright-test-healer.md) (depura y arregla los tests que fallan). Necesitan Playwright instalado en el proyecto.
+
+## Aplicaciones
+
+- **Software Factory**: lleva los issues que apruebas hasta fusionarlos, con un agente por issue. Solo en Linux x86_64. Mira [`SOFTWARE-FACTORY.md`](SOFTWARE-FACTORY.md).
+- **human-markdown**: app en el navegador para revisar las especificaciones que escribe el agente y pedirle cambios. Mira [`HUMAN-MARKDOWN.md`](HUMAN-MARKDOWN.md).
