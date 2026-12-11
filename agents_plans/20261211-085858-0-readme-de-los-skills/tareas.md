@@ -27,7 +27,7 @@ Se quiere que el README sea la guía de uso del alumno: qué hace cada skill, cu
   - `do-plan [tema]`: con Opus (si no, pregunta). Solo lectura (un hook impide modificar nada que no sea el plan). Pregunta todo lo que no sabe y, al acabar, pregunta si guarda el plan. Lo deja en `agents_plans/AAAAMMDD-HHMMSS-n-slug/` (`n` = número del issue si se está en su rama, `0` si no). Los planes se pueden encadenar (especificación → análisis → diseño → tareas) y las tareas llevan checks `- [ ]`; si son muchas, se reparten en fases (`tareas-001.md`...). También sirve solo para pensar. **El hook sigue activo el resto de la sesión: para aplicar hay que abrir una sesión nueva.**
   - `do-plan-aplicar [plan]`: con Sonnet (si no, pregunta). Sin argumento propone el último plan sin aplicar. Hace cada tarea en un subagente y la marca ✅ o ❌; un ❌ lo para todo. Al acabar actualiza la wiki y deja `<plan>.aplicado.json` (el plan ya no se vuelve a proponer). **No commitea.** Al empezar ofrece abrir agent-progress.
   - `do-agent-progress [plan]`: abre en otra ventana de terminal barras de progreso del plan y de cada fase y la tarea actual; se sale con `q`. Solo lee. Con herdr avisa además si el agente está bloqueado o parado. Necesita Python (Rich lo instala el lanzador la primera vez).
-  - `do-wiki-update [commit | rango | ruta]`: sin argumento mira los cambios sin commitear. Para cuando el programador ha modificado el código que escribió el agente: saca de cada corrección la regla general y la escribe en la wiki para que el agente no repita el error. No toca el código ni commitea; lista el código que incumple la regla nueva.
+  - `do-wiki-update`: mira los cambios sin commitear. Para cuando el programador ha modificado el código que escribió el agente: saca de cada corrección la regla general y la escribe en la wiki para que el agente no repita el error. No toca el código ni commitea; lista el código que incumple la regla nueva.
   - `k-wiki`: lo carga el agente solo cuando necesita leer o escribir la wiki. El alumno no tiene que hacer nada con él.
 - Grupos del proyecto (`skills/<grupo>/`): `java` (`java-spring-framework`), `angular` (`angular-developer`, `angular-material-developer`), `nestjs` (`nestjs`, `nestjs-auth`, `nestjs-data`, `nestjs-feature`, `nestjs-production`, `nestjs-testing`). Globales de herramienta: skill `playwright-cli` y agentes `playwright-test-generator`, `playwright-test-healer`, `playwright-test-planner` (`agents/global/`).
 
@@ -68,7 +68,7 @@ Se quiere que el README sea la guía de uso del alumno: qué hace cada skill, cu
 - La Software Factory y human-markdown tienen cada una su fichero nuevo en la raíz (`SOFTWARE-FACTORY.md`, `HUMAN-MARKDOWN.md`), contado para el alumno y enlazando a su README técnico, que no se toca. Se nombran al final del README.
 - Se escribe para el alumno que lo usa: tuteo, uso y no funcionamiento.
 - Orden del README: flujo primero, luego git, planes, wiki, herramientas por tecnología y aplicaciones.
-- En el flujo, **se commitea lo del agente antes de corregirlo**, para que `/do-wiki-update` sin argumento vea solo las correcciones del alumno. Los commits intermedios desaparecen con el squash al cerrar el issue.
+- En el flujo, **se commitea lo del agente antes de corregirlo**, para que `/do-wiki-update` vea solo las correcciones del alumno. Los commits intermedios desaparecen con el squash al cerrar el issue.
 - Un issue puede llevar varias vueltas plan → aplicar → commit → corregir → wiki → commit.
 - El flujo principal es con issue y worktree; el modo sin issue previo (en `develop`, `/do-git-commit` crea y cierra los issues) sale como atajo para cambios pequeños.
 - Por defecto un plan de tareas con checks por vuelta; la cadena especificación → análisis → diseño → tareas, si la tarea es grande.
@@ -92,7 +92,7 @@ Nada.
 - Enlazar sin más a los README de `software-factory/` y `human-markdown/`, sin fichero nuevo: el usuario quiere un fichero propio para cada una.
 - Un fichero común para las dos aplicaciones: el usuario prefiere uno por cada una.
 - Ficheros nuevos dentro de cada carpeta (`software-factory/USO.md`...): van en la raíz, junto al README.
-- Aplicar, corregir y usar `/do-wiki-update <rango>` sin commit intermedio: más difícil para un alumno.
+- Aplicar, corregir y usar `/do-wiki-update` sin commit intermedio: más difícil para un alumno.
 - Una sola vuelta (un plan) por issue.
 - Diagrama ASCII o solo pasos: se elige mermaid, que pintan GitHub y GitLab.
 - Explicar en el README qué es la wiki (carpetas, ADR, glosario).

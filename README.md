@@ -151,15 +151,10 @@ Los planes quedan en la carpeta `agents_plans/` del proyecto, una subcarpeta por
 
 Skills: [`do-wiki-update`](skills/global/do-wiki-update/SKILL.md) y [`k-wiki`](skills/global/k-wiki/SKILL.md).
 
-### `/do-wiki-update [commit | rango | ruta]`
-
-```text
-/do-wiki-update
-/do-wiki-update HEAD~3..HEAD
-```
+### `/do-wiki-update`
 
 - Úsalo cuando, tras aplicar un plan, modificas a mano el código que escribió el agente. De cada corrección saca la regla general y la escribe en la wiki, para que el agente no repita el error.
-- Sin argumento mira los cambios sin commitear (por eso se commitea lo del agente antes de corregirlo). También acepta un commit, un rango o una ruta.
+- Mira los cambios sin commitear (por eso se commitea lo del agente antes de corregirlo).
 - Te pregunta cuando no ve el motivo de una corrección.
 - No cambia el código ni commitea: te lista el código que incumple la regla nueva, y el commit lo haces tú con `/do-git-commit`.
 
