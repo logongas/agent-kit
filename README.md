@@ -28,6 +28,20 @@ Cada tarea sigue este ciclo. Un issue puede dar varias vueltas (plan, aplicar, c
 
 ![El ciclo de un issue](img/ciclo-issue.png)
 
+```mermaid
+flowchart TD
+    A["1. /do-git-issue-create (carpeta principal, en develop)"] --> B["2. Abrir Claude en el worktree"]
+    B --> C["3. /do-plan (Opus)"]
+    C --> D["4. /do-plan-aplicar (sesión nueva, Sonnet)"]
+    D --> E["5. /do-git-commit"]
+    E --> F["6. Revisar y corregir el código a mano"]
+    F --> G["7. /do-wiki-update y /do-git-commit"]
+    G --> H{"¿Le falta algo al issue?"}
+    H -->|"Sí, otra vuelta"| U["8. /do-git-update (si necesitas lo nuevo de develop)"]
+    U --> C
+    H -->|"No"| I["9. /do-git-issue-close nnn (carpeta principal)"]
+```
+
 1. **Empieza una tarea.** En la carpeta principal del proyecto, en la rama `develop`: `/do-git-issue-create "Crear la pantalla de login"`. Crea el issue, la rama `issue_nnn_...` y un worktree en `../<repo>-wt-issue_nnn_...`.
 2. **Abre Claude en el worktree.** Todo lo que sigue, hasta cerrar el issue, se hace allí.
 3. **Planifica con Opus.** `/do-plan ...` te va preguntando lo que no sabe y deja un `tareas.md` con checks. Si la tarea es grande, encadena planes: especificación, análisis, diseño y tareas.

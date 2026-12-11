@@ -1,19 +1,11 @@
 {
   "ancho": 2200,
   "alto_columnas": 280,
-  "realimentacion": [
-    {
-      "desde": 5,
-      "hasta": 2,
-      "texto": "Hay que mejorar el código: otro plan, aplicarlo y volver a revisar"
-    },
-    {
-      "desde": 6,
-      "hasta": 1,
-      "texto": "Siguiente tarea: el ciclo se repite con cada issue",
-      "arriba": true
-    }
-  ],
+  "realimentacion": {
+    "desde": 5,
+    "hasta": 2,
+    "texto": "Hay que mejorar el código: otro plan, aplicarlo y volver a revisar"
+  },
   "fases": [
     {
       "titulo": "Empezar",
