@@ -18,6 +18,8 @@ va en una clase propia y no en el servicio que orquesta» sí.
 **Antes de nada, cargar el skill `k-wiki`**: dice dónde está la wiki, cómo se organiza y cómo se
 escribe, y este skill no lo repite. Todo lo que se escriba sigue sus reglas.
 
+Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
+
 ## 1. Reunir los cambios
 
 - **Sin argumento**: los cambios sin commitear, indexados o no, y los ficheros nuevos sin seguir.

@@ -21,16 +21,26 @@ fuente; con `/` inicial, la ruta parte de la raíz del repositorio).
 de la raíz del repositorio (por defecto `agents_plans` y `agents_wiki`). Las da
 `planes.py carpetas`.
 
+Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
+
 Para buscar planes se usa el script de apoyo de `/do-plan`, desde la carpeta en
-la que se arrancó Claude (la misma que usa `/do-plan`):
+la que se arrancó Claude (la misma que usa `/do-plan`). La primera línea elige
+el python: el primero de `python3`, `python` y `py` que arranque (en Windows
+`python3` puede no existir o ser el falso de la Store). Cada llamada a Bash es
+un shell nuevo y no recuerda `$py`, así que **cada orden con `planes.py` lleva
+delante esa línea `py=...`, en la misma llamada** (las demás referencias a
+`planes.py` de este skill, como `planes.py cadena <plan>`, se lanzan igual):
 
 ```bash
-python3 "$HOME/.claude/skills/do-plan/planes.py" hojas [carpeta]
-python3 "$HOME/.claude/skills/do-plan/planes.py" cadena <ruta-del-plan>
-python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
-python3 "$HOME/.claude/skills/do-plan/planes.py" sesion-inicio <ruta-del-plan>
-python3 "$HOME/.claude/skills/do-plan/planes.py" sesion-fin <ruta-del-plan> [--aplicado]
+py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; break; }; done)"
+"$py" "$HOME/.claude/skills/do-plan/planes.py" hojas [carpeta]
+"$py" "$HOME/.claude/skills/do-plan/planes.py" cadena <ruta-del-plan>
+"$py" "$HOME/.claude/skills/do-plan/planes.py" carpetas
+"$py" "$HOME/.claude/skills/do-plan/planes.py" sesion-inicio <ruta-del-plan>
+"$py" "$HOME/.claude/skills/do-plan/planes.py" sesion-fin <ruta-del-plan> [--aplicado]
 ```
+
+(Cada una es una orden aparte, con su línea `py=...` delante.)
 
 - `hojas`: los planes que ningún otro nombra en su `sources` (las **hojas**: el
   último plan de cada rama), del modificado más recientemente al más antiguo.

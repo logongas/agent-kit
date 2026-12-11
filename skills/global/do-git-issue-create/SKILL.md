@@ -14,6 +14,8 @@ issue, rama y worktree) y cómo encajan `do-git-commit`, `do-git-issue-create` y
 está en [`funcionamiento.md`](funcionamiento.md), en esta misma carpeta. **En caso de duda, se lee
 ese fichero.**
 
+Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
+
 ## Plataforma: GitHub o GitLab
 
 El skill vale para repositorios de GitHub y de GitLab. Cuál es se decide así:
@@ -208,7 +210,7 @@ nada. El issue ya creado se deja como está y se le dice su número.
 El worktree solo trae lo que está en git. Para poder trabajar en él:
 
 1. Dependencias de npm: en cada carpeta del worktree con un `package-lock.json` versionado
-   (`git ls-files '*package-lock.json'`), `npm ci`, con Node 24 (antes, `nvm alias default 24`, como dice `CLAUDE.md`).
+   (`git ls-files '*package-lock.json'`), `npm ci`, con Node 24 (si existe `nvm` (Linux), antes `nvm alias default 24`, como dice `CLAUDE.md`; si no (Windows o sin nvm), comprobar con `node -v` que es la 24 y, si no lo es, avisar y seguir).
 2. Si la carpeta principal tiene `.claude/settings.local.json` (los permisos locales de Claude
    Code, que no se versionan), se copia a la misma ruta del worktree.
 

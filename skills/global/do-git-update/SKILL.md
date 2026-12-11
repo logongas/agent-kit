@@ -18,6 +18,8 @@ La forma de trabajar del usuario y cómo encajan este skill y `do-git-commit`, `
 `do-git-issue-close` está en [`funcionamiento.md`](funcionamiento.md), en esta misma carpeta. **En
 caso de duda, se lee ese fichero.**
 
+Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
+
 ## Por qué son distintos
 
 - **Rama de issue → merge.** La rama del issue ya está subida a `origin` y sus commits no se pueden

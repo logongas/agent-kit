@@ -10,6 +10,8 @@ entienda qué hace, cómo está construido y por qué, sin tener que deducirlo d
 carpeta normal de Markdown en castellano. La fuente de todo lo que se escribe en ella es el código
 del proyecto.
 
+Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
+
 ## Dónde está
 
 La carpeta de la wiki es la entrada `wiki` del `agents.config.json` de la raíz del repositorio; si

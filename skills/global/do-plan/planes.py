@@ -97,12 +97,27 @@ import subprocess
 import sys
 from datetime import datetime
 
+# Salida en UTF-8 y con \n en cualquier sistema (en Windows sería la página de códigos local y \r\n).
+for _flujo in (sys.stdout, sys.stderr):
+    if hasattr(_flujo, "reconfigure"):
+        _flujo.reconfigure(encoding="utf-8", newline="\n")
+
 # Nombre de la carpeta de un proyecto: AAAAMMDD-HHMMSS-n-slug (o el antiguo AAAA-MM-DD-slug).
 CARPETA = r"(\d{8}-\d{6}-\d+|\d{4}-\d{2}-\d{2})-[a-z0-9]+(-[a-z0-9]+)*"
 PROYECTO = re.compile("^" + CARPETA + "$")
 RAMA_ISSUE = re.compile(r"^issue_(\d+)_")
 RESOURCE = re.compile(r"^\s*(?:-\s*)?resource\s*:\s*(.*)$")
 URL = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def rel(ruta):
+    """La ruta relativa a la carpeta actual, siempre con «/». Si no se puede (otra
+    unidad en Windows), la ruta tal cual."""
+    try:
+        ruta = os.path.relpath(ruta)
+    except ValueError:
+        pass
+    return ruta.replace(os.sep, "/")
 
 
 def sin_comillas(valor):
@@ -250,9 +265,9 @@ def nombrados(proyecto):
 
 def linea(ruta, fecha=None):
     if fecha is not None:
-        return "\t".join([os.path.relpath(ruta), fecha, "", ""])
+        return "\t".join([rel(ruta), fecha, "", ""])
     fecha = datetime.fromtimestamp(os.path.getmtime(ruta)).strftime("%Y-%m-%d %H:%M")
-    return "\t".join([os.path.relpath(ruta), fecha,
+    return "\t".join([rel(ruta), fecha,
                       titulo(ruta), cabecera(ruta).get("description", "")])
 
 
@@ -293,7 +308,7 @@ def cadena(ruta):
             return
         vistos.add(r)
         if not os.path.isfile(r):
-            print(f"Aviso: sources apunta a {os.path.relpath(r)}, que no existe",
+            print(f"Aviso: sources apunta a {rel(r)}, que no existe",
                   file=sys.stderr)
             orden.append((r, "FALTA"))
             return
@@ -326,7 +341,7 @@ def nueva(slug):
     nombre = f"{datetime.now():%Y%m%d-%H%M%S}-{numero_issue()}-{slug}"
     if not PROYECTO.match(nombre):
         sys.exit(f"Slug no válido: {slug} (minúsculas, cifras y guiones, sin tildes)")
-    print(config("planes", raiz_repositorio()) + "/" + nombre)
+    print(config("planes", raiz_repositorio()).replace(os.sep, "/") + "/" + nombre)
 
 
 def rutas_aplicado(ruta):
@@ -337,7 +352,7 @@ def rutas_aplicado(ruta):
     ruta = os.path.abspath(ruta)
     carpeta, nombre = os.path.split(ruta)
     if not nombre.endswith(".md") or not PROYECTO.match(os.path.basename(carpeta)) or es_parte(ruta):
-        sys.exit(f"{os.path.relpath(ruta)} no es un plan (un .md de la raíz de la carpeta de un "
+        sys.exit(f"{rel(ruta)} no es un plan (un .md de la raíz de la carpeta de un "
                  "proyecto que no es una parte)")
     base = nombre[:-len(".md")]
     return (os.path.join(carpeta, f".{base}.aplicado.json"),
@@ -352,11 +367,11 @@ def leer_sesiones(fichero):
         with open(fichero, encoding="utf-8") as f:
             return json.load(f)["sesiones"]
     except (OSError, ValueError, KeyError, TypeError) as e:
-        sys.exit(f"No se puede leer {os.path.relpath(fichero)}: {e}")
+        sys.exit(f"No se puede leer {rel(fichero)}: {e}")
 
 
 def escribir_json(fichero, datos):
-    with open(fichero, "w", encoding="utf-8") as f:
+    with open(fichero, "w", encoding="utf-8", newline="\n") as f:
         json.dump(datos, f, indent=2, ensure_ascii=False)
         f.write("\n")
 
@@ -376,7 +391,7 @@ def sesion_fin(ruta, aplicado):
     temporal, definitivo = rutas_aplicado(ruta)
     sesiones = leer_sesiones(temporal)
     if not sesiones or sesiones[-1].get("fin") is not None:
-        sys.exit(f"No hay ninguna sesión abierta de {os.path.relpath(ruta)}")
+        sys.exit(f"No hay ninguna sesión abierta de {rel(ruta)}")
     fin = ahora()
     inicio = datetime.fromisoformat(sesiones[-1]["inicio"])
     sesiones[-1]["fin"] = fin.isoformat()
@@ -402,7 +417,7 @@ if __name__ == "__main__":
         cadena(sys.argv[2])
     elif len(sys.argv) == 2 and sys.argv[1] == "carpetas":
         raiz = raiz_repositorio()
-        print(config("planes", raiz) + "\t" + config("wiki", raiz))
+        print((config("planes", raiz) + "\t" + config("wiki", raiz)).replace(os.sep, "/"))
     elif len(sys.argv) == 3 and sys.argv[1] == "nueva":
         nueva(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "sesion-inicio":

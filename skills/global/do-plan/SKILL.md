@@ -5,10 +5,10 @@ argument-hint: "[qué se quiere planificar o pensar]"
 disable-model-invocation: true
 hooks:
   PreToolUse:
-    - matcher: "Edit|Write|NotebookEdit|Bash"
+    - matcher: "Edit|Write|NotebookEdit|Bash|PowerShell"
       hooks:
         - type: command
-          command: "python3 \"$HOME/.claude/skills/do-plan/guardia.py\""
+          command: "bash \"${CLAUDE_SKILL_DIR}/guardia.sh\""
 ---
 
 # /do-plan [tema]
@@ -17,6 +17,8 @@ Sirve para dos cosas: **hacer un plan** (preparar algo que se hará después) o
 **simplemente pensar** (razonar sobre un tema, comparar opciones, entender un
 problema). El tema es lo que venga tras la orden; si no viene nada, preguntar
 qué se quiere planificar o pensar.
+
+Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
 
 ## Antes de nada: comprobar el modelo
 
@@ -42,8 +44,16 @@ Los planes y la documentación del proyecto están en dos carpetas, que salen de
 defecto `agents_wiki`). Para saber cuáles son:
 
 ```bash
-python3 "$HOME/.claude/skills/do-plan/planes.py" carpetas
+py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; break; }; done)"
+"$py" "$HOME/.claude/skills/do-plan/planes.py" carpetas
 ```
+
+La primera línea de ese bloque elige el python: el primero de `python3`,
+`python` y `py` que arranque (en Windows `python3` puede no existir o ser el
+falso de la Store). Cada llamada a Bash es un shell nuevo y no recuerda `$py`,
+así que **cada orden con `planes.py` lleva delante esa línea `py=...`, en la
+misma llamada**, tal cual está en los bloques de este skill. Las órdenes
+siguientes solo cambian lo que va detrás de `"$py"`.
 
 ## Regla de oro: solo lectura
 
@@ -113,7 +123,8 @@ proyecto viven en la misma carpeta (ver «Guardar el plan»).
   arrancó Claude:
 
   ```bash
-  python3 "$HOME/.claude/skills/do-plan/planes.py" hojas
+  py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; break; }; done)"
+  "$py" "$HOME/.claude/skills/do-plan/planes.py" hojas
   ```
 
   Da las **hojas** (los planes que ningún otro nombra en su `sources`), de la
@@ -134,7 +145,8 @@ proyecto viven en la misma carpeta (ver «Guardar el plan»).
 - **Leer entera la cadena por encima** antes de nada, con sus anexos:
 
   ```bash
-  python3 "$HOME/.claude/skills/do-plan/planes.py" cadena <planes>/20261122-174512-0-slug/analisis.md
+  py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; break; }; done)"
+  "$py" "$HOME/.claude/skills/do-plan/planes.py" cadena <planes>/20261122-174512-0-slug/analisis.md
   ```
 
   lista el plan y todos sus antecesores, del primero al pedido. Si un
@@ -218,7 +230,8 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   nombre de un proyecto nuevo lo da el script, que mira la hora y la rama:
 
   ```bash
-  python3 "$HOME/.claude/skills/do-plan/planes.py" nueva <slug>
+  py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; break; }; done)"
+  "$py" "$HOME/.claude/skills/do-plan/planes.py" nueva <slug>
   ```
 
   Se lanza al preguntar si se guarda (para decir la ruta exacta) y se usa esa

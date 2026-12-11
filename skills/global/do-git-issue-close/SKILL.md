@@ -15,6 +15,8 @@ issue, rama y worktree) y cómo encajan `do-git-commit`, `do-git-issue-create` y
 está en [`funcionamiento.md`](funcionamiento.md), en esta misma carpeta. **En caso de duda, se lee
 ese fichero.**
 
+Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
+
 ## Plataforma: GitHub o GitLab
 
 El skill vale para repositorios de GitHub y de GitLab. Cuál es se decide así:

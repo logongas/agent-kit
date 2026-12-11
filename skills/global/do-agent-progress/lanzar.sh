@@ -50,7 +50,7 @@ fi
 if [ "$en_herdr" = 1 ]; then
     command -v herdr >/dev/null && [ -n "${HERDR_PANE_ID:-}" ] || error "Este agente no está en herdr. $a_mano"
     panel="$(herdr pane split "$HERDR_PANE_ID" --direction down --ratio 0.7 --cwd "$(dirname "$fichero")" --no-focus |
-        python3 -c 'import json, sys; print(json.load(sys.stdin)["result"]["pane"]["pane_id"])')"
+        "$python" -c 'import json, sys; print(json.load(sys.stdin)["result"]["pane"]["pane_id"])')"
     herdr pane rename "$panel" agent-progress >/dev/null
     herdr pane run "$panel" "$(printf '%q ' "$app" "$fichero" "$@")" >/dev/null
     herdr pane wait-output "$panel" --match 'q para salir' --timeout 10000 >/dev/null 2>&1 || {

@@ -11,7 +11,7 @@ puede dejar abierta mientras el agente trabaja.
 
 Necesita Python 3 y Rich (`pip install -r requirements.txt`).
 
-Se le pasa el fichero principal de tareas del plan:
+Se le pasa el fichero principal de tareas del plan (en Windows, `python` o `py` en vez de `python3`):
 
 ```bash
 python3 progreso.py ruta/del/plan/tareas.md
@@ -25,7 +25,7 @@ Se sale con `q`.
 
 ## Si el agente se está ejecutando en herdr
 
-Se le puede pasar además el id del panel de herdr en el que está el agente:
+Se le puede pasar además el id del panel de herdr en el que está el agente (en Windows, `python` o `py`):
 
 ```bash
 python3 progreso.py --panel wZ:p1 ruta/del/plan/tareas.md

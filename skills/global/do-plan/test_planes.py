@@ -7,6 +7,7 @@ subprocess desde él, así que no toca nada fuera de ese directorio.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -71,7 +72,16 @@ class PlanesTest(unittest.TestCase):
     def hojas(self, *args):
         """Los nombres (carpeta/fichero) de las hojas que da `hojas`."""
         salida = self.ok("hojas", *args)
-        return sorted("/".join(l.split("\t")[0].split("/")[-2:]) for l in salida.splitlines())
+        return sorted(self.nombre(l.split("\t")[0], 2) for l in salida.splitlines())
+
+    @staticmethod
+    def nombre(ruta, niveles=1):
+        """Los últimos `niveles` componentes de la ruta, separados por «/»."""
+        partes = []
+        for _ in range(niveles):
+            ruta, ultimo = os.path.split(ruta)
+            partes.insert(0, ultimo)
+        return "/".join(partes)
 
     def marcar_aplicado(self, proyecto, nombre):
         base = nombre[:-len(".md")]
@@ -267,11 +277,200 @@ class PlanesTest(unittest.TestCase):
 
     def test_cadena_no_cambia(self):
         salida = self.ok("cadena", self.tareas())
-        nombres = [l.split("\t")[0].split("/")[-1] for l in salida.splitlines()]
+        nombres = [self.nombre(l.split("\t")[0]) for l in salida.splitlines()]
         self.assertEqual(nombres, ["especificacion.md", "diseno.md", "tareas.md", "tareas-001.md"])
 
     def test_carpetas(self):
         self.assertEqual(self.ok("carpetas").strip(), "agents_plans\tagents_wiki")
+
+
+    def test_las_rutas_salen_con_barra_normal(self):
+        for linea in self.ok("cadena", self.tareas()).splitlines():
+            self.assertNotIn("\\", linea.split("\t")[0])
+
+    def test_salida_en_utf8_y_con_lf(self):
+        self.escribir(PROYECTO_B, "unico.md", "Único ✅")
+        r = subprocess.run([sys.executable, "-I", PLANES_PY, "hojas"], cwd=self.repo,
+                           capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Único ✅".encode("utf-8"), r.stdout)
+        self.assertNotIn(b"\r", r.stdout)
+
+    def test_los_json_de_aplicado_llevan_lf(self):
+        self.ok("sesion-inicio", self.tareas())
+        with open(self.temporal(), "rb") as f:
+            self.assertNotIn(b"\r", f.read())
+        self.ok("sesion-fin", self.tareas(), "--aplicado")
+        with open(self.definitivo(), "rb") as f:
+            self.assertNotIn(b"\r", f.read())
+
+
+GUARDIA_DIR = os.path.dirname(os.path.abspath(__file__))
+GUARDIA_PY = os.path.join(GUARDIA_DIR, "guardia.py")
+GUARDIA_SH = os.path.join(GUARDIA_DIR, "guardia.sh")
+
+# Lanza guardia.es_plan con os.path de Windows (ntpath) y escribe los resultados en JSON.
+# Va en un subproceso: guardia.py cambia la codificación de stdout y stderr al importarse.
+SIMULAR_WINDOWS = r"""
+import json, ntpath, os, sys
+sys.path.insert(0, sys.argv[1])
+import guardia
+os.path = ntpath
+raiz = os.environ["CLAUDE_PROJECT_DIR"]
+print(json.dumps([guardia.es_plan(r, raiz, "agents_plans") for r in sys.argv[2:]]))
+"""
+
+PLAN_WIN = "20261211-003402-0-instalador"
+
+
+class GuardiaTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = os.path.realpath(self._tmp.name)
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
+        with open(os.path.join(self.repo, "agents.config.json"), "w", encoding="utf-8") as f:
+            json.dump({"planes": "agents_plans", "wiki": "agents_wiki"}, f)
+        self.plan = os.path.join(self.repo, "agents_plans", PLAN_WIN, "tareas.md")
+
+    def hook(self, herramienta, entrada, comando=None, stdin=None, entorno=None):
+        """Lanza guardia.py (por guardia.sh si comando es None) con la llamada dada."""
+        datos = stdin if stdin is not None else json.dumps(
+            {"tool_name": herramienta, "tool_input": entrada}, ensure_ascii=False).encode("utf-8")
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=self.repo)
+        env.update(entorno or {})
+        return subprocess.run(comando or [sys.executable, GUARDIA_PY], input=datos,
+                              cwd=self.repo, capture_output=True, env=env)
+
+    def permitido(self, herramienta, entrada):
+        r = self.hook(herramienta, entrada)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
+
+    def denegado(self, herramienta, entrada, texto=""):
+        r = self.hook(herramienta, entrada)
+        self.assertEqual(r.returncode, 2, f"{herramienta} {entrada} debería denegarse")
+        self.assertIn(texto, r.stderr.decode("utf-8"))
+
+    # Write y Edit
+
+    def test_write_en_un_plan_se_permite(self):
+        self.permitido("Write", {"file_path": self.plan})
+        self.permitido("Edit", {"file_path": os.path.join(
+            self.repo, "agents_plans", PLAN_WIN, "tareas", "anexo.md")})
+
+    def test_write_fuera_de_los_planes_se_deniega(self):
+        self.denegado("Write", {"file_path": "/tmp/x"})
+        self.denegado("Write", {"file_path": os.path.join(self.repo, "src", "a.py")})
+        self.denegado("Write", {})
+
+    def test_write_con_barras_invertidas_en_linux(self):
+        self.permitido("Write", {"file_path": f"agents_plans\\{PLAN_WIN}\\tareas.md"})
+        self.denegado("Write", {"file_path": f"agents_plans\\{PLAN_WIN}\\..\\..\\x.md"})
+
+    def test_write_con_punto_punto_se_deniega(self):
+        self.denegado("Write", {"file_path": f"agents_plans/{PLAN_WIN}/../../x.md"})
+        self.denegado("Write", {"file_path": "../x.md"})
+
+    # Rutas de Windows simuladas (os.path = ntpath)
+
+    def es_plan_windows(self, raiz, *rutas):
+        r = subprocess.run([sys.executable, "-I", "-c", SIMULAR_WINDOWS, GUARDIA_DIR, *rutas],
+                           cwd=self.repo, capture_output=True, text=True,
+                           env=dict(os.environ, CLAUDE_PROJECT_DIR=raiz))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_rutas_de_windows(self):
+        raiz = "C:\\Users\\ana\\proyecto"
+        casos = {
+            f"C:\\Users\\ana\\proyecto\\agents_plans\\{PLAN_WIN}\\tareas.md": True,
+            f"C:/Users/ana/proyecto/agents_plans/{PLAN_WIN}/tareas.md": True,
+            f"c:\\Users\\ana\\proyecto\\agents_plans\\{PLAN_WIN}\\tareas.md": True,
+            f"agents_plans\\{PLAN_WIN}\\tareas.md": True,
+            f"C:\\Users\\ana\\proyecto\\agents_plans\\{PLAN_WIN}\\tareas\\sub\\a.md": True,
+            "C:\\Users\\ana\\proyecto\\src\\x.py": False,
+            f"C:\\Users\\ana\\proyecto\\agents_plans\\..\\src\\x.py": False,
+            f"C:\\Users\\ana\\proyecto\\agents_plans\\{PLAN_WIN}\\..\\..\\x.md": False,
+            f"D:\\otro\\agents_plans\\{PLAN_WIN}\\tareas.md": False,  # otra unidad
+            f"C:\\Users\\ana\\proyecto\\agents_plans\\{PLAN_WIN}\\tareas.md.exe": False,
+        }
+        self.assertEqual(self.es_plan_windows(raiz, *casos), list(casos.values()))
+
+    # Bash y PowerShell
+
+    def test_bash_de_lectura_se_permite(self):
+        self.permitido("Bash", {"command": "ls agents_plans | head"})
+        self.permitido("Bash", {"command": "cat x 2>/dev/null"})
+        self.permitido("Bash", {"command": "cat x 2>NUL"})
+        self.permitido("Bash", {"command": "cat x >nul"})
+
+    def test_bash_que_escribe_se_deniega(self):
+        self.denegado("Bash", {"command": "echo hola > salida.txt"})
+        self.denegado("Bash", {"command": "rm -rf x"})
+        self.denegado("Bash", {"command": "git commit -m x"})
+        self.denegado("Bash", {"command": "echo hola > nul.txt"})
+
+    def test_notebookedit_se_deniega(self):
+        self.denegado("NotebookEdit", {})
+
+    def test_powershell_se_deniega_siempre(self):
+        for orden in ("Get-ChildItem", "Set-Content a.txt hola", "ls | Out-File x"):
+            self.denegado("PowerShell", {"command": orden},
+                          "durante /do-plan usa la herramienta Bash (Git Bash) para leer; "
+                          "no se modifica nada")
+
+    def test_json_no_valido_se_deniega(self):
+        r = self.hook("", {}, stdin=b"esto no es json")
+        self.assertEqual(r.returncode, 2)
+
+    def test_stdin_y_stderr_en_utf8(self):
+        r = self.hook("Write", {"file_path": os.path.join(self.repo, "ñandú ✅", "x.md")},
+                      entorno={"PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0", "LC_ALL": "C"})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("ñandú ✅".encode("utf-8"), r.stderr)
+
+    # guardia.sh
+
+    def carpeta_con(self, **programas):
+        """Una carpeta con enlaces a los programas dados (nombre=ruta): sirve de PATH."""
+        carpeta = tempfile.mkdtemp(dir=self.repo)
+        for nombre, destino in programas.items():
+            os.symlink(destino, os.path.join(carpeta, nombre))
+        return carpeta
+
+    def lanzar_sh(self, path, herramienta, entrada):
+        return self.hook(herramienta, entrada, comando=[shutil.which("bash"), GUARDIA_SH],
+                         entorno={"PATH": path})
+
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("dirname"), "hace falta bash")
+    def test_guardia_sh_sin_python_bloquea_con_2(self):
+        path = self.carpeta_con(dirname=shutil.which("dirname"))
+        r = self.lanzar_sh(path, "Write", {"file_path": self.plan})
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(r.stderr.decode("utf-8").strip(),
+                         "do-plan: falta python, se bloquea por seguridad")
+
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("dirname"), "hace falta bash")
+    def test_guardia_sh_con_python_pasa_el_stdin_a_la_guardia(self):
+        path = self.carpeta_con(dirname=shutil.which("dirname"), python3=sys.executable)
+        r = self.lanzar_sh(path, "Write", {"file_path": self.plan})
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
+        r = self.lanzar_sh(path, "Write", {"file_path": "/tmp/x"})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("modo solo lectura", r.stderr.decode("utf-8"))
+        r = self.lanzar_sh(path, "PowerShell", {"command": "ls"})
+        self.assertEqual(r.returncode, 2)
+
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("dirname"), "hace falta bash")
+    def test_guardia_sh_prueba_python_si_no_hay_python3(self):
+        path = self.carpeta_con(dirname=shutil.which("dirname"), python=sys.executable)
+        r = self.lanzar_sh(path, "Write", {"file_path": self.plan})
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
+
+    def test_guardia_sh_es_ejecutable_y_con_lf(self):
+        self.assertTrue(os.access(GUARDIA_SH, os.X_OK))
+        with open(GUARDIA_SH, "rb") as f:
+            self.assertNotIn(b"\r", f.read())
 
 
 if __name__ == "__main__":

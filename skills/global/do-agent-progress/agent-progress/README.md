@@ -15,6 +15,8 @@ La app vive en el skill global `do-agent-progress`. El skill
 
 ## Desde el código
 
+(En Windows, `python` o `py` en vez de `python3`.)
+
 ```bash
 python3 progreso.py ruta/tareas.md                  # refresca cada 10 s
 python3 progreso.py --refresco 3 ruta/tareas.md     # refresca cada 3 s
@@ -38,7 +40,7 @@ ficheros .md ──> extraer.py ──> JSON ──> pintar.py ──> terminal
                       └──── progreso.py (cada N s) ─────┘
 ```
 
-Cada parte también funciona por separado:
+Cada parte también funciona por separado (en Windows, `python` o `py`):
 
 ```bash
 python3 extraer.py ruta/tareas.md > datos.json

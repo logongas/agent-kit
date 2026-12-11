@@ -4,18 +4,21 @@
 Lo lanza Claude Code solo, desde el frontmatter de SKILL.md, mientras la skill
 está activa. Recibe por stdin el JSON de la llamada a la herramienta. Sale con
 código 2 (y el motivo en stderr) para denegarla y con 0 para dejarla pasar.
-Solo necesita python3, sin dependencias.
+Solo necesita python, sin dependencias. Lo lanza guardia.sh, que elige el python
+(python3, python o py) y, si no hay ninguno, bloquea con el código 2.
 
 - Edit, Write: solo sobre los planes de un proyecto
   (<planes>/AAAAMMDD-HHMMSS-n-slug/*.md) y sus anexos
   (<planes>/AAAAMMDD-HHMMSS-n-slug/<plan>/...). <planes> es la entrada «planes» del
   agents.config.json de la raíz del repositorio (por defecto agents_plans).
 - NotebookEdit: siempre denegado.
+- PowerShell: siempre denegado (en Windows se lee con la herramienta Bash).
 - Bash: deniega las órdenes que modifican ficheros o git y las que casen con
   alguna expresión regular de $CLAUDE_PROJECT_DIR/.claude/do-plan-prohibido.txt
   (una por línea; las líneas vacías y las que empiezan por # se ignoran). Ahí
   pone cada proyecto lo suyo, como los métodos de una API que escriben.
 """
+import io
 import json
 import os
 import re
@@ -45,16 +48,29 @@ RAIZ = raiz_repositorio(os.environ.get("CLAUDE_PROJECT_DIR") or None)
 PLANES = config("planes", RAIZ)
 
 
-def es_plan(ruta):
-    """Si la ruta (absoluta o relativa a la raíz) es un plan o un anexo de <planes>."""
-    if not ruta or "/../" in ruta or ruta.endswith("/.."):
+def es_plan(ruta, raiz=None, planes=None):
+    """Si la ruta (absoluta o relativa a la raíz) es un plan o un anexo de <planes>.
+    Vale con «/» y con «\\» (Windows): todo se normaliza a «/» antes de comprobar."""
+    raiz = RAIZ if raiz is None else raiz
+    planes = PLANES if planes is None else planes
+    if not ruta:
         return False
-    relativa = os.path.relpath(os.path.normpath(os.path.join(RAIZ, ruta)), RAIZ)
-    prefijo = PLANES + "/"
+    ruta = ruta.replace("\\", "/")
+    raiz = raiz.replace("\\", "/")
+    if "/../" in ruta or ruta.endswith("/..") or ruta.startswith("../") or ruta == "..":
+        return False
+    try:
+        relativa = os.path.relpath(os.path.normpath(os.path.join(raiz, ruta)), raiz)
+    except ValueError:  # otra unidad
+        return False
+    relativa = relativa.replace("\\", "/")
+    prefijo = planes.replace("\\", "/") + "/"
     return relativa.startswith(prefijo) and bool(PLAN.fullmatch(relativa[len(prefijo):]))
 
 
 def denegar(motivo):
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
     print(f"/do-plan está en modo solo lectura: {motivo}. "
           "No se modifica nada hasta que el usuario lo diga; "
           f"lo único que se puede escribir son los planes de {PLANES}/AAAAMMDD-HHMMSS-n-slug/ "
@@ -74,25 +90,35 @@ def prohibidos_del_proyecto():
             for l in lineas if l and not l.startswith("#")]
 
 
-datos = json.load(sys.stdin)
-herramienta = datos.get("tool_name", "")
-entrada = datos.get("tool_input", {}) or {}
+def main():
+    try:
+        datos = json.load(io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8"))
+    except ValueError:
+        denegar("no se entiende la llamada a la herramienta (el JSON de entrada no es válido)")
+    herramienta = datos.get("tool_name", "")
+    entrada = datos.get("tool_input", {}) or {}
 
-if herramienta in ("Edit", "Write"):
-    ruta = entrada.get("file_path", "")
-    if not es_plan(ruta):
-        denegar(f"{herramienta} sobre {ruta or '(sin ruta)'}")
-elif herramienta == "NotebookEdit":
-    denegar("NotebookEdit")
-elif herramienta == "Bash":
-    orden = entrada.get("command", "")
-    for patron, motivo in BASH_PROHIBIDO + prohibidos_del_proyecto():
-        if re.search(patron, orden):
-            denegar(motivo)
-    for m in REDIRECCION.finditer(orden):
-        destino = m.group(2)
-        if destino.startswith("&") or destino == "/dev/null":
-            continue
-        denegar(f"redirección a fichero ({m.group(0).strip()})")
+    if herramienta in ("Edit", "Write"):
+        ruta = entrada.get("file_path", "")
+        if not es_plan(ruta):
+            denegar(f"{herramienta} sobre {ruta or '(sin ruta)'}")
+    elif herramienta == "NotebookEdit":
+        denegar("NotebookEdit")
+    elif herramienta == "PowerShell":
+        denegar("durante /do-plan usa la herramienta Bash (Git Bash) para leer; no se modifica nada")
+    elif herramienta == "Bash":
+        orden = entrada.get("command", "")
+        for patron, motivo in BASH_PROHIBIDO + prohibidos_del_proyecto():
+            if re.search(patron, orden):
+                denegar(motivo)
+        for m in REDIRECCION.finditer(orden):
+            destino = m.group(2)
+            if destino.startswith("&") or destino.lower() in ("/dev/null", "nul"):
+                continue
+            denegar(f"redirección a fichero ({m.group(0).strip()})")
 
-sys.exit(0)
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()
