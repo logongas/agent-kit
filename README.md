@@ -123,14 +123,14 @@ Los planes quedan en la carpeta `agents_plans/` del proyecto, una subcarpeta por
 - Solo guarda el plan cuando le dices que sí. También sirve para pensar un tema sin guardar nada.
 - **Después de planificar, abre una sesión nueva** para aplicarlo: la sesión de `/do-plan` sigue en solo lectura hasta que se cierra.
 
-### `/do-plan-aplicar [plan]`
+### `/do-plan-aplicar`
 
 ```text
 /do-plan-aplicar
 ```
 
 - Se lanza en una **sesión nueva** y con **Sonnet** (si no, te lo dice y te pregunta).
-- Sin argumento propone el último plan sin aplicar y te pregunta si es ese; con argumento puedes darle la ruta, la carpeta o el slug.
+- Busca solo el último plan sin aplicar y te pregunta si es ese.
 - Hace cada tarea en un subagente y la marca con `✅` si sale bien o con `❌` si sale mal. Con un `❌` se para y no hace nada más. Para seguir, arregla lo que falla y deja la tarea otra vez en `- [ ]`.
 - Con fases, las aplica todas seguidas y actualiza la wiki al acabar cada una. Si no hay fases, la wiki se actualiza al final.
 - Al acabar bien deja un `<plan>.aplicado.json` junto al plan y ya no te lo vuelve a proponer.
