@@ -9,9 +9,9 @@ El skill `skills/global/playwright-cli` y los agentes `playwright-test-*` de est
 | `skills/global/playwright-cli/`         | Paquete npm `@playwright/cli`, carpeta `skills/playwright-cli/`                                  |
 | `agents/global/playwright-test-*.md`    | Generados con `playwright init-agents --loop=claude`, del `playwright` que trae `@playwright/cli` |
 
-El skill necesita el comando `playwright-cli` en el ordenador. Lo instala `skills/global/playwright-cli.instalar.sh`, que lanza `agent-kit-install.sh` cada vez que enlaza el skill. Si el comando ya existe, el script no hace nada.
+El skill necesita el comando `playwright-cli` en el ordenador. Lo instala `skills/global/playwright-cli.instalar.py`, que lanza `agent-kit-install.py` cada vez que enlaza el skill. Si el comando ya existe, el script no hace nada.
 
-Los agentes usan las herramientas del servidor MCP `playwright-test` (`npx playwright run-test-mcp-server`). Lo configura `playwright-test.instalar.sh` una sola vez para el usuario (`claude mcp add -s user`, en `~/.claude.json`), así que sirve en todos los proyectos sin `.mcp.json`. Los `playwright-test-*.instalar.sh` son enlaces a ese script, y el instalador lo lanza una sola vez. El servidor usa el Playwright del `node_modules` de cada proyecto: en un proyecto sin Playwright no arranca (Claude Code lo marca como fallido) y los agentes se quedan sin sus herramientas.
+Los agentes usan las herramientas del servidor MCP `playwright-test` (`npx playwright run-test-mcp-server`). Lo configura `playwright-test.instalar.py` una sola vez para el usuario (`claude mcp add -s user`, en `~/.claude.json`), así que sirve en todos los proyectos sin `.mcp.json`. Los `playwright-test-*.instalar.py` son enlaces a ese script, y el instalador lo lanza una sola vez. El servidor usa el Playwright del `node_modules` de cada proyecto: en un proyecto sin Playwright no arranca (Claude Code lo marca como fallido) y los agentes se quedan sin sus herramientas.
 
 ## Actualizar
 

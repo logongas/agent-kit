@@ -1,0 +1,1314 @@
+#!/usr/bin/env python3
+# agent-kit-install.py — instala el agent-kit con enlaces simbólicos.
+#
+# El kit tiene dos tipos de elementos, repartidos en grupos (global, java,
+# angular…) con el mismo nombre en las dos carpetas:
+#   - skills/<grupo>/<skill>/SKILL.md  → se enlaza la carpeta en .claude/skills
+#   - agents/<grupo>/<agente>.md        → se enlaza el fichero en .claude/agents
+#     (AGENTS.md no es un agente: es la documentación de la carpeta)
+#   - <grupo>/<nombre>.instalar.py (opcional) → lo que hay que instalar en el
+#     ordenador para que funcione el skill o agente <nombre> (ver requisitos())
+# Un grupo puede estar solo en una de las dos carpetas; si está en las dos,
+# se pregunta una sola vez y se instalan sus skills y sus agentes.
+#
+# 1. Siempre: enlaza el grupo global en ~/.claude/skills y ~/.claude/agents
+#    (y quita los enlaces del kit que ya no existen).
+# 2. En la carpeta desde la que se lanza (si no es $HOME ni el propio kit,
+#    donde avisa de que solo instala los globales): pregunta si instala
+#    los de proyecto y, si sí, qué grupos (java, angular…) enlazar en
+#    ./.claude/skills y ./.claude/agents.
+# 3. Si el proyecto no tiene agents.config.json (configuración que leen los skills),
+#    pregunta sus valores y lo crea.
+# 4. Si hay agents.config.json, crea las carpetas de la wiki (con un index.md
+#    inicial) y de los planes que digan si no existen.
+# Además, solo si se piden con --con-factory / --con-human-markdown, si las lleva el
+# proyecto en "logongas/agent-kit".aplicaciones de su agents.config.json, o si ya están
+# instaladas (su lanzador de ~/.local/bin apunta al kit): baja el Engine de la
+# Software Factory (la última release de GitHub, si no la tiene ya) y enlaza su lanzador
+# en ~/.local/bin (ver instalar_software_factory()); y deja human-markdown, cuya app
+# compilada está en el kit (ver instalar_human_markdown()).
+#
+# Solo toca enlaces que apuntan al kit: una carpeta o fichero real o un enlace
+# a otro sitio con el mismo nombre se respeta y se avisa.
+#
+# En Windows (es_windows()) hace lo mismo con enlaces simbólicos de verdad, así que exige el
+# Modo de desarrollador y core.symlinks=true en el kit (ver comprobar_windows()); sus comandos
+# van en %USERPROFILE%\.local\bin como .cmd (más el enlace para Git Bash) y esa carpeta se añade
+# al PATH del usuario en el registro. La Software Factory no está soportada.
+#
+# Solo biblioteca estándar, Python 3.8 o posterior.
+
+import sys
+
+if sys.version_info < (3, 8):
+    sys.stderr.write(
+        "agent-kit-install necesita Python 3.8 o posterior (esto es Python %d.%d)\n"
+        % (sys.version_info[0], sys.version_info[1])
+    )
+    sys.exit(1)
+
+import argparse
+import codecs
+import json
+import ntpath
+import os
+import platform
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import urllib.request
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parent.parent
+TIPOS = ("skills", "agents")  # carpeta del kit = carpeta dentro de .claude
+MARCA_INI = "# >>> agent-kit (lo gestiona agent-kit-install.sh, no editar) >>>"
+MARCA_FIN = "# <<< agent-kit <<<"
+RELEASES = "https://github.com/logongas/agent-kit/releases"
+CLAVE_CONFIG = "logongas/agent-kit"  # clave de agents.config.json con los grupos y aplicaciones del proyecto
+APLICACIONES = ("software-factory", "human-markdown")  # nombres de las aplicaciones, también en el config
+
+HOOK_POST_MERGE = '#!/bin/sh\nexec "%s/bin/agent-kit-install.sh" --solo-global\n'
+HOOK_PRE_COMMIT = (
+    "#!/bin/sh\n"
+    'script="$(git rev-parse --show-toplevel)/human-markdown/bin/pre-commit"\n'
+    '[ ! -x "$script" ] || exec "$script"\n'
+)
+
+# Ficheros .instalar.py ya lanzados en esta ejecución (por su ruta real)
+REQUISITOS_LANZADOS = set()
+
+
+class Cancelado(Exception):
+    pass
+
+
+class ConfigInvalido(Exception):
+    """agents.config.json no se puede leer o no tiene la forma esperada: no se toca."""
+
+
+# ---------- utilidades ----------
+
+
+def info(texto=""):
+    print(texto, flush=True)
+
+
+def aviso(texto):
+    print("⚠ " + texto, file=sys.stderr, flush=True)
+
+
+def es_windows():
+    return os.name == "nt"
+
+
+def home():
+    return Path.home()
+
+
+def datos_usuario():
+    """Carpeta de datos del usuario (XDG_DATA_HOME o ~/.local/share)."""
+    return Path(os.environ.get("XDG_DATA_HOME") or str(home() / ".local" / "share"))
+
+
+def sin_prefijo_largo(ruta):
+    """En Windows, quita el prefijo \\\\?\\ (rutas largas) que pueden devolver os.readlink y realpath."""
+    if es_windows():
+        if ruta.startswith("\\\\?\\UNC\\"):
+            return "\\\\" + ruta[len("\\\\?\\UNC\\"):]
+        if ruta.startswith("\\\\?\\"):
+            return ruta[len("\\\\?\\"):]
+    return ruta
+
+
+def real(ruta):
+    """La ruta resuelta (sin enlaces) y sin el prefijo de rutas largas de Windows."""
+    return sin_prefijo_largo(os.path.realpath(str(ruta)))
+
+
+def norm(ruta):
+    """La ruta resuelta lista para comparar (en Windows no distingue mayúsculas ni / de \\)."""
+    return os.path.normcase(real(ruta))
+
+
+def leer_enlace(ruta):
+    """A dónde apunta el enlace, sin el prefijo de rutas largas de Windows."""
+    return sin_prefijo_largo(os.readlink(str(ruta)))
+
+
+def resto_bajo(ruta, base):
+    """Lo que sigue a base en la ruta (las dos se resuelven y comparan con norm), tal como se
+    escribe en la ruta; None si la ruta no está dentro de base o es la propia base."""
+    r = real(ruta)
+    prefijo = real(base).rstrip(os.sep) + os.sep
+    if not os.path.normcase(r).startswith(os.path.normcase(prefijo)):
+        return None
+    return r[len(prefijo):]
+
+
+def bajo(ruta, base):
+    """¿La ruta (ya resuelta) está dentro de la carpeta base (y no es ella)?"""
+    return resto_bajo(ruta, base) is not None
+
+
+def en_kit(ruta):
+    return bajo(ruta, KIT)
+
+
+def interactivo():
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
+def preguntar(texto):
+    """Lee una respuesta de la terminal. Ctrl+C o fin de entrada cancelan."""
+    try:
+        return input(texto)
+    except (EOFError, KeyboardInterrupt):
+        print(file=sys.stderr, flush=True)
+        raise Cancelado()
+
+
+def preguntar_valor(texto, defecto):
+    r = preguntar("%s [%s] " % (texto, defecto))
+    return r if r != "" else defecto
+
+
+def preguntar_si(texto, defecto):
+    """defecto: True (S/n) o False (s/N)."""
+    r = preguntar("%s [%s] " % (texto, "S/n" if defecto else "s/N"))
+    if r == "":
+        return defecto
+    return r[0] in "sSyY"
+
+
+def escribir_texto(ruta, texto, modo="w"):
+    with open(str(ruta), modo, encoding="utf-8", newline="\n") as f:
+        f.write(texto)
+
+
+def hacer_ejecutable(ruta):
+    modo = os.stat(str(ruta)).st_mode
+    os.chmod(str(ruta), modo | 0o111)
+
+
+def forzar_enlace(origen, dest):
+    """Equivale a ln -sfn: deja en dest un enlace a origen, sustituyendo un enlace anterior."""
+    dest = Path(dest)
+    if os.path.lexists(str(dest)):
+        dest.unlink()
+    dest.symlink_to(str(origen), target_is_directory=Path(origen).is_dir())
+
+
+def ejecutar(cmd, **kw):
+    """Lanza una orden y devuelve (código, salida), o (None, '') si no se pudo lanzar."""
+    try:
+        r = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            universal_newlines=True,
+            encoding="utf-8",
+            errors="replace",
+            **kw
+        )
+    except (OSError, ValueError):
+        return None, ""
+    return r.returncode, r.stdout
+
+
+def git(cwd, *args):
+    return ejecutar(["git", "-C", str(cwd)] + list(args))
+
+
+# ---------- grupos y elementos ----------
+
+
+def grupos_disponibles():
+    """Grupos de skills/ y de agents/, sin repetir y sin global."""
+    r = set()
+    for t in TIPOS:
+        d = KIT / t
+        if d.is_dir():
+            for g in d.iterdir():
+                if g.is_dir() and not g.name.startswith("."):
+                    r.add(g.name)
+    r.discard("global")
+    return sorted(r)
+
+
+def existe_grupo(g):
+    return any((KIT / t / g).is_dir() for t in TIPOS)
+
+
+def elementos(tipo, grupo):
+    """Elementos del tipo (skills o agents) del grupo, como rutas."""
+    d = KIT / tipo / grupo
+    if not d.is_dir():
+        return []
+    r = []
+    for e in sorted(d.iterdir(), key=lambda p: p.name):
+        if e.name.startswith("."):
+            continue
+        if tipo == "skills":
+            if e.is_dir() and (e / "SKILL.md").is_file():
+                r.append(e)
+        elif tipo == "agents":
+            if e.suffix == ".md" and e.is_file() and e.name != "AGENTS.md":
+                r.append(e)
+    return r
+
+
+def resumen_grupo(g):
+    """«3 skills, 1 agente» del grupo (sin la parte que no tenga)."""
+    ns = len(elementos("skills", g))
+    na = len(elementos("agents", g))
+    partes = []
+    if ns > 0:
+        partes.append("%d %s" % (ns, "skill" if ns == 1 else "skills"))
+    if na > 0:
+        partes.append("%d %s" % (na, "agente" if na == 1 else "agentes"))
+    return ", ".join(partes) or "vacío"
+
+
+# ---------- enlaces ----------
+
+
+def enlazar(origen, dest_dir):
+    """Enlaza el skill o agente origen dentro de dest_dir. False si no se pudo enlazar."""
+    origen = Path(origen)
+    dest = Path(dest_dir) / origen.name
+    if dest.is_symlink():
+        if norm(dest) == norm(origen):
+            return True
+        if en_kit(dest):
+            try:
+                forzar_enlace(origen, dest)
+            except OSError as e:
+                aviso("No se pudo rehacer el enlace %s: %s" % (dest, e))
+                return False
+            info("  ~ %s (ahora desde %s)" % (origen.name, origen.relative_to(KIT).as_posix()))
+            return True
+        aviso("%s es un enlace a %s: no lo toco" % (dest, leer_enlace(dest)))
+        return False
+    if os.path.lexists(str(dest)):
+        aviso(
+            "%s existe y no es un enlace (¿una copia antigua?): no lo toco. "
+            "Bórralo a mano si quieres usar el del kit" % dest
+        )
+        return False
+    try:
+        dest.symlink_to(str(origen), target_is_directory=origen.is_dir())
+    except OSError as e:
+        aviso("No se pudo crear el enlace %s: %s" % (dest, e))
+        return False
+    info("  + %s" % origen.name)
+    return True
+
+
+def listar_enlaces(carpeta):
+    """Entradas de la carpeta (como glob *: sin las ocultas), ordenadas."""
+    carpeta = Path(carpeta)
+    if not carpeta.is_dir():
+        return []
+    return [p for p in sorted(carpeta.iterdir(), key=lambda p: p.name) if not p.name.startswith(".")]
+
+
+def limpiar(carpeta, queridos, base):
+    """Quita de la carpeta los enlaces a base (una carpeta del kit) que no estén en queridos."""
+    for l in listar_enlaces(carpeta):
+        if not l.is_symlink():
+            continue
+        if not bajo(l, base):
+            continue
+        if norm(l) not in queridos:
+            l.unlink()
+            info("  - %s" % l.name)
+
+
+def requisitos(e):
+    """Si el skill o agente e necesita algo instalado en el ordenador, lo dice un
+    script al lado con su nombre y .instalar.py (skills/global/playwright-cli.instalar.py,
+    agents/<grupo>/<agente>.instalar.py). Se lanza cada vez: tiene que comprobar
+    si ya está y no hacer nada en ese caso. Si falla, se avisa y se sigue.
+    Varios pueden compartir el mismo script con enlaces a él: se lanza una sola vez."""
+    s = str(e)
+    base = s[:-3] if s.endswith(".md") else s
+    req = Path(base + ".instalar.py")
+    if not req.is_file():
+        return
+    r = real(req)
+    if norm(req) in REQUISITOS_LANZADOS:
+        return
+    REQUISITOS_LANZADOS.add(norm(req))
+    try:
+        codigo = subprocess.call([sys.executable, r])
+    except OSError:
+        codigo = 1
+    if codigo != 0:
+        try:
+            rel = req.relative_to(KIT).as_posix()
+        except ValueError:
+            rel = str(req)
+        aviso("Falló %s: %s puede no funcionar hasta que lo instales a mano" % (rel, os.path.basename(base)))
+
+
+def instalar(tipo, dest_dir, grupos):
+    """Deja en dest_dir los enlaces a los elementos del tipo de los grupos y quita
+    los demás enlaces del kit de ese tipo."""
+    dest_dir = Path(dest_dir)
+    queridos = set()
+    nombres = set()
+    for g in grupos:
+        for e in elementos(tipo, g):
+            n = e.name
+            if n in nombres:
+                aviso("'%s' está en dos grupos de %s: se queda el primero" % (n, tipo))
+                continue
+            if g != "global" and (KIT / tipo / "global" / n).exists():
+                aviso("'%s' es también global: sobra uno de los dos" % n)
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            if not enlazar(e, dest_dir):
+                continue
+            queridos.add(norm(e))
+            nombres.add(n)
+            requisitos(e)
+    limpiar(dest_dir, queridos, KIT / tipo)
+
+
+# ---------- procesos ----------
+
+
+def hay_proceso(patron):
+    """¿Hay algún proceso cuya línea de órdenes contiene el texto?"""
+    proc = Path("/proc")
+    if proc.is_dir():
+        yo = str(os.getpid())
+        for p in proc.iterdir():
+            if not p.name.isdigit() or p.name == yo:
+                continue
+            try:
+                linea = (p / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+            except OSError:
+                continue
+            if patron in linea:
+                return True
+        return False
+    if shutil.which("pgrep"):
+        codigo, _ = ejecutar(["pgrep", "-f", "--", patron])
+        return codigo == 0
+    return False
+
+
+def app_instalada(nombre):
+    """¿Está instalada la aplicación? Su lanzador en ~/.local/bin es un enlace que apunta al kit
+    (en Windows vale también su <nombre>.cmd si nombra al kit)."""
+    bin_dir = home() / ".local" / "bin"
+    if es_windows() and cmd_del_kit(bin_dir / (nombre + ".cmd")):
+        return True
+    l = bin_dir / nombre
+    return l.is_symlink() and en_kit(l)
+
+
+def enlazar_lanzador(nombre, lanzador, explicacion):
+    bin_dir = home() / ".local" / "bin"
+    dest = bin_dir / nombre
+    if norm(dest) == norm(lanzador):
+        return
+    if os.path.lexists(str(dest)) and not dest.is_symlink():
+        aviso("  %s existe y no es un enlace%s: bórralo y vuelve a lanzar esto" % (dest, explicacion))
+        return
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    forzar_enlace(lanzador, dest)
+    info("  + %s enlazado en %s" % (nombre, bin_dir))
+
+
+# ---------- Software Factory ----------
+
+
+def ultima_version():
+    """La última versión publicada (vX.Y.Z), sacada de la redirección de releases/latest;
+    cadena vacía si no hay red o falla algo."""
+    try:
+        req = urllib.request.Request(RELEASES + "/latest", method="HEAD")
+        with urllib.request.urlopen(req, timeout=30) as r:
+            url = r.geturl()
+    except Exception:
+        return ""
+    v = url.rstrip("/").rsplit("/", 1)[-1]
+    return v if re.match(r"v[0-9]", v) else ""
+
+
+def descargar_engine(version, destino):
+    """Baja el tar.gz de la release y deja el fichero «software-factory» del Engine en destino.
+    Lanza una excepción si falla."""
+    url = "%s/download/%s/software-factory_linux_amd64.tar.gz" % (RELEASES, version)
+    with urllib.request.urlopen(url, timeout=120) as r:
+        with tarfile.open(fileobj=r, mode="r|gz") as tar:
+            for m in tar:
+                if m.isfile() and m.name in ("software-factory", "./software-factory"):
+                    with open(str(destino), "wb") as f:
+                        shutil.copyfileobj(tar.extractfile(m), f)
+                    return
+    raise RuntimeError("el tar.gz no trae software-factory")
+
+
+AVISO_FACTORY_NO_ADMITIDA = "Software Factory: solo hay Engine para Linux x86-64: no se instala"
+AVISO_FACTORY_EN_WINDOWS = "Software Factory: no está soportada en Windows: no se instala"
+
+
+def aviso_factory_no_admitida():
+    return AVISO_FACTORY_EN_WINDOWS if es_windows() else AVISO_FACTORY_NO_ADMITIDA
+
+
+def factory_admitida():
+    """¿Esta máquina admite la Software Factory? Solo hay Engine para Linux x86-64 (no Windows)."""
+    return not es_windows() and platform.system() == "Linux" and platform.machine() == "x86_64"
+
+
+def instalar_software_factory():
+    """Deja instalada la Software Factory:
+      - el Engine (binario) de la última release de GitHub, en ~/.local/share/software-factory/engine,
+        solo si no es ya la versión instalada (se mira con una petición, sin bajar nada);
+      - su lanzador (software-factory/bin/software-factory del kit) enlazado en ~/.local/bin.
+    Si no hay red o falla algo, avisa y sigue."""
+    datos = datos_usuario() / "software-factory"
+    lanzador = KIT / "software-factory" / "bin" / "software-factory"
+    engine = datos / "engine"
+    version_f = datos / "engine.version"
+
+    if not factory_admitida():
+        aviso(aviso_factory_no_admitida())
+        return
+    info("Software Factory")
+
+    # El Engine
+    ultima = ultima_version()
+    instalada = ""
+    if version_f.is_file():
+        instalada = version_f.read_text(encoding="utf-8").strip()
+    engine_ok = engine.is_file() and os.access(str(engine), os.X_OK)
+    if not ultima:
+        if engine_ok:
+            aviso("  no se pudo mirar la última versión del Engine (sin red): sigue la %s" % instalada)
+        else:
+            aviso("  no se pudo bajar el Engine (sin red). Vuelve a lanzar agent-kit-install.sh --solo-global")
+    elif not engine_ok or instalada != ultima:
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            descargar_engine(ultima, tmp / "software-factory")
+            datos.mkdir(parents=True, exist_ok=True)
+            nuevo = datos / ".engine.nuevo"
+            shutil.copyfile(str(tmp / "software-factory"), str(nuevo))
+            hacer_ejecutable(nuevo)
+            os.replace(str(nuevo), str(engine))  # rename: vale aunque el Engine esté en marcha
+            escribir_texto(version_f, ultima + "\n")
+            info("  + Engine %s en %s" % (ultima, engine))
+        except Exception:
+            aviso("  no se pudo bajar el Engine %s de %s" % (ultima, RELEASES))
+        finally:
+            shutil.rmtree(str(tmp), ignore_errors=True)
+    else:
+        info("  Engine %s (ya es la última)" % instalada)
+
+    # El lanzador
+    enlazar_lanzador("software-factory", lanzador, " (¿el binario de una instalación antigua?)")
+
+    # Lo que tiene que tener el ordenador (solo avisa)
+    kvm = "/dev/kvm"
+    if not (os.access(kvm, os.R_OK) and os.access(kvm, os.W_OK)):
+        aviso("  /dev/kvm no accesible: sudo usermod -aG kvm $USER y vuelve a iniciar sesión")
+    if not shutil.which("docker"):
+        aviso("  falta Docker Engine (y sbx): curl -fsSL https://get.docker.com | sudo SBX=1 sh")
+    if not shutil.which("sbx"):
+        aviso("  falta sbx: curl -fsSL https://get.docker.com | sudo SBX=1 sh")
+    if shutil.which("git"):
+        _, salida = ejecutar(["git", "--version"])
+        m = re.search(r"(\d+)\.(\d+)", salida or "")
+        if m and (int(m.group(1)), int(m.group(2))) < (2, 38):
+            aviso("  git %s.%s: hace falta la 2.38 o posterior" % (m.group(1), m.group(2)))
+    if hasattr(os, "getuid") and os.getuid() == 0:
+        aviso("  eres root: la Software Factory tiene que usarla un usuario normal")
+    if not (os.path.isdir("/run/lock") and os.access("/run/lock", os.W_OK)):
+        aviso("  /run/lock no es escribible por tu usuario")
+    if shutil.which("sbx"):
+        _, salida = ejecutar(["sbx", "secret", "ls", "-g"])
+        if not re.search(r"\banthropic\b", salida or ""):
+            aviso("  sbx no tiene el login de Claude (ver software-factory/README.md, «El login de Claude en sbx»)")
+
+
+# ---------- human-markdown ----------
+
+
+def instalar_human_markdown():
+    """Deja instalado human-markdown (la app del skill global human-markdown):
+      - la app compilada está en el kit (human-markdown/app, en git): no hay que bajar ni copiar nada;
+      - su lanzador (human-markdown/bin/human-markdown del kit) enlazado en ~/.local/bin;
+      - el hook pre-commit del kit, que recompila la app al commitear cambios en su código."""
+    lanzador = KIT / "human-markdown" / "bin" / "human-markdown"
+    vieja = datos_usuario() / "human-markdown" / "app"
+    hooks = KIT / ".git" / "hooks"
+    hook = hooks / "pre-commit"
+
+    info("human-markdown")
+
+    # El lanzador (en Windows, además, el .cmd para PowerShell y cmd)
+    enlazar_lanzador("human-markdown", lanzador, "")
+    if es_windows():
+        escribir_cmd(
+            home() / ".local" / "bin" / "human-markdown.cmd",
+            cmd_human_markdown(),
+            "human-markdown\\app\\back\\dist\\cli.js",
+        )
+
+    # El hook (cada worktree usa el script de su propia carpeta)
+    if hooks.is_dir() and not os.path.lexists(str(hook)):
+        escribir_texto(hook, HOOK_PRE_COMMIT)
+        hacer_ejecutable(hook)
+        info("  + hook pre-commit del kit (recompila human-markdown al commitear)")
+    elif os.path.lexists(str(hook)):
+        try:
+            contenido = hook.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            contenido = ""
+        if "human-markdown/bin/pre-commit" not in contenido:
+            aviso("  %s ya existe: añádele la llamada a human-markdown/bin/pre-commit" % hook)
+
+    # La copia que se bajaba antes de las releases ya no se usa (solo existía en Linux: en
+    # Windows no se mira, y tampoco hay pgrep)
+    if not es_windows() and vieja.is_dir():
+        if hay_proceso(str(vieja / "back" / "dist")):
+            aviso("  hay un servidor en marcha con la copia antigua (%s): páralo y vuelve a lanzar esto" % vieja)
+        else:
+            shutil.rmtree(str(vieja), ignore_errors=True)
+            info("  - copia antigua en %s" % vieja)
+
+    # Lo que tiene que tener el ordenador (solo avisa)
+    if shutil.which("node"):
+        _, salida = ejecutar(["node", "--version"])
+        salida = (salida or "").strip()
+        m = re.match(r"v(\d+)", salida)
+        if int(m.group(1) if m else 0) < 20:
+            aviso("  node %s: human-markdown necesita la 20 o posterior" % salida)
+    else:
+        aviso("  falta node (20 o posterior): human-markdown no puede arrancar")
+    if not shutil.which("herdr"):
+        aviso("  falta herdr: las peticiones de human-markdown no llegan al agente")
+
+
+def resolver_aplicaciones(args, de_config):
+    """Qué aplicaciones se instalan y cuáles se guardan en agents.config.json.
+    Devuelve (a_instalar, a_guardar):
+      - a_guardar: las del config más las de --con-*, sin las desconocidas (se avisa) y sin la
+        Software Factory si la máquina no la admite (se avisa);
+      - a_instalar: a_guardar más las que ya están instaladas en la máquina (su lanzador de
+        ~/.local/bin apunta al kit), que se siguen actualizando pero no se guardan."""
+    pedidas = []
+    for n in de_config:
+        if n not in APLICACIONES:
+            aviso(
+                'La aplicación "%s" de agents.config.json no existe (hay: %s): se quita'
+                % (n, " ".join(APLICACIONES))
+            )
+        elif n not in pedidas:
+            pedidas.append(n)
+    for n, pedida in (("software-factory", args.con_factory), ("human-markdown", args.con_human_markdown)):
+        if pedida and n not in pedidas:
+            pedidas.append(n)
+    descartadas = []
+    if "software-factory" in pedidas and not factory_admitida():
+        aviso(aviso_factory_no_admitida() + (" y se quita de agents.config.json" if "software-factory" in de_config else ""))
+        pedidas.remove("software-factory")
+        descartadas.append("software-factory")
+    a_instalar = list(pedidas)
+    for n in APLICACIONES:
+        if n not in a_instalar and n not in descartadas and app_instalada(n):
+            a_instalar.append(n)
+    return a_instalar, pedidas
+
+
+def instalar_aplicaciones(a_instalar):
+    if "software-factory" in a_instalar:
+        instalar_software_factory()
+    if "human-markdown" in a_instalar:
+        instalar_human_markdown()
+
+
+# ---------- Windows ----------
+
+
+def comprobar_windows():
+    """Comprobaciones al empezar en Windows. Si alguna falla, explica qué hacer y devuelve False."""
+    problemas = []
+    if not puede_crear_enlaces():
+        problemas.append(
+            "No se pueden crear enlaces simbólicos. Activa el Modo de desarrollador "
+            "(Configuración → Sistema → Para programadores) y vuelve a lanzarlo"
+        )
+    codigo, salida = git(KIT, "config", "core.symlinks")
+    if codigo is None:
+        problemas.append("Falta git (Git for Windows): instálalo y vuelve a lanzarlo")
+    elif salida.strip().lower() != "true":
+        problemas.append(
+            "El kit no tiene core.symlinks a true, así que git no crea enlaces simbólicos al clonar. "
+            "Clona el kit con `git clone -c core.symlinks=true …`, o pon `git config core.symlinks true` "
+            "y `git checkout -- .` en %s" % KIT
+        )
+    else:
+        # Con core.symlinks=true, un enlace del kit que sea un fichero de texto es de un clon anterior
+        ejemplo = KIT / "skills" / "global" / "human-markdown" / "references" / "ejemplo-spec.md"
+        if os.path.lexists(str(ejemplo)) and not ejemplo.is_symlink():
+            problemas.append(
+                "%s no es un enlace: el kit se clonó sin enlaces simbólicos. Clona el kit con "
+                "`git clone -c core.symlinks=true …`, o pon `git config core.symlinks true` y "
+                "`git checkout -- .` en %s" % (ejemplo.relative_to(KIT).as_posix(), KIT)
+            )
+    if problemas:
+        for p in problemas:
+            aviso(p)
+        return False
+    _, largas = git(KIT, "config", "core.longpaths")
+    if largas.strip().lower() != "true":
+        aviso(
+            "El kit no tiene core.longpaths a true: si git falla por rutas largas "
+            "(human-markdown/app/back/node_modules), pon `git config core.longpaths true`"
+        )
+    return True
+
+
+def puede_crear_enlaces():
+    """¿Puede este usuario crear enlaces simbólicos (Modo de desarrollador)? Se prueba de verdad,
+    con os.symlink en una carpeta temporal."""
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            origen = os.path.join(d, "origen")
+            enlace = os.path.join(d, "enlace")
+            os.mkdir(origen)
+            os.symlink(origen, enlace, target_is_directory=True)
+            try:
+                os.unlink(enlace)
+            except OSError:
+                pass
+        return True
+    except (OSError, NotImplementedError):
+        return False
+
+
+def ruta_cmd(*partes):
+    """Ruta del kit con \\ y lista para un .cmd (el % se escribe %%)."""
+    return ntpath.join(str(KIT), *partes).replace("%", "%%")
+
+
+def codificacion_cmd():
+    """cmd.exe lee los .cmd en la página de códigos OEM de la consola (si Python no la tiene, utf-8)."""
+    try:
+        codecs.lookup("oem")
+        return "oem"
+    except LookupError:
+        return "utf-8"
+
+
+def cmd_instalador():
+    return [
+        "@echo off",
+        'powershell -NoProfile -ExecutionPolicy Bypass -File "%s" %%*' % ruta_cmd("bin", "agent-kit-install.ps1"),
+    ]
+
+
+def cmd_human_markdown():
+    return [
+        "@echo off",
+        "where node >nul 2>&1",
+        "if errorlevel 1 echo human-markdown: falta node (20 o posterior). 1>&2 & exit /b 1",
+        'node "%s" %%*' % ruta_cmd("human-markdown", "app", "back", "dist", "cli.js"),
+    ]
+
+
+def cmd_del_kit(ruta):
+    """¿Existe ese .cmd y nombra al kit?"""
+    ruta = Path(ruta)
+    if not ruta.is_file():
+        return False
+    try:
+        texto = ruta.read_bytes().decode(codificacion_cmd(), errors="replace")
+    except OSError:
+        return False
+    return os.path.normcase(ruta_cmd() + "\\") in os.path.normcase(texto)
+
+
+def escribir_cmd(dest, lineas, marca):
+    """Deja en dest un .cmd con esas líneas (CRLF), y lo rehace si su contenido cambia. Si ya hay
+    un fichero que no es de agent-kit (no contiene marca) lo respeta y avisa."""
+    dest = Path(dest)
+    try:
+        datos = ("\r\n".join(lineas) + "\r\n").encode(codificacion_cmd())
+    except UnicodeEncodeError:
+        aviso("  no se puede escribir %s: la ruta del kit tiene caracteres que cmd no entiende" % dest)
+        return False
+    existia = os.path.lexists(str(dest))
+    if existia:
+        if dest.is_symlink() or not dest.is_file():
+            aviso("  %s existe y no es un fichero de agent-kit: lo dejo como está" % dest)
+            return False
+        try:
+            actual = dest.read_bytes()
+        except OSError:
+            actual = b""
+        if actual == datos:
+            return True
+        if marca not in actual.decode(codificacion_cmd(), errors="replace"):
+            aviso("  %s existe y no es de agent-kit: lo dejo como está (bórralo y vuelve a lanzar esto)" % dest)
+            return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with open(str(dest), "wb") as f:
+        f.write(datos)
+    info("  %s %s en %s" % ("~" if existia else "+", dest.name, dest.parent))
+    return True
+
+
+def entrada_path(texto):
+    """Una entrada del Path, lista para comparar (sin comillas, con las variables expandidas)."""
+    return os.path.normcase(os.path.normpath(os.path.expandvars(texto.strip().strip('"'))))
+
+
+def avisar_cambio_entorno():
+    """Avisa a las ventanas de que ha cambiado el entorno (WM_SETTINGCHANGE), para que el
+    Explorador y las terminales nuevas vean el Path. Si falla no pasa nada: basta con
+    abrir una sesión nueva."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        hwnd_broadcast = 0xFFFF
+        wm_settingchange = 0x001A
+        smto_abortifhung = 0x0002
+        f = ctypes.windll.user32.SendMessageTimeoutW
+        f.argtypes = [
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPCWSTR,
+            wintypes.UINT,
+            wintypes.UINT,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        f.restype = wintypes.LPARAM
+        resultado = wintypes.DWORD()
+        f(hwnd_broadcast, wm_settingchange, 0, "Environment", smto_abortifhung, 5000, ctypes.byref(resultado))
+    except Exception:
+        pass
+
+
+def anadir_al_path_windows(bin_dir):
+    """Añade la carpeta al final del Path del usuario (HKCU\\Environment) si no está, conservando
+    el tipo del valor (REG_EXPAND_SZ), y avisa del cambio. Devuelve True si lo ha añadido."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE) as clave:
+            try:
+                valor, tipo = winreg.QueryValueEx(clave, "Path")
+            except FileNotFoundError:
+                valor, tipo = "", winreg.REG_EXPAND_SZ
+            if not isinstance(valor, str):
+                valor = ""
+            if entrada_path(str(bin_dir)) in [entrada_path(e) for e in valor.split(";") if e.strip()]:
+                return False
+            nuevo = valor.rstrip(";") + ";" + str(bin_dir) if valor.strip(";") else str(bin_dir)
+            winreg.SetValueEx(clave, "Path", 0, tipo, nuevo)
+    except OSError as e:
+        aviso("No se pudo añadir %s al Path del usuario (%s): añádelo a mano" % (bin_dir, e))
+        return False
+    avisar_cambio_entorno()
+    info("  + %s añadido al Path del usuario (abre una terminal nueva)" % bin_dir)
+    return True
+
+
+def instalar_comando_propio_windows():
+    """En %USERPROFILE%\\.local\\bin: el enlace agent-kit-install.sh (para Git Bash), agent-kit-install.cmd
+    (para PowerShell y cmd), y esa carpeta en el Path del usuario."""
+    bin_dir = home() / ".local" / "bin"
+    enlazar_lanzador("agent-kit-install.sh", KIT / "bin" / "agent-kit-install.sh", "")
+    escribir_cmd(bin_dir / "agent-kit-install.cmd", cmd_instalador(), "agent-kit-install.ps1")
+    anadir_al_path_windows(bin_dir)
+
+
+# ---------- globales, hook y comando propio ----------
+
+
+def instalar_hook_post_merge():
+    """Tras cada git pull del kit se vuelven a sincronizar los globales."""
+    hooks = KIT / ".git" / "hooks"
+    hook = hooks / "post-merge"
+    if hooks.is_dir() and not os.path.lexists(str(hook)):
+        escribir_texto(hook, HOOK_POST_MERGE % KIT.as_posix())  # con /: es un script de sh, también en Windows
+        hacer_ejecutable(hook)
+        info("  (instalado el hook post-merge del kit: git pull resincroniza los globales)")
+
+
+def instalar_comando_propio():
+    """Primera vez: deja el propio script en el PATH (enlace en ~/.local/bin)."""
+    if es_windows():
+        instalar_comando_propio_windows()
+        return
+    ruta_script = KIT / "bin" / "agent-kit-install.sh"
+    en_path = shutil.which("agent-kit-install.sh")
+    if en_path and norm(en_path) == norm(ruta_script):
+        return
+    bin_dir = home() / ".local" / "bin"
+    dest = bin_dir / "agent-kit-install.sh"
+    if os.path.lexists(str(dest)) and not dest.is_symlink():
+        aviso("%s existe y no es un enlace: lo dejo como está" % dest)
+        return
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    forzar_enlace(ruta_script, dest)
+    info("  + agent-kit-install.sh enlazado en %s" % bin_dir)
+    if str(bin_dir) in os.environ.get("PATH", "").split(os.pathsep):
+        return
+    for rc in (home() / ".bashrc", home() / ".zshrc"):
+        if not rc.is_file():
+            continue
+        lineas = rc.read_text(encoding="utf-8", errors="replace").splitlines()
+        if MARCA_INI in lineas:
+            continue
+        escribir_texto(
+            rc,
+            '\n%s\nexport PATH="$HOME/.local/bin:$PATH"\n%s\n' % (MARCA_INI, MARCA_FIN),
+            "a",
+        )
+        info("  + %s añadido al PATH en %s (abre una terminal nueva)" % (bin_dir, rc))
+
+
+# ---------- proyecto ----------
+
+
+def grupos_enlazados(proj):
+    """Grupos que ya tiene instalados el proyecto (en .claude/skills o en .claude/agents)."""
+    r = set()
+    for t in TIPOS:
+        base = KIT / t
+        for l in listar_enlaces(proj / ".claude" / t):
+            if not l.is_symlink():
+                continue
+            resto = resto_bajo(l, base)
+            if resto is not None:
+                partes = Path(resto).parts
+                if len(partes) >= 2:
+                    r.add(partes[0])
+    return sorted(r)
+
+
+def elegir_grupos(disponibles, marcados):
+    """Menú de texto: lista numerada con los marcados; se escriben los números."""
+    if not disponibles:
+        return []
+    info("Grupos de skills y agentes para este proyecto:")
+    for i, g in enumerate(disponibles, 1):
+        info("  %d) [%s] %s — %s" % (i, "x" if g in marcados else " ", g, resumen_grupo(g)))
+    while True:
+        r = preguntar(
+            "Números de los grupos que quieres (separados por espacios; Intro deja los marcados; - para ninguno): "
+        ).strip()
+        if r == "":
+            return [g for g in disponibles if g in marcados]
+        if r == "-":
+            return []
+        numeros = set()
+        malo = None
+        for t in [x for x in re.split(r"[,\s]+", r) if x]:
+            if t.isdigit() and 1 <= int(t) <= len(disponibles):
+                numeros.add(int(t))
+            else:
+                malo = t
+                break
+        if malo is not None:
+            aviso("'%s' no es un número de la lista (del 1 al %d)" % (malo, len(disponibles)))
+            continue
+        return [g for i, g in enumerate(disponibles, 1) if i in numeros]
+
+
+def enlace_al_kit(l):
+    """¿El enlace apunta a un skill o agente del kit?"""
+    l = Path(l)
+    if not l.is_symlink():
+        return False
+    return bajo(l, KIT / "skills") or bajo(l, KIT / "agents")
+
+
+def actualizar_exclude(proj):
+    """Los enlaces apuntan a rutas de esta máquina: fuera del git del proyecto
+    (en .git/info/exclude, que no se commitea)."""
+    codigo, _ = git(proj, "rev-parse", "--is-inside-work-tree")
+    if codigo != 0:
+        return
+    _, top = git(proj, "rev-parse", "--show-toplevel")
+    top = top.strip()
+    _, ruta_ex = git(proj, "rev-parse", "--git-path", "info/exclude")
+    exclude = Path(os.path.realpath(os.path.join(str(proj), ruta_ex.strip())))
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    exclude.touch()
+
+    entradas = set()
+    for t in TIPOS:
+        for l in listar_enlaces(proj / ".claude" / t):
+            if not enlace_al_kit(l):
+                continue
+            rel = os.path.relpath(str(l), top)
+            if es_windows():
+                rel = rel.replace("\\", "/")  # las entradas del exclude siempre con /
+            entradas.add("/" + rel)
+            codigo, _ = git(top, "ls-files", "--error-unmatch", "--", rel)
+            if codigo == 0:
+                aviso("%s ya está commiteado en el proyecto: quítalo con git rm --cached %s" % (rel, rel))
+
+    lineas = exclude.read_text(encoding="utf-8", errors="replace").splitlines()
+    en_bloque = []
+    fuera = []
+    dentro = False
+    for linea in lineas:
+        if linea == MARCA_INI:
+            dentro = True
+        elif linea == MARCA_FIN:
+            dentro = False
+        elif dentro:
+            en_bloque.append(linea)
+        else:
+            fuera.append(linea)
+
+    # El exclude es común a todos los worktrees del repo: se conservan las entradas
+    # de otras carpetas o worktrees que sigan siendo enlaces al kit.
+    _, salida = git(proj, "worktree", "list", "--porcelain")
+    raices = [x[len("worktree "):] for x in salida.splitlines() if x.startswith("worktree ")]
+    for e in en_bloque:
+        if not e:
+            continue
+        if any(enlace_al_kit(Path(r + e)) for r in raices):
+            entradas.add(e)
+
+    texto = "".join(x + "\n" for x in fuera)
+    if entradas:
+        texto += MARCA_INI + "\n" + "".join(e + "\n" for e in sorted(entradas)) + MARCA_FIN + "\n"
+    escribir_texto(exclude, texto)
+
+
+def crear_config(proj, config_json):
+    """Pregunta los valores de agents.config.json y lo crea."""
+    # Por defecto: la plataforma según la URL de origin, develop, agents_wiki y agents_plans
+    _, origen = git(proj, "remote", "get-url", "origin")
+    repo_def = "github" if "github" in (origen or "") else "gitlab"
+    while True:
+        repo = preguntar_valor("agents.config.json — repositorio (github o gitlab):", repo_def)
+        if repo in ("github", "gitlab"):
+            break
+        aviso("repositorio tiene que ser github o gitlab")
+    rama = preguntar_valor(
+        "agents.config.json — ramaPrincipalDesarrollo (rama donde acaba todo el trabajo y de la que salen las de los issues):",
+        "develop",
+    )
+    wiki = preguntar_valor("agents.config.json — wiki (carpeta de la wiki del proyecto):", "agents_wiki")
+    planes = preguntar_valor("agents.config.json — planes (carpeta de los planes):", "agents_plans")
+    datos = {"repositorio": repo, "ramaPrincipalDesarrollo": rama, "wiki": wiki, "planes": planes}
+    with open(str(config_json), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(datos, f, indent=4, ensure_ascii=False)
+        f.write("\n")
+    info("  + agents.config.json (commitéalo: es la configuración de los skills para este proyecto)")
+
+
+def valor_config(datos, clave, defecto):
+    v = datos.get(clave) if isinstance(datos, dict) else None
+    return v if isinstance(v, str) and v else defecto
+
+
+def _cargar_config(config_json):
+    """El JSON de agents.config.json (un objeto). ConfigInvalido si no se puede leer
+    o no es un objeto."""
+    try:
+        with open(str(config_json), encoding="utf-8-sig") as f:
+            datos = json.load(f)
+    except OSError as e:
+        raise ConfigInvalido("%s no se puede leer: %s" % (config_json, e))
+    except ValueError as e:
+        raise ConfigInvalido("%s no es un JSON válido (%s): no lo toco, arréglalo a mano" % (config_json, e))
+    if not isinstance(datos, dict):
+        raise ConfigInvalido("%s no es un objeto JSON: no lo toco, arréglalo a mano" % config_json)
+    return datos
+
+
+def _lista_config(config_json, bloque, nombre):
+    """La lista de textos «nombre» del bloque de la clave del kit (vacía si falta)."""
+    v = bloque.get(nombre)
+    if v is None:
+        return []
+    if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+        raise ConfigInvalido(
+            '%s: "%s".%s tiene que ser una lista de textos: no lo toco, arréglalo a mano'
+            % (config_json, CLAVE_CONFIG, nombre)
+        )
+    return v
+
+
+def _bloque_config(config_json, datos):
+    bloque = datos.get(CLAVE_CONFIG)
+    if bloque is None:
+        return {}
+    if not isinstance(bloque, dict):
+        raise ConfigInvalido('%s: "%s" tiene que ser un objeto: no lo toco, arréglalo a mano' % (config_json, CLAVE_CONFIG))
+    return bloque
+
+
+def leer_config_kit(config_json):
+    """Lee los grupos y las aplicaciones del proyecto: (grupos, aplicaciones), las listas de
+    la clave "logongas/agent-kit" de agents.config.json (vacías si falta el fichero, la clave
+    o la lista). Lanza ConfigInvalido, sin tocar nada, si el JSON no es válido o la clave
+    no tiene la forma esperada."""
+    config_json = Path(config_json)
+    if not config_json.is_file():
+        return [], []
+    bloque = _bloque_config(config_json, _cargar_config(config_json))
+    return (
+        _lista_config(config_json, bloque, "grupos"),
+        _lista_config(config_json, bloque, "aplicaciones"),
+    )
+
+
+def guardar_config_kit(config_json, grupos, aplicaciones):
+    """Guarda las dos listas (ordenadas y sin repetidos) en la clave "logongas/agent-kit" de
+    agents.config.json. Conserva el resto de claves y su orden (la clave nueva va al final) y
+    lo que haya dentro de la clave. Solo escribe si algo cambia; devuelve True si escribió.
+    Si el fichero no existe no hace nada (False). Lanza ConfigInvalido, sin tocar nada, si el
+    JSON no es válido."""
+    config_json = Path(config_json)
+    if not config_json.is_file():
+        return False
+    datos = _cargar_config(config_json)
+    antes = _bloque_config(config_json, datos)
+    _lista_config(config_json, antes, "grupos")
+    _lista_config(config_json, antes, "aplicaciones")
+    despues = dict(antes)
+    despues["grupos"] = sorted(set(grupos))
+    despues["aplicaciones"] = sorted(set(aplicaciones))
+    if CLAVE_CONFIG in datos and datos[CLAVE_CONFIG] == despues:
+        return False
+    datos[CLAVE_CONFIG] = despues  # si ya estaba, conserva su sitio; si no, va al final
+    escribir_texto(config_json, json.dumps(datos, indent=4, ensure_ascii=False) + "\n")
+    return True
+
+
+def crear_carpetas(proj, config_json):
+    """Carpetas de la wiki (con un index.md inicial) y de los planes."""
+    try:
+        with open(str(config_json), encoding="utf-8") as f:
+            datos = json.load(f)
+    except (OSError, ValueError) as e:
+        aviso("agents.config.json no se puede leer (%s): no se crean las carpetas de la wiki y de los planes" % e)
+        return
+    wiki = valor_config(datos, "wiki", "agents_wiki")
+    planes = valor_config(datos, "planes", "agents_plans")
+    d_wiki = proj / wiki.lstrip("/\\")
+    d_planes = proj / planes.lstrip("/\\")
+    if not (d_wiki / "index.md").exists():
+        d_wiki.mkdir(parents=True, exist_ok=True)
+        escribir_texto(
+            d_wiki / "index.md",
+            "# Wiki de %s\n\n<!-- Resumen del proyecto y lista de páginas: los escribe el skill k-wiki con la primera página. -->\n"
+            % proj.name,
+        )
+        info("  + %s/index.md" % wiki)
+    if not d_planes.is_dir():
+        d_planes.mkdir(parents=True, exist_ok=True)
+        (d_planes / ".gitkeep").touch()
+        info("  + %s/ (con .gitkeep para que git la guarde vacía)" % planes)
+
+
+def grupos_validos_del_config(grupos):
+    """Los grupos del config que existen en el kit; avisa de los que ya no (se quitan)."""
+    r = []
+    for g in grupos:
+        if g == "global" or not existe_grupo(g):
+            aviso('El grupo "%s" de agents.config.json ya no existe en el kit: se quita' % g)
+        elif g not in r:
+            r.append(g)
+    return r
+
+
+def instalar_proyecto(proj, args, grupos_config, aplicaciones):
+    """Devuelve el código de salida. grupos_config son los grupos de agents.config.json (ya
+    leídos) y aplicaciones las que se guardan en él (las del config más las de --con-*)."""
+    config_json = proj / "agents.config.json"
+    existia = config_json.exists()
+
+    info()
+    info("Proyecto: %s" % proj)
+    if args.grupos is not None:
+        pedidos = [g for g in re.split(r"[,\s]+", args.grupos) if g]
+        for g in pedidos:
+            if g == "global" or not existe_grupo(g):
+                aviso("El grupo '%s' no existe" % g)
+                return 1
+
+    # El config va antes que el menú: así un proyecto nuevo guarda sus grupos en esta ejecución.
+    if not existia:
+        if not args.config:
+            pass
+        elif not interactivo():
+            aviso(
+                "El proyecto no tiene agents.config.json y no hay terminal para preguntar sus valores: "
+                "lánzalo en una terminal para crearlo"
+            )
+        else:
+            crear_config(proj, config_json)
+
+    hay_config = config_json.exists()
+    if args.grupos is not None:
+        elegidos = pedidos
+    elif interactivo():
+        # Se proponen los del config (no los enlazados); sin config, ninguno
+        marcados = grupos_validos_del_config(grupos_config)
+        elegidos = elegir_grupos(grupos_disponibles(), set(marcados))
+    elif hay_config:
+        elegidos = grupos_validos_del_config(grupos_config)
+        if elegidos:
+            info("Sin terminal y sin --grupos: se instalan los grupos de agents.config.json (%s)" % " ".join(elegidos))
+        else:
+            aviso(
+                'Sin terminal y sin --grupos, y agents.config.json no tiene grupos en "%s": '
+                "no se instala ningún grupo (se quitan los enlaces del kit del proyecto)" % CLAVE_CONFIG
+            )
+    else:
+        elegidos = None
+        aviso(
+            "Sin terminal y sin --grupos: sin agents.config.json no se sabe qué grupos lleva el proyecto "
+            "(se dejan los enlaces del proyecto como están)"
+        )
+
+    if elegidos is not None:
+        for t in TIPOS:
+            info("Del proyecto en %s/.claude/%s" % (proj, t))
+            instalar(t, proj / ".claude" / t, elegidos)
+
+    actualizar_exclude(proj)
+
+    if hay_config:
+        if elegidos is not None and guardar_config_kit(config_json, elegidos, aplicaciones):
+            info('  ~ agents.config.json: grupos y aplicaciones guardados en "%s" (commitéalo)' % CLAVE_CONFIG)
+        crear_carpetas(proj, config_json)
+    return 0
+
+
+# ---------- opciones y main ----------
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        if message.startswith("unrecognized arguments: "):
+            message = "Opción desconocida: " + message[len("unrecognized arguments: "):]
+        elif message.startswith("expected one argument"):
+            message = "Falta el valor de la opción: " + message
+        aviso(message)
+        self.print_help(sys.stderr)
+        sys.exit(1)
+
+
+def crear_parser():
+    p = Parser(
+        prog="agent-kit-install.sh",
+        usage="agent-kit-install.sh [opciones]",
+        description="Sin opciones pregunta qué grupos instalar en el proyecto de la carpeta actual.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
+        add_help=False,
+    )
+    p.add_argument("-h", "--help", action="help", help="Esta ayuda")
+    p.add_argument(
+        "--grupos",
+        metavar="java,angular",
+        default=None,
+        help="Grupos a dejar instalados en el proyecto, sin preguntar, separados por comas o espacios "
+        '(--grupos "" quita todos). Disponibles: ' + " ".join(grupos_disponibles()),
+    )
+    p.add_argument("--no-config", dest="config", action="store_false", help="No crear agents.config.json si no existe")
+    p.add_argument(
+        "--solo-global",
+        action="store_true",
+        help="Solo actualizar ~/.claude/skills y ~/.claude/agents (y las aplicaciones que se pidan o ya estén instaladas)",
+    )
+    p.add_argument(
+        "--con-factory",
+        action="store_true",
+        help="Instalar la Software Factory (el Engine y su comando). Una vez instalada se sigue actualizando sola",
+    )
+    p.add_argument(
+        "--con-human-markdown",
+        action="store_true",
+        help="Instalar human-markdown (su comando y el hook del kit). Una vez instalado se sigue actualizando solo",
+    )
+    return p
+
+
+def main(argv=None):
+    args = crear_parser().parse_args(argv)
+    REQUISITOS_LANZADOS.clear()
+    if es_windows():
+        # Con la salida redirigida, la consola de Windows usa una página de códigos que no tiene ⚠ ni —
+        for flujo in (sys.stdout, sys.stderr):
+            if hasattr(flujo, "reconfigure"):
+                flujo.reconfigure(errors="replace")
+    try:
+        return ejecutar_instalacion(args)
+    except Cancelado:
+        info("Cancelado.")
+        return 1
+    except ConfigInvalido as e:
+        aviso(str(e))
+        return 1
+
+
+def ejecutar_instalacion(args):
+    if es_windows():
+        if not comprobar_windows():
+            return 1
+    # ---------- 1. globales ----------
+    proj = Path.cwd().resolve()
+    solo_global = args.solo_global
+    motivo = ""
+    if not solo_global:
+        if proj == home().resolve():
+            solo_global, motivo = True, "Estás en $HOME"
+        elif proj == KIT or KIT in proj.parents:
+            solo_global, motivo = True, "Estás en el repositorio del kit"
+    if motivo:
+        info("%s: se van a instalar solo los skills y agentes globales (no hay de proyecto)." % motivo)
+
+    for t in TIPOS:
+        info("Globales en %s/.claude/%s" % (home(), t))
+        instalar(t, home() / ".claude" / t, ["global"])
+
+    instalar_hook_post_merge()
+    instalar_comando_propio()
+
+    # Sin proyecto (--solo-global, $HOME, el kit) no se lee ni se escribe ningún config: solo
+    # cuentan --con-* y las aplicaciones ya instaladas.
+    if solo_global:
+        instalar_aplicaciones(resolver_aplicaciones(args, [])[0])
+        return 0
+
+    # ---------- 2. aplicaciones y proyecto ----------
+    # En otra carpeta: pregunta antes si se instalan los skills y agentes de proyecto
+    # (con --grupos o sin terminal no se pregunta). Si no, tampoco cuenta su config.
+    if args.grupos is None and interactivo():
+        info()
+        if not preguntar_si("¿Instalar también los skills y agentes de proyecto en %s?" % proj, True):
+            instalar_aplicaciones(resolver_aplicaciones(args, [])[0])
+            info("Solo se han instalado los globales.")
+            return 0
+
+    # Las aplicaciones del config se conocen antes de instalarlas. Si el JSON no es válido,
+    # ConfigInvalido para todo antes de tocar nada del proyecto.
+    grupos_config, aplicaciones_config = leer_config_kit(proj / "agents.config.json")
+    a_instalar, a_guardar = resolver_aplicaciones(args, aplicaciones_config)
+    instalar_aplicaciones(a_instalar)
+    return instalar_proyecto(proj, args, grupos_config, a_guardar)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

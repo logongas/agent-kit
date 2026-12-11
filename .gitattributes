@@ -1,2 +1,4 @@
+* text=auto eol=lf
+
 # Compilado por human-markdown/bin/compilar-app: sin diferencias de texto ni retoques de fin de línea
 human-markdown/app/** -text -diff linguist-generated

@@ -2,7 +2,8 @@
 
 Skills y herramientas para los agentes de IA (Claude Code y OpenCode): `skills/` con los skills por
 grupos (`global/`, `java/`, `angular/`…), `templates/` con las plantillas que se copian a los
-proyectos, `bin/agent-kit-install.sh` con el instalador, `software-factory/` con la Software
+proyectos, `bin/` con el instalador (`agent-kit-install.py`, en Python, y sus lanzadores
+`agent-kit-install.sh` y `agent-kit-install.ps1`), `software-factory/` con la Software
 Factory en Go y `human-markdown/` con human-markdown, la app del skill global del mismo nombre.
 
 La wiki documenta lo que no se ve en el código: por qué es así, qué se descartó y cómo se trabaja.
