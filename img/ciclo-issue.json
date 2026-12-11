@@ -1,0 +1,122 @@
+{
+  "ancho": 2200,
+  "alto_columnas": 280,
+  "realimentacion": {
+    "desde": 6,
+    "hasta": 1,
+    "texto": "Siguiente tarea: el ciclo se repite con cada issue"
+  },
+  "fases": [
+    {
+      "titulo": "Empezar",
+      "color": "#F4956A",
+      "vinetas": [
+        [
+          "En la carpeta principal,",
+          "en //develop//:",
+          "''/do-git-issue-create \"...\"''"
+        ],
+        [
+          "Crea el issue, la rama",
+          "''issue_nnn_...'' y su worktree"
+        ],
+        [
+          "Abrir Claude en el worktree:",
+          "todo lo que sigue se hace allí"
+        ]
+      ]
+    },
+    {
+      "titulo": "Planificar",
+      "color": "#2FA7DC",
+      "vinetas": [
+        [
+          "Con Opus:",
+          "''/do-plan ...''"
+        ],
+        [
+          "Pregunta lo que no sabe y deja",
+          "un ''tareas.md'' con checks"
+        ],
+        [
+          "Tarea grande: encadenar planes",
+          "(especificación, análisis,",
+          "diseño y tareas)"
+        ]
+      ]
+    },
+    {
+      "titulo": "Aplicar",
+      "color": "#7A2B6D",
+      "vinetas": [
+        [
+          "En una sesión nueva y con Sonnet:",
+          "''/do-plan-aplicar''"
+        ],
+        [
+          "Hace las tareas una a una",
+          "y ofrece abrir agent-progress"
+        ],
+        [
+          "Al acabar, actualiza la wiki"
+        ]
+      ]
+    },
+    {
+      "titulo": "Revisar",
+      "color": "#4F8F2F",
+      "vinetas": [
+        [
+          "Commitear lo del agente:",
+          "''/do-git-commit''"
+        ],
+        [
+          "Revisar y corregir el código",
+          "a mano: el trabajo importante"
+        ],
+        [
+          "Que la wiki aprenda de las",
+          "correcciones:",
+          "''/do-wiki-update''",
+          "''/do-git-commit''"
+        ]
+      ]
+    },
+    {
+      "titulo": "¿Falta algo?",
+      "color": "#2A7C7C",
+      "vinetas": [
+        [
+          "Sí: otra vuelta, otro plan",
+          "(paso 2)"
+        ],
+        [
+          "Si //develop// ha avanzado y",
+          "se necesita lo nuevo, antes:",
+          "''/do-git-update''"
+        ],
+        [
+          "No: pasar a cerrar el issue"
+        ]
+      ]
+    },
+    {
+      "titulo": "Cerrar",
+      "color": "#1F4E63",
+      "vinetas": [
+        [
+          "En la carpeta principal:",
+          "''/do-git-issue-close nnn''"
+        ],
+        [
+          "Un solo commit en //develop//",
+          "con todo el trabajo del issue"
+        ],
+        [
+          "Cierra el issue y borra",
+          "el worktree y la rama"
+        ]
+      ]
+    }
+  ]
+}
