@@ -1,11 +1,19 @@
 {
   "ancho": 2200,
   "alto_columnas": 280,
-  "realimentacion": {
-    "desde": 6,
-    "hasta": 1,
-    "texto": "Siguiente tarea: el ciclo se repite con cada issue"
-  },
+  "realimentacion": [
+    {
+      "desde": 5,
+      "hasta": 2,
+      "texto": "Hay que mejorar el código: otro plan, aplicarlo y volver a revisar"
+    },
+    {
+      "desde": 6,
+      "hasta": 1,
+      "texto": "Siguiente tarea: el ciclo se repite con cada issue",
+      "arriba": true
+    }
+  ],
   "fases": [
     {
       "titulo": "Empezar",
@@ -87,7 +95,8 @@
       "color": "#2A7C7C",
       "vinetas": [
         [
-          "Sí: otra vuelta, otro plan",
+          "Sí, hay que mejorar el código:",
+          "otra vuelta con un plan nuevo",
           "(paso 2)"
         ],
         [
