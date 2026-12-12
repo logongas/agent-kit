@@ -20,6 +20,10 @@ python3 progreso.py ruta/del/plan/tareas.md
 Si las fases están en otros ficheros enlazados desde ese (`tareas-001.md`,
 `tareas-002.md`...), cada una sale con su propia barra.
 
+Abajo enseña la fecha y hora en que se lanzó (el inicio del plan), cuánto
+lleva y, al terminar, la fecha y hora del fin y la duración total, para saber
+de un vistazo cuándo acabó.
+
 Por defecto se actualiza cada 10 segundos. Se cambia con `--refresco SEGUNDOS`.
 Se sale con `q`.
 

@@ -7,6 +7,7 @@ Uso: python3 pintar.py datos.json
 
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from rich.console import Console, Group
@@ -53,7 +54,42 @@ def pintar(datos):
     hora = datos["generado"].split("T")[1]
     ruta = Text(ruta_corta(raiz["fichero"]), style="cyan")
     avisos = [aviso_agente(datos)] if datos.get("agente") else []
-    return Group(ruta, *avisos, cuerpo, tarea_actual(datos), Text(f"\nDatos de las {hora}", style="dim"))
+    reloj = [tiempos(datos)] if datos.get("inicio") else []
+    return Group(ruta, *avisos, cuerpo, tarea_actual(datos), *reloj,
+                 Text(f"\nDatos de las {hora}", style="dim"))
+
+
+def fecha(iso):
+    return datetime.fromisoformat(iso).strftime("%d/%m/%Y %H:%M:%S")
+
+
+def duracion(segundos):
+    """1 h 02 min 05 s, 3 min 07 s o 42 s."""
+    segundos = max(0, int(segundos))
+    horas, resto = divmod(segundos, 3600)
+    minutos, segundos = divmod(resto, 60)
+    if horas:
+        return f"{horas} h {minutos:02d} min {segundos:02d} s"
+    if minutos:
+        return f"{minutos} min {segundos:02d} s"
+    return f"{segundos} s"
+
+
+def tiempos(datos):
+    """Cuándo empezó, cuándo acabó y cuánto ha durado (o lleva, si sigue)."""
+    inicio = datetime.fromisoformat(datos["inicio"])
+    partes = [("\nInicio: ", "dim"), (fecha(datos["inicio"]), "bold")]
+    if datos.get("fin"):
+        fallido = bool(datos["actual"])
+        partes += [("  ·  ", "dim"), ("Parado: " if fallido else "Fin: ", "dim"),
+                   (fecha(datos["fin"]), "bold red" if fallido else "bold green"),
+                   ("  ·  Duración: ", "dim"),
+                   (duracion((datetime.fromisoformat(datos["fin"]) - inicio).total_seconds()),
+                    "bold red" if fallido else "bold green")]
+    else:
+        partes += [("  ·  Lleva: ", "dim"),
+                   (duracion((datetime.now() - inicio).total_seconds()), "bold yellow")]
+    return Text.assemble(*partes)
 
 
 def aviso_agente(datos):

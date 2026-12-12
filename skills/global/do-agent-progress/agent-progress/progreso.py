@@ -9,6 +9,7 @@ import os
 import sys
 import time
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 from rich.console import Console, Group
@@ -52,15 +53,35 @@ def argumentos():
     return parser.parse_args()
 
 
-def vista(fichero, panel=None):
-    """Lee los markdown y el agente y devuelve lo que hay que dibujar."""
+def ahora():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def terminado(datos):
+    """Todo hecho, o parado en una tarea fallida."""
+    return datos["raiz"]["total"] > 0 and (not datos["actual"] or datos["actual"]["fallida"])
+
+
+def leer(fichero, panel, inicio, fin):
+    """Lee los markdown y el agente. Devuelve los datos (o el error) y el fin.
+
+    El fin es la hora a la que se vio por primera vez el plan terminado; se
+    borra si vuelve a quedar algo pendiente.
+    """
     try:
         datos = extraer(fichero)
     except OSError as error:
-        return Text(f"No se puede leer {fichero}: {error.strerror}", style="red")
+        return Text(f"No se puede leer {fichero}: {error.strerror}", style="red"), fin
     if panel:
         datos["agente"] = consultar(panel)
-    return pintar(datos)
+    fin = (fin or ahora()) if terminado(datos) else None
+    datos["inicio"], datos["fin"] = inicio, fin
+    return datos, fin
+
+
+def vista(datos):
+    """Lo que hay que dibujar: las barras o el mensaje de error."""
+    return datos if isinstance(datos, Text) else pintar(datos)
 
 
 def con_pie(contenido, segundos):
@@ -122,7 +143,10 @@ def main():
                       markup=False, soft_wrap=True)
         sys.exit(1)
 
-    contenido = vista(fichero, opciones.panel)
+    # La app se lanza al empezar el plan: esa es la hora de inicio
+    inicio = ahora()
+    datos, fin = leer(fichero, opciones.panel, inicio, None)
+    contenido = vista(datos)
     try:
         # screen=True: usa la pantalla completa y redibuja siempre desde arriba
         with tecla_a_tecla(), Live(con_pie(contenido, segundos), console=consola,
@@ -130,20 +154,27 @@ def main():
             live.refresh()
             tamano = consola.size
             proxima = time.monotonic() + segundos
+            segundo = int(time.monotonic())
             while not pulsada_q(min(0.2, segundos)):
                 toca_leer = time.monotonic() >= proxima
                 if toca_leer:
-                    contenido = vista(fichero, opciones.panel)
-                    live.update(con_pie(contenido, segundos))
+                    datos, fin = leer(fichero, opciones.panel, inicio, fin)
                     proxima = time.monotonic() + segundos
-                # Se redibuja con datos nuevos o si cambia el tamaño de la ventana
-                if toca_leer or consola.size != tamano:
+                # Cada segundo, para que avance el tiempo que lleva
+                toca_reloj = int(time.monotonic()) != segundo and not fin
+                if toca_leer or toca_reloj:
+                    segundo = int(time.monotonic())
+                    contenido = vista(datos)
+                    live.update(con_pie(contenido, segundos))
+                # Se redibuja con datos nuevos, cada segundo o si cambia el
+                # tamaño de la ventana
+                if toca_leer or toca_reloj or consola.size != tamano:
                     tamano = consola.size
                     live.refresh()
     except KeyboardInterrupt:
         pass
     # Al cerrar la pantalla completa se deja escrito lo último que se veía
-    consola.print(contenido)
+    consola.print(vista(datos))
 
 
 if __name__ == "__main__":

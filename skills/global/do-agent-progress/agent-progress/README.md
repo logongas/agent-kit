@@ -30,6 +30,16 @@ refresco. Sale en rojo si el agente está bloqueado (`blocked`) y en amarillo si
 está parado (`idle` o `done`) y quedan tareas. El id de un panel es la variable
 `HERDR_PANE_ID` dentro de él, o se ve con `herdr agent list`.
 
+## Inicio, fin y duración
+
+Se toma como inicio del plan la hora a la que se lanza la app. Mientras quedan
+tareas, se ve cuánto lleva (avanza cada segundo). El fin es la hora del primer
+refresco en que el plan sale terminado: todo hecho (en verde) o parado en una
+tarea fallida (`Parado:`, en rojo). Desde ahí, se ve la duración total, que ya no
+cambia. Si después vuelve a quedar algo pendiente, se borra el fin y se sigue
+contando. Como el fin se ve al refrescar, puede llegar tarde como mucho lo que
+dure un refresco.
+
 Se sale con `q` (o Ctrl+C) y lo último que se veía queda escrito en la terminal.
 Funciona en Linux, macOS y Windows.
 
@@ -71,6 +81,10 @@ incluyen las de sus hijos.
 `"agente": {"panel": "wZ:p1", "titulo": "Título del panel", "estado": "working"}`.
 `titulo` es el nombre puesto al panel en herdr o, si no, el de su terminal; es lo
 que se enseña. `estado` es `null` si no se puede saber.
+
+`progreso.py` añade también `"inicio"` y `"fin"` (fechas ISO; `fin` es `null`
+mientras no ha terminado). Si están, `pintar.py` enseña el inicio, el fin y la
+duración.
 
 `actual` es el primer check fallido o, si no hay, el primero pendiente (`null`
 si está todo hecho). Su texto es el título en negrita del check, si lo tiene.
