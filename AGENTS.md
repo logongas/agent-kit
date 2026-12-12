@@ -95,7 +95,7 @@ Cada vez que se lanza:
    - Si no tiene `agents.config.json`, pregunta sus valores y lo crea (ver abajo). Si ya lo tiene, no lo toca. Va antes del menú para que un proyecto nuevo guarde sus grupos en la misma ejecución.
    - Instala las aplicaciones del config, las de `--con-*` y las ya instaladas en la máquina.
    - Enlaza en `./.claude/skills` y `./.claude/agents` los grupos elegidos (los del config marcados en el menú) y quita los enlaces de los grupos no elegidos.
-   - Añade los enlaces a `.git/info/exclude`, para que no entren en el git del proyecto.
+   - Añade los enlaces al `.gitignore` de la raíz del repositorio (en un bloque entre marcas), para que no entren en el git del proyecto; hay que commitear ese `.gitignore`. Si una versión anterior los dejó en `.git/info/exclude`, quita esa entrada.
    - Guarda los grupos elegidos y las aplicaciones en `agents.config.json`.
 3. Si hay `agents.config.json`, crea las carpetas de la wiki (con un `index.md` inicial) y de los planes (con un `.gitkeep`) que dice, si no existen.
 
@@ -130,7 +130,7 @@ Los skills necesitan en la raíz del proyecto un `agents.config.json` con, al me
   - `grupos`: los grupos del proyecto (`java`, `angular`, `nestjs`...).
   - `aplicaciones`: `human-markdown` y/o `software-factory`.
 
-Los enlaces de los grupos no se suben a git (van en `.git/info/exclude`, porque apuntan a rutas de cada máquina), así que esta clave es lo que dice qué lleva el proyecto cuando se clona en otra máquina: al lanzar `agent-kit-install.sh` el instalador propone marcados esos grupos (y sin terminal los instala) e instala esas aplicaciones.
+Los enlaces de los grupos no se suben a git (van en el `.gitignore` del proyecto, porque son enlaces a rutas de cada máquina), así que esta clave es lo que dice qué lleva el proyecto cuando se clona en otra máquina: al lanzar `agent-kit-install.sh` el instalador propone marcados esos grupos (y sin terminal los instala) e instala esas aplicaciones.
 
 Se rellena sola: al acabar, el instalador guarda los grupos elegidos (en el menú o con `--grupos`) y las aplicaciones que ya tenía el config más las de `--con-*`. Las aplicaciones solo instaladas en la máquina no se añaden. No hay opción para quitar una aplicación: se quita editando el JSON a mano. Con `--no-config` y sin fichero, no se guarda nada. Si la Software Factory está pedida (config o `--con-factory`) en una máquina que no la admite (Windows o Linux que no es x86_64), se avisa, no se instala y se quita del config.
 

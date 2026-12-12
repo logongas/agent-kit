@@ -185,7 +185,9 @@ class Base(unittest.TestCase):
         return sorted(p.name for p in carpeta.iterdir()) if carpeta.is_dir() else []
 
     def exclude(self):
-        return (self.proj / ".git" / "info" / "exclude").read_text(encoding="utf-8")
+        """El .gitignore del proyecto, donde van los enlaces ('' si no existe)."""
+        ruta = self.proj / ".gitignore"
+        return ruta.read_text(encoding="utf-8") if ruta.is_file() else ""
 
     def lineas_marca(self):
         return self.marca.read_text().splitlines() if self.marca.exists() else []
@@ -371,10 +373,8 @@ class EnlacesAjenosTest(Base):
 
 
 class ExcludeTest(Base):
-    def test_bloque_de_exclude(self):
-        exclude = self.proj / ".git" / "info" / "exclude"
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        exclude.write_text("# lo mío\n*.log\n")
+    def test_bloque_de_gitignore(self):
+        (self.proj / ".gitignore").write_text("# lo mío\n*.log\n")
         r = self.lanzar("--grupos", "java", "--no-config")
         self.assertEqual(r.returncode, 0, r.stderr)
         texto = self.exclude()
@@ -407,7 +407,27 @@ class ExcludeTest(Base):
         r = subprocess.run(
             ["git", "status", "--porcelain", "-uall"], cwd=str(self.proj), stdout=subprocess.PIPE, universal_newlines=True
         )
-        self.assertEqual(r.stdout, "")
+        self.assertEqual(r.stdout, "?? .gitignore\n")  # solo el .gitignore, que sí se commitea
+
+    def test_quita_el_bloque_antiguo_de_info_exclude(self):
+        exclude = self.proj / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        exclude.write_text(
+            "# lo mío\n*.log\n"
+            "# >>> agent-kit (lo gestiona agent-kit-install.sh, no editar) >>>\n"
+            "/.claude/skills/s-java-1\n"
+            "# <<< agent-kit <<<\n"
+        )
+        r = self.lanzar("--grupos", "java", "--no-config")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(exclude.read_text(), "# lo mío\n*.log\n")
+        self.assertIn("/.claude/skills/s-java-1\n", self.exclude())
+
+    def test_el_gitignore_vacio_se_borra(self):
+        self.lanzar("--grupos", "java", "--no-config")
+        self.assertTrue((self.proj / ".gitignore").is_file())
+        self.lanzar("--grupos", "", "--no-config")
+        self.assertFalse((self.proj / ".gitignore").exists())
 
     def test_avisa_si_un_enlace_ya_esta_commiteado(self):
         self.lanzar("--grupos", "java", "--no-config")
@@ -417,7 +437,7 @@ class ExcludeTest(Base):
         r = self.lanzar("--grupos", "java", "--no-config")
         self.assertIn(".claude/skills/s-java-1 ya está commiteado", r.stderr)
 
-    def test_sin_git_no_hay_exclude(self):
+    def test_sin_git_no_hay_gitignore(self):
         otra = self.base / "sin-git"
         otra.mkdir()
         r = self.lanzar("--grupos", "java", "--no-config", cwd=otra)

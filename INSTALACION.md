@@ -78,7 +78,7 @@ Cada vez que se lanza, el instalador:
    - Si no tiene `agents.config.json`, pregunta sus valores y lo crea (repositorio, rama principal, carpeta de la wiki y de los planes; ver [más abajo](#agentsconfigjson)). Si ya lo tiene, no lo toca. Va antes del menú para que un proyecto nuevo guarde sus grupos en la misma ejecución.
    - Instala las aplicaciones del config, las de `--con-*` y las ya instaladas en la máquina.
    - Enlaza en `./.claude/skills` y `./.claude/agents` los grupos elegidos (los del config marcados en el menú) y quita los enlaces de los grupos no elegidos.
-   - Añade los enlaces a `.git/info/exclude`, para que no entren en el git del proyecto.
+   - Añade los enlaces al `.gitignore` de la raíz del repositorio (en un bloque entre marcas), para que no entren en el git del proyecto; hay que commitear ese `.gitignore`. Si una versión anterior los dejó en `.git/info/exclude`, quita esa entrada.
    - Guarda los grupos elegidos y las aplicaciones en `agents.config.json`.
 3. Si hay `agents.config.json`, crea las carpetas de la wiki (con un `index.md` inicial) y de los planes (con un `.gitkeep`) que dice, si no existen.
 
@@ -131,7 +131,7 @@ La wiki es una carpeta normal de Markdown que empieza solo con un `index.md` con
 
 ### Qué lleva el proyecto
 
-Los enlaces de los grupos no se suben a git (van en `.git/info/exclude`, porque apuntan a rutas de cada máquina), así que el instalador guarda en el `agents.config.json` del proyecto (que sí se commitea) qué grupos y aplicaciones lleva, en la clave `"logongas/agent-kit"`:
+Los enlaces de los grupos no se suben a git (van en el `.gitignore` del proyecto, porque son enlaces a rutas de cada máquina), así que el instalador guarda en el `agents.config.json` del proyecto (que sí se commitea) qué grupos y aplicaciones lleva, en la clave `"logongas/agent-kit"`:
 
 ```json
 "logongas/agent-kit": {

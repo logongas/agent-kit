@@ -935,18 +935,41 @@ def enlace_al_kit(l):
     return bajo(l, KIT / "skills") or bajo(l, KIT / "agents")
 
 
+def reescribir_bloque(fichero, entradas):
+    """Deja en fichero el bloque entre las marcas con las entradas (sin bloque si no hay
+    ninguna) y conserva el resto. Si el fichero queda vacío, se borra."""
+    fichero = Path(fichero)
+    existe = fichero.is_file()
+    lineas = fichero.read_text(encoding="utf-8", errors="replace").splitlines() if existe else []
+    fuera = []
+    dentro = False
+    for linea in lineas:
+        if linea == MARCA_INI:
+            dentro = True
+        elif linea == MARCA_FIN:
+            dentro = False
+        elif not dentro:
+            fuera.append(linea)
+    texto = "".join(x + "\n" for x in fuera)
+    if entradas:
+        texto += MARCA_INI + "\n" + "".join(e + "\n" for e in sorted(entradas)) + MARCA_FIN + "\n"
+    if not texto:
+        if existe:
+            fichero.unlink()
+        return
+    if not existe or fichero.read_text(encoding="utf-8", errors="replace") != texto:
+        escribir_texto(fichero, texto)
+
+
 def actualizar_exclude(proj):
-    """Los enlaces apuntan a rutas de esta máquina: fuera del git del proyecto
-    (en .git/info/exclude, que no se commitea)."""
+    """Los enlaces apuntan a rutas de esta máquina y no tiene sentido subirlos a git: van
+    en el .gitignore de la raíz del repositorio (que sí se commitea, así nadie los añade por
+    error). Se quita el bloque que versiones anteriores dejaban en .git/info/exclude."""
     codigo, _ = git(proj, "rev-parse", "--is-inside-work-tree")
     if codigo != 0:
         return
     _, top = git(proj, "rev-parse", "--show-toplevel")
     top = top.strip()
-    _, ruta_ex = git(proj, "rev-parse", "--git-path", "info/exclude")
-    exclude = Path(os.path.realpath(os.path.join(str(proj), ruta_ex.strip())))
-    exclude.parent.mkdir(parents=True, exist_ok=True)
-    exclude.touch()
 
     entradas = set()
     for t in TIPOS:
@@ -955,40 +978,19 @@ def actualizar_exclude(proj):
                 continue
             rel = os.path.relpath(str(l), top)
             if es_windows():
-                rel = rel.replace("\\", "/")  # las entradas del exclude siempre con /
+                rel = rel.replace("\\", "/")  # las entradas del .gitignore siempre con /
             entradas.add("/" + rel)
             codigo, _ = git(top, "ls-files", "--error-unmatch", "--", rel)
             if codigo == 0:
                 aviso("%s ya está commiteado en el proyecto: quítalo con git rm --cached %s" % (rel, rel))
 
-    lineas = exclude.read_text(encoding="utf-8", errors="replace").splitlines()
-    en_bloque = []
-    fuera = []
-    dentro = False
-    for linea in lineas:
-        if linea == MARCA_INI:
-            dentro = True
-        elif linea == MARCA_FIN:
-            dentro = False
-        elif dentro:
-            en_bloque.append(linea)
-        else:
-            fuera.append(linea)
+    reescribir_bloque(Path(top) / ".gitignore", entradas)
 
-    # El exclude es común a todos los worktrees del repo: se conservan las entradas
-    # de otras carpetas o worktrees que sigan siendo enlaces al kit.
-    _, salida = git(proj, "worktree", "list", "--porcelain")
-    raices = [x[len("worktree "):] for x in salida.splitlines() if x.startswith("worktree ")]
-    for e in en_bloque:
-        if not e:
-            continue
-        if any(enlace_al_kit(Path(r + e)) for r in raices):
-            entradas.add(e)
-
-    texto = "".join(x + "\n" for x in fuera)
-    if entradas:
-        texto += MARCA_INI + "\n" + "".join(e + "\n" for e in sorted(entradas)) + MARCA_FIN + "\n"
-    escribir_texto(exclude, texto)
+    # Migración: el bloque antiguo de .git/info/exclude
+    _, ruta_ex = git(proj, "rev-parse", "--git-path", "info/exclude")
+    exclude = Path(os.path.realpath(os.path.join(str(proj), ruta_ex.strip())))
+    if exclude.is_file() and MARCA_INI in exclude.read_text(encoding="utf-8", errors="replace").splitlines():
+        reescribir_bloque(exclude, set())
 
 
 def crear_config(proj, config_json):
