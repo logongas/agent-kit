@@ -91,7 +91,7 @@ Los grupos se eligen en un menú de texto, igual en todos los sistemas: una list
 Cada vez que se lanza:
 
 1. Sincroniza `~/.claude/skills` con `skills/global/` y `~/.claude/agents` con `agents/global/`: añade los nuevos y quita los enlaces a los que ya no existen.
-2. En el proyecto:
+2. En el proyecto (antes de nada pregunta «¿Instalar también los skills y agentes de proyecto en <carpeta>?», por defecto sí; si dices que no, solo quedan los globales. No pregunta con `--grupos`, sin terminal ni en `$HOME`):
    - Si no tiene `agents.config.json`, pregunta sus valores y lo crea (ver abajo). Si ya lo tiene, no lo toca. Va antes del menú para que un proyecto nuevo guarde sus grupos en la misma ejecución.
    - Instala las aplicaciones del config, las de `--con-*` y las ya instaladas en la máquina.
    - Enlaza en `./.claude/skills` y `./.claude/agents` los grupos elegidos (los del config marcados en el menú) y quita los enlaces de los grupos no elegidos.
