@@ -237,14 +237,20 @@ class GlobalesTest(Base):
         self.assertEnlace(skills / "s-global-1", self.kit / "skills" / "global" / "s-global-1")
         self.assertIn("~ s-global-1", r.stdout)
 
-    def test_solo_globales_si_se_lanza_desde_home_o_desde_el_kit(self):
-        for carpeta, motivo in ((self.home, "Estás en $HOME"), (self.kit / "skills", "Estás en el repositorio del kit")):
-            r = self.lanzar(cwd=carpeta)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn(motivo, r.stdout)
-            self.assertNoExiste(carpeta / "agents.config.json")
-            self.assertNoExiste(self.kit / ".claude")
-            self.assertNoExiste(self.home / ".claude" / ".claude")
+    def test_solo_globales_si_se_lanza_desde_home(self):
+        r = self.lanzar(cwd=self.home)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Estás en $HOME", r.stdout)
+        self.assertNoExiste(self.home / "agents.config.json")
+        self.assertNoExiste(self.home / ".claude" / ".claude")
+
+    def test_el_kit_vale_como_proyecto(self):
+        carpeta = self.kit / "app"
+        carpeta.mkdir()
+        r = self.lanzar("--grupos", "java", "--no-config", cwd=carpeta)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Estás en el repositorio del kit", r.stdout)
+        self.assertEnlace(carpeta / ".claude" / "skills" / "s-java-1", self.kit / "skills" / "java" / "s-java-1")
 
     def test_hook_post_merge_y_comando_propio(self):
         (self.home / ".bashrc").write_text("# mi bashrc\n")

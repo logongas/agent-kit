@@ -1,1 +1,11 @@
 __pycache__/
+# >>> agent-kit (lo gestiona agent-kit-install.sh, no editar) >>>
+/.claude/skills/angular-developer
+/.claude/skills/angular-material-developer
+/.claude/skills/nestjs
+/.claude/skills/nestjs-auth
+/.claude/skills/nestjs-data
+/.claude/skills/nestjs-feature
+/.claude/skills/nestjs-production
+/.claude/skills/nestjs-testing
+# <<< agent-kit <<<

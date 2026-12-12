@@ -2,5 +2,12 @@
     "repositorio": "github",
     "ramaPrincipalDesarrollo": "master",
     "wiki": "agents_wiki",
-    "planes": "agents_plans"
+    "planes": "agents_plans",
+    "logongas/agent-kit": {
+        "grupos": [
+            "angular",
+            "nestjs"
+        ],
+        "aplicaciones": []
+    }
 }

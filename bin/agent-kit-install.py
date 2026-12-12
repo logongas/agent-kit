@@ -13,8 +13,8 @@
 #
 # 1. Siempre: enlaza el grupo global en ~/.claude/skills y ~/.claude/agents
 #    (y quita los enlaces del kit que ya no existen).
-# 2. En la carpeta desde la que se lanza (si no es $HOME ni el propio kit,
-#    donde avisa de que solo instala los globales): pregunta si instala
+# 2. En la carpeta desde la que se lanza (si no es $HOME, donde avisa de que
+#    solo instala los globales; el propio kit sí vale como proyecto): pregunta si instala
 #    los de proyecto y, si sí, qué grupos (java, angular…) enlazar en
 #    ./.claude/skills y ./.claude/agents.
 # 3. Si el proyecto no tiene agents.config.json (configuración que leen los skills),
@@ -1276,8 +1276,6 @@ def ejecutar_instalacion(args):
     if not solo_global:
         if proj == home().resolve():
             solo_global, motivo = True, "Estás en $HOME"
-        elif proj == KIT or KIT in proj.parents:
-            solo_global, motivo = True, "Estás en el repositorio del kit"
     if motivo:
         info("%s: se van a instalar solo los skills y agentes globales (no hay de proyecto)." % motivo)
 
