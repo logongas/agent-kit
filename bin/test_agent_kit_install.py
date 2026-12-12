@@ -1462,11 +1462,11 @@ class WindowsTest(Base):
 
     def test_ejemplo_spec_que_no_es_un_enlace_sale_con_1(self):
         ejemplo = escribir(
-            self.kit / "skills" / "global" / "human-markdown" / "references" / "ejemplo-spec.md", "../../x/ejemplo-spec.md"
+            self.kit / "skills" / "global" / "k-human-markdown" / "references" / "ejemplo-spec.md", "../../x/ejemplo-spec.md"
         )
         codigo, out, err = self.windows(["--solo-global"])
         self.assertEqual(codigo, 1)
-        self.assertIn("skills/global/human-markdown/references/ejemplo-spec.md no es un enlace", err)
+        self.assertIn("skills/global/k-human-markdown/references/ejemplo-spec.md no es un enlace", err)
         self.assertIn("git clone -c core.symlinks=true", err)
         self.assertSinEnlaces()
         # Con un enlace de verdad (aunque cuelgue), pasa
@@ -1475,7 +1475,7 @@ class WindowsTest(Base):
         self.ok(["--solo-global"])
 
     def test_sin_ejemplo_spec_no_es_un_error(self):
-        self.assertNoExiste(self.kit / "skills" / "global" / "human-markdown" / "references" / "ejemplo-spec.md")
+        self.assertNoExiste(self.kit / "skills" / "global" / "k-human-markdown" / "references" / "ejemplo-spec.md")
         self.ok(["--solo-global"])
 
     def test_sin_git_lo_dice(self):

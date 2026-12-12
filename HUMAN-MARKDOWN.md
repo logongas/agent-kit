@@ -2,7 +2,7 @@
 
 human-markdown es una app en el navegador para que revises la especificación (`spec.md`) que escribe el agente y le pidas cambios. Recorres lo que el agente ha escrito, y cuando algo no te convence se lo pides desde la propia app: la petición le llega al agente, que corrige el `spec.md` y la app se actualiza sola.
 
-Lo normal es que no la lances tú: la usa el agente con el skill global `human-markdown`, también desde `/do-plan` cuando escribe una especificación. Al acabar, te da la URL para que abras la revisión en tu navegador.
+Lo normal es que no la lances tú: la usa el agente con el skill global `k-human-markdown`, también desde `/do-plan` cuando escribe una especificación. Al acabar, te da la URL para que abras la revisión en tu navegador.
 
 ## Requisitos
 

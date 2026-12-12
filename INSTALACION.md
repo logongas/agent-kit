@@ -22,7 +22,7 @@ La primera vez que se ejecuta, el instalador:
 
 - Enlaza los skills globales en `~/.claude/skills` y los agentes globales en `~/.claude/agents`, e instala lo que necesiten en el ordenador (por ejemplo `playwright-cli`).
 - Se añade a sí mismo al `PATH` (enlace en `~/.local/bin`), así que a partir de ahí lo puedes lanzar desde cualquier carpeta con `agent-kit-install.sh`. Si hace falta, abre una terminal nueva.
-- Solo si se lo pides, instala la [Software Factory](SOFTWARE-FACTORY.md) (`--con-factory`, comando `software-factory`; más detalle en [software-factory/README.md](software-factory/README.md)) y [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown`, que usa el skill global del mismo nombre; más detalle en [human-markdown/README.md](human-markdown/README.md)). Una vez instaladas se siguen actualizando solas cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-factory` o `--con-human-markdown`.
+- Solo si se lo pides, instala la [Software Factory](SOFTWARE-FACTORY.md) (`--con-factory`, comando `software-factory`; más detalle en [software-factory/README.md](software-factory/README.md)) y [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown`, que usa el skill global `k-human-markdown`; más detalle en [human-markdown/README.md](human-markdown/README.md)). Una vez instaladas se siguen actualizando solas cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-factory` o `--con-human-markdown`.
 - Instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los skills globales solos.
 
 En los proyectos no hace falta volver a lanzar nada cuando editas un skill. Solo tienes que volver a lanzar el instalador en un proyecto cuando se añade o se borra un skill o agente de alguno de sus grupos.
@@ -160,7 +160,7 @@ bin/
 ├── agent-kit-install.ps1   → lanzador en Windows (PowerShell)
 └── test_agent_kit_install.py   → tests del instalador (python3 -m unittest)
 software-factory/   → la Software Factory (ver software-factory/README.md)
-human-markdown/     → la app del skill global human-markdown (ver human-markdown/README.md)
+human-markdown/     → la app del skill global k-human-markdown (ver human-markdown/README.md)
 ```
 
 ### Añadir un grupo, un skill o un agente

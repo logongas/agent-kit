@@ -4,7 +4,7 @@ Skills y herramientas para los agentes de IA (Claude Code y OpenCode): `skills/`
 grupos (`global/`, `java/`, `angular/`…), `templates/` con las plantillas que se copian a los
 proyectos, `bin/` con el instalador (`agent-kit-install.py`, en Python, y sus lanzadores
 `agent-kit-install.sh` y `agent-kit-install.ps1`), `software-factory/` con la Software
-Factory en Go y `human-markdown/` con human-markdown, la app del skill global del mismo nombre.
+Factory en Go y `human-markdown/` con human-markdown, la app del skill global `k-human-markdown`.
 
 La wiki documenta lo que no se ve en el código: por qué es así, qué se descartó y cómo se trabaja.
 
@@ -94,7 +94,7 @@ pide cambios al agente sobre cualquier artefacto.
 
 Rehace con una arquitectura sólida lo que se prototipó en `human-spec`. Tiene dos partes: un front en Angular 22 y
 un back en Node.js con NestJS 12, que hace de puente con herdr. Su código está en [`/human-markdown/`](/human-markdown/README.md), su skill en
-[`/skills/global/human-markdown/`](/skills/global/human-markdown/SKILL.md) y estas páginas cuentan qué
+[`/skills/global/k-human-markdown/`](/skills/global/k-human-markdown/SKILL.md) y estas páginas cuentan qué
 hace, cómo está construida y por qué. En ellas, `back/` y `front/` sin `/` inicial son las de
 `/human-markdown/`.
 
@@ -111,7 +111,7 @@ hace, cómo está construida y por qué. En ellas, `back/` y `front/` sin `/` in
 ### Común
 
 - [Decisiones comunes](human-markdown/comun/ADR.md) — Por qué la app compilada de human-markdown está en git y no se publica en releases, y qué se descartó.
-- [Arquitectura](human-markdown/comun/arquitectura.md) — Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill human-markdown, start, build y stop), cómo se instala y se compila (la app compilada en git, el hook pre-commit, el instalador del kit y el lanzador human-markdown), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para compilar y probar el front y el back
+- [Arquitectura](human-markdown/comun/arquitectura.md) — Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill k-human-markdown, start, build y stop), cómo se instala y se compila (la app compilada en git, el hook pre-commit, el instalador del kit y el lanzador human-markdown), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para compilar y probar el front y el back
 - [API entre el front y el back](human-markdown/comun/api.md) — Contrato entre el front y el back - GET /api/spec.json, GET /api/spec/version (la versión que consulta el polling), PATCH /api/vista (guardar revisado, pendientes y posiciones), POST /api/Peticion (mandar una petición al agente, con sus 400, 409 y 502), GET /api/Agente (a qué panel van; 409 sin panel), el token X-HM-Token (401), la comprobación de Host y Origin (403), @Publico y las rutas del front fuera de /api, y el formato de errores {mensajes}
 
 ### Back

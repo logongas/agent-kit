@@ -1,5 +1,5 @@
 ---
-name: human-markdown
+name: k-human-markdown
 description: Escribe especificaciones (spec.md) en el formato estricto de human-markdown y levanta human-markdown, la app en el navegador donde una persona las revisa y pide cambios. Cargar SIEMPRE antes de escribir, empezar o cambiar una especificación o un spec.md (aunque no se nombre human-markdown), porque spec.md tiene un formato propio con bloques que no se puede adivinar. Usar también cuando se trabaja en un spec.md (o design.md) que una persona tiene que revisar, para regenerar spec.json y abrirle la revisión, y cuando llega un mensaje que empieza por «[human-markdown]» (una petición de cambio hecha desde la app).
 ---
 
@@ -16,6 +16,26 @@ concreto. Cada petición te llega a ti como un prompt que empieza por `[human-ma
   por eso no se borra ni se edita.
 
 Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
+
+Este skill es solo para quien **usa** human-markdown. El desarrollo de la app del kit (código, compilación, hook de
+git) es otro skill (`do-human-markdown-desarrollar`) que va en `.claude/skills` del propio kit.
+
+## Qué hay que saber
+
+Cuando se está creando una especificación (`spec.md`), se carga este skill porque la especificación **sigue el formato
+de human-markdown**: así la persona puede verla en la app web y modificarla desde ella. Tú siempre ejecutas la orden
+`human-markdown`:
+
+```bash
+human-markdown build --spec <carpeta>/spec.json                              # spec.md → spec.json: comprueba que la especificación es válida
+human-markdown start --spec <carpeta>/spec.json --panel "$HERDR_PANE_ID"     # levanta el servidor e imprime la URL
+human-markdown stop  --spec <carpeta>/spec.json                              # lo para, solo si se te pide
+```
+
+- `build`: tras cada cambio en `spec.md`, hasta que pase.
+- `start`: al **acabar** la especificación (cuando `build` pasa), y le dices a la persona cómo verla: abre la URL que
+  imprime `start` en el navegador, recorre ahí la especificación y desde la app te pide los cambios.
+- `stop`: solo cuando la persona te lo pida.
 
 ## Escribir `spec.md`
 
@@ -80,7 +100,7 @@ Lee `spec.md` de la misma carpeta que el `spec.json` indicado (en los proyectos 
 forma `spec.md:<línea>: <mensaje>`: corrige `spec.md` en esas líneas y repite `build` hasta que pase. `build` es
 estricto: falla con bloques o atributos desconocidos.
 
-### 2. Levantar la app para que la persona revise
+### 2. Levantar la app al acabar la especificación, para que la persona la revise
 
 ```bash
 human-markdown start --spec <carpeta>/spec.json --panel "$HERDR_PANE_ID"
@@ -123,11 +143,11 @@ Petición: <lo que pide>
   como supuesto en el `spec.md`.
 - **No marques nada como revisado**: eso lo hace solo la persona en la app.
 
-### 4. Parar la app al acabar
+### 4. Parar la app cuando se pida
 
 ```bash
 human-markdown stop --spec <carpeta>/spec.json
 ```
 
 Para el servidor y borra `.human-markdown.json` (el log se queda). Imprime `parado` (o `no estaba arrancado`, y sale con 0 igualmente).
-Hazlo cuando la persona dé la revisión por terminada o cuando acabes la sesión; no dejes servidores sueltos.
+Solo cuando la persona te lo pida; si no, déjalo levantado.

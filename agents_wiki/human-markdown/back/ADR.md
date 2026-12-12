@@ -268,6 +268,6 @@ formulario sale el mensaje).
 es de entidad. Las especificaciones con `obligatorio`, `único` o `autogenerado` en un campo, o con un
 `campo:` en una `RES` que no es un atributo no calculado, dejan de pasar `build` hasta que se
 corrijan. El schema rechaza `obligatorio`, `unico` y `autogenerado` en un campo. Las reglas de
-escritura para el agente están en `formato.md` del skill `human-markdown`
-(`/skills/global/human-markdown/references/formato.md`). Ver [Conversión](conversion.md) y
+escritura para el agente están en `formato.md` del skill `k-human-markdown`
+(`/skills/global/k-human-markdown/references/formato.md`). Ver [Conversión](conversion.md) y
 [Reglas](../dominio/reglas.md).

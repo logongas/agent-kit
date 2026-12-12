@@ -2,7 +2,7 @@
 
 App en el navegador para que una persona revise la especificación (`spec.md`) que escribe un agente
 (Claude Code en herdr) y le pida cambios sobre cualquier artefacto. La usa el
-agente con el skill global [`human-markdown`](../skills/global/human-markdown/SKILL.md): genera
+agente con el skill global [`k-human-markdown`](../skills/global/k-human-markdown/SKILL.md): genera
 `spec.json` a partir de `spec.md`, levanta la app y le da la URL a la persona. Las peticiones que hace
 la persona desde la app le llegan al agente por herdr como mensajes que empiezan por
 `[human-markdown]`.
@@ -13,7 +13,7 @@ la persona desde la app le llegan al agente por herdr como mensajes que empiezan
 | **Front** | [`front/`](front/), Angular | La app que usa la persona. Se compila en `back/public` y la sirve el back |
 | **Lanzador** | [`bin/human-markdown`](bin/human-markdown) | La orden `human-markdown`, que lanza el CLI de la app compilada |
 | **App compilada** | `app/`, en git | Lo que se usa: back y front compilados y las dependencias de producción. No se edita a mano |
-| **Skill** | [`/skills/global/human-markdown/`](../skills/global/human-markdown/SKILL.md) | Le dice al agente cuándo y cómo usar la app |
+| **Skill** | [`/skills/global/k-human-markdown/`](../skills/global/k-human-markdown/SKILL.md) | Le dice al agente cuándo y cómo usar la app |
 
 Cómo funciona por dentro, en la [wiki del kit](../agents_wiki/index.md#human-markdown).
 

@@ -541,7 +541,7 @@ def instalar_software_factory():
 
 
 def instalar_human_markdown():
-    """Deja instalado human-markdown (la app del skill global human-markdown):
+    """Deja instalado human-markdown (la app del skill global k-human-markdown):
       - la app compilada está en el kit (human-markdown/app, en git): no hay que bajar ni copiar nada;
       - su lanzador (human-markdown/bin/human-markdown del kit) enlazado en ~/.local/bin;
       - el hook pre-commit del kit, que recompila la app al commitear cambios en su código."""
@@ -656,7 +656,7 @@ def comprobar_windows():
         )
     else:
         # Con core.symlinks=true, un enlace del kit que sea un fichero de texto es de un clon anterior
-        ejemplo = KIT / "skills" / "global" / "human-markdown" / "references" / "ejemplo-spec.md"
+        ejemplo = KIT / "skills" / "global" / "k-human-markdown" / "references" / "ejemplo-spec.md"
         if os.path.lexists(str(ejemplo)) and not ejemplo.is_symlink():
             problemas.append(
                 "%s no es un enlace: el kit se clonó sin enlaces simbólicos. Clona el kit con "

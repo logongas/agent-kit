@@ -311,7 +311,7 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
     del repositorio.
 - **Especificación de human-markdown**: si el plan es una especificación que
   una persona va a revisar en human-markdown (con entidades, casos de uso,
-  pantallas...), se carga antes el skill `human-markdown` y se escribe en su
+  pantallas...), se carga antes el skill `k-human-markdown` y se escribe en su
   formato, siguiendo «La especificación como plan de `/do-plan`» de su
   `references/formato.md`: se llama `spec.md`, su cabecera lleva además
   `proyecto` y `modulo`, y lleva sus secciones y, además, las del esqueleto

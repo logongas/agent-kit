@@ -1,5 +1,5 @@
 ---
-description: Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill human-markdown, start, build y stop), cómo se instala y se compila (la app compilada en git, el hook pre-commit, el instalador del kit y el lanzador human-markdown), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para compilar y probar el front y el back
+description: Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill k-human-markdown, start, build y stop), cómo se instala y se compila (la app compilada en git, el hook pre-commit, el instalador del kit y el lanzador human-markdown), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para compilar y probar el front y el back
 ---
 
 # Arquitectura
@@ -57,16 +57,16 @@ Los pasos de cada comando, sus mensajes y sus códigos de salida están en
 [Comandos](../back/cli.md); el fichero de estado, en [back/arquitectura.md](../back/arquitectura.md)
 y el [Glosario del back](../back/glosario.md).
 
-### El skill `human-markdown`
+### El skill `k-human-markdown`
 
 Claude no sabe por sí solo que existe human-markdown; se lo dice el skill
-[`skill/human-markdown/SKILL.md`](/skills/global/human-markdown/SKILL.md), que le explica qué es la app,
+[`skills/global/k-human-markdown/SKILL.md`](/skills/global/k-human-markdown/SKILL.md), que le explica qué es la app,
 cuándo usarla (al trabajar en un `spec.md` que una persona tiene que revisar y al recibir un mensaje
 que empieza por `[human-markdown]`) y el flujo `build` → `start` (dar la URL a la persona) →
-atender las peticiones → `stop`, con qué hacer ante los errores de cada comando. También le enseña a
-escribir `spec.md`: su [`references/formato.md`](/skills/global/human-markdown/references/formato.md) es la
+atender las peticiones → `stop` (solo cuando la persona lo pide), con qué hacer ante los errores de cada comando. También le enseña a
+escribir `spec.md`: su [`references/formato.md`](/skills/global/k-human-markdown/references/formato.md) es la
 sintaxis que acepta `build` (sacada del parser y de las validaciones) y
-[`references/ejemplo-spec.md`](/skills/global/human-markdown/references/ejemplo-spec.md) es un enlace al
+[`references/ejemplo-spec.md`](/skills/global/k-human-markdown/references/ejemplo-spec.md) es un enlace al
 fixture `banco-cuentas/spec.md` de los tests, para que el ejemplo no se quede desfasado. Si cambia el parser,
 hay que cambiar `formato.md`. Dos cosas del
 skill no salen de los comandos:
