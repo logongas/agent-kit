@@ -19,6 +19,7 @@ bin/
 └── test_agent_kit_install.py   → tests del instalador (python3 -m unittest)
 software-factory/   → la Software Factory (ver software-factory/README.md)
 human-markdown/     → la app del skill global k-human-markdown (ver human-markdown/README.md)
+github/             → órdenes github-issue.sh y github-kanban.sh (ver github/README.md)
 README.md           → uso de los skills y flujo de trabajo (para quien usa el kit)
 INSTALACION.md      → instalación del kit, instalador, Windows y agents.config.json
 SOFTWARE-FACTORY.md → la Software Factory contada para quien usa el kit

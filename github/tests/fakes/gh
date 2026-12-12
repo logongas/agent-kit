@@ -1,0 +1,504 @@
+#!/usr/bin/env python3
+"""Fake `gh` for the tests of github-issue.sh and github-kanban.sh. Never talks to GitHub.
+
+It is driven by the folder $FAKE_GH_DIR (see tests/fakegh.py, which prepares it):
+
+  config.json     {"version": "2.45.0" | null, "auth_token": "tok" | null}
+                  answers `gh --version` and `gh auth token` (null: exit 1 / no session).
+  responses.json  a list of rules. The first rule that matches a `gh api` call answers it.
+  calls.jsonl     one JSON object per call (the log; see "Call record").
+  state.json      how many times each rule has answered (for `times` and `responses`).
+
+Rule
+  {"match": {...},                       what the call must contain (all keys must hold; none = anything)
+   "stdout": "text" | <JSON value>,      a JSON value is written serialized, on one line
+   "stderr": "text", "exit": 0,
+   "pages": [<JSON value>, ...],         for calls with --paginate: one entry per page
+   "responses": [{stdout, stderr, exit, pages}, ...],   a sequence: one entry per matching call;
+   "after": "repeat" | "skip",           when the sequence is used up: repeat the last (default) or skip the rule
+   "times": N}                           the rule only answers its first N matching calls
+
+Match keys (see `matches`)
+  args      text or list of texts, each a substring of the arguments joined with spaces
+  method    effective HTTP method (GET, POST, PATCH, DELETE, PUT); `graphql` is always POST
+  endpoint  glob (fnmatch) on the endpoint as given, minus a leading "/" ("repos/o/r/issues?state=open")
+  path      glob on the endpoint without its query string
+  query     text or list of texts, each a substring of the GraphQL query (or of the JSON body)
+  mutation  GraphQL root field name (or list: all must be there), e.g. "setIssueStatus"
+  body      text or list of texts, each a substring of the body (JSON of --input, or of the parameters)
+  fields    {name: value}: each -f/-F field has that value (compared as text, or as its typed value)
+  variables {name: value}: each GraphQL variable has that value (typed)
+  token     the exact GH_TOKEN of the call (null: GH_TOKEN not set)
+  kind      "api", "version", "auth_token" or "other" (the first two are answered by the fake itself, not by rules)
+  not       a match; the rule applies only if that one does NOT hold
+
+Without a matching rule: exit 1 and "fake gh: no rule matches: <call>" on stderr.
+With --jq/-q EXPR the stdout of the rule is filtered through the real `jq -r EXPR`, like gh does.
+
+Call record (calls.jsonl)
+  argv, kind ("api", "version", "auth_token", "other"), has_token (GH_TOKEN was set), token (its value;
+  only here), method (explicit -X or null), effective_method, endpoint, path, url_params, fields (-f/-F
+  as given: name -> text, a list if repeated), params (what gh would send: typed and nested, `a[]=1`
+  gives a list, `a[b]=1` a dict), headers, jq, paginate, slurp, silent, input (--input value), stdin
+  (raw text, null if not read), body (stdin or --input parsed as JSON, else null), query (GraphQL),
+  variables (GraphQL), operation ("query"/"mutation"/null), root_fields (GraphQL root field names),
+  mutation (first root field of a mutation, else null), rule (index of the rule that answered, or null),
+  exit (what the fake returned).
+"""
+
+import fnmatch
+import json
+import os
+import re
+import subprocess
+import sys
+
+ENV_DIR = "FAKE_GH_DIR"
+
+# gh api flags that take a value (short and long forms).
+VALUE_FLAGS = {
+    "-X": "method", "--method": "method",
+    "-f": "raw_field", "--raw-field": "raw_field",
+    "-F": "field", "--field": "field",
+    "-H": "header", "--header": "header",
+    "--input": "input",
+    "-q": "jq", "--jq": "jq",
+    "-t": "template", "--template": "template",
+    "--cache": "cache",
+    "--hostname": "hostname",
+    "-p": "preview", "--preview": "preview",
+}
+BOOL_FLAGS = {"--paginate": "paginate", "--slurp": "slurp", "-i": "include", "--include": "include",
+              "--silent": "silent", "--verbose": "verbose"}
+
+
+# ---------------------------------------------------------------------------
+# Parsing of the call
+# ---------------------------------------------------------------------------
+
+def _typed(value):
+    """What `gh api -F` does with a value: true/false/null/integers are typed."""
+    if value == "true":
+        return True
+    if value == "false":
+        return False
+    if value == "null":
+        return None
+    if re.fullmatch(r"-?[0-9]+", value):
+        return int(value)
+    return value
+
+
+def _put(params, key, value):
+    """Stores `key=value` in params like gh: `a[]=x` appends to a list, `a[b]=x` nests."""
+    m = re.fullmatch(r"([^\[\]]+)((?:\[[^\[\]]*\])*)", key)
+    if not m or not m.group(2):
+        params[key] = value
+        return
+    parts = [m.group(1)] + re.findall(r"\[([^\[\]]*)\]", m.group(2))
+    cur = params
+    for i, part in enumerate(parts):
+        last = i == len(parts) - 1
+        nxt = None if last else parts[i + 1]
+        if part == "":  # `[]`: append (only valid as the last part or before a nested key)
+            cur.append(value if last else {})
+            if not last:
+                cur = cur[-1]
+            continue
+        if last:
+            if isinstance(cur, list):
+                cur.append({part: value})
+            else:
+                cur[part] = value
+        else:
+            if isinstance(cur, list):
+                cur.append({})
+                cur = cur[-1]
+            if part not in cur:
+                cur[part] = [] if nxt == "" else {}
+            cur = cur[part]
+
+
+def _root_fields(query):
+    """Root field names of the first GraphQL operation: ("mutation"|"query"|None, [names])."""
+    if not query:
+        return None, []
+    m = re.match(r"\s*(query|mutation|subscription)\b", query)
+    operation = m.group(1) if m else "query"
+    names = []
+    brace = paren = 0
+    for token in re.finditer(r'"(?:[^"\\]|\\.)*"|#[^\n]*|[A-Za-z_][A-Za-z0-9_]*|[{}()]|:', query):
+        t = token.group(0)
+        if t[0] in '"#':
+            continue
+        if t == "{":
+            brace += 1
+        elif t == "}":
+            brace -= 1
+        elif t == "(":
+            paren += 1
+        elif t == ")":
+            paren -= 1
+        elif t == ":":
+            if brace == 1 and paren == 0 and names:
+                names.pop()  # the word before ":" was an alias; the next word is the real field
+        elif brace == 1 and paren == 0:
+            names.append(t)
+    return operation, names
+
+
+def parse_call(argv, env=None, read_stdin=None):
+    """Turns the arguments of gh (without "gh") into a call record (a dict)."""
+    env = os.environ if env is None else env
+    call = {
+        "argv": list(argv), "kind": "other",
+        "has_token": "GH_TOKEN" in env, "token": env.get("GH_TOKEN"),
+        "method": None, "effective_method": None, "endpoint": None, "path": None, "url_params": {},
+        "fields": {}, "params": {}, "headers": {}, "jq": None, "paginate": False, "slurp": False,
+        "silent": False, "input": None, "stdin": None, "body": None, "query": None, "variables": None,
+        "operation": None, "root_fields": [], "mutation": None, "rule": None, "exit": None,
+    }
+    if list(argv) in (["--version"], ["version"]):
+        call["kind"] = "version"
+        return call
+    if list(argv)[:2] == ["auth", "token"]:
+        call["kind"] = "auth_token"
+        return call
+    if not argv or argv[0] != "api":
+        return call
+    call["kind"] = "api"
+
+    positional = []
+    raw_fields = []  # (flag, "name=value")
+    args = list(argv[1:])
+    i = 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a == "--":
+            positional.extend(args[i:])
+            break
+        name, value = a, None
+        if a.startswith("--") and "=" in a:
+            name, value = a.split("=", 1)
+        elif re.fullmatch(r"-[A-Za-z].+", a) and a[:2] in VALUE_FLAGS and not a.startswith("--"):
+            name, value = a[:2], a[2:]  # -XPOST, -fkey=value
+        if name in BOOL_FLAGS:
+            call[BOOL_FLAGS[name]] = True
+            continue
+        if name in VALUE_FLAGS:
+            if value is None:
+                value = args[i] if i < len(args) else ""
+                i += 1
+            kind = VALUE_FLAGS[name]
+            if kind == "method":
+                call["method"] = value.upper()
+            elif kind in ("raw_field", "field"):
+                raw_fields.append((kind, value))
+            elif kind == "header":
+                k, _, v = value.partition(":")
+                call["headers"][k.strip()] = v.strip()
+            elif kind == "input":
+                call["input"] = value
+            elif kind == "jq":
+                call["jq"] = value
+            continue
+        if a.startswith("-") and len(a) > 1:
+            continue  # a flag the fake does not care about
+        positional.append(a)
+
+    endpoint = positional[0] if positional else ""
+    if endpoint.startswith("/"):
+        endpoint = endpoint[1:]
+    call["endpoint"] = endpoint
+    call["path"], _, qs = endpoint.partition("?")
+    for pair in filter(None, qs.split("&")):
+        k, _, v = pair.partition("=")
+        call["url_params"][k] = v
+
+    # stdin is read only when gh would: --input - or a field value @-
+    need_stdin = call["input"] == "-" or any(v.partition("=")[2] == "@-" for f, v in raw_fields if f == "field")
+    if need_stdin:
+        call["stdin"] = (read_stdin or (lambda: sys.stdin.read()))()
+    if call["input"] and call["input"] != "-":
+        try:
+            with open(call["input"], encoding="utf-8") as fh:
+                call["stdin"] = fh.read()
+        except OSError:
+            pass
+    if call["stdin"]:
+        try:
+            call["body"] = json.loads(call["stdin"])
+        except ValueError:
+            call["body"] = None
+
+    for flag, pair in raw_fields:
+        k, _, v = pair.partition("=")
+        if flag == "field" and v.startswith("@"):
+            if v == "@-":
+                v = call["stdin"] or ""
+            else:
+                try:
+                    with open(v[1:], encoding="utf-8") as fh:
+                        v = fh.read()
+                except OSError:
+                    pass
+        if k in call["fields"]:
+            if not isinstance(call["fields"][k], list):
+                call["fields"][k] = [call["fields"][k]]
+            call["fields"][k].append(v)
+        else:
+            call["fields"][k] = v
+        _put(call["params"], k, _typed(v) if flag == "field" else v)
+
+    explicit = call["method"]
+    if explicit:
+        call["effective_method"] = explicit
+    elif call["path"] == "graphql" or call["fields"] or call["input"]:
+        call["effective_method"] = "POST"
+    else:
+        call["effective_method"] = "GET"
+
+    if call["path"] == "graphql":
+        query = None
+        variables = {}
+        if isinstance(call["body"], dict) and "query" in call["body"]:
+            query = call["body"]["query"]
+            variables = dict(call["body"].get("variables") or {})
+        for k, v in call["params"].items():
+            if k == "query":
+                query = v
+            else:
+                variables[k] = v
+        call["query"] = query
+        call["variables"] = variables
+        call["operation"], call["root_fields"] = _root_fields(query)
+        if call["operation"] == "mutation" and call["root_fields"]:
+            call["mutation"] = call["root_fields"][0]
+    return call
+
+
+# ---------------------------------------------------------------------------
+# Matching
+# ---------------------------------------------------------------------------
+
+def _as_list(x):
+    return x if isinstance(x, list) else [x]
+
+
+def _body_text(call):
+    """Text of the body to look substrings in: compact JSON of the parsed body, then the raw stdin."""
+    if call.get("body") is not None:
+        return json.dumps(call["body"], separators=(",", ":"), ensure_ascii=False) + "\n" + (call["stdin"] or "")
+    if call.get("stdin"):
+        return call["stdin"]
+    if call.get("params"):
+        return json.dumps(call["params"], sort_keys=True)
+    return ""
+
+
+def matches(match, call):
+    """True if the call record satisfies the match (see the module docstring)."""
+    if not match:
+        return True
+    for key, want in match.items():
+        if key == "args":
+            text = " ".join(call["argv"])
+            if not all(s in text for s in _as_list(want)):
+                return False
+        elif key == "method":
+            if (call["effective_method"] or "").upper() != str(want).upper():
+                return False
+        elif key == "endpoint":
+            if not fnmatch.fnmatchcase(call["endpoint"] or "", want):
+                return False
+        elif key == "path":
+            if not fnmatch.fnmatchcase(call["path"] or "", want):
+                return False
+        elif key == "query":
+            text = call["query"] if call["query"] is not None else _body_text(call)
+            if not all(s in text for s in _as_list(want)):
+                return False
+        elif key == "mutation":
+            if not all(s in call["root_fields"] and call["operation"] == "mutation" for s in _as_list(want)):
+                return False
+        elif key == "body":
+            text = _body_text(call)
+            if not all(s in text for s in _as_list(want)):
+                return False
+        elif key == "fields":
+            for k, v in want.items():
+                if k not in call["fields"]:
+                    return False
+                got = call["fields"][k]
+                if got != v and str(got) != str(v) and call["params"].get(k) != v:
+                    return False
+        elif key == "variables":
+            got = call["variables"] or {}
+            for k, v in want.items():
+                if k not in got or got[k] != v:
+                    return False
+        elif key == "token":
+            if call["token"] != want:
+                return False
+        elif key == "kind":
+            if call["kind"] != want:
+                return False
+        elif key == "not":
+            if matches(want, call):
+                return False
+        else:
+            raise ValueError("fake gh: unknown match key: %s" % key)
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Answering
+# ---------------------------------------------------------------------------
+
+def _text(value):
+    """A stdout value as text: strings as they are, anything else as compact JSON."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+
+
+def _loads(value):
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    return value
+
+
+def _jq(expr, text):
+    """(code, stdout, stderr) of `jq -r EXPR` over text."""
+    try:
+        p = subprocess.run(["jq", "-r", expr], input=text, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, universal_newlines=True)
+    except OSError as e:
+        return 1, "", "fake gh: cannot run jq: %s\n" % e
+    return p.returncode, p.stdout, p.stderr
+
+
+def render(response, call):
+    """(stdout, stderr, exit) for a response of a rule, applying --paginate, --slurp, --jq and --silent."""
+    code = int(response.get("exit", 0) or 0)
+    stderr = _text(response.get("stderr"))
+    if stderr and not stderr.endswith("\n"):
+        stderr += "\n"
+    if code != 0:
+        return _text(response.get("stdout")), stderr, code  # gh does not filter an error body
+
+    if call["paginate"] and response.get("pages") is not None:
+        pages = response["pages"]
+    elif response.get("pages") is not None:
+        pages = response["pages"][:1]
+    else:
+        pages = [response.get("stdout")]
+
+    out = ""
+    if call["paginate"] and call["slurp"] and len(pages) >= 1:
+        texts = [json.dumps([_loads(p) for p in pages], separators=(",", ":"), ensure_ascii=False)]
+    else:
+        texts = [_text(p) for p in pages]
+    for text in texts:
+        if call["jq"] is not None:
+            if text.strip() == "":
+                continue
+            rc, o, e = _jq(call["jq"], text)
+            if rc != 0:
+                return out, stderr + "fake gh: jq failed on the filter %r: %s" % (call["jq"], e), 1
+            out += o
+        else:
+            out += text if text.endswith("\n") or text == "" else text + "\n"
+    if call["silent"]:
+        out = ""
+    return out, stderr, code
+
+
+def _load(path, default):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return default
+
+
+def choose(rules, call, state):
+    """(index, response) of the first rule that matches and still answers, else (None, None)."""
+    for idx, rule in enumerate(rules):
+        match = rule.get("match") or {}
+        if not matches(match, call):
+            continue
+        used = state.get(str(idx), 0)
+        times = rule.get("times")
+        if times is not None and used >= times:
+            continue
+        responses = rule.get("responses")
+        if responses:
+            if used >= len(responses):
+                if rule.get("after", "repeat") == "skip":
+                    continue
+                response = responses[-1]
+            else:
+                response = responses[used]
+        else:
+            response = rule
+        state[str(idx)] = used + 1
+        return idx, response
+    return None, None
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    d = os.environ.get(ENV_DIR)
+    if not d:
+        sys.stderr.write("fake gh: %s is not set\n" % ENV_DIR)
+        return 1
+    call = parse_call(argv)
+    config = _load(os.path.join(d, "config.json"), {})
+    stdout = stderr = ""
+    code = None
+
+    if call["kind"] == "version":
+        version = config.get("version", "2.45.0")
+        if version is None:
+            stderr, code = "fake gh: no version configured\n", 1
+        else:
+            stdout = "gh version %s (2025-01-01)\nhttps://github.com/cli/cli/releases/tag/v%s\n" % (version, version)
+            code = 0
+    elif call["kind"] == "auth_token":
+        token = os.environ.get("GH_TOKEN") or config.get("auth_token")
+        if token:
+            stdout, code = token + "\n", 0
+        else:
+            stderr, code = "no oauth token found for github.com\n", 1
+    else:
+        rules = _load(os.path.join(d, "responses.json"), [])
+        state_path = os.path.join(d, "state.json")
+        state = _load(state_path, {})
+        idx, response = choose(rules, call, state)
+        if response is None:
+            stderr = "fake gh: no rule matches: gh %s\n" % " ".join(argv)
+            code = 1
+        else:
+            call["rule"] = idx
+            with open(state_path, "w", encoding="utf-8") as fh:
+                json.dump(state, fh)
+            stdout, stderr, code = render(response, call)
+
+    call["exit"] = code
+    with open(os.path.join(d, "calls.jsonl"), "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(call, ensure_ascii=False) + "\n")
+    sys.stdout.write(stdout)
+    sys.stdout.flush()
+    sys.stderr.write(stderr)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
