@@ -41,7 +41,7 @@ JQ_VIEW='"#\(.number) \(.title)",
   "", (.body // "")'
 # Comments (applied to a page of comments).
 JQ_COMMENTS_JSON='.[] | {id: .id, author: (.user.login // "ghost"), body: (.body // ""),
-  created_at: .created_at} | tojson'
+  created_at: .created_at, node_id: .node_id, url: .html_url} | tojson'
 JQ_COMMENTS_TEXT='.[] | "", "--- Comment \(.id) by \(.user.login // "ghost") on \(.created_at) ---", (.body // "")'
 # A label.
 JQ_LABEL_JSON='{name: .name, color: .color, description: (.description // "")} | tojson'
@@ -70,7 +70,7 @@ Global options (valid in any position):
 
 Token, in order: --token, GH_TOKEN, GITHUB_TOKEN, the session of gh.
 Exit codes: 0 ok, 1 GitHub or gh error, 2 usage, 3 not found, 4 authentication or
-permissions, 5 missing requirement (gh).
+permissions, 5 missing requirement (gh), 6 rate limit (stderr says until when to wait).
 TXT
 }
 
@@ -89,6 +89,9 @@ Subcommands:
   close           Close an issue (as completed or not planned)
   reopen          Reopen an issue
   status          Show or change the issue status of an issue
+  permission      Show the permission of an account on the repository
+  comment-editors Show who has edited a comment
+  whoami          Show the account of the token and its scopes
   label list      List the labels of the repository
   label create    Create a label (or update it with --force)
   label delete    Delete a label
@@ -129,7 +132,7 @@ Show an issue. Text output: a few lines of header and then the body.
 
 Options:
   --comments          Also show the comments (JSON: a "comments" array of id, author, body,
-                      created_at).
+                      created_at, node_id, url).
 
 JSON: the fields of `create` (see `github-issue.sh create --help`).
 TXT
@@ -222,15 +225,68 @@ TXT
 
 help_status() {
     cat <<'TXT'
-Usage: github-issue.sh status NUMBER [STATUS]
+Usage: github-issue.sh status NUMBER [STATUS] [--skip-closed]
 
 Without STATUS, show the issue status of the issue and the ones the repository has
 (planningStatuses). With STATUS, change it (the name is matched ignoring case). A STATUS that
 the repository does not have is an error (exit 3) that lists the available ones. If the
 repository has no issue statuses, or GitHub does not offer them, it is also exit 3.
 
+Options:
+  --skip-closed       If the issue is closed, change nothing and exit 0, with no output (but
+                      see JSON below). Without it, giving an open status to a closed issue
+                      reopens it.
+
 Text output: "status: NAME" and "available: A, B, ...".
-JSON: number, status (name or null), available (names).
+JSON: number, status (name or null), available (names). For an issue skipped by --skip-closed,
+the fields of `create` and "skipped": true.
+TXT
+    help_global_options
+}
+
+help_permission() {
+    cat <<'TXT'
+Usage: github-issue.sh permission LOGIN
+
+Show the permission of the account LOGIN on the repository: admin, write, read or none
+(GitHub gives maintain as write and triage as read). An account that does not exist is none.
+Every other failure is an error and prints no permission, also a repository that does not
+exist or that the token cannot see (exit 3). In a public repository an account that has
+nothing to do with it is read.
+
+Text output: the permission.
+JSON: login, permission.
+TXT
+    help_global_options
+}
+
+help_comment_editors() {
+    cat <<'TXT'
+Usage: github-issue.sh comment-editors ID
+
+Show the accounts that have edited a comment. ID is the numeric id of the comment or its
+node_id. Each login is given once, in the order in which GitHub gives the edits; an editor whose
+account no longer exists is ghost. A comment that was never edited gives no login. A comment that
+does not exist is exit 3. It never gives a partial list: any failure is an error.
+
+Text output: one login per line.
+JSON: id, node_id, editors.
+TXT
+    help_global_options
+}
+
+help_whoami() {
+    cat <<'TXT'
+Usage: github-issue.sh whoami
+
+Show the account of the token and the scopes of the token. It needs no repository (--repo is
+ignored). The scopes are those of the X-OAuth-Scopes header: GitHub does not send it for a token
+that is not a classic one (fine-grained, for instance), and it is empty for a classic token
+without scopes.
+
+Text output: login and the scopes separated by commas, tab separated (no scopes in both cases
+above).
+JSON: login, id, name (or null), scopes (null without the header, [] if it is empty).
 TXT
     help_global_options
 }
@@ -288,7 +344,8 @@ TXT
 show_help() {
     case ${1:-} in
         "") help_main ;;
-        create | view | list | edit | comment | close | reopen | status) "help_$1" ;;
+        create | view | list | edit | comment | close | reopen | status | permission | whoami) "help_$1" ;;
+        comment-editors) help_comment_editors ;;
         label)
             case ${2:-} in
                 "") help_label ;;
@@ -316,6 +373,21 @@ parse_number() {
         ghc_usage_error "invalid issue number: $1"
     fi
     NUMBER=$1
+}
+
+# check_login VALUE -- exits 2 if VALUE cannot be the login of an account: it goes into the
+# path of the API call. ("_" is in the logins of managed users, "[bot]" ends the ones of apps.)
+check_login() {
+    local LC_ALL=C re='^[A-Za-z0-9][A-Za-z0-9_-]*(\[bot\])?$'
+    if [[ ! $1 =~ $re ]]; then
+        ghc_usage_error "invalid login: $1"
+    fi
+}
+
+# is_node_id VALUE -- true if VALUE can be a GraphQL node id (base64, either alphabet).
+is_node_id() {
+    local LC_ALL=C re='^[A-Za-z0-9_+/=-]+$'
+    [[ $1 =~ $re && ! $1 =~ ^[0123456789]+$ ]]
 }
 
 # expect_positionals MIN MAX -- checks the count of POS.
@@ -761,9 +833,11 @@ status_fail() {
 }
 
 cmd_status() {
+    local skip_closed=0
     POS=()
     while (($# > 0)); do
         case $1 in
+            --skip-closed) skip_closed=1; shift ;;
             --) shift; POS+=("$@"); break ;;
             -?*) unknown_option "$1" ;;
             *) POS+=("$1"); shift ;;
@@ -782,27 +856,36 @@ cmd_status() {
 
     local query='query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
-    issue(number: $number) { id status { name } }
+    issue(number: $number) { id state status { name } }
     planningStatuses(first: 100) { nodes { id name } }
   }
 }'
-    # Lines: the id of the issue, its current status ("" if none), then "id<TAB>name" per status.
+    # Lines: the id of the issue, its state, its current status ("" if none), then "id<TAB>name"
+    # per status.
     # (If the answer has GraphQL errors, the filter gives the whole body back so that ghc_call sees them.)
-    local jq='if .errors then tojson else .data.repository | ((.issue.id // ""), (.issue.status.name // ""),
-      ((.planningStatuses.nodes // []) | .[] | "\(.id)\t\(.name)")) end'
+    local jq='if .errors then tojson else .data.repository | ((.issue.id // ""), (.issue.state // ""),
+      (.issue.status.name // ""), ((.planningStatuses.nodes // []) | .[] | "\(.id)\t\(.name)")) end'
     if ! ghc_call graphql -f query="$query" -f owner="$GHC_OWNER" -f name="$GHC_REPO_NAME" \
         -F number="$NUMBER" --jq "$jq"; then
         status_fail
     fi
-    local lines=() issue_id current line i
+    local lines=() issue_id state current line i
     local ids=() names=()
     mapfile -t lines <<<"$GHC_OUT"
     issue_id=${lines[0]-}
-    current=${lines[1]-}
+    state=${lines[1]-}
+    current=${lines[2]-}
     if [[ -z $issue_id ]]; then
         ghc_die "$GHC_E_NOTFOUND" "issue #$NUMBER not found"
     fi
-    for ((i = 2; i < ${#lines[@]}; i++)); do
+    if ((skip_closed)) && [[ $state == CLOSED ]]; then
+        if ((GHC_JSON)); then
+            call_or_die "repos/$GHC_REPO/issues/$NUMBER" --jq "$(issue_filter)"
+            printf '%s,"skipped":true}\n' "${GHC_OUT%\}}"
+        fi
+        return 0
+    fi
+    for ((i = 3; i < ${#lines[@]}; i++)); do
         line=${lines[i]}
         if [[ -n $line ]]; then
             ids+=("${line%%$'\t'*}")
@@ -853,6 +936,199 @@ cmd_status() {
             list_text+="${list_text:+, }$nm"
         done
         printf 'status: %s\navailable: %s\n' "${current:-(none)}" "$list_text"
+    fi
+}
+
+# cmd_permission -- callers decide whom to trust with it, so it fails closed: the only error that
+# is "none" is the 404 that says the account does not exist. A repository that does not exist or
+# cannot be seen is a 404 too ("Not Found").
+cmd_permission() {
+    POS=()
+    while (($# > 0)); do
+        case $1 in
+            --) shift; POS+=("$@"); break ;;
+            -?*) unknown_option "$1" ;;
+            *) POS+=("$1"); shift ;;
+        esac
+    done
+    expect_positionals 1 1
+    local login=${POS[0]} permission
+    check_login "$login"
+    ghc_init
+
+    if ghc_call "repos/$GHC_REPO/collaborators/$(ghc_urlencode "$login")/permission" --jq '.permission // ""'; then
+        permission=$GHC_OUT
+    elif [[ $GHC_HTTP == 404 && ${GHC_ERR,,} == *"is not a user"* ]]; then
+        # (Not GHC_RC: the message carries the login, and one like "microscope" reads as a scope error.)
+        permission=none
+    else
+        ghc_die_last
+    fi
+    case $permission in
+        admin | write | read | none) ;;
+        *) ghc_die "$GHC_E_ERROR" "unexpected answer from GitHub for the permission of $login" ;;
+    esac
+
+    if ((GHC_JSON)); then
+        printf '{"login":%s,"permission":%s}\n' "$(ghc_json_str "$login")" "$(ghc_json_str "$permission")"
+    else
+        printf '%s\n' "$permission"
+    fi
+}
+
+# cmd_comment_editors -- callers use it to distrust an edited comment, so it fails closed: no
+# failure may end as an empty or partial list.
+cmd_comment_editors() {
+    POS=()
+    while (($# > 0)); do
+        case $1 in
+            --) shift; POS+=("$@"); break ;;
+            -?*) unknown_option "$1" ;;
+            *) POS+=("$1"); shift ;;
+        esac
+    done
+    expect_positionals 1 1
+    local arg=${POS[0]} id="" node_id=""
+    # All digits is the numeric id; anything else must look like a node_id (base64).
+    if [[ $arg =~ ^[0123456789]+$ ]]; then
+        if [[ ! $arg =~ ^[123456789] ]]; then
+            ghc_usage_error "invalid comment id: $arg"
+        fi
+        id=$arg
+    elif is_node_id "$arg"; then
+        node_id=$arg
+    else
+        ghc_usage_error "invalid comment id: $arg"
+    fi
+    ghc_init
+
+    if [[ -z $node_id ]]; then
+        call_or_die "repos/$GHC_REPO/issues/comments/$id" --jq '.node_id // ""'
+        node_id=$GHC_OUT
+        if ! is_node_id "$node_id"; then
+            ghc_die "$GHC_E_ERROR" "unexpected answer from GitHub for the comment $arg"
+        fi
+    fi
+
+    local query='query($id: ID!, $endCursor: String) {
+  node(id: $id) {
+    ... on IssueComment {
+      url
+      userContentEdits(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { editor { login } }
+      }
+    }
+  }
+}'
+    # Per page: "page<TAB>hasNextPage<TAB>url" and then "editor<TAB>login" per edit. "missing" if
+    # the node is not a comment, "bad" if its edits did not come.
+    local jq='if .errors then tojson
+  else .data.node as $node
+    | if ($node | type) != "object" or ($node.url | type) != "string" then "missing"
+      else $node.userContentEdits as $edits
+        | if ($edits.nodes | type) != "array" or ($edits.pageInfo.hasNextPage | type) != "boolean" then "bad"
+          else "page\t\($edits.pageInfo.hasNextPage)\t\($node.url)",
+            ($edits.nodes[] | "editor\t\(.editor.login // "ghost")")
+          end
+      end
+  end'
+    call_or_die graphql --paginate -f query="$query" -f id="$node_id" --jq "$jq"
+
+    local line login more="" url="" editors=()
+    local -A seen=()
+    while IFS= read -r line; do
+        case $line in
+            page$'\t'*)
+                line=${line#*$'\t'}
+                more=${line%%$'\t'*}
+                url=${line#*$'\t'}
+                ;;
+            editor$'\t'?*)
+                login=${line#*$'\t'}
+                if [[ -z ${seen[$login]-} ]]; then
+                    seen[$login]=1
+                    editors+=("$login")
+                fi
+                ;;
+            missing) ghc_die "$GHC_E_NOTFOUND" "comment not found: $arg" ;;
+            *) ghc_die "$GHC_E_ERROR" "unexpected answer from GitHub for the editors of the comment $arg" ;;
+        esac
+    done <<<"$GHC_OUT"
+    # The last page read must say that there are no more.
+    if [[ $more != false ]]; then
+        ghc_die "$GHC_E_ERROR" "incomplete answer from GitHub for the editors of the comment $arg"
+    fi
+
+    if ((GHC_JSON)); then
+        if [[ -z $id ]]; then
+            if [[ ! $url =~ \#issuecomment-([0123456789]+)$ ]]; then
+                ghc_die "$GHC_E_ERROR" "unexpected answer from GitHub for the comment $arg"
+            fi
+            id=${BASH_REMATCH[1]}
+        fi
+        printf '{"id":%s,"node_id":%s,"editors":%s}\n' "$id" "$(ghc_json_str "$node_id")" \
+            "$(json_array ${editors[@]+"${editors[@]}"})"
+    elif ((${#editors[@]} > 0)); then
+        printf '%s\n' "${editors[@]}"
+    fi
+}
+
+# cmd_whoami -- `gh api -i` writes the status line, the headers (ended with CRLF), an empty line
+# and the body (here, what --jq gives).
+cmd_whoami() {
+    POS=()
+    while (($# > 0)); do
+        case $1 in
+            --) shift; POS+=("$@"); break ;;
+            -?*) unknown_option "$1" ;;
+            *) POS+=("$1"); shift ;;
+        esac
+    done
+    expect_positionals 0 0
+    # Not ghc_init: the repository plays no part, not even to check it.
+    ghc_require_gh
+    ghc_resolve_token
+
+    # Body lines: the login, then the account as a JSON object.
+    call_or_die -i user --jq '(.login // ""), ({login: .login, id: .id, name: .name} | tojson)'
+
+    local line in_body=0 has_scopes=0 header="" body=()
+    while IFS= read -r line; do
+        line=${line%$'\r'}
+        if ((in_body)); then
+            body+=("$line")
+        elif [[ -z $line ]]; then
+            in_body=1
+        elif [[ ${line,,} == x-oauth-scopes:* ]]; then
+            has_scopes=1
+            header+=",${line#*:}"
+        fi
+    done <<<"$GHC_OUT"
+    local login=${body[0]-} account=${body[1]-}
+    # Without the status line the headers cannot be told apart from the body.
+    if [[ $GHC_OUT != HTTP/* || -z $login || $account != \{*\} ]]; then
+        ghc_die "$GHC_E_ERROR" "unexpected answer from GitHub for the account of the token"
+    fi
+
+    local parts=() scopes=() s
+    IFS=, read -ra parts <<<"$header"
+    for s in ${parts[@]+"${parts[@]}"}; do
+        s=${s//[[:space:]]/}
+        if [[ -n $s ]]; then
+            scopes+=("$s")
+        fi
+    done
+
+    if ((GHC_JSON)); then
+        local scopes_json=null
+        if ((has_scopes)); then
+            scopes_json=$(json_array ${scopes[@]+"${scopes[@]}"})
+        fi
+        printf '%s,"scopes":%s}\n' "${account%\}}" "$scopes_json"
+    else
+        local IFS=,
+        printf '%s\t%s\n' "$login" "${scopes[*]-}"
     fi
 }
 
@@ -999,6 +1275,9 @@ main() {
         close) cmd_close "$@" ;;
         reopen) cmd_reopen "$@" ;;
         status) cmd_status "$@" ;;
+        permission) cmd_permission "$@" ;;
+        comment-editors) cmd_comment_editors "$@" ;;
+        whoami) cmd_whoami "$@" ;;
         label) cmd_label "$@" ;;
         *) ghc_usage_error "unknown subcommand: $sub (see '$GHC_CMD --help')" ;;
     esac

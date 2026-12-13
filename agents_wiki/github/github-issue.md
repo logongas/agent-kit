@@ -1,11 +1,13 @@
 ---
-description: Cómo está hecho github-issue.sh (issues, comentarios, etiquetas e issue status) - qué endpoints REST y GraphQL usa, cómo construye el JSON y el texto con gh --jq, cómo valida el número de issue, cómo pagina list (y su tope en --search), el orden de efectos de create, edit y close, cómo funciona status con planningStatuses y las reglas de idempotencia y de error de cada subcomando.
+description: Cómo está hecho github-issue.sh (issues, comentarios, etiquetas, issue status y cuentas) - qué endpoints REST y GraphQL usa, cómo construye el JSON y el texto con gh --jq, cómo valida el número de issue, cómo pagina list (y su tope en --search), el orden de efectos de create, edit y close, cómo funciona status con planningStatuses y --skip-closed, permission, comment-editors y whoami, las reglas de idempotencia y de error de cada subcomando y lo que no se ha comprobado contra la API real.
 ---
 
 # github-issue.sh
 
 `/github/github-issue.sh` gestiona los issues de un repositorio de GitHub: crear, ver, listar, editar,
-comentar, cerrar y reabrir, el issue status y las etiquetas del repositorio. Las opciones, la salida y los
+comentar, cerrar y reabrir, el issue status y las etiquetas del repositorio. Además contesta tres cosas sobre
+cuentas: qué permiso tiene una en el repositorio, quién ha editado un comentario y de quién es el token. Las
+opciones, la salida y los
 códigos de salida comunes a toda la carpeta están en [arquitectura.md](arquitectura.md); los subcomandos, sus
 opciones y sus campos JSON, en `github-issue.sh --help` y `github-issue.sh SUBCOMANDO --help`, que es donde se
 consultan (esta página no los copia).
@@ -16,12 +18,14 @@ cambia es el issue status del repositorio, que no es la columna de un kanban (ve
 
 ## Cómo hace las cosas
 
-- **Todo con `gh api`**, REST salvo el issue status, que es GraphQL ([ADR-01](ADR.md)). Los cuerpos de las
+- **Todo con `gh api`**, REST salvo el issue status y los editores de un comentario, que son GraphQL
+  ([ADR-01](ADR.md)). Los cuerpos de las
   peticiones se montan en JSON con `ghc_json_str` y `json_array` y se pasan por `--input -` (`api_json`).
 - **El JSON y el texto de salida los da `gh --jq`**, no la orden: los filtros están al principio del script
   (`JQ_ISSUE` para el issue en JSON, `JQ_LINE` para una línea de texto, `JQ_VIEW`, `JQ_LABEL_*`...). Con `--json`
   cada elemento sale con `| tojson`, en una línea. Un issue sin cuerpo da `""`, un autor borrado `ghost` y las
-  etiquetas son sus nombres.
+  etiquetas son sus nombres. Con `view --comments --json`, cada comentario lleva además su `node_id` y su `url`
+  (el `html_url`), para pedir sus editores o enlazarlo.
 - **`NUMBER` es un entero positivo escrito con dígitos ASCII** (`parse_number`). La expresión regular lista los
   dígitos (`[123456789][0123456789]*`) en vez de usar `[1-9]` y `[0-9]`: en una locale UTF-8 un rango también
   casa dígitos de otras escrituras (árabes, por ejemplo). Lo mismo con `--limit` y el milestone numérico.
@@ -69,8 +73,12 @@ El «issue status» es un estado propio de GitHub, distinto del `state` (abierto
 un tablero: cada repositorio tiene una lista (`planningStatuses`) y cada issue puede tener uno. Es una llamada
 GraphQL.
 
-- Una sola consulta trae el id del issue, su estado actual y los posibles. Sin `STATUS`, los enseña. Con `STATUS`,
-  lo cambia con la mutación `setIssueStatus`.
+- Una sola consulta trae el id del issue, su `state`, su estado actual y los posibles. Sin `STATUS`, los enseña.
+  Con `STATUS`, lo cambia con la mutación `setIssueStatus`.
+- **Poner un estado abierto a un issue cerrado lo reabre.** Con `--skip-closed`, un issue cerrado no se toca: sale
+  con 0 sin escribir nada o, con `--json`, lee el issue por REST y lo da con `"skipped":true`. Se decide antes de
+  validar `STATUS`, así que en un issue cerrado tampoco es un error un estado que no existe ni un repositorio sin
+  ninguno.
 - El nombre se busca primero tal cual y, si no, sin distinguir mayúsculas.
 - **Si el issue ya tiene ese estado, no hace la mutación**: lee, comprueba y enseña.
 - Es código 3 (con la lista de los que hay) un `STATUS` que el repositorio no tiene, un repositorio sin ninguno
@@ -78,6 +86,41 @@ GraphQL.
   función) y un issue que no existe.
 - Los filtros `--jq` de las dos llamadas devuelven el cuerpo entero si hay `errors`, para que `ghc_call` los
   clasifique (ver [arquitectura.md](arquitectura.md)).
+
+## `permission`
+
+`GET repos/{o}/{r}/collaborators/{login}/permission`, y da su `.permission`: `admin`, `write`, `read` o `none`
+(el rol fino, como `maintain` o `triage`, llega ya reducido a uno de ellos).
+
+- **Falla cerrado** ([ADR-09](ADR.md)): la única respuesta de error que es `none` es el 404 cuyo mensaje dice
+  `is not a user`. Un repositorio que no existe o que el token no ve es código 3.
+- **`none` no es «sin relación con el repositorio»**: en un repositorio público, una cuenta que existe y no tiene
+  nada que ver con él da `read`
+  ([comportamiento de la API](../software-factory/integraciones/github/comportamiento-de-la-api.md)).
+- El login va en la ruta de la llamada, así que se valida antes (`check_login`: letras ASCII, dígitos, `-`, `_` y
+  el `[bot]` de las apps). Otra cosa es un error de uso.
+
+## `comment-editors`
+
+Las cuentas que han editado un comentario, sin repetir y en el orden en que GitHub da las ediciones (`ghost` la
+que ya no existe). Uno que nunca se ha editado no da ninguna.
+
+- **`ID` es el número del comentario o su `node_id`.** Con el número se lee antes el `node_id` con
+  `GET repos/{o}/{r}/issues/comments/{id}`. Con el `node_id` no hay esa lectura y `--repo` no limita nada: el
+  nodo puede ser de otro repositorio. El `id` del JSON sale entonces de la `url` del comentario
+  (`#issuecomment-N`).
+- La consulta es `node(id:)` con `... on IssueComment { url userContentEdits }`, paginada. Pide `url` porque un
+  `node(id:)` de otra clase llega vacío y sin error: sin `url` es código 3 `comment not found`, y no «nadie lo ha
+  editado».
+- `userContentEdits` da una entrada por edición, así que la misma cuenta llega repetida.
+- **Nunca da una lista a medias** ([ADR-09](ADR.md)).
+
+## `whoami`
+
+`gh api -i user`: `login`, `id`, `name` y los scopes, que solo vienen en la cabecera `X-OAuth-Scopes`; la orden
+separa las cabeceras del cuerpo. En JSON, `scopes` es `null` si la cabecera falta (un token que no es clásico,
+como uno de permisos finos) y `[]` si está vacía (uno clásico sin scopes); en texto, las dos cosas salen igual.
+No necesita repositorio ni mira `--repo`.
 
 ## `label`
 
@@ -88,6 +131,18 @@ GraphQL.
 - `label delete NAME` sobre una que no existe **es el código 3**: otra excepción, decidida igual.
 - `--color` son seis dígitos hexadecimales (se admite un `#` delante, que se quita).
 - Los nombres van escapados con `ghc_urlencode` en la ruta (espacios, `/`, UTF-8).
+
+## Lo que no se ha comprobado contra la API real
+
+Nada de esta orden se ha ejecutado contra GitHub: los tests usan un `gh` falso ([pruebas.md](pruebas.md)) y
+`tests/e2e.sh`, que no se ha lanzado nunca, no cubre `status`, `permission`, `comment-editors` ni `whoami`. En
+particular:
+
+- La consulta de `comment-editors` y la de `status` solo están validadas contra el esquema público de GraphQL.
+- El 404 `is not a user` de `permission` se midió con otro cliente
+  ([comportamiento de la API](../software-factory/integraciones/github/comportamiento-de-la-api.md)); que
+  `gh api` escriba ese texto en su error es un supuesto.
+- La forma en que `gh api -i` escribe las cabeceras, que el `gh` falso imita y de la que depende `whoami`.
 
 ## Lo que no hace
 

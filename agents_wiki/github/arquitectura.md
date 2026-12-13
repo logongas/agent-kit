@@ -1,5 +1,5 @@
 ---
-description: Qué es la carpeta github/ (órdenes de bash genéricas sobre gh api, github-issue.sh y github-kanban.sh, que no saben nada de quien las llama), su forma común (opciones globales, salida en texto y en JSON de una línea, códigos de salida 0 a 5), cómo se resuelven el token (--token, GH_TOKEN, GITHUB_TOKEN, sesión de gh; sin gh auth login) y el repositorio, cómo lib/common.sh llama a gh api y clasifica sus errores (también los de GraphQL con HTTP 200), cómo las enlaza el instalador del kit y qué hay que respetar al escribir una orden nueva.
+description: Qué es la carpeta github/ (órdenes de bash genéricas sobre gh api, github-issue.sh y github-kanban.sh, que no saben nada de quien las llama), su forma común (opciones globales, salida en texto y en JSON de una línea, códigos de salida 0 a 6), cómo se resuelven el token (--token, GH_TOKEN, GITHUB_TOKEN, sesión de gh; sin gh auth login) y el repositorio, cómo lib/common.sh llama a gh api y clasifica sus errores (también los de GraphQL con HTTP 200, el estado HTTP en el mensaje y el corte por exceso de peticiones), cómo las enlaza el instalador del kit y qué hay que respetar al escribir una orden nueva.
 ---
 
 # Arquitectura de github/
@@ -12,7 +12,7 @@ concretos de etiquetas o columnas; lo que es de un uso concreto lo decide quien 
 
 ```
 github/
-├── github-issue.sh          issues, comentarios, etiquetas e issue status (ver github-issue.md)
+├── github-issue.sh          issues, comentarios, etiquetas, issue status y cuentas (ver github-issue.md)
 ├── github-kanban.sh         proyectos v2 como kanban, sus columnas y sus tarjetas (ver github-kanban.md)
 ├── lib/common.sh            lo que comparten las órdenes: opciones globales, token, repositorio, llamadas a gh
 ├── tests/                   tests con un gh falso, sin red, y e2e.sh contra GitHub de verdad (ver pruebas.md)
@@ -48,21 +48,24 @@ están hechas.
     listados. Las órdenes que crean algo escriben solo su número o su id, para poder usarlo en un script.
   - Con `--json`: un objeto (o un array en los listados) **en una sola línea**. Es el contrato para los
     programas que llamen a la orden.
-  - Los errores van a stderr como `<orden>: error: <mensaje>`.
+  - Los errores van a stderr como `<orden>: error: <mensaje>`. Los de la API acaban en `(HTTP nnn)` cuando se
+    sabe el estado, y en el corte por exceso de peticiones va antes una línea `rate limit; ...`
+    ([ADR-07](ADR.md)).
 - **Códigos de salida** (constantes `GHC_E_*` de `common.sh`):
 
   | Código | Cuándo |
   |---|---|
   | 0 | Bien. |
-  | 1 | Error de GitHub o de `gh` que no es ninguno de los siguientes (también los límites de uso y los 5xx). |
+  | 1 | Error de GitHub o de `gh` que no es ninguno de los siguientes (también los 5xx). |
   | 2 | Uso incorrecto: opción desconocida, falta un argumento, repositorio que no sale. |
   | 3 | No existe: issue, etiqueta, estado, milestone, dueño, proyecto, campo o columna. |
   | 4 | Autenticación o permisos: sin token, token no válido, falta un scope (los proyectos piden `project`). |
   | 5 | Falta un requisito: `gh` no instalado o más antiguo que 2.40, o bash anterior a 4. |
+  | 6 | Corte por exceso de peticiones, primario o secundario. |
 
 - **Idempotencia**: lo que se pide que exista y ya existe, o que no esté y ya no está, no es un error (quitar una
-  etiqueta que el issue no tiene, cerrar un issue cerrado). Las excepciones están decididas una a una en
-  [github-issue.md](github-issue.md).
+  etiqueta que el issue no tiene, cerrar un issue cerrado, repetir un `ensure`). Las excepciones están decididas
+  una a una en [github-issue.md](github-issue.md).
 
 ## `lib/common.sh`
 
@@ -82,7 +85,9 @@ Cosas que hay que respetar al tocarlo o al escribir una orden sobre él:
   `${arr[@]+"${arr[@]}"}`.
 - **`ghc_init` hace tres cosas en este orden**: requisitos (5), repositorio (2) y token (4). Por eso, sin
   repositorio ni token, el error es el de uso, no el de autenticación. `--repo-optional` deja pasar la falta de
-  repositorio, para órdenes que no lo necesiten (`github-kanban.sh` lo usa cuando se le da `--owner`).
+  repositorio, para órdenes que no lo necesiten (`github-kanban.sh` lo usa cuando se le da `--owner`). Un
+  subcomando al que el repositorio no le importa nada no llama a `ghc_init`, sino a `ghc_require_gh` y
+  `ghc_resolve_token` (`github-issue.sh whoami`).
 
 ### Token
 
@@ -112,8 +117,8 @@ Toda llamada a GitHub pasa por `ghc_call` (que guarda el resultado en `GHC_OUT`,
 actual, con el stdin pasado (vale `--input -`), y traduce el fallo a un código con este orden de reglas, que es
 el que hay que mantener:
 
-1. El texto del error menciona un límite de uso (`rate limit`): **1**. Es lo primero porque un límite llega como
-   un 403 y no es un problema de permisos.
+1. El texto del error menciona un límite de uso (`rate limit`): **6** ([ADR-07](ADR.md)). Es lo primero porque
+   un límite llega como un 403 y no es un problema de permisos.
 2. El texto menciona un `scope` o el error GraphQL es de tipo `INSUFFICIENT_SCOPES`: **4**. Va antes del 404
    porque GitHub contesta con un 404 cuando al token le falta un scope.
 3. HTTP 401, **todo HTTP 403** (que no sea un límite), `Bad credentials`, o el aviso de `gh` de que no tiene
@@ -129,7 +134,19 @@ las órdenes devuelven el cuerpo entero cuando hay `errors` (`if .errors then to
 
 El mensaje es el stderr de `gh` sin los `gh: ` de delante o, si no hay, el primer `message` del cuerpo, con el
 token ya tachado. Para clasificar se lee el texto de `gh`, así que depende de cómo escribe `gh` sus errores
-([ADR-01](ADR.md)).
+([ADR-01](ADR.md)). Ese texto puede llevar datos de quien llama (un login `microscope` en el mensaje casa con la
+regla 2): una orden que decide algo por un error concreto mira `GHC_HTTP` y el texto, no solo `GHC_RC`
+(`cmd_permission`).
+
+**El estado HTTP** (`GHC_HTTP`) sale del `(HTTP nnn)` del stderr, de un `gh: HTTP nnn` sin paréntesis (un cuerpo
+que no es JSON, como el de un 502) o del `"status"` del cuerpo. Si se sabe, el mensaje acaba en `(HTTP nnn)`,
+aunque `gh` lo ponga en medio. Un error de GraphQL con HTTP 200 no lo lleva.
+
+**El corte por exceso de peticiones** hace que `ghc_call` escriba él mismo una línea en stderr, también si quien
+llama no va a enseñar el error (`ghc_rate_limit_notice`): `rate limit; reset=<epoch>`, con el reset de
+`.resources.graphql` si la llamada es a `graphql` y de `.resources.core` si no (también para `search/issues`,
+que en GitHub tiene su propia cuota), o `rate limit; retry-after=60` si el mensaje dice `secondary rate limit`
+o `gh api rate_limit` no da un número.
 
 ### Ayudas
 

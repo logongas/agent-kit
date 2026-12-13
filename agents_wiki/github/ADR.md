@@ -1,5 +1,5 @@
 ---
-description: Por qué las órdenes de github/ van sobre gh api con el token en GH_TOKEN (y no sobre gh issue, gh project ni curl), por qué son genéricas y no saben nada de quien las llama, por qué cada cambio de columnas manda a GitHub la lista entera con el id de las que se conservan, por qué create de un kanban hace cada paso por separado y deja el proyecto si uno falla y por qué una tarjeta es solo un issue del repositorio (lo demás del proyecto no se enseña ni se toca), por qué el instalador del kit las enlaza siempre, sin opción --con-*, y qué se descartó en cada caso.
+description: Por qué las órdenes de github/ van sobre gh api con el token en GH_TOKEN (y no sobre gh issue, gh project ni curl), por qué son genéricas y no saben nada de quien las llama, por qué cada cambio de columnas manda a GitHub la lista entera con el id de las que se conservan, por qué create de un kanban hace cada paso por separado y deja el proyecto si uno falla, por qué una tarjeta es solo un issue del repositorio (lo demás del proyecto no se enseña ni se toca), por qué el instalador del kit las enlaza siempre, sin opción --con-*, por qué el corte por exceso de peticiones sale con 6 y los errores dicen su HTTP, por qué ensure se puede repetir y no borra una columna con items, por qué permission y comment-editors fallan antes que dar un resultado que no consta, y qué se descartó en cada caso.
 ---
 
 # Decisiones de github
@@ -59,17 +59,18 @@ fijados en [arquitectura.md](arquitectura.md).
 guarda el id de la opción en la que está. Lo medido por la Software Factory con otro cliente es que esa mutación
 conserva el id y las tarjetas de cada opción que llega con su `id`, crea las que llegan sin él y borra las demás
 ([comportamiento de la API](../software-factory/integraciones/github/comportamiento-de-la-api.md)).
-**Decisión:** todas las operaciones de columnas de `github-kanban.sh` (añadir, renombrar, editar, mover, borrar y
-`columns set`) leen las opciones actuales, calculan la lista nueva en memoria y mandan la lista entera. Las
-columnas que se conservan van siempre con su `id`, aunque cambien de nombre, de color o de posición; las nuevas
-van sin él y las que se borran no van. Si la lista no cambia, no se manda nada.
+**Decisión:** todas las operaciones de `github-kanban.sh` que cambian columnas (añadir, renombrar, editar, mover,
+borrar, `columns set` y `ensure`) leen las opciones actuales, calculan la lista nueva en memoria y mandan la lista
+entera. Las columnas que se conservan van siempre con su `id`, aunque cambien de nombre, de color o de posición;
+las nuevas van sin él y las que se borran no van. Si la lista no cambia, no se manda nada.
 **Alternativas descartadas:**
 - *Mandar solo los nombres y colores, sin ids, y dejar que GitHub lo arregle*: cada opción sería nueva y las
   anteriores se borrarían, así que todas las tarjetas se quedarían sin columna. Renombrar o mover una columna
   sería, en la práctica, vaciar el tablero.
 - *Hacer `rename` y `move` como borrar y volver a crear la columna*: el mismo problema, solo para esa columna.
-**Consecuencias:** cada operación hace una lectura de las opciones y otra de las tarjetas (para contarlas y avisar
-antes de borrar una columna con tarjetas) antes de escribir. La lectura y la escritura no están protegidas contra
+**Consecuencias:** cada operación lee antes de escribir las opciones y también los items del proyecto, para no
+borrar sin avisar una columna con tarjetas (`ensure` solo los lee si sobra alguna columna o hay que dar los
+recuentos en JSON). La lectura y la escritura no están protegidas contra
 otra escritura a la vez: si dos procesos cambian las columnas del mismo campo, gana la última lista que llega. Las
 descripciones se reenvían tal como se leyeron, con los saltos de línea y tabuladores ya cambiados por espacios.
 `create` es la única que manda todas las opciones nuevas, porque las de serie sobran
@@ -88,7 +89,8 @@ de ese fallo; el proyecto no se borra.
 - *Crear el proyecto ya con `repositoryId` en una sola llamada*: junta en un solo error dos fallos distintos
   (crear y enlazar) y quien llama no sabría si el proyecto quedó creado.
 - *Borrar el proyecto si falla un paso (deshacer)*: un borrado no se puede deshacer, y lo que queda se puede
-  arreglar con otros subcomandos (`link`, `columns set`) o borrar con `delete --yes`, a gusto de quien llama.
+  arreglar con otros subcomandos (`ensure`, `link`, `columns set`) o borrar con `delete --yes`, a gusto de quien
+  llama.
 **Consecuencias:** quien llama a `create` tiene que mirar el error para saber si quedó un proyecto a medias.
 Volver a lanzar `create` crea otro proyecto con el mismo título (después, `--project` por título da código 2 por
 estar repetido: hay que usar el número).
@@ -111,9 +113,11 @@ sale); `view` no, y sin él enseña los issues de cualquier repositorio.
 - *Dar error si hay items de otra clase*: un proyecto compartido con pull requests o con issues de otros
   repositorios dejaría de poder usarse con estas órdenes.
 **Consecuencias:** los items del proyecto pueden ser más que las tarjetas que enseñan estas órdenes. Los
-recuentos de columnas (`columns`, `column delete`, `columns set`) cuentan **todos** los items, porque una columna
-los contiene a todos y borrarla los deja sin columna: pueden dar más que lo que enseña `items`
-([github-kanban.md](github-kanban.md)). Que un pull request sea código 3 en `add`, `move` y `remove` (no es un
+recuentos de columnas (`columns`, `column delete`, `columns set` y `ensure`) cuentan los items **de cualquier
+clase**, porque una columna los contiene a todos y borrarla los deja sin columna: pueden dar más que lo que enseña
+`items`. No cuentan los archivados, que solo mira `ensure` para decidir si borra una columna
+([ADR-08](#adr-08--ensure-deja-un-kanban-como-se-pide-se-puede-repetir-y-no-borra-una-columna-con-items); ver
+[github-kanban.md](github-kanban.md)). Que un pull request sea código 3 en `add`, `move` y `remove` (no es un
 issue, aunque REST lo sirva igual) es consecuencia de esto.
 
 ## ADR-06 · El instalador enlaza siempre las órdenes de github/, sin opción para pedirlas
@@ -133,3 +137,53 @@ Git Bash.
 **Consecuencias:** quien instala el kit tiene las dos órdenes aunque no las use, y no hay opción para quitarlas.
 Un fichero con ese nombre en `~/.local/bin` que no sea un enlace se respeta y se avisa. Instalarlas no las hace
 menos genéricas (ADR-02).
+
+## ADR-07 · El corte por exceso de peticiones sale con 6 y todo error de la API dice su estado HTTP
+
+**Contexto:** quien llama y quiere reintentar necesita distinguir un corte por exceso de peticiones (hay que
+esperar) de un fallo del servidor (se puede reintentar) y de una petición que GitHub no va a aceptar nunca.
+**Decisión:** el corte, primario o secundario, tiene su propio código, el 6, y antes del error va a stderr una
+línea `rate limit; reset=<epoch>` o `rate limit; retry-after=60`. El reset se pregunta con `gh api rate_limit`,
+que no gasta cuota; los 60 segundos son para un corte secundario o si no se puede leer el reset. Además, todo
+mensaje de error acaba en `(HTTP nnn)` cuando se sabe el estado
+([arquitectura.md](arquitectura.md#llamar-a-la-api)).
+**Alternativas descartadas:**
+- *Salir con 1, como los demás errores de GitHub, y dejar el dato solo en el texto*: obliga a quien llama a
+  leer el mensaje, que es el de `gh`, para saber si tiene que esperar.
+**Consecuencias:** el código 1 no incluye el corte. Las órdenes no esperan ni reintentan: eso lo decide quien
+llama.
+
+## ADR-08 · `ensure` deja un kanban como se pide, se puede repetir y no borra una columna con items
+
+**Contexto:** asegurar un tablero (buscarlo o crearlo, enlazarlo, dejar sus columnas y su vista) pide varias
+llamadas, y quien lo hace al arrancar lo repite sin nadie delante. `create` no vale para eso: cada vez crea otro
+proyecto.
+**Decisión:** `github-kanban.sh ensure` busca el proyecto por título sin distinguir mayúsculas (con varios, se
+queda con el único enlazado al repositorio), lo crea si no hay ninguno, y solo escribe lo que es distinto de lo
+pedido. Las columnas que se conservan mantienen su `id` (ADR-03). Una columna que no se ha pedido solo se borra
+si consta que está vacía: si tiene algún item, de cualquier clase y también archivado, o si no se han podido ver
+todos los del proyecto, se queda detrás de las pedidas. No tiene `--yes`. Los pasos, en
+[github-kanban.md](github-kanban.md#ensure).
+**Alternativas descartadas:**
+- *Que quien llama lo componga con los demás subcomandos*: son varias llamadas y no hay subcomando que cree la
+  vista de un proyecto que ya existe.
+**Consecuencias:** `ensure` puede dejar más columnas de las pedidas, y para borrarlas está `column delete`, que no
+cuenta los items archivados: una columna que solo los tenga la borra sin pedir `--yes`, igual que `columns set`
+([github-kanban.md](github-kanban.md#el-campo-y-las-columnas)). Con
+varios proyectos con el mismo título y sin un único enlazado, no escribe nada y sale con 2. Si un paso falla no
+deshace nada (como en ADR-04): al repetirlo sigue desde donde está.
+
+## ADR-09 · `permission` y `comment-editors` fallan antes que dar un resultado que no consta
+
+**Contexto:** con el permiso de una cuenta y con quién ha editado un comentario, quien llama decide de quién
+fiarse. GitHub contesta con un 404 tanto si la cuenta no existe como si el repositorio no existe o el token no lo
+ve.
+**Decisión:** `permission` solo da `none` ante un 404 cuyo mensaje dice que no es un usuario (`is not a user`);
+cualquier otro fallo, y una respuesta con un permiso que no sea `admin`, `write`, `read` o `none`, es un error y no
+escribe ningún permiso. `comment-editors` no escribe una lista vacía ni a medias: si falla una página, falta un
+dato o la última página leída dice que hay más, es un error.
+**Alternativas descartadas:**
+- *Dar `none` ante cualquier 404*: un repositorio mal escrito o un token sin acceso parecerían «nadie tiene
+  permiso», y quien llama descartaría en silencio en vez de enterarse del fallo.
+**Consecuencias:** `permission` depende del texto de GitHub: si cambiara, una cuenta que no existe daría código 3
+en vez de `none`.

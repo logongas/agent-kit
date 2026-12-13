@@ -4,7 +4,8 @@ Dos órdenes de bash para trabajar con GitHub desde un script, un agente o a man
 llamadas a la API:
 
 - `github-issue.sh`: los issues de un repositorio (crear, ver, listar, editar, comentar, cerrar,
-  reabrir, issue status) y sus etiquetas.
+  reabrir, issue status) y sus etiquetas; además, el permiso de una cuenta, quién ha editado un
+  comentario y la cuenta del token.
 - `github-kanban.sh`: un kanban, que es un proyecto v2 de GitHub cuyas columnas son las opciones
   de un campo de selección única (`Status` por defecto): proyectos, columnas y tarjetas (los issues
   del tablero).
@@ -86,20 +87,26 @@ Se busca, por orden de preferencia, en:
    `git@github.com:`).
 
 Si no sale ninguno (o `--repo` o `GH_REPO` no son `OWNER/REPO`), error de uso (código 2).
+`github-issue.sh whoami` es la excepción: no necesita repositorio.
 
 En el kanban, el dueño del proyecto (`--owner`, un usuario o una organización) es por defecto el del
 repositorio. Con `--owner`, el repositorio pasa a ser opcional y solo se exige donde hace falta
-(`create` sin `--no-link`, `link`, `unlink` y las tarjetas: `add`, `move`, `remove` e `items`); en
-otro caso, código 2. Sin repositorio, `view` enseña los issues de cualquier repositorio.
+(`create` sin `--no-link`, `ensure`, `link`, `unlink` y las tarjetas: `add`, `move`, `remove` e
+`items`); en otro caso, código 2. Sin repositorio, `view` enseña los issues de cualquier repositorio.
 
 ## Salida y códigos de salida
 
 - **Sin `--json`**: texto para personas, una línea por elemento y, en los listados, columnas separadas
   por tabuladores. `create` de issues escribe solo el número del issue, `comment` solo el id del
-  comentario y `kanban create` solo el número del proyecto, para poder usarlos en un script.
+  comentario y `kanban create` y `ensure` solo el número del proyecto, para poder usarlos en un
+  script.
 - **Con `--json`**: un objeto JSON (o un array, en los listados) en **una sola línea**. Es el contrato
   para los programas que las llamen. Los campos de cada subcomando están en su `--help`.
-- **Errores**: a stderr, en inglés, empezando por `<orden>: error: `.
+- **Errores**: a stderr, en inglés, empezando por `<orden>: error: `. Los de la API acaban en
+  `(HTTP nnn)` cuando se sabe el estado.
+- **Corte por exceso de peticiones** (primario o secundario): código 6 y, en stderr, antes del error,
+  una línea `rate limit; reset=<epoch>` (cuándo se recupera la cuota, en segundos Unix) o
+  `rate limit; retry-after=60` (corte secundario, o si no se puede saber el reset).
 
 | Código | Cuándo |
 |---|---|
@@ -109,6 +116,7 @@ otro caso, código 2. Sin repositorio, `view` enseña los issues de cualquier re
 | 3 | No existe (issue, etiqueta, proyecto, columna). |
 | 4 | Autenticación o permisos (sin token, token no válido, falta el scope `project`). |
 | 5 | Falta un requisito (`gh` no instalado o demasiado antiguo, bash anterior a 4). |
+| 6 | Corte por exceso de peticiones. |
 
 Lo que se pide que exista y ya existe no es un error: añadir una tarjeta que ya está, mover a la
 columna en la que ya está, quitar una etiqueta que el issue no tiene, cerrar un issue cerrado.
@@ -118,13 +126,16 @@ columna en la que ya está, quitar una etiqueta que el issue no tiene, cerrar un
 | Subcomando | Qué hace |
 |---|---|
 | `create --title T` | Crea un issue (`--body` o `--body-file`, `--label`, `--assignee`, `--milestone`). Las etiquetas que no existan se crean antes. |
-| `view NUMBER` | Muestra el issue (con `--comments`, también sus comentarios). |
+| `view NUMBER` | Muestra el issue (con `--comments`, también sus comentarios; con `--json`, cada uno lleva su `node_id` y su `url`). |
 | `list` | Lista issues, sin pull requests, del más antiguo al más nuevo (`--state`, `--label`, `--assignee`, `--search`, `--limit`). |
 | `edit NUMBER` | Cambia título, cuerpo, etiquetas o asignados (`--add-label`, `--remove-label`, `--add-assignee`, `--remove-assignee`...). |
 | `comment NUMBER` | Añade un comentario (`--body` o `--body-file`). |
 | `close NUMBER` | Cierra el issue (`--reason completed` o `not_planned`; `--comment` lo añade antes). |
 | `reopen NUMBER` | Reabre el issue. |
-| `status NUMBER [STATUS]` | Sin `STATUS`, da el issue status del issue y los posibles; con `STATUS`, lo cambia. Si el repositorio no tiene issue statuses, código 3. |
+| `status NUMBER [STATUS]` | Sin `STATUS`, da el issue status del issue y los posibles; con `STATUS`, lo cambia. Si el repositorio no tiene issue statuses, código 3. Con `--skip-closed`, un issue cerrado no se toca (ponerle un estado abierto lo reabriría) y sale con 0; con `--json`, devuelve el issue con `"skipped":true`. |
+| `permission LOGIN` | Da el permiso de la cuenta en el repositorio: `admin`, `write`, `read` o `none` (también `none` si la cuenta no existe). |
+| `comment-editors ID` | Da las cuentas que han editado un comentario (`ID`: su id numérico o su `node_id`), sin repetir. |
+| `whoami` | Da la cuenta del token y sus scopes. No necesita repositorio. |
 | `label list` | Lista las etiquetas del repositorio. |
 | `label create NAME` | Crea una etiqueta (`--color`, `--description`); con `--force`, si existe la actualiza. |
 | `label delete NAME` | Borra la etiqueta del repositorio. |
@@ -138,12 +149,13 @@ Opciones propias, además de las globales:
 | Opción | Qué hace |
 |---|---|
 | `--owner LOGIN` | Dueño del proyecto (usuario u organización). Por defecto, el del repositorio. |
-| `--project NUMBER\|TITLE` | El proyecto: su número o su título exacto entre los del dueño (si hay varios con ese título, código 2). Obligatoria salvo en `create` y `list`. |
+| `--project NUMBER\|TITLE` | El proyecto: su número o su título exacto entre los del dueño (si hay varios con ese título, código 2). Obligatoria salvo en `create`, `ensure` y `list`. |
 | `--field NAME` | El campo de selección única que hace de columnas. Por defecto `Status`. |
 
 | Subcomando | Qué hace |
 |---|---|
 | `create --title T` | Crea el proyecto, lo enlaza al repositorio (salvo `--no-link`), deja las columnas de cada `--column C` (en orden; sustituyen a `Todo`, `In Progress` y `Done`, que son las de serie) y crea una vista de tablero `Kanban`. |
+| `ensure --title T --column C[:COLOR]...` | Deja el kanban como se pide: busca el proyecto por su título, sin distinguir mayúsculas (o lo crea), lo enlaza al repositorio, deja esas columnas, en ese orden, y crea la vista de tablero si falta (`--view`, por defecto `Kanban`). Se puede repetir: solo escribe lo que cambia. |
 | `list` | Lista los proyectos del dueño (con `--closed`, también los cerrados). |
 | `view` | Muestra el proyecto con sus columnas, en orden, y las tarjetas de cada una; las que no tienen columna, en `(none)`. |
 | `delete --yes` | Borra el proyecto (los issues no se tocan). Sin `--yes` no hace nada (código 2). |
@@ -158,12 +170,19 @@ Opciones propias, además de las globales:
 | `add NUMBER` | Añade el issue al tablero (y lo pone en la columna de `--column`, si se da). |
 | `move NUMBER --column C` | Pone el issue en esa columna; si no está en el tablero, lo añade antes. |
 | `remove NUMBER` | Quita la tarjeta del tablero (el issue no se toca). |
-| `items` | Lista las tarjetas: número, título, columna y estado del issue (`--column`, `--state open\|closed\|all`). |
+| `items` | Lista las tarjetas: número, título, columna y estado del issue (`--column`, `--state open\|closed\|all`). Con `--json`, además el issue status de cada una (`issue_status`, o `null`). |
 
 - **Colores** de las columnas: `GRAY` (por defecto), `BLUE`, `GREEN`, `YELLOW`, `ORANGE`, `RED`,
   `PINK` y `PURPLE`, en mayúsculas o minúsculas.
 - **Nombres de columna**: se comparan sin distinguir mayúsculas. Una columna que no existe es código 3,
   con la lista de las que hay.
+- **Columnas con `ensure`**: el color es lo que va tras el último `:`, así que un nombre que lleve
+  `:` necesita su color (`"Fase: uno:GRAY"`). Una columna que ya existe conserva sus tarjetas y, si
+  no se pide otro, su color. Una que no se pide se borra solo si está vacía: si tiene alguna tarjeta
+  (de cualquier tipo, también archivada), o si el token no puede ver todas las del proyecto, no se
+  borra nunca y se queda al final. Para borrarla está `column delete`.
+- **Varios proyectos con el mismo título**: `ensure` usa el único enlazado al repositorio; si no hay
+  exactamente uno, código 2 y no escribe nada.
 - **Cambiar columnas no mueve tarjetas**: toda operación de columnas manda a GitHub las columnas que
   se conservan con su `id`, así que sus tarjetas se quedan donde estaban.
 - **Tarjetas**: solo se enseñan las que son issues del repositorio; las de pull requests, borradores
@@ -179,6 +198,15 @@ github-kanban.sh move "$n" --repo me/app --project app --column Doing
 github-issue.sh comment "$n" --repo me/app --body "Arreglado en abc123"
 github-issue.sh close "$n" --repo me/app
 github-kanban.sh view --repo me/app --project app --json
+```
+
+`ensure` deja el kanban listo tanto si existe como si no, así que un script lo puede lanzar cada vez
+que arranca. Escribe el número del proyecto:
+
+```bash
+p=$(github-kanban.sh ensure --repo me/app --title app \
+    --column Backlog --column Doing:YELLOW --column Done:GREEN)
+github-kanban.sh move "$n" --repo me/app --project "$p" --column Doing
 ```
 
 Más ejemplos, en una carpeta que es un clon con `origin` en github.com (sin `--repo`):

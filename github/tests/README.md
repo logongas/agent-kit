@@ -79,8 +79,8 @@ class MiTest(unittest.TestCase):
 - `FakeGh(test=None, version="2.45.0", session_token=None)`: `test` es el `TestCase` (limpieza con
   `addCleanup`, y `skipTest` sin `jq`). Sin `test`: `with FakeGh() as gh:` o `start()` / `stop()`
   (sin `jq` lanza `unittest.SkipTest`). Atributos: `dir` (la carpeta de estado), `rules`, `default_cwd`.
-- `respond(match=None, stdout="", stderr="", exit=0, *, pages=None, responses=None, times=None, after=None)`:
-  añade una regla al final y devuelve su índice.
+- `respond(match=None, stdout="", stderr="", exit=0, *, pages=None, responses=None, times=None, after=None,
+  headers=None)`: añade una regla al final y devuelve su índice.
 - `respond_http_error(match, status, message, **kwargs)`: falla como gh con un error HTTP (cuerpo
   `{"message","status"}` en stdout, `gh: <message> (HTTP <status>)` en stderr, salida 1).
 - `respond_graphql_errors(match, message, type="NOT_FOUND", exit=0, **kwargs)`: error de GraphQL. Con
@@ -106,13 +106,19 @@ gh.respond({"endpoint": "repos/o/r/issues/*"}, responses=[{"stdout": {...}}, {"e
 gh.respond_http_error({"method": "DELETE", "args": "labels/x"}, 404, "Not Found")
 ```
 
-Una regla es `{"match": {...}, "stdout", "stderr", "exit", "pages", "responses", "after", "times"}`:
+Una regla es `{"match": {...}, "stdout", "stderr", "exit", "pages", "headers", "responses", "after",
+"times"}`:
 
 - `stdout`: un texto, o cualquier valor JSON (se escribe serializado en una línea, con salto de línea al
   final). `stderr` y `exit` como dicen. Un `exit` distinto de 0 devuelve el `stdout` tal cual, sin filtrar.
 - `pages`: con `--paginate`, una página por elemento (gh las escribe una detrás de otra; con `--jq`, el
   filtro se aplica a cada página; con `--slurp`, a un array con todas). Sin `--paginate`, solo la primera.
-- `responses`: una secuencia, un elemento (`stdout`, `stderr`, `exit`, `pages`) por cada llamada que casa,
+- `headers`: `{nombre: valor}`, las cabeceras de la respuesta. Solo se escriben en las llamadas con `-i`
+  (`--include`), que, como en gh, empiezan el stdout con la línea de estado, las cabeceras (los nombres tal
+  cual se dan, líneas acabadas en CRLF) y una línea vacía; después va el cuerpo, y `--jq` solo se aplica a
+  él. El estado es el `(HTTP nnn)` de `stderr` o, si no hay, 200; un fallo sin estado ni `stdout` (la red)
+  no escribe nada.
+- `responses`: una secuencia, un elemento (`stdout`, `stderr`, `exit`, `pages`, `headers`) por cada llamada que casa,
   para paginar a mano o modelar un estado que cambia. Al acabarse se repite el último, o la regla deja de
   valer con `after="skip"`. `times=N`: la regla solo contesta a sus N primeras llamadas.
 - `--jq EXPR` (o `-q`): se aplica `jq -r EXPR` de verdad al stdout de la regla, como gh. Si el filtro
@@ -140,7 +146,7 @@ Claves de `match` (todas tienen que cumplirse; sin claves casa con todo):
 este campo, no en `argv`), `method` (el `-X` dado o `None`), `effective_method`, `endpoint`, `path`,
 `url_params`, `fields` (lo que se dio con `-f`/`-F`: nombre a texto, o lista si se repite; `labels[]` lleva
 los corchetes), `params` (lo que enviaría gh: tipado y anidado, `labels[]=a` da `{"labels": ["a"]}`),
-`headers`, `jq`, `paginate`, `slurp`, `silent`, `input`, `stdin` (el texto leído; solo se lee con
+`headers` (las de la petición), `jq`, `paginate`, `slurp`, `silent`, `include` (`-i`), `input`, `stdin` (el texto leído; solo se lee con
 `--input -` o `-F x=@-`), `body` (el JSON de stdin o de `--input FILE`, o `None`), y para GraphQL `query`,
 `variables` (los `-f`/`-F` menos `query`, o las `variables` del cuerpo), `operation` (`query`/`mutation`),
 `root_fields` y `mutation` (el primer campo raíz de una mutación), además de `rule` (índice de la regla que

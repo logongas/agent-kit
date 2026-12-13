@@ -39,10 +39,11 @@ JQ_FIELD_LINES='(.id // ""), (.name // ""), ((.options // [])[] |
   [.id, .color, .name, ((.description // "") | gsub("[\r\n\t]"; " "))] | join("\u001f"))'
 
 # One card whose content is an issue (applied to an item) as a line: item id, issue number, state
-# (open or closed), option id and option name of the column (empty without one), and the title,
-# separated by the unit separator. The title is last and its tabs and line breaks become spaces.
+# (open or closed), option id and option name of the column (empty without one), issue status
+# (empty without one), and the title, separated by the unit separator. The title is last and its
+# tabs and line breaks become spaces.
 JQ_CARD_LINE='[.id, (.content.number | tostring), ((.content.state // "") | ascii_downcase),
-  (.fieldValueByName.optionId // ""), (.fieldValueByName.name // ""),
+  (.fieldValueByName.optionId // ""), (.fieldValueByName.name // ""), (.content.status.name // ""),
   ((.content.title // "") | gsub("[\r\n\t]"; " "))] | join("\u001f")'
 
 readonly KB_US=$'\x1f'
@@ -78,6 +79,10 @@ OPT_COLORS=()
 OPT_DESCS=()
 # Cards per option id (kb_count_items); the cards without a column and the total.
 declare -A OPT_COUNT=()
+# For ensure (kb_read_usage_try): the options that have some item, archived ones included, and
+# whether every item of the project could be read (1) or some could be missing or hidden (0).
+declare -A OPT_USED=()
+ITEMS_CERTAIN=0
 ITEMS_NO_COLUMN=0
 ITEMS_TOTAL=0
 # The cards that are issues (kb_read_cards), in the order GitHub gives them, as parallel arrays.
@@ -86,6 +91,7 @@ CARD_NUMBERS=()       # number of the issue
 CARD_STATES=()        # open or closed
 CARD_OPTIONS=()       # id of the option (column) of the card, empty if it has none
 CARD_COLUMNS=()       # name of that option, empty if none
+CARD_ISSUE_STATUSES=() # issue status of the issue, empty if none or not available
 CARD_TITLES=()
 CARD_INDEX=-1         # set by kb_find_card
 ISSUE_NUMBER=""       # set by kb_parse_issue
@@ -102,13 +108,13 @@ COLOR=""
 help_global_options() {
     cat <<'TXT'
 
-Options of the kanban (valid in any position; --project is not used by create and list):
+Options of the kanban (valid in any position; --project is not used by create, ensure and list):
   --owner LOGIN       Owner of the project, a user or an organization (default: the owner of
                       the repository).
   --project NUMBER|TITLE
                       The project: its number, or its exact title among the projects of the
                       owner (exit 3 if there is none, exit 2 if several have it). Required,
-                      except in create and list.
+                      except in create, ensure and list.
   --field NAME        The single select field whose options are the columns (default: Status).
                       Exit 3 if the project has no such field or it is not a single select.
 
@@ -123,7 +129,7 @@ Global options (valid in any position):
 
 Token, in order: --token, GH_TOKEN, GITHUB_TOKEN, the session of gh.
 Exit codes: 0 ok, 1 GitHub or gh error, 2 usage, 3 not found, 4 authentication or
-permissions, 5 missing requirement (gh).
+permissions, 5 missing requirement (gh), 6 rate limit (stderr says until when to wait).
 TXT
 }
 
@@ -136,6 +142,7 @@ field, Status by default) without `gh auth login`.
 
 Subcommands:
   create          Create a project with its columns and a Kanban board view
+  ensure          Leave a kanban as asked: project, link, columns and board view (repeatable)
   list            List the projects of the owner
   view            Show a project, its columns and their cards
   delete          Delete a project (needs --yes)
@@ -182,6 +189,45 @@ Options:
                       when --owner is given).
 
 JSON: number, title, url, id, closed.
+TXT
+    help_global_options
+}
+
+help_ensure() {
+    cat <<'TXT'
+Usage: github-kanban.sh ensure --title TITLE --column NAME[:COLOR]... [--view NAME]
+                               [--field NAME] [--owner LOGIN]
+
+Leave the kanban of the repository as asked. It can be run again and again: only what is different
+is written, and nothing at all if it already is as asked.
+
+  1. It looks for the project of the owner called TITLE (ignoring case, closed ones included). If
+     there are several, the only one linked to the repository; if there is not exactly one, exit 2
+     with the list and nothing is written.
+  2. Without one, it creates it.
+  3. It links it to the repository if it is not.
+  4. It leaves in the field of the columns the columns given, in that order. A column that already
+     exists (names ignore case) keeps its id, name, description, cards and color, unless another
+     color is given; a new one is GRAY if no color is given. A column that is not asked for is
+     deleted if it has no cards; if it has any (of any kind, archived ones included), or if not
+     every card of the project can be read, it is kept after the ones asked for.
+  5. It creates a board view called NAME if there is no board view with that name.
+
+Prints the number of the project. Exit 3 if the project has no field --field (Status). If a step
+fails after the project was created, the error says so and gives the project number (the project
+is not deleted); running it again goes on from there.
+
+Options:
+  --title TITLE       Title of the project (required).
+  --column NAME[:COLOR]
+                      Column (repeatable, in order; at least one). The color is what follows the
+                      last colon: GRAY, BLUE, GREEN, YELLOW, ORANGE, RED, PINK or PURPLE (any
+                      case). So a name with a colon needs its color: "Phase: one:GRAY". A name
+                      given twice (ignoring case) is exit 2.
+  --view NAME         Name of the board view (default: Kanban).
+
+JSON: number, id, title, url and columns: an array of name, id, color and count (the cards, as in
+`columns`: archived ones are not counted), in the resulting order.
 TXT
     help_global_options
 }
@@ -438,7 +484,9 @@ Options:
   --column NAME       Only the cards in that column (exit 3 if it does not exist).
   --state STATE       open, closed or all (default: all): the state of the issue.
 
-JSON: an array of number, title, state (open or closed), column (null if none) and item_id.
+JSON: an array of number, title, state (open or closed), column (null if none), issue_status
+and item_id. issue_status is the issue status of the issue, or null if it has none or GitHub
+does not give it (a repository without issue statuses).
 TXT
     help_global_options
 }
@@ -447,7 +495,7 @@ TXT
 show_help() {
     case ${1:-} in
         "") help_main ;;
-        create | list | view | delete | link | unlink | columns | add | move | remove | items) "help_$1" ;;
+        create | ensure | list | view | delete | link | unlink | columns | add | move | remove | items) "help_$1" ;;
         column)
             case ${2:-} in
                 "") help_column ;;
@@ -678,6 +726,56 @@ kb_resolve_project() {
     fi
 }
 
+# kb_create_project TITLE -- creates a project for OWNER_ID (kb_resolve_owner), without linking it
+# (so that a failure of the link is told apart from the creation), and sets PROJECT_*. A failure
+# exits.
+kb_create_project() {
+    kb_gql 'mutation($ownerId: ID!, $title: String!) {
+  createProjectV2(input: {ownerId: $ownerId, title: $title}) {
+    projectV2 { id number title url closed }
+  }
+}' ".data.createProjectV2.projectV2 | $JQ_PROJECT_LINE" -f ownerId="$OWNER_ID" -f title="$1"
+    kb_parse_project_line "$GHC_OUT"
+}
+
+# kb_link_try -- links the current project to the repository REPO_ID. Returns as kb_gql_try.
+kb_link_try() {
+    kb_gql_try 'mutation($projectId: ID!, $repositoryId: ID!) {
+  linkProjectV2ToRepository(input: {projectId: $projectId, repositoryId: $repositoryId}) { repository { id } }
+}' empty -f projectId="$PROJECT_ID" -f repositoryId="$REPO_ID"
+}
+
+# kb_create_view_try NAME -- creates a board view in the current project. Returns as kb_gql_try.
+kb_create_view_try() {
+    kb_gql_try 'mutation($projectId: ID!, $name: String!) {
+  createProjectV2View(input: {projectId: $projectId, name: $name, layout: BOARD_LAYOUT}) { projectV2View { id } }
+}' empty -f projectId="$PROJECT_ID" -f name="$1"
+}
+
+# kb_has_board_view NAME -- returns 0 if the current project has a board view called NAME (ignoring
+# case). A failure of the query exits.
+kb_has_board_view() {
+    local query name
+    query='query($projectId: ID!, $endCursor: String) {
+  node(id: $projectId) {
+    ... on ProjectV2 {
+      views(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { name layout }
+      }
+    }
+  }
+}'
+    kb_gql "$query" '(.data.node.views.nodes // [])[] | select(.layout == "BOARD_LAYOUT") | .name' \
+        --paginate -f projectId="$PROJECT_ID"
+    while IFS= read -r name; do
+        if [[ ${name,,} == "${1,,}" ]]; then
+            return 0
+        fi
+    done <<<"$GHC_OUT"
+    return 1
+}
+
 # kb_project_json_fields -- the fields of the current project as JSON members (no braces).
 kb_project_json_fields() {
     printf '"number":%s,"title":%s,"url":%s,"id":%s,"closed":%s' "$PROJECT_NUMBER" \
@@ -834,6 +932,66 @@ kb_count_items() {
     done <<<"$GHC_OUT"
 }
 
+# kb_read_usage_try -- what ensure needs to know before it deletes a column. It reads all the items
+# of the current project, the archived ones too (GitHub leaves them out unless they are asked
+# for), and sets OPT_COUNT (as kb_count_items: without the archived ones), OPT_USED[<option id>]
+# (any item) and ITEMS_CERTAIN: 0 if the items read are not as many as GitHub says there are, or
+# some is hidden from the token (REDACTED, or null), so that no column can be said to be empty.
+# Returns the code and sets GHC_ERR on failure.
+kb_read_usage_try() {
+    local query body tag optid type archived read_count=0 totals=() total
+    query='query($login: String!, $number: Int!, $field: String!, $endCursor: String) {
+  repositoryOwner(login: $login) {
+    ... on ProjectV2Owner {
+      projectV2(number: $number) {
+        items(first: 100, after: $endCursor, archivedStates: [ARCHIVED, NOT_ARCHIVED]) {
+          totalCount
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            type
+            isArchived
+            fieldValueByName(name: $field) { ... on ProjectV2ItemFieldSingleSelectValue { optionId } }
+          }
+        }
+      }
+    }
+  }
+}'
+    # A line with the total of each page and one per item: option id (or -), type and archived.
+    body='.data.repositoryOwner.projectV2.items | "total \(.totalCount)",
+        ((.nodes // [])[] | "item \(.fieldValueByName.optionId // "-") \(.type // "-") \(.isArchived)")'
+    kb_gql_try "$query" "$body" --paginate -f login="$OWNER" -F number="$PROJECT_NUMBER" \
+        -f field="$FIELD_REAL_NAME" || return "$GHC_RC"
+    OPT_COUNT=()
+    OPT_USED=()
+    ITEMS_CERTAIN=1
+    while read -r tag optid type archived; do
+        if [[ $tag == total ]]; then
+            totals+=("$optid")
+        elif [[ $tag == item ]]; then
+            read_count=$((read_count + 1))
+            case $type in
+                ISSUE | PULL_REQUEST | DRAFT_ISSUE) ;;
+                *) ITEMS_CERTAIN=0 ;;
+            esac
+            if [[ $optid != - ]]; then
+                OPT_USED[$optid]=1
+                if [[ $archived != true ]]; then
+                    OPT_COUNT[$optid]=$((${OPT_COUNT[$optid]:-0} + 1))
+                fi
+            fi
+        fi
+    done <<<"$GHC_OUT"
+    if ((${#totals[@]} == 0)); then
+        ITEMS_CERTAIN=0
+    fi
+    for total in ${totals[@]+"${totals[@]}"}; do
+        if [[ $total != "$read_count" ]]; then
+            ITEMS_CERTAIN=0
+        fi
+    done
+}
+
 # kb_write_options -- sends the whole list OPT_* to updateProjectV2Field (FIELD_ID): GitHub keeps
 # (with their cards) the options that go with their id, creates the ones with an empty OPT_IDS[i]
 # and deletes the ones that are not in the list. So build the new list from the current one,
@@ -884,12 +1042,23 @@ kb_parse_issue() {
     ISSUE_NUMBER=$1
 }
 
+# kb_issue_status_failed -- true if the last failed ghc_call is because of the field `status` of
+# the issues: the schema does not have it, or its error path ends in it. Rate limit and
+# authentication errors have other codes, and they are never taken for this.
+kb_issue_status_failed() {
+    local re_path='"content",("\.\.\. on Issue",)?"status"[],]'
+    ((GHC_RC == GHC_E_ERROR)) || return 1
+    [[ ${GHC_ERR,,} == *"field 'status' doesn't exist on type 'issue'"* || $GHC_OUT =~ $re_path ]]
+}
+
 # kb_read_cards -- reads all the items of the current project (all the pages) and keeps in CARD_*
 # the ones whose content is an issue of the repository (content.repository; without a repository,
 # an issue of any repository). Pull requests and drafts have no number in the answer, so they are
 # left out. Reads the field named FIELD_REAL_NAME (kb_load_field) or, without it, --field/Status.
+# If GitHub fails because of the issue status of the issues, they are read again without it.
 kb_read_cards() {
-    local query field cond lines=() line id num state optid col title
+    local query field cond body args lines=() line id num state optid col status title
+    local status_query='status { name } '
     field=${FIELD_REAL_NAME:-$(kb_field_name)}
     query='query($login: String!, $number: Int!, $field: String!, $endCursor: String) {
   repositoryOwner(login: $login) {
@@ -900,7 +1069,7 @@ kb_read_cards() {
           nodes {
             id
             fieldValueByName(name: $field) { ... on ProjectV2ItemFieldSingleSelectValue { name optionId } }
-            content { ... on Issue { number title state repository { nameWithOwner } } }
+            content { ... on Issue { number title state '"$status_query"'repository { nameWithOwner } } }
           }
         }
       }
@@ -911,25 +1080,33 @@ kb_read_cards() {
     if [[ -n $GHC_REPO ]]; then
         cond+=" and ((.content.repository.nameWithOwner // \"\") | ascii_downcase) == $(ghc_json_str "${GHC_REPO,,}")"
     fi
-    kb_gql "$query" "(.data.repositoryOwner.projectV2.items.nodes // [])[] | select($cond) | $JQ_CARD_LINE" \
-        --paginate -f login="$OWNER" -F number="$PROJECT_NUMBER" -f field="$field"
+    body="(.data.repositoryOwner.projectV2.items.nodes // [])[] | select($cond) | $JQ_CARD_LINE"
+    args=(--paginate -f login="$OWNER" -F number="$PROJECT_NUMBER" -f field="$field")
+    if ! kb_gql_try "$query" "$body" "${args[@]}"; then
+        if ! kb_issue_status_failed; then
+            ghc_die_last
+        fi
+        kb_gql "${query/"$status_query"/}" "$body" "${args[@]}"
+    fi
     CARD_IDS=()
     CARD_NUMBERS=()
     CARD_STATES=()
     CARD_OPTIONS=()
     CARD_COLUMNS=()
+    CARD_ISSUE_STATUSES=()
     CARD_TITLES=()
     mapfile -t lines <<<"$GHC_OUT"
     for line in ${lines[@]+"${lines[@]}"}; do
         if [[ -z $line ]]; then
             continue
         fi
-        IFS=$KB_US read -r id num state optid col title <<<"$line"
+        IFS=$KB_US read -r id num state optid col status title <<<"$line"
         CARD_IDS+=("$id")
         CARD_NUMBERS+=("$num")
         CARD_STATES+=("$state")
         CARD_OPTIONS+=("$optid")
         CARD_COLUMNS+=("$col")
+        CARD_ISSUE_STATUSES+=("$status")
         CARD_TITLES+=("$title")
     done
 }
@@ -973,7 +1150,8 @@ kb_card_view_json() {
         "${CARD_STATES[$1]}"
 }
 
-# kb_column_json NAME -- the JSON of a column name: a string, or null if it is empty.
+# kb_column_json NAME -- the JSON of a column (or issue status) name: a string, or null if it is
+# empty.
 kb_column_json() {
     if [[ -z $1 ]]; then
         printf 'null'
@@ -1157,21 +1335,13 @@ cmd_create() {
         kb_resolve_owner --with-repo
     fi
 
-    # 2. The project, without the repository (it is linked in the next step, so that a failure
-    #    of one step is told apart from the other).
-    kb_gql 'mutation($ownerId: ID!, $title: String!) {
-  createProjectV2(input: {ownerId: $ownerId, title: $title}) {
-    projectV2 { id number title url closed }
-  }
-}' ".data.createProjectV2.projectV2 | $JQ_PROJECT_LINE" -f ownerId="$OWNER_ID" -f title="$title"
-    kb_parse_project_line "$GHC_OUT"
+    # 2. The project, without the repository (it is linked in the next step).
+    kb_create_project "$title"
 
     # From here on the project exists: a failure says so.
     # 3. Link it.
     if ((!no_link)); then
-        kb_gql_try 'mutation($projectId: ID!, $repositoryId: ID!) {
-  linkProjectV2ToRepository(input: {projectId: $projectId, repositoryId: $repositoryId}) { repository { id } }
-}' empty -f projectId="$PROJECT_ID" -f repositoryId="$REPO_ID" || kb_fail_after_create "link to the repository"
+        kb_link_try || kb_fail_after_create "link to the repository"
     fi
 
     # 4. The columns: exactly the ones given, new and GRAY, instead of Todo, In Progress and Done.
@@ -1191,13 +1361,183 @@ cmd_create() {
     fi
 
     # 5. The board view.
-    kb_gql_try 'mutation($projectId: ID!, $name: String!) {
-  createProjectV2View(input: {projectId: $projectId, name: $name, layout: BOARD_LAYOUT}) { projectV2View { id } }
-}' empty -f projectId="$PROJECT_ID" -f name=Kanban || kb_fail_after_create "create the Kanban view"
+    kb_create_view_try Kanban || kb_fail_after_create "create the Kanban view"
 
     if ((GHC_JSON)); then
         kb_project_json
         printf '\n'
+    else
+        printf '%s\n' "$PROJECT_NUMBER"
+    fi
+}
+
+# kb_ensure_project TITLE -- sets PROJECT_* to the project of OWNER called TITLE (ignoring case):
+# the only one or, with several, the only one linked to the repository REPO_ID. Returns 1 if there
+# is none; exits 2 if it cannot tell which one.
+kb_ensure_project() {
+    local lines=() line found=() linked_lines=() list=""
+    kb_list_projects "$JQ_PROJECT_LINE"
+    mapfile -t lines <<<"$GHC_OUT"
+    for line in ${lines[@]+"${lines[@]}"}; do
+        kb_parse_project_line "$line"
+        if [[ -n $line && ${PROJECT_TITLE,,} == "${1,,}" ]]; then
+            found+=("$line")
+        fi
+    done
+    if ((${#found[@]} == 0)); then
+        return 1
+    fi
+    if ((${#found[@]} == 1)); then
+        kb_parse_project_line "${found[0]}"
+        return 0
+    fi
+    for line in "${found[@]}"; do
+        kb_parse_project_line "$line"
+        list+="${list:+, }#$PROJECT_NUMBER ($PROJECT_URL)"
+        if kb_is_linked; then
+            linked_lines+=("$line")
+        fi
+    done
+    if ((${#linked_lines[@]} != 1)); then
+        ghc_usage_error "several projects are called '$1' and ${#linked_lines[@]} of them are linked to $GHC_REPO, so it cannot tell which one to use: $list"
+    fi
+    kb_parse_project_line "${linked_lines[0]}"
+}
+
+# kb_ensure_failed CREATED STEP -- a call of ensure failed (GHC_ERR/GHC_RC): if the project was
+# created by this run (CREATED is 1) the error says so.
+kb_ensure_failed() {
+    if (($1)); then
+        kb_fail_after_create "$2"
+    fi
+    ghc_die_last
+}
+
+cmd_ensure() {
+    local title="" view=Kanban i n spec color created=0 linked=0 has_view=0 surplus=0
+    local specs=() names=() colors=() matched=()
+    local new_ids=() new_names=() new_colors=() new_descs=()
+    POS=()
+    while (($# > 0)); do
+        case $1 in
+            --title | --title=*) ghc_opt_value "$@"; title=$GHC_VAL; shift "$GHC_SHIFT" ;;
+            --column | --column=*) ghc_opt_value "$@"; specs+=("$GHC_VAL"); shift "$GHC_SHIFT" ;;
+            --view | --view=*) ghc_opt_value "$@"; view=$GHC_VAL; shift "$GHC_SHIFT" ;;
+            --owner | --owner=* | --field | --field=*) kb_option "$@"; shift "$GHC_SHIFT" ;;
+            --) shift; POS+=("$@"); break ;;
+            -?*) unknown_option "$1" ;;
+            *) POS+=("$1"); shift ;;
+        esac
+    done
+    expect_positionals 0 0
+    if [[ -z $title ]]; then
+        ghc_usage_error "--title is required"
+    fi
+    if [[ -z $view ]]; then
+        ghc_usage_error "option --view requires a non-empty value"
+    fi
+    if ((${#specs[@]} == 0)); then
+        ghc_usage_error "--column is required (a field needs at least one column)"
+    fi
+    for spec in "${specs[@]}"; do
+        color=""
+        if [[ $spec == *:* ]]; then
+            kb_normalize_color "${spec##*:}"
+            color=$COLOR
+            spec=${spec%:*}
+        fi
+        if [[ -z $spec ]]; then
+            ghc_usage_error "a --column name is empty"
+        fi
+        for ((n = 0; n < ${#names[@]}; n++)); do
+            if [[ ${names[n],,} == "${spec,,}" ]]; then
+                ghc_usage_error "column given twice: $spec"
+            fi
+        done
+        names+=("$spec")
+        colors+=("$color")
+    done
+    kb_init
+    kb_require_repo
+    kb_resolve_owner --with-repo
+
+    # Everything is read before the first write, so that an error leaves an existing project as
+    # it was. A new project is not linked and has no board view.
+    if ! kb_ensure_project "$title"; then
+        kb_create_project "$title"
+        created=1
+    fi
+    kb_load_field_try || kb_ensure_failed "$created" "read the $(kb_field_name) field"
+    if ((!created)); then
+        if kb_is_linked; then
+            linked=1
+        fi
+        if kb_has_board_view "$view"; then
+            has_view=1
+        fi
+    fi
+
+    # The columns asked for, in order: an existing one keeps everything (but the color, if
+    # another one is given).
+    KB_SIG0=$(kb_options_signature)
+    for ((i = 0; i < ${#OPT_NAMES[@]}; i++)); do
+        matched+=(0)
+    done
+    for ((i = 0; i < ${#names[@]}; i++)); do
+        if kb_find_option "${names[i]}"; then
+            matched[OPT_INDEX]=1
+            new_ids+=("${OPT_IDS[OPT_INDEX]}")
+            new_names+=("${OPT_NAMES[OPT_INDEX]}")
+            new_colors+=("${colors[i]:-${OPT_COLORS[OPT_INDEX]}}")
+            new_descs+=("${OPT_DESCS[OPT_INDEX]}")
+        else
+            new_ids+=("")
+            new_names+=("${names[i]}")
+            new_colors+=("${colors[i]:-GRAY}")
+            new_descs+=("")
+        fi
+    done
+    for ((i = 0; i < ${#matched[@]}; i++)); do
+        if ((!matched[i])); then
+            surplus=1
+        fi
+    done
+
+    # The cards are only needed to delete columns and for the counts of the JSON.
+    if ((surplus || GHC_JSON)); then
+        kb_read_usage_try || kb_ensure_failed "$created" "read the cards"
+    fi
+    # The columns that are not asked for stay at the end unless they are certainly empty.
+    for ((i = 0; i < ${#matched[@]}; i++)); do
+        if ((!matched[i])) && { ((!ITEMS_CERTAIN)) || [[ -n ${OPT_USED[${OPT_IDS[i]}]:-} ]]; }; then
+            new_ids+=("${OPT_IDS[i]}")
+            new_names+=("${OPT_NAMES[i]}")
+            new_colors+=("${OPT_COLORS[i]}")
+            new_descs+=("${OPT_DESCS[i]}")
+        fi
+    done
+
+    if ((!linked)); then
+        kb_link_try || kb_ensure_failed "$created" "link to the repository"
+    fi
+    OPT_IDS=("${new_ids[@]}")
+    OPT_NAMES=("${new_names[@]}")
+    OPT_COLORS=("${new_colors[@]}")
+    OPT_DESCS=("${new_descs[@]}")
+    if [[ $(kb_options_signature) != "$KB_SIG0" ]]; then
+        kb_write_options_try || kb_ensure_failed "$created" "set the columns"
+    fi
+    if ((!has_view)); then
+        kb_create_view_try "$view" || kb_ensure_failed "$created" "create the $view view"
+    fi
+
+    if ((GHC_JSON)); then
+        local out=""
+        for ((i = 0; i < ${#OPT_NAMES[@]}; i++)); do
+            out+="${out:+,}{\"name\":$(ghc_json_str "${OPT_NAMES[i]}"),\"id\":$(ghc_json_str "${OPT_IDS[i]}"),\"color\":$(ghc_json_str "${OPT_COLORS[i]}"),\"count\":${OPT_COUNT[${OPT_IDS[i]}]:-0}}"
+        done
+        printf '{"number":%s,"id":%s,"title":%s,"url":%s,"columns":[%s]}\n' "$PROJECT_NUMBER" \
+            "$(ghc_json_str "$PROJECT_ID")" "$(ghc_json_str "$PROJECT_TITLE")" "$(ghc_json_str "$PROJECT_URL")" "$out"
     else
         printf '%s\n' "$PROJECT_NUMBER"
     fi
@@ -1792,7 +2132,7 @@ cmd_items() {
         fi
         col=${CARD_COLUMNS[i]}
         if ((GHC_JSON)); then
-            out+="${out:+,}{\"number\":${CARD_NUMBERS[i]},\"title\":$(ghc_json_str "${CARD_TITLES[i]}"),\"state\":\"$st\",\"column\":$(kb_column_json "$col"),\"item_id\":$(ghc_json_str "${CARD_IDS[i]}")}"
+            out+="${out:+,}{\"number\":${CARD_NUMBERS[i]},\"title\":$(ghc_json_str "${CARD_TITLES[i]}"),\"state\":\"$st\",\"column\":$(kb_column_json "$col"),\"issue_status\":$(kb_column_json "${CARD_ISSUE_STATUSES[i]}"),\"item_id\":$(ghc_json_str "${CARD_IDS[i]}")}"
         else
             printf '%s\t%s\t%s\t%s\n' "${CARD_NUMBERS[i]}" "${CARD_TITLES[i]}" "${col:-(none)}" "$st"
         fi
@@ -1833,6 +2173,7 @@ main() {
     SUBNAME=$sub
     case $sub in
         create) cmd_create "$@" ;;
+        ensure) cmd_ensure "$@" ;;
         list) cmd_list "$@" ;;
         view) cmd_view "$@" ;;
         delete) cmd_delete "$@" ;;

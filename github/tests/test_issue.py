@@ -20,7 +20,7 @@ SECRET = "ghp_SECRET0123456789"
 ISSUE_FIELDS = ["number", "title", "body", "state", "state_reason", "labels", "assignees", "author", "url",
                 "node_id", "created_at", "closed_at", "blocked_by"]
 LABEL_FIELDS = ["name", "color", "description"]
-COMMENT_FIELDS = ["id", "author", "body", "created_at"]
+COMMENT_FIELDS = ["id", "author", "body", "created_at", "node_id", "url"]
 
 
 def issue(number=7, title="Hello", **kw):
@@ -43,17 +43,17 @@ def pr(number):
 
 def comment(id_, body="a comment", user="bob"):
     return {"id": id_, "user": {"login": user}, "body": body, "created_at": "2026-02-03T04:05:06Z",
-            "html_url": "https://github.com/o/r/issues/7#issuecomment-%d" % id_}
+            "html_url": "https://github.com/o/r/issues/7#issuecomment-%d" % id_, "node_id": "IC_kw%d" % id_}
 
 
 def label(name="bug", color="d73a4a", description="Something is broken"):
     return {"name": name, "color": color, "description": description}
 
 
-def graphql_data(issue_id="I_1", status="Todo", statuses=("Todo", "In Progress", "Done")):
+def graphql_data(issue_id="I_1", status="Todo", statuses=("Todo", "In Progress", "Done"), state="OPEN"):
     """The answer of the GraphQL query of `status`."""
     return {"data": {"repository": {
-        "issue": {"id": issue_id, "status": {"name": status} if status else None},
+        "issue": {"id": issue_id, "state": state, "status": {"name": status} if status else None},
         "planningStatuses": {"nodes": [{"id": "S_%d" % i, "name": n} for i, n in enumerate(statuses)]},
     }}}
 
@@ -331,7 +331,8 @@ class ViewTest(Base):
         self.assertEqual([list(c) for c in data["comments"]], [COMMENT_FIELDS] * 3)
         self.assertEqual([c["id"] for c in data["comments"]], [1, 2, 3])
         self.assertEqual(data["comments"][0], {"id": 1, "author": "bob", "body": "first\nsecond",
-                                                "created_at": "2026-02-03T04:05:06Z"})
+                                                "created_at": "2026-02-03T04:05:06Z", "node_id": "IC_kw1",
+                                                "url": "https://github.com/o/r/issues/7#issuecomment-1"})
         self.assertEqual((data["comments"][1]["author"], data["comments"][2]["body"]), ("cat", ""))
         call = self.apis({"path": "repos/o/r/issues/7/comments"})[0]
         self.assertEqual(call.endpoint, "repos/o/r/issues/7/comments?per_page=100")
@@ -855,6 +856,53 @@ class StatusTest(Base):
         self.assertEqual(len(self.apis()), 1)
         self.assertEqual(self.apis({"mutation": "setIssueStatus"}), [])
 
+    def test_the_query_reads_the_state_of_the_issue(self):
+        self.respond_status()
+        self.ok(self.sh("status", "7"))
+        self.assertIn("issue(number: $number) { id state status { name } }", self.apis()[0].query)
+
+    def test_a_closed_issue_is_changed_without_skip_closed(self):
+        self.mutation_rule()
+        self.respond_status(state="CLOSED")
+        r = self.ok(self.sh("status", "7", "Done"))
+        self.assertEqual(r.stdout, "status: Done\navailable: Todo, In Progress, Done\n")
+        self.assertEqual(len(self.apis({"mutation": "setIssueStatus"})), 1)
+
+    def test_skip_closed_on_a_closed_issue_does_nothing(self):
+        self.mutation_rule()
+        self.respond_status(state="CLOSED")
+        for args in (["7", "Done", "--skip-closed"], ["--skip-closed", "7", "Done"], ["7", "--skip-closed"],
+                     ["7", "Blocked", "--skip-closed"]):
+            with self.subTest(args=args):
+                r = self.ok(self.sh("status", *args))
+                self.assertEqual((r.stdout, r.stderr), ("", ""))
+        self.assertEqual(self.sequence(), ["POST graphql"] * 4)
+        self.assertEqual(self.apis({"mutation": "setIssueStatus"}), [])
+
+    def test_skip_closed_json_gives_the_issue_and_skipped(self):
+        self.mutation_rule()
+        self.respond_status(state="CLOSED")
+        self.gh.respond({"method": "GET", "endpoint": "repos/o/r/issues/7"},
+                        stdout=issue(7, "Braces {}", state="closed", state_reason="completed"))
+        r = self.ok(self.sh("status", "7", "Done", "--skip-closed", "--json"))
+        one_line(self, r)
+        data = r.json()
+        self.assertEqual(list(data), ISSUE_FIELDS + ["skipped"])
+        self.assertEqual((data["number"], data["title"], data["state"], data["skipped"]),
+                         (7, "Braces {}", "closed", True))
+        self.assertEqual(self.sequence(), ["POST graphql", "GET repos/o/r/issues/7"])
+
+    def test_skip_closed_on_a_closed_issue_of_a_repository_without_statuses(self):
+        self.respond_status(state="CLOSED", statuses=())
+        self.assertEqual(self.ok(self.sh("status", "7", "Done", "--skip-closed")).stdout, "")
+
+    def test_skip_closed_on_an_open_issue_changes_the_status(self):
+        self.mutation_rule()
+        self.respond_status()
+        r = self.ok(self.sh("status", "7", "Done", "--skip-closed", "--json"))
+        self.assertEqual(r.json(), {"number": 7, "status": "Done", "available": ["Todo", "In Progress", "Done"]})
+        self.assertEqual(self.apis()[1].variables, {"issueId": "I_1", "statusId": "S_2"})
+
     def test_unknown_status_is_3_and_lists_the_available_ones(self):
         self.mutation_rule()
         self.respond_status()
@@ -911,6 +959,324 @@ class StatusTest(Base):
         ):
             with self.subTest(args=args):
                 self.err(self.sh("status", *args), 2, text)
+        self.assertEqual(self.gh.calls(), [])
+
+
+class PermissionTest(Base):
+    PATH = "repos/o/r/collaborators/ann/permission"
+
+    def answer(self, permission="write", path=PATH):
+        self.gh.respond({"method": "GET", "endpoint": path},
+                        stdout={"permission": permission, "role_name": permission, "user": {"login": "ann"}})
+
+    def fail_with(self, status, message):
+        self.gh.clear_rules()
+        self.gh.respond_http_error({"method": "GET", "path": "repos/o/r/collaborators/*"}, status, message)
+
+    def test_text_output_is_the_permission(self):
+        for permission in ("admin", "write", "read", "none"):
+            with self.subTest(permission=permission):
+                self.gh.clear_rules()
+                self.gh.clear_calls()
+                self.answer(permission)
+                r = self.ok(self.sh("permission", "ann"))
+                self.assertEqual((r.stdout, r.stderr), (permission + "\n", ""))
+                self.assertEqual(self.sequence(), ["GET " + self.PATH])
+
+    def test_json_output(self):
+        self.answer("admin")
+        r = self.ok(self.sh("permission", "ann", "--json"))
+        self.assertEqual(r.stdout, '{"login":"ann","permission":"admin"}\n')
+
+    def test_an_account_that_does_not_exist_is_none(self):
+        # "microscope": a login in the message must not turn it into an error about scopes
+        for login in ("nobody", "microscope"):
+            with self.subTest(login=login):
+                self.fail_with(404, "%s is not a user" % login)
+                r = self.ok(self.sh("permission", login))
+                self.assertEqual((r.stdout, r.stderr), ("none\n", ""))
+                self.assertEqual(self.ok(self.sh("permission", login, "--json")).json(),
+                                 {"login": login, "permission": "none"})
+
+    def test_a_404_of_the_repository_is_not_none(self):
+        self.fail_with(404, "Not Found")
+        self.err(self.sh("permission", "ann"), 3, "Not Found (HTTP 404)")
+        self.err(self.sh("permission", "ann", "--json"), 3)
+
+    def test_other_errors_are_not_none(self):
+        for status, message, code in ((401, "Bad credentials", 4),
+                                      (403, "Must have push access to view collaborator permission.", 4),
+                                      (403, "API rate limit exceeded", 6),
+                                      (500, "Server Error", 1)):
+            with self.subTest(status=status, message=message):
+                self.fail_with(status, message)
+                r = self.sh("permission", "ann")
+                self.assertEqual((r.code, r.stdout), (code, ""), r)
+                self.assertIn("(HTTP %d)" % status, r.stderr)
+
+    def test_a_network_error_is_not_none(self):
+        self.gh.respond({}, stderr="error connecting to api.github.com", exit=1)
+        self.err(self.sh("permission", "ann"), 1, "error connecting")
+
+    def test_an_answer_without_a_known_permission_is_an_error(self):
+        for body in ({}, {"permission": None}, {"permission": "owner"}):
+            with self.subTest(body=body):
+                self.gh.clear_rules()
+                self.gh.respond({"method": "GET", "endpoint": self.PATH}, stdout=body)
+                self.err(self.sh("permission", "ann"), 1, "unexpected answer")
+
+    def test_logins_of_apps_and_managed_users(self):
+        for login, encoded in (("dependabot[bot]", "dependabot%5Bbot%5D"), ("ann_corp", "ann_corp"),
+                               ("a-b-1", "a-b-1")):
+            with self.subTest(login=login):
+                self.gh.clear_calls()
+                self.answer("read", "repos/o/r/collaborators/%s/permission" % encoded)
+                self.assertEqual(self.ok(self.sh("permission", login)).stdout, "read\n")
+                self.assertEqual(self.sequence(), ["GET repos/o/r/collaborators/%s/permission" % encoded])
+
+    def test_invalid_logins_are_usage_errors(self):
+        for login in ("", ".", "..", "a/b", "../../x", "a?b", "a#b", "a%2Fb", "a b", "a\nb", "@ann", "a[x]",
+                      "ñandú"):
+            with self.subTest(login=login):
+                self.err(self.sh("permission", login, env={"LC_ALL": "C.UTF-8"}), 2, "invalid login")
+        # after "--" nothing is a global option, so they go first
+        self.err(self.bare("--repo", "o/r", "--token", TOK, "permission", "--", "-ann"), 2, "invalid login")
+        self.assertEqual(self.gh.calls(), [])
+
+    def test_usage_errors(self):
+        self.err(self.sh("permission"), 2, "missing argument")
+        self.err(self.sh("permission", "ann", "bob"), 2, "unexpected argument: bob")
+        self.err(self.sh("permission", "ann", "--bogus"), 2, "unknown option: --bogus")
+        self.assertEqual(self.gh.calls(), [])
+
+
+class WhoamiTest(Base):
+    USER = {"login": "ann", "id": 42, "name": "Ann Lee", "email": "ann@example.com"}
+
+    def answer(self, scopes="repo, project, workflow", name="X-Oauth-Scopes", user=None):
+        """GitHub's answer for the account; `scopes=None`: no scopes header. (gh writes the names
+        of the headers like "X-Oauth-Scopes".)"""
+        headers = {"Content-Type": "application/json", "X-Accepted-Oauth-Scopes": "user"}
+        if scopes is not None:
+            headers[name] = scopes
+        headers["X-Ratelimit-Remaining"] = "4999"
+        self.gh.clear_rules()
+        self.gh.respond({"method": "GET", "endpoint": "user"}, stdout=self.USER if user is None else user,
+                        headers=headers)
+
+    def who(self, *args, **kwargs):
+        return self.bare("whoami", "--token", TOK, *args, **kwargs)
+
+    def test_with_scopes(self):
+        self.answer()
+        r = self.ok(self.who())
+        self.assertEqual((r.stdout, r.stderr), ("ann\trepo,project,workflow\n", ""))
+        r = self.ok(self.who("--json"))
+        self.assertEqual(r.stdout,
+                         '{"login":"ann","id":42,"name":"Ann Lee","scopes":["repo","project","workflow"]}\n')
+        self.assertEqual(self.sequence(), ["GET user", "GET user"])
+        self.assertTrue(all(c.include and c.token == TOK for c in self.apis()))
+
+    def test_without_the_header_the_scopes_are_null(self):
+        self.answer(None)
+        self.assertEqual(self.ok(self.who()).stdout, "ann\t\n")
+        self.assertEqual(self.ok(self.who("--json")).json(),
+                         {"login": "ann", "id": 42, "name": "Ann Lee", "scopes": None})
+
+    def test_with_an_empty_header_the_scopes_are_an_empty_list(self):
+        self.answer("")
+        self.assertEqual(self.ok(self.who()).stdout, "ann\t\n")
+        self.assertEqual(self.ok(self.who("--json")).json()["scopes"], [])
+
+    def test_the_header_is_found_in_any_case(self):
+        for name in ("X-OAuth-Scopes", "x-oauth-scopes", "X-OAUTH-SCOPES"):
+            with self.subTest(name=name):
+                self.answer("repo, read:org", name=name)
+                self.assertEqual(self.ok(self.who("--json")).json()["scopes"], ["repo", "read:org"])
+
+    def test_an_account_without_name(self):
+        self.answer(user={"login": "bot", "id": 7, "name": None})
+        self.assertEqual(self.ok(self.who("--json")).stdout,
+                         '{"login":"bot","id":7,"name":null,"scopes":["repo","project","workflow"]}\n')
+
+    def test_it_needs_no_repository(self):
+        self.answer("repo")
+        for args, env in (([], {}), ([], {"GH_REPO": "not a repository"}), (["--repo", "o/r"], {})):
+            with self.subTest(args=args, env=env):
+                self.assertEqual(self.ok(self.who(*args, env=env)).stdout, "ann\trepo\n")
+
+    def test_errors_are_classified_as_without_the_headers(self):
+        for status, message, code in ((401, "Bad credentials", 4),
+                                      (403, "Resource not accessible by personal access token", 4),
+                                      (403, "You have exceeded a secondary rate limit.", 6),
+                                      (500, "Server Error", 1)):
+            for args in ([], ["--json"]):
+                with self.subTest(status=status, message=message, args=args):
+                    self.gh.clear_rules()
+                    self.gh.respond_http_error({"endpoint": "user"}, status, message,
+                                               headers={"X-Oauth-Scopes": "repo"})
+                    r = self.who(*args)
+                    self.assertEqual((r.code, r.stdout), (code, ""), r)
+                    self.assertIn("github-issue.sh: error: %s (HTTP %d)" % (message, status), r.stderr)
+
+    def test_a_primary_rate_limit_says_the_reset(self):
+        self.gh.respond({"endpoint": "rate_limit"}, stdout={"resources": {"core": {"reset": 1700000001}}})
+        self.gh.respond_http_error({"endpoint": "user"}, 403, "API rate limit exceeded for user ID 1.",
+                                   headers={"X-Ratelimit-Remaining": "0"})
+        r = self.who()
+        self.assertEqual((r.code, r.stdout), (6, ""), r)
+        self.assertEqual(r.stderr.splitlines()[0], "rate limit; reset=1700000001")
+
+    def test_a_network_error_is_1(self):
+        self.gh.respond({}, stderr="error connecting to api.github.com", exit=1)
+        self.err(self.who(), 1, "error connecting")
+
+    def test_an_answer_without_login_is_an_error(self):
+        self.answer(user={})
+        self.err(self.who(), 1, "unexpected answer")
+        self.err(self.who("--json"), 1, "unexpected answer")
+
+    def test_usage_errors(self):
+        self.err(self.who("ann"), 2, "unexpected argument: ann")
+        self.err(self.who("--bogus"), 2, "unknown option: --bogus")
+        self.assertEqual(self.gh.calls(), [])
+
+
+def edits(*logins, more=False, cursor=None, id_=123):
+    """A page of the GraphQL answer of `comment-editors` (a None login is a null editor)."""
+    return {"data": {"node": {
+        "url": "https://github.com/o/r/issues/7#issuecomment-%d" % id_,
+        "userContentEdits": {
+            "pageInfo": {"hasNextPage": more, "endCursor": cursor},
+            "nodes": [{"editor": {"login": n} if n else None} for n in logins],
+        },
+    }}}
+
+
+class CommentEditorsTest(Base):
+    NODE = "IC_kwDOAbc-_123"
+    REST = "repos/o/r/issues/comments/123"
+
+    def respond_comment(self, node_id=NODE):
+        self.gh.respond({"method": "GET", "endpoint": self.REST}, stdout={"id": 123, "node_id": node_id})
+
+    def respond_edits(self, *pages, **kwargs):
+        self.gh.respond({"query": "userContentEdits"}, pages=list(pages), **kwargs)
+
+    def test_numeric_id_reads_the_node_id_first(self):
+        self.respond_comment()
+        self.respond_edits(edits("bob", "ann"))
+        r = self.ok(self.sh("comment-editors", "123"))
+        self.assertEqual((r.stdout, r.stderr), ("bob\nann\n", ""))
+        self.assertEqual(self.sequence(), ["GET " + self.REST, "POST graphql"])
+        call = self.apis()[1]
+        self.assertEqual(call.variables, {"id": self.NODE})
+        self.assertTrue(call.paginate)
+        for text in ("$endCursor: String", "... on IssueComment", "userContentEdits(first: 100, after: $endCursor)",
+                     "pageInfo { hasNextPage endCursor }", "editor { login }"):
+            self.assertIn(text, call.query)
+
+    def test_node_id_is_used_as_it_is(self):
+        for node_id in (self.NODE, "MDEyOklzc3VlQ29tbWVudDEyMw=="):
+            with self.subTest(node_id=node_id):
+                self.gh.clear_rules()
+                self.gh.clear_calls()
+                self.respond_edits(edits("bob"))
+                self.assertEqual(self.ok(self.sh("comment-editors", node_id)).stdout, "bob\n")
+                self.assertEqual(self.sequence(), ["POST graphql"])
+                self.assertEqual(self.apis()[0].variables, {"id": node_id})
+
+    def test_json_output(self):
+        self.respond_comment()
+        self.respond_edits(edits("bob", "ann"))
+        expected = '{"id":123,"node_id":"%s","editors":["bob","ann"]}\n' % self.NODE
+        for arg in ("123", self.NODE):
+            with self.subTest(arg=arg):
+                self.assertEqual(self.ok(self.sh("comment-editors", arg, "--json")).stdout, expected)
+
+    def test_all_the_pages_without_repeats_in_order_and_ghost(self):
+        self.respond_edits(edits("bob", None, "bob", more=True, cursor="c1"),
+                           edits("ann", "bob", None, "carl"))
+        r = self.ok(self.sh("comment-editors", self.NODE, "--json"))
+        self.assertEqual(r.json()["editors"], ["bob", "ghost", "ann", "carl"])
+
+    def test_a_comment_that_was_never_edited(self):
+        self.respond_edits(edits())
+        self.assertEqual(self.ok(self.sh("comment-editors", self.NODE)).stdout, "")
+        self.assertEqual(self.ok(self.sh("comment-editors", self.NODE, "--json")).json()["editors"], [])
+
+    def test_a_number_that_does_not_exist_is_3(self):
+        self.gh.respond_http_error({"method": "GET", "endpoint": self.REST}, 404, "Not Found")
+        self.err(self.sh("comment-editors", "123"), 3, "Not Found (HTTP 404)")
+        self.err(self.sh("comment-editors", "123", "--json"), 3)
+        self.assertEqual(self.apis({"path": "graphql"}), [])
+
+    def test_a_node_id_that_does_not_exist_is_3(self):
+        for exit_code in (0, 1):  # HTTP 200 with errors, as gh succeeds or fails
+            with self.subTest(exit=exit_code):
+                self.gh.clear_rules()
+                self.gh.respond_graphql_errors({"query": "userContentEdits"},
+                                               "Could not resolve to a node with the global id of 'IC_x'",
+                                               exit=exit_code)
+                self.err(self.sh("comment-editors", "IC_x"), 3, "Could not resolve to a node")
+
+    def test_a_node_that_is_not_a_comment_is_3(self):
+        for node in (None, {}):
+            with self.subTest(node=node):
+                self.gh.clear_rules()
+                self.respond_edits({"data": {"node": node}})
+                self.err(self.sh("comment-editors", "I_kw1"), 3, "comment not found: I_kw1")
+                self.err(self.sh("comment-editors", "I_kw1", "--json"), 3)
+
+    def test_a_graphql_error_with_http_200_is_an_error(self):
+        body = edits("bob")
+        body["errors"] = [{"type": "FORBIDDEN", "message": "Something went wrong"}]
+        self.respond_edits(body)
+        self.err(self.sh("comment-editors", self.NODE), 1, "Something went wrong")
+        self.err(self.sh("comment-editors", self.NODE, "--json"), 1)
+
+    def test_an_error_in_a_later_page_gives_no_partial_list(self):
+        self.respond_edits(edits("bob", more=True, cursor="c1"),
+                           {"data": None, "errors": [{"message": "timeout"}]})
+        self.err(self.sh("comment-editors", self.NODE), 1, "timeout")
+
+    def test_an_incomplete_or_strange_answer_is_an_error(self):
+        url = "https://github.com/o/r/issues/7#issuecomment-123"
+        no_edits = {"data": {"node": {"url": url, "userContentEdits": None}}}
+        no_nodes = {"data": {"node": {"url": url, "userContentEdits": {"pageInfo": {"hasNextPage": False},
+                                                                        "nodes": None}}}}
+        for pages in ([no_edits], [no_nodes], [edits("bob", more=True, cursor="c1")], [""],
+                      [edits("bob", more=True, cursor="c1"), no_edits]):
+            with self.subTest(pages=pages):
+                self.gh.clear_rules()
+                self.respond_edits(*pages)
+                self.err(self.sh("comment-editors", self.NODE), 1, "answer from GitHub")
+                self.err(self.sh("comment-editors", self.NODE, "--json"), 1)
+
+    def test_a_comment_without_node_id_is_an_error(self):
+        for node_id in (None, ""):
+            with self.subTest(node_id=node_id):
+                self.gh.clear_rules()
+                self.respond_comment(node_id)
+                self.err(self.sh("comment-editors", "123"), 1, "unexpected answer")
+        self.assertEqual(self.apis({"path": "graphql"}), [])
+
+    def test_failures_of_the_call_keep_their_code(self):
+        for status, message, code in ((401, "Bad credentials", 4), (403, "API rate limit exceeded", 6),
+                                      (500, "Server Error", 1)):
+            with self.subTest(status=status):
+                self.gh.clear_rules()
+                self.gh.respond_http_error({"query": "userContentEdits"}, status, message)
+                r = self.sh("comment-editors", self.NODE)
+                self.assertEqual((r.code, r.stdout), (code, ""), r)
+
+    def test_invalid_ids_are_usage_errors(self):
+        for value in ("", "0", "07", "1.5", "#7", "a b", "a?b", "a\nb", "a%b", "\u0663"):
+            with self.subTest(value=value):
+                self.err(self.sh("comment-editors", value, env={"LC_ALL": "C.UTF-8"}), 2, "invalid comment id")
+        self.err(self.sh("comment-editors"), 2, "missing argument")
+        self.err(self.sh("comment-editors", "1", "2"), 2, "unexpected argument: 2")
+        self.err(self.sh("comment-editors", "1", "--bogus"), 2, "unknown option: --bogus")
         self.assertEqual(self.gh.calls(), [])
 
 
@@ -1067,7 +1433,8 @@ class LabelTest(Base):
 class UsageTest(Base):
     """General usage errors: the subcommand, the NUMBER and the options."""
 
-    SUBCOMMANDS = ("create", "view", "list", "edit", "comment", "close", "reopen", "status", "label")
+    SUBCOMMANDS = ("create", "view", "list", "edit", "comment", "close", "reopen", "status", "permission",
+                   "comment-editors", "whoami", "label")
 
     def test_no_subcommand_prints_the_help_on_stderr_and_exits_2(self):
         r = self.bare()
@@ -1152,7 +1519,8 @@ class UsageTest(Base):
 
 class HelpTest(Base):
     TOPICS = [[], ["create"], ["view"], ["list"], ["edit"], ["comment"], ["close"], ["reopen"], ["status"],
-              ["label"], ["label", "list"], ["label", "create"], ["label", "delete"]]
+              ["permission"], ["comment-editors"], ["whoami"], ["label"],
+              ["label", "list"], ["label", "create"], ["label", "delete"]]
 
     def test_help_of_every_subcommand_exits_0_without_token_repository_or_gh(self):
         self.gh.set_version(None)  # not even gh is needed
@@ -1183,8 +1551,8 @@ class HelpTest(Base):
         for sub in self.SUBS:
             self.assertIn(sub, main)
 
-    SUBS = ("create", "view", "list", "edit", "comment", "close", "reopen", "status", "label list", "label create",
-            "label delete")
+    SUBS = ("create", "view", "list", "edit", "comment", "close", "reopen", "status", "permission", "comment-editors",
+            "whoami", "label list", "label create", "label delete")
 
     def test_help_is_in_english_and_mentions_the_options(self):
         self.assertIn("--title", self.bare("create", "--help").stdout)
@@ -1225,6 +1593,13 @@ class TokenAndJsonTest(Base):
         self.gh.respond({"method": "GET", "endpoint": "repos/o/r/labels/*"}, stdout=label("x"))
         self.gh.respond({"mutation": "setIssueStatus"}, stdout={"data": {}})
         self.gh.respond({"query": "planningStatuses"}, stdout=graphql_data())
+        self.gh.respond({"method": "GET", "path": "repos/o/r/collaborators/ann/permission"},
+                        stdout={"permission": "write"})
+        self.gh.respond({"method": "GET", "endpoint": "repos/o/r/issues/comments/123"},
+                        stdout={"id": 123, "node_id": "IC_1"})
+        self.gh.respond({"query": "userContentEdits"}, stdout=edits("bob"))
+        self.gh.respond({"method": "GET", "endpoint": "user"}, stdout={"login": "me", "id": 1, "name": "Me"},
+                        headers={"X-Oauth-Scopes": "repo"})
 
     COMMANDS = (
         ["create", "--title", "T", "--label", "bug"],
@@ -1237,6 +1612,9 @@ class TokenAndJsonTest(Base):
         ["reopen", "7"],
         ["status", "7"],
         ["status", "7", "Done"],
+        ["permission", "ann"],
+        ["comment-editors", "123"],
+        ["whoami"],
         ["label", "list"],
         ["label", "create", "x", "--color", "ffffff", "--force"],
         ["label", "delete", "x"],
@@ -1303,6 +1681,10 @@ class TokenAndJsonTest(Base):
                          [[f for f in ISSUE_FIELDS if f != "body"]] * 2)
         self.assertEqual(list(self.ok(self.sh("comment", "7", "--body", "x", "--json")).json()), ["id", "url"])
         self.assertEqual(list(self.ok(self.sh("status", "7", "--json")).json()), ["number", "status", "available"])
+        self.assertEqual(list(self.ok(self.sh("permission", "ann", "--json")).json()), ["login", "permission"])
+        self.assertEqual(list(self.ok(self.sh("comment-editors", "123", "--json")).json()),
+                         ["id", "node_id", "editors"])
+        self.assertEqual(list(self.ok(self.sh("whoami", "--json")).json()), ["login", "id", "name", "scopes"])
         self.assertEqual([list(x) for x in self.ok(self.sh("label", "list", "--json")).json()], [LABEL_FIELDS])
         self.assertEqual(list(self.ok(self.sh("label", "create", "x", "--color", "ffffff", "--force", "--json")).json()),
                          LABEL_FIELDS)

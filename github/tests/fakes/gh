@@ -14,7 +14,8 @@ Rule
    "stdout": "text" | <JSON value>,      a JSON value is written serialized, on one line
    "stderr": "text", "exit": 0,
    "pages": [<JSON value>, ...],         for calls with --paginate: one entry per page
-   "responses": [{stdout, stderr, exit, pages}, ...],   a sequence: one entry per matching call;
+   "headers": {name: value},             response headers, written only for calls with -i/--include
+   "responses": [{stdout, stderr, exit, pages, headers}, ...],   a sequence: one entry per matching call;
    "after": "repeat" | "skip",           when the sequence is used up: repeat the last (default) or skip the rule
    "times": N}                           the rule only answers its first N matching calls
 
@@ -35,18 +36,24 @@ Match keys (see `matches`)
 Without a matching rule: exit 1 and "fake gh: no rule matches: <call>" on stderr.
 With --jq/-q EXPR the stdout of the rule is filtered through the real `jq -r EXPR`, like gh does.
 
+With -i/--include the stdout starts, like the one of gh, with the status line, the "headers" of the
+rule (names as written, lines ended with CRLF) and an empty line; then the body, and only the body
+goes through --jq. The status is the "(HTTP nnn)" of "stderr", else 200; a failure with neither a
+status nor "stdout" (the network) writes nothing.
+
 Call record (calls.jsonl)
   argv, kind ("api", "version", "auth_token", "other"), has_token (GH_TOKEN was set), token (its value;
   only here), method (explicit -X or null), effective_method, endpoint, path, url_params, fields (-f/-F
   as given: name -> text, a list if repeated), params (what gh would send: typed and nested, `a[]=1`
   gives a list, `a[b]=1` a dict), headers, jq, paginate, slurp, silent, input (--input value), stdin
   (raw text, null if not read), body (stdin or --input parsed as JSON, else null), query (GraphQL),
-  variables (GraphQL), operation ("query"/"mutation"/null), root_fields (GraphQL root field names),
+  variables (GraphQL), include (-i), operation ("query"/"mutation"/null), root_fields (GraphQL root field names),
   mutation (first root field of a mutation, else null), rule (index of the rule that answered, or null),
   exit (what the fake returned).
 """
 
 import fnmatch
+import http.client
 import json
 import os
 import re
@@ -155,7 +162,7 @@ def parse_call(argv, env=None, read_stdin=None):
         "has_token": "GH_TOKEN" in env, "token": env.get("GH_TOKEN"),
         "method": None, "effective_method": None, "endpoint": None, "path": None, "url_params": {},
         "fields": {}, "params": {}, "headers": {}, "jq": None, "paginate": False, "slurp": False,
-        "silent": False, "input": None, "stdin": None, "body": None, "query": None, "variables": None,
+        "silent": False, "include": False, "input": None, "stdin": None, "body": None, "query": None, "variables": None,
         "operation": None, "root_fields": [], "mutation": None, "rule": None, "exit": None,
     }
     if list(argv) in (["--version"], ["version"]):
@@ -384,14 +391,31 @@ def _jq(expr, text):
     return p.returncode, p.stdout, p.stderr
 
 
+def _head(response, call, stderr, code):
+    """What `gh api -i` writes before the body: status line, headers and an empty line."""
+    if not call["include"]:
+        return ""
+    found = re.search(r"\(HTTP ([0-9]{3})\)|^gh: HTTP ([0-9]{3})", stderr, re.MULTILINE)
+    if found:
+        status = int(found.group(1) or found.group(2))
+    elif code == 0 or _text(response.get("stdout")):
+        status = 200
+    else:
+        return ""  # there was no HTTP answer
+    headers = "".join("%s: %s\r\n" % h for h in (response.get("headers") or {}).items())
+    return "HTTP/2.0 %d %s\n%s\r\n" % (status, http.client.responses.get(status, ""), headers)
+
+
 def render(response, call):
-    """(stdout, stderr, exit) for a response of a rule, applying --paginate, --slurp, --jq and --silent."""
+    """(stdout, stderr, exit) for a response of a rule, applying -i, --paginate, --slurp, --jq and
+    --silent."""
     code = int(response.get("exit", 0) or 0)
     stderr = _text(response.get("stderr"))
     if stderr and not stderr.endswith("\n"):
         stderr += "\n"
+    head = _head(response, call, stderr, code)
     if code != 0:
-        return _text(response.get("stdout")), stderr, code  # gh does not filter an error body
+        return head + _text(response.get("stdout")), stderr, code  # gh does not filter an error body
 
     if call["paginate"] and response.get("pages") is not None:
         pages = response["pages"]
@@ -406,17 +430,14 @@ def render(response, call):
     else:
         texts = [_text(p) for p in pages]
     for text in texts:
-        if call["jq"] is not None:
-            if text.strip() == "":
-                continue
-            rc, o, e = _jq(call["jq"], text)
+        body = ""
+        if call["jq"] is None:
+            body = text if text.endswith("\n") or text == "" else text + "\n"
+        elif text.strip() != "":
+            rc, body, e = _jq(call["jq"], text)
             if rc != 0:
-                return out, stderr + "fake gh: jq failed on the filter %r: %s" % (call["jq"], e), 1
-            out += o
-        else:
-            out += text if text.endswith("\n") or text == "" else text + "\n"
-    if call["silent"]:
-        out = ""
+                return out + head, stderr + "fake gh: jq failed on the filter %r: %s" % (call["jq"], e), 1
+        out += head + ("" if call["silent"] else body)  # --silent drops the body, not the headers
     return out, stderr, code
 
 

@@ -153,6 +153,26 @@ class FakeGhTest(unittest.TestCase):
         self.assertEqual(r.stdout, "3\n")
         self.assertEqual(self.gh_run("api", "x", "--paginate").stdout, '[{"n":1},{"n":2}]\n[{"n":3}]\n')
 
+    def test_include_writes_the_status_line_and_the_headers(self):
+        self.gh.respond({"endpoint": "user"}, stdout={"login": "ann"}, headers={"X-Oauth-Scopes": "repo"})
+        self.gh.respond_http_error({"endpoint": "gone"}, 404, "Not Found", headers={"X-A": "1"})
+        self.gh.respond({"endpoint": "down"}, stderr="error connecting", exit=1)
+        out = os.path.join(self.gh.dir, "out")  # read as bytes: the line ends matter
+
+        def raw(*args):
+            self.gh.run('gh api "$@" > "$OUT"'.replace('"$@"', " ".join(args)), env={"OUT": out})
+            with open(out, "rb") as fh:
+                return fh.read()
+
+        head = b"HTTP/2.0 200 OK\nX-Oauth-Scopes: repo\r\n\r\n"
+        self.assertEqual(raw("-i", "user"), head + b'{"login":"ann"}\n')
+        self.assertEqual(raw("-i", "user", "--jq", ".login"), head + b"ann\n")
+        self.assertEqual(raw("--include", "user", "--silent"), head)
+        self.assertEqual(raw("user"), b'{"login":"ann"}\n')
+        self.assertTrue(raw("-i", "gone").startswith(b"HTTP/2.0 404 Not Found\nX-A: 1\r\n\r\n{"))
+        self.assertEqual(raw("-i", "down"), b"")
+        self.assertEqual([c.include for c in self.gh.calls()], [True, True, True, False, True, True])
+
     def test_sequences_and_times(self):
         self.gh.respond({"method": "GET"}, responses=[{"stdout": "one"}, {"stdout": "two"}])
         self.gh.respond({"method": "POST"}, responses=[{"stdout": "p1"}], after="skip")

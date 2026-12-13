@@ -216,6 +216,23 @@ out=$(kanban items --project "$project_no" --json) || fail "items failed"
 expect_has "$out" "\"number\":$issue_no,[^}]*\"column\":\"In work\""
 ok
 
+step "ensure: same project, the column with a card stays at the end, a second run changes nothing"
+# The title in upper case is the same project. "In work" is not asked for but has a card.
+out=$(kanban ensure --title "${project_title^^}" --column Backlog --column Review:BLUE \
+    --column Extra --json) || fail "ensure failed"
+expect_has "$out" "\"number\":$project_no,"
+expect_has "$out" '"name":"Backlog".*"name":"Review".*"color":"BLUE".*"name":"Extra".*"name":"In work"'
+out=$(kanban ensure --title "$project_title" --column Backlog --column Review --json) ||
+    fail "ensure without Extra failed"
+expect_has "$out" '"name":"Backlog".*"name":"Review".*"color":"BLUE".*"name":"In work"'
+if grep -q '"name":"Extra"' <<<"$out"; then fail "the empty column Extra should be gone"; fi
+again=$(kanban ensure --title "$project_title" --column Backlog --column Review --json) ||
+    fail "second ensure failed"
+[[ $again == "$out" ]] || fail "expected the same as before: $out, got: $again"
+out=$(kanban items --project "$project_no" --json) || fail "items failed"
+expect_has "$out" "\"number\":$issue_no,[^}]*\"column\":\"In work\""
+ok
+
 step "close the issue"
 out=$(issue close "$issue_no" --json) || fail "close failed"
 expect_has "$out" '"state":"closed"'

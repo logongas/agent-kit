@@ -47,6 +47,7 @@ QUERY_KINDS = (
     ("field(name: $field)", "field"),
     ("items(first: 100", "items"),
     ("repositories(first: 100", "linked"),
+    ("views(first: 100", "views"),
     ("repository(owner: $repoOwner", "owner+repo"),
     ("repositoryOwner(login: $login) { __typename id }", "owner"),
 )
@@ -1330,7 +1331,7 @@ class UsageTest(KanbanBase):
 
 
 class HelpTest(KanbanBase):
-    TOPICS = [[], ["create"], ["list"], ["view"], ["delete"], ["link"], ["unlink"], ["columns"], ["column"],
+    TOPICS = [[], ["create"], ["ensure"], ["list"], ["view"], ["delete"], ["link"], ["unlink"], ["columns"], ["column"],
               ["column", "add"], ["column", "rename"], ["column", "edit"], ["column", "move"],
               ["column", "delete"], ["add"], ["move"], ["remove"], ["items"]]
 
@@ -1365,7 +1366,7 @@ class HelpTest(KanbanBase):
     def test_the_help_of_each_subcommand_is_its_own(self):
         seen = {tuple(topic): self.bare(*(topic + ["--help"])).stdout for topic in self.TOPICS}
         self.assertEqual(len(set(seen.values())), len(self.TOPICS))
-        for sub in ("create", "list", "view", "delete", "link", "unlink", "columns", "column add", "column rename",
+        for sub in ("create", "ensure", "list", "view", "delete", "link", "unlink", "columns", "column add", "column rename",
                     "column edit", "column move", "column delete", "add", "move", "remove", "items"):
             self.assertIn(sub, seen[()])
 
@@ -1506,11 +1507,12 @@ class TokenAndJsonTest(KanbanBase):
 OPTION_NAMES = {"O_todo": "Todo", "O_doing": "Doing", "O_done": "Done", "O_gone": "Gone"}
 
 
-def card_node(id_, number, title, state="OPEN", option=None, repo="o/r"):
+def card_node(id_, number, title, state="OPEN", option=None, repo="o/r", status=None):
     """An item of the project whose content is an issue, as the GraphQL API gives it."""
     return {"id": id_,
             "fieldValueByName": {"name": OPTION_NAMES[option], "optionId": option} if option else None,
-            "content": {"number": number, "title": title, "state": state, "repository": {"nameWithOwner": repo}}}
+            "content": {"number": number, "title": title, "state": state, "repository": {"nameWithOwner": repo},
+                        "status": {"name": status} if status else None}}
 
 
 def other_node(id_, option=None):
@@ -1620,7 +1622,7 @@ class AddTest(CardsBase):
         self.assertTrue(items[0].paginate)
         self.assertIn("$endCursor", items[0].query)
         self.assertIn("fieldValueByName(name: $field)", items[0].query)
-        self.assertIn("... on Issue { number title state repository { nameWithOwner } }", items[0].query)
+        self.assertIn("... on Issue { number title state status { name } repository { nameWithOwner } }", items[0].query)
         self.assertEqual(items[0].variables, {"login": "o", "number": 5, "field": "Status"})
 
     def test_add_with_column_puts_the_new_card_in_it(self):
@@ -2031,11 +2033,12 @@ class ItemsTest(CardsBase):
         r = self.ok(self.on("items", "--json"))
         one_line(self, r)
         data = r.json()
-        self.assertEqual([list(row) for row in data], [["number", "title", "state", "column", "item_id"]] * 6)
+        self.assertEqual([list(row) for row in data],
+                         [["number", "title", "state", "column", "issue_status", "item_id"]] * 6)
         self.assertEqual(data[0], {"number": 1, "title": "First", "state": "open", "column": "Todo",
-                                   "item_id": "PVTI_1"})
+                                   "issue_status": None, "item_id": "PVTI_1"})
         self.assertEqual(data[3], {"number": 4, "title": "Fourth", "state": "open", "column": None,
-                                   "item_id": "PVTI_4"})
+                                   "issue_status": None, "item_id": "PVTI_4"})
         self.assertEqual([(row["number"], row["item_id"]) for row in data], sorted(ITEM_IDS.items()))
 
     def test_json_with_filters(self):
@@ -2099,6 +2102,113 @@ class ItemsTest(CardsBase):
 
     def test_the_project_that_does_not_exist_is_3(self):
         self.err(self.sh("items", "--project", "99"), 3, "project not found: 99")
+
+
+class ItemsIssueStatusTest(CardsBase):
+    """`issue_status` in `items`, and the second reading without it when the field fails."""
+
+    NO_FIELD = "Field 'status' doesn't exist on type 'Issue'"
+
+    def fail_with_status(self, message, errors=None, stderr=None, **kwargs):
+        """The reading of the items that asks for the issue status fails like this."""
+        body = {"errors": errors if errors is not None else [{"message": message}]}
+        self.gh.respond({"query": "status { name }"}, stdout=body,
+                        stderr=stderr if stderr is not None else "gh: " + message, exit=1, **kwargs)
+
+    def readings(self):
+        """For each reading of the items, whether it asked for the issue status."""
+        return ["status { name }" in c.query for c in self.apis({"query": "items(first: 100"})]
+
+    def test_the_query_asks_for_the_status_of_the_issues(self):
+        self.ok(self.on("items"))
+        query = self.apis({"query": "items(first: 100"})[0].query
+        self.assertIn("content { ... on Issue { number title state status { name } "
+                      "repository { nameWithOwner } } }", query)
+
+    def test_json_gives_the_issue_status_of_each_card_or_null(self):
+        self.nodes = [card_node("PVTI_1", 1, "First", "OPEN", "O_todo", status="In progress"),
+                      card_node("PVTI_2", 2, "Second", "OPEN", status='Ready "now"'),   # without a column
+                      card_node("PVTI_3", 3, "", "OPEN", "O_done"),                     # nor title nor status
+                      card_node("PVTI_4", 4, "Fourth", "OPEN", status=None)]
+        data = self.ok(self.on("items", "--json")).json()
+        self.assertEqual([(r["number"], r["title"], r["column"], r["issue_status"]) for r in data],
+                         [(1, "First", "Todo", "In progress"), (2, "Second", None, 'Ready "now"'),
+                          (3, "", "Done", None), (4, "Fourth", None, None)])
+        self.assertEqual(self.readings(), [True])
+
+    def test_an_answer_without_the_field_gives_null(self):
+        for node in self.nodes:
+            node["content"].pop("status", None)
+        data = self.ok(self.on("items", "--json")).json()
+        self.assertEqual([r["issue_status"] for r in data], [None] * 6)
+
+    def test_the_text_output_does_not_change(self):
+        self.nodes = [card_node("PVTI_1", 1, "First", "OPEN", "O_todo", status="In progress")]
+        self.assertEqual(self.ok(self.on("items")).stdout, "1\tFirst\tTodo\topen\n")
+
+    def test_a_schema_without_the_field_reads_again_without_it(self):
+        self.fail_with_status(self.NO_FIELD)
+        r = self.ok(self.on("items", "--json"))
+        self.assertEqual(r.stderr, "")
+        self.assertEqual([(row["number"], row["issue_status"]) for row in r.json()],
+                         [(row[0], None) for row in DEFAULT_ITEMS])
+        self.assertEqual(self.readings(), [True, False])
+        first, second = self.apis({"query": "items(first: 100"})
+        self.assertEqual(second.query, first.query.replace("status { name } ", ""))
+        self.assertEqual((second.paginate, second.variables), (True, first.variables))
+
+    def test_an_error_whose_path_is_the_field_reads_again_without_it(self):
+        for path in (["repositoryOwner", "projectV2", "items", "nodes", 0, "content", "status"],
+                     ["query", "repositoryOwner", "projectV2", "items", "nodes", "content", "... on Issue", "status"],
+                     ["repositoryOwner", "projectV2", "items", "nodes", 0, "content", "status", "name"]):
+            with self.subTest(path=path):
+                self.installed = False
+                self.gh.clear_rules()
+                self.gh.clear_calls()
+                message = "Something went wrong while executing your query"
+                self.fail_with_status(message, errors=[{"path": path, "message": message}])
+                self.assertEqual(self.ok(self.on("items")).stdout, items_text(DEFAULT_ITEMS))
+                self.assertEqual(self.readings(), [True, False])
+
+    def test_the_other_card_commands_read_again_too(self):
+        self.fail_with_status(self.NO_FIELD)
+        for args in (["view"], ["move", "1", "--column", "Done"], ["add", "3"], ["remove", "3"]):
+            with self.subTest(args=args):
+                self.gh.clear_calls()
+                self.ok(self.on(*args))
+                self.assertEqual(self.readings(), [True, False])
+
+    def test_other_errors_are_not_retried(self):
+        rate = "API rate limit exceeded"
+        items_path = ["repositoryOwner", "projectV2", "items"]
+        cases = (("rate limit", rate, None, None, 6),
+                 ("rate limit and the field", self.NO_FIELD, [{"message": self.NO_FIELD}, {"message": rate}],
+                  "gh: %s\ngh: %s" % (self.NO_FIELD, rate), 6),
+                 ("authentication", "Bad credentials", None, "gh: Bad credentials (HTTP 401)", 4),
+                 ("scopes", "Your token has not been granted the required scopes: the 'status' field",
+                  None, None, 4),
+                 ("network", "", [], "error connecting to api.github.com", 1),
+                 ("server", "Server Error", None, "gh: Server Error (HTTP 502)", 1),
+                 ("another field", "Field 'title' doesn't exist on type 'Issue'", None, None, 1),
+                 ("another type", "Field 'status' doesn't exist on type 'Repository'", None, None, 1),
+                 ("another path", "Something went wrong",
+                  [{"path": items_path, "message": "Something went wrong"}], None, 1))
+        for name, message, errors, stderr, code in cases:
+            with self.subTest(name):
+                self.installed = False
+                self.gh.clear_rules()
+                self.gh.clear_calls()
+                self.fail_with_status(message, errors=errors, stderr=stderr)
+                r = self.on("items")
+                self.assertEqual((r.code, r.stdout), (code, ""), r)
+                self.assertIn("github-kanban.sh: error: ", r.stderr)
+                self.assertEqual(self.readings(), [True])
+
+    def test_an_error_of_the_second_reading_is_reported(self):
+        self.fail_with_status(self.NO_FIELD)
+        self.gh.respond_http_error({"query": "items(first: 100"}, 502, "Server Error")
+        self.err(self.on("items"), 1, "Server Error (HTTP 502)")
+        self.assertEqual(self.readings(), [True, False])
 
 
 class ViewCardsTest(CardsBase):
@@ -2264,7 +2374,7 @@ class CardsTokenAndJsonTest(CardsBase):
                 with self.subTest(args=args):
                     self.assertEqual(list(self.ok(self.sh(*args, "--project", "5", "--json")).json()), keys[args[0]])
         self.assertEqual([list(r) for r in self.ok(self.on("items", "--json")).json()],
-                         [["number", "title", "state", "column", "item_id"]] * 6)
+                         [["number", "title", "state", "column", "issue_status", "item_id"]] * 6)
 
     def test_the_text_output_of_add_and_move_has_three_tab_separated_fields(self):
         for args in (["add", "10"], ["add", "10", "--column", "Done"], ["move", "10", "--column", "Done"],
@@ -2299,6 +2409,335 @@ class CardsTokenAndJsonTest(CardsBase):
             r = self.bare(topic, "--token", SECRET, "--help")
             self.assertEqual(r.code, 0, r)
             self.assertNotIn(SECRET, r.stdout + r.stderr)
+
+
+# ---------------------------------------------------------------------------
+# ensure
+# ---------------------------------------------------------------------------
+
+# The query of the cards that `ensure` needs: the archived ones too.
+USAGE_QUERY = ["items(first: 100", "archivedStates: [ARCHIVED, NOT_ARCHIVED]"]
+# `--column` of the columns of the account as it is, without colors.
+SAME = ["--column", "Todo", "--column", "Doing", "--column", "Done"]
+BOARD_VIEW = {"name": "Kanban", "layout": "BOARD_LAYOUT"}
+TABLE_VIEW = {"name": "View 1", "layout": "TABLE_LAYOUT"}
+
+
+def card(option=None, type_="ISSUE", archived=False):
+    """A card as `ensure` reads it."""
+    return {"type": type_, "isArchived": archived,
+            "fieldValueByName": {"optionId": option} if option else None}
+
+
+class EnsureBase(KanbanBase):
+    """The account of `KanbanBase` as `ensure` sees it: by default the project #5 `Board` is already
+    as `ensure --title Board --column Todo --column Doing --column Done` leaves it (linked, with the
+    board view). `cards` are the items of the project, archived ones included."""
+
+    def setUp(self):
+        super().setUp()
+        self.linked = ["R_1"]
+        self.views = [TABLE_VIEW, BOARD_VIEW]
+        self.cards = [card("O_todo"), card("O_todo"), card("O_doing"), card()]
+        self.total = None                    # the totalCount GitHub says (None: the real one)
+        self.page_size = 2
+
+    def install(self):
+        total = len(self.cards) if self.total is None else self.total
+        self.gh.respond({"query": USAGE_QUERY}, pages=[{"data": {"repositoryOwner": {"projectV2": {"items": {
+            "totalCount": total, "pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": page}}}}}
+            for page in chunks(self.cards, self.page_size)])
+        self.gh.respond({"query": "views(first: 100", "variables": {"projectId": self.project["id"]}},
+                        pages=[{"data": {"node": {"views": {
+                            "pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": page}}}}
+                            for page in chunks(self.views, 1)])
+        super().install()
+
+    def ensure(self, *args, title="Board", **kwargs):
+        return self.sh("ensure", "--title", title, *args, **kwargs)
+
+
+class EnsureSameTest(EnsureBase):
+    def test_nothing_is_written(self):
+        r = self.ok(self.ensure(*SAME))
+        self.assertEqual((r.stdout, r.stderr), ("5\n", ""))
+        self.assertEqual(self.sequence(), ["owner+repo", "projects", "field", "linked", "views"])
+        self.assertEqual(self.mutations(), [])
+
+    def test_the_colors_it_already_has_and_another_case_write_nothing(self):
+        self.views = [{"name": "KANBAN", "layout": "BOARD_LAYOUT"}]
+        self.ok(self.ensure("--column", "todo:gray", "--column", "DOING:Blue", "--column", "Done:GREEN"))
+        self.assertEqual(self.mutations(), [])
+
+    def test_json_output(self):
+        r = self.ok(self.ensure(*SAME, "--json"))
+        one_line(self, r)
+        data = r.json()
+        self.assertEqual(list(data), ["number", "id", "title", "url", "columns"])
+        self.assertEqual(data, {
+            "number": 5, "id": "PVT_5", "title": "Board", "url": "https://github.com/users/o/projects/5",
+            "columns": [{"name": "Todo", "id": "O_todo", "color": "GRAY", "count": 2},
+                        {"name": "Doing", "id": "O_doing", "color": "BLUE", "count": 1},
+                        {"name": "Done", "id": "O_done", "color": "GREEN", "count": 0}]})
+        self.assertEqual(self.mutations(), [])
+
+    def test_the_counts_leave_out_the_archived_cards(self):
+        self.cards = [card("O_todo"), card("O_todo", archived=True), card("O_done", "PULL_REQUEST"),
+                      card("O_done", "DRAFT_ISSUE"), card("O_doing", archived=True)]
+        data = self.ok(self.ensure(*SAME, "--json")).json()
+        self.assertEqual([c["count"] for c in data["columns"]], [1, 0, 2])
+
+    def test_the_title_ignores_case_and_keeps_the_one_of_github(self):
+        r = self.ok(self.ensure(*SAME, "--json", title="bOARD"))
+        self.assertEqual((r.json()["number"], r.json()["title"]), (5, "Board"))
+        self.assertEqual(self.mutations(), [])
+
+    def test_the_title_is_not_a_pattern_nor_a_part(self):
+        self.projects = [project(5, "Board"), project(31, "*")]
+        self.project = self.projects[1]
+        self.assertEqual(self.ok(self.ensure(*SAME, title="*")).stdout, "31\n")
+        self.assertEqual(self.mutations(), [])
+
+    def test_field_option(self):
+        self.field_name = "Estado"
+        self.ok(self.ensure(*SAME, "--field", "Estado", "--json"))
+        self.assertEqual({c.variables["field"] for c in self.apis() if "field" in c.variables}, {"Estado"})
+
+    def test_the_token_reaches_gh_and_is_not_printed(self):
+        r = self.ok(self.ensure(*SAME, "--json"))
+        self.assertEqual({c.token for c in self.apis()}, {TOK})
+        self.assertNotIn(TOK, r.stdout + r.stderr)
+
+    def test_a_second_run_after_a_change_writes_nothing(self):
+        wanted = ["--column", "Todo", "--column", "Review:RED", "--column", "Doing", "--column", "Done"]
+        after = [opt("O_todo", "Todo"), opt("O_new", "Review", "RED"), opt("O_doing", "Doing", "BLUE", "In progress"),
+                 opt("O_done", "Done", "GREEN")]
+        self.will_write(*after)
+        self.ok(self.ensure(*wanted))
+        self.assertEqual(self.mutations(), ["updateProjectV2Field"])
+        self.gh.clear_rules()
+        self.gh.clear_calls()
+        self.options, self.installed = after, False
+        self.ok(self.ensure(*wanted))
+        self.assertEqual(self.mutations(), [])
+
+
+class EnsureCreateTest(EnsureBase):
+    def setUp(self):
+        super().setUp()
+        self.project = project(11, "New board", id_="PVT_new")
+        self.projects = [project(5, "Board")]
+        # a new project comes with Todo, In Progress and Done
+        self.options = [opt("N_1", "Todo", "GREEN", "Not started"), opt("N_2", "In Progress", "YELLOW"),
+                        opt("N_3", "Done", "PURPLE")]
+        self.cards = []
+
+    def test_creates_links_sets_the_columns_and_the_view(self):
+        self.will_write(opt("N_1", "Todo", "GREEN", "Not started"), opt("W_1", "Review", "RED"),
+                        opt("N_3", "Done", "PURPLE"))
+        r = self.ok(self.ensure("--column", "Todo", "--column", "Review:red", "--column", "Done", title="New board"))
+        self.assertEqual((r.stdout, r.stderr), ("11\n", ""))
+        self.assertEqual(self.sequence(), ["owner+repo", "projects", "createProjectV2", "field", "items",
+                                           "linkProjectV2ToRepository", "updateProjectV2Field",
+                                           "createProjectV2View"])
+        self.assertEqual(self.apis({"mutation": "createProjectV2"})[0].variables,
+                         {"ownerId": "U_1", "title": "New board"})
+        self.assertEqual(self.apis({"mutation": "linkProjectV2ToRepository"})[0].variables,
+                         {"projectId": "PVT_new", "repositoryId": "R_1"})
+        # Todo and Done keep their id, color and description; In Progress had no cards
+        self.assertEqual(self.sent(), [sent_opt("Todo", "GREEN", "Not started", "N_1"), sent_opt("Review", "RED"),
+                                       sent_opt("Done", "PURPLE", "", "N_3")])
+        view = self.apis({"mutation": "createProjectV2View"})[0]
+        self.assertEqual(view.variables, {"projectId": "PVT_new", "name": "Kanban"})
+        self.assertIn("BOARD_LAYOUT", view.query)
+
+    def test_json_of_a_new_project_with_the_ids_of_the_new_columns(self):
+        self.will_write(opt("W_1", "A"), opt("W_2", "B", "PINK"))
+        r = self.ok(self.ensure("--column", "A", "--column", "B:PINK", "--view", "Board view", "--json",
+                                title="New board"))
+        self.assertEqual(r.json()["columns"], [{"name": "A", "id": "W_1", "color": "GRAY", "count": 0},
+                                               {"name": "B", "id": "W_2", "color": "PINK", "count": 0}])
+        self.assertEqual(self.apis({"mutation": "createProjectV2View"})[0].variables["name"], "Board view")
+
+    def test_a_failure_after_the_creation_says_the_project_exists(self):
+        cases = (
+            ({"mutation": "linkProjectV2ToRepository"}, "link to the repository"),
+            ({"query": USAGE_QUERY}, "read the cards"),
+            ({"mutation": "updateProjectV2Field"}, "set the columns"),
+            ({"mutation": "createProjectV2View"}, "create the Kanban view"),
+        )
+        for match, step in cases:
+            with self.subTest(step=step):
+                self.gh.clear_rules()
+                self.gh.clear_calls()
+                self.gh.respond_http_error(match, 502, "Bad Gateway")
+                self.installed = False
+                r = self.err(self.ensure("--column", "A", title="New board"), 1, "project #11 ")
+                self.assertIn("was created, but the step '%s' failed" % step, r.stderr)
+                self.assertNotIn("deleteProjectV2", self.mutations())
+
+    def test_a_missing_field_in_a_new_project_is_3(self):
+        r = self.err(self.ensure("--column", "A", "--field", "Nope", title="New board"), 3, "project #11 ")
+        self.assertIn("the step 'read the Nope field' failed", r.stderr)
+        self.assertEqual(self.mutations(), ["createProjectV2"])
+
+
+class EnsureColumnsTest(EnsureBase):
+    def test_new_columns_with_their_colors(self):
+        self.will_write(*default_options())
+        self.ok(self.ensure("--column", "Backlog:yellow", "--column", "Todo", "--column", "Review",
+                            "--column", "Doing", "--column", "Done", "--column", "Phase: two:RED"))
+        self.assertEqual(self.sent(), [sent_opt("Backlog", "YELLOW"), self.kept("Todo"), sent_opt("Review"),
+                                       self.kept("Doing"), self.kept("Done"), sent_opt("Phase: two", "RED")])
+        self.assertEqual(self.mutations(), ["updateProjectV2Field"])
+
+    def test_the_color_of_an_existing_column_changes_only_if_asked(self):
+        self.ok(self.ensure("--column", "Todo:ORANGE", "--column", "doing", "--column", "Done"))
+        self.assertEqual(self.sent(), [self.kept("Todo", color="ORANGE"), self.kept("Doing"), self.kept("Done")])
+
+    def test_the_order_asked_for(self):
+        self.ok(self.ensure("--column", "Done", "--column", "Todo", "--column", "Doing"))
+        self.assertEqual(self.sent(), [self.kept("Done"), self.kept("Todo"), self.kept("Doing")])
+        self.assertEqual(self.apis({"query": USAGE_QUERY}), [])  # nothing to delete: the cards are not read
+
+    def test_a_surplus_column_without_cards_is_deleted(self):
+        self.ok(self.ensure("--column", "Todo", "--column", "Doing"))
+        self.assertEqual(self.sent(), [self.kept("Todo"), self.kept("Doing")])
+        self.assertTrue(self.apis({"query": USAGE_QUERY})[0].paginate)
+
+    def test_a_surplus_column_with_cards_goes_to_the_end(self):
+        self.ok(self.ensure("--column", "Done", "--column", "New"))
+        # Todo and Doing have cards: they stay, after the ones asked for, in the order they had
+        self.assertEqual(self.sent(), [self.kept("Done"), sent_opt("New"), self.kept("Todo"), self.kept("Doing")])
+
+    def test_a_surplus_column_with_cards_already_at_the_end_writes_nothing(self):
+        self.cards = [card("O_done")]
+        self.ok(self.ensure("--column", "Todo", "--column", "Doing"))
+        self.assertEqual(self.mutations(), [])
+
+    def test_any_card_keeps_its_column(self):
+        for name, one in (("archived", card("O_done", archived=True)), ("pull request", card("O_done", "PULL_REQUEST")),
+                          ("draft", card("O_done", "DRAFT_ISSUE"))):
+            with self.subTest(card=name):
+                self.gh.clear_rules()
+                self.gh.clear_calls()
+                self.installed = False
+                # in the last page
+                self.cards = [card("O_todo"), card("O_doing"), card(), card(), one]
+                self.ok(self.ensure("--column", "Todo", "--column", "Doing"))
+                self.assertEqual(self.mutations(), [])
+
+    def test_no_column_is_deleted_if_the_cards_cannot_all_be_seen(self):
+        hidden = (
+            ("redacted", [card(type_="REDACTED")], None),
+            ("null item", [None], None),
+            ("fewer items than the total", [card("O_todo")], 2),
+            ("more items than the total", [card("O_todo")], 0),
+        )
+        for name, cards, total in hidden:
+            with self.subTest(case=name):
+                self.gh.clear_rules()
+                self.gh.clear_calls()
+                self.installed = False
+                self.cards, self.total = cards, total
+                # Todo and Doing look empty, but they are kept
+                self.ok(self.ensure("--column", "Done"))
+                self.assertEqual(self.sent(), [self.kept("Done"), self.kept("Todo"), self.kept("Doing")])
+
+    def test_no_column_is_deleted_if_the_cards_cannot_be_read(self):
+        self.gh.respond_graphql_errors({"query": USAGE_QUERY}, "Something went wrong", type="INTERNAL")
+        self.err(self.ensure("--column", "Todo"), 1, "Something went wrong")
+        self.assertEqual(self.mutations(), [])
+
+    def test_no_items_at_all_in_the_answer_deletes_nothing(self):
+        self.gh.respond({"query": USAGE_QUERY}, stdout={"data": {"repositoryOwner": {"projectV2": None}}})
+        self.ok(self.ensure("--column", "Todo"))
+        self.assertEqual(self.mutations(), [])
+
+
+class EnsureLinkAndViewTest(EnsureBase):
+    def test_links_the_project_that_is_not_linked(self):
+        self.linked = ["R_other"]
+        self.ok(self.ensure(*SAME))
+        self.assertEqual(self.mutations(), ["linkProjectV2ToRepository"])
+
+    def test_creates_the_view_if_there_is_none(self):
+        self.views = [TABLE_VIEW]
+        self.ok(self.ensure(*SAME))
+        self.assertEqual(self.mutations(), ["createProjectV2View"])
+        self.assertEqual(self.apis({"mutation": "createProjectV2View"})[0].variables,
+                         {"projectId": "PVT_5", "name": "Kanban"})
+
+    def test_a_table_view_with_the_name_is_not_enough(self):
+        self.views = [{"name": "Kanban", "layout": "TABLE_LAYOUT"}]
+        self.ok(self.ensure(*SAME))
+        self.assertEqual(self.mutations(), ["createProjectV2View"])
+
+    def test_view_option(self):
+        self.ok(self.ensure(*SAME, "--view", "Sprint"))
+        self.assertEqual(self.apis({"mutation": "createProjectV2View"})[0].variables["name"], "Sprint")
+
+    def test_a_missing_field_is_3_and_nothing_is_written(self):
+        self.linked, self.views = [], []
+        self.err(self.ensure(*SAME, "--field", "Nope"), 3, "field not found in project #5: Nope")
+        self.assertEqual(self.mutations(), [])
+
+
+class EnsureSeveralTest(EnsureBase):
+    """Several projects with the title: #7 and #8 are called `Dup`."""
+
+    def linked_to(self, number, *repos):
+        self.gh.respond({"query": "repositories(first: 100", "variables": {"projectId": "PVT_%d" % number}},
+                        stdout={"data": {"node": {"repositories": {
+                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                            "nodes": [{"id": r} for r in repos]}}}})
+
+    def test_the_one_linked_to_the_repository_wins(self):
+        self.project = self.projects[3]  # #8
+        self.linked_to(7, "R_other")
+        self.linked_to(8, "R_other", "R_1")
+        r = self.ok(self.ensure(*SAME, title="dup"))
+        self.assertEqual(r.stdout, "8\n")
+        self.assertEqual(self.mutations(), [])
+
+    def test_none_or_both_linked_is_2_with_the_list_and_nothing_is_written(self):
+        for repos, count in (([], 0), (["R_1"], 2)):
+            with self.subTest(count=count):
+                self.gh.clear_rules()
+                self.gh.clear_calls()
+                self.installed = False
+                self.linked_to(7, *repos)
+                self.linked_to(8, *repos)
+                r = self.err(self.ensure("--column", "A", title="Dup"), 2,
+                             "several projects are called 'Dup' and %d of them are linked to o/r" % count)
+                self.assertIn("#7 (https://github.com/users/o/projects/7), "
+                              "#8 (https://github.com/users/o/projects/8)", r.stderr)
+                self.assertEqual(self.mutations(), [])
+
+
+class EnsureUsageTest(EnsureBase):
+    def test_usage_errors_before_any_call(self):
+        for args, text in (
+            (["--column", "A"], "--title is required"),
+            (["--title", "", "--column", "A"], "--title is required"),
+            (["--title", "T"], "--column is required"),
+            (["--title", "T", "--column", ""], "a --column name is empty"),
+            (["--title", "T", "--column", ":RED"], "a --column name is empty"),
+            (["--title", "T", "--column", "A:pink2"], "invalid color: pink2"),
+            (["--title", "T", "--column", "A:"], "invalid color"),
+            (["--title", "T", "--column", "A", "--column", "a:RED"], "column given twice: a"),
+            (["--title", "T", "--column", "A", "--view", ""], "option --view requires a non-empty value"),
+            (["--title", "T", "--column", "A", "--project", "5"], "unknown option: --project"),
+            (["--title", "T", "--column", "A", "extra"], "unexpected argument: extra"),
+            (["--title", "T", "--column"], "requires a value"),
+        ):
+            with self.subTest(args=args):
+                self.err(self.sh("ensure", *args), 2, text)
+        self.assertEqual(self.gh.calls(), [])
+
+    def test_a_repository_is_needed(self):
+        self.err(self.norepo("ensure", "--title", "T", "--column", "A", "--owner", "o"), 2, "needs a repository")
+        self.assertEqual(self.apis(), [])
 
 
 if __name__ == "__main__":

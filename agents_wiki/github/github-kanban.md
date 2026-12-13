@@ -1,13 +1,13 @@
 ---
-description: Cómo está hecho github-kanban.sh (proyectos v2 como kanban, sus columnas y sus tarjetas) - las opciones --owner, --project y --field, cómo se resuelven el dueño y el proyecto (número y, si no, título exacto), cómo se lee el campo de las columnas, cómo cambia las columnas mandando la lista entera con el id de las que se conservan, las reglas de cada operación de columnas, qué es una tarjeta y cómo se leen (issues del repositorio), cómo funcionan add, move, remove, items y view con tarjetas, los pasos de create y qué pasa si uno falla, link y unlink idempotentes y lo que no se ha comprobado contra la API real.
+description: Cómo está hecho github-kanban.sh (proyectos v2 como kanban, sus columnas y sus tarjetas) - las opciones --owner, --project y --field, cómo se resuelven el dueño y el proyecto (número y, si no, título exacto), cómo se lee el campo de las columnas y cómo se cuentan sus items (los archivados no, salvo en ensure), cómo cambia las columnas mandando la lista entera con el id de las que se conservan, las reglas de cada operación de columnas, qué es una tarjeta y cómo se leen (issues del repositorio, con su issue status), cómo funcionan add, move, remove, items y view con tarjetas, los pasos de create y de ensure y qué pasa si uno falla, link y unlink idempotentes y lo que no se ha comprobado contra la API real.
 ---
 
 # github-kanban.sh
 
 `/github/github-kanban.sh` gestiona un [kanban](glosario.md) de GitHub: un proyecto v2 cuyas
 [columnas](glosario.md) son las opciones de un campo de selección única (`Status` por defecto). Crea, lista,
-ve, borra, enlaza y desenlaza proyectos, gestiona sus columnas y mueve las [tarjetas](glosario.md) (los issues del
-tablero) de una columna a otra. Las
+ve, borra, enlaza y desenlaza proyectos, deja un tablero como se le pide (`ensure`), gestiona sus columnas y
+mueve las [tarjetas](glosario.md) (los issues del tablero) de una columna a otra. Las
 opciones globales, la salida y los códigos de salida comunes a toda la carpeta están en
 [arquitectura.md](arquitectura.md); los subcomandos, sus opciones y sus campos JSON, en
 `github-kanban.sh --help` y `github-kanban.sh SUBCOMANDO --help`, que es donde se consultan (esta página no los
@@ -22,10 +22,10 @@ Además de las globales, y válidas en cualquier posición dentro de cada subcom
 
 - `--owner LOGIN`: el dueño del proyecto (usuario u organización). Por defecto, el dueño del repositorio. Con
   `--owner` el repositorio es opcional (`kb_init` llama a `ghc_init --repo-optional`) y lo exige solo quien lo
-  necesita (`kb_require_repo`): `create` sin `--no-link`, `link`, `unlink` y las tarjetas (`add`, `move`, `remove`
+  necesita (`kb_require_repo`): `create` sin `--no-link`, `ensure`, `link`, `unlink` y las tarjetas (`add`, `move`, `remove`
   e `items`, que hablan de los issues del repositorio). `view` no lo necesita (ver [Las tarjetas](#las-tarjetas)).
-- `--project NUMBER|TITLE`: el proyecto. Obligatoria salvo en `create` y `list`; sin ella, código 2 antes de
-  llamar a GitHub.
+- `--project NUMBER|TITLE`: el proyecto. Obligatoria salvo en `create`, `ensure` (que usa `--title`) y `list`; sin
+  ella, código 2 antes de llamar a GitHub.
 - `--field NAME`: el campo cuyas opciones son las columnas. Por defecto `Status`. `create` no la admite: sus
   columnas van siempre en `Status`.
 
@@ -71,11 +71,16 @@ repositorio. `kb_resolve_project` resuelve `--project`:
   requests y borradores), no solo las [tarjetas](glosario.md): una columna los contiene a todos y borrarla los
   deja a todos sin columna, así que `--yes` también hace falta para una columna que solo tenga un pull request.
   Se hace antes de cambiar nada y sigue valiendo después, porque las opciones que se conservan conservan su id.
+- **Los items archivados no se cuentan**: la conexión `items` de GraphQL solo los da si se piden
+  (`archivedStates`) y `kb_count_items` no los pide. Por eso **`column delete` y `columns set` borran sin pedir
+  `--yes` una columna que solo tenga items archivados**, y esos items pierden su columna. `ensure` no usa esa
+  función para decidir qué borra, sino `kb_read_usage_try`, que sí los pide ([`ensure`](#ensure)).
 
 ## Cómo se cambian las columnas
 
-Todas las operaciones (`column add`, `rename`, `edit`, `move`, `delete` y `columns set`) siguen el mismo camino,
-decidido en [ADR-03](ADR.md):
+Las operaciones de columnas (`column add`, `rename`, `edit`, `move`, `delete` y `columns set`) siguen el mismo
+camino, decidido en [ADR-03](ADR.md) (`ensure`, que manda la lista entera igual, la calcula por su cuenta:
+[`ensure`](#ensure)):
 
 1. `kb_columns_open`: resuelve el proyecto, lee el campo y sus opciones, cuenta las tarjetas y guarda una
    firma de las opciones (ids, nombres, colores y descripciones).
@@ -103,8 +108,9 @@ Reglas de cada operación:
 - **`column rename OLD NEW`**: `NEW` igual a otra columna es código 2. Cambiar solo las mayúsculas de la misma
   columna sí vale.
 - **`column edit`**: sin `--color` ni `--description`, código 2; `--description ""` quita la descripción.
-- **`column delete`**: con tarjetas exige `--yes` (código 2 sin él); las tarjetas se quedan en el proyecto sin
-  columna. Borrar la única columna que queda es código 2 en local, sin llamar a GitHub.
+- **`column delete`**: con tarjetas exige `--yes` (código 2 sin él; las archivadas no cuentan, ver
+  [El campo y las columnas](#el-campo-y-las-columnas)); las tarjetas se quedan en el proyecto sin columna. Borrar
+  la única columna que queda es código 2 en local, sin llamar a GitHub.
 - **`columns set C1 C2 ...`**: deja exactamente esas columnas en ese orden. Las que ya existen (por nombre)
   se conservan tal cual, con su id, su color, su descripción y sus tarjetas, aunque el nombre que se dé difiera
   en mayúsculas; las nuevas se crean `GRAY`; las que sobran se borran, y si alguna tiene tarjetas hace falta
@@ -119,13 +125,20 @@ subcomando de tarjetas los enseña ni los toca, y un número de issue siempre es
 
 **Cómo se leen** (`kb_read_cards`): una consulta con `items(first: 100, after: $endCursor)` y `--paginate` trae,
 de cada item, su id, su valor del campo de las columnas (`fieldValueByName`, con `name` y `optionId`) y su
-contenido como `... on Issue { number title state repository { nameWithOwner } }`. Un pull request o un borrador
+contenido como `... on Issue { number title state status { name } repository { nameWithOwner } }`, donde `status`
+es el [issue status](glosario.md) del issue. La consulta no pide los archivados, así que una tarjeta archivada no
+sale en `view` ni en `items`. Un pull request o un borrador
 no encajan en ese fragmento y llegan con el contenido vacío, sin `number`: el filtro `--jq` se queda con los que
 lo tienen y, si hay repositorio, con los que tienen `nameWithOwner` igual al de `--repo` **sin distinguir
 mayúsculas** (GitHub puede devolver el nombre con otras mayúsculas). Cada tarjeta sale como una línea con
 campos separados por 0x1f (`JQ_CARD_LINE`, con el título al final y sus tabuladores y saltos de línea cambiados
 por espacios) y se carga en arrays paralelos `CARD_*` (id del item, número, estado en minúsculas, id de la opción
-y nombre de la columna, título). `kb_find_card` busca una por número de issue.
+y nombre de la columna, issue status, título). `kb_find_card` busca una por número de issue.
+
+**Si GitHub falla por el campo `status`** (el esquema no lo tiene, o el error apunta a él:
+`kb_issue_status_failed`), las tarjetas se vuelven a leer sin ese campo y el issue status queda vacío. Vale para
+todos los subcomandos que leen tarjetas, no solo para `items`. Cualquier otro error (también el corte por exceso
+de peticiones y los de permisos) no se reintenta.
 
 **Comprobaciones, antes de escribir nada.** Primero las que no llaman a GitHub: el número de issue (un entero
 positivo, 2 si no lo es) y, en `move`, que haya `--column`. Después `kb_cards_open`, común a los cuatro
@@ -155,7 +168,8 @@ issue. Así un error de uso o una columna que no existe no hacen llamadas inúti
 - **`items [--column C] [--state open|closed|all]`** lista las tarjetas en el orden de GitHub. El estado es el del
   issue (`all` por defecto; otro valor, código 2) y `--column` una columna que tiene que existir (código 3; un
   filtro sin tarjetas no es un error y da una lista vacía). Texto: número, título, columna (`(none)` si no tiene)
-  y estado, separados por tabuladores; JSON: un array de `number`, `title`, `state`, `column` e `item_id`.
+  y estado, separados por tabuladores; JSON: un array de `number`, `title`, `state`, `column`, `issue_status`
+  (`null` si no tiene o GitHub no lo da) e `item_id`. El issue status solo sale en JSON.
 - **`view`** lee el campo y las tarjetas y enseña cada columna, en orden, con las suyas (en texto, una línea
   `#N (estado) título` bajo cada columna). El grupo **sin columna** (`(none)` en texto y una entrada con `name` y
   `color` a `null` en JSON) solo sale si hay alguna tarjeta sin columna o en una opción que ya no está en el
@@ -166,7 +180,8 @@ issue. Así un error de uso o una columna que no existe no hacen llamadas inúti
 
 ## `create`
 
-Los pasos van por separado ([ADR-04](ADR.md)):
+Los pasos van por separado ([ADR-04](ADR.md)); crear el proyecto, enlazarlo y crear la vista son funciones
+(`kb_create_project`, `kb_link_try` y `kb_create_view_try`) que comparte con `ensure`:
 
 1. El dueño y, si se va a enlazar, el repositorio.
 2. `createProjectV2` sin repositorio.
@@ -177,6 +192,43 @@ Los pasos van por separado ([ADR-04](ADR.md)):
 5. `createProjectV2View` con el nombre `Kanban` y la disposición de tablero.
 
 Sin `--json` escribe solo el número del proyecto. No es idempotente: lanzarlo dos veces crea dos proyectos.
+
+## `ensure`
+
+`ensure --title T --column NOMBRE[:COLOR]... [--view NOMBRE]` deja el kanban del repositorio como se pide y se
+puede repetir: solo escribe lo que es distinto, y si ya está así no hace ninguna mutación ([ADR-08](ADR.md)).
+
+1. Valida los argumentos sin llamar a GitHub. Hace falta al menos un `--column`; el color es lo que va tras el
+   **último** `:`, así que un nombre que lleve `:` necesita su color (`Fase: uno:GRAY`). Un nombre repetido (sin
+   distinguir mayúsculas) es código 2.
+2. Busca entre todos los proyectos del dueño, **también los cerrados** (que no reabre), los que se llaman `T` sin
+   distinguir mayúsculas; el título tiene que ser entero. Con varios, se queda con el único enlazado al
+   repositorio; si no hay exactamente uno, código 2 con la lista (`kb_ensure_project`).
+3. Sin ninguno, lo crea.
+4. Lee el campo de las columnas (`--field`; sin él, código 3) y, en un proyecto que ya existía, si está enlazado y
+   si tiene una vista **de tablero** llamada `--view` (`Kanban` por defecto; sin distinguir mayúsculas, y una
+   vista de tabla con ese nombre no cuenta).
+5. Calcula la lista de columnas: primero las pedidas, en su orden. Una que ya existe (por nombre, sin distinguir
+   mayúsculas) conserva su `id`, su nombre, su descripción y su color, salvo que se pida otro color; una nueva es
+   `GRAY` si no se da. Detrás, las que sobran y no se pueden borrar.
+6. Enlaza, escribe las columnas si la lista ha cambiado y crea la vista si falta.
+
+**Cuándo borra una columna que sobra** (`kb_read_usage_try`): solo si ningún item la tiene, de cualquier clase y
+**también los archivados**, y consta que se han visto todos: tantos como dice `totalCount` y ninguno oculto al
+token (de tipo `REDACTED` o sin tipo). Si no consta, se quedan todas las que sobran.
+
+Sin `--json` escribe solo el número del proyecto; con `--json`, `number`, `id`, `title`, `url` y `columns` (cada
+una con `name`, `id`, `color` y `count`, que como en `columns` no cuenta los archivados).
+
+Lo que conviene saber:
+
+- En un proyecto recién creado, una columna pedida que se llame como una de serie (`Todo`, `In Progress`,
+  `Done`) es esa, con su color y su descripción de serie, no una `GRAY` como en `create`.
+- Todo lo de un proyecto que ya existe se lee antes de la primera escritura, así que un error al leer lo deja como
+  estaba.
+- Si un paso falla después de crear el proyecto, el error dice que `#N` se creó y en qué paso
+  ([ADR-04](ADR.md)); repetir `ensure` sigue desde ahí.
+- `ensure` no crea campos: con un `--field` que un proyecto nuevo no tiene, crea el proyecto y sale con 3.
 
 ## `list`, `view`, `delete`, `link` y `unlink`
 
@@ -206,13 +258,20 @@ GitHub de verdad y que se tienen que mirar en la primera ejecución real:
   y que el item que sale de añadir un issue sea el mismo que luego se lee en la lista de items.
 - Que un pull request o un borrador lleguen con el contenido vacío (sin `number`) al fragmento `... on Issue`,
   que es en lo que se apoya el filtro de las tarjetas.
+- Las consultas del issue status de las tarjetas, de los items con los archivados (`archivedStates`,
+  `totalCount`, `type`) y de las vistas solo están validadas contra el esquema público de GraphQL.
+- Con qué texto falla GitHub al pedir `status` en un repositorio sin issue status, o si siquiera falla:
+  `kb_issue_status_failed` lo supone. Si fuera otro, los subcomandos de tarjetas darían código 1 en vez de
+  leerlas sin él.
+- Que `totalCount` coincida con los items que se leen. Si no, `ensure` no borraría ninguna columna.
 
 [`tests/e2e.sh`](pruebas.md) es la primera comprobación real de todo esto (y la de `github-issue.sh`), y **no se
 ha ejecutado nunca**. No cubre `add` ni `remove` por sí solos: `move` de un issue que no está en el tablero
 ejercita `addProjectV2ItemById` y `updateProjectV2ItemFieldValue`, pero `deleteProjectV2Item` solo se prueba al
-lanzar `remove` a mano.
+lanzar `remove` a mano. Lanza `ensure` sobre un proyecto que ya existe, así que tampoco cubre que lo cree, lo
+enlace o cree la vista.
 
 ## Lo que no hace
 
-No usa `gh project`, no toca issues ni pull requests (de un issue solo toca su tarjeta), no crea campos y no
-admite más vistas que la `Kanban` que crea `create`.
+No usa `gh project`, no toca issues ni pull requests (de un issue solo toca su tarjeta) y no crea campos. De las
+vistas solo crea una de tablero (`create`, la `Kanban`; `ensure`, la de `--view`) y no cambia ni borra ninguna.

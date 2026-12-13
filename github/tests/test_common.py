@@ -429,12 +429,86 @@ class ErrorMappingTest(Base):
                 self.gh.respond_http_error({}, status, message)
                 self.assert_error(self.api(), 1, message)
 
-    def test_rate_limits_are_1_even_with_403(self):
-        for message in ("API rate limit exceeded for user ID 1.", "You have exceeded a secondary rate limit."):
-            with self.subTest(message=message):
+    PRIMARY = "API rate limit exceeded for user ID 1."
+    SECONDARY = "You have exceeded a secondary rate limit."
+    RESETS = {"resources": {"core": {"reset": 1700000001}, "graphql": {"reset": 1700000002}}}
+
+    def assert_rate_limit(self, r, wait, message):
+        self.assertEqual(r.code, 6, r)
+        self.assertEqual(r.stdout, "")
+        lines = r.stderr.splitlines()
+        self.assertEqual(lines[0], "rate limit; " + wait, r)
+        self.assertTrue(lines[1].startswith("common-driver.sh: error: "), r.stderr)
+        self.assertIn(message, lines[1])
+        self.assertEqual(len(lines), 2, r.stderr)
+
+    def test_primary_rate_limit_is_6_with_the_core_reset(self):
+        for status in (403, 429):
+            with self.subTest(status=status):
                 self.gh.clear_rules()
-                self.gh.respond_http_error({}, 403, message)
-                self.assert_error(self.api(), 1, "rate limit")
+                self.gh.respond({"endpoint": "rate_limit"}, stdout=self.RESETS)
+                self.gh.respond_http_error({}, status, self.PRIMARY)
+                r = self.api()
+                self.assert_rate_limit(r, "reset=1700000001", self.PRIMARY + " (HTTP %d)" % status)
+
+    def test_graphql_rate_limit_is_6_with_the_graphql_reset(self):
+        for exit_code in (0, 1):
+            with self.subTest(exit=exit_code):
+                self.gh.clear_rules()
+                self.gh.respond({"endpoint": "rate_limit"}, stdout=self.RESETS)
+                self.gh.respond_graphql_errors({}, self.PRIMARY, type="RATE_LIMITED", exit=exit_code)
+                r = self.api("graphql", "-f", "query=q")
+                self.assert_rate_limit(r, "reset=1700000002", self.PRIMARY)
+
+    def test_secondary_rate_limit_is_6_with_retry_after(self):
+        self.gh.respond({"endpoint": "rate_limit"}, stdout=self.RESETS)
+        self.gh.respond_http_error({}, 403, self.SECONDARY)
+        self.assert_rate_limit(self.api(), "retry-after=60", self.SECONDARY)
+        self.assertEqual(self.gh.api_calls({"endpoint": "rate_limit"}), [])
+
+    def test_rate_limit_without_a_readable_reset_says_retry_after(self):
+        answers = {
+            "fails": {"stderr": "gh: Server Error (HTTP 500)", "exit": 1},
+            "fails with a number": {"stdout": "123", "exit": 1},
+            "no reset in the answer": {"stdout": {"resources": {}}},
+        }
+        for name, answer in answers.items():
+            with self.subTest(rate_limit=name):
+                self.gh.clear_rules()
+                self.gh.respond({"endpoint": "rate_limit"}, **answer)
+                self.gh.respond_http_error({}, 403, self.PRIMARY)
+                self.assert_rate_limit(self.api(), "retry-after=60", self.PRIMARY)
+
+    def test_rate_limit_check_does_not_take_stdin(self):
+        self.gh.respond({"endpoint": "rate_limit"}, stdout=self.RESETS)
+        self.gh.respond_http_error({}, 403, self.PRIMARY)
+        r = self.api("-X", "POST", "repos/o/r/issues", "--input", "-", input='{"title":"hi"}')
+        self.assertEqual(r.code, 6, r)
+        self.assertEqual(self.gh.api_calls()[0].body, {"title": "hi"})
+        self.assertIsNone(self.gh.api_calls({"endpoint": "rate_limit"})[0].stdin)
+
+    def test_http_status_ends_the_message(self):
+        cases = [
+            # (stderr of gh, stdout, exit code of the command, message)
+            ("gh: Not Found (HTTP 404)", "", 3, "Not Found (HTTP 404)"),
+            ("gh: Validation Failed (HTTP 422)\nname already exists", "", 1,
+             "Validation Failed name already exists (HTTP 422)"),
+            ("gh: HTTP 502", "<html>bad gateway</html>", 1, "HTTP 502 (HTTP 502)"),
+            ("", {"message": "Server Error", "status": "500"}, 1, "Server Error (HTTP 500)"),
+        ]
+        for stderr, stdout, code, message in cases:
+            with self.subTest(stderr=stderr, stdout=stdout):
+                self.gh.clear_rules()
+                self.gh.respond({}, stdout=stdout, stderr=stderr, exit=1)
+                r = self.api()
+                self.assert_error(r, code)
+                self.assertEqual(r.stderr, "common-driver.sh: error: %s\n" % message)
+
+    def test_no_http_status_no_suffix(self):
+        self.gh.respond_graphql_errors({}, "Something broke", type="X")
+        r = self.api("graphql", "-f", "query=q")
+        self.assert_error(r, 1)
+        self.assertEqual(r.stderr, "common-driver.sh: error: Something broke\n")
 
     def test_unclassified_failure_is_1(self):
         self.gh.respond({}, stderr="gh: something odd\n", exit=1)

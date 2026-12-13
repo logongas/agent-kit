@@ -27,7 +27,8 @@
 #     ${arr[@]+"${arr[@]}"}.
 #
 # Exit codes (also GHC_E_* constants): 0 ok, 1 GitHub/gh error, 2 usage,
-# 3 not found, 4 authentication or permissions, 5 missing requirement.
+# 3 not found, 4 authentication or permissions, 5 missing requirement,
+# 6 rate limit (primary or secondary).
 #
 # The token never goes to stdout or stderr: every message passes through
 # ghc_redact, which replaces the values of the token variables with ***.
@@ -43,6 +44,7 @@ if ((BASH_VERSINFO[0] < 4)); then
 fi
 
 readonly GHC_E_ERROR=1 GHC_E_USAGE=2 GHC_E_NOTFOUND=3 GHC_E_AUTH=4 GHC_E_REQUIREMENT=5
+readonly GHC_E_RATELIMIT=6
 readonly GHC_MIN_GH_MAJOR=2 GHC_MIN_GH_MINOR=40
 
 # Name used in error messages ("<GHC_CMD>: error: ...").
@@ -347,22 +349,43 @@ ghc_init() {
 # Calling the API
 # ---------------------------------------------------------------------------
 
+# ghc_rate_limit_notice MESSAGE RESOURCE -- tells on stderr until when to wait
+# after a rate limit: "rate limit; reset=<epoch>" with the reset of RESOURCE (core
+# or graphql) from `gh api rate_limit`, which does not use up quota; or
+# "rate limit; retry-after=60" for a secondary limit (MESSAGE says so) or if the
+# reset cannot be read.
+ghc_rate_limit_notice() {
+    local reset=""
+    if [[ ${1,,} != *"secondary rate limit"* ]]; then
+        reset=$(gh api rate_limit --jq ".resources.$2.reset" </dev/null 2>/dev/null) || reset=""
+    fi
+    if [[ $reset =~ ^[0-9]+$ ]]; then
+        printf 'rate limit; reset=%s\n' "$reset" >&2
+    else
+        printf 'rate limit; retry-after=60\n' >&2
+    fi
+}
+
 # ghc_call GH_API_ARGS... -- runs `gh api GH_API_ARGS...` in the current shell
-# (stdin is passed through, so `--input -` works). Prints nothing. Sets:
+# (stdin is passed through, so `--input -` works). Prints nothing, except the
+# line of ghc_rate_limit_notice on stderr after a rate limit. Sets:
 #   GHC_OUT   stdout of gh, without trailing newlines
 #   GHC_RC    0 if it worked, else the exit code of the specification:
+#               6  rate limits, primary or secondary (checked first)
 #               4  HTTP 401; HTTP 403 (except rate limits); any message about
 #                  scopes (INSUFFICIENT_SCOPES, `needs the "project" scope`);
 #                  gh without credentials
 #               3  HTTP 404; GraphQL type NOT_FOUND ("Could not resolve to ...")
-#               1  anything else (including rate limits and HTTP 5xx)
-#   GHC_ERR   the error message (token redacted), empty if it worked
+#               1  anything else (including HTTP 5xx)
+#   GHC_ERR   the error message (token redacted), empty if it worked; it ends
+#             with "(HTTP nnn)" when the status is known
 #   GHC_HTTP  the HTTP status if gh said it, else empty
 # GraphQL answers that arrive with HTTP 200 and a top-level "errors" array are
 # failures too (also when gh exits 0). Returns GHC_RC.
 ghc_call() {
     local errfile stderr="" rc=0 a is_graphql=0 http="" text="" line="" code=1 lc="" first=""
     local re_http='\(HTTP ([0-9]{3})\)'
+    local re_http_bare='^gh: HTTP ([0-9]{3})' # an error whose body is not JSON
     local re_status='"status"[[:space:]]*:[[:space:]]*"?([0-9]{3})'
     local re_errors='"errors"[[:space:]]*:[[:space:]]*\['
     local re_message='"message"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
@@ -406,7 +429,7 @@ ghc_call() {
             text+="${text:+ }$line"
         fi
     done <<<"$stderr"
-    if [[ $stderr =~ $re_http ]]; then
+    if [[ $stderr =~ $re_http || $stderr =~ $re_http_bare ]]; then
         http=${BASH_REMATCH[1]}
     fi
     if [[ -z $http && $GHC_OUT =~ $re_status ]]; then
@@ -427,7 +450,7 @@ ghc_call() {
 
     lc="${text,,} ${first,,}"
     if [[ $lc == *"rate limit"* ]]; then
-        code=1
+        code=$GHC_E_RATELIMIT
     elif [[ $lc == *scope* || $GHC_OUT =~ $re_scopes ]]; then
         code=4
     elif [[ $http == 401 || $http == 403 || $lc == *"bad credentials"* || $lc == *"gh auth login"* ||
@@ -437,6 +460,15 @@ ghc_call() {
         code=3
     else
         code=1
+    fi
+
+    # The status goes at the end of the message (gh may put it in the middle).
+    if [[ -n $http && $text != *"(HTTP $http)" ]]; then
+        text=${text//" (HTTP $http)"/}
+        text+=" (HTTP $http)"
+    fi
+    if ((code == GHC_E_RATELIMIT)); then
+        ghc_rate_limit_notice "$lc" "$( ((is_graphql)) && echo graphql || echo core)"
     fi
 
     GHC_ERR=$(ghc_redact "$text")

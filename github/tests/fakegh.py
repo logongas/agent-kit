@@ -174,15 +174,15 @@ class FakeGh:
         self._write_config()
 
     def respond(self, match=None, stdout="", stderr="", exit=0, *, pages=None, responses=None, times=None,
-                after=None):
+                after=None, headers=None):
         """Adds a rule at the end (the first rule that matches a call answers it).
 
         `match`: dict, see the keys in the docstring of `fakes/gh` (None or {}: any call). `stdout`: text or
         any JSON value (written serialized on one line). `stderr`, `exit`: as they say. `pages`: list of
         JSON values, one per page, used with --paginate (without it, the first). `responses`: a list of
-        dicts (`stdout`, `stderr`, `exit`, `pages`), one per matching call, in order; when they run out
+        dicts (`stdout`, `stderr`, `exit`, `pages`, `headers`), one per matching call, in order; when they run out
         the last one repeats, or the rule is skipped if `after="skip"`. `times`: the rule only answers its
-        first N matching calls. Returns the index of the rule (the `rule` field of the calls it answered)."""
+        first N matching calls. `headers`: dict of response headers, written for calls with -i. Returns the index of the rule (the `rule` field of the calls it answered)."""
         rule = {"match": match or {}}
         if responses is not None:
             rule["responses"] = responses
@@ -190,6 +190,8 @@ class FakeGh:
             rule["stdout"], rule["stderr"], rule["exit"] = stdout, stderr, exit
             if pages is not None:
                 rule["pages"] = pages
+            if headers is not None:
+                rule["headers"] = headers
         if times is not None:
             rule["times"] = times
         if after is not None:
