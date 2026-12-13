@@ -3,12 +3,6 @@ name: do-plan
 description: Modo de planificación y reflexión que no toca el proyecto (solo puede escribir el plan y hacer pruebas en una carpeta temporal fuera del repositorio). No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica el proyecto. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAAMMDD-HHMMSS-n-slug/ (n, el número del issue si se está en su rama, o 0), con cabecera YAML y sources hacia el plan del que parte (si las tareas son muchas propone, o hace si se le pide, repartirlas en fases numeradas), y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
 argument-hint: "[qué se quiere planificar o pensar]"
 disable-model-invocation: true
-hooks:
-  PreToolUse:
-    - matcher: "Edit|Write|NotebookEdit|Bash|PowerShell"
-      hooks:
-        - type: command
-          command: "bash \"${CLAUDE_SKILL_DIR}/guardia.sh\""
 ---
 
 # /do-plan [tema]
@@ -108,19 +102,10 @@ En el prompt se le dice qué tiene que averiguar, que no modifique nada y que
 devuelva los ficheros y líneas en los que se basa. Si son varias cuestiones
 independientes, un subagente por cada una, lanzados a la vez.
 
-Un hook (`guardia.py`) es la red de la primera regla: solo mira el repositorio.
-Si una llamada escribe en él (`Edit`, `Write` o `NotebookEdit` sobre un fichero
-suyo, una orden de `Bash` que escribe, que usa git para modificarlo o que
-instala paquetes desde su carpeta, o que monta el repositorio en una máquina)
-**no la deniega: pregunta al usuario**, que decide caso por caso. Los planes de
-`<planes>/AAAAMMDD-HHMMSS-n-slug/` y todo lo que está fuera del repositorio
-pasan sin preguntar. Solo se deniega lo que el proyecto prohíbe en
-`.claude/do-plan-prohibido.txt` (una expresión regular por línea, por ejemplo
-los métodos de una API que escriben). El hook es una red, no el límite: no ve
-todo (por ejemplo, lo que escribe un script que se lance), así que la regla
-vale aunque no salte. Si el usuario pide ejecutar o cambiar algo del proyecto
-durante la planificación, recordarle que estamos en `/do-plan` y que eso se
-hará cuando salga del modo plan; no se hace.
+La intención de este modo es **solo crear el plan**: nada vigila que se cumpla,
+así que la regla depende de respetarla. Si el usuario pide ejecutar o cambiar
+algo del proyecto durante la planificación, recordarle que estamos en
+`/do-plan` y que eso se hará al aplicar el plan; no se hace.
 
 **La documentación del proyecto (`<wiki>/`, si la tiene) tampoco se toca**, aunque el plan
 tome decisiones que acabarán en ella: la wiki cuenta cómo es el proyecto ahora,
@@ -132,11 +117,9 @@ actualizar (ver «Decisiones» y «Documentación» en «Guardar el plan»). Si 
 investigar se ve que una página de la wiki contradice al código actual, se
 anota en el Contexto y se le dice al usuario; no se corrige aquí.
 
-**El hook sigue activo el resto de la sesión**, también cuando ya se ha
-terminado de planificar: Claude Code no lo quita al acabar la skill. Para
-aplicar el plan o modificar el proyecto hay que **abrir una sesión
-nueva** y lanzar allí `/do-plan-aplicar`. Decírselo al usuario
-al guardar el plan.
+Para aplicar el plan o modificar el proyecto hay que **abrir una sesión
+nueva** y lanzar allí `/do-plan-aplicar`. Decírselo al usuario al guardar el
+plan.
 
 ## Al empezar: ¿proyecto nuevo o continuación?
 
