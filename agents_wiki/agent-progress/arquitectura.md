@@ -45,7 +45,7 @@ tareas.md ──► extraer.py ──► un diccionario (raíz, fases, tarea act
 
 - **`extraer.extraer(fichero)`** lee los checks (`- [ ]`, `- [x]`, `- [✅]`, `- [❌]`, también en listas
   numeradas), ignora lo que hay en bloques de código y sigue los enlaces a otros `.md` (las fases:
-  `tareas-001.md`…). El árbol se recorre por niveles y cada fichero sale una sola vez, colgando del enlace más
+  `tareas-001.md`…) que estén en la carpeta del fichero raíz o en sus subcarpetas ([ADR-06](ADR.md)). El árbol se recorre por niveles y cada fichero sale una sola vez, colgando del enlace más
   cercano a la raíz: no hay ciclos ni barras repetidas. Un fichero enlazado sin ningún check no sale. La tarea
   actual es la primera `❌` o, si no hay, la primera pendiente.
 - **`pintar.pintar(datos)`** convierte ese diccionario en algo que Rich muestra: una fila por fichero con su

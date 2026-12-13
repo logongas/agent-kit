@@ -73,7 +73,10 @@ def cargar(raiz):
 
     Se recorre por niveles y cada fichero aparece una sola vez, colgando del
     enlace más cercano a la raíz. Así no hay ciclos ni barras repetidas.
+    Solo se siguen los enlaces a la carpeta de la raíz y sus subcarpetas: los
+    de fuera son referencias (a otro plan...) y sus checks no son de este.
     """
+    carpeta = raiz.parent
     arbol = leer(raiz)
     vistos = {raiz}
     pendientes = deque([arbol])
@@ -81,7 +84,7 @@ def cargar(raiz):
         nodo = pendientes.popleft()
         for enlace in nodo.enlaces:
             ruta = (nodo.ruta.parent / enlace).resolve()
-            if ruta in vistos or not ruta.is_file():
+            if ruta in vistos or carpeta not in ruta.parents or not ruta.is_file():
                 continue
             vistos.add(ruta)
             try:

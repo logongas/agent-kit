@@ -1,5 +1,5 @@
 ---
-description: Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, y por qué de herdr solo queda --panel (que se pasa en la orden de la ventana), y qué se descartó en cada caso.
+description: Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, por qué de herdr solo queda --panel (que se pasa en la orden de la ventana) y por qué solo se siguen los enlaces a la carpeta del plan, y qué se descartó en cada caso.
 ---
 
 # Decisiones de agent-progress
@@ -41,3 +41,10 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza. Cómo 
 **Decisión:** el comando solo tiene `--panel`; si no se da y existe `HERDR_PANE_ID`, se usa ese, y a la ventana nueva se le pasan en su orden el panel y, si están definidas, `HERDR_SOCKET_PATH` y `HERDR_BIN_PATH`, porque algunas terminales no heredan el entorno. Las variables van como opciones de la app (la oculta `--variable CLAVE=VALOR`, que `progreso.py` copia a su entorno), el mismo mecanismo en Linux y en Windows.
 **Alternativas descartadas:** mantener `--herdr` para abrir un panel (no se quiere); que el skill pase `--panel $HERDR_PANE_ID` (el skill tendría que saber de herdr); quitar herdr del todo (se pierde el aviso de agente bloqueado); pasar las variables con `env` en la orden de Linux (en Windows `wt.exe` puede no heredar el entorno y habría dos mecanismos).
 **Consecuencias:** dentro de herdr agent-progress se abre en una ventana aparte, no en un panel.
+
+## ADR-06 · Solo se siguen los enlaces a la carpeta del plan y sus subcarpetas
+
+**Contexto:** un plan enlaza sus fases, pero también otros documentos: un plan que continúa otro lo cita con un enlace en su texto. Siguiendo cualquier enlace, las tareas de ese otro plan se sumaban a las barras y podían salir como la tarea actual.
+**Decisión:** `extraer.cargar` solo sigue un enlace si el fichero está en la carpeta del fichero raíz o en una subcarpeta.
+**Alternativas descartadas:** seguir solo los ficheros con nombre de fase (`tareas-NNN.md`), que ata la app a esos nombres y deja fuera las partes con otro nombre; seguir solo los enlaces que están en un check o en una lista, que depende de cómo se redacte cada plan; pedir que los planes no enlacen a otros, que no se puede garantizar.
+**Consecuencias:** las fases y partes de un plan tienen que estar en su carpeta; lo que esté fuera no se cuenta.

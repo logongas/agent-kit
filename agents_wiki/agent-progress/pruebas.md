@@ -59,7 +59,8 @@ no dentro de `abrir`.
 
 Prueba `extraer.py` sobre el plan de `/agent-progress/example/` (tres fases de 3, 4 y 4 tareas) y sobre planes
 temporales que crea el propio test: los totales, las fases en orden con sus ficheros, que la tarea actual es la
-primera pendiente, que una tarea fallida manda sobre las pendientes y que un plan terminado no tiene tarea actual.
+primera pendiente, que una tarea fallida manda sobre las pendientes, que un plan terminado no tiene tarea actual,
+y que los enlaces a las subcarpetas del plan se cuentan y los de fuera de su carpeta no.
 Si se cambia `example/`, hay que cambiar los números del test.
 
 ## El instalador

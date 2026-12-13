@@ -169,5 +169,7 @@ si está todo hecho). Su texto es el título en negrita del check, si lo tiene.
 ## Qué se cuenta
 
 - Hecho: `[x]`, `[X]` o `[✅]`. Fallido: `[❌]`. Pendiente: `[ ]`.
-- Se siguen los enlaces a otros `.md`. Los ficheros sin checks no aparecen.
+- Se siguen los enlaces a otros `.md` de la carpeta del fichero raíz y de sus subcarpetas. Los de fuera (por
+  ejemplo, una referencia a otro plan) no se siguen.
+- Los ficheros sin checks no aparecen.
 - Lo que hay dentro de bloques de código no cuenta.

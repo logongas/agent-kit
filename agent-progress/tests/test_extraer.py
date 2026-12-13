@@ -71,5 +71,34 @@ class PlanTemporalTest(unittest.TestCase):
         self.assertIsNone(extraer.extraer(fichero)["actual"])
 
 
+class EnlacesTest(unittest.TestCase):
+    def setUp(self):
+        temporal = tempfile.TemporaryDirectory()
+        self.addCleanup(temporal.cleanup)
+        self.planes = Path(temporal.name)
+
+    def escribir(self, ruta, texto):
+        fichero = self.planes / ruta
+        fichero.parent.mkdir(parents=True, exist_ok=True)
+        fichero.write_text(texto, encoding="utf-8")
+        return fichero
+
+    def test_no_cuenta_los_enlaces_fuera_de_la_carpeta_del_plan(self):
+        self.escribir("anterior/tareas.md", "# Anterior\n\n- [✅] Vieja\n- [❌] Rota\n")
+        self.escribir("nuevo/analisis.md", "# Análisis\n\nParte del [anterior](../anterior/tareas.md).\n")
+        fichero = self.escribir("nuevo/tareas.md",
+                                "# Nuevo\n\n- [ ] Una\n\n[a](analisis.md) y [v](../anterior/tareas.md)\n")
+        datos = extraer.extraer(fichero)
+        self.assertEqual((datos["raiz"]["hechos"], datos["raiz"]["total"]), (0, 1))
+        self.assertEqual(datos["raiz"]["hijos"], [])
+        self.assertEqual(datos["actual"]["tarea"], "Una")
+
+    def test_cuenta_las_subcarpetas_y_lo_que_enlazan_dentro_del_plan(self):
+        self.escribir("plan/partes/api.md", "# API\n\n- [ ] A\n\n[w](../web.md)\n")
+        self.escribir("plan/web.md", "# Web\n\n- [ ] B\n")
+        fichero = self.escribir("plan/tareas.md", "# Plan\n\n[api](partes/api.md)\n")
+        self.assertEqual(extraer.extraer(fichero)["raiz"]["total"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

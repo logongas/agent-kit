@@ -19,7 +19,8 @@ agent-progress.sh ruta/del/plan/tareas.md
 
 Abre siempre una ventana de terminal nueva y vuelve en cuanto la app ha arrancado en ella.
 Si las fases están en otros ficheros enlazados desde ese (`tareas-001.md`,
-`tareas-002.md`...), cada una sale con su propia barra.
+`tareas-002.md`...), cada una sale con su propia barra. Solo se siguen los enlaces a ficheros de su carpeta y
+subcarpetas: una referencia a otro plan no suma sus tareas.
 
 Abajo enseña la fecha y hora en que se lanzó (el inicio del plan), cuánto
 lleva y, al terminar, la fecha y hora del fin y la duración total, para saber
