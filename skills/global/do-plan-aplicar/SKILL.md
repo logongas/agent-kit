@@ -240,7 +240,7 @@ las de cada parte, de `001` en adelante), sin tocar las que están en ✅:
   a `- [✅]`** en el plan o en su parte, antes de pasar a la siguiente.
 - **Si falla** (no la ha terminado, o la comprobación no pasa), **su check
   pasa a `- [❌]` y se para: no se reintenta ni se hace nada más**, ni las
-  tareas siguientes ni la documentación (paso 4). Lo único que se hace antes
+  tareas siguientes. Lo único que se hace antes
   de parar es cerrar la sesión con `planes.py sesion-fin <plan>` (sin
   `--aplicado`: el plan no está aplicado y se seguirá proponiendo para
   retomarlo). Solo se cuenta qué tarea ha fallado y qué falla. Las que están en
@@ -256,90 +256,20 @@ obligatorios.
 
 Si los checks están en las partes del plan (`tareas-001.md`, `tareas-002.md`...),
 cada parte es una **fase**. Se aplican todas en la misma ejecución, en el orden
-de su número y sin preguntar entre una y otra. Por cada fase:
+de su número y sin preguntar entre una y otra, haciendo las tareas de cada una
+como dice «Tareas con check».
 
-1. Hacer sus tareas pendientes, como dice «Tareas con check».
-2. Con todas en ✅, **actualizar la documentación de esa fase** (paso 4) antes
-   de empezar la siguiente.
+Una tarea en ❌ para todo: ni el resto de la fase ni las fases siguientes (salvo
+cerrar la sesión). Las fases comparten la sesión que se abrió en el paso 2: no
+se abre una por fase, y la sesión solo se cierra con `--aplicado` al acabar la
+última.
 
-Una tarea en ❌ para todo: ni el resto de la fase, ni su documentación, ni las
-fases siguientes (salvo cerrar la sesión). Las fases comparten la sesión que se
-abrió en el paso 2: no se abre una por fase, y la sesión solo se cierra con
-`--aplicado` al acabar la última.
+## 4. La wiki
 
-Al retomar un plan empezado, las fases con todo en ✅ no se repiten. Si a la
-última de ellas le falta la documentación (la sesión se cortó antes), se
-actualiza antes de seguir.
-
-## 4. Actualizar la documentación
-
-Es el último paso de aplicar un plan, siempre, aunque el plan no lo pida: la
-documentación del proyecto (`<wiki>/`) solo se actualiza aquí, en el mismo cambio
-que modifica el proyecto, porque cuenta cómo es ahora. Mientras se planificaba
-no se tocó.
-
-**Si el proyecto no tiene `<wiki>/`, este paso no se hace**: se dice
-en el resumen final y se pasa al 5.
-
-La actualiza **un solo subagente**, que hace toda la wiki: páginas de
-dominio y técnicas, glosario, decisiones, temas e `index.md`.
-
-### Antes de lanzarlo
-
-- **Qué se ha hecho de verdad**: resumir lo aplicado y en qué se ha hecho
-  distinto del plan (con `git diff` delante). El subagente no ha visto esta
-  conversación: el resumen le dice dónde mirar y por qué se hizo así, y el
-  código se lo lee él.
-- **Las decisiones que han salido al aplicar** y hay que recordar, que no
-  están en ningún plan.
-
-### Qué se le dice
-
-Un subagente no ve esta conversación: su prompt lleva todo lo que necesita.
-
-- La lista de planes de la cadena (`planes.py cadena <plan>`), del primero al
-  último, para que los lea enteros con sus anexos, y la sección
-  «Documentación» del plan aplicado como punto de partida.
-- El resumen de lo hecho, las desviaciones y las decisiones nuevas.
-- Que lea antes `<wiki>/index.md` y el skill `k-wiki`
-  (`~/.claude/skills/k-wiki/SKILL.md`), y lo siga. Se le da ya resuelta la carpeta `<wiki>`.
-- **Que lea el código tal como ha quedado** (y el `git diff` de lo aplicado):
-  es la fuente de lo que escribe. Se escribe lo que se ha hecho, no lo que
-  decía el plan; los planes dan el porqué y el resumen dice dónde mirar.
-- Que trabaje en este orden, como dice la sección «Cómo se escribe» de
-  `k-wiki`, y no escriba ningún fichero hasta haber decidido los tres
-  primeros pasos para todos:
-  1. **Qué páginas** hay que crear, cambiar, mover o borrar, y de qué clase
-     es cada una: dominio, técnica, glosario o decisión. Se miran todas las
-     clases, también los términos nuevos para el glosario y las candidatas a
-     ADR y lo Descartado de toda la cadena para las decisiones. Si algo no
-     cabe en una página, o una página ha crecido demasiado, se decide aquí
-     convertirlo en tema.
-  2. **El nombre de cada fichero**.
-  3. **La carpeta de cada fichero**.
-  4. **Cada fichero con su contenido**, uno a uno, y al final `<wiki>/index.md`.
-- **Sin enlaces ni menciones a `<planes>/`**.
-- Que no toque el código ni los planes. Si ve que hay que cambiar algo fuera de
-  la wiki, lo dice en su respuesta.
-- Que si no hay nada que cambiar, no toque nada y lo diga.
-- Que devuelva lo que decidió en los tres primeros pasos (cada página con su
-  clase, su nombre y su carpeta, y si se crea, se cambia, se mueve o se borra),
-  qué ha cambiado en cada fichero y qué ADR son nuevos, se han reescrito o se
-  han quitado.
-
-### Al volver
-
-Hacer lo que el subagente haya dicho que había que cambiar fuera de la wiki, y
-repasar el `git diff` de `<wiki>/` entero: que las páginas no se contradigan
-entre sí ni con el código, que `index.md` tenga todas las páginas con su
-`description`, que los ADR se citen con su número y que no haya enlaces rotos
-ni menciones a `<planes>/`.
-
-**Si el plan tiene fases o se aplica por partes** (varias sesiones o commits),
-cada una actualiza así la documentación de lo que deja hecho: no se espera al
-final. Con fases, un subagente por fase, al que se le dice cuál se ha aplicado
-y que no documente lo de las siguientes.
-Si el subagente no ha cambiado nada, se dice en el resumen.
+Si el proyecto tiene `<wiki>/`, se actualiza al final del plan, o de cada fase,
+como una tarea más: es su último check. Si el plan o una fase no lo trae (no
+tiene checks o es anterior), actualízala igual al acabar, con el skill
+`k-wiki`.
 
 ## 5. Al terminar
 

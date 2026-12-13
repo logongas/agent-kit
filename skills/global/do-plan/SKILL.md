@@ -294,6 +294,8 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   hacer, sobre qué y cómo se sabe que está hecho. Si necesita más detalle que
   una línea, se pone debajo, sangrado, o en un anexo enlazado. Los checks se
   escriben siempre sin marcar.
+- **La wiki es una tarea más** (si el proyecto tiene `<wiki>/`): la última
+  tarea con check del plan, o de cada fase, es siempre actualizar la wiki.
 - **Fases**, si las tareas son muchas: las partes de un plan con checks (ver
   «Fases»).
 - **Cabecera YAML**: todo plan y todo anexo empieza por esta cabecera, con el
@@ -393,14 +395,14 @@ Una fase es una parte de un plan que tiene tareas con check: `tareas.md` →
   tareas se agrupan de otra forma. Una fase solo depende de las anteriores.
 - **El fichero de cada fase**: su cabecera YAML (solo `description`), el título
   `# Fase n · nombre`, una o dos frases con lo que deja hecho y sus tareas con
-  check, en orden. Su **última tarea** es comprobar que todo funciona, diciendo
-  cómo (las órdenes de compilar y probar, lo que haya que mirar).
+  check, en orden. Su **penúltima tarea** es comprobar que todo funciona, diciendo
+  cómo (las órdenes de compilar y probar, lo que haya que mirar), y la
+  última, actualizar la wiki.
 - **El plan original** se queda con el esqueleto y, en el cuerpo, la lista
   numerada de fases, cada una con su enlace y lo que deja hecho. No tiene
   checks: están todos en las fases y no se repiten.
 - **Documentación**: la sección del plan original dice qué hay que actualizar
-  al acabar cada fase. No es una tarea con check: de la wiki se encarga
-  `/do-plan-aplicar`.
+  al acabar cada fase.
 - **Repartir un plan ya guardado**: si se pide, sus checks se mueven a las
   fases tal como estén (los marcados siguen marcados) y el original queda como
   se acaba de decir.
