@@ -1284,6 +1284,240 @@ class ConfigKitTest(Base):
         self.assertNoExiste(self.proj / ".claude")
 
 
+class ComandoAgentProgress:
+    """Ayudas para probar el comando agent-progress del instalador con el venv y pip simulados:
+    nunca se crea un venv de verdad ni se va a la red."""
+
+    @property
+    def venv(self):
+        return self.xdg / "agent-progress" / "venv"
+
+    def python_venv(self, subcarpeta="bin"):
+        return self.venv / subcarpeta / ("python.exe" if subcarpeta == "Scripts" else "python")
+
+    def kit_con_agent_progress(self, kit=None, requisitos=True):
+        """El kit falso con el lanzador de agent-progress (sin él, el instalador no hace nada) y,
+        si se pide, su requirements.txt (sin él, no prepara el venv)."""
+        kit = kit or self.kit
+        escribir(kit / "agent-progress" / "bin" / "agent-progress", "#!/bin/sh\n", True)
+        if requisitos:
+            escribir(kit / "agent-progress" / "requirements.txt", "rich\n")
+        return kit
+
+    def poner_venv(self, rich=True, subcarpeta="bin"):
+        """Un venv ya hecho: su python «importa rich» si el fichero dice rich."""
+        escribir(self.python_venv(subcarpeta), "rich" if rich else "roto")
+
+    def simular_venv(self, mod, resultado=True, subcarpeta="bin"):
+        """Parches para en_proceso / windows: crear_venv_agent_progress (venv + pip) deja un python
+        falso y devuelve resultado, y ejecutar contesta a «import rich» según el python falso.
+        Anota en self.creados cada (venv, requisitos) con que se crea."""
+        self.creados = []
+        original = mod.ejecutar
+
+        def crear(venv, requisitos):
+            self.creados.append((Path(venv), Path(requisitos)))
+            shutil.rmtree(str(venv), ignore_errors=True)  # como venv --clear
+            escribir(self.python_venv(subcarpeta), "rich" if resultado else "roto")
+            return resultado
+
+        def ejecutar(cmd, **kw):
+            if str(cmd[0]).startswith(str(self.venv)):
+                self.assertEqual(list(cmd[1:]), ["-c", "import rich"])
+                return (0 if Path(cmd[0]).read_text() == "rich" else 1), ""
+            return original(cmd, **kw)
+
+        return {
+            "crear_venv_agent_progress": {"side_effect": crear},
+            "ejecutar": {"side_effect": ejecutar},
+        }
+
+
+class AgentProgressTest(ComandoAgentProgress, Base):
+    def setUp(self):
+        super().setUp()
+        self.bin = self.home / ".local" / "bin"
+        self.kit_con_agent_progress()
+
+    def instalar(self, *argv, resultado=True, **kw):
+        """main() en el mismo proceso, sin terminal ni red y con el venv simulado."""
+        mod = self.cargar()
+        parches = self.simular_venv(mod, resultado)
+        parches["ultima_version"] = {"side_effect": AssertionError("no debe ir a la red")}
+        parches["descargar_engine"] = {"side_effect": AssertionError("no debe ir a la red")}
+        codigo, out, err = self.en_proceso(list(argv), tty=False, mod=mod, **parches, **kw)
+        self.assertEqual(codigo, 0, err)
+        return out, err
+
+    # El enlace
+
+    def test_el_enlace_se_crea_siempre_tambien_con_solo_global(self):
+        lanzador = self.kit / "agent-progress" / "bin" / "agent-progress"
+        self.kit_con_agent_progress(requisitos=False)  # sin requirements.txt no hay venv que preparar
+        r = self.lanzar("--solo-global")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEnlace(self.bin / "agent-progress", lanzador)
+        self.assertIn("+ agent-progress enlazado en %s" % self.bin, r.stdout)
+        self.assertNoExiste(self.bin / "agent-progress.cmd")  # el .cmd es solo de Windows
+        # Con un proyecto también, y una segunda vez no repite nada
+        r = self.lanzar("--grupos", "java", "--no-config")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEnlace(self.bin / "agent-progress", lanzador)
+        self.assertNotIn("agent-progress", r.stdout)
+        self.assertEqual(r.stderr, "")
+
+    def test_el_enlace_se_crea_sin_terminal_ni_config(self):
+        self.instalar("--solo-global")
+        self.assertEnlace(self.bin / "agent-progress", self.kit / "agent-progress" / "bin" / "agent-progress")
+
+    def test_un_enlace_a_otro_sitio_se_rehace(self):
+        self.bin.mkdir(parents=True)
+        os.symlink(str(self.base / "otro"), str(self.bin / "agent-progress"))
+        self.instalar("--solo-global")
+        self.assertEnlace(self.bin / "agent-progress", self.kit / "agent-progress" / "bin" / "agent-progress")
+
+    def test_un_fichero_real_en_su_sitio_se_deja_y_se_avisa(self):
+        self.kit_con_agent_progress(requisitos=False)
+        propio = escribir(self.bin / "agent-progress", "#!/bin/sh\necho mio\n", True)
+        r = self.lanzar("--solo-global")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(propio.read_text(), "#!/bin/sh\necho mio\n")
+        self.assertFalse(propio.is_symlink())
+        self.assertIn("agent-progress existe y no es un enlace", r.stderr)
+
+    def test_sin_el_lanzador_en_el_kit_no_hace_nada(self):
+        (self.kit / "agent-progress" / "bin" / "agent-progress").unlink()
+        self.instalar("--solo-global")
+        self.assertNoExiste(self.bin / "agent-progress")
+        self.assertEqual(self.creados, [])
+        self.assertNoExiste(self.venv)
+
+    # El venv
+
+    def test_el_venv_se_crea_si_falta(self):
+        out, _ = self.instalar("--solo-global")
+        self.assertEqual(self.creados, [(self.venv, self.kit / "agent-progress" / "requirements.txt")])
+        self.assertTrue(self.python_venv().is_file())
+        self.assertIn("entorno con Rich creado", out)
+
+    def test_el_venv_respeta_xdg_data_home(self):
+        otro = self.base / "otros-datos"
+        mod = self.cargar()
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(otro)}):
+            self.assertEqual(mod.ruta_venv_agent_progress(), otro / "agent-progress" / "venv")
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": "", "HOME": str(self.home)}):
+            self.assertEqual(mod.ruta_venv_agent_progress(), self.home / ".local" / "share" / "agent-progress" / "venv")
+
+    def test_el_venv_se_rehace_si_no_importa_rich(self):
+        self.poner_venv(rich=False)
+        out, _ = self.instalar("--solo-global")
+        self.assertEqual(len(self.creados), 1)
+        self.assertEqual(self.python_venv().read_text(), "rich")
+        self.assertIn("entorno con Rich creado", out)
+
+    def test_un_venv_sin_python_se_rehace(self):
+        (self.venv / "bin").mkdir(parents=True)  # un venv a medias, sin python
+        self.instalar("--solo-global")
+        self.assertEqual(len(self.creados), 1)
+        self.assertTrue(self.python_venv().is_file())
+
+    def test_un_venv_con_rich_no_se_toca(self):
+        self.poner_venv(rich=True)
+        out, err = self.instalar("--solo-global")
+        self.assertEqual(self.creados, [])
+        self.assertEqual(self.python_venv().read_text(), "rich")
+        self.assertNotIn("entorno con Rich", out)
+        self.assertEqual(err, "")
+
+    def test_una_segunda_vez_no_vuelve_a_crear_el_venv(self):
+        self.instalar("--solo-global")
+        self.assertEqual(len(self.creados), 1)
+        out, err = self.instalar("--solo-global")
+        self.assertEqual(self.creados, [])
+        self.assertNotIn("agent-progress", out)
+        self.assertEqual(err, "")
+
+    def test_sin_requirements_no_se_prepara_el_venv(self):
+        (self.kit / "agent-progress" / "requirements.txt").unlink()
+        self.instalar("--solo-global")
+        self.assertEqual(self.creados, [])
+        self.assertNoExiste(self.venv)
+        self.assertEnlace(self.bin / "agent-progress", self.kit / "agent-progress" / "bin" / "agent-progress")
+
+    def test_si_pip_falla_avisa_no_deja_venv_a_medias_y_sigue(self):
+        self.poner_venv(rich=False)
+        out, err = self.instalar("--solo-global", resultado=False)  # el venv a medias lo deja la simulación
+        self.assertEqual(len(self.creados), 1)
+        self.assertNoExiste(self.venv)
+        self.assertIn("no se pudo crear el entorno con Rich", err)
+        self.assertIn("python3-venv", err)
+        self.assertNotIn("entorno con Rich creado", out)
+        # El resto del instalador sigue: el comando y los globales
+        self.assertEnlace(self.bin / "agent-progress", self.kit / "agent-progress" / "bin" / "agent-progress")
+        self.assertEnlace(
+            self.home / ".claude" / "skills" / "s-global-1", self.kit / "skills" / "global" / "s-global-1"
+        )
+        self.assertTrue((self.bin / "agent-kit-install.sh").is_symlink())
+
+    def test_tras_un_fallo_la_siguiente_vez_lo_vuelve_a_intentar(self):
+        self.instalar("--solo-global", resultado=False)
+        self.assertNoExiste(self.venv)
+        out, err = self.instalar("--solo-global")
+        self.assertEqual(len(self.creados), 1)
+        self.assertTrue(self.python_venv().is_file())
+        self.assertEqual(err, "")
+
+    # Las órdenes de crear_venv_agent_progress (todas las llamadas a python y pip)
+
+    def ordenes_de_crear(self, falla=None):
+        """Lanza crear_venv_agent_progress con ejecutar simulado. falla: 'venv' o 'pip'.
+        Devuelve (resultado, órdenes lanzadas)."""
+        mod = self.cargar()
+        requisitos = self.kit / "agent-progress" / "requirements.txt"
+        ordenes = []
+
+        def ejecutar(cmd, **kw):
+            ordenes.append(list(cmd))
+            if "venv" in cmd:
+                escribir(self.python_venv(), "rich")
+                return (1 if falla == "venv" else 0), ""
+            return (1 if falla == "pip" else 0), ""
+
+        with mock.patch.object(mod, "ejecutar", side_effect=ejecutar):
+            resultado = mod.crear_venv_agent_progress(self.venv, requisitos)
+        return resultado, ordenes
+
+    def test_crear_el_venv_lanza_venv_clear_y_pip_install_de_los_requisitos(self):
+        resultado, ordenes = self.ordenes_de_crear()
+        self.assertTrue(resultado)
+        self.assertEqual(
+            ordenes,
+            [
+                [sys.executable, "-m", "venv", "--clear", str(self.venv)],
+                [
+                    str(self.python_venv()),
+                    "-m",
+                    "pip",
+                    "install",
+                    "--quiet",
+                    "--disable-pip-version-check",
+                    "-r",
+                    str(self.kit / "agent-progress" / "requirements.txt"),
+                ],
+            ],
+        )
+
+    def test_si_falla_pip_crear_el_venv_devuelve_false(self):
+        resultado, ordenes = self.ordenes_de_crear(falla="pip")
+        self.assertFalse(resultado)
+        self.assertEqual(len(ordenes), 2)
+
+    def test_si_falla_venv_no_se_lanza_pip(self):
+        resultado, ordenes = self.ordenes_de_crear(falla="venv")
+        self.assertFalse(resultado)
+        self.assertEqual(len(ordenes), 1)
+
+
 class RegistroFalso:
     """winreg falso: un dict con los valores de HKCU\\Environment (nombre -> (valor, tipo))."""
 
@@ -1325,7 +1559,7 @@ def os_path_como(**cambios):
         yield
 
 
-class WindowsTest(Base):
+class WindowsTest(ComandoAgentProgress, Base):
     """Windows simulado en Linux: es_windows() → True, un winreg falso, ctypes.windll falso y
     os.symlink que falla (Modo de desarrollador). HOME, kit y proyecto, temporales."""
 
@@ -1432,6 +1666,77 @@ class WindowsTest(Base):
         self.assertEqual(self.leer_cmd("human-markdown.cmd"), ajeno)
         self.assertIn("agent-kit-install.cmd existe y no es de agent-kit", err)
         self.assertIn("human-markdown.cmd existe y no es de agent-kit", err)
+
+    def test_cmd_de_agent_progress_con_crlf_la_ruta_del_kit_y_la_del_venv(self):
+        self.kit_con_agent_progress()
+        mod = self.cargar()
+        self.ok(["--solo-global"], mod=mod, **self.simular_venv(mod, subcarpeta="Scripts"))
+        venv_python = ntpath.join(str(self.venv), "Scripts", "python.exe")  # como el instalador
+        esperado = (
+            "@echo off\r\n"
+            'set "PY=%s"\r\n'
+            'if exist "%%PY%%" goto run\r\n'
+            'set "PY="\r\n'
+            'for %%%%P in (python3 python py) do if not defined PY %%%%P -c "import rich" >nul 2>&1 && set "PY=%%%%P"\r\n'
+            "if not defined PY echo agent-progress: falta Rich: lanza agent-kit-install 1>&2 & exit /b 1\r\n"
+            ":run\r\n"
+            '"%%PY%%" -B "%s" %%*\r\n' % (venv_python, self.ruta_cmd(self.kit, "agent-progress", "progreso.py"))
+        )
+        datos = self.leer_cmd("agent-progress.cmd")
+        self.assertEqual(datos, esperado.encode("utf-8"))
+        self.assertNotIn(b"\n", datos.replace(b"\r\n", b""))  # ningún LF suelto
+        self.assertIn(b"\\agent-progress\\progreso.py", datos)
+        self.assertIn(b"\\Scripts\\python.exe", datos)
+
+    def test_agent_progress_enlaza_para_git_bash_y_crea_el_cmd_sin_con(self):
+        self.kit_con_agent_progress(requisitos=False)
+        self.ok(["--solo-global"])
+        self.assertEnlace(self.bin / "agent-progress", self.kit / "agent-progress" / "bin" / "agent-progress")
+        self.assertTrue((self.bin / "agent-progress.cmd").is_file())
+
+    def test_el_porcentaje_de_la_ruta_del_kit_se_escribe_doble_en_el_cmd_de_agent_progress(self):
+        kit = self.crear_kit(self.base / "kit%1")
+        self.preparar_kit(kit)
+        self.kit_con_agent_progress(kit, requisitos=False)
+        self.ok(["--solo-global"], mod=self.cargar(kit))
+        datos = self.leer_cmd("agent-progress.cmd").decode("utf-8")
+        self.assertIn(self.ruta_cmd(kit, "agent-progress", "progreso.py").replace("%", "%%"), datos)
+        self.assertNotIn("kit%1", datos)
+
+    def test_el_cmd_de_agent_progress_con_la_ruta_de_otro_kit_se_rehace_y_el_igual_no_se_toca(self):
+        self.kit_con_agent_progress(requisitos=False)
+        self.ok(["--solo-global"])
+        cmd = self.bin / "agent-progress.cmd"
+        bueno = cmd.read_bytes()
+        cmd.write_bytes(b'@echo off\r\n"python" -B "C:\\viejo\\agent-progress\\progreso.py" %*\r\n')
+        out, _ = self.ok(["--solo-global"])
+        self.assertEqual(cmd.read_bytes(), bueno)
+        self.assertIn("~ agent-progress.cmd", out)
+        out, _ = self.ok(["--solo-global"])
+        self.assertNotIn("agent-progress.cmd", out)
+
+    def test_un_agent_progress_cmd_ajeno_se_respeta_y_se_avisa(self):
+        self.kit_con_agent_progress(requisitos=False)
+        self.bin.mkdir(parents=True)
+        ajeno = b"@echo off\r\necho mio\r\n"
+        (self.bin / "agent-progress.cmd").write_bytes(ajeno)
+        _, err = self.ok(["--solo-global"])
+        self.assertEqual(self.leer_cmd("agent-progress.cmd"), ajeno)
+        self.assertIn("agent-progress.cmd existe y no es de agent-kit", err)
+        # el enlace para Git Bash y el resto siguen
+        self.assertEnlace(self.bin / "agent-progress", self.kit / "agent-progress" / "bin" / "agent-progress")
+        self.assertTrue((self.bin / "agent-kit-install.cmd").is_file())
+
+    def test_el_venv_de_windows_esta_en_scripts_python_exe(self):
+        self.kit_con_agent_progress()
+        self.poner_venv(rich=True, subcarpeta="Scripts")
+        mod = self.cargar()
+        self.ok(["--solo-global"], mod=mod, **self.simular_venv(mod, subcarpeta="Scripts"))
+        self.assertEqual(self.creados, [])  # ya estaba bien: no se toca
+        self.poner_venv(rich=False, subcarpeta="Scripts")
+        mod = self.cargar()
+        self.ok(["--solo-global"], mod=mod, **self.simular_venv(mod, subcarpeta="Scripts"))
+        self.assertEqual(len(self.creados), 1)  # no importaba Rich: se rehace
 
     # Aplicación «ya instalada»
 

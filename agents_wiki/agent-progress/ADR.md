@@ -1,0 +1,43 @@
+---
+description: Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, y por qué de herdr solo queda --panel (que se pasa en la orden de la ventana), y qué se descartó en cada caso.
+---
+
+# Decisiones de agent-progress
+
+Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza. Cómo está hecho lo que deciden está en
+[arquitectura.md](arquitectura.md).
+
+## ADR-01 · agent-progress es un comando del kit en el PATH, fuera del skill
+
+**Contexto:** la app vivía dentro del skill `do-agent-progress` y solo se abría con unos lanzadores del propio skill (uno de bash y otro de PowerShell, con la lógica de la ventana y de Rich), así que no se podía lanzar a mano desde cualquier carpeta y el skill llevaba código que no era suyo.
+**Decisión:** el código está en `/agent-progress/` y el instalador deja el comando `agent-progress` en `~/.local/bin` (un enlace a `agent-progress/bin/agent-progress` y, en Windows, además `agent-progress.cmd`). El skill solo elige el plan y lanza `agent-progress <plan>`.
+**Alternativas descartadas:** dejar la app en el skill con sus lanzadores (no hay comando y el skill tiene lógica); que el skill abra la ventana y el comando solo pinte (el skill vuelve a tener código); meter el código en un paquete Python (`agent_progress/`, `python -m`), que obligaría a cambiar los imports sin necesidad.
+**Consecuencias:** el skill depende de que el instalador haya dejado el comando; si no está, dice que se lance `agent-kit-install.sh`.
+
+## ADR-02 · El comando siempre abre una ventana nueva, y la abre Python
+
+**Contexto:** Claude no puede enseñar una app de pantalla completa en su herramienta Bash, así que hay que abrirla fuera, y la lógica de abrir la ventana estaba duplicada en bash y en PowerShell.
+**Decisión:** `agent-progress <plan>` abre siempre una ventana nueva desde `ventana.py` (Linux: `x-terminal-emulator`; Windows: `wt.exe -w new` o una consola nueva) y comprueba que la app arranca con un fichero que la app crea cuando ya está pintando, sin `pgrep` ni PowerShell. `--en-esta-terminal` la ejecuta en la terminal actual; sin entorno gráfico se hace eso solo, y sin terminal (la entrada o la salida no son una tty) se da un error con la orden a mano.
+**Alternativas descartadas:** ejecutar por defecto en la terminal actual con una opción `--ventana` (se prefirió que el uso normal sea abrir la ventana); mantener dos lanzadores, bash y PowerShell, con la misma lógica (dos códigos que mantener iguales); probar una lista de terminales de Linux (gnome-terminal, konsole, kitty…: cada una pasa los argumentos a su manera y hay que probarlas todas); detectar el arranque con `pgrep` en Linux y `Get-CimInstance` en Windows (dos códigos y dependen del sistema); hacer oculta `--en-esta-terminal` (se documenta, porque es útil a quien lo quiera en su terminal).
+**Consecuencias:** en Linux sin `x-terminal-emulator` (fuera de Debian y Ubuntu) no hay ventana y se cae a la terminal actual; los lanzadores solo eligen python; las funciones que construyen las órdenes son puras y se prueban sin abrir ventanas.
+
+## ADR-03 · Rich va en un venv que crea el instalador, solo si falta o está roto
+
+**Contexto:** Rich es la única dependencia que no trae Python y antes la instalaba el lanzador la primera vez que se usaba.
+**Decisión:** `agent-kit-install` crea `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` con `pip install -r agent-progress/requirements.txt` cuando falta o su python no importa Rich; si no, no hace nada. Si falla, avisa y sigue. El comando nunca instala: usa el venv o, si no hay, un python del sistema con Rich, y si no, pide lanzar el instalador.
+**Alternativas descartadas:** copiar Rich y sus dependencias en el repositorio (código de terceros que actualizar a mano); que lo cree el comando la primera vez (lo que se quería era que lo preparase el instalador); `pip install -U` en cada ejecución (red y tiempo en cada `git pull`, porque el instalador corre en el hook `post-merge`).
+**Consecuencias:** en Debian y Ubuntu hace falta `python3-venv`; Rich no se actualiza solo (se borra el venv y se relanza el instalador).
+
+## ADR-04 · agent-progress se instala siempre, no es una aplicación opcional
+
+**Contexto:** las apps del kit como human-markdown solo se instalan con `--con-*` o si están en `agents.config.json`.
+**Decisión:** el comando y su venv se instalan en cada ejecución del instalador, también con `--solo-global`, sin opción ni entrada en el config.
+**Alternativas descartadas:** `--con-agent-progress` como una aplicación más (el skill global `do-agent-progress` está siempre instalado y se quedaría sin comando que lanzar).
+**Consecuencias:** cada máquina con el kit tiene el comando y su venv.
+
+## ADR-05 · De herdr solo se usa `--panel`, y se toma solo de `HERDR_PANE_ID`
+
+**Contexto:** los lanzadores sabían abrir agent-progress en un panel de herdr (`--herdr`) y pasar a la app el panel del agente para avisar si está bloqueado.
+**Decisión:** el comando solo tiene `--panel`; si no se da y existe `HERDR_PANE_ID`, se usa ese, y a la ventana nueva se le pasan en su orden el panel y, si están definidas, `HERDR_SOCKET_PATH` y `HERDR_BIN_PATH`, porque algunas terminales no heredan el entorno. Las variables van como opciones de la app (la oculta `--variable CLAVE=VALOR`, que `progreso.py` copia a su entorno), el mismo mecanismo en Linux y en Windows.
+**Alternativas descartadas:** mantener `--herdr` para abrir un panel (no se quiere); que el skill pase `--panel $HERDR_PANE_ID` (el skill tendría que saber de herdr); quitar herdr del todo (se pierde el aviso de agente bloqueado); pasar las variables con `env` en la orden de Linux (en Windows `wt.exe` puede no heredar el entorno y habría dos mecanismos).
+**Consecuencias:** dentro de herdr agent-progress se abre en una ventana aparte, no en un panel.

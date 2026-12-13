@@ -5,8 +5,9 @@ grupos (`global/`, `java/`, `angular/`…), `templates/` con las plantillas que 
 proyectos, `bin/` con el instalador (`agent-kit-install.py`, en Python, y sus lanzadores
 `agent-kit-install.sh` y `agent-kit-install.ps1`), `software-factory/` con la Software
 Factory en Go, `human-markdown/` con human-markdown, la app del skill global `k-human-markdown`,
-`agent-sandbox/` con agent-sandbox, que lanza un prompt a Claude Code o a OpenCode en una VM aislada de sbx (en Python), y
-`github/` con órdenes de bash para trabajar con los issues y los kanban de GitHub sobre `gh api`.
+`agent-sandbox/` con agent-sandbox, que lanza un prompt a Claude Code o a OpenCode en una VM aislada de sbx (en Python),
+`github/` con órdenes de bash para trabajar con los issues y los kanban de GitHub sobre `gh api`, y
+`agent-progress/` con agent-progress, la app de barras de progreso de los planes (en Python con Rich).
 
 La wiki documenta lo que no se ve en el código: por qué es así, qué se descartó y cómo se trabaja.
 
@@ -165,3 +166,11 @@ github/ son órdenes de bash genéricas para trabajar con GitHub desde un script
 - [Pruebas de github/](github/pruebas.md) — Cómo se prueba github/ - sin red con python3 -m unittest discover -s github/tests (el gh falso con sus reglas, su registro de llamadas y su jq de verdad, el driver de common.sh y qué cubre cada fichero de tests, con las clases base de columnas y de tarjetas) y contra GitHub de verdad con tests/e2e.sh (qué necesita, cómo se lanza, qué crea y cómo se limpia).
 - [Glosario de github/](github/glosario.md) — Las palabras de github/ con un sentido propio (columna, issue status, kanban, tarjeta) y qué significan
 - [Decisiones de github](github/ADR.md) — Por qué las órdenes de github/ van sobre gh api con el token en GH_TOKEN (y no sobre gh issue, gh project ni curl), por qué son genéricas y no saben nada de quien las llama, por qué cada cambio de columnas manda a GitHub la lista entera con el id de las que se conservan, por qué create de un kanban hace cada paso por separado y deja el proyecto si uno falla y por qué una tarjeta es solo un issue del repositorio (lo demás del proyecto no se enseña ni se toca), y qué se descartó en cada caso.
+
+## agent-progress
+
+agent-progress es el comando `agent-progress <tareas.md>`, que enseña en una ventana de terminal el progreso de un plan: una barra del plan entero y una de cada fase, con las tareas hechas, las fallidas y la que toca ahora, el tiempo que lleva y un aviso si el agente de herdr que lo aplica está bloqueado o parado. Se actualiza sola y se sale con `q`. Siempre abre una ventana nueva (la abre `ventana.py`, en Python, con el mismo código en Linux y en Windows) y vuelve en cuanto la app ha arrancado; con `--en-esta-terminal` se ejecuta en la terminal actual. Rich va en un venv que crea `agent-kit-install` solo si falta, y el instalador deja el comando siempre, también con `--solo-global`. El skill global `do-agent-progress` solo elige el plan y lanza el comando. Su código está en [`/agent-progress/`](/agent-progress/README.md) y estas páginas cuentan cómo está hecho, cómo se prueba y por qué es así.
+
+- [Arquitectura de agent-progress](agent-progress/arquitectura.md) — Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress), la carpeta /agent-progress/ y sus módulos, el flujo del fichero de tareas a la pantalla, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, --en-esta-terminal y la caída a la terminal actual, herdr (--panel, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (bin/agent-progress y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
+- [Pruebas de agent-progress](agent-progress/pruebas.md) — Cómo se prueba agent-progress - con python3 -m unittest discover -s agent-progress/tests, sin abrir ventanas ni usar Rich (qué se sustituye y qué cubre test_ventana.py y test_extraer.py) - y qué cubren los tests del instalador sobre su enlace, su .cmd de Windows y su venv (AgentProgressTest y WindowsTest de bin/test_agent_kit_install.py), con pip y venv simulados y sin red.
+- [Decisiones de agent-progress](agent-progress/ADR.md) — Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, y por qué de herdr solo queda --panel (que se pasa en la orden de la ventana), y qué se descartó en cada caso.

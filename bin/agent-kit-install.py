@@ -797,6 +797,21 @@ def cmd_human_markdown():
     ]
 
 
+def cmd_agent_progress():
+    """agent-progress.cmd: lanza progreso.py del kit con el python del venv (su ruta, absoluta);
+    si no existe, con el primero de python3, python o py que importe rich; si no, error."""
+    return [
+        "@echo off",
+        'set "PY=%s"' % ntpath.join(str(ruta_venv_agent_progress()), "Scripts", "python.exe").replace("%", "%%"),
+        'if exist "%PY%" goto run',
+        'set "PY="',
+        'for %%P in (python3 python py) do if not defined PY %%P -c "import rich" >nul 2>&1 && set "PY=%%P"',
+        "if not defined PY echo agent-progress: falta Rich: lanza agent-kit-install 1>&2 & exit /b 1",
+        ":run",
+        '"%%PY%%" -B "%s" %%*' % ruta_cmd("agent-progress", "progreso.py"),
+    ]
+
+
 def cmd_del_kit(ruta):
     """¿Existe ese .cmd y nombra al kit?"""
     ruta = Path(ruta)
@@ -950,6 +965,80 @@ def instalar_comando_propio():
             "a",
         )
         info("  + %s añadido al PATH en %s (abre una terminal nueva)" % (bin_dir, rc))
+
+
+# ---------- agent-progress ----------
+
+
+def ruta_venv_agent_progress():
+    """El venv con Rich de agent-progress: ${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv."""
+    return datos_usuario() / "agent-progress" / "venv"
+
+
+def python_del_venv(venv):
+    """El python de un venv (bin/python, o Scripts/python.exe en Windows), o None si no está."""
+    for p in (Path(venv) / "bin" / "python", Path(venv) / "Scripts" / "python.exe"):
+        if p.is_file():
+            return p
+    return None
+
+
+def venv_con_rich(venv):
+    """¿Tiene el venv un python que importa rich?"""
+    py = python_del_venv(venv)
+    if py is None:
+        return False
+    codigo, _ = ejecutar([str(py), "-c", "import rich"])
+    return codigo == 0
+
+
+def crear_venv_agent_progress(venv, requisitos):
+    """Crea el venv (con --clear, así que rehace uno roto) e instala en él los requisitos.
+    Aquí están todas las llamadas a python y pip. Devuelve True si ha ido bien."""
+    codigo, _ = ejecutar([sys.executable, "-m", "venv", "--clear", str(venv)])
+    if codigo != 0:
+        return False
+    py = python_del_venv(venv)
+    if py is None:
+        return False
+    codigo, _ = ejecutar(
+        [str(py), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", str(requisitos)]
+    )
+    return codigo == 0
+
+
+def preparar_venv_agent_progress():
+    """Deja el venv con Rich de agent-progress. Si ya existe y su python importa rich no hace nada
+    (no necesita red); si falta o está roto lo crea. Si falla borra el venv a medias, avisa y sigue."""
+    requisitos = KIT / "agent-progress" / "requirements.txt"
+    venv = ruta_venv_agent_progress()
+    if not requisitos.is_file() or venv_con_rich(venv):
+        return
+    info("  agent-progress: creando el entorno con Rich en %s" % venv)
+    if crear_venv_agent_progress(venv, requisitos):
+        info("  + agent-progress: entorno con Rich creado")
+        return
+    shutil.rmtree(str(venv), ignore_errors=True)
+    aviso(
+        "  agent-progress: no se pudo crear el entorno con Rich en %s (falta red, o en Debian y "
+        "Ubuntu falta el paquete python3-venv: apt install python3-venv): vuelve a lanzar esto" % venv
+    )
+
+
+def instalar_agent_progress():
+    """Siempre (no es una aplicación opcional): el comando agent-progress (enlace en ~/.local/bin a
+    agent-progress/bin/agent-progress y, en Windows, el .cmd) y el venv con Rich."""
+    lanzador = KIT / "agent-progress" / "bin" / "agent-progress"
+    if not lanzador.is_file():
+        return
+    enlazar_lanzador("agent-progress", lanzador, "")
+    if es_windows():
+        escribir_cmd(
+            home() / ".local" / "bin" / "agent-progress.cmd",
+            cmd_agent_progress(),
+            "agent-progress\\progreso.py",
+        )
+    preparar_venv_agent_progress()
 
 
 # ---------- proyecto ----------
@@ -1364,6 +1453,7 @@ def ejecutar_instalacion(args):
 
     instalar_hook_post_merge()
     instalar_comando_propio()
+    instalar_agent_progress()
 
     # Sin proyecto (--solo-global, $HOME, el kit) no se lee ni se escribe ningún config: solo
     # cuentan --con-* y las aplicaciones ya instaladas.

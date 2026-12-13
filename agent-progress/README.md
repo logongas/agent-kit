@@ -1,0 +1,153 @@
+# agent-progress
+
+Barras de progreso a partir de los checks de ficheros markdown enlazados.
+Necesita Python 3.8 o posterior y Rich (`requirements.txt`).
+
+![agent-progress con un plan al 60 %: una barra del plan, otra por cada fase, la tarea actual y el estado del agente](screenshot.png)
+
+## El comando
+
+```bash
+agent-progress [--refresco SEGUNDOS] [--panel ID] [--en-esta-terminal] ruta/tareas.md
+```
+
+`agent-progress` **abre siempre una ventana de terminal nueva** y vuelve en cuanto la app ha
+arrancado en ella. Se sale de la ventana con `q`. El skill global
+[`do-agent-progress`](../skills/global/do-agent-progress/SKILL.md) solo elige el plan y lanza este comando.
+
+Opciones:
+
+- `--refresco SEGUNDOS`: cada cuánto se actualiza (por defecto 10).
+- `--panel ID`: panel de herdr del agente, para avisar si necesita atención. Si no se da y existe
+  `HERDR_PANE_ID`, se usa ese.
+- `--en-esta-terminal`: lo ejecuta en la terminal actual en vez de abrir una ventana. Es lo que ejecuta
+  la ventana nueva, y lo que se hace solo si no hay entorno gráfico.
+
+Cómo abre la ventana (`ventana.py`, el mismo código en los dos sistemas):
+
+- **Linux:** con `DISPLAY` o `WAYLAND_DISPLAY` y `x-terminal-emulator` en el PATH (Debian y Ubuntu),
+  `x-terminal-emulator -T agent-progress -e …` en una sesión nueva. Fuera de eso (sin entorno gráfico o
+  sin `x-terminal-emulator`) se ejecuta en la terminal actual.
+- **Windows:** con `wt.exe`, `wt.exe -w new new-tab --title agent-progress …`; sin `wt.exe`, una consola
+  nueva.
+- Comprueba que la app ha arrancado y sigue viva (hasta unos 6 s); si no, da un error con la orden para
+  lanzarlo a mano.
+- Si no puede abrir ventana y tampoco hay terminal (la entrada o la salida no son una tty, como cuando lo
+  lanza Claude con su herramienta Bash), da un error con la orden `--en-esta-terminal` para lanzarlo a mano.
+- Si la app falla dentro de la ventana, espera a que pulses Intro para que se pueda leer el error.
+- La ruta del plan se pasa a la ventana en absoluta. Si dentro de herdr existen `HERDR_SOCKET_PATH` y
+  `HERDR_BIN_PATH`, también se le pasan en la orden, porque algunas terminales no heredan el entorno.
+
+## Instalación
+
+La deja `agent-kit-install.sh` (ver [`INSTALACION.md`](../INSTALACION.md)), siempre, también con
+`--solo-global`:
+
+- **El comando:** un enlace `~/.local/bin/agent-progress` a `bin/agent-progress`. En Windows, además,
+  `%USERPROFILE%\.local\bin\agent-progress.cmd` (sin escribir extensión lo encuentran PowerShell y cmd) y
+  el enlace para Git Bash.
+- **Rich:** el instalador crea el venv `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` con
+  `requirements.txt`, solo si falta o su python no importa Rich. Si falla (sin red, o en Debian y Ubuntu
+  falta `python3-venv`), avisa y sigue. Para ponerlo al día, borra el venv y lanza el instalador.
+- **Los lanzadores** (`bin/agent-progress` en bash y el `.cmd` de Windows) solo eligen python y ejecutan
+  `progreso.py`; nunca instalan nada. Usan el python del venv; si no hay venv, el primero de `python3`,
+  `python` o `py` que importe Rich; si ninguno, dan el error «falta Rich: lanza agent-kit-install.sh».
+
+## Desde el código
+
+(En Windows, `python` o `py` en vez de `python3`.) Es lo mismo que el comando, con el python que tenga Rich:
+
+```bash
+python3 progreso.py ruta/tareas.md                  # abre una ventana nueva y vuelve
+python3 progreso.py --refresco 3 ruta/tareas.md     # refresca cada 3 s
+python3 progreso.py --panel wZ:p1 ruta/tareas.md    # vigila además al agente
+python3 progreso.py --en-esta-terminal ruta/tareas.md   # en esta terminal
+```
+
+Hay un plan de prueba de tres fases en `example/` (`example/tareas.md`).
+
+## Pruebas
+
+```bash
+python3 -m unittest discover -s agent-progress/tests
+```
+
+Sin abrir ventanas: sustituyen `subprocess`, `shutil.which` y el entorno. `tests/test_ventana.py` cubre
+la orden que construye `ventana.py` en Linux (con y sin herdr) y en Windows (con y sin `wt.exe`), cuándo
+se elige ventana, terminal actual o error, y que `HERDR_PANE_ID` da `--panel` y un `--panel` explícito
+manda. `tests/test_extraer.py` cubre `extraer.py` sobre `example/` (totales, fases y tarea actual). Los
+tests del instalador (enlace, venv y `.cmd`) están en `bin/test_agent_kit_install.py`.
+
+## Aviso del agente (herdr)
+
+Con `--panel` se pregunta a herdr (`agente.py` → `herdr agent get ID`) en cada
+refresco. Sale en rojo si el agente está bloqueado (`blocked`) y en amarillo si
+está parado (`idle` o `done`) y quedan tareas. El id de un panel es la variable
+`HERDR_PANE_ID` dentro de él, o se ve con `herdr agent list`.
+
+## Inicio, fin y duración
+
+Se toma como inicio del plan la hora a la que se lanza la app. Mientras quedan
+tareas, se ve cuánto lleva (avanza cada segundo). El fin es la hora del primer
+refresco en que el plan sale terminado: todo hecho (en verde) o parado en una
+tarea fallida (`Parado:`, en rojo). Desde ahí, se ve la duración total, que ya no
+cambia. Si después vuelve a quedar algo pendiente, se borra el fin y se sigue
+contando. Como el fin se ve al refrescar, puede llegar tarde como mucho lo que
+dure un refresco.
+
+Se sale con `q` (o Ctrl+C) y lo último que se veía queda escrito en la terminal.
+Funciona en Linux, macOS y Windows.
+
+## Arquitectura
+
+```
+ficheros .md ──> extraer.py ──> JSON ──> pintar.py ──> terminal
+                      └──── progreso.py (cada N s) ─────┘
+```
+
+`ventana.py` abre la ventana y `agente.py` pregunta a herdr; `progreso.py` los junta.
+
+Cada parte también funciona por separado (en Windows, `python` o `py`):
+
+```bash
+python3 extraer.py ruta/tareas.md > datos.json
+python3 pintar.py datos.json
+```
+
+## El JSON
+
+```json
+{
+  "generado": "2026-12-08T20:15:00",
+  "actual": {"tarea": "Texto del check", "titulo": "Su fichero", "fallida": false},
+  "raiz": {
+    "titulo": "Título del fichero",
+    "fichero": "/ruta/tareas.md",
+    "hechos": 3,
+    "fallidos": 0,
+    "total": 8,
+    "hijos": []
+  }
+}
+```
+
+Cada elemento de `hijos` tiene la misma forma que `raiz`. Las cifras de un nodo
+incluyen las de sus hijos.
+
+`progreso.py --panel` añade
+`"agente": {"panel": "wZ:p1", "titulo": "Título del panel", "estado": "working"}`.
+`titulo` es el nombre puesto al panel en herdr o, si no, el de su terminal; es lo
+que se enseña. `estado` es `null` si no se puede saber.
+
+`progreso.py` añade también `"inicio"` y `"fin"` (fechas ISO; `fin` es `null`
+mientras no ha terminado). Si están, `pintar.py` enseña el inicio, el fin y la
+duración.
+
+`actual` es el primer check fallido o, si no hay, el primero pendiente (`null`
+si está todo hecho). Su texto es el título en negrita del check, si lo tiene.
+
+## Qué se cuenta
+
+- Hecho: `[x]`, `[X]` o `[✅]`. Fallido: `[❌]`. Pendiente: `[ ]`.
+- Se siguen los enlaces a otros `.md`. Los ficheros sin checks no aparecen.
+- Lo que hay dentro de bloques de código no cuenta.
