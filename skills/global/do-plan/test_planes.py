@@ -333,10 +333,11 @@ class GuardiaTest(unittest.TestCase):
             json.dump({"planes": "agents_plans", "wiki": "agents_wiki"}, f)
         self.plan = os.path.join(self.repo, "agents_plans", PLAN_WIN, "tareas.md")
 
-    def hook(self, herramienta, entrada, comando=None, stdin=None, entorno=None):
+    def hook(self, herramienta, entrada, comando=None, stdin=None, entorno=None, cwd=None):
         """Lanza guardia.py (por guardia.sh si comando es None) con la llamada dada."""
         datos = stdin if stdin is not None else json.dumps(
-            {"tool_name": herramienta, "tool_input": entrada}, ensure_ascii=False).encode("utf-8")
+            {"tool_name": herramienta, "tool_input": entrada, "cwd": cwd or self.repo},
+            ensure_ascii=False).encode("utf-8")
         env = dict(os.environ, CLAUDE_PROJECT_DIR=self.repo)
         env.update(entorno or {})
         return subprocess.run(comando or [sys.executable, GUARDIA_PY], input=datos,
@@ -346,10 +347,18 @@ class GuardiaTest(unittest.TestCase):
         r = self.hook(herramienta, entrada)
         self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
 
-    def denegado(self, herramienta, entrada, texto=""):
-        r = self.hook(herramienta, entrada)
+    def denegado(self, herramienta, entrada, texto="", entorno=None):
+        r = self.hook(herramienta, entrada, entorno=entorno)
         self.assertEqual(r.returncode, 2, f"{herramienta} {entrada} debería denegarse")
         self.assertIn(texto, r.stderr.decode("utf-8"))
+
+    def pregunta(self, herramienta, entrada, texto=""):
+        """La guardia no deniega: pide al usuario que decida (permissionDecision «ask»)."""
+        r = self.hook(herramienta, entrada)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
+        salida = json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"]
+        self.assertEqual(salida["permissionDecision"], "ask", f"{herramienta} {entrada} debería preguntar")
+        self.assertIn(texto, salida["permissionDecisionReason"])
 
     # Write y Edit
 
@@ -358,18 +367,35 @@ class GuardiaTest(unittest.TestCase):
         self.permitido("Edit", {"file_path": os.path.join(
             self.repo, "agents_plans", PLAN_WIN, "tareas", "anexo.md")})
 
-    def test_write_fuera_de_los_planes_se_deniega(self):
-        self.denegado("Write", {"file_path": "/tmp/x"})
-        self.denegado("Write", {"file_path": os.path.join(self.repo, "src", "a.py")})
-        self.denegado("Write", {})
+    def test_write_en_el_repositorio_pregunta(self):
+        self.pregunta("Write", {"file_path": os.path.join(self.repo, "src", "a.py")})
+        self.pregunta("Write", {"file_path": "x.py"})  # relativa al cwd, que es el repositorio
+        self.pregunta("Write", {})
+
+    def test_write_fuera_del_repositorio_se_permite(self):
+        self.permitido("Write", {"file_path": "/etc/hosts"})
+        self.permitido("Write", {"file_path": "/tmp/do-plan-prueba/x.py"})
+        self.permitido("Edit", {"file_path": os.path.join(tempfile.gettempdir(), "x.py")})
+        self.permitido("NotebookEdit", {"notebook_path": "/tmp/prueba.ipynb"})
+
+    def test_notebookedit_en_el_repositorio_pregunta(self):
+        self.pregunta("NotebookEdit", {})
+        self.pregunta("NotebookEdit", {"notebook_path": os.path.join(self.repo, "a.ipynb")})
+
+    def test_write_con_punto_punto_pregunta_si_vuelve_al_repositorio(self):
+        self.pregunta("Write", {"file_path": f"agents_plans/{PLAN_WIN}/../../x.md"})
+        self.pregunta("Write", {"file_path": os.path.join(self.repo, "..", os.path.basename(self.repo), "x")})
+        self.permitido("Write", {"file_path": "../../etc/x.md"})
+
+    def test_write_por_un_enlace_al_repositorio_pregunta(self):
+        enlace = os.path.join(tempfile.mkdtemp(), "enlace")
+        self.addCleanup(shutil.rmtree, os.path.dirname(enlace), True)
+        os.symlink(self.repo, enlace)
+        self.pregunta("Write", {"file_path": os.path.join(enlace, "x.py")})
 
     def test_write_con_barras_invertidas_en_linux(self):
         self.permitido("Write", {"file_path": f"agents_plans\\{PLAN_WIN}\\tareas.md"})
-        self.denegado("Write", {"file_path": f"agents_plans\\{PLAN_WIN}\\..\\..\\x.md"})
-
-    def test_write_con_punto_punto_se_deniega(self):
-        self.denegado("Write", {"file_path": f"agents_plans/{PLAN_WIN}/../../x.md"})
-        self.denegado("Write", {"file_path": "../x.md"})
+        self.pregunta("Write", {"file_path": f"agents_plans\\{PLAN_WIN}\\..\\..\\x.md"})
 
     # Rutas de Windows simuladas (os.path = ntpath)
 
@@ -404,30 +430,86 @@ class GuardiaTest(unittest.TestCase):
         self.permitido("Bash", {"command": "cat x 2>NUL"})
         self.permitido("Bash", {"command": "cat x >nul"})
 
-    def test_bash_que_escribe_se_deniega(self):
-        self.denegado("Bash", {"command": "echo hola > salida.txt"})
-        self.denegado("Bash", {"command": "rm -rf x"})
-        self.denegado("Bash", {"command": "git commit -m x"})
-        self.denegado("Bash", {"command": "echo hola > nul.txt"})
+    def test_bash_que_escribe_en_el_repositorio_pregunta(self):
+        self.pregunta("Bash", {"command": "echo hola > salida.txt"})
+        self.pregunta("Bash", {"command": "rm -rf x"})
+        self.pregunta("Bash", {"command": "touch nuevo"})
+        self.pregunta("Bash", {"command": "git commit -m x"})
+        self.pregunta("Bash", {"command": "echo hola > nul.txt"})
+        self.pregunta("Bash", {"command": "npm install"})
+        self.pregunta("Bash", {"command": "echo hola > src/a.txt"})
+        self.pregunta("Bash", {"command": f"cp /tmp/a {self.repo}/b"})
+        self.pregunta("Bash", {"command": "cp /tmp/a src/b"})
+        self.pregunta("Bash", {"command": "sed -i s/a/b/ x.py"})
+        self.pregunta("Bash", {"command": "sh -c 'rm -rf x'"})
+        self.pregunta("Bash", {"command": "ls && rm x"})
 
-    def test_notebookedit_se_deniega(self):
-        self.denegado("NotebookEdit", {})
+    def test_bash_que_escribe_fuera_del_repositorio_se_permite(self):
+        self.permitido("Bash", {"command": "mkdir -p /tmp/do-plan-prueba/a"})
+        self.permitido("Bash", {"command": "cp -r /tmp/a /tmp/b"})
+        self.permitido("Bash", {"command": "rm -rf /tmp/do-plan-prueba"})
+        self.permitido("Bash", {"command": "echo hola > /tmp/salida.txt"})
+        self.permitido("Bash", {"command": "echo hola >> '/tmp/salida.txt'"})
+        self.permitido("Bash", {"command": "mkdir -p /tmp/x && cp /tmp/a /tmp/x"})
+        self.permitido("Bash", {"command": "sed s/a/b/ x.py"})
 
-    def test_powershell_se_deniega_siempre(self):
+    def test_bash_trabajando_desde_otra_carpeta_se_permite(self):
+        fuera = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, fuera, True)
+        for orden in ("touch nuevo", "echo hola > salida.txt", "git init", "npm install", "rm -rf x"):
+            r = self.hook("Bash", {"command": orden}, cwd=fuera)
+            self.assertEqual((r.returncode, r.stdout), (0, b""), orden)
+        r = self.hook("Bash", {"command": f"rm {self.repo}/x"}, cwd=fuera)
+        self.assertIn(b'"ask"', r.stdout)
+
+    def test_bash_rm_de_la_carpeta_temporal_o_el_repositorio_entero_pregunta(self):
+        self.pregunta("Bash", {"command": "rm /tmp/../etc/x && rm x"})
+        self.pregunta("Bash", {"command": f"rm -rf {self.repo}"})
+
+    def test_bash_en_una_maquina_virtual_se_permite(self):
+        self.permitido("Bash", {"command": "sbx exec prueba -- npm install"})
+        self.permitido("Bash", {"command": "docker run --rm node:22 sh -c 'rm -rf x && mkdir y'"})
+        self.permitido("Bash", {"command": "sudo docker exec c rm /a"})
+        self.permitido("Bash", {"command": "multipass exec vm -- git commit -m x"})
+        self.permitido("Bash", {"command": "docker run --rm -v /tmp/copia:/w node ls /w"})
+
+    def test_bash_que_monta_el_repositorio_en_una_maquina_pregunta(self):
+        self.pregunta("Bash", {"command": f"docker run -v {self.repo}:/w node rm -rf /w/src"})
+        self.pregunta("Bash", {"command": "docker run -v .:/w node ls"})
+        self.pregunta("Bash", {"command": "sbx run claude ."})
+        self.pregunta("Bash", {"command": "docker run -v $PWD:/w node ls"})
+        self.pregunta("Bash", {"command": "docker run --rm node echo hola > salida.txt"})
+
+    def test_bash_prohibido_por_el_proyecto_se_deniega(self):
+        os.makedirs(os.path.join(self.repo, ".claude"))
+        with open(os.path.join(self.repo, ".claude", "do-plan-prohibido.txt"), "w", encoding="utf-8") as f:
+            f.write("# comentario\n\ncurl .*-X (POST|DELETE)\n")
+        self.denegado("Bash", {"command": "curl -X POST http://x"}, ".claude/do-plan-prohibido.txt")
+        self.permitido("Bash", {"command": "curl http://x"})
+
+    def test_powershell_pregunta_siempre(self):
         for orden in ("Get-ChildItem", "Set-Content a.txt hola", "ls | Out-File x"):
-            self.denegado("PowerShell", {"command": orden},
-                          "durante /do-plan usa la herramienta Bash (Git Bash) para leer; "
-                          "no se modifica nada")
+            self.pregunta("PowerShell", {"command": orden}, "usa la herramienta Bash (Git Bash)")
 
     def test_json_no_valido_se_deniega(self):
         r = self.hook("", {}, stdin=b"esto no es json")
         self.assertEqual(r.returncode, 2)
 
-    def test_stdin_y_stderr_en_utf8(self):
+    def test_stdin_y_stdout_en_utf8(self):
         r = self.hook("Write", {"file_path": os.path.join(self.repo, "ñandú ✅", "x.md")},
                       entorno={"PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0", "LC_ALL": "C"})
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
+        motivo = json.loads(r.stdout.decode("ascii"))["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("ñandú ✅", motivo)
+
+    def test_stderr_en_utf8_al_denegar(self):
+        os.makedirs(os.path.join(self.repo, ".claude"))
+        with open(os.path.join(self.repo, ".claude", "do-plan-prohibido.txt"), "w", encoding="utf-8") as f:
+            f.write("ñandú\n")
+        r = self.hook("Bash", {"command": "echo ñandú"},
+                      entorno={"PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0", "LC_ALL": "C"})
         self.assertEqual(r.returncode, 2)
-        self.assertIn("ñandú ✅".encode("utf-8"), r.stderr)
+        self.assertIn("ñandú".encode("utf-8"), r.stderr)
 
     # guardia.sh
 
@@ -455,11 +537,11 @@ class GuardiaTest(unittest.TestCase):
         path = self.carpeta_con(dirname=shutil.which("dirname"), python3=sys.executable)
         r = self.lanzar_sh(path, "Write", {"file_path": self.plan})
         self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
-        r = self.lanzar_sh(path, "Write", {"file_path": "/tmp/x"})
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("modo solo lectura", r.stderr.decode("utf-8"))
+        r = self.lanzar_sh(path, "Write", {"file_path": os.path.join(self.repo, "src", "a.py")})
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8"))
+        self.assertEqual(json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"]["permissionDecision"], "ask")
         r = self.lanzar_sh(path, "PowerShell", {"command": "ls"})
-        self.assertEqual(r.returncode, 2)
+        self.assertEqual(json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"]["permissionDecision"], "ask")
 
     @unittest.skipUnless(shutil.which("bash") and shutil.which("dirname"), "hace falta bash")
     def test_guardia_sh_prueba_python_si_no_hay_python3(self):

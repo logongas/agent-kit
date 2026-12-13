@@ -1,6 +1,6 @@
 ---
 name: do-plan
-description: Modo de planificación y reflexión en solo lectura. No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica nada. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAAMMDD-HHMMSS-n-slug/ (n, el número del issue si se está en su rama, o 0), con cabecera YAML y sources hacia el plan del que parte (si las tareas son muchas propone, o hace si se le pide, repartirlas en fases numeradas), y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
+description: Modo de planificación y reflexión que no toca el proyecto (solo puede escribir el plan y hacer pruebas en una carpeta temporal fuera del repositorio). No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica el proyecto. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAAMMDD-HHMMSS-n-slug/ (n, el número del issue si se está en su rama, o 0), con cabecera YAML y sources hacia el plan del que parte (si las tareas son muchas propone, o hace si se le pide, repartirlas en fases numeradas), y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
 argument-hint: "[qué se quiere planificar o pensar]"
 disable-model-invocation: true
 hooks:
@@ -55,12 +55,32 @@ así que **cada orden con `planes.py` lleva delante esa línea `py=...`, en la
 misma llamada**, tal cual está en los bloques de este skill. Las órdenes
 siguientes solo cambian lo que va detrás de `"$py"`.
 
-## Regla de oro: solo lectura
+## Regla de oro: no tocar el proyecto
 
-**No se modifica nada en ningún sitio hasta que el usuario lo diga**: ni el
-código, ni la documentación, ni ningún otro fichero, ni los servicios externos
-del proyecto, ni git, ni la configuración. Lo único que se puede escribir es el plan, sus partes y sus anexos (ver
-«Guardar el plan»), y solo cuando toca.
+**No se modifica el proyecto hasta que el usuario lo diga**: ni el
+código, ni la documentación, ni ningún otro fichero del repositorio, ni git, ni
+la configuración. Lo único que se puede escribir en el proyecto es el plan, sus
+partes y sus anexos (ver «Guardar el plan»), y solo cuando toca.
+
+**Investigar no tiene más límite que ese**: para saber cómo se haría algo se
+puede probar de verdad (escribir un script, hacer una prueba de concepto,
+levantar servicios, crear máquinas virtuales o contenedores, instalar lo que
+haga falta...). No hay lista de lo permitido; vale todo lo que cumpla estas
+tres reglas:
+
+- **No deja huella en el proyecto.** Se trabaja fuera del repositorio (en una
+  carpeta temporal, `mktemp -d`; si hace falta su código, se copia allí) y lo
+  que se lance no monta ni toca el repositorio real. Cuidado con las
+  herramientas que lo hacen solas: por ejemplo, `sbx` monta el proyecto en
+  vivo por defecto, así que se le dice que monte la copia.
+- **Es desechable.** Lo que se crea para probar (carpetas, servicios,
+  máquinas, contenedores) se borra al acabar.
+- **No tiene efectos fuera del ordenador.** Nada de APIs que escriben, bases
+  de datos reales, repositorios remotos ni servicios de terceros con efectos.
+
+Lo que se aprende probando se cuenta en el plan (Contexto o Decisiones); lo
+probado no es parte del plan. En cuanto algo de lo probado se quiera conservar
+en el proyecto, ya no es investigar: eso es aplicar el plan.
 
 Sí se puede, y se debe, **investigar** todo lo que haga falta:
 
@@ -88,14 +108,19 @@ En el prompt se le dice qué tiene que averiguar, que no modifique nada y que
 devuelva los ficheros y líneas en los que se basa. Si son varias cuestiones
 independientes, un subagente por cada una, lanzados a la vez.
 
-Un hook (`guardia.py`) deniega `Edit`, `Write` y `NotebookEdit` fuera de los
-planes de `<planes>/AAAAMMDD-HHMMSS-n-slug/` (y sus partes y anexos) y las órdenes de
-`Bash` que modifican ficheros o git, además de las que prohíba el proyecto en
+Un hook (`guardia.py`) es la red de la primera regla: solo mira el repositorio.
+Si una llamada escribe en él (`Edit`, `Write` o `NotebookEdit` sobre un fichero
+suyo, una orden de `Bash` que escribe, que usa git para modificarlo o que
+instala paquetes desde su carpeta, o que monta el repositorio en una máquina)
+**no la deniega: pregunta al usuario**, que decide caso por caso. Los planes de
+`<planes>/AAAAMMDD-HHMMSS-n-slug/` y todo lo que está fuera del repositorio
+pasan sin preguntar. Solo se deniega lo que el proyecto prohíbe en
 `.claude/do-plan-prohibido.txt` (una expresión regular por línea, por ejemplo
-los métodos de una API que escriben). El hook es una red, no el límite: aunque
-algo no lo pare, si modifica algo, no se hace. Si el usuario pide ejecutar o
-cambiar algo durante la planificación, recordarle que estamos en `/do-plan` y
-que eso se hará cuando salga del modo plan; no se hace.
+los métodos de una API que escriben). El hook es una red, no el límite: no ve
+todo (por ejemplo, lo que escribe un script que se lance), así que la regla
+vale aunque no salte. Si el usuario pide ejecutar o cambiar algo del proyecto
+durante la planificación, recordarle que estamos en `/do-plan` y que eso se
+hará cuando salga del modo plan; no se hace.
 
 **La documentación del proyecto (`<wiki>/`, si la tiene) tampoco se toca**, aunque el plan
 tome decisiones que acabarán en ella: la wiki cuenta cómo es el proyecto ahora,
@@ -109,7 +134,7 @@ anota en el Contexto y se le dice al usuario; no se corrige aquí.
 
 **El hook sigue activo el resto de la sesión**, también cuando ya se ha
 terminado de planificar: Claude Code no lo quita al acabar la skill. Para
-aplicar el plan o modificar cualquier otra cosa hay que **abrir una sesión
+aplicar el plan o modificar el proyecto hay que **abrir una sesión
 nueva** y lanzar allí `/do-plan-aplicar`. Decírselo al usuario
 al guardar el plan.
 
@@ -174,7 +199,7 @@ proyecto viven en la misma carpeta (ver «Guardar el plan»).
   hace como siempre».
 - Solo se deja de preguntar lo que es un **hecho comprobable** mirando (el
   código, la documentación): eso se mira, y si está en el código, con el
-  subagente Sonnet (ver «Regla de oro: solo lectura»). Lo que es una **decisión** se
+  subagente Sonnet (ver «Regla de oro: no tocar el proyecto»). Lo que es una **decisión** se
   pregunta siempre, aunque el código sugiera una respuesta: la elige el
   usuario.
 - **Se pregunta preferentemente con `AskUserQuestion`** (hasta 4 preguntas por

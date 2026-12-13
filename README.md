@@ -118,11 +118,11 @@ Los planes quedan en la carpeta `agents_plans/` del proyecto, una subcarpeta por
 /do-plan exportar el listado de alumnos a CSV
 ```
 
-- Se lanza con **Opus** (si no lo usas, te lo dice y te pregunta). Es solo lectura: investiga, te pregunta todo lo que no sabe y no toca nada que no sea el plan.
+- Se lanza con **Opus** (si no lo usas, te lo dice y te pregunta). Investiga, te pregunta todo lo que no sabe y no toca el proyecto más que para escribir el plan; para probar cosas escribe en una carpeta temporal fuera del repositorio, y si algo quiere tocar el proyecto, te lo pregunta.
 - Al empezar te pregunta si continúa el último plan o es uno nuevo. Los planes se **encadenan**: especificación, análisis, diseño y tareas, cada uno parte del anterior. Para algo pequeño basta un `tareas.md`.
 - El plan acaba con tareas con check (`- [ ]`). Si son muchas, te propone repartirlas en **fases** (`tareas-001.md`, `tareas-002.md`...), cada una dejando el proyecto funcionando.
 - Solo guarda el plan cuando le dices que sí. También sirve para pensar un tema sin guardar nada.
-- **Después de planificar, abre una sesión nueva** para aplicarlo: la sesión de `/do-plan` sigue en solo lectura hasta que se cierra.
+- **Después de planificar, abre una sesión nueva** para aplicarlo: la sesión de `/do-plan` sigue vigilando que no se toque el proyecto hasta que se cierra.
 
 ### `/do-plan-aplicar`
 
