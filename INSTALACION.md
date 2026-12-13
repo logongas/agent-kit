@@ -23,13 +23,14 @@ La primera vez que se ejecuta, el instalador:
 - Enlaza los skills globales en `~/.claude/skills` y los agentes globales en `~/.claude/agents`, e instala lo que necesiten en el ordenador (por ejemplo `playwright-cli`).
 - Se añade a sí mismo al `PATH` (enlace en `~/.local/bin`), así que a partir de ahí lo puedes lanzar desde cualquier carpeta con `agent-kit-install.sh`. Si hace falta, abre una terminal nueva.
 - Solo si se lo pides, instala la [Software Factory](SOFTWARE-FACTORY.md) (`--con-factory`, comando `software-factory`; más detalle en [software-factory/README.md](software-factory/README.md)) y [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown`, que usa el skill global `k-human-markdown`; más detalle en [human-markdown/README.md](human-markdown/README.md)). Una vez instaladas se siguen actualizando solas cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-factory` o `--con-human-markdown`.
+- Solo si se lo pides, `--con-agent-sandbox` instala [agent-sandbox](AGENT-SANDBOX.md) (comando `agent-sandbox.sh`, que ejecuta un agente en una VM de sbx; solo Linux x86_64). Hay que lanzar después `agent-sandbox.sh setup`. Una vez instalado se sigue actualizando solo, igual que las otras (también con `--solo-global` y desde el hook `post-merge`), pero es de la máquina: no se guarda en el `agents.config.json`.
 - Instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los skills globales solos.
 
 En los proyectos no hace falta volver a lanzar nada cuando editas un skill. Solo tienes que volver a lanzar el instalador en un proyecto cuando se añade o se borra un skill o agente de alguno de sus grupos.
 
 ## Windows
 
-Todo el kit funciona en Windows menos la Software Factory (si está pedida, con `--con-factory` o en el config, se avisa, no se instala y se quita del config).
+Todo el kit funciona en Windows menos la Software Factory y agent-sandbox (si la Software Factory está pedida, con `--con-factory` o en el config, se avisa, no se instala y se quita del config; con `--con-agent-sandbox` se avisa y no se instala).
 
 - **Requisitos:**
   - Git for Windows (da Git Bash).
@@ -64,11 +65,13 @@ agent-kit-install.sh --grupos ""                   # quita los grupos del proyec
 agent-kit-install.sh --no-config                   # no crea agents.config.json
 agent-kit-install.sh --con-factory                 # instala también la Software Factory
 agent-kit-install.sh --con-human-markdown          # instala también human-markdown
+agent-kit-install.sh --con-agent-sandbox           # instala también agent-sandbox (solo Linux x86_64)
 agent-kit-install.sh --solo-global                 # solo actualiza ~/.claude/skills y ~/.claude/agents
 ```
 
 - `--con-factory`: instala también la [Software Factory](SOFTWARE-FACTORY.md). Solo en Linux x86_64.
 - `--con-human-markdown`: instala también [human-markdown](HUMAN-MARKDOWN.md).
+- `--con-agent-sandbox`: instala también [agent-sandbox](AGENT-SANDBOX.md). Solo en Linux x86_64. No se guarda en el `agents.config.json`.
 - `--solo-global`: no toca ningún proyecto; ni lee ni escribe el `agents.config.json`.
 
 Cada vez que se lanza, el instalador:
@@ -119,7 +122,7 @@ Los skills necesitan en la raíz del proyecto un `agents.config.json` con, al me
 - `planes`: carpeta de los planes.
 - `logongas/agent-kit`: lo que el proyecto lleva del kit, para el instalador (los skills no la leen). Es opcional.
   - `grupos`: los grupos del proyecto (`java`, `angular`, `nestjs`...).
-  - `aplicaciones`: `human-markdown` y/o `software-factory`.
+  - `aplicaciones`: `human-markdown` y/o `software-factory`. (agent-sandbox no va aquí.)
 
 El instalador propone como valores por defecto la plataforma que dice la URL de `origin`, `develop`, `agents_wiki` y `agents_plans`, que son también los que usan los skills si falta una entrada. El fichero se commitea en el proyecto.
 
@@ -142,7 +145,7 @@ Los enlaces de los grupos no se suben a git (van en el `.gitignore` del proyecto
 
 Al clonar el proyecto en otra máquina, basta lanzar `agent-kit-install.sh`: propone esos grupos marcados e instala esas aplicaciones. Sin terminal (o desde un script) instala directamente lo del config, y sin `agents.config.json` y sin `--grupos` no toca lo enlazado y avisa.
 
-Se rellena sola: al acabar, el instalador guarda los grupos elegidos (en el menú o con `--grupos`) y las aplicaciones que ya tenía el config más las de `--con-factory` / `--con-human-markdown`. Las aplicaciones solo instaladas en la máquina no se añaden. No hay opción para quitar una aplicación: se quita editando el JSON a mano. Con `--no-config` y sin fichero, no se guarda nada. Si la Software Factory está pedida (config o `--con-factory`) en una máquina que no la admite (Windows o Linux que no es x86_64), se avisa, no se instala y se quita del config. `--solo-global` no lee ni escribe el config.
+Se rellena sola: al acabar, el instalador guarda los grupos elegidos (en el menú o con `--grupos`) y las aplicaciones que ya tenía el config más las de `--con-factory` / `--con-human-markdown`. Las aplicaciones solo instaladas en la máquina no se añaden, y agent-sandbox (`--con-agent-sandbox`) nunca se guarda: si estaba en el config, se avisa y se quita. No hay opción para quitar una aplicación: se quita editando el JSON a mano. Con `--no-config` y sin fichero, no se guarda nada. Si la Software Factory está pedida (config o `--con-factory`) en una máquina que no la admite (Windows o Linux que no es x86_64), se avisa, no se instala y se quita del config. `--solo-global` no lee ni escribe el config.
 
 ## Estructura del repositorio
 
@@ -161,6 +164,7 @@ bin/
 └── test_agent_kit_install.py   → tests del instalador (python3 -m unittest)
 software-factory/   → la Software Factory (ver software-factory/README.md)
 human-markdown/     → la app del skill global k-human-markdown (ver human-markdown/README.md)
+agent-sandbox/      → la orden agent-sandbox.sh (ver agent-sandbox/README.md)
 ```
 
 ### Añadir un grupo, un skill o un agente

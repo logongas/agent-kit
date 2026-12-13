@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""docker falso para los tests de agent-sandbox. Solo biblioteca estándar.
+
+Hermano de `tests/fakes/sbx`: se pone primero en el PATH (lo hace `tests/fakesbx.py`, que usa la
+misma carpeta de estado) y hace de `docker` solo en lo que usa agent-sandbox para construir la
+plantilla. Nunca toca el docker de verdad ni nada fuera de la carpeta de estado y de los ficheros
+que le piden (el tar de `image save`).
+
+Carpeta de estado: la de AGENT_SANDBOX_FAKE_DIR (sin ella, el falso sale con 98). Usa
+    config.json         el mismo del sbx falso; aquí solo se lee la clave `docker` (ver abajo)
+    docker-state.json   las imágenes que hay (`images`: etiqueta -> {id, size}) y los contadores
+    docker-calls.jsonl  el log de llamadas, un JSON por línea
+
+Lo que sabe hacer:
+    info [--format F]                 sale con 0 y escribe una versión (la de `server_version`)
+    build [--pull] [--no-cache] -t T <contexto>
+                                      exige un `Dockerfile` en el contexto; deja la imagen T con un
+                                      id nuevo cada vez (el anterior queda sin etiqueta) y escribe
+                                      unas líneas de salida
+    image save -o <fichero> T         escribe un tar con `manifest.json` (RepoTags: [T]); falla si T
+                                      no existe
+    image inspect [-f F] T            `{{.Id}}` o `{{.Size}}` (sin -f, un JSON); falla si no existe
+    image rm [-f] <id|etiqueta>       borra la imagen
+Cualquier otra orden sale con 99.
+
+config.json -> "docker": {
+    "server_version": "29.10.1"
+    "image_size": 123456789           tamaño de las imágenes que construye (por defecto 4096)
+    "build_sleep": s                  espera s segundos en `build` (para probar límites)
+    "save_writes_nothing": true       `image save` sale con 0 sin escribir el tar
+    "responses": {"<orden>": <respuesta o lista>}
+        <orden> es `info`, `build`, `image save`, `image inspect` o `image rm`. Una respuesta es
+        {"code": 1, "stdout": "...", "stderr": "..."} y REEMPLAZA a lo normal de esa llamada
+        (sin cambiar el estado). Si es una lista, la n-ésima llamada con esa orden usa la
+        n-ésima respuesta (la última se repite); `{}` o `null` significa «esta vez, lo normal».
+}
+
+docker-calls.jsonl, un registro por línea:
+    {"event": "call", "seq", "ts", "argv", "command", "index", "stdin_kind", "cwd"}
+        argv: lo que recibió; command: la clave (`build`, `image save`...)
+    {"event": "build", "seq", "build": {"tag", "context", "pull", "no_cache", "dockerfile"}}
+        solo en `build`: lo ya separado, y el contenido del `Dockerfile` del contexto
+    {"event": "exit", "seq", "code"}
+"""
+
+import datetime
+import fcntl
+import io
+import json
+import os
+import stat
+import sys
+import tarfile
+import time
+
+ENV_DIR = "AGENT_SANDBOX_FAKE_DIR"
+SHORT = {"-t": "--tag", "-o": "--output", "-f": "--format", "-q": "--quiet"}
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def out(text):
+    sys.stdout.write(text)
+    sys.stdout.flush()
+
+
+def err(text):
+    sys.stderr.write(text)
+    sys.stderr.flush()
+
+
+def read_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
+class Store:
+    def __init__(self, d):
+        self.path = os.path.join(d, "docker-state.json")
+        self.lock = open(os.path.join(d, ".dockerlock"), "a+")
+
+    def __enter__(self):
+        fcntl.flock(self.lock, fcntl.LOCK_EX)
+        self.state = read_json(self.path, {})
+        for key, default in (("seq", 0), ("ids", 0), ("counts", {}), ("images", {})):
+            self.state.setdefault(key, default)
+        return self.state
+
+    def __exit__(self, *exc):
+        if exc[0] is None:
+            tmp = self.path + ".tmp-%d" % os.getpid()
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.state, f, indent=2)
+            os.replace(tmp, self.path)
+        fcntl.flock(self.lock, fcntl.LOCK_UN)
+        self.lock.close()
+
+
+def log(d, seq, record):
+    record["seq"] = seq
+    with open(os.path.join(d, ".dockerloglock"), "a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with open(os.path.join(d, "docker-calls.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def stdin_kind():
+    try:
+        st = os.fstat(0)
+        if os.isatty(0):
+            return "tty"
+        if stat.S_ISCHR(st.st_mode) and os.stat("/dev/null").st_rdev == st.st_rdev:
+            return "devnull"
+        if stat.S_ISFIFO(st.st_mode):
+            return "pipe"
+    except OSError:
+        pass
+    return "other"
+
+
+def parse(rest, value_flags):
+    """Devuelve (flags, posicionales). Los flags con valor guardan una lista de valores."""
+    flags, pos = {}, []
+    i = 0
+    while i < len(rest):
+        t = rest[i]
+        if t.startswith("-") and t != "-":
+            name, eq, val = t.partition("=")
+            name = SHORT.get(name, name)
+            if name in value_flags:
+                if not eq:
+                    i += 1
+                    val = rest[i] if i < len(rest) else ""
+                flags.setdefault(name, []).append(val)
+            else:
+                flags[name] = [True]
+        else:
+            pos.append(t)
+        i += 1
+    return flags, pos
+
+
+def split_command(args):
+    if args and args[0] == "image" and len(args) > 1:
+        return "image " + args[1], args[2:]
+    return (args[0], args[1:]) if args else ("", [])
+
+
+def find_image(images, ref):
+    """La etiqueta de la imagen `ref` (una etiqueta, con o sin `:latest`, o un id), o None."""
+    candidates = [ref, ref + ":latest"]
+    for tag in images:
+        if tag in candidates or images[tag]["id"] == ref or images[tag]["id"].split(":")[-1].startswith(ref):
+            return tag
+    return None
+
+
+def h_info(ctx, rest):
+    version = ctx.cfg.get("server_version", "29.10.1")
+    flags, _ = parse(rest, {"--format"})
+    out(version + "\n" if "--format" in flags else "Server:\n Server Version: %s\n" % version)
+    return 0
+
+
+def h_build(ctx, rest):
+    flags, pos = parse(rest, {"--tag", "--file", "--platform"})
+    tags = flags.get("--tag", [])
+    if not tags or len(pos) != 1:
+        err('docker: "docker buildx build" requires 1 argument and a --tag\n')
+        return 1
+    context = pos[0]
+    dockerfile = os.path.join(context, "Dockerfile")
+    if not os.path.isfile(dockerfile):
+        err("ERROR: failed to build: resolve : lstat %s: no such file or directory\n" % dockerfile)
+        return 1
+    with open(dockerfile, encoding="utf-8") as f:
+        content = f.read()
+    ctx.log({"event": "build", "build": {
+        "tag": tags[0], "context": os.path.abspath(context), "pull": "--pull" in flags,
+        "no_cache": "--no-cache" in flags, "dockerfile": content,
+    }})
+    time.sleep(float(ctx.cfg.get("build_sleep", 0)))
+    out("#1 [internal] load build definition from Dockerfile\n#2 FROM docker/sandbox-templates:claude-code\n")
+    with ctx.store() as st:
+        st["ids"] += 1
+        for tag in tags:
+            st["images"][tag] = {"id": "sha256:%064x" % st["ids"], "size": int(ctx.cfg.get("image_size", 4096))}
+    out("#3 naming to %s done\n" % tags[0])
+    return 0
+
+
+def h_image_save(ctx, rest):
+    flags, pos = parse(rest, {"--output"})
+    paths = flags.get("--output", [])
+    if len(paths) != 1 or len(pos) != 1:
+        err('docker: "docker image save" requires at least 1 argument and -o\n')
+        return 1
+    with ctx.store() as st:
+        tag = find_image(st["images"], pos[0])
+    if tag is None:
+        err("Error response from daemon: reference does not exist\n")
+        return 1
+    if ctx.cfg.get("save_writes_nothing"):
+        return 0
+    manifest = json.dumps([{"Config": "blobs/config.json", "RepoTags": [tag], "Layers": []}]).encode()
+    with tarfile.open(paths[0], "w") as tar:
+        info = tarfile.TarInfo("manifest.json")
+        info.size = len(manifest)
+        tar.addfile(info, io.BytesIO(manifest))
+    return 0
+
+
+def h_image_inspect(ctx, rest):
+    flags, pos = parse(rest, {"--format"})
+    if len(pos) != 1:
+        err('docker: "docker image inspect" requires at least 1 argument\n')
+        return 1
+    with ctx.store() as st:
+        tag = find_image(st["images"], pos[0])
+        image = st["images"].get(tag)
+    if image is None:
+        err("Error response from daemon: no such image: %s\n" % pos[0])
+        return 1
+    fmt = (flags.get("--format") or [None])[0]
+    if fmt == "{{.Id}}":
+        out(image["id"] + "\n")
+    elif fmt == "{{.Size}}":
+        out("%d\n" % image["size"])
+    else:
+        out(json.dumps([{"Id": image["id"], "Size": image["size"], "RepoTags": [tag]}], indent=2) + "\n")
+    return 0
+
+
+def h_image_rm(ctx, rest):
+    _, pos = parse(rest, {})
+    with ctx.store() as st:
+        for ref in pos:
+            tag = find_image(st["images"], ref)
+            if tag is None:
+                err("Error response from daemon: No such image: %s\n" % ref)
+                return 1
+            del st["images"][tag]
+            out("Untagged: %s\n" % tag)
+    return 0
+
+
+HANDLERS = {
+    "info": h_info, "build": h_build, "image save": h_image_save, "image inspect": h_image_inspect,
+    "image rm": h_image_rm,
+}
+
+
+class Ctx:
+    def __init__(self, d, cfg, seq):
+        self.d, self.cfg, self.seq = d, cfg, seq
+
+    def log(self, record):
+        log(self.d, self.seq, record)
+
+    def store(self):
+        return Store(self.d)
+
+
+def override(cfg, command, index):
+    response = (cfg.get("responses") or {}).get(command)
+    if isinstance(response, list):
+        response = response[min(index, len(response) - 1)] if response else None
+    if isinstance(response, dict) and any(k in response for k in ("code", "stdout", "stderr")):
+        return response
+    return None
+
+
+def main():
+    d = os.environ.get(ENV_DIR)
+    if not d or not os.path.isdir(d):
+        err("docker falso: falta la variable %s (o su carpeta no existe)\n" % ENV_DIR)
+        return 98
+    argv = sys.argv[1:]
+    cfg = (read_json(os.path.join(d, "config.json"), {}) or {}).get("docker") or {}
+    command, rest = split_command(argv)
+    with Store(d) as st:
+        st["seq"] += 1
+        seq = st["seq"]
+        index = st["counts"].get(command, 0)
+        st["counts"][command] = index + 1
+    ctx = Ctx(d, cfg, seq)
+    ctx.log({"event": "call", "ts": now(), "argv": argv, "command": command, "index": index,
+             "stdin_kind": stdin_kind(), "cwd": os.getcwd()})
+    code = 99
+    try:
+        response = override(cfg, command, index)
+        if response is not None:
+            stdout = response.get("stdout", "")
+            out(stdout if isinstance(stdout, str) else json.dumps(stdout) + "\n")
+            err(response.get("stderr", ""))
+            code = int(response.get("code", 0))
+        elif command in HANDLERS:
+            code = HANDLERS[command](ctx, rest)
+        else:
+            err("docker falso: orden no soportada: %s\n" % " ".join(argv))
+    except BrokenPipeError:
+        code = 141
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        code = 99
+    finally:
+        ctx.log({"event": "exit", "code": code})
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

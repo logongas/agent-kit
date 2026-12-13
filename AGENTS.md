@@ -20,10 +20,12 @@ bin/
 software-factory/   → la Software Factory (ver software-factory/README.md)
 human-markdown/     → la app del skill global k-human-markdown (ver human-markdown/README.md)
 github/             → órdenes github-issue.sh y github-kanban.sh (ver github/README.md)
+agent-sandbox/      → la orden agent-sandbox.sh: un agente en una VM de sbx (ver agent-sandbox/README.md)
 README.md           → uso de los skills y flujo de trabajo (para quien usa el kit)
 INSTALACION.md      → instalación del kit, instalador, Windows y agents.config.json
 SOFTWARE-FACTORY.md → la Software Factory contada para quien usa el kit
 HUMAN-MARKDOWN.md   → human-markdown contado para quien usa el kit
+AGENT-SANDBOX.md    → agent-sandbox contado para quien usa el kit
 ```
 
 Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos. Un skill es una carpeta con su `SKILL.md`; un agente es un fichero `.md` (el `AGENTS.md` de una carpeta es su documentación, no un agente). Si un grupo está en las dos carpetas, el instalador lo pregunta una sola vez e instala sus skills y sus agentes.
@@ -33,6 +35,7 @@ Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos. Un 
 - **De terceros**: el `AGENTS.md` de cada grupo dice de dónde salen y cómo se actualizan (Playwright en `agents/global/AGENTS.md`).
 - **Software Factory**: solo con `--con-factory`, el instalador deja el comando `software-factory`. Baja el Engine de la última release de GitHub a `~/.local/share/software-factory/engine` (solo si hay una nueva) y enlaza en `~/.local/bin` el lanzador `software-factory/bin/software-factory`, que sin argumentos pregunta si se lanza una factoría guardada en `~/.config/software-factory/` o una nueva. Una vez instalada (su lanzador en `~/.local/bin` apunta al kit) se sigue actualizando sola cada vez que se lanza el instalador, también con `--solo-global` y desde el hook `post-merge`, sin necesidad de `--con-factory`. Cómo se usa, en `software-factory/README.md`.
 - **human-markdown**: solo con `--con-human-markdown`, el instalador deja el comando `human-markdown`, que usa el skill global `k-human-markdown`. La app compilada está en el repositorio (`human-markdown/app`, con sus dependencias de producción), así que no hay nada que bajar ni que publicar: el instalador enlaza en `~/.local/bin` el lanzador `human-markdown/bin/human-markdown` y pone un hook `pre-commit` que, en la rama principal, recompila `app/` cuando se commitea código de la app. `app/` no se edita a mano. Una vez instalado (su lanzador en `~/.local/bin` apunta al kit) se sigue actualizando solo, también con `--solo-global` y desde el hook `post-merge`, sin necesidad de `--con-human-markdown`. Cómo se desarrolla, en `human-markdown/README.md`.
+- **agent-sandbox**: solo con `--con-agent-sandbox`, el instalador deja el comando `agent-sandbox.sh`, que ejecuta Claude Code u OpenCode en una VM de sbx sobre un proyecto (código en `agent-sandbox/`, uso en `AGENT-SANDBOX.md`). No hay nada que bajar: el instalador enlaza en `~/.local/bin` el lanzador `agent-sandbox/bin/agent-sandbox.sh` y avisa de lo que falte en la máquina (`/dev/kvm`, docker, `sbx`, python 3.10 o posterior) y de que hay que lanzar `agent-sandbox.sh setup`. Solo en Linux x86_64: en otra máquina se avisa y no se instala. Una vez instalado (su lanzador en `~/.local/bin` apunta al kit) se sigue actualizando solo, también con `--solo-global` y desde el hook `post-merge`, sin necesidad de `--con-agent-sandbox`. Es de la máquina, no del proyecto: **nunca se guarda en `agents.config.json`**; si alguien lo pone a mano en `aplicaciones`, se instala igual, se avisa y se quita del config.
 - **agent-progress**: la app del skill global `do-agent-progress` vive dentro del skill (`skills/global/do-agent-progress/agent-progress/`, ver su `README.md`). La lanzan `lanzar.sh` (Linux) y `lanzar.ps1` (Windows). El instalador no hace nada con ella: el lanzador prepara Rich (un venv en `~/.local/share/agent-progress/venv`).
 
 OpenCode lee `~/.claude/skills` y `.claude/skills`, así que no hay que configurar nada para los skills.
@@ -47,7 +50,7 @@ agent-kit-install.sh --solo-global
 
 ## Windows
 
-Todo el kit funciona en Windows menos la Software Factory.
+Todo el kit funciona en Windows menos la Software Factory y agent-sandbox.
 
 - **Requisitos**:
   - Git for Windows (da Git Bash).
@@ -68,7 +71,7 @@ Todo el kit funciona en Windows menos la Software Factory.
 
   `agent-kit-install.ps1` busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `agent-kit-install.py`. Antes de hacer nada, el instalador comprueba que se pueden crear enlaces simbólicos y que el kit tiene `core.symlinks=true` (y que sus enlaces son enlaces); si no, explica cómo arreglarlo y para. Solo avisa si falta `core.longpaths`.
 - **Comandos**: quedan en `%USERPROFILE%\.local\bin`: `agent-kit-install.cmd` y `human-markdown.cmd` (este solo si se instala human-markdown), para PowerShell y cmd, más los enlaces `agent-kit-install.sh` y `human-markdown` para Git Bash. Esa carpeta se añade al `Path` del usuario (`HKCU\Environment`), así que hay que abrir una terminal nueva. No se toca `~/.bashrc`.
-- **Qué no funciona**: la Software Factory. Si está pedida (`--con-factory` o en el config), se avisa, no se instala y se quita del config.
+- **Qué no funciona**: la Software Factory y agent-sandbox. Si la Software Factory está pedida (`--con-factory` o en el config), se avisa, no se instala y se quita del config. Con `--con-agent-sandbox` (o si está en el config, de donde se quita siempre) se avisa y no se instala.
 - **Órdenes de los skills**: son de bash, así que en Windows van con la herramienta Bash de Claude Code (Git Bash), no con PowerShell. Cada skill con órdenes bash lo dice al principio. Los hooks de git del kit (`post-merge`, `pre-commit`) los lanza Git for Windows con su `sh`.
 - **Python**: las órdenes de los skills buscan `python3`, `python` o `py`. `.gitattributes` fuerza LF en todo el repositorio (menos `human-markdown/app`) para que los scripts de bash no lleguen con CRLF.
 
@@ -83,6 +86,7 @@ agent-kit-install.sh --grupos ""                   # quita los grupos del proyec
 agent-kit-install.sh --no-config                   # no crea agents.config.json
 agent-kit-install.sh --con-factory                 # instala también la Software Factory
 agent-kit-install.sh --con-human-markdown          # instala también human-markdown
+agent-kit-install.sh --con-agent-sandbox           # instala también agent-sandbox (solo Linux x86_64)
 ```
 
 `agent-kit-install.sh` solo busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `agent-kit-install.py` con los mismos argumentos; en Windows lo hace `agent-kit-install.ps1`.

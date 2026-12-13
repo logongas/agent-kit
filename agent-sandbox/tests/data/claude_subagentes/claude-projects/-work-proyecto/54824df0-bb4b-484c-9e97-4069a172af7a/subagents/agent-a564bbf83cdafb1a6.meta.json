@@ -1,0 +1,1 @@
+{"agentType": "Explore", "isBuiltIn": true, "launchedWithDefaults": true, "description": "Mirar notas", "toolUseId": "toolu_01Mo8Gqpcenu1tKB8MDhDPZi", "spawnDepth": 1, "requestShape": "background", "requestNonInteractive": true, "model": "claude-haiku-5-5", "modelNotNamed": true, "pickedEffortModel": "claude-haiku-5-5", "finished": true}

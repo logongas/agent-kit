@@ -4,7 +4,8 @@ Skills y herramientas para los agentes de IA (Claude Code y OpenCode): `skills/`
 grupos (`global/`, `java/`, `angular/`…), `templates/` con las plantillas que se copian a los
 proyectos, `bin/` con el instalador (`agent-kit-install.py`, en Python, y sus lanzadores
 `agent-kit-install.sh` y `agent-kit-install.ps1`), `software-factory/` con la Software
-Factory en Go, `human-markdown/` con human-markdown, la app del skill global `k-human-markdown`, y
+Factory en Go, `human-markdown/` con human-markdown, la app del skill global `k-human-markdown`,
+`agent-sandbox/` con agent-sandbox, que lanza un prompt a Claude Code o a OpenCode en una VM aislada de sbx (en Python), y
 `github/` con órdenes de bash para trabajar con los issues y los kanban de GitHub sobre `gh api`.
 
 La wiki documenta lo que no se ve en el código: por qué es así, qué se descartó y cómo se trabaja.
@@ -131,6 +132,28 @@ hace, cómo está construida y por qué. En ellas, `back/` y `front/` sin `/` in
 - [Decisiones del front](human-markdown/front/ADR.md) — Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura, desarrollo con ng build --watch y sin proxy, un componente singular (con tres estilos) y uno plural por artefacto, la ficha de entidad en pestañas antes que apretar las tablas de reglas, la de pantalla solo enlaza sus operaciones, en el diálogo de una ficha, la X en la cabecera fija de la ficha y las restricciones de campo en la columna de su campo, sin casilla propia
 - [Diálogos](human-markdown/front/dialogo/TEMA.md) — Cómo se hace un diálogo (componente de contenido dentro de mlt-dialogo y un servicio con open()), el marco mlt-dialogo, el diálogo de una ficha y ejemplos de mensaje y confirmación
 - [Sistema de diseño](human-markdown/front/sistema-diseno/TEMA.md) — El SASS del front - carpeta styles/ (s01 a s06), tokens de sistema --mlt-sys-*, tokens de diseño y estado privado de cada componente, globales g--, layouts l- y cómo se personaliza Angular Material
+
+## agent-sandbox
+
+agent-sandbox lanza un prompt a Claude Code o a OpenCode para que trabaje solo, con todos los
+permisos, en una VM de sbx con el proyecto montado en vivo y el git de solo lectura, y deja en una carpeta de
+resultados el estado, el progreso, la conversación original y normalizada (`transcript.jsonl`), lo que cambió en
+el proyecto (`changes.patch`) y las métricas. Si el agente pregunta, la pregunta es un fichero que contesta una
+persona, la orden `answer`, un `--answerer` o cualquier programa, y gana la primera respuesta. Es una pieza
+independiente de la Software Factory, en Python sin dependencias. Cada `run` se apunta en un registro de la máquina, de
+modo que no hay dos en el mismo proyecto (`busy`) y se pueden ver (`status`, `list`) y parar (`stop`) desde otra
+terminal, y las que quedan huérfanas (se cierra la terminal) se limpian solas. Tiene `run` con Claude y con OpenCode (con
+preguntas y registro), `answer`, `status`, `stop`, `list` y `setup` (deja la máquina lista en siete pasos: requisitos, daemon
+de sbx, secreto `github`, login de Claude, OpenCode, restos y plantilla). Se instala con `agent-kit-install.sh
+--con-agent-sandbox`, que enlaza el comando `agent-sandbox.sh`: es una aplicación de la máquina y no se guarda en
+`agents.config.json`. Para quien lo usa, se cuenta en [`/AGENT-SANDBOX.md`](/AGENT-SANDBOX.md). Su código está en
+[`/agent-sandbox/`](/agent-sandbox/README.md) y estas páginas cuentan cómo está hecho, qué se midió de sbx y de los
+agentes, qué escribe y por qué es así.
+
+- [agent-sandbox por dentro](agent-sandbox/implementacion/TEMA.md) — Qué es agent-sandbox y cómo está hecho hoy, con su estructura de módulos y el flujo de un run con Claude o con OpenCode (validación, registro, foto inicial, VM, agente, recogida, transcript y patch, result.json), y las páginas del tema - la VM y el cliente de sbx, la plantilla, la orden setup, el instalador, Claude en modo SDK, OpenCode (opencode serve y su API, sus preguntas, su conversación y su resultado), los ficheros de las preguntas, quién las contesta (el answerer, la terminal, answer y los ficheros), la clase Execution con sus estados y señales, la foto y changes.patch, el transcript normalizado, el registro de ejecuciones (busy y huérfanas), las órdenes status, stop y list, y las pruebas.
+- [Lo medido sobre sbx, Claude y OpenCode](agent-sandbox/comportamiento.md) — Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - git de solo lectura, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
+- [Contrato de la carpeta de resultados](agent-sandbox/contrato.md) — Formato campo a campo de la carpeta de resultados de agent-sandbox tal como la deja run hoy con Claude y con OpenCode (request.json, prompt.md, status.json con waiting_answer, progress.log, native/ de cada agente, questions/ con las preguntas y respuestas, su validación y cómo se escribe una respuesta a mano sin pisar, transcript.jsonl con sus tipos de evento (también question_not_supported), changes.patch y result.json con cuándo va a null cada campo y en qué se diferencia con OpenCode), el orden en que se escriben, la línea de progreso, el resumen final, el nombre de los sandboxes, el registro de ejecuciones de la máquina (formato de su entrada), el result.json de una ejecución huérfana o parada sin vigilante, el mensaje de busy y los códigos de salida de todas las órdenes (run, answer, status, stop, list y setup).
+- [Decisiones de agent-sandbox](agent-sandbox/ADR.md) — Por qué agent-sandbox es una pieza independiente de la Software Factory, el git de solo lectura impuesto en la VM, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio, la foto de changes.patch en un repositorio aparte, las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json y un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo son como son, y qué se descartó.
 
 ## github
 

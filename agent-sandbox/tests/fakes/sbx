@@ -1,0 +1,876 @@
+#!/usr/bin/env python3
+"""sbx falso para los tests de agent-sandbox. Solo biblioteca estándar.
+
+Se pone primero en el PATH (lo hace `tests/fakesbx.py`) y hace de `sbx`: apunta cada llamada en un
+log, responde según lo que el test le haya preparado y, en `exec`, puede hacer de «claude falso»
+(lee y escribe stream-json). Nunca toca el sbx de verdad ni nada fuera de su carpeta de estado
+(salvo los ficheros que un guion le pide escribir, ver `writes`).
+
+Carpeta de estado: la de la variable AGENT_SANDBOX_FAKE_DIR (sin ella, el falso sale con 98).
+    config.json   lo escribe el test; el falso solo lo lee (se relee en cada llamada)
+    state.json    el estado vivo (sandboxes, reglas, plantillas...); lo cambia el falso y puede
+                  sembrarlo el test antes de lanzar nada
+    calls.jsonl   el log de llamadas, un JSON por línea (ver abajo)
+
+Lo que sabe hacer (con el formato de las salidas de sbx 0.55, grabado en testdata/ de la SF):
+    version, ls [--json|-q], create, run, stop, rm, policy allow|deny network, policy ls [--json],
+    policy rm network, secret ls, secret set --help, template ls, template load, exec.
+Cualquier otra orden sale con 99 (se puede responder con `responses`).
+Falla con 97 si la orden no empieza por `--no-input` (como exige agent-sandbox), salvo
+`"require_no_input": false` en el config y salvo `run`, que es interactivo y va sin él. Los fallos de sbx de verdad que imita: sandbox que no
+existe (rc 1, `error: sandbox '<n>' not found`), `create` de uno que ya existe, `rm` y `policy rm`
+sin `--force`, un `allow` contrario a un `deny` del mismo recurso y sandbox (rc 1).
+
+config.json
+    "version": "<texto de sbx version>"
+    "secrets": ["anthropic", ...]  o un objeto entero de `secret ls -g --json` (por defecto, anthropic)
+    "run": {...}   cómo responde `run` (el login de Claude de `setup`; nada de lo que escribe es una sesión de verdad):
+        "code": n               código de salida (por defecto 0)
+        "adds_secret": "anthropic"   hace como el login: añade ese secreto a `secret ls` (queda en el estado)
+        "stdout", "stderr"      texto que escribe
+        "leaves_sandbox": true  con `--rm` deja el sandbox, como si sbx se hubiera cortado
+        Crea el sandbox `--name` (con la carpeta actual como workspace) y, con `--rm`, lo borra al acabar.
+        `run` sobre un sandbox que ya existe lo reutiliza, como sbx. Sin `"run"` en el config, sale con 0.
+    "strict_exec": true      `exec` en un sandbox que no existe sale con 125, como sbx de verdad
+    "require_no_input": false
+    "delays": {"<orden>": s}   segundos que espera esa orden antes de hacer nada (tras apuntar la
+        llamada en el log; para probar Ctrl+C a mitad de una orden). Con una lista, un valor por
+        llamada (la última se repite)
+    "responses": {"<orden>": <respuesta o lista de respuestas>}
+        <orden> es la clave de la llamada: `ls`, `create`, `rm`, `policy allow`, `policy ls`,
+        `secret ls`, `template load`, `exec`, `version`... Una respuesta es
+        {"code": 1, "stdout": "...", "stderr": "..."} (stdout puede ser un objeto JSON) y
+        REEMPLAZA a lo normal de esa llamada (sin cambiar el estado). Si es una lista, la
+        n-ésima llamada con esa clave usa la n-ésima respuesta (la última se repite); una
+        entrada `{}` o `null` significa «esta vez, lo normal».
+    "exec": [<guion>, ...]   cómo responde `exec` (ver abajo)
+    "template_load": [{"repository": "docker.io/library/x", "tag": "latest"}, ...]
+        plantillas que añade `template load` si el tar no trae `manifest.json` con RepoTags
+
+Guion de `exec` (el primero de la lista que case y no esté gastado). Campos, todos opcionales:
+    "match": "texto"      debe estar en la orden de dentro (los argumentos tras el sandbox, unidos
+                          con espacios); sin él, casa con todo
+    "sandbox": "nombre"   solo ese sandbox
+    "times": n            vale n veces y luego se salta
+    "stdout", "stderr"    lista de líneas (o un texto); "line_delay": segundos entre líneas
+    "stdout_b64"          bytes de stdout en base64 (p. ej. un tar)
+    "code": n             código de salida (por defecto 0)
+    "sleep": s            espera s segundos antes de acabar (para probar límites y Ctrl+C)
+    "writes": {ruta: texto}   ficheros que «crea el agente» en el host (el proyecto está montado
+                          en la misma ruta en el host y en la VM)
+    "read_stdin": bool    lee la entrada hasta el final y la apunta (por defecto sí con `-i`
+                          salvo en modo claude)
+    "claude": {...}       modo «claude falso» (ver abajo)
+
+OpenCode falso: con la clave `"opencode"` en el config (ver el docstring de `opencode_fake.py`), los `exec` de
+`opencode serve`, de `curl` a su API y de `opencode --version` los atiende el módulo `opencode_fake`; el resto, los guiones.
+
+Modo «claude falso» (`"claude": {...}`): habla stream-json por stdin/stdout como
+`claude -p --input-format stream-json --output-format stream-json --permission-prompt-tool stdio`.
+Lee el primer mensaje `user` (el prompt), escribe el evento `system`/`init` y ejecuta `steps`
+en orden. Al final escribe el `result` y espera a que se cierre stdin (hasta 30 s) para salir.
+    "session_id", "model" (por defecto el de `--model` de la orden o claude-haiku-5-5)
+    "init": {...}       campos que se mezclan en el evento init
+    "steps": [...]      cada paso puede llevar además "sleep": s (antes de hacerlo)
+        {"say": "texto"}                       evento `assistant` con texto
+        {"think": "texto"}                     evento `assistant` con razonamiento
+        {"tool": "Bash", "input": {...}, "output": "texto", "is_error": false,
+         "permission": true, "writes": {ruta: texto}}
+              evento `assistant` con tool_use; con "permission" (por defecto sí) manda un
+              `control_request` can_use_tool y espera el `control_response`; si es allow, hace
+              los `writes` y manda el `tool_result`; si es deny, un tool_result con error
+        {"ask": [<preguntas de AskUserQuestion>]}   control_request de AskUserQuestion; el
+              tool_result dice lo que se contestó (updatedInput.answers) o el mensaje del deny
+        {"wait_stdin": true}                   espera otra línea por stdin y la apunta
+        {"emit": {...}}  /  {"raw": "texto"}   escribe tal cual un evento / una línea
+        {"exit": n}                            acaba ya con ese código, sin `result`
+    "result": {...}     campos que se mezclan en el `result` (subtype, is_error, api_error,
+                        result, total_cost_usd, usage...)
+    "no_result": true   no escribe `result`
+    "wait_eof": false   no espera a que se cierre stdin tras el `result`
+    "response_timeout": s   cuánto espera a un mensaje de stdin (por defecto 60)
+
+calls.jsonl, un registro por línea:
+    {"event": "call", "seq", "ts", "argv", "args", "command", "rest", "index", "no_input",
+     "stdin_kind", "cwd"}
+        argv: lo que recibió; args: sin las opciones globales; command: la clave («policy allow»);
+        rest: los argumentos tras la orden; index: cuántas veces antes se llamó con esa clave;
+        stdin_kind: devnull, pipe, tty u other (agent-sandbox exige devnull salvo en `exec -i`)
+    {"event": "exec", "seq", "exec": {"sandbox", "argv", "interactive", "workdir", "env", "user"}}
+        solo en `exec`: la orden ya separada (argv es lo que se lanza dentro)
+    {"event": "stdin", "seq", "data": "<una línea>"}   cada línea de stdin que leyó
+    {"event": "exit", "seq", "code"}                    ausente si lo mataron
+"""
+
+import base64
+import datetime
+import fcntl
+import json
+import os
+import select
+import stat
+import sys
+import tarfile
+import time
+import uuid
+
+ENV_DIR = "AGENT_SANDBOX_FAKE_DIR"
+GLOBAL_FLAGS = {"--no-input", "--cloud", "-D", "--debug"}
+GROUPS = {"policy", "secret", "template", "daemon", "settings", "mcp", "kit", "skills", "volume", "env", "port", "ttl"}
+ALIASES = {"list": "ls", "remove": "rm", "delete": "rm"}
+SHORT = {
+    "-t": "--template", "-e": "--env", "-f": "--force", "-i": "--interactive", "-u": "--user",
+    "-w": "--workdir", "-m": "--memory", "-p": "--publish", "-v": "--volume", "-q": "--quiet", "-g": "--global",
+}
+BOOL_SHORT = set("itfqg")
+BASE_TEMPLATE = {
+    "id": "sha256:30ec2b1bb76e3993aff912c553a5c249ad95b595249a32fde7158eafb71bda25",
+    "repository": "docker.io/docker/sandbox-templates",
+    "tag": "claude-code",
+    "digest": "sha256:30ec2b1bb76e3993aff912c553a5c249ad95b595249a32fde7158eafb71bda25",
+    "flavor": "claude-code",
+    "created_at": "2026-10-21T14:08:46Z",
+    "size": 1063645833,
+}
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def out(text):
+    sys.stdout.write(text)
+    sys.stdout.flush()
+
+
+def err(text):
+    sys.stderr.write(text)
+    sys.stderr.flush()
+
+
+def read_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
+class Store:
+    """El state.json bajo un cerrojo: `with Store(d) as st:` y lo que se cambie se guarda al salir."""
+
+    def __init__(self, d):
+        self.path = os.path.join(d, "state.json")
+        self.lock = open(os.path.join(d, ".lock"), "a+")
+
+    def __enter__(self):
+        fcntl.flock(self.lock, fcntl.LOCK_EX)
+        self.state = read_json(self.path, {})
+        for key, default in (
+            ("seq", 0), ("ids", 0), ("counts", {}), ("exec_used", {}), ("sandboxes", []), ("rules", []),
+        ):
+            self.state.setdefault(key, default)
+        self.state.setdefault("templates", [dict(BASE_TEMPLATE)])
+        return self.state
+
+    def __exit__(self, *exc):
+        if exc[0] is None:
+            tmp = self.path + ".tmp-%d" % os.getpid()
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.state, f, indent=2)
+            os.replace(tmp, self.path)
+        fcntl.flock(self.lock, fcntl.LOCK_UN)
+        self.lock.close()
+
+
+class Ctx:
+    def __init__(self, d, cfg, seq, command, index, rest, argv):
+        self.d, self.cfg, self.seq, self.command, self.index, self.rest, self.argv = d, cfg, seq, command, index, rest, argv
+
+    def log(self, record):
+        record["seq"] = self.seq
+        line = json.dumps(record, ensure_ascii=False) + "\n"
+        with open(os.path.join(self.d, ".loglock"), "a+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with open(os.path.join(self.d, "calls.jsonl"), "a", encoding="utf-8") as f:
+                f.write(line)
+
+    def store(self):
+        return Store(self.d)
+
+
+# --- análisis de la línea de órdenes -----------------------------------------------------------
+
+def parse(rest, value_flags=(), max_pos=None):
+    """Devuelve (flags, posicionales, resto). Con max_pos, lo que sigue al último posicional es el resto."""
+    flags, pos = {}, []
+    i = 0
+    while i < len(rest):
+        t = rest[i]
+        if t == "--":
+            pos += rest[i + 1:]
+            break
+        if t.startswith("-") and t != "-":
+            if not t.startswith("--") and len(t) > 2 and set(t[1:]) <= BOOL_SHORT:
+                for c in t[1:]:
+                    flags[SHORT.get("-" + c, "-" + c)] = [True]
+                i += 1
+                continue
+            name, eq, val = t.partition("=") if t.startswith("--") else (t, "", "")
+            name = SHORT.get(name, name)
+            if name in value_flags:
+                if not eq:
+                    i += 1
+                    val = rest[i] if i < len(rest) else ""
+                flags.setdefault(name, []).append(val)
+            else:
+                flags[name] = [True]
+        else:
+            pos.append(t)
+            if max_pos is not None and len(pos) == max_pos:
+                return flags, pos, rest[i + 1:]
+        i += 1
+    return flags, pos, []
+
+
+def split_command(args):
+    if not args:
+        return "", []
+    first = ALIASES.get(args[0], args[0])
+    if first in GROUPS and len(args) > 1 and not args[1].startswith("-"):
+        return first + " " + ALIASES.get(args[1], args[1]), args[2:]
+    return first, args[1:]
+
+
+def stdin_kind():
+    try:
+        st = os.fstat(0)
+        if os.isatty(0):
+            return "tty"
+        if stat.S_ISCHR(st.st_mode) and os.stat("/dev/null").st_rdev == st.st_rdev:
+            return "devnull"
+        if stat.S_ISFIFO(st.st_mode):
+            return "pipe"
+    except OSError:
+        pass
+    return "other"
+
+
+def norm_ref(ref):
+    """El nombre completo que guarda sbx (`x:v1` -> docker.io/library/x, v1)."""
+    repo, tag = ref, "latest"
+    i = ref.rfind(":")
+    if i > ref.rfind("/"):
+        repo, tag = ref[:i], ref[i + 1:]
+    first, sep, _ = repo.partition("/")
+    if not sep:
+        return "docker.io/library/" + repo, tag
+    if "." in first or ":" in first or first == "localhost":
+        return repo, tag
+    return "docker.io/" + repo, tag
+
+
+def split_mount(spec):
+    parts = spec.split(":")
+    ro = parts[-1] == "ro" and len(parts) > 1
+    if ro:
+        parts = parts[:-1]
+    path = parts[0]
+    target = parts[1] if len(parts) > 1 else path
+    return path, target, ro
+
+
+def not_found(name):
+    err("error: sandbox '%s' not found\n  try: sbx ls\n" % name)
+    return 1
+
+
+# --- órdenes normales --------------------------------------------------------------------------
+
+def h_version(ctx, rest):
+    out(ctx.cfg.get("version", "sbx version v0.55.0 4e3a1998da25c1634f14e4c6ddc6ccefc9904449 (build 46441190749.1)") + "\n")
+    return 0
+
+
+def h_ls(ctx, rest):
+    flags, _, _ = parse(rest, {"--format"})
+    with ctx.store() as st:
+        sandboxes = st["sandboxes"]
+    if "--json" in flags or flags.get("--format") == ["json"]:
+        out(json.dumps(sandboxes, indent=2) + "\n")
+    elif "--quiet" in flags:
+        out("".join(s["name"] + "\n" for s in sandboxes))
+    else:
+        out("SANDBOX  AGENT  STATUS\n" + "".join("%s  %s  %s\n" % (s["name"], s["agent"], s["status"]) for s in sandboxes))
+    return 0
+
+
+VALUE_FLAGS_CREATE = {
+    "--name", "--skills", "--pull", "--template", "--memory", "--cpus", "--env", "--env-file", "--kit",
+    "--kit-arg", "--kit-args-file", "--mount", "--publish", "--profile", "--platform", "--page-size",
+    "--on-timeout", "--ttl", "--deny-network", "--allow-network", "--static-mcp", "--volume", "--image-ref",
+}
+
+
+def h_create(ctx, rest):
+    flags, pos, _ = parse(rest, VALUE_FLAGS_CREATE)
+    if not pos:
+        err("error: falta el agente\n")
+        return 1
+    agent, paths = pos[0], pos[1:]
+    name = flags.get("--name", [None])[0] or "%s-%s" % (agent, os.path.basename(split_mount(paths[0])[0].rstrip("/")) if paths else "sandbox")
+    with ctx.store() as st:
+        if any(s["name"] == name for s in st["sandboxes"]):
+            err("error: sandbox '%s' already exists\n" % name)
+            return 1
+        mounts, workspaces = [], []
+        for spec in paths:
+            path, target, ro = split_mount(spec)
+            mounts.append("%s:%s%s" % (path, target, ":ro" if ro else ""))
+            workspaces.append(path)
+        st["ids"] += 1
+        st["sandboxes"].append({
+            "name": name, "id": "fake%08d" % st["ids"], "agent": agent, "status": "running",
+            "last_used_at": now(), "mounts": mounts, "workspaces": workspaces, "created_at": now(),
+        })
+    out("✓ Created sandbox '%s'\n" % name)
+    return 0
+
+
+def h_stop(ctx, rest):
+    _, names, _ = parse(rest)
+    with ctx.store() as st:
+        for name in names:
+            found = [s for s in st["sandboxes"] if s["name"] == name]
+            if not found:
+                return not_found(name)
+            found[0]["status"] = "stopped"
+    return 0
+
+
+def h_rm(ctx, rest):
+    flags, names, _ = parse(rest, {"--format"})
+    with ctx.store() as st:
+        if "--all" in flags:
+            names = [s["name"] for s in st["sandboxes"]]
+        if "--force" not in flags:
+            err("error: la orden pide confirmación; con --no-input hay que pasar --force\n")
+            return 1
+        for name in names:
+            if not any(s["name"] == name for s in st["sandboxes"]):
+                return not_found(name)
+            st["sandboxes"] = [s for s in st["sandboxes"] if s["name"] != name]
+            # sbx rm borra también las reglas añadidas con --sandbox.
+            st["rules"] = [r for r in st["rules"] if r["applies_to"] != "sandbox:" + name]
+            out("Removed sandbox '%s'\n" % name)
+    return 0
+
+
+def policy_decision(decision):
+    def handler(ctx, rest):
+        if not rest or rest[0] != "network":
+            err("error: solo se admite 'network'\n")
+            return 1
+        flags, pos, _ = parse(rest[1:], {"--sandbox", "--protocol", "--method", "--path", "--query"})
+        if len(pos) != 1:
+            err("error: se espera un recurso\n")
+            return 1
+        resources = [r.strip().lower() for r in pos[0].split(",") if r.strip()]
+        sandbox = flags.get("--sandbox", [None])[0]
+        applies = "sandbox:" + sandbox if sandbox else "all"
+        with ctx.store() as st:
+            if sandbox and not any(s["name"] == sandbox for s in st["sandboxes"]):
+                return not_found(sandbox)
+            same_scope = [r for r in st["rules"] if r["applies_to"] == applies and r["editable"]]
+            for res in resources:
+                if any(r["decision"] != decision and res in r["resources"] for r in same_scope):
+                    err("error: conflicting rule: %s is already %s for %s\n" % (res, "denied" if decision == "allow" else "allowed", applies))
+                    return 1
+            new = [res for res in resources if not any(r["decision"] == decision and res in r["resources"] for r in same_scope)]
+            for res in resources:
+                if res not in new:
+                    out("Already covered: %s\n" % res)
+            if new:
+                st["ids"] += 1
+                st["rules"].append({
+                    "id": "fake-rule-%d" % st["ids"], "name": "%s-%d" % (decision, st["ids"]),
+                    "policy_id": "policy-scoped" if sandbox else "policy-local",
+                    "scope": "sandbox" if sandbox else "global", "applies_to": applies,
+                    "resource_type": "network", "decision": decision, "resources": new, "origin": "local",
+                    "layer": "local", "status": "active", "editable": True,
+                    "provenance": {"created_via": "added"}, "actions": ["connect"],
+                    "protocols": ["tcp"] if decision == "allow" else ["tcp", "udp"],
+                })
+                out("%s: %s\n" % (decision, ",".join(new)))
+        return 0
+    return handler
+
+
+def h_policy_ls(ctx, rest):
+    flags, pos, _ = parse(rest, {"--type", "--decision", "--source", "--created-via"})
+    with ctx.store() as st:
+        rules = st["rules"]
+        if pos:
+            if not any(s["name"] == pos[0] for s in st["sandboxes"]):
+                return not_found(pos[0])
+            rules = [r for r in rules if r["applies_to"] in ("all", "sandbox:" + pos[0])]
+    if "--json" in flags:
+        out(json.dumps({"rules": rules}, indent=2) + "\n")
+    else:
+        out("".join("%s  %s  %s  %s\n" % (r["id"], r["applies_to"], r["decision"], ",".join(r["resources"])) for r in rules))
+    return 0
+
+
+def h_policy_rm(ctx, rest):
+    if not rest or rest[0] != "network":
+        err("error: solo se admite 'network'\n")
+        return 1
+    flags, _, _ = parse(rest[1:], {"--sandbox", "--id", "--resource", "--method", "--path", "--query"})
+    if "--force" not in flags:
+        err("error: pide confirmación; con --no-input hay que pasar --force\n")
+        return 1
+    sandbox = flags.get("--sandbox", [None])[0]
+    applies = "sandbox:" + sandbox if sandbox else "all"
+    rid = flags.get("--id", [None])[0]
+    res = [x.lower() for x in flags.get("--resource", [""])[0].split(",") if x]
+    with ctx.store() as st:
+        keep, removed = [], 0
+        for r in st["rules"]:
+            hit = r["applies_to"] == applies and r["editable"] and (
+                (rid and r["id"] == rid) or (res and set(res) & set(r["resources"])))
+            if hit:
+                removed += 1
+            else:
+                keep.append(r)
+        if not removed:
+            err("error: ninguna regla coincide\n")
+            return 1
+        st["rules"] = keep
+    return 0
+
+
+SERVICES_HELP = """Description:
+  Create or update a service secret or registry credential.
+
+  ### Service secrets
+
+  Available services: anthropic, copilot, cursor, devin, droid, github, google, groq, mistral, nebius, openai, openrouter, xai
+
+  Service secrets apply globally by default.
+"""
+
+
+def h_secret_set(ctx, rest):
+    flags, _, _ = parse(rest)
+    if "--help" in flags:
+        out(ctx.cfg.get("secret_set_help", SERVICES_HELP))
+        return 0
+    err("sbx falso: «secret set» solo sabe enseñar su ayuda (no toca los secretos)\n")
+    return 99
+
+
+VALUE_FLAGS_RUN = VALUE_FLAGS_CREATE | {"--workdir", "--detach-keys"}
+
+
+def h_run(ctx, rest):
+    """El `sbx run` del login de `setup`: no hay sesión; crea el sandbox, apunta el secreto y lo borra con --rm."""
+    flags, pos, _ = parse(rest, VALUE_FLAGS_RUN)
+    conf = ctx.cfg.get("run") or {}
+    name = flags.get("--name", [None])[0] or "%s-%s" % (pos[0] if pos else "sandbox", os.path.basename(os.getcwd()))
+    with ctx.store() as st:
+        if not any(s["name"] == name for s in st["sandboxes"]):
+            st["ids"] += 1
+            st["sandboxes"].append({
+                "name": name, "id": "fake%08d" % st["ids"], "agent": pos[0] if pos else "claude", "status": "running",
+                "last_used_at": now(), "mounts": [os.getcwd() + ":" + os.getcwd()], "workspaces": [os.getcwd()],
+                "created_at": now(),
+            })
+        secret = conf.get("adds_secret")
+        if secret and secret not in st.setdefault("secrets_added", []):
+            st["secrets_added"].append(secret)
+        if "--rm" in flags and not conf.get("leaves_sandbox"):
+            st["sandboxes"] = [s for s in st["sandboxes"] if s["name"] != name]
+    out(conf.get("stdout", ""))
+    err(conf.get("stderr", ""))
+    return int(conf.get("code", 0))
+
+
+def h_secret_ls(ctx, rest):
+    secrets = ctx.cfg.get("secrets", ["anthropic"])
+    if isinstance(secrets, dict):
+        data = secrets
+    else:
+        data = {
+            "secrets": [{"scope": "global", "type": "service", "name": n, "secret": "(oauth configured)"} for n in secrets],
+            "custom_secrets": [], "env_only_count": 0, "shadowed_services": [],
+        }
+    with ctx.store() as st:  # los que ha añadido un `run` (el login)
+        for n in st.get("secrets_added", []):
+            if not any(x.get("name") == n for x in data["secrets"]):
+                data["secrets"].append({"scope": "global", "type": "service", "name": n, "secret": "(oauth configured)"})
+    out(json.dumps(data) + "\n")
+    return 0
+
+
+def h_template_ls(ctx, rest):
+    with ctx.store() as st:
+        templates = st["templates"]
+    out(json.dumps(templates, indent=2) + "\n")
+    return 0
+
+
+def h_template_load(ctx, rest):
+    _, pos, _ = parse(rest)
+    if len(pos) != 1:
+        err("error: se espera un fichero\n")
+        return 1
+    path = pos[0]
+    if not os.path.isfile(path):
+        err("error: open %s: no such file or directory\n" % path)
+        return 1
+    refs = []
+    try:
+        with tarfile.open(path) as tar:
+            manifest = json.load(tar.extractfile("manifest.json"))
+            for image in manifest:
+                refs += image.get("RepoTags") or []
+    except (tarfile.TarError, KeyError, ValueError, TypeError, AttributeError):
+        refs = []
+    entries = []
+    for ref in refs:
+        repo, tag = norm_ref(ref)
+        entries.append({"repository": repo, "tag": tag})
+    entries = entries or ctx.cfg.get("template_load", [])
+    with ctx.store() as st:
+        for e in entries:
+            st["ids"] += 1
+            entry = {
+                "id": "sha256:%064x" % st["ids"], "repository": e["repository"], "tag": e["tag"],
+                "digest": "sha256:%064x" % st["ids"], "flavor": "docker", "created_at": now(),
+                "size": e.get("size", 1048576),
+            }
+            st["templates"] = [t for t in st["templates"] if (t["repository"], t["tag"]) != (entry["repository"], entry["tag"])]
+            st["templates"].append(entry)
+    out("Loaded %d image(s)\n" % len(entries))
+    return 0
+
+
+# --- exec --------------------------------------------------------------------------------------
+
+def as_lines(value):
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return value.splitlines()
+    return [str(x) for x in value]
+
+
+def write_files(files):
+    for path, content in (files or {}).items():
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(content)
+
+
+class Eof(Exception):
+    pass
+
+
+class Inbox:
+    """Lee stdin por líneas, sin mezclar select con lecturas con búfer, y apunta cada línea en el log."""
+
+    def __init__(self, ctx):
+        self.ctx, self.buf, self.eof = ctx, b"", False
+
+    def line(self, timeout=60.0):
+        deadline = time.monotonic() + timeout
+        while b"\n" not in self.buf:
+            if self.eof:
+                break
+            wait = deadline - time.monotonic()
+            if wait <= 0:
+                raise TimeoutError("el falso esperaba una línea por stdin")
+            ready, _, _ = select.select([0], [], [], wait)
+            if ready:
+                data = os.read(0, 65536)
+                if not data:
+                    self.eof = True
+                self.buf += data
+        if not self.buf:
+            raise Eof()
+        line, sep, self.buf = self.buf.partition(b"\n")
+        text = line.decode("utf-8", "replace")
+        self.ctx.log({"event": "stdin", "data": text})
+        return text
+
+    def drain(self, timeout):
+        """Lee hasta el fin de stdin (o hasta pasar timeout). Devuelve si ha llegado el fin."""
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                self.line(max(0.0, deadline - time.monotonic()))
+            except Eof:
+                return True
+            except TimeoutError:
+                return False
+
+
+def exec_rule(ctx, sandbox, cmd):
+    joined = " ".join(cmd)
+    with ctx.store() as st:
+        for i, rule in enumerate(ctx.cfg.get("exec", [])):
+            if "match" in rule and rule["match"] not in joined:
+                continue
+            if "sandbox" in rule and rule["sandbox"] != sandbox:
+                continue
+            used = st["exec_used"].get(str(i), 0)
+            if "times" in rule and used >= rule["times"]:
+                continue
+            st["exec_used"][str(i)] = used + 1
+            return rule
+    return {}
+
+
+def h_exec(ctx, rest):
+    flags, pos, cmd = parse(rest, {"--env", "--env-file", "--user", "--workdir"}, max_pos=1)
+    if not pos:
+        err("error: falta el sandbox\n")
+        return 1
+    sandbox = pos[0]
+    interactive = "--interactive" in flags
+    ctx.log({"event": "exec", "exec": {
+        "sandbox": sandbox, "argv": cmd, "interactive": interactive,
+        "workdir": flags.get("--workdir", [None])[0], "env": flags.get("--env", []),
+        "user": flags.get("--user", [None])[0],
+    }})
+    if ctx.cfg.get("strict_exec"):
+        with ctx.store() as st:
+            if not any(s["name"] == sandbox for s in st["sandboxes"]):
+                err("error: sandbox '%s' not found\n" % sandbox)
+                return 125
+    if "opencode" in ctx.cfg:  # OpenCode falso (servidor, curl, --version): ver tests/fakes/opencode_fake.py
+        import opencode_fake
+
+        code = opencode_fake.try_exec(ctx, sandbox, cmd)
+        if code is not None:
+            return code
+    rule = exec_rule(ctx, sandbox, cmd)
+    if "claude" in rule:
+        return run_claude(ctx, rule, cmd, flags.get("--workdir", [os.getcwd()])[0])
+    inbox = Inbox(ctx)
+    if rule.get("read_stdin", interactive):
+        inbox.drain(30.0)
+    write_files(rule.get("writes"))
+    delay = float(rule.get("line_delay", 0))
+    for line in as_lines(rule.get("stderr")):
+        err(line + "\n")
+    for line in as_lines(rule.get("stdout")):
+        out(line + "\n")
+        if delay:
+            time.sleep(delay)
+    if rule.get("stdout_b64"):
+        sys.stdout.buffer.write(base64.b64decode(rule["stdout_b64"]))
+        sys.stdout.buffer.flush()
+    if rule.get("sleep"):
+        time.sleep(float(rule["sleep"]))
+    return int(rule.get("code", 0))
+
+
+# --- claude falso ------------------------------------------------------------------------------
+
+def run_claude(ctx, rule, cmd, workdir):
+    c = rule["claude"]
+    sid = c.get("session_id") or str(uuid.uuid4())
+    model = c.get("model")
+    if not model:
+        model = cmd[cmd.index("--model") + 1] if "--model" in cmd and cmd.index("--model") + 1 < len(cmd) else "claude-haiku-5-5"
+    inbox = Inbox(ctx)
+    timeout = float(c.get("response_timeout", 60))
+    counter = {"n": 0, "turns": 0}
+    state = {"last_text": None}
+    started = time.monotonic()
+
+    def emit(obj):
+        out(json.dumps(obj, ensure_ascii=False) + "\n")
+
+    def next_id(prefix):
+        counter["n"] += 1
+        return "%s_fake_%d" % (prefix, counter["n"])
+
+    def assistant(content):
+        counter["turns"] += 1
+        emit({"type": "assistant", "message": {
+            "model": model, "id": next_id("msg"), "type": "message", "role": "assistant", "content": content,
+            "stop_reason": None, "usage": {"input_tokens": 3, "output_tokens": 5},
+        }, "parent_tool_use_id": None, "session_id": sid, "uuid": str(uuid.uuid4())})
+
+    def tool_result(tool_id, text, is_error):
+        emit({"type": "user", "message": {"role": "user", "content": [
+            {"tool_use_id": tool_id, "type": "tool_result", "content": text, "is_error": bool(is_error)}]},
+              "parent_tool_use_id": None, "session_id": sid, "uuid": str(uuid.uuid4())})
+
+    def ask_permission(tool_id, name, tool_input):
+        rid = next_id("req")
+        emit({"type": "control_request", "request_id": rid, "request": {
+            "subtype": "can_use_tool", "tool_name": name, "input": tool_input, "tool_use_id": tool_id}})
+        while True:
+            line = inbox.line(timeout)
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue
+            resp = (msg.get("response") or {}) if msg.get("type") == "control_response" else {}
+            if resp.get("request_id") == rid:
+                return resp.get("response") or {}
+
+    emit_init = {
+        "type": "system", "subtype": "init", "cwd": workdir, "session_id": sid,
+        "tools": ["Bash", "Edit", "Read", "Write", "Agent"], "mcp_servers": [], "model": model,
+        "permissionMode": "bypassPermissions", "slash_commands": [], "apiKeySource": "none",
+        "claude_code_version": "2.1.346", "skills": [], "agents": [], "uuid": str(uuid.uuid4()),
+    }
+    try:
+        inbox.line(timeout)  # el prompt: el primer mensaje `user`
+        emit_init.update(c.get("init") or {})
+        emit(emit_init)
+        for step in c.get("steps", []):
+            if step.get("sleep"):
+                time.sleep(float(step["sleep"]))
+            if "say" in step:
+                state["last_text"] = step["say"]
+                assistant([{"type": "text", "text": step["say"]}])
+            elif "think" in step:
+                assistant([{"type": "thinking", "thinking": step["think"]}])
+            elif "tool" in step:
+                tool_id = next_id("toolu")
+                tool_input = step.get("input", {})
+                assistant([{"type": "tool_use", "id": tool_id, "name": step["tool"], "input": tool_input}])
+                resp = ask_permission(tool_id, step["tool"], tool_input) if step.get("permission", True) else {"behavior": "allow"}
+                if resp.get("behavior") == "deny":
+                    tool_result(tool_id, resp.get("message", "denied"), True)
+                else:
+                    write_files(step.get("writes"))
+                    tool_result(tool_id, step.get("output", ""), step.get("is_error", False))
+            elif "ask" in step:
+                tool_id = next_id("toolu")
+                tool_input = {"questions": step["ask"]}
+                assistant([{"type": "tool_use", "id": tool_id, "name": "AskUserQuestion", "input": tool_input}])
+                resp = ask_permission(tool_id, "AskUserQuestion", tool_input)
+                if resp.get("behavior") == "deny":
+                    tool_result(tool_id, resp.get("message", "denied"), True)
+                else:
+                    answers = (resp.get("updatedInput") or {}).get("answers", {})
+                    tool_result(tool_id, "Your questions have been answered: " + json.dumps(answers, ensure_ascii=False), False)
+            elif step.get("wait_stdin"):
+                inbox.line(timeout)
+            elif "emit" in step:
+                emit(step["emit"])
+            elif "raw" in step:
+                out(str(step["raw"]) + "\n")
+            elif "exit" in step:
+                return int(step["exit"])
+        if not c.get("no_result"):
+            elapsed = max(1, int((time.monotonic() - started) * 1000))
+            result = {
+                "type": "result", "subtype": "success", "is_error": False, "api_error_status": None,
+                "duration_ms": elapsed, "duration_api_ms": max(1, elapsed // 2), "num_turns": max(1, counter["turns"]),
+                "result": state["last_text"] or "Hecho.", "stop_reason": "end_turn", "session_id": sid,
+                "total_cost_usd": 0.01,
+                "usage": {"input_tokens": 10, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 30,
+                          "output_tokens": 40, "output_tokens_details": {"thinking_tokens": 5}},
+                "modelUsage": {model: {"inputTokens": 10, "outputTokens": 40, "cacheReadInputTokens": 30,
+                                       "cacheCreationInputTokens": 20, "webSearchRequests": 0, "costUSD": 0.01,
+                                       "thinkingTokens": 5}},
+                "permission_denials": [], "terminal_reason": "completed", "uuid": str(uuid.uuid4()),
+            }
+            result.update(c.get("result") or {})
+            emit(result)
+        if c.get("wait_eof", True):
+            inbox.drain(30.0)
+    except Eof:
+        return int(c.get("eof_code", 1))
+    except TimeoutError as e:
+        err("sbx falso: %s\n" % e)
+        return 99
+    return int(rule.get("code", 0))
+
+
+HANDLERS = {
+    "version": h_version, "ls": h_ls, "create": h_create, "run": h_run, "stop": h_stop, "rm": h_rm,
+    "policy allow": policy_decision("allow"), "policy deny": policy_decision("deny"),
+    "policy ls": h_policy_ls, "policy rm": h_policy_rm, "secret ls": h_secret_ls,
+    "secret set": h_secret_set,
+    "template ls": h_template_ls, "template load": h_template_load, "exec": h_exec,
+}
+
+
+def override(cfg, command, index):
+    response = (cfg.get("responses") or {}).get(command)
+    if isinstance(response, list):
+        response = response[min(index, len(response) - 1)] if response else None
+    if isinstance(response, dict) and any(k in response for k in ("code", "stdout", "stderr")):
+        return response
+    return None
+
+
+def apply_response(response):
+    stdout = response.get("stdout", "")
+    if not isinstance(stdout, str):
+        stdout = json.dumps(stdout, indent=2) + "\n"
+    out(stdout)
+    err(response.get("stderr", ""))
+    return int(response.get("code", 0))
+
+
+def main():
+    d = os.environ.get(ENV_DIR)
+    if not d or not os.path.isdir(d):
+        err("sbx falso: falta la variable %s (o su carpeta no existe)\n" % ENV_DIR)
+        return 98
+    argv = sys.argv[1:]
+    cfg = read_json(os.path.join(d, "config.json"), {})
+    i, no_input = 0, False
+    while i < len(argv) and argv[i] in GLOBAL_FLAGS:
+        no_input = no_input or argv[i] == "--no-input"
+        i += 1
+    args = argv[i:]
+    command, rest = split_command(args)
+    probe = Ctx(d, cfg, 0, command, 0, rest, argv)
+    with probe.store() as st:
+        st["seq"] += 1
+        seq = st["seq"]
+        index = st["counts"].get(command, 0)
+        st["counts"][command] = index + 1
+    ctx = Ctx(d, cfg, seq, command, index, rest, argv)
+    ctx.log({"event": "call", "ts": now(), "argv": argv, "args": args, "command": command, "rest": rest,
+             "index": index, "no_input": no_input, "stdin_kind": stdin_kind(), "cwd": os.getcwd()})
+    code = 99
+    try:
+        delay = (cfg.get("delays") or {}).get(command)
+        if isinstance(delay, list):
+            delay = delay[min(index, len(delay) - 1)] if delay else None
+        if delay:
+            time.sleep(float(delay))
+        if not no_input and cfg.get("require_no_input", True) and command != "run":
+            err("sbx falso: la orden no lleva --no-input\n")
+            code = 97
+        elif (response := override(cfg, command, index)) is not None:
+            code = apply_response(response)
+        elif command in HANDLERS:
+            code = HANDLERS[command](ctx, rest)
+        else:
+            err("sbx falso: orden no soportada: %s\n" % " ".join(args))
+            code = 99
+    except BrokenPipeError:
+        code = 141
+    except Exception:  # un fallo del falso no debe parecer uno de sbx
+        import traceback
+        traceback.print_exc()
+        code = 99
+    finally:
+        ctx.log({"event": "exit", "code": code})
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

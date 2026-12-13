@@ -1,0 +1,62 @@
+{
+  "data": {
+    "info": {
+      "id": "ses_error000DDD",
+      "projectID": "prj_0000",
+      "model": {
+        "id": "no-existe",
+        "providerID": "opencode",
+        "variant": "default"
+      },
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      },
+      "outcome": "failed",
+      "time": {
+        "created": 1797110722000,
+        "updated": 1797110722300,
+        "busy": 1797110722000,
+        "idle": 1797110722300
+      },
+      "permissions": [
+        {
+          "action": "*",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ],
+      "location": {
+        "directory": "/tmp/proyecto"
+      }
+    },
+    "messages": [
+      {
+        "id": "msg_e01",
+        "time": {
+          "created": 1797110722100
+        },
+        "type": "user",
+        "text": "Haz algo."
+      },
+      {
+        "id": "msg_e02",
+        "time": {
+          "created": 1797110722300
+        },
+        "type": "idle",
+        "outcome": "failed",
+        "error": {
+          "type": "provider.no-route",
+          "message": "Model unavailable: opencode/no-existe"
+        }
+      }
+    ]
+  }
+}

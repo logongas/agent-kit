@@ -108,6 +108,7 @@ class Base(unittest.TestCase):
         escribir(kit / "human-markdown" / "bin" / "human-markdown", "#!/bin/sh\n", True)
         escribir(kit / "human-markdown" / "bin" / "pre-commit", "#!/bin/sh\n", True)
         escribir(kit / "software-factory" / "bin" / "software-factory", "#!/bin/sh\n", True)
+        escribir(kit / "agent-sandbox" / "bin" / "agent-sandbox.sh", "#!/bin/sh\n", True)
         subprocess.run(["git", "init", "-q"], cwd=str(kit), check=True)
         return kit
 
@@ -169,6 +170,15 @@ class Base(unittest.TestCase):
             finally:
                 os.chdir(antes)
         return codigo, out.getvalue(), err.getvalue()
+
+    def en_maquina(self, argv, sistema="Linux", maquina="x86_64", **kw):
+        """Lanza main() como si la máquina fuera esa (sin terminal y sin ningún programa en el PATH:
+        no hay docker ni sbx ni python que mirar)."""
+        mod = kw.pop("mod", None) or self.cargar()
+        with mock.patch.object(mod.platform, "system", return_value=sistema), mock.patch.object(
+            mod.platform, "machine", return_value=maquina
+        ), mock.patch.object(mod.shutil, "which", return_value=None):
+            return self.en_proceso(argv, tty=False, mod=mod, **kw)
 
     # Comprobaciones
 
@@ -277,6 +287,7 @@ class GlobalesTest(Base):
         self.assertEqual(r.returncode, 1)
         self.assertIn("Opción desconocida", r.stderr)
         self.assertIn("--con-human-markdown", r.stderr)  # la ayuda
+        self.assertIn("--con-agent-sandbox", r.stderr)
         self.assertNoExiste(self.home / ".claude")
 
 
@@ -675,9 +686,11 @@ class AplicacionesTest(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNoExiste(self.bin / "human-markdown")
         self.assertNoExiste(self.bin / "software-factory")
+        self.assertNoExiste(self.bin / "agent-sandbox.sh")
         self.assertNoExiste(self.hook)
         self.assertNoExiste(self.xdg / "software-factory")
         self.assertNotIn("human-markdown", r.stdout)
+        self.assertNotIn("agent-sandbox", r.stdout)
         self.assertNotIn("Software Factory", r.stdout)
 
     def test_con_human_markdown_enlaza_el_lanzador_y_pone_el_hook(self):
@@ -737,6 +750,59 @@ class AplicacionesTest(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEnlace(self.bin / "human-markdown", self.kit / "human-markdown" / "bin" / "human-markdown")
         self.assertEqual(len(self.nombres(self.proj / ".claude" / "skills")), 2)
+
+    # agent-sandbox: en el mismo proceso, con la máquina sustituida
+
+    def test_con_agent_sandbox_enlaza_el_lanzador_y_avisa_de_setup(self):
+        codigo, out, err = self.en_maquina(["--solo-global", "--con-agent-sandbox"])
+        self.assertEqual(codigo, 0, err)
+        self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "bin" / "agent-sandbox.sh")
+        self.assertIn("agent-sandbox.sh setup", out)
+        self.assertIn("falta sbx", err)  # el PATH está vacío
+        self.assertIn("falta Docker", err)
+        self.assertIn("python 3.10", err)
+        self.assertNoExiste(self.bin / "human-markdown")
+        self.assertNoExiste(self.bin / "software-factory")
+        self.assertNoExiste(self.hook)
+
+    def test_agent_sandbox_ya_instalado_se_actualiza_sin_con(self):
+        self.en_maquina(["--solo-global", "--con-agent-sandbox"])
+        codigo, out, err = self.en_maquina(["--solo-global"])
+        self.assertEqual(codigo, 0, err)
+        self.assertIn("agent-sandbox.sh setup", out)  # se ha vuelto a ejecutar la instalación
+        self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "bin" / "agent-sandbox.sh")
+
+    def test_agent_sandbox_que_apunta_a_otro_sitio_no_cuenta_como_instalado(self):
+        self.bin.mkdir(parents=True)
+        ajeno = escribir(self.base / "otro" / "agent-sandbox.sh", "#!/bin/sh\n", True)
+        os.symlink(str(ajeno), str(self.bin / "agent-sandbox.sh"))
+        codigo, out, err = self.en_maquina(["--solo-global"])
+        self.assertEqual(codigo, 0, err)
+        self.assertEqual(os.readlink(str(self.bin / "agent-sandbox.sh")), str(ajeno))
+        self.assertNotIn("agent-sandbox", out)
+
+    def test_agent_sandbox_en_una_maquina_no_admitida_no_se_instala(self):
+        for sistema, maquina in (("Windows", "AMD64"), ("Linux", "aarch64"), ("Darwin", "arm64")):
+            codigo, out, err = self.en_maquina(["--solo-global", "--con-agent-sandbox"], sistema, maquina)
+            self.assertEqual(codigo, 0, err)
+            self.assertIn("agent-sandbox: solo funciona en Linux x86-64: no se instala", err, sistema)
+            self.assertNoExiste(self.bin / "agent-sandbox.sh")
+
+    def test_agent_sandbox_ya_instalado_en_una_maquina_no_admitida_no_hace_ruido(self):
+        self.en_maquina(["--solo-global", "--con-agent-sandbox"])
+        codigo, out, err = self.en_maquina(["--solo-global"], "Linux", "aarch64")
+        self.assertEqual(codigo, 0, err)
+        self.assertNotIn("agent-sandbox", out + err)
+
+    def test_aviso_de_agent_sandbox_en_windows(self):
+        mod = self.cargar()
+        with mock.patch.object(mod, "es_windows", return_value=True):
+            self.assertFalse(mod.agent_sandbox_admitida())
+            self.assertIn("no está soportado en Windows", mod.aviso_agent_sandbox_no_admitida())
+
+    def test_agent_sandbox_sale_en_la_ayuda(self):
+        r = self.lanzar("--help")
+        self.assertIn("--con-agent-sandbox", r.stdout)
 
     # Software Factory: en el mismo proceso, con la red parcheada
 
@@ -1040,6 +1106,52 @@ class ConfigKitTest(Base):
         descarga.assert_called_once()
         self.assertEnlace(self.bin / "software-factory", self.kit / "software-factory" / "bin" / "software-factory")
         self.assertEqual(self.clave()["aplicaciones"], ["software-factory"])
+
+    # agent-sandbox es de la máquina: nunca se guarda en el config
+
+    def test_con_agent_sandbox_lo_instala_y_no_lo_guarda(self):
+        self.escribir_config(grupos=["java"], aplicaciones=["human-markdown"])
+        codigo, out, err = self.en_maquina(["--con-agent-sandbox"])
+        self.assertEqual(codigo, 0, err)
+        self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "bin" / "agent-sandbox.sh")
+        self.assertEqual(self.clave(), {"grupos": ["java"], "aplicaciones": ["human-markdown"]})
+        self.assertNotIn("agent-sandbox", self.config.read_text(encoding="utf-8"))
+
+    def test_agent_sandbox_en_el_config_se_instala_y_se_quita_del_config(self):
+        self.escribir_config(grupos=["java"], aplicaciones=["agent-sandbox", "human-markdown"])
+        codigo, out, err = self.en_maquina([])
+        self.assertEqual(codigo, 0, err)
+        self.assertIn("agent-sandbox es de la máquina", err)
+        self.assertNotIn("no existe", err)
+        self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "bin" / "agent-sandbox.sh")
+        self.assertEnlace(self.bin / "human-markdown", self.kit / "human-markdown" / "bin" / "human-markdown")
+        self.assertEqual(self.clave(), {"grupos": ["java"], "aplicaciones": ["human-markdown"]})
+
+    def test_agent_sandbox_ya_instalado_no_se_guarda_en_el_config(self):
+        self.en_maquina(["--solo-global", "--con-agent-sandbox"])
+        self.escribir_config(grupos=["java"])
+        codigo, out, err = self.en_maquina([])
+        self.assertEqual(codigo, 0, err)
+        self.assertIn("agent-sandbox.sh setup", out)  # se actualiza
+        self.assertEqual(self.clave(), {"grupos": ["java"], "aplicaciones": []})
+
+    def test_agent_sandbox_en_una_maquina_no_admitida_se_quita_del_config_y_no_se_instala(self):
+        for sistema, maquina in (("Windows", "AMD64"), ("Linux", "aarch64"), ("Darwin", "arm64")):
+            self.escribir_config(grupos=["java"], aplicaciones=["human-markdown", "agent-sandbox"])
+            codigo, out, err = self.en_maquina([], sistema, maquina)
+            self.assertEqual(codigo, 0, err)
+            self.assertIn("solo funciona en Linux x86-64: no se instala y se quita de agents.config.json", err)
+            self.assertEqual(self.clave(), {"grupos": ["java"], "aplicaciones": ["human-markdown"]}, sistema)
+            self.assertNoExiste(self.bin / "agent-sandbox.sh")
+
+    def test_con_agent_sandbox_en_una_maquina_no_admitida_no_se_guarda(self):
+        self.escribir_config(grupos=["java"])
+        codigo, out, err = self.en_maquina(["--con-agent-sandbox"], "Linux", "aarch64")
+        self.assertEqual(codigo, 0, err)
+        self.assertIn("no se instala", err)
+        self.assertNotIn("quita de agents.config.json", err)
+        self.assertEqual(self.clave(), {"grupos": ["java"], "aplicaciones": []})
+        self.assertNoExiste(self.bin / "agent-sandbox.sh")
 
     def test_solo_global_no_lee_ni_escribe_el_config(self):
         self.escribir_config(grupos=["java"], aplicaciones=["human-markdown"])

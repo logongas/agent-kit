@@ -1,0 +1,120 @@
+{
+  "data": {
+    "info": {
+      "id": "ses_child000BBB",
+      "projectID": "prj_0000",
+      "model": {
+        "id": "openai/gpt-6.3-astra",
+        "providerID": "openrouter",
+        "variant": "default"
+      },
+      "cost": 0.002,
+      "tokens": {
+        "input": 40,
+        "output": 10,
+        "reasoning": 2,
+        "cache": {
+          "read": 5,
+          "write": 0
+        }
+      },
+      "outcome": "succeeded",
+      "time": {
+        "created": 1797110722000,
+        "updated": 1797110727600,
+        "busy": 1797110723500,
+        "idle": 1797110727600
+      },
+      "permissions": [
+        {
+          "action": "*",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ],
+      "location": {
+        "directory": "/tmp/proyecto"
+      },
+      "title": "Contar ficheros",
+      "parentID": "ses_main0000AAA"
+    },
+    "messages": [
+      {
+        "id": "msg_c01",
+        "time": {
+          "created": 1797110723500
+        },
+        "type": "user",
+        "text": "Cuenta los ficheros."
+      },
+      {
+        "id": "msg_c02",
+        "time": {
+          "created": 1797110723600,
+          "firstToken": 1797110724000,
+          "streamed": 1797110727500,
+          "completed": 1797110727600
+        },
+        "type": "assistant",
+        "agent": "build",
+        "model": {
+          "id": "openai/gpt-6.3-astra",
+          "providerID": "openrouter",
+          "variant": "default"
+        },
+        "content": [
+          {
+            "type": "tool",
+            "id": "call-ls-1",
+            "name": "shell",
+            "executed": false,
+            "state": {
+              "status": "completed",
+              "input": {
+                "command": "ls"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "a.txt\nb.txt\n"
+                }
+              ],
+              "metadata": {
+                "exit": 0
+              }
+            },
+            "time": {
+              "created": 1797110723700,
+              "ran": 1797110723710,
+              "completed": 1797110723900
+            }
+          },
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ],
+        "finish": "stop",
+        "rawFinish": "stop",
+        "cost": 0.002,
+        "tokens": {
+          "input": 40,
+          "output": 10,
+          "reasoning": 2,
+          "cache": {
+            "read": 5,
+            "write": 0
+          }
+        }
+      },
+      {
+        "id": "msg_c03",
+        "time": {
+          "created": 1797110727600
+        },
+        "type": "idle",
+        "outcome": "succeeded"
+      }
+    ]
+  }
+}

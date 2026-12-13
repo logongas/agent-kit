@@ -182,3 +182,4 @@ También hay herramientas de Playwright, que están en todos los proyectos sin p
 
 - **Software Factory**: lleva los issues que apruebas hasta fusionarlos, con un agente por issue. Solo en Linux x86_64. Mira [`SOFTWARE-FACTORY.md`](SOFTWARE-FACTORY.md).
 - **human-markdown**: app en el navegador para revisar las especificaciones que escribe el agente y pedirle cambios. Mira [`HUMAN-MARKDOWN.md`](HUMAN-MARKDOWN.md).
+- **agent-sandbox**: ejecuta Claude Code u OpenCode dentro de una VM de usar y tirar, sobre un proyecto, y deja en una carpeta lo que cambió y la conversación. Solo en Linux x86_64. Mira [`AGENT-SANDBOX.md`](AGENT-SANDBOX.md).

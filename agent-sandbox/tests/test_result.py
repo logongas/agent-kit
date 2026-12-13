@@ -1,0 +1,611 @@
+"""Recoger la conversación, los estados y `result.json` (collect.py, result.py y execution.py)."""
+
+import contextlib
+import io
+import json
+import os
+import tarfile
+import tempfile
+import threading
+import unittest
+import unittest.mock
+import warnings
+
+import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import fakesbx
+
+from agent_sandbox import VERSION, cli, collect, execution, output, prepare, result as result_mod, runner, sbx, status
+
+PLANTILLA = "docker.io/library/agent-sandbox"
+CLAUDE = "claude -p"
+
+# El orden de los campos de `result.json` (contrato), con `schema_version` delante.
+CAMPOS = [
+    "schema_version", "status", "exit_code", "agent_exit_code", "error", "started_at", "finished_at",
+    "duration_ms", "duration_api_ms", "waiting_ms", "agent", "agent_version", "model_requested",
+    "models_used", "final_message", "tokens", "cost_usd", "models", "turns", "subagents", "tool_calls",
+    "questions", "questions_supported", "project", "git_branch", "git_commit", "files_changed", "host",
+    "executor_version", "sbx_version", "session_id",
+]
+CONVERSACION = {"-proyecto/1e7d7157.jsonl": '{"type":"user"}\n', "-proyecto/1e7d7157/subagents/agent-a1.jsonl": "{}\n"}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.fake = fakesbx.FakeSbx(self)
+        self.fake.add_template(PLANTILLA)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = os.path.realpath(self.tmp.name)
+        self.proyecto = os.path.join(self.root, "proyecto")
+        os.makedirs(self.proyecto)
+        self.out = os.path.join(self.root, "res")
+        home = os.path.join(self.root, "home")
+        os.makedirs(home)
+        patch = unittest.mock.patch.dict(os.environ, {"HOME": home})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def ctx(self, **kw):
+        base = dict(
+            output=self.out, project=self.proyecto, prompt=b"haz algo", prompt_source="argument",
+            prompt_file=None, agent="claude", model=None, timeout_s=None, answerer=None, wait_s=None,
+            requested_at="2026-12-12T14:40:35Z",
+        )
+        base.update(kw)
+        ctx = prepare.RunContext(**base)
+        os.makedirs(ctx.output, exist_ok=True)
+        return ctx
+
+    def res(self, *partes):
+        return os.path.join(self.out, *partes)
+
+    def resultado(self):
+        return output.read_json(self.res("result.json"))
+
+
+class FalsaVm:
+    name = "agent-sandbox-proyecto-3fa9c1"
+
+
+# --- extracción segura ---------------------------------------------------------------------------
+
+
+class SafeExtractTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = os.path.realpath(self.tmp.name)
+        self.dest = os.path.join(self.base, "native", "claude-projects")
+
+    def arbol(self):
+        return sorted(
+            os.path.relpath(os.path.join(d, f), self.base) for d, _, fs in os.walk(self.base) for f in fs
+        )
+
+    def test_extrae_ficheros_y_carpetas(self):
+        files, skipped = collect.safe_extract(fakesbx.make_tar(CONVERSACION), self.dest)
+        self.assertEqual((files, skipped), (2, []))
+        with open(os.path.join(self.dest, "-proyecto", "1e7d7157.jsonl"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), '{"type":"user"}\n')
+        self.assertTrue(os.path.isfile(os.path.join(self.dest, "-proyecto", "1e7d7157", "subagents", "agent-a1.jsonl")))
+
+    def test_miembros_inseguros_se_saltan_y_no_salen_de_la_carpeta(self):
+        malos = [
+            {"name": "/tmp/absoluta-as.txt", "data": "x"},
+            {"name": "../fuera-as.txt", "data": "x"},
+            {"name": "a/../../fuera2-as.txt", "data": "x"},
+            {"name": "enlace", "type": "sym", "linkname": "/etc"},
+            {"name": "enlace2", "type": "sym", "linkname": "../../.."},
+            {"name": "duro", "type": "hard", "linkname": "bueno.jsonl"},
+            {"name": "fifo", "type": "fifo"},
+            {"name": "enlace/dentro.txt", "data": "x"},  # un fichero «a través» de un enlace que se saltó
+        ]
+        tar = fakesbx.make_tar({"bueno.jsonl": "ok\n"}, malos)
+        files, skipped = collect.safe_extract(tar, self.dest)
+        self.assertEqual(files, 2)  # bueno.jsonl y enlace/dentro.txt (que cae en una carpeta normal)
+        self.assertEqual(
+            sorted(n for n, _ in skipped),
+            ["../fuera-as.txt", "/tmp/absoluta-as.txt", "a/../../fuera2-as.txt", "duro", "enlace", "enlace2", "fifo"],
+        )
+        self.assertFalse(os.path.exists("/tmp/absoluta-as.txt"))
+        self.assertEqual(self.arbol(), ["native/claude-projects/bueno.jsonl", "native/claude-projects/enlace/dentro.txt"])
+        self.assertFalse(os.path.islink(os.path.join(self.dest, "enlace")))
+
+    def test_pasar_del_limite_rechaza_el_tar_entero(self):
+        with self.assertRaises(ValueError):
+            collect.safe_extract(fakesbx.make_tar({"a": "x" * 100}), self.dest, max_bytes=50)
+        self.assertEqual(self.arbol(), [])
+
+    def test_no_es_un_tar(self):
+        with self.assertRaises(tarfile.TarError):
+            collect.safe_extract(b"esto no es un tar" * 100, self.dest)
+
+    def test_usa_el_filtro_data_si_existe(self):
+        if not hasattr(tarfile, "data_filter"):
+            self.skipTest("este python no tiene tarfile.data_filter")
+        tar = fakesbx.make_tar({}, [{"name": "setuid.sh", "data": "x", "mode": 0o4777}])
+        collect.safe_extract(tar, self.dest)
+        modo = os.stat(os.path.join(self.dest, "setuid.sh")).st_mode & 0o7777
+        self.assertEqual(modo & 0o6000, 0)  # el filtro `data` quita setuid/setgid
+
+    def test_sin_filtro_data_tambien_extrae(self):
+        with unittest.mock.patch.object(tarfile, "data_filter", create=True, new=None):
+            del tarfile.data_filter  # como un python sin el parche
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)
+                files, skipped = collect.safe_extract(fakesbx.make_tar(CONVERSACION), self.dest)
+        self.assertEqual((files, skipped), (2, []))
+
+
+class CollectNativeTest(Base):
+    def test_trae_la_conversacion(self):
+        self.fake.projects_tar(CONVERSACION)
+        info = collect.collect_native(FalsaVm(), self.ctx())
+        self.assertIsNone(info.error)
+        self.assertEqual(info.files, 2)
+        self.assertTrue(os.path.isfile(self.res("native", "claude-projects", "-proyecto", "1e7d7157.jsonl")))
+        call = self.fake.last_call("exec")
+        self.assertEqual(call.exec["argv"], ["tar", "-C", "/home/agent/.claude/projects", "-cf", "-", "."])
+        self.assertEqual(call.exec["sandbox"], FalsaVm.name)
+
+    def test_nunca_lanza_y_anota_el_fallo(self):
+        casos = {
+            "sbx no lanza la orden": lambda: self.fake.configure(strict_exec=True),
+            "tar vacio": lambda: self.fake.projects_tar(raw=b"", code=2, stderr="tar: No such file or directory"),
+            "no es un tar": lambda: self.fake.projects_tar(raw=b"basura" * 200),
+        }
+        for nombre, preparar in casos.items():
+            with self.subTest(nombre):
+                self.setUp()
+                preparar()
+                info = collect.collect_native(FalsaVm(), self.ctx())
+                self.assertIsNotNone(info.error)
+                self.assertIn("conversación", info.error)
+
+    def test_el_error_de_tar_con_datos_se_anota_y_se_extrae(self):
+        self.fake.projects_tar(CONVERSACION, code=1, stderr="tar: file changed as we read it")
+        info = collect.collect_native(FalsaVm(), self.ctx())
+        self.assertEqual(info.files, 2)
+        self.assertIn("código 1", info.error)
+        self.assertIn("file changed", info.error)
+
+    def test_tar_hostil_extrae_lo_bueno_y_lo_dice(self):
+        self.fake.projects_tar({"bueno.jsonl": "ok\n"}, members=[{"name": "../../escapa-as.txt", "data": "x"}])
+        info = collect.collect_native(FalsaVm(), self.ctx())
+        self.assertEqual(info.files, 1)
+        self.assertIn("inseguros", info.error)
+        self.assertIn("escapa-as.txt", info.error)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "escapa-as.txt")))
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.out), "escapa-as.txt")))
+
+    def test_un_fallo_inesperado_tampoco_lanza(self):
+        with unittest.mock.patch.object(sbx, "exec_capture", side_effect=RuntimeError("boom")):
+            info = collect.collect_native(FalsaVm(), self.ctx())
+        self.assertIn("RuntimeError: boom", info.error)
+
+
+# --- estados y métricas --------------------------------------------------------------------------
+
+
+def res(**campos):
+    base = {"type": "result", "subtype": "success", "is_error": False, "result": "ok"}
+    base.update(campos)
+    return base
+
+
+def outcome(**campos):
+    return runner.RunOutcome(**campos)
+
+
+class ClassifyTest(unittest.TestCase):
+    def estado(self, *a, **kw):
+        return result_mod.classify(*a, **kw)[0]
+
+    def test_completed(self):
+        self.assertEqual(result_mod.classify(outcome(result=res(), exit_code=0)), ("completed", None))
+
+    def test_failed_con_result_de_error(self):
+        estado, error = result_mod.classify(outcome(result=res(subtype="error_max_turns", is_error=True, result="Se acabaron los turnos")))
+        self.assertEqual(estado, "failed")
+        self.assertIn("error_max_turns", error)
+        self.assertIn("Se acabaron los turnos", error)
+
+    def test_success_con_is_error_es_failed(self):
+        self.assertEqual(self.estado(outcome(result=res(is_error=True, result="API Error: 500"))), "failed")
+
+    def test_cuota_por_api_error(self):
+        r = res(is_error=True, api_error="usage_limit_reached", result="You've hit your limit")
+        self.assertEqual(self.estado(outcome(result=r)), "quota_exhausted")
+
+    def test_cuota_por_el_texto_si_falta_api_error(self):
+        self.assertEqual(self.estado(outcome(result=res(is_error=True, result="You've hit your limit · resets 5pm"))), "quota_exhausted")
+        self.assertEqual(self.estado(outcome(result=res(is_error=True, api_error="", result="You've hit your limit"))), "quota_exhausted")
+
+    def test_api_error_distinto_manda_sobre_el_texto(self):
+        r = res(is_error=True, api_error="overloaded", result="You've hit your limit")
+        self.assertEqual(self.estado(outcome(result=r)), "failed")
+
+    def test_el_texto_sin_is_error_no_es_cuota(self):
+        self.assertEqual(self.estado(outcome(result=res(result="You've hit your limit"))), "completed")
+        self.assertFalse(result_mod.quota_exhausted(None))
+
+    def test_timeout_por_codigo_124(self):
+        estado, error = result_mod.classify(outcome(exit_code=124), timeout_s=30)
+        self.assertEqual(estado, "timeout")
+        self.assertIn("30 s", error)
+
+    def test_timeout_del_host(self):
+        estado, error = result_mod.classify(outcome(stop=runner.HOST_TIMEOUT, killed=True), host_limit_s=90)
+        self.assertEqual(estado, "timeout")
+        self.assertIn("90 s", error)
+
+    def test_el_timeout_gana_aunque_hubiera_result_a_medias(self):
+        self.assertEqual(self.estado(outcome(stop=runner.HOST_TIMEOUT, result=res())), "timeout")
+
+    def test_stopped(self):
+        self.assertEqual(result_mod.classify(outcome(stop=runner.STOPPED, stop_detail="SIGINT")), ("stopped", "Parado (SIGINT)."))
+
+    def test_infra_con_125_y_stderr(self):
+        estado, error = result_mod.classify(outcome(exit_code=125, stderr_tail=["error: sandbox 'x' not found"]))
+        self.assertEqual(estado, "infra_error")
+        self.assertIn("not found", error)
+
+    def test_excepciones_son_infra(self):
+        estado, error = result_mod.classify(None, exception=sbx.SbxError("boom"))
+        self.assertEqual((estado, error), ("infra_error", "Error de sbx: boom"))
+        estado, error = result_mod.classify(outcome(result=res()), exception=KeyError("x"))
+        self.assertEqual(estado, "infra_error")
+        self.assertIn("KeyError", error)
+
+    def test_sin_outcome(self):
+        self.assertEqual(self.estado(None), "infra_error")
+        self.assertEqual(self.estado(None, interrupted=True), "stopped")
+
+    def test_el_agente_acaba_sin_result_es_failed(self):
+        estado, error = result_mod.classify(outcome(exit_code=137))
+        self.assertEqual(estado, "failed")
+        self.assertIn("137", error)
+        self.assertEqual(self.estado(outcome(exit_code=0)), "failed")
+
+    def test_codigos_de_salida(self):
+        self.assertEqual(status.EXIT_CODES, {
+            "completed": 0, "failed": 1, "timeout": 3, "stopped": 4, "infra_error": 5, "quota_exhausted": 7,
+        })
+
+
+class MetricasTest(unittest.TestCase):
+    def test_tokens_de_usage(self):
+        usage = {"input_tokens": 1, "output_tokens": 2, "cache_read_input_tokens": 3,
+                 "cache_creation_input_tokens": 4, "output_tokens_details": {"thinking_tokens": 5}}
+        self.assertEqual(result_mod.tokens_from_usage(usage), {"input": 1, "output": 2, "cache_read": 3, "cache_write": 4, "reasoning": 5})
+
+    def test_lo_que_falta_es_null(self):
+        self.assertIsNone(result_mod.tokens_from_usage(None))
+        self.assertEqual(
+            result_mod.tokens_from_usage({"input_tokens": 7}),
+            {"input": 7, "output": None, "cache_read": None, "cache_write": None, "reasoning": None},
+        )
+
+    def test_models_de_modelusage(self):
+        mu = {"claude-opus-5-5": {"inputTokens": 1, "outputTokens": 2, "cacheReadInputTokens": 3,
+                                  "cacheCreationInputTokens": 4, "costUSD": 0.5, "thinkingTokens": 6},
+              "claude-haiku-5-5": {"inputTokens": 9}}
+        modelos = result_mod.models_from_usage(mu)
+        self.assertEqual(list(modelos), ["claude-opus-5-5", "claude-haiku-5-5"])
+        self.assertEqual(modelos["claude-opus-5-5"], {
+            "tokens": {"input": 1, "output": 2, "cache_read": 3, "cache_write": 4, "reasoning": 6}, "cost_usd": 0.5,
+        })
+        self.assertIsNone(modelos["claude-haiku-5-5"]["cost_usd"])
+        self.assertIsNone(result_mod.models_from_usage(None))
+
+    def test_build_result_copia_lo_de_la_foto_y_el_transcript(self):
+        ctx = prepare.RunContext(
+            output="/o", project="/p", prompt=b"x", prompt_source="argument", prompt_file=None, agent="claude",
+            model=None, timeout_s=None, answerer=None, wait_s=None, requested_at="2026-12-12T14:40:35Z",
+        )
+        base = dict(estado="completed", error=None, started_at="a", finished_at="b", duration_ms=1)
+        vacio = result_mod.build_result(ctx, **base)
+        for nulo in ("subagents", "tool_calls", "git_branch", "git_commit", "files_changed", "session_id"):
+            self.assertIsNone(vacio[nulo], nulo)
+        lleno = result_mod.build_result(
+            ctx, subagents=2, tool_calls={"Bash": 3}, git_branch="main", git_commit="abc", files_changed=4,
+            session_id="s1", **base,
+        )
+        self.assertEqual(
+            (lleno["subagents"], lleno["tool_calls"], lleno["git_branch"], lleno["git_commit"], lleno["files_changed"], lleno["session_id"]),
+            (2, {"Bash": 3}, "main", "abc", 4, "s1"),
+        )
+        self.assertEqual(list(lleno), list(vacio))  # el mismo orden de campos
+
+    def test_duraciones(self):
+        textos = [result_mod.format_duration(ms) for ms in (None, 400, 45000, 187000, 3720000)]
+        self.assertEqual(textos, ["?", "0 s", "45 s", "3 min 07 s", "1 h 02 min"])
+
+    def test_version_de_claude(self):
+        self.assertEqual(execution.parse_version("2.1.346 (Claude Code)\n"), "2.1.346")
+        self.assertIsNone(execution.parse_version(""))
+
+
+# --- run de punta a punta ------------------------------------------------------------------------
+
+
+class RunBase(Base):
+    def lanzar(self, *extra, ejecucion=None):
+        err, out = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            codigo = cli.main(["run", "--output", self.out, "--prompt", "haz algo", "--project", self.proyecto, *extra])
+        self.stdout, self.stderr = out.getvalue(), err.getvalue()
+        return codigo
+
+    def correr(self, ex):
+        err, out = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            codigo = ex.execute()
+        self.stdout, self.stderr = out.getvalue(), err.getvalue()
+        return codigo
+
+    def sin_vm(self):
+        self.assertEqual(self.fake.sandbox_names(), [])
+
+
+class CompletedTest(RunBase):
+    def setUp(self):
+        super().setUp()
+        self.fake.projects_tar(CONVERSACION)
+        self.fake.claude(match=CLAUDE, steps=[{"say": "Miro."}], session_id="1e7d7157", result={"result": "Hay un fichero."})
+        self.fake.set_version("sbx version v0.55.0 abc (build 1)")
+
+    def test_result_json_completo(self):
+        codigo = self.lanzar("--model", "haiku")
+        self.assertEqual(codigo, 0, self.stderr)
+        r = self.resultado()
+        self.assertEqual(list(r), CAMPOS)
+        self.assertEqual(r["schema_version"], 1)
+        self.assertEqual((r["status"], r["exit_code"], r["agent_exit_code"], r["error"]), ("completed", 0, 0, None))
+        self.assertRegex(r["started_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertRegex(r["finished_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertIsInstance(r["duration_ms"], int)
+        self.assertGreaterEqual(r["duration_ms"], 0)
+        self.assertGreater(r["duration_api_ms"], 0)
+        self.assertEqual((r["waiting_ms"], r["questions"], r["questions_supported"]), (0, 0, True))
+        self.assertEqual((r["agent"], r["agent_version"], r["model_requested"]), ("claude", "2.1.346", "haiku"))
+        self.assertEqual(r["models_used"], ["haiku"])
+        self.assertEqual(r["final_message"], "Hay un fichero.")
+        self.assertEqual(r["tokens"], {"input": 10, "output": 40, "cache_read": 30, "cache_write": 20, "reasoning": 5})
+        self.assertEqual(r["cost_usd"], 0.01)
+        self.assertEqual(r["models"]["haiku"], {
+            "tokens": {"input": 10, "output": 40, "cache_read": 30, "cache_write": 20, "reasoning": 5}, "cost_usd": 0.01,
+        })
+        self.assertGreaterEqual(r["turns"], 1)
+        self.assertEqual(r["session_id"], "1e7d7157")
+        self.assertEqual(r["project"], self.proyecto)
+        self.assertEqual((r["host"] != "", r["executor_version"], r["sbx_version"]), (True, VERSION, "v0.55.0"))
+        # El proyecto del test no es git: sin rama ni commit. Los demás salen de la foto y de la conversación.
+        self.assertEqual((r["git_branch"], r["git_commit"], r["files_changed"]), (None, None, 0))
+        self.assertEqual((r["tool_calls"], r["subagents"]), ({}, 1))
+        self.assertTrue(os.path.isfile(self.res("changes.patch")))
+        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
+
+    def test_conversacion_recogida_antes_de_borrar_la_vm(self):
+        self.assertEqual(self.lanzar(), 0, self.stderr)
+        self.assertTrue(os.path.isfile(self.res("native", "claude-projects", "-proyecto", "1e7d7157.jsonl")))
+        self.assertTrue(os.path.isfile(self.res("native", "claude-stream.jsonl")))
+        ordenes = []
+        for c in self.fake.calls():
+            if c.command == "exec":
+                ordenes.append("tar" if c.exec["argv"][0] == "tar" else "agente" if "claude" in c.exec["argv"] else "otra")
+            else:
+                ordenes.append(c.command)
+        self.assertLess(ordenes.index("agente"), ordenes.index("tar"))
+        self.assertLess(ordenes.index("tar"), ordenes.index("rm"))
+        self.sin_vm()
+
+    def test_status_final_y_salida(self):
+        self.assertEqual(self.lanzar("--model", "haiku"), 0)
+        s = output.read_json(self.res("status.json"))
+        self.assertEqual((s["state"], s["pending_question"]), ("completed", None))
+        self.assertIn("Hay un fichero.", self.stdout)
+        self.assertIn("Estado: completed", self.stdout)
+        self.assertIn("Coste: 0.0100 USD", self.stdout)
+        self.assertIn("Modelo: haiku", self.stdout)
+        self.assertRegex(self.stdout, r"Tiempo: \d+ s")
+        self.assertNotIn("Error:", self.stderr)
+
+    def test_la_version_sale_del_init_y_si_no_de_claude_version(self):
+        self.fake.clear_exec()
+        self.fake.projects_tar(CONVERSACION)
+        self.fake.claude(match=CLAUDE, steps=[], init={"claude_code_version": None})
+        self.fake.exec_script(match="claude --version", stdout=["2.1.999 (Claude Code)"])
+        self.assertEqual(self.lanzar(), 0)
+        self.assertEqual(self.resultado()["agent_version"], "2.1.999")
+        self.assertTrue(any(c.exec["argv"] == ["claude", "--version"] for c in self.fake.calls("exec")))
+
+    def test_sin_version_en_ningun_sitio_es_null(self):
+        self.fake.clear_exec()
+        self.fake.projects_tar(CONVERSACION)
+        self.fake.claude(match=CLAUDE, steps=[], init={"claude_code_version": None})
+        self.assertEqual(self.lanzar(), 0)
+        self.assertIsNone(self.resultado()["agent_version"])
+
+    def test_sin_sbx_version_es_null(self):
+        self.fake.respond("version", code=1, stderr="boom")
+        self.assertEqual(self.lanzar(), 0)
+        self.assertIsNone(self.resultado()["sbx_version"])
+
+    def test_un_fallo_al_recoger_no_tapa_el_estado(self):
+        self.fake.clear_exec()
+        self.fake.claude(match=CLAUDE, steps=[], result={"result": "Hecho."})
+        self.fake.projects_tar(raw=b"", code=2, stderr="tar: /home/agent/.claude/projects: No such file")
+        self.assertEqual(self.lanzar(), 0)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["exit_code"]), ("completed", 0))
+        self.assertIn("No se recogió la conversación", r["error"])
+        self.assertIn("Aviso", self.stderr)
+        self.sin_vm()
+
+    def test_sin_usage_ni_modelusage(self):
+        self.fake.clear_exec()
+        self.fake.projects_tar(CONVERSACION)
+        self.fake.claude(match=CLAUDE, steps=[], result={"usage": None, "modelUsage": None, "total_cost_usd": None})
+        self.assertEqual(self.lanzar(), 0)
+        r = self.resultado()
+        for nulo in ("tokens", "models", "models_used", "cost_usd"):
+            self.assertIsNone(r[nulo], nulo)
+        self.assertIn("Coste: ?", self.stdout)
+
+
+class FallosDelAgenteTest(RunBase):
+    def setUp(self):
+        super().setUp()
+        self.fake.projects_tar(CONVERSACION)
+
+    def test_failed(self):
+        self.fake.claude(match=CLAUDE, steps=[], result={"subtype": "error_during_execution", "is_error": True, "result": "se rompió"})
+        self.assertEqual(self.lanzar(), 1)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["exit_code"]), ("failed", 1))
+        self.assertIn("error_during_execution", r["error"])
+        self.assertEqual(r["final_message"], "se rompió")
+        self.assertEqual(output.read_json(self.res("status.json"))["state"], "failed")
+        self.assertIn("Error:", self.stderr)
+        self.sin_vm()
+
+    def test_quota_exhausted(self):
+        self.fake.claude(match=CLAUDE, steps=[], result={
+            "subtype": "success", "is_error": True, "api_error": "usage_limit_reached", "result": "You've hit your limit",
+        })
+        self.assertEqual(self.lanzar(), 7)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["exit_code"]), ("quota_exhausted", 7))
+        self.assertEqual(output.read_json(self.res("status.json"))["state"], "quota_exhausted")
+
+    def test_quota_exhausted_por_el_texto(self):
+        self.fake.claude(match=CLAUDE, steps=[], result={"is_error": True, "result": "You've hit your session limit"})
+        self.assertEqual(self.lanzar(), 7)
+
+    def test_timeout_del_agente_codigo_124(self):
+        self.fake.exec_script(match=CLAUDE, code=124, stdout=[], read_stdin=False)
+        self.assertEqual(self.lanzar("--timeout", "30"), 3)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["exit_code"], r["agent_exit_code"]), ("timeout", 3, 124))
+        self.assertIn("30 s", r["error"])
+        for nulo in ("tokens", "models", "cost_usd", "final_message", "duration_api_ms", "turns"):
+            self.assertIsNone(r[nulo], nulo)
+        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))  # se recoge igual
+        self.sin_vm()
+
+    def test_timeout_del_host(self):
+        self.fake.claude(match=CLAUDE, steps=[{"say": "empiezo"}, {"sleep": 30, "say": "tardo"}])
+        ex = execution.Execution(self.ctx(timeout_s=1), terminal=io.StringIO(), runner_kwargs={"poll_s": 0.02})
+        ex.host_limit_s = 1.0
+        self.assertEqual(self.correr(ex), 3)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["agent_exit_code"]), ("timeout", None))
+        self.assertIn("límite del host", r["error"])
+        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))  # lo que se pueda se recoge
+        with open(self.res("progress.log"), encoding="utf-8") as f:
+            self.assertIn("empiezo", f.read())
+        self.sin_vm()
+
+    def test_stopped(self):
+        self.fake.claude(match=CLAUDE, steps=[{"say": "empiezo"}, {"sleep": 30, "say": "tardo"}])
+        ex = execution.Execution(self.ctx(), terminal=io.StringIO(), runner_kwargs={"poll_s": 0.02})
+
+        def parar():
+            for _ in range(200):
+                if ex.runner is not None and ex.runner.proc is not None:
+                    return ex.runner.request_stop("SIGINT")
+                threading.Event().wait(0.02)
+
+        threading.Timer(0.5, parar).start()
+        self.assertEqual(self.correr(ex), 4)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["exit_code"]), ("stopped", 4))
+        self.assertIn("SIGINT", r["error"])
+        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))
+        self.assertEqual(output.read_json(self.res("status.json"))["state"], "stopped")
+        self.sin_vm()
+
+    def test_ctrl_c_sin_manejador_es_stopped_y_recoge(self):
+        self.fake.claude(match=CLAUDE, steps=[])
+        ex = execution.Execution(self.ctx(), terminal=io.StringIO())
+        with unittest.mock.patch.object(runner.Runner, "run", side_effect=KeyboardInterrupt):
+            self.assertEqual(self.correr(ex), 4)
+        self.assertEqual(self.resultado()["status"], "stopped")
+        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))
+        self.sin_vm()
+
+
+class InfraErrorTest(RunBase):
+    def test_sbx_no_lanza_el_agente_codigo_125(self):
+        self.fake.projects_tar(CONVERSACION)
+        self.fake.exec_script(match=CLAUDE, code=125, stdout=[], stderr=["error: no se pudo"], read_stdin=False)
+        self.assertEqual(self.lanzar(), 5)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["exit_code"], r["agent_exit_code"]), ("infra_error", 5, 125))
+        self.assertIn("no se pudo", r["error"])
+        self.sin_vm()
+
+    def test_fallo_de_sbx_al_crear_la_vm_escribe_result_json(self):
+        self.fake.respond("policy allow", code=1, stderr="error: boom")
+        self.assertEqual(self.lanzar(), 5)
+        r = self.resultado()
+        self.assertEqual(list(r), CAMPOS)
+        self.assertEqual((r["status"], r["exit_code"], r["agent_exit_code"]), ("infra_error", 5, None))
+        self.assertIn("boom", r["error"])
+        for nulo in ("tokens", "models", "models_used", "cost_usd", "final_message", "session_id", "agent_version"):
+            self.assertIsNone(r[nulo], nulo)
+        self.assertEqual(output.read_json(self.res("status.json"))["state"], "infra_error")
+        self.assertFalse(any(c.exec["argv"][0] == "tar" for c in self.fake.calls("exec")))  # sin VM, nada que recoger
+        self.sin_vm()
+
+    def test_sin_plantilla(self):
+        fake = fakesbx.FakeSbx(self)  # sin la plantilla propia
+        self.assertEqual(self.lanzar(), 5)
+        self.assertIn("setup", self.resultado()["error"])
+
+    def test_secreto_github(self):
+        self.fake.set_secrets(["anthropic", "github"])
+        self.assertEqual(self.lanzar(), 5)
+        self.assertIn("github", self.resultado()["error"])
+        self.assertEqual(self.fake.calls("create"), [])
+
+    def test_excepcion_no_prevista_es_infra_error_y_se_recoge(self):
+        self.fake.projects_tar(CONVERSACION)
+        with unittest.mock.patch.object(runner.Runner, "run", side_effect=RuntimeError("fallo raro")):
+            self.assertEqual(self.lanzar(), 5)
+        r = self.resultado()
+        self.assertEqual(r["status"], "infra_error")
+        self.assertIn("RuntimeError: fallo raro", r["error"])
+        self.assertIn("Traceback", self.stderr)
+        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))
+        self.sin_vm()
+
+    def test_excepcion_al_construir_el_resultado_no_se_traga_el_resultado(self):
+        # Un fallo en la recogida no es un fallo de la ejecución: la ejecución sigue `completed`.
+        self.fake.claude(match=CLAUDE, steps=[])
+        with unittest.mock.patch.object(collect, "collect_native", side_effect=RuntimeError("tar roto")):
+            self.assertEqual(self.lanzar(), 0)
+        r = self.resultado()
+        self.assertEqual(r["status"], "completed")
+        self.assertIn("tar roto", r["error"])
+
+    def test_no_se_pudo_borrar_la_vm_se_anota(self):
+        self.fake.projects_tar(CONVERSACION)
+        self.fake.claude(match=CLAUDE, steps=[])
+        self.fake.respond("rm", code=1, stderr="error: boom")
+        self.assertEqual(self.lanzar(), 0)
+        r = self.resultado()
+        self.assertEqual(r["status"], "completed")
+        self.assertIn("No se pudo borrar la VM", r["error"])
+
+    def test_no_se_puede_escribir_result_json(self):
+        self.fake.claude(match=CLAUDE, steps=[])
+        with unittest.mock.patch.object(result_mod, "write_result", side_effect=OSError("disco lleno")):
+            self.assertEqual(self.lanzar(), 5)
+        self.assertIn("disco lleno", self.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

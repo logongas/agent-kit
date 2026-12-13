@@ -1,0 +1,103 @@
+{
+  "data": {
+    "info": {
+      "id": "ses_quota000CCC",
+      "projectID": "prj_0000",
+      "model": {
+        "id": "big-pickle",
+        "providerID": "opencode",
+        "variant": "default"
+      },
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      },
+      "outcome": "failed",
+      "time": {
+        "created": 1797110722000,
+        "updated": 1797110722700,
+        "busy": 1797110722000,
+        "idle": 1797110722700
+      },
+      "permissions": [
+        {
+          "action": "*",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ],
+      "location": {
+        "directory": "/tmp/proyecto"
+      }
+    },
+    "messages": [
+      {
+        "id": "msg_q01",
+        "time": {
+          "created": 1797110722100
+        },
+        "type": "user",
+        "text": "Haz algo."
+      },
+      {
+        "id": "msg_q02",
+        "time": {
+          "created": 1797110722200,
+          "firstToken": 1797110722600,
+          "streamed": 1797110723700,
+          "completed": 1797110723800
+        },
+        "type": "assistant",
+        "agent": "build",
+        "model": {
+          "id": "big-pickle",
+          "providerID": "opencode",
+          "variant": "default"
+        },
+        "content": [],
+        "finish": "error",
+        "rawFinish": "error",
+        "cost": 0,
+        "tokens": {
+          "input": 0,
+          "output": 0,
+          "reasoning": 0,
+          "cache": {
+            "read": 0,
+            "write": 0
+          }
+        },
+        "error": {
+          "type": "provider.free-limit",
+          "message": "Free usage limit reached. Add credits or wait until tomorrow.",
+          "status": 429,
+          "response": {
+            "body": "{\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached\"}}"
+          }
+        }
+      },
+      {
+        "id": "msg_q03",
+        "time": {
+          "created": 1797110722700
+        },
+        "type": "idle",
+        "outcome": "failed",
+        "error": {
+          "type": "provider.free-limit",
+          "message": "Free usage limit reached. Add credits or wait until tomorrow.",
+          "status": 429,
+          "response": {
+            "body": "{\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached\"}}"
+          }
+        }
+      }
+    ]
+  }
+}

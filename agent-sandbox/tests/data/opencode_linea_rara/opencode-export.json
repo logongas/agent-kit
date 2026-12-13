@@ -1,0 +1,268 @@
+{
+  "data": {
+    "info": {
+      "id": "ses_d93da9479ffeFlJ8u1UOSP3QGE",
+      "projectID": "prj_0000",
+      "model": {
+        "id": "big-pickle",
+        "providerID": "opencode",
+        "variant": "default"
+      },
+      "cost": 0,
+      "tokens": {
+        "input": 1109,
+        "output": 92,
+        "reasoning": 535,
+        "cache": {
+          "read": 25088,
+          "write": 0
+        }
+      },
+      "outcome": "succeeded",
+      "time": {
+        "created": 1797110721433,
+        "updated": 1797110730914,
+        "busy": 1797110722323,
+        "idle": 1797110728157
+      },
+      "title": "Crear y mostrar hola.txt",
+      "permissions": [
+        {
+          "action": "*",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ],
+      "location": {
+        "directory": "/tmp/proyecto"
+      }
+    },
+    "messages": [
+      {
+        "id": "msg_26c256f0e001Z4issEKNANgOy8",
+        "time": {
+          "created": 1797110722340
+        },
+        "text": "Crea el fichero hola.txt con el texto 'hola mundo' usando la herramienta de escribir ficheros y luego ejecuta 'cat hola.txt' en la shell. Responde con una sola frase corta.",
+        "type": "user"
+      },
+      "esto no es un mensaje",
+      {
+        "id": "msg_x1",
+        "time": {
+          "created": 1797110722050
+        }
+      },
+      {
+        "id": "msg_x2",
+        "time": {
+          "created": 1797110722060
+        },
+        "type": "compaction"
+      },
+      {
+        "id": "msg_26c256f3c001nak4bsO2FHAGZx",
+        "time": {
+          "created": 1797110722370,
+          "firstToken": 1797110725589,
+          "streamed": 1797110726018,
+          "completed": 1797110726146
+        },
+        "type": "assistant",
+        "agent": "build",
+        "model": {
+          "id": "big-pickle",
+          "providerID": "opencode",
+          "variant": "default"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "**Following instructions**\n\nThe user wants me to create a file called hola.txt with the text \"hola mundo\" and then run `cat hola.txt` in the shell. I’ll start by writing the file, then execute the command. After that, I’ll respond with a short sentence as requested. Let’s get started!",
+            "native": {
+              "reasoningField": "reasoning_content",
+              "reasoningDetails": [
+                {
+                  "type": "reasoning.encrypted",
+                  "data": "(omitido)",
+                  "format": "nested-reasoning-summary"
+                }
+              ]
+            },
+            "time": {
+              "created": 1797110725591,
+              "completed": 1797110726010
+            }
+          },
+          {
+            "type": "tool",
+            "id": "db480510-7aee-494d-8e93-be11c2b20475",
+            "name": "write",
+            "executed": false,
+            "state": {
+              "status": "completed",
+              "input": {
+                "path": "/tmp/proyecto/hola.txt",
+                "content": "hola mundo"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Created file successfully: hola.txt"
+                }
+              ],
+              "metadata": {
+                "truncated": false
+              }
+            },
+            "time": {
+              "created": 1797110726003,
+              "ran": 1797110726014,
+              "completed": 1797110726027
+            }
+          },
+          {
+            "type": "tool",
+            "id": "b74050cf-5758-4849-9c04-d57d3971d1f2",
+            "name": "shell",
+            "executed": false,
+            "state": {
+              "status": "completed",
+              "input": {
+                "command": "cat hola.txt"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hola mundo"
+                }
+              ],
+              "metadata": {
+                "status": "completed",
+                "truncated": false,
+                "exit": 0
+              }
+            },
+            "time": {
+              "created": 1797110726007,
+              "ran": 1797110726016,
+              "completed": 1797110726116
+            }
+          }
+        ],
+        "snapshot": {
+          "start": "23a736b739117d053d7f6bf32d7deb78431028e7",
+          "end": "6d2c9a0b67b893ea6830dbd2d8274bf752b7e9d3",
+          "files": [
+            "hola.txt"
+          ]
+        },
+        "finish": "tool-calls",
+        "rawFinish": "tool_calls",
+        "cost": 0,
+        "tokens": {
+          "input": 529,
+          "output": 44,
+          "reasoning": 88,
+          "cache": {
+            "read": 12288,
+            "write": 0
+          }
+        }
+      },
+      {
+        "id": "msg_x3",
+        "time": {
+          "created": 1797110722070
+        },
+        "type": "assistant",
+        "content": "no es una lista"
+      },
+      {
+        "id": "msg_26c257e130010KjMXJazpws3MW",
+        "time": {
+          "created": 1797110726171,
+          "firstToken": 1797110727661,
+          "streamed": 1797110728144,
+          "completed": 1797110728151
+        },
+        "type": "assistant",
+        "agent": "build",
+        "model": {
+          "id": "big-pickle",
+          "providerID": "opencode",
+          "variant": "default"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "**Creating and displaying file**\n\nOkay, the user asked me to create a file called hola.txt with \"hola mundo\" and then run `cat hola.txt`. I did both of those things. Now, I just need to respond with a short sentence confirming that it’s done. I’ll keep it simple and clear.",
+            "native": {
+              "reasoningField": "reasoning_content",
+              "reasoningDetails": [
+                {
+                  "type": "reasoning.encrypted",
+                  "data": "(omitido)",
+                  "format": "nested-reasoning-summary"
+                }
+              ]
+            },
+            "time": {
+              "created": 1797110727663,
+              "completed": 1797110728139
+            }
+          },
+          "una parte que es un texto",
+          {
+            "type": "tool",
+            "name": "shell",
+            "state": {
+              "status": "completed",
+              "input": {}
+            }
+          },
+          {
+            "type": "reasoning",
+            "text": "",
+            "native": {
+              "x": 1
+            }
+          },
+          {
+            "type": "imagen-rara",
+            "uri": "x"
+          },
+          {
+            "type": "text",
+            "text": "Creé `hola.txt` con “hola mundo” y confirmé su contenido con `cat hola.txt`."
+          }
+        ],
+        "snapshot": {
+          "start": "6d2c9a0b67b893ea6830dbd2d8274bf752b7e9d3",
+          "end": "6d2c9a0b67b893ea6830dbd2d8274bf752b7e9d3",
+          "files": []
+        },
+        "finish": "stop",
+        "rawFinish": "stop",
+        "cost": 0,
+        "tokens": {
+          "input": 86,
+          "output": 32,
+          "reasoning": 38,
+          "cache": {
+            "read": 12800,
+            "write": 0
+          }
+        }
+      },
+      {
+        "id": "msg_26c2585dd001uuL1DkDK6300Fs",
+        "time": {
+          "created": 1797110728157
+        },
+        "type": "idle",
+        "outcome": "succeeded"
+      }
+    ]
+  }
+}

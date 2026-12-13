@@ -1,0 +1,466 @@
+---
+description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - git de solo lectura, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
+---
+
+# Lo medido sobre sbx, Claude y OpenCode
+
+Lo comprobado con sbx v0.55.0, Claude Code 2.1.346 y OpenCode 2.5.1 (los de dentro de la VM), con sandboxes de
+usar y tirar sobre repositorios de juguete en `/tmp` y con las pruebas de integración. Lo que se hace con ello
+está en [agent-sandbox por dentro](implementacion/TEMA.md), y por qué, en [las decisiones](ADR.md). Cómo se comporta sbx en
+general (códigos de `exec`, `SIGTERM`, reglas de red) está en
+[comportamiento-de-sbx](../software-factory/integraciones/sbx/comportamiento-de-sbx.md), de la Software Factory.
+
+## sbx
+
+### Montajes de solo lectura
+
+- `sbx create … claude <proyecto> <proyecto>/.git:ro` deja `git log` funcionando, y `commit`, `branch`, `switch
+  -c`, `stash` y borrar dentro de `.git` fallan con «Read-only file system».
+- En un worktree, montar `:ro` el `.git` del repositorio principal (`git rev-parse --git-common-dir`) da lo
+  mismo con `commit` y `switch -c`.
+- Montar `:ro` un fichero suelto (el `.git` de un worktree) funciona y bloquea `git commit`.
+- Una carpeta de resultados dentro del proyecto montada `:ro` (`<proyecto>/out:ro`) no se puede escribir.
+- El `.git` se ve dentro de la VM: un `ls` de un subagente lo lista (visible, solo lectura).
+
+### Red
+
+- Por defecto sbx solo deja salir a una lista de hosts (`example.com` daba 403).
+- `sbx policy allow network --sandbox <n> "**"` llega a todo, **incluida la red local y los puertos de la
+  máquina real**: `host.docker.internal:3000` respondía 200, y es el `localhost:3000` del host.
+- Con un `deny` del mismo sandbox de `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`,
+  `169.254.0.0/16`, `100.64.0.0/10`, `fc00::/7`, `fe80::/10`, `::1/128`, `host.docker.internal`,
+  `gateway.docker.internal` y `localhost`, todo eso da 403 y `example.com`, `github.com`, pypi y npm dan 200.
+  Denegar `gateway.docker.internal` no rompe el proxy.
+- sbx acepta `fc00::/7`, `fe80::/10` y `::1/128` tal cual en el `deny`, y `policy ls` muestra una regla
+  `deny` por recurso.
+- Dentro de la VM, `gateway.docker.internal` no resuelve (código curl 000, no 403). `host.docker.internal:PORT`
+  y la IP de la red local del host dan 403, y el servidor HTTP del host no recibe nada. `example.com` da 200.
+- Las conexiones directas, sin pasar por el proxy, no salen.
+
+### `GH_TOKEN` y el secreto `github`
+
+- `GH_TOKEN` está en el entorno del proceso 1 del contenedor (no en ningún fichero de `/etc` ni del HOME). Su
+  valor es un relleno del proxy (`gho_sbxproxymanaged000…`), no una credencial: contra `api.github.com/user`
+  da 401 con él y sin él, mientras no haya secreto `github` en sbx.
+- `env -u GH_TOKEN` lo quita del agente (`sbx exec -e GH_TOKEN=` lo dejaría vacío).
+- Si sbx tiene un secreto global `github`, su proxy lo pone en las peticiones de **todos** los sandboxes.
+
+### Borrar sandboxes
+
+- `sbx rm --force <n>` de un sandbox que no existe sale con código 1 y `error: sandbox '<n>' not found` por
+  stderr, igual que un fallo de verdad. `Sbx.rm` solo toma por «no existe» ese texto
+  (`/agent-sandbox/agent_sandbox/sbx.py`).
+- `sbx rm` directo borra también las reglas de red del sandbox (confirmado). Por eso la segunda señal usa `rm`
+  sin `policy rm`.
+
+### La VM se para sola
+
+sbx **para el sandbox 30 s después de que se desconecte la última sesión `sbx exec`** («session disconnected, deferring
+auto-stop … delay 30s» y luego «auto-stopped runtime»). Un `nohup … &` lanzado dentro muere con la VM. Un `sbx exec`
+posterior la vuelve a arrancar: conserva el disco, pierde los procesos e imprime `✓ sandbox <n> — started` por stderr.
+Un servidor que tiene que vivir toda la ejecución va, por tanto, en primer plano dentro de un `sbx exec` largo
+(medido con `opencode serve`, que aguantó 50 s sin otra sesión; si se mata el `sbx exec` del host, el servidor de dentro
+sigue). Matar el `sbx exec` del host tampoco mata un `curl -N` de dentro: lleva un `timeout` dentro de la VM.
+
+### El estado de sbx
+
+sbx guarda su estado (el login, la plantilla cargada y los sandboxes) en `$XDG_STATE_HOME/sandboxes`
+(`~/.local/state/sandboxes` por defecto). Con un `XDG_STATE_HOME` vacío, `sbx ls` sale vacío y deja de ver los
+sandboxes y el login. Por eso, para tener un registro propio sin perder sbx, las pruebas de integración de
+[la gestión de ejecuciones](implementacion/pruebas.md) usan un `XDG_STATE_HOME` temporal que enlaza simbólicamente todo
+lo del estado real salvo `agent-sandbox`.
+
+### La regla fantasma de un sandbox borrado al arrancar
+
+Si se hace `sbx rm` justo cuando el sandbox aparece como `running` y el agente aún no ha empezado a trabajar, sbx deja
+una regla de red de origen kit que `sbx policy rm` rechaza:
+
+- `policy ls` la muestra como `kit:agent-sandbox-X`, con `applies_to` `sandbox:agent-sandbox-X` y `editable: false`.
+- `sbx policy rm` dice «is managed by a kit and is recreated at sandbox create; it cannot be removed».
+- Se quita creando otra vez un sandbox con el mismo nombre (`sbx create claude --name <mismo nombre> <carpeta>`) y
+  borrándolo con `sbx rm --force <nombre>`.
+- Con un `stop` normal, con el agente ya ejecutando, no pasa. Las pruebas de integración de `stop` y de las
+  huérfanas esperan a que el agente haya lanzado su orden antes de parar o matar.
+
+### Lo que usa `setup` de sbx
+
+Las formas de sbx 0.55 de las que depende [`setup`](implementacion/setup.md), observadas a mano:
+
+- **`sbx version`** da la versión del cliente y no consulta el daemon (también lo dice la
+  [Software Factory](../software-factory/integraciones/sbx/comportamiento-de-sbx.md)), así que el daemon se comprueba
+  con `sbx ls --json`.
+- **`sbx daemon`** tiene los subcomandos `log-level`, `logs`, `restart`, `start`, `status` y `stop`.
+- **`sbx secret ls -g --json`** da un objeto con `secrets`, una lista de `{scope, type, name, secret}`: de ahí sale la
+  lista de nombres (`anthropic`, `github`...). El campo `secret` (el estado o la clave) no se lee.
+- **`sbx secret set --help`** lista los servicios que admite en una línea «Available services: anthropic, copilot, cursor,
+  devin, droid, github, google, groq, mistral, nebius, openai, openrouter, xai». De esa línea sale la lista que enseña
+  `setup`; si algún día no se entiende, usa esa misma lista escrita en `sbx.KNOWN_SERVICES`.
+- **El aviso de reinicio del daemon** («Docker Sandboxes has been updated and needs to restart…» o, con `--no-input`,
+  «daemon restart declined by user; run sbx daemon restart») no se ha podido provocar (haría falta actualizar sbx): `setup`
+  se fía de las dos marcas que grabó la Software Factory (`needs to restart` y `sbx daemon restart`), sin saber por
+  cuál de las dos salidas sale.
+- **Sin comprobar con sbx de verdad:** el login de Claude de `setup` (`sbx run claude --name agent-sandbox-login --rm` con
+  la terminal de la persona, sin `--no-input`), el borrado de restos y el reinicio del daemon. Solo están en los tests,
+  con el sbx falso.
+
+### Skills
+
+- Con `--skills off` y los workspaces `<kit>/skills:ro`, `<kit>/agents:ro`,
+  `~/.claude/skills:/home/agent/.claude/skills:ro` y `~/.claude/agents:/home/agent/.claude/agents:ro`,
+  `claude -p` lista en `init` los skills globales, los del proyecto (un enlace `.claude/skills/nestjs` → kit)
+  y los agentes globales. `touch` en ellos falla.
+- El kit de sbx deja en la VM su `~/.claude/CLAUDE.md` (unos 21 KB de instrucciones del sandbox: red, proxy,
+  paquetes, git) y su `~/.claude/settings.json` con hooks `sbx-claude-hook`.
+
+## Claude Code
+
+### Preguntas
+
+- `claude -p` normal **no ofrece** `AskUserQuestion` (no sale en el evento `init`), y `--tools
+  default,AskUserQuestion` no lo cambia: un hook `PreToolUse` nunca saltaría.
+- En **modo SDK** sí la ofrece: `claude -p --input-format stream-json --output-format stream-json --verbose
+  --permission-prompt-tool stdio`.
+  - El prompt entra por stdin: `{"type":"user","message":{"role":"user","content":"…"}}`.
+  - Al preguntar llega por stdout `{"type":"control_request","request_id":…,"request":{"subtype":"can_use_tool",
+    "tool_name":"AskUserQuestion","input":{"questions":[…]}}}`.
+  - Se contesta por stdin con `{"type":"control_response","response":{"subtype":"success","request_id":…,
+    "response":{"behavior":"allow","updatedInput":{…input, "answers":{"<pregunta>":"<respuesta>"}}}}}`. El
+    agente recibe «Your questions have been answered: …» y sigue en la misma sesión.
+  - Probado desde el host a través de `sbx exec -i -w <proyecto> <n> timeout 300 claude …`, con
+    `--dangerously-skip-permissions` dentro de la VM y con esperas de 150 s y de 12 minutos antes de
+    contestar. El login entra por el proxy de sbx: no hace falta nada en la VM.
+  - Con `--dangerously-skip-permissions` **solo llega `control_request` para `AskUserQuestion`**: ni para
+    `Write`, `Bash` ni `Agent`.
+  - Denegar `AskUserQuestion` con `behavior: "deny"` y un mensaje da un `tool_result` con `is_error: true` y
+    ese mensaje, y el agente sigue.
+
+### Cómo pregunta Haiku
+
+Medido con Haiku en las pruebas de integración de las preguntas y a mano, con un prompt que empieza «Use the
+AskUserQuestion tool to ask me …» y dos opciones de nombre inventado:
+
+- Usa la herramienta a la primera, con **una sola pregunta de selección** con las dos opciones (`multiSelect`
+  `false`). Por su cuenta añade un `header` (por ejemplo «Animal») y pone en la `description` de cada opción el mismo
+  texto que la etiqueta.
+- Hasta que le contestan no hace nada más. Cuando le contestan, **respeta la respuesta**: contesta con la opción
+  elegida, y solo esa.
+- Con `wait_expired` (el `deny` de «decide tú») elige una opción y lo dice en su respuesta final; en la prueba eligió
+  la primera.
+- La pregunta aparece unos 2 s después de arrancar Claude. Con `--wait 5` y nadie que conteste, `waiting_ms` salió
+  en torno a 5012.
+- Una ejecución con una pregunta tarda 18-25 s y cuesta unos 0,006 USD.
+
+### La terminal real (un pty)
+
+Comprobado a mano con un pty (no hay prueba automática, ver [pruebas](implementacion/pruebas.md)):
+
+- La terminal de `run` en un pty enseña la pregunta numerada (`Pregunta 001 (main) del agente:`, y las opciones
+  `1) …`, `2) …`) y espera.
+- Si otra vía contesta antes (`answer` lanzado en otro pty, o un fichero escrito con un temporal y `mv -n`), la
+  terminal de `run` dice que la pregunta ya está contestada y quién lo hizo, y no escribe nada. La respuesta que se
+  queda es la primera.
+
+### El stream-json
+
+- Cada bloque de una respuesta (`thinking`, `text`, `tool_use`) llega como un evento `assistant` separado con el
+  mismo `message.id`. El `thinking` llega vacío, con una `signature`.
+- Los eventos de subagentes (`assistant` y `user`) llevan `parent_tool_use_id` (el `tool_use` que los lanzó),
+  `agent_id` (el `agentId` de `subagents/agent-<id>.jsonl`), `subagent_type` y `task_description`. La
+  herramienta que los lanza se llama `Agent` (el `init` lista también `Task`).
+- Hay eventos `system` `task_started`, `task_progress`, `task_updated` y `task_notification`, con `task_id`
+  igual que el `agent_id`, `tool_use_id` y `subagent_type`. También `rate_limit_event` y `system`
+  `commands_changed` y `thinking_tokens`: agent-sandbox los ignora.
+- `system/init` trae `claude_code_version`, `model`, `session_id`, `skills` y `agents`.
+- El `result` real trae `subtype`, `is_error`, `result`, `duration_ms`, `duration_api_ms`, `num_turns`,
+  `total_cost_usd`, `usage` (con `output_tokens_details.thinking_tokens`), `modelUsage` (por modelo:
+  `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens`, `costUSD`,
+  `thinkingTokens`), `permission_denials`, `subagent_stats`, `api_error_status`, `session_id`, `stop_reason`
+  y `terminal_reason`.
+- Tras el `result` hay que cerrar stdin: `claude` sale entonces con 0.
+
+### La conversación nativa de Claude
+
+Medida con Claude Code 2.1.346 (Haiku), tal como la trae la recogida a `native/claude-projects/`:
+
+- **Dónde**: `~/.claude/projects/-<ruta del proyecto con guiones>/<session_id>.jsonl` en la VM, y `memory/`
+  (también un directorio `memory` vacío del home del host, montado). `tar -C /home/agent/.claude/projects -cf - .`
+  por `sbx exec` lo devuelve todo. Tras un `timeout` (código 124) la conversación sigue en la VM y se puede
+  recoger.
+- **Subagentes**: `<session_id>/subagents/agent-<agentId>.jsonl` y `agent-<agentId>.meta.json`, con `agentType`,
+  `description`, `toolUseId`, `spawnDepth`, `requestShape` (`"background"`), `model` y `finished`. La primera línea
+  del subagente es un `user` con el prompt que le escribió el principal (`isSidechain: true`, con su `agentId`).
+- **Tamaño**: unas 50 líneas por ejecución como mínimo, con unos 20 campos de contabilidad en cada línea.
+- **Tipos de línea que son ruido**: `attachment` (lleva el `CLAUDE.md`, los skills y los `system-reminder`),
+  `queue-operation`, `session-owner` (con `accountUuid` y `organizationUuid`: datos personales), `api-request`,
+  `api-request-blob`, `api-request-route`, `api-request-shape`, `data-flow-records`, `atis-latch`, `last-prompt`,
+  `tools-used`, `cost-state` y `system` (`stop_hook_summary`). Los que cuentan son `user` y `assistant`.
+- **`user` de la persona**: `message.content` es un texto y la línea lleva `promptSource: "sdk"`.
+- **`assistant`**: un bloque (`text`, `thinking` o `tool_use`) por línea, todas con el mismo `message.id`. El
+  `thinking` llega siempre vacío, con una `signature` larguísima.
+- **`tool_result`**: va en una línea `user`, con `message.content` como lista de bloques, y su `content` es un texto
+  o una lista `[{type: "text", text}]`. Los errores llevan `is_error: true` y, en `Bash`, el texto empieza por
+  `Exit code N`; otros resultados vienen sin `is_error` o con `false`. El `tool_result` principal de la herramienta
+  `Agent` trae texto añadido por Claude.
+- **Subagente en segundo plano** (lo que hace Claude por defecto, con `Explore` en Haiku): el `tool_result` de
+  `Agent` es «Async agent launched successfully…» con el `agentId`, y el subagente escribe su fichero mientras el
+  principal sigue. Al acabar, Claude mete en la sesión principal una línea `user` con `isMeta` y un
+  `system-reminder` y otra con `origin.kind: "task-notification"`: no son de la persona. Pidiendo `run_in_background
+  false` y esperar, el subagente `Explore` fue en primer plano las 4 veces que se probó.
+- **Error de la API**: una línea `assistant` sintética, con `message.model: "<synthetic>"`, `isApiErrorMessage:
+  true`, `error: "model_not_found"` y `apiErrorStatus: 404` (probado con un modelo que no existe). El `result` de
+  `stream-json` la da como `subtype` `success` con `is_error` y `terminal_reason: "api_error"`. No se pudo
+  provocar un error de cuota.
+
+### Tiempos
+
+- Un run trivial con Haiku ha tardado unos 12 s, según el prompt (la cifra de 19-25 s del final es de otra medida).
+- Un run largo (un prompt que pide ejecutar `python3 -c 'import time; time.sleep(120)'`) está `running` y con el
+  agente ya lanzando el `sleep` a los 10-15 s. Un `stop` normal sobre él tarda 5-8 s: recoger la conversación, escribir
+  `result.json` y borrar la VM.
+- Tras un SIGKILL al vigilante, el lanzador (`agent-sandbox.sh`) sale con 137. El `sbx exec` del agente, que va en su
+  propia sesión, puede seguir vivo, y la VM sigue viva: los borra la limpieza de la ejecución huérfana ([registro](implementacion/registro.md)).
+- En el resumen de una ejecución parada con `stop` sale `Coste: ?`: no llegó el `result` de Claude, que es de donde
+  sale el coste.
+- Un `sleep` suelto lo bloquea un hook de Claude (Haiku lo relanza en segundo plano): en los prompts de prueba se
+  usa `python3 -c 'import time; time.sleep(N)'`.
+- Una ejecución mínima con Haiku tarda 19-25 s de pared y cuesta 0,006-0,008 USD; con una pregunta, 18-25 s y unos
+  0,006 USD ([cómo pregunta Haiku](#cómo-pregunta-haiku)).
+
+## La plantilla
+
+`agent-sandbox:latest`, medida con `setup` en una máquina real:
+
+- **Tamaño**: 5.191.721.925 bytes en sbx (4,8 GB) y 5,1 GB en Docker.
+- **Tiempo**: unos 3 minutos: construir ~2 min, guardar el tar ~50 s y cargarlo en sbx ~30 s.
+- **Qué pesa**: la caché de Maven (Spring Boot 4.2.0, con Hibernate 7) son 102 MB y los navegadores de
+  Playwright, 719 MB.
+- La base (`docker/sandbox-templates:claude-code`, Ubuntu 26.04) ya trae uv y pip, OpenJDK 25, Node 22, npm,
+  Docker (29.10.2 dentro de la VM, que baja imágenes), gh, jq, curl, git y python3. Con `-t` esa imagen y
+  `sbx create opencode`, no hay `opencode`.
+- **Node LTS** es el 26 («Lithium») a 12-12-2026: se baja el tar de nodejs.org con la versión que marca
+  `index.json` y se instala en `/usr/local`, que va antes que `/usr/bin` en el PATH.
+- Los navegadores de Playwright (chromium) van en `/opt/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`).
+- Java 25 sigue instalado y el 21 es el de por defecto.
+- **Versiones medidas**: Maven 3.9.12, Angular CLI 22.3.1, Nest CLI 12.0.15, OpenCode v2.5.1, Claude 2.1.346,
+  cliente de PostgreSQL 18.7, mysql 8.4.13, uv 0.13.4 y Chrome 159.
+- `https://opencode.ai/install` solo instala OpenCode 1 (1.19.6): OpenCode 2 se instala con
+  `https://opencode.ai/v2/install`.
+- Al reconstruir, `setup` borra la imagen anterior de Docker, que se queda sin etiqueta.
+
+## La foto para `changes.patch`
+
+Lo medido de git para sacar la foto del proyecto sin escribir en su `.git` (lo que se hace con ello, en
+[la foto](implementacion/TEMA.md) y en [ADR-07](ADR.md#adr-07--la-foto-de-changespatch-en-un-repositorio-aparte)):
+
+- Un repositorio `git init --bare` fuera del proyecto, con `objects/info/alternates` apuntando a los objetos del
+  proyecto, deja el `.git` del proyecto sin un solo objeto nuevo: los objetos nuevos van **siempre** al repositorio
+  aparte. `--template=` (sin plantilla) funciona con git 2.43.
+- `GIT_DIR=<foto> GIT_WORK_TREE=<proyecto> GIT_INDEX_FILE=<índice> git add -A -- . ':(exclude,literal)<output
+  relativo>'` y después `git write-tree`, al principio y al final; `git diff <árbol0> <árbol1>` da los cambios, los
+  ficheros nuevos y los borrados.
+- Sin `alternates` vale igual para una carpeta sin git.
+- En un worktree, `git rev-parse --git-path info/exclude` da el `info/exclude` del repositorio principal.
+- `git apply --numstat` dentro de un repositorio solo mira la subcarpeta del directorio en que se lanza, así que no
+  sirve para contar los ficheros de un patch: `files_changed` sale de `git diff --name-only`.
+- La configuración local del proyecto (`.git/config`) no la ve la foto, porque `GIT_DIR` es el repositorio
+  aparte: solo se aplican la global y la del sistema.
+
+`tarfile.data_filter` existe en el python 3.12 del host; en 3.10 y 3.11 depende del parche.
+
+## OpenCode
+
+Medido con OpenCode 2.5.1 dentro de la VM, con el modelo gratis `opencode/big-pickle` y a mano con `curl` por `sbx exec`.
+Cómo lo usa agent-sandbox, en [OpenCode por dentro](implementacion/opencode.md); por qué se lanza así, en
+[ADR-12](ADR.md#adr-12--opencode-se-lanza-con-opencode-serve-y-se-le-habla-por-su-api-http).
+
+### El servidor
+
+- `opencode` está en `/home/agent/.opencode/bin/opencode`; `opencode --version` da `opencode v2.5.1`. La versión de
+  OpenCode del host (2.0.32) es otra: vale la de la VM.
+- `sbx create opencode -t docker.io/library/agent-sandbox:latest …` tarda unos 5 s y da por stderr un aviso inocuo («no
+  OpenAI credentials available; opencode will start logged-out…»).
+- `opencode run` **cancela** la herramienta `question` («This non-interactive run cannot ask the user questions…»), también
+  con `--server`: el agente decide. Con `opencode serve` sí se puede preguntar.
+- `opencode serve` acepta `--hostname`, `--port`, `--cors`, `--service` y `--stdio`, y respeta host y puerto. Está listo
+  en 300-550 ms.
+- **Contraseña.** Autenticación básica con usuario `opencode`. Se acepta por `OPENCODE_SERVER_PASSWORD`, y con la variable
+  puesta el servidor no imprime nada. Sin ella, imprime por stdout `server password <43 caracteres base64url>` después de
+  `server listening on http://127.0.0.1:4096` (no va al log de OpenCode).
+- **Salud.** `GET /api/info` con la contraseña da 200 con `{"version":"2.5.1","pid":…,"hostname":…,"urls":[…],
+  "paths":{…},"capabilities":{…}}`. `GET /` y las rutas que no son `/api/*` dan 200 `text/html` **sin** contraseña, así que
+  no sirven de comprobación. Cualquier `/api/*` sin contraseña o con una mala da 401 `{"_tag":"UnauthorizedError",…}`.
+- **Parada.** SIGTERM lo para en menos de 300 ms y cierra los SSE. `timeout 3 opencode serve` sale con 124. Con el puerto
+  ocupado sale con 1 (`ServeError`). Un segundo `opencode serve` deja suelto un proceso `opencode serve --service`
+  (inocuo: la VM se borra).
+- Su log (`~/.local/share/opencode/log/opencode.log`) es texto (`timestamp=… level=INFO … message="…"`), una línea por
+  petición HTTP y sin la contraseña.
+- Cada `sbx exec` cuesta unos 0,45 s (425-540 ms), también con `-i` y cuerpo por stdin.
+- Con `.git:ro`, `git commit` falla («Unable to create '…/.git/index.lock': Read-only file system», código 128) y OpenCode
+  no se queja del `.git` de solo lectura (su snapshot va a un git aparte).
+
+### Entorno de la VM y permisos
+
+- El kit de sbx pone en el entorno claves de relleno (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`… con valor
+  `proxy-managed…`), `GH_TOKEN=gho_sbxp…` y variables de proxy. Los secretos de servicio de sbx (`sbx secret set
+  <servicio>`: anthropic, copilot, cursor, devin, droid, github, google, groq, mistral, nebius, openai, openrouter, xai) los
+  pone su proxy.
+- **`OPENCODE_CONFIG_CONTENT` solo lo pone el kit en `sbx run`, no en `sbx exec`.** Sin permisos explícitos, un `read` de
+  `*.env` o `*.env.*` genera `permission.asked` y la sesión se queda colgada sin `outcome`. Funcionan las dos vías: lanzar
+  `serve` con `OPENCODE_CONFIG_CONTENT={"permission":{"*":"allow"}}` y crear la sesión con `"permissions":[{"action":"*",
+  "resource":"*","effect":"allow"}]`.
+- OpenCode **no lee `~/.claude/agents`**, solo `~/.claude/skills` (por `GET /api/skill`). En su VM no existe
+  `~/.claude/CLAUDE.md`: las instrucciones del kit de sbx están en `/home/agent/.config/opencode/AGENTS.md` (unos 17 KB,
+  escribible por `agent`), que OpenCode carga como `agents_global`.
+- **El secreto `anthropic` de sbx no sirve para OpenCode** (`anthropic/*` da `provider.auth` 401). Con el login de la
+  máquina solo van los modelos gratis `opencode/*` (`big-pickle`, `deepseek-v4.1-flash-free`, `flint-v1.1-free`,
+  `hy4-flash-free`, `iceman-free`, `mimo-v2.6-flash-free`, `muse-ember-1.1-free`, `nemotron-3.5-lightning-free`,
+  `nemotron-3.5-super-vl-free`, `subq-savant-1.4-free`, `tidepool-alpha-free`); los de pago necesitan un secreto propio de
+  su proveedor (`sbx secret set openai|openrouter|…`). `opencode models` lista también `anthropic/*`, `google/*`… que no
+  funcionan sin credencial.
+
+### Cómo se habla con la API
+
+`sbx --no-input exec [-i] <n> curl -s --noproxy '*' -u opencode:<pw> http://127.0.0.1:4096/…`, con el cuerpo JSON por stdin
+(`-i … --data-binary @-` y `-H 'content-type: application/json'`). El OpenAPI sale de `GET /openapi.json` (571 KB,
+«opencode HttpApi» v0.0.1, unas 190 rutas). Las respuestas vienen envueltas en `{"data": …}` y los errores son
+`{"_tag":"…Error","message":…}`.
+
+- **`POST /api/session`** con `{"model":{"id":"big-pickle","providerID":"opencode"},"location":{"directory":"<proyecto>"},
+  "permissions":[…]}` (opcionales: `id`, `parentID`, `title`, `agent`, `metadata`). Da 200 con la sesión: `id` (`ses_…`),
+  `model`, `cost`, `tokens` y `time`.
+  - **El modelo no se valida al crear**: uno que no existe da 200 y falla al mandar el prompt. Sin `model`, `GET /api/model/
+    default` da `data: null`, pero al mandar el prompt se resuelve a `opencode/big-pickle`.
+  - `proveedor/modelo` se parte en el **primer** `/` (`openrouter/openai/gpt-6.3-astra` es `providerID` `openrouter` e `id`
+    `openai/gpt-6.3-astra`). `GET /api/model` (481 modelos) trae `id`, `modelID`, `providerID`, `enabled`, `cost[]` y
+    `limit`; hay modelos `-fast` cuyo `id` difiere de `modelID` (va el `id`).
+- **`POST /api/session/<id>/prompt`** con `{"text":"…"}`. Contesta 200 en unos 0,45 s con el mensaje `user` y el agente trabaja
+  después (asíncrono). Errores: 404 `SessionNotFoundError`, 409 `ConflictError`, 400.
+- **`GET /api/session/<id>`**: la sesión con `cost`, `tokens` (`{input, output, reasoning, cache:{read, write}}`), `time`
+  (`created`, `updated`, `busy`, `idle`), `title` y `outcome` (`succeeded`, `failed` o `interrupted`). `outcome` solo existe
+  cuando está inactiva; mientras corre hay `time.busy` y no `time.idle`. Las hijas llevan `parentID`.
+- **`GET /api/session/<id>/message`**: por defecto del más **nuevo** al más viejo; `?order=asc` los da en orden. Va paginado
+  (`cursor.next` y `previous`, opacos, también en la última página). **La página siguiente se pide solo con `?cursor=`**:
+  con `order` a la vez da 400 `InvalidCursorError`, porque el cursor ya lleva el orden.
+- **`GET /api/experimental/session/<id>/export`**: `{"data":{"info":{<la sesión>},"messages":[…]}}` en orden cronológico,
+  con el `idle` final (`['user','assistant','assistant','idle']`). 404 `SessionNotFoundError` y 500 `UnknownError`. Es la
+  fuente más cómoda de la conversación entera.
+- `GET /api/session` lista todas las sesiones (cada una con su `parentID` si es hija); `GET /api/session/active` da
+  `{"data":{"ses_…":{"type":"running"}}}` (o `{}`), hijas incluidas; `GET /api/agent` (`build, general, explore, compaction,
+  title, summary, plan`), `/api/skill`, `/api/model`, `/api/provider` y `/api/config`.
+- **`POST /api/session/<id>/interrupt`** da 200 `{"interrupted":true}` en unos 0,4 s: la sesión queda con `idle.outcome` =
+  `interrupted` y el mensaje del asistente con `error {type:"aborted", message:"Step interrupted"}`.
+- `POST /api/experimental/session/<id>/wait` se queda esperando y da 204 cuando la sesión, con su trabajo en segundo plano,
+  queda inactiva (8,3 s en una prueba con un subagente). Necesita un `timeout` dentro de la VM.
+- `GET /api/permission/request` y `POST /api/session/<id>/permission/<requestID>/reply` con `{decision: once|always|reject}`
+  (204).
+
+**Los mensajes** (`type`): `agent-switched`, `model-switched`, `location-switched`, `user`, `synthetic`, `system`, `skill`,
+`shell`, `assistant`, `compaction` e `idle`.
+
+- `user`: `{id, time:{created}, type, text, files?, agents?, skills?}`.
+- `assistant`: `{id, time:{created, firstToken?, streamed?, completed?}, type, agent, model:{id, providerID, variant},
+  content[], finish?, rawFinish?, cost?, tokens?, error?, retry?, snapshot?}`. `finish` es `stop`, `length`, `tool-calls`,
+  `content-filter`, `error` o `unknown`.
+- Partes de `content`: `{"type":"text","text"}`; `{"type":"reasoning","text","native":{<blob cifrado grande>},"time":…}` (a
+  veces con `text` vacío y solo el blob); y `{"type":"tool","id","name","executed","state","time":{created, ran, completed}}`,
+  con `state` en `{status:"streaming", input:<string>}`, `{status:"running", input, metadata}`, `{status:"completed", input,
+  content:[{type:"text", text}|{type:"file", uri, mime, name}], metadata}` o `{status:"error", input, error:{type, message…},
+  content?, metadata?}`.
+- Herramientas vistas: `write` (`input {path, content}`), `shell` (**no `bash`**: `input {command, workdir?}`, el resultado
+  es la salida y `metadata.exit` el código), `read` (`input {path}`), `question` y `subagent`.
+- `idle`: `{id, time, type:"idle", outcome, error?:{type, message, status?, response?:{body}, retryAfterMs?}}`.
+- `synthetic`: `{id, time, type, text, description, metadata}` (el resultado de un subagente, ver abajo).
+
+### Los eventos (SSE)
+
+`GET /api/event` (por `curl -N` en un `sbx exec`, con `timeout <s>` dentro de la VM): líneas `data: {json}` y una en blanco,
+**sin línea `event:`**, con `: heartbeat` al conectar y cada 15 s. El primero es `{"id":"evt_…","type":"server.connected",
+"data":{"stream":"<uuid>"}}`; los demás, `{id, created (ms), type, location?, data, durable?, metadata?}`.
+
+- `?types=a&types=b` filtra (con comas da 400). En vivo a través de `sbx exec` el retraso es de unos 30 ms (27-56), sin búfer.
+- **`Last-Event-ID` no reenvía lo perdido** (solo da `server.connected`): lo perdido se relee con `GET …/message` o el export.
+  Matar el `sbx exec` del host no mata el `curl -N` de dentro.
+- Los tipos que importan (hay 107): `session.created {sessionID, slug, projectID, location, parentID?, title?, agent?, model?}`;
+  `session.execution.started|succeeded|failed {error}|interrupted {reason}`; `session.step.started|first-token|streamed|ended
+  {finish, tokens, cost}|failed`; `session.text.started|delta|ended {ordinal, text}`; `session.reasoning.*`;
+  `session.tool.input.started {id, name}`, `.input.delta`, `.input.ended`, `session.tool.called {id, input, executed}`,
+  `.progress`, `.success {id, content, metadata}`, `.failed {id, error}`; `session.usage.updated {cost, tokens}`;
+  `session.renamed {title}`; `session.retry.scheduled {attempt, at, error}`; `session.status` (idle, busy, retry);
+  `form.created {form}`, `form.replied`, `form.cancelled`; `permission.asked` y `permission.replied`.
+- Para el progreso bastan `session.tool.called` (nombre e input: `shell` da `command`, `write` y `read` dan `path`) y
+  `session.text.ended` (el texto del agente).
+
+### Las preguntas (forms)
+
+- La herramienta `question` existe en el agente `build`. Los subagentes (`general`, `explore`) tienen `question` y `subagent`
+  denegadas (no anidan): las preguntas son siempre de la sesión principal.
+- `session.tool.called` de la pregunta: `input {"questions":[{"question","header","options":[{label, description}],
+  "multiple"?:true}]}`.
+- La pregunta es un **form**. Aparece en `form.created`, en `GET /api/form` (los pendientes de todas las sesiones) y en
+  `GET /api/session/<id>/form`: `{"id":"frm_…","sessionID":"ses_…","title":"Questions","metadata":{"kind":"question","tool":
+  {…}},"fields":[{"key":"q0","title":…,"description":…,"type":"string","options":[{"value","label","description"}],
+  "custom":true}]}`.
+- Cada pregunta es un campo `qN`. La de selección única es `type: "string"`; con `multiple: true`, `type: "multiselect"`
+  (con `options`, `custom: true`, `minItems`, `maxItems` y `default`). `custom` es `true` siempre: se puede contestar con
+  texto libre.
+- Mientras espera, la sesión no tiene `outcome`, `GET /api/session/active` la da como `running` y la herramienta `question`
+  del mensaje del asistente tiene `state.status: "running"`.
+- **Contestar**: `POST /api/session/<id>/form/<formID>/reply` con `{"answer":{"q0":"Azul"}}` da 204 sin cuerpo.
+  - El texto libre vale (`{"q0":"Rust"}`).
+  - En un multiselect el valor es un **array** de strings (`["Spring","Angular"]`); un string suelto da 400
+    `FormInvalidAnswerError` («Expected string array for form field: q1»). Una clave desconocida o un tipo erróneo, 400.
+  - Un campo sin contestar no es error: el agente recibe «Unanswered».
+  - Contestar dos veces da **409** `FormAlreadySettledError` («Form already settled: frm_…»).
+- El agente recibe `User has answered your questions: "¿Cuál es tu color favorito?"="Azul". You can now continue with the
+  user's answers in mind.` (con `metadata.answers:[["Azul"]]`).
+- **Cancelar un form** (`DELETE /api/session/<id>/form/<formID>`) **termina todo el turno** (`outcome: interrupted`): no sirve
+  para «que decida el agente».
+
+### Fin de la sesión, errores y cuota
+
+- Fin normal: el último mensaje es `{"type":"idle","outcome":"succeeded"}` y por los eventos llega
+  `session.execution.succeeded`; unos 2 s después, `session.usage.updated` y `session.renamed` (el título).
+- **Con subagentes, «el principal está inactivo» no significa «ha acabado»**: el principal lanza el `subagent` y su turno
+  acaba (`execution.succeeded`, `idle succeeded`) mientras el hijo sigue; cuando el hijo acaba, al principal le llega un
+  `synthetic` y rearranca (`execution.started`), con un segundo `idle` (en otra prueba el principal esperó y solo hubo uno).
+  Entre que acaba el hijo y rearranca el padre hay un hueco de unos 6 ms.
+- Modelo inexistente (`opencode/no-existe`): la sesión se crea; al mandar el prompt el `idle` es `outcome: "failed"` con
+  `error {"type":"provider.no-route","message":"Model unavailable: opencode/no-existe"}`, con `session.execution.failed` y sin
+  mensaje del asistente.
+- Proveedor sin credencial válida (`openai/…`, `anthropic/…`): el mensaje del asistente trae `finish: "error"` y `error
+  {type:"provider.auth", message:"Incorrect API key…", status:401, response:{body}}`; luego `idle outcome: "failed"` con el mismo
+  `error`, con `session.step.failed` y `session.execution.failed`.
+- `error.type` es un texto libre. Vistos: `provider.no-route`, `provider.auth`, `aborted` y `tool.execution`.
+- **Cuota: no se pudo provocar.** Por el binario, los tipos de cuota son `provider.free-limit`, `provider.go-limit`,
+  `provider.budget-limit`, `provider.model-budget-limit`, `provider.quota` (insufficient_quota, billing_error,
+  creditlimitexceeded…), `provider.chatgpt-limit` y `provider.chatgpt-workspace-limit`. `provider.rate-limit` es transitorio:
+  OpenCode reintenta (`session.retry.scheduled`, `session.status retry`, `retry` en el mensaje) y solo es un fallo si se agota.
+  Cómo lo reconoce agent-sandbox, en [ADR-14](ADR.md#adr-14--la-cuota-agotada-de-opencode-se-reconoce-por-reglas-sobre-su-error).
+- Parada: `POST …/interrupt` y `idle outcome: "interrupted"`.
+
+### Subagentes
+
+- La herramienta es `subagent` (no `task`), asíncrona, con `input {"agent":"explore","description":"…","prompt":"…"}` (agentes
+  `general` y `explore`). El resultado inmediato en el padre dice «The subagent is working in the background (sessionID: ses_…)»
+  y su `metadata.sessionID` es el hijo.
+- **Cada subagente es una sesión hija** (`session.created {parentID, agent, title}`) con sus propios `session.execution.*`,
+  pasos y herramientas.
+- Al acabar, el padre recibe un mensaje `synthetic`: `{"type":"synthetic","metadata":{"source":"subagent","childID":"ses_…",
+  "agent":"Explore","state":"completed"},"text":"<background-result kind=\"subagent\" sessionID=… state=\"completed\" …>…",
+  "description":"…"}`.
+- **El export y los mensajes de la sesión principal no incluyen a los subagentes**: hay que descubrir las hijas (`GET
+  /api/session` filtrando por `parentID`, o `session.created` en los eventos) y exportar cada una.
+
+### Tokens, coste y tiempos
+
+- Los `tokens` y el `cost` de la sesión **incluyen la generación del título** (el agente `title`, que llega unos 2 s después
+  de `execution.succeeded` con `session.usage.updated` y `session.renamed`) y **no incluyen a los subagentes**. El `reasoning`
+  de la sesión puede no coincidir con la suma por mensaje: viene así de OpenCode.
+- Cada mensaje del asistente trae `tokens` y `cost`, con `time.created`, `firstToken`, `streamed` y `completed`. `streamed −
+  created` por mensaje suma 3,6 s donde `idle − busy` de la sesión dio 3,7 s.
+- Con modelos gratis `opencode/*` el coste es 0.
+
+### Lo que no se ha comprobado
+
+La cuota real, los reintentos de `rate-limit`, un coste distinto de 0 y `cache.write` (no hay credenciales de pago) y un
+multiselect contestado de punta a punta con valores válidos.

@@ -1,0 +1,194 @@
+{
+  "data": {
+    "info": {
+      "id": "ses_main0000AAA",
+      "projectID": "prj_0000",
+      "model": {
+        "id": "big-pickle",
+        "providerID": "opencode",
+        "variant": "default"
+      },
+      "cost": 0.0123,
+      "tokens": {
+        "input": 100,
+        "output": 20,
+        "reasoning": 5,
+        "cache": {
+          "read": 30,
+          "write": 4
+        }
+      },
+      "outcome": "succeeded",
+      "time": {
+        "created": 1797110722000,
+        "updated": 1797110729100,
+        "busy": 1797110722000,
+        "idle": 1797110729100
+      },
+      "permissions": [
+        {
+          "action": "*",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ],
+      "location": {
+        "directory": "/tmp/proyecto"
+      },
+      "title": "Contar ficheros"
+    },
+    "messages": [
+      {
+        "id": "msg_m01",
+        "time": {
+          "created": 1797110722100
+        },
+        "type": "user",
+        "text": "Cuenta los ficheros del proyecto con un subagente."
+      },
+      {
+        "id": "msg_m02",
+        "time": {
+          "created": 1797110722200,
+          "firstToken": 1797110722600,
+          "streamed": 1797110723200,
+          "completed": 1797110723300
+        },
+        "type": "assistant",
+        "agent": "build",
+        "model": {
+          "id": "big-pickle",
+          "providerID": "opencode",
+          "variant": "default"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "Voy a delegar en un subagente.",
+            "native": {
+              "reasoningDetails": [
+                {
+                  "type": "reasoning.encrypted",
+                  "data": "(omitido)"
+                }
+              ]
+            },
+            "time": {
+              "created": 1797110722250,
+              "completed": 1797110722700
+            }
+          },
+          {
+            "type": "text",
+            "text": "Lanzo un subagente para contar."
+          },
+          {
+            "type": "tool",
+            "id": "call-sub-1",
+            "name": "subagent",
+            "executed": false,
+            "state": {
+              "status": "completed",
+              "input": {
+                "agent": "explore",
+                "description": "Contar ficheros",
+                "prompt": "Cuenta los ficheros."
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "The subagent is working in the background (sessionID: ses_child000BBB). You will be notified when it completes."
+                }
+              ],
+              "metadata": {
+                "sessionID": "ses_child000BBB"
+              }
+            },
+            "time": {
+              "created": 1797110722800,
+              "ran": 1797110722810,
+              "completed": 1797110723000
+            }
+          }
+        ],
+        "finish": "stop",
+        "rawFinish": "stop",
+        "cost": 0.005,
+        "tokens": {
+          "input": 60,
+          "output": 12,
+          "reasoning": 3,
+          "cache": {
+            "read": 10,
+            "write": 4
+          }
+        }
+      },
+      {
+        "id": "msg_m03",
+        "time": {
+          "created": 1797110723300
+        },
+        "type": "idle",
+        "outcome": "succeeded"
+      },
+      {
+        "id": "msg_m04",
+        "time": {
+          "created": 1797110728000
+        },
+        "type": "synthetic",
+        "text": "<background-result kind=\"subagent\" sessionID=\"ses_child000BBB\" state=\"completed\" description=\"Contar ficheros\">\n2\n</background-result>",
+        "description": "Contar ficheros",
+        "metadata": {
+          "source": "subagent",
+          "childID": "ses_child000BBB",
+          "agent": "Explore",
+          "state": "completed"
+        }
+      },
+      {
+        "id": "msg_m05",
+        "time": {
+          "created": 1797110728100,
+          "firstToken": 1797110728500,
+          "streamed": 1797110729000,
+          "completed": 1797110729100
+        },
+        "type": "assistant",
+        "agent": "build",
+        "model": {
+          "id": "big-pickle",
+          "providerID": "opencode",
+          "variant": "default"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Hay 2 ficheros en el proyecto."
+          }
+        ],
+        "finish": "stop",
+        "rawFinish": "stop",
+        "cost": 0.004,
+        "tokens": {
+          "input": 40,
+          "output": 8,
+          "reasoning": 2,
+          "cache": {
+            "read": 20,
+            "write": 0
+          }
+        }
+      },
+      {
+        "id": "msg_m06",
+        "time": {
+          "created": 1797110729100
+        },
+        "type": "idle",
+        "outcome": "succeeded"
+      }
+    ]
+  }
+}

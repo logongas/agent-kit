@@ -1,0 +1,28 @@
+{
+  "data": [
+    {
+      "id": "msg_e01",
+      "time": {
+        "created": 1797110722100
+      },
+      "type": "user",
+      "text": "Haz algo."
+    },
+    {
+      "id": "msg_e02",
+      "time": {
+        "created": 1797110722300
+      },
+      "type": "idle",
+      "outcome": "failed",
+      "error": {
+        "type": "provider.no-route",
+        "message": "Model unavailable: opencode/no-existe"
+      }
+    }
+  ],
+  "cursor": {
+    "next": "p1",
+    "previous": null
+  }
+}

@@ -21,12 +21,14 @@
 #    pregunta sus valores y lo crea.
 # 4. Si hay agents.config.json, crea las carpetas de la wiki (con un index.md
 #    inicial) y de los planes que digan si no existen.
-# Además, solo si se piden con --con-factory / --con-human-markdown, si las lleva el
-# proyecto en "logongas/agent-kit".aplicaciones de su agents.config.json, o si ya están
-# instaladas (su lanzador de ~/.local/bin apunta al kit): baja el Engine de la
+# Además, solo si se piden con --con-factory / --con-human-markdown / --con-agent-sandbox, si
+# las lleva el proyecto en "logongas/agent-kit".aplicaciones de su agents.config.json, o si ya
+# están instaladas (su lanzador de ~/.local/bin apunta al kit): baja el Engine de la
 # Software Factory (la última release de GitHub, si no la tiene ya) y enlaza su lanzador
-# en ~/.local/bin (ver instalar_software_factory()); y deja human-markdown, cuya app
-# compilada está en el kit (ver instalar_human_markdown()).
+# en ~/.local/bin (ver instalar_software_factory()); deja human-markdown, cuya app
+# compilada está en el kit (ver instalar_human_markdown()); y enlaza agent-sandbox.sh, que
+# solo es de Linux x86-64 y nunca se guarda en el config porque es de la máquina (ver
+# instalar_agent_sandbox()).
 #
 # Solo toca enlaces que apuntan al kit: una carpeta o fichero real o un enlace
 # a otro sitio con el mismo nombre se respeta y se avisa.
@@ -34,7 +36,7 @@
 # En Windows (es_windows()) hace lo mismo con enlaces simbólicos de verdad, así que exige el
 # Modo de desarrollador y core.symlinks=true en el kit (ver comprobar_windows()); sus comandos
 # van en %USERPROFILE%\.local\bin como .cmd (más el enlace para Git Bash) y esa carpeta se añade
-# al PATH del usuario en el registro. La Software Factory no está soportada.
+# al PATH del usuario en el registro. La Software Factory y agent-sandbox no están soportadas.
 #
 # Solo biblioteca estándar, Python 3.8 o posterior.
 
@@ -67,7 +69,8 @@ MARCA_INI = "# >>> agent-kit (lo gestiona agent-kit-install.sh, no editar) >>>"
 MARCA_FIN = "# <<< agent-kit <<<"
 RELEASES = "https://github.com/logongas/agent-kit/releases"
 CLAVE_CONFIG = "logongas/agent-kit"  # clave de agents.config.json con los grupos y aplicaciones del proyecto
-APLICACIONES = ("software-factory", "human-markdown")  # nombres de las aplicaciones, también en el config
+APLICACIONES = ("software-factory", "human-markdown", "agent-sandbox")  # nombres de las aplicaciones, también en el config (agent-sandbox nunca se guarda)
+LANZADOR_AGENT_SANDBOX = "agent-sandbox.sh"  # nombre de su comando en ~/.local/bin
 
 HOOK_POST_MERGE = '#!/bin/sh\nexec "%s/bin/agent-kit-install.sh" --solo-global\n'
 HOOK_PRE_COMMIT = (
@@ -537,6 +540,55 @@ def instalar_software_factory():
             aviso("  sbx no tiene el login de Claude (ver software-factory/README.md, «El login de Claude en sbx»)")
 
 
+# ---------- agent-sandbox ----------
+
+AVISO_AGENT_SANDBOX_NO_ADMITIDA = "agent-sandbox: solo funciona en Linux x86-64: no se instala"
+AVISO_AGENT_SANDBOX_EN_WINDOWS = "agent-sandbox: no está soportado en Windows: no se instala"
+
+
+def aviso_agent_sandbox_no_admitida():
+    return AVISO_AGENT_SANDBOX_EN_WINDOWS if es_windows() else AVISO_AGENT_SANDBOX_NO_ADMITIDA
+
+
+def agent_sandbox_admitida():
+    """¿Esta máquina admite agent-sandbox? Solo Linux x86-64 (no Windows), como sbx."""
+    return not es_windows() and platform.system() == "Linux" and platform.machine() == "x86_64"
+
+
+def python_310_disponible():
+    """¿Hay un python3 o python de la 3.10 o posterior? (lo busca el lanzador de agent-sandbox)."""
+    for p in ("python3", "python"):
+        if shutil.which(p):
+            codigo, _ = ejecutar([p, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"])
+            if codigo == 0:
+                return True
+    return False
+
+
+def instalar_agent_sandbox():
+    """Deja instalado agent-sandbox: su lanzador (agent-sandbox/bin/agent-sandbox.sh del kit)
+    enlazado en ~/.local/bin, y avisa de lo que falte en el ordenador y de que hay que lanzar
+    «agent-sandbox.sh setup». No hay nada que bajar."""
+    lanzador = KIT / "agent-sandbox" / "bin" / LANZADOR_AGENT_SANDBOX
+    if not agent_sandbox_admitida():
+        aviso(aviso_agent_sandbox_no_admitida())
+        return
+    info("agent-sandbox")
+    enlazar_lanzador(LANZADOR_AGENT_SANDBOX, lanzador, "")
+
+    # Lo que tiene que tener el ordenador (solo avisa)
+    kvm = "/dev/kvm"
+    if not (os.access(kvm, os.R_OK) and os.access(kvm, os.W_OK)):
+        aviso("  /dev/kvm no accesible: sudo usermod -aG kvm $USER y vuelve a iniciar sesión")
+    if not shutil.which("docker"):
+        aviso("  falta Docker Engine (y sbx): curl -fsSL https://get.docker.com | sudo SBX=1 sh")
+    if not shutil.which("sbx"):
+        aviso("  falta sbx: curl -fsSL https://get.docker.com | sudo SBX=1 sh")
+    if not python_310_disponible():
+        aviso("  agent-sandbox necesita python 3.10 o posterior (se ha probado python3 y python)")
+    info("  lanza «%s setup» para comprobar la máquina y preparar la plantilla" % LANZADOR_AGENT_SANDBOX)
+
+
 # ---------- human-markdown ----------
 
 
@@ -599,9 +651,11 @@ def instalar_human_markdown():
 def resolver_aplicaciones(args, de_config):
     """Qué aplicaciones se instalan y cuáles se guardan en agents.config.json.
     Devuelve (a_instalar, a_guardar):
-      - a_guardar: las del config más las de --con-*, sin las desconocidas (se avisa) y sin la
-        Software Factory si la máquina no la admite (se avisa);
-      - a_instalar: a_guardar más las que ya están instaladas en la máquina (su lanzador de
+      - a_guardar: las del config más las de --con-*, sin las desconocidas (se avisa), sin la
+        Software Factory si la máquina no la admite (se avisa) y sin agent-sandbox, que es de la
+        máquina y nunca se guarda (si venía en el config se avisa y se quita);
+      - a_instalar: a_guardar más agent-sandbox si se pide (--con-agent-sandbox o el config) y la
+        máquina lo admite, más las que ya están instaladas en la máquina (su lanzador de
         ~/.local/bin apunta al kit), que se siguen actualizando pero no se guardan."""
     pedidas = []
     for n in de_config:
@@ -620,9 +674,26 @@ def resolver_aplicaciones(args, de_config):
         aviso(aviso_factory_no_admitida() + (" y se quita de agents.config.json" if "software-factory" in de_config else ""))
         pedidas.remove("software-factory")
         descartadas.append("software-factory")
+    # agent-sandbox: se instala si se pide, pero no se guarda en el config
+    sandbox_en_config = "agent-sandbox" in pedidas
+    if sandbox_en_config:
+        pedidas.remove("agent-sandbox")
     a_instalar = list(pedidas)
+    if args.con_agent_sandbox or sandbox_en_config:
+        if not agent_sandbox_admitida():
+            aviso(aviso_agent_sandbox_no_admitida() + (" y se quita de agents.config.json" if sandbox_en_config else ""))
+            descartadas.append("agent-sandbox")
+        else:
+            if sandbox_en_config:
+                aviso("agent-sandbox es de la máquina, no del proyecto: se quita de agents.config.json (se instala igual)")
+            a_instalar.append("agent-sandbox")
     for n in APLICACIONES:
-        if n not in a_instalar and n not in descartadas and app_instalada(n):
+        if n in a_instalar or n in descartadas:
+            continue
+        if n == "agent-sandbox":
+            if agent_sandbox_admitida() and app_instalada(LANZADOR_AGENT_SANDBOX):
+                a_instalar.append(n)
+        elif app_instalada(n):
             a_instalar.append(n)
     return a_instalar, pedidas
 
@@ -632,6 +703,8 @@ def instalar_aplicaciones(a_instalar):
         instalar_software_factory()
     if "human-markdown" in a_instalar:
         instalar_human_markdown()
+    if "agent-sandbox" in a_instalar:
+        instalar_agent_sandbox()
 
 
 # ---------- Windows ----------
@@ -1243,6 +1316,12 @@ def crear_parser():
         "--con-human-markdown",
         action="store_true",
         help="Instalar human-markdown (su comando y el hook del kit). Una vez instalado se sigue actualizando solo",
+    )
+    p.add_argument(
+        "--con-agent-sandbox",
+        action="store_true",
+        help="Instalar agent-sandbox (su comando agent-sandbox.sh; solo Linux x86-64). Una vez instalado se sigue "
+        "actualizando solo. Es de la máquina: no se guarda en agents.config.json",
     )
     return p
 
