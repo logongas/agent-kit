@@ -22,7 +22,8 @@
 # 4. Si hay agents.config.json, crea las carpetas de la wiki (con un index.md
 #    inicial) y de los planes que digan si no existen.
 # Siempre, también con --solo-global y sin pedirlo, deja además los comandos agent-progress.sh
-# (ver instalar_agent_progress()) y github-issue.sh y github-kanban.sh (ver instalar_github()).
+# (ver instalar_agent_progress()), github-issue.sh y github-kanban.sh (ver instalar_github()) y
+# git-manager.sh (ver instalar_git_manager()).
 # Además, solo si se piden con --con-factory / --con-human-markdown / --con-agent-sandbox, si
 # las lleva el proyecto en "logongas/agent-kit".aplicaciones de su agents.config.json, o si ya
 # están instaladas (su lanzador de ~/.local/bin apunta al kit): baja el Engine de la
@@ -1093,6 +1094,17 @@ def instalar_github():
         aviso("  github-issue.sh y github-kanban.sh necesitan gh (https://cli.github.com)")
 
 
+# ---------- git-manager ----------
+
+
+def instalar_git_manager():
+    """Siempre (no es una aplicación opcional): la orden git-manager.sh (enlace en ~/.local/bin a la
+    de la carpeta git-manager/; en Windows solo el enlace, para Git Bash)."""
+    lanzador = KIT / "git-manager" / "git-manager.sh"
+    if lanzador.is_file():
+        enlazar_lanzador("git-manager.sh", lanzador, "")
+
+
 # ---------- proyecto ----------
 
 
@@ -1507,6 +1519,7 @@ def ejecutar_instalacion(args):
     instalar_comando_propio()
     instalar_agent_progress()
     instalar_github()
+    instalar_git_manager()
 
     # Sin proyecto (--solo-global, $HOME, el kit) no se lee ni se escribe ningún config: solo
     # cuentan --con-* y las aplicaciones ya instaladas.

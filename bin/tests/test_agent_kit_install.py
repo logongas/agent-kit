@@ -1657,6 +1657,28 @@ class GithubTest(Base):
             self.assertEnlace(self.bin / n, self.kit / "github" / n)
 
 
+class GitManagerTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.bin = self.home / ".local" / "bin"
+        self.orden = escribir(self.kit / "git-manager" / "git-manager.sh", "#!/bin/sh\n", True)
+
+    def test_solo_global_deja_el_enlace(self):
+        r = self.lanzar("--solo-global")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEnlace(self.bin / "git-manager.sh", self.orden)
+        self.assertIn("+ git-manager.sh enlazado en %s" % self.bin, r.stdout)
+        self.assertEqual(r.stderr, "")
+
+    def test_un_fichero_real_en_su_sitio_se_deja_y_se_avisa(self):
+        propio = escribir(self.bin / "git-manager.sh", "#!/bin/sh\necho mio\n", True)
+        r = self.lanzar("--solo-global")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(propio.is_symlink())
+        self.assertEqual(propio.read_text(), "#!/bin/sh\necho mio\n")
+        self.assertIn("git-manager.sh existe y no es un enlace", r.stderr)
+
+
 class RegistroFalso:
     """winreg falso: un dict con los valores de HKCU\\Environment (nombre -> (valor, tipo))."""
 
@@ -1880,6 +1902,12 @@ class WindowsTest(ComandoAgentProgress, Base):
         for n in GithubTest.ORDENES:
             self.assertEnlace(self.bin / n, self.kit / "github" / n)
         self.assertEqual(sorted(p.name for p in self.bin.glob("github*")), list(GithubTest.ORDENES))
+
+    def test_git_manager_solo_se_enlaza_para_git_bash_sin_cmd(self):
+        orden = escribir(self.kit / "git-manager" / "git-manager.sh", "#!/bin/sh\n", True)
+        self.ok(["--solo-global"])
+        self.assertEnlace(self.bin / "git-manager.sh", orden)
+        self.assertEqual([p.name for p in self.bin.glob("git-manager*")], ["git-manager.sh"])
 
     def test_el_venv_de_windows_esta_en_scripts_python_exe(self):
         self.kit_con_agent_progress()

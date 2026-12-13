@@ -1,13 +1,13 @@
 # Wiki de agent-kit
 
 Skills y herramientas para los agentes de IA (Claude Code y OpenCode): `skills/` con los skills por
-grupos (`global/`, `java/`, `angular/`…), `templates/` con las plantillas que se copian a los
-proyectos, `bin/` con el instalador (sus lanzadores
+grupos (`global/`, `java/`, `angular/`…), `agents/` con los agentes, `bin/` con el instalador (sus lanzadores
 `agent-kit-install.sh` y `agent-kit-install.cmd`, el código en Python en `bin/lib/` y sus tests en `bin/tests/`, que se
 lanzan con `python3 -m unittest discover -s bin/tests`), `software-factory/` con la Software
 Factory en Go, `human-markdown/` con human-markdown, la app del skill global `k-human-markdown`,
 `agent-sandbox/` con agent-sandbox, que lanza un prompt a Claude Code o a OpenCode en una VM aislada de sbx (en Python),
-`github/` con órdenes de bash para trabajar con los issues y los kanban de GitHub sobre `gh api` (el instalador las enlaza siempre), y
+`github/` con órdenes de bash para trabajar con los issues y los kanban de GitHub sobre `gh api` (el instalador las enlaza siempre),
+`git-manager/` con `git-manager.sh`, la orden de bash que hace el git de las ramas de issue (el instalador también la enlaza siempre), y
 `agent-progress/` con agent-progress, la app de barras de progreso de los planes (en Python con Rich).
 
 La wiki documenta lo que no se ve en el código: por qué es así, qué se descartó y cómo se trabaja.
@@ -170,6 +170,16 @@ github/ son órdenes de bash genéricas para trabajar con GitHub desde un script
 - [Pruebas de github/](github/pruebas.md) — Cómo se prueba github/ - sin red con python3 -m unittest discover -s github/tests (el gh falso con sus reglas, sus cabeceras, su registro de llamadas y su jq de verdad, el driver de common.sh y qué cubre cada fichero de tests, con las clases base de columnas, de tarjetas y de ensure) y contra GitHub de verdad con tests/e2e.sh (qué necesita, cómo se lanza, qué crea, qué no cubre y cómo se limpia).
 - [Glosario de github/](github/glosario.md) — Las palabras de github/ con un sentido propio (columna, issue status, kanban, tarjeta) y qué significan
 - [Decisiones de github](github/ADR.md) — Por qué las órdenes de github/ van sobre gh api con el token en GH_TOKEN (y no sobre gh issue, gh project ni curl), por qué son genéricas y no saben nada de quien las llama, por qué cada cambio de columnas manda a GitHub la lista entera con el id de las que se conservan, por qué create de un kanban hace cada paso por separado y deja el proyecto si uno falla, por qué una tarjeta es solo un issue del repositorio (lo demás del proyecto no se enseña ni se toca), por qué el instalador del kit las enlaza siempre, sin opción --con-*, por qué el corte por exceso de peticiones sale con 6 y los errores dicen su HTTP, por qué ensure se puede repetir y no borra una columna con items, por qué permission y comment-editors fallan antes que dar un resultado que no consta, y qué se descartó en cada caso.
+
+## git-manager
+
+git-manager/ es una orden de bash, `git-manager.sh`, con el git de las ramas de issue, cada una en su worktree: crearlas (`start`), ver cómo están (`status`), traerles la rama base dejando los conflictos a medias (`update`), subirlas (`push`), juntarlas en la rama base con un squash (`close`) y descartarlas (`remove`). Es solo git, nunca fuerza y no sabe nada de GitHub, de GitLab ni de quien la llama. La usan los skills `do-git-issue-create`, `do-git-update` y `do-git-issue-close`; la Software Factory no. El instalador del kit la enlaza siempre en `~/.local/bin`. Su código está en [`/git-manager/`](/git-manager/README.md) y estas páginas cuentan cómo está hecha, qué hay que respetar y por qué es así.
+
+- [Arquitectura de git-manager/](git-manager/arquitectura.md) — Qué es git-manager/ (git-manager.sh, el git de las ramas de issue, solo git y sin forzar nada) y cómo está hecho lo común - un fichero por subcomando en lib/, opciones globales, rama base y códigos de salida, cómo se lanza git (entorno, token por GIT_CONFIG_*, fetch con refspec explícito), cómo se encuentra el worktree de un issue, cómo se sube una rama y se clasifican los errores de push, qué skills do-git-* la usan y qué dependen de ella, qué hay que respetar al tocarlo, cómo lo enlaza el instalador y qué no se ha comprobado.
+- [git-manager.sh por dentro](git-manager/git-manager.md) — Cómo está hecho cada subcomando de git-manager.sh (start, status, update con --continue y --abort, push, close y remove) - sus pasos y en qué orden, su JSON, qué se comprueba antes de crear o borrar nada, cómo se repite uno cortado, cómo reconoce close un squash ya publicado, qué hay que respetar al tocarlos y sus límites conocidos.
+- [Pruebas de git-manager](git-manager/pruebas.md) — Cómo se prueba git-manager - con python3 -m unittest discover -s git-manager/tests, con git de verdad y sin red (gitrepo.py, driver.sh), cómo se provocan los fallos, las carreras y los cortes (un git falso delante en el PATH, hooks, --verificar, un servidor HTTP para el token), qué cubren los tests del instalador y qué no está cubierto.
+- [Glosario de git-manager/](git-manager/glosario.md) — Las palabras de git-manager/ con un sentido propio (carpeta principal, rama base, rama de un issue, squash publicado, worktree de un issue) y qué significan
+- [Decisiones de git-manager](git-manager/ADR.md) — Por qué git-manager es una pieza genérica solo de git en bash, nunca fuerza y deja los conflictos a medias, close exige la base dentro y hace el squash en un worktree temporal, el token va por GIT_CONFIG_* sin otras credenciales, el slug lo da quien llama, se instala siempre, una rama issue_M es solo del issue M, update --continue no commitea lo que no estaba en conflicto, close reconoce un squash ya publicado como lo hace, remove no borra commits que no ha visto, los push salen del worktree y los skills no guardan ni ponen al día la carpeta principal, y qué se descartó.
 
 ## agent-progress
 
