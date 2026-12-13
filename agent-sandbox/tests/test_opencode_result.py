@@ -667,6 +667,8 @@ class CompletadaTest(Ejecucion):
         self.assertIsInstance(r["duration_api_ms"], int)
         self.assertGreaterEqual(r["duration_api_ms"], 0)
         self.assertEqual((r["subagents"], r["tool_calls"]), (0, {"write": 1}))
+        for campo in ("result_subtype", "is_error", "agent_duration_ms", "permission_denials", "agent_subagents"):
+            self.assertIsNone(r[campo], campo)
         self.assertEqual((r["questions"], r["questions_supported"], r["waiting_ms"]), (0, True, 0))
         self.assertTrue(r["session_id"].startswith("ses_"))
         self.assertEqual((r["files_changed"], r["sbx_version"]), (1, "v0.55.0"))

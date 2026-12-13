@@ -1,5 +1,5 @@
 ---
-description: Por qué agent-sandbox es una pieza independiente de la Software Factory, el git de solo lectura impuesto en la VM, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio, la foto de changes.patch en un repositorio aparte, las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json y un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo son como son, y qué se descartó.
+description: Por qué agent-sandbox es una pieza independiente de la Software Factory, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio, la foto de changes.patch en un repositorio aparte, las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, exec en su propio módulo, --skills con --no-user-config, --no-ask y el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad son como son, y qué se descartó.
 ---
 
 # Decisiones de agent-sandbox
@@ -23,22 +23,26 @@ atada a su bucle y no se podría usar desde otro sitio).
 medido otra vez y aquí ([comportamiento](comportamiento.md)). Cuando la Software Factory lo use, la
 carpeta de resultados tiene que seguir siendo estable, por eso todos sus JSON llevan `schema_version`.
 
-## ADR-02 · El git del agente es de solo lectura y lo impone la VM
+## ADR-02 · El git del agente es de solo lectura salvo que se pida otra cosa
 
 **Contexto:** con el proyecto montado en vivo, un agente con todos los permisos puede cambiar el
 repositorio real: commits, ramas, stash. Quien lanza el prompt es quien decide qué entra en el repositorio.
-**Decisión:** el `.git` del proyecto se monta `:ro` en la VM. En un worktree, `.git` es un fichero que
-apunta al `.git` del repositorio principal (fuera de la carpeta del proyecto): se montan `:ro` el fichero y
-el `.git` del repositorio principal (`git rev-parse --git-common-dir`). El agente lee la historia (`log`,
+**Decisión:** por defecto (`--git ro`) el `.git` del proyecto se monta `:ro` en la VM. En un worktree, `.git` es un
+fichero que apunta al `.git` del repositorio principal (fuera de la carpeta del proyecto): se montan `:ro` el
+fichero y el `.git` del repositorio principal (`git rev-parse --git-common-dir`). El agente lee la historia (`log`,
 `diff`, `show`...) y `commit`, `branch`, `switch -c` y `stash` fallan con «Read-only file system»
-(medido, ver [comportamiento](comportamiento.md)).
-**Alternativas descartadas:** pedirle en el prompt que no haga commits (nada lo impide: se impone en la VM,
-no se pide); dejarle commitear con la identidad de la persona o con un autor propio (el control de git es de
-quien lanza); montar solo el `.git` del repositorio principal en un worktree (si el agente cambiara el
-fichero `.git` del worktree lo rompería en el host).
-**Consecuencias:** el agente no puede guardar su trabajo en git: lo que cambia queda en los ficheros del
-proyecto y quien lanza lo revisa y lo commitea. Si no se encuentra el `.git` del repositorio principal de un
-worktree, la ejecución no arranca (`infra_error`) en vez de montar de menos.
+(medido, ver [comportamiento](comportamiento.md#montajes-de-solo-lectura)). Quien quiera que el agente haga commits
+lo pide con `--git rw` ([ADR-17](#adr-17----git-rw-deja-que-el-agente-haga-commits-con-los-hooks-y-la-configuración-de-git-protegidos)).
+**Alternativas descartadas:** pedirle en el prompt que no haga commits (nada lo impide); dejarle commitear por
+defecto, con la identidad de la persona o con un autor propio (el control de git es de quien lanza); montar solo el
+`.git` del repositorio principal en un worktree (si el agente cambiara el fichero `.git` del worktree lo rompería en
+el host).
+**Consecuencias:** sin `--git rw` el agente no puede guardar su trabajo en git: lo que cambia queda en los ficheros
+del proyecto y quien lanza lo revisa y lo commitea. El `:ro` de un `.git` que está dentro del proyecto solo lo
+impone la VM, y un agente con `sudo` en ella puede quitarlo: es una barrera contra accidentes
+([ADR-21](#adr-21--el-solo-lectura-dentro-de-una-carpeta-con-escritura-es-una-barrera-contra-accidentes-no-de-seguridad)).
+Si no se encuentra el `.git` del repositorio principal de un worktree, la ejecución no arranca (`infra_error`) en
+vez de montar de menos.
 
 ## ADR-03 · Las preguntas de Claude van en modo SDK, desde el host
 
@@ -50,7 +54,8 @@ tampoco cambia eso: un hook `PreToolUse` sobre ella nunca saltaría.
 por stdin como mensaje `user`. Con `--dangerously-skip-permissions` dentro de la VM, el único
 `control_request` que llega al host es el de `AskUserQuestion`, que el host contesta por stdin sin que la
 sesión se corte: con la respuesta de quien conteste ([ADR-08](#adr-08--las-preguntas-son-ficheros-y-gana-la-primera-respuesta))
-o, si nadie contesta a tiempo con `--wait`, con un `deny` que dice al agente que decida él.
+o, si nadie contesta a tiempo con `--wait`, con un `deny` que dice al agente que decida él. Con `--no-ask`
+ese `deny` es inmediato ([ADR-20](#adr-20--con---no-ask-toda-pregunta-se-rechaza-y-decide-el-agente)).
 **Alternativas descartadas:** un hook `PreToolUse` (la herramienta no se ofrece, probado); `--tools
 default,AskUserQuestion` (tampoco, probado); una herramienta MCP propia (más piezas y sin probar, cuando el modo SDK ya
 funciona).
@@ -66,9 +71,9 @@ allow network --sandbox <n> "**"` llega a todo, incluida la red local y los puer
 **Decisión:** por sandbox, `allow **` y un `deny` de las redes privadas, de la local y de los alias del host:
 `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `100.64.0.0/10`,
 `fc00::/7`, `fe80::/10`, `::1/128`, `host.docker.internal`, `gateway.docker.internal` y `localhost`
-(`DENIED_NETWORKS` en `/agent-sandbox/lib/agent_sandbox/vm.py`). Dentro no hay credenciales de GitHub: `run`
-exige que sbx no tenga el secreto global `github` (su proxy lo pondría en las peticiones de todos los
-sandboxes) y lanza el agente con `env -u GH_TOKEN`.
+(`DENIED_NETWORKS` en `/agent-sandbox/lib/agent_sandbox/vm.py`). Dentro no hay credenciales de GitHub: `run` y
+`exec` exigen que sbx no tenga el secreto global `github` (su proxy lo pondría en las peticiones de todos los
+sandboxes) y lanzan el agente, o la orden, con `env -u GH_TOKEN`.
 **Alternativas descartadas:** `allow **` sin más (llega a la red local y a la máquina real); una red sin
 GitHub o con una lista de hosts (el agente instala y consulta lo que haga falta); fiarse de que `GH_TOKEN`
 no autentica (se quita igual).
@@ -111,8 +116,8 @@ Solo se tratan SIGINT y SIGTERM ([las señales de `Execution`](implementacion/ex
 
 **Contexto:** `changes.patch` tiene que decir qué cambió el agente, y el proyecto puede traer ya cambios sin
 commitear que no son suyos. Hay que comparar el proyecto al empezar con el proyecto al acabar, y también cuando la
-carpeta no es git. El `.git` del proyecto no se puede ensuciar: es de solo lectura para el agente
-([ADR-02](#adr-02--el-git-del-agente-es-de-solo-lectura-y-lo-impone-la-vm)) y quien lanza decide qué entra en él.
+carpeta no es git. La foto no puede ensuciar el `.git` del proyecto: quien lanza decide qué entra en él
+([ADR-02](#adr-02--el-git-del-agente-es-de-solo-lectura-salvo-que-se-pida-otra-cosa)).
 **Decisión:** antes de crear la VM se saca una foto del proyecto en un `git init --bare` propio de la ejecución,
 fuera del proyecto (en `${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/snapshots/`), con `objects/info/alternates`
 hacia los objetos del proyecto si es git y con un índice propio; al acabar se hace otra igual y el patch es la
@@ -190,15 +195,16 @@ pero sí mientras se borran las VM de las huérfanas, así que un sbx lento retr
 **Contexto:** el proyecto se monta en la VM en vivo. Dos ejecuciones sobre el mismo árbol de ficheros se pisarían, y el
 `changes.patch` de cada una recogería también lo que cambió la otra. Pero un mismo repositorio puede tener varios
 worktrees, cada uno su carpeta, y trabajar en varios a la vez es para lo que están.
-**Decisión:** un `run` es `busy` (código 6, sin tocar `--output`) si otra ejecución tiene el mismo proyecto, uno que lo
+**Decisión:** un `run` o un `exec` es `busy` (código 6, sin tocar `--output`) si otra ejecución tiene el mismo proyecto, uno que lo
 contiene o uno dentro de él, o la misma carpeta de resultados. Las rutas son las reales (`realpath`) y se comparan por
 componentes (`/a/foo` no contiene `/a/foobar`). Dos worktrees hermanos del mismo repositorio se dejan correr a la vez.
 **Alternativas descartadas:** bloquear por repositorio (`git rev-parse --git-common-dir`), que impediría trabajar en dos
 worktrees a la vez; dejar correr todas y avisar (el solapamiento de ficheros se resuelve peor después que antes);
 comparar las rutas como texto (`/a/foo` y `/a/foobar`, un enlace simbólico y su destino).
 **Consecuencias:** quien lanza varias ejecuciones en paralelo sobre un repositorio tiene que usar un worktree por
-ejecución (el mensaje de `busy` lo dice). Dos worktrees comparten el `.git` del repositorio principal, que el agente
-solo ve de lectura ([ADR-02](#adr-02--el-git-del-agente-es-de-solo-lectura-y-lo-impone-la-vm)), así que no se pisan.
+ejecución (el mensaje de `busy` lo dice). Dos worktrees comparten el `.git` del repositorio principal: por defecto
+el agente solo lo ve de lectura ([ADR-02](#adr-02--el-git-del-agente-es-de-solo-lectura-salvo-que-se-pida-otra-cosa)),
+pero con `--git rw` las dos ejecuciones escriben en él y `busy` no lo impide.
 
 ## ADR-11 · `stop` manda un segundo SIGTERM y, si el vigilante no responde, cierra la ejecución sin matarlo
 
@@ -320,3 +326,87 @@ y `setup` es donde se espera hacerlo).
 ofrecer). Los restos y las huérfanas pendientes son un aviso (`!`) y no cuentan para el código de salida, porque no
 impiden usar `run`; sí cuentan los requisitos, el daemon, el secreto `github`, el login y la plantilla
 ([setup](implementacion/setup.md)).
+
+## ADR-17 · `--git rw` deja que el agente haga commits, con los hooks y la configuración de git protegidos
+
+**Contexto:** ADR-02 deja el git de solo lectura para que quien lanza decida qué se commitea, pero hay quien quiere
+que los commits los haga el agente: la Software Factory trabaja con agentes que commitean en la rama del issue. Abrir
+el `.git` entero dejaría además que el agente escribiera un hook o una configuración que después ejecuta el git de la
+máquina real.
+**Decisión:** `--git rw`, en `run` y en `exec`, monta con escritura el `.git` del proyecto (y, en un worktree, el git
+común). Encima se vuelve a montar `:ro` lo que el git del host ejecuta o lee como configuración: `hooks`, `config` y
+`config.worktree` (también los de los submódulos), el `commondir` de los worktrees y el fichero `.git` de un worktree
+([la VM](implementacion/vm.md#con---git-rw)). La VM recibe la identidad de git de la persona, porque no trae ninguna y
+`git commit` fallaría. `--project` tiene que ser la raíz del repositorio o del worktree. `result.json` da
+`git_commit_end` y `commits`. La VM sigue sin credenciales, así que el agente no puede hacer push.
+**Alternativas descartadas:** que quien lanza aplique `changes.patch` y haga los commits (obliga a cambiar el modelo
+de quien quiere agentes que commiteen); montar el `.git` entero con escritura (un hook del agente se ejecutaría en el
+host); inventar una identidad si la persona no la tiene (se avisa y no se configura); admitir una subcarpeta del
+repositorio (la VM no vería ningún `.git` y no se diría).
+**Consecuencias:** el agente puede cambiar de rama y reescribir o borrar commits y ramas: quien lanza lo comprueba
+con `commits` y la ascendencia de `git_commit_end`. En la VM falla lo que escribe la configuración (`git config`,
+`git branch -u`, `git remote add`). La protección de `hooks` y `config` es limitada
+([ADR-21](#adr-21--el-solo-lectura-dentro-de-una-carpeta-con-escritura-es-una-barrera-contra-accidentes-no-de-seguridad)).
+El git del host lee después un repositorio en el que el agente ha escrito: al listar los commits se desactivan las
+firmas (para no ejecutar un `gpg.program` configurado) y las referencias `replace`.
+
+## ADR-18 · `exec` ejecuta una orden en una VM limpia, en un módulo aparte de `run`
+
+**Contexto:** hace falta ejecutar una orden que no es un agente (la verificación de un proyecto) con el mismo
+aislamiento que un agente. `Execution` está atada al agente: foto, conversación, transcript y `changes.patch`.
+**Decisión:** `exec` reutiliza la creación y el borrado de la VM, el registro y `busy`, `status.json` y las señales
+(la base `SignalGuard`, que comparte con `Execution`), pero tiene su propio módulo, `exec_cmd.py`, sin foto ni
+transcript ni nada de la persona. La salida va a `exec.log` y `result.json` usa los mismos estados y códigos que
+`run` ([`exec`](implementacion/exec.md)).
+**Alternativas descartadas:** generalizar `Execution` con un tipo (llenaba de ramas un flujo que ya distingue Claude
+de OpenCode); que un agente lance la orden (gasta tokens y no es determinista).
+**Consecuencias:** `status`, `stop` y `list` valen igual para `exec`. Lo que la orden cambia en el proyecto se queda,
+sin `changes.patch`, y con `--git rw` no se listan los commits.
+
+## ADR-19 · `--skills` y `--no-user-config` dan una VM sin nada de la persona
+
+**Contexto:** `run` monta por defecto los skills, los agentes y el `CLAUDE.md` de la persona. Un programa que lanza
+agentes puede querer que vean solo sus propios skills.
+**Decisión:** `--no-user-config` no monta `~/.claude/{skills,agents}` ni los destinos de los enlaces de `.claude/`
+del proyecto que caen fuera de él, ni añade el `CLAUDE.md` de la persona. `--skills DIR` (repetible, solo con la
+anterior) monta `:ro`, como `~/.claude/skills` de la VM, una carpeta temporal del host con la **copia** de las
+entradas de cada `DIR`.
+**Alternativas descartadas:** montar cada carpeta en otra ruta y decírselo a Claude (depende de opciones de Claude no
+comprobadas); enlaces en vez de copias (sus destinos no se ven dentro de la VM); sumar `--skills` a lo de la persona
+(no se pueden montar dos carpetas en `~/.claude/skills`).
+**Consecuencias:** `--skills` sin `--no-user-config` es un error de uso. Lo que se cambie en una carpeta durante la
+ejecución no se ve. Dos entradas con el mismo nombre en dos carpetas son un error, también los ficheros sueltos: en
+este kit, `skills/java` y `skills/nestjs` chocan por su `AGENTS.md`.
+
+## ADR-20 · Con `--no-ask` toda pregunta se rechaza y decide el agente
+
+**Contexto:** ADR-03 deja preguntar al agente. Un programa que lo lanza sin nadie delante no quiere preguntas, y sin
+terminal ni `--answerer` la ejecución espera un fichero hasta el timeout.
+**Decisión:** con `--no-ask` toda pregunta se rechaza al momento con el mismo texto que una vencida («decide tú»), sin
+fichero en `questions/` y sin contar en `questions` ni en `waiting_ms`. Claude conserva la herramienta
+`AskUserQuestion` y se le contesta `deny` a su `control_request`; con OpenCode va por la ruta de la pregunta que no
+se puede hacer. No se admite junto a `--answerer` ni a `--wait`.
+**Alternativas descartadas:** `--disallowedTools AskUserQuestion` (probado: Haiku buscó la herramienta, no decidió y
+dejó la salida estructurada vacía, [comportamiento](comportamiento.md#cortar-askuserquestion-en-modo-sdk));
+`--wait 1` (cuenta cada pregunta y suma tiempo de espera).
+**Consecuencias:** con Claude las preguntas rechazadas salen en `permission_denials` y `questions_supported` sigue
+en `true`. Con OpenCode `questions_supported` queda en `false` y el transcript lleva `question_not_supported`.
+
+## ADR-21 · El solo lectura dentro de una carpeta con escritura es una barrera contra accidentes, no de seguridad
+
+**Contexto:** algunas rutas se montan `:ro` dentro de una carpeta con escritura: el `.git` del proyecto, sus `hooks`
+y `config` con `--git rw`, y `--output` o `--mount` si caen dentro del proyecto. Ese `:ro` solo lo impone la VM, y el
+usuario del agente tiene `sudo` en ella: puede quitar el montaje y escribir en el host (medido en una VM real). Fuera
+de toda carpeta con escritura lo impone el host. Hay además huecos que no necesitan `sudo`: con `--git rw`, un
+`.git/config` que el host reescribe durante la ejecución vuelve a ser escribible y un `.git/commondir` nuevo no se
+puede proteger; con y sin él, los ficheros `.git` de los submódulos en el árbol de trabajo no se protegen
+([comportamiento](comportamiento.md#montajes-de-solo-lectura)).
+**Decisión:** se documenta y no se refuerza. `run --help`, `exec --help`,
+[`AGENT-SANDBOX.md`](/AGENT-SANDBOX.md) y el README dicen que evita accidentes, no a quien quiera saltárselo.
+**Alternativas descartadas:** comprobar al acabar que `hooks`, `config`, `commondir` y los ficheros `.git` no han
+cambiado y restaurarlos; que la VM trabaje en un clon desechable y los commits se traigan con `git fetch` (cambia
+cómo trabaja la VM con git).
+**Consecuencias:** un hook o una configuración que escriba el agente se ejecuta después en el host y no sale en
+`changes.patch`. Quien no se fíe del agente (porque va a leer contenido de terceros, por ejemplo) lo lanza sobre un
+clon que pueda tirar, no se fía después de su `.git` y no usa `--git rw` sobre su repositorio. Lo que de verdad tiene
+que ser de solo lectura se pone fuera del proyecto.

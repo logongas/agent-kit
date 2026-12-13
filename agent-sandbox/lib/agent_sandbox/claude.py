@@ -49,10 +49,11 @@ ARG_KEYS = (
 # --- lanzar ------------------------------------------------------------------------------------
 
 
-def build_argv(model=None, timeout_s=None):
+def build_argv(model=None, timeout_s=None, json_schema=None):
     """La orden que se lanza dentro de la VM: `env -u GH_TOKEN [timeout <s>] claude -p ...`.
 
     `timeout_s` (entero > 0) es el tiempo que queda de `--timeout`; sin él, no hay límite dentro.
+    `json_schema` es el texto del esquema de la salida estructurada (`--json-schema`), no un fichero.
     """
     argv = [
         "claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -60,6 +61,8 @@ def build_argv(model=None, timeout_s=None):
     ]
     if model:
         argv += ["--model", model]
+    if json_schema is not None:
+        argv += ["--json-schema", json_schema]
     if timeout_s:
         argv = ["timeout", str(int(timeout_s))] + argv
     return without_gh_token(argv)

@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
@@ -28,6 +29,23 @@ class Base(unittest.TestCase):
         self.kit = self.mkdir("kit")
         self.proyecto = self.mkdir("proyectos", "Mi Proyecto")
         self.out = os.path.join(self.root, "resultados", "r1")
+        # Only the git identity of the test, never the one of whoever runs it.
+        self.gitconfig = os.path.join(self.root, "gitconfig")
+        environ = unittest.mock.patch.dict(
+            os.environ, {"GIT_CONFIG_GLOBAL": self.gitconfig, "GIT_CONFIG_NOSYSTEM": "1"}
+        )
+        environ.start()
+        self.addCleanup(environ.stop)
+        for variable in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_DIR", "GIT_CONFIG_COUNT"):
+            os.environ.pop(variable, None)  # patch.dict puts them back
+        self.identity("Ana", "ana@example.com")
+
+    def identity(self, name=None, email=None):
+        """Writes the host global git config with only what is given."""
+        lines = ["[user]"]
+        lines += ["\tname = %s" % name] if name else []
+        lines += ["\temail = %s" % email] if email else []
+        self.escribir(self.gitconfig, "\n".join(lines) + "\n")
 
     def mkdir(self, *partes):
         ruta = os.path.join(self.root, *partes)
@@ -45,17 +63,17 @@ class Base(unittest.TestCase):
         os.symlink(destino, ruta)
         return ruta
 
-    def ctx(self, project=None, output=None):
+    def ctx(self, project=None, output=None, git="ro"):
         return prepare.RunContext(
             output=output or self.out, project=project or self.proyecto, prompt=b"haz algo",
             prompt_source="argument", prompt_file=None, agent="claude", model=None, timeout_s=None,
-            answerer=None, wait_s=None, requested_at="2026-12-12T14:40:35Z",
+            answerer=None, wait_s=None, requested_at="2026-12-12T14:40:35Z", git=git,
         )
 
-    def vm(self, project=None, output=None, **kw):
+    def vm(self, project=None, output=None, git="ro", **kw):
         kw.setdefault("home", self.home)
         kw.setdefault("kit", self.kit)
-        return vm.Vm(self.ctx(project, output), **kw)
+        return vm.Vm(self.ctx(project, output, git), **kw)
 
     def comandos(self):
         return self.fake.commands()
@@ -137,6 +155,68 @@ class ProyectoNormalTest(Base):
         self.assertEqual(self.fake.rules(), [])
         self.assertTrue(v.destroyed)
 
+    def test_git_rw_mounts_git_writable(self):
+        self.mkdir("proyectos", "Mi Proyecto", ".git")
+        out = self.mkdir("proyectos", "Mi Proyecto", "out")
+        with self.vm(output=out, git="rw"):
+            dotgit = self.proyecto + "/.git"
+            self.assertEqual(
+                self.ws(),
+                [self.proyecto, dotgit, dotgit + "/hooks:ro", dotgit + "/config:ro", out + ":ro"],
+            )
+
+    def test_git_rw_creates_missing_hooks_and_config_to_protect_them(self):
+        dotgit = self.mkdir("proyectos", "Mi Proyecto", ".git")
+        with self.vm(git="rw"):
+            pass
+        self.assertTrue(os.path.isdir(os.path.join(dotgit, "hooks")))
+        self.assertTrue(os.path.isfile(os.path.join(dotgit, "config")))
+
+    def test_git_ro_creates_nothing_in_git(self):
+        dotgit = self.mkdir("proyectos", "Mi Proyecto", ".git")
+        with self.vm():
+            self.assertEqual(self.ws(), [self.proyecto, dotgit + ":ro"])
+        self.assertEqual(os.listdir(dotgit), [])
+
+    def test_git_rw_keeps_existing_hooks_and_config(self):
+        hook = self.escribir(os.path.join(self.proyecto, ".git", "hooks", "pre-commit"), "hook")
+        config = self.escribir(os.path.join(self.proyecto, ".git", "config"), "[core]\n")
+        with self.vm(git="rw"):
+            pass
+        for path, content in ((hook, "hook"), (config, "[core]\n")):
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(f.read(), content)
+
+    def test_git_rw_protects_submodules_and_anchors_the_folders_in_between(self):
+        dotgit = self.proyecto + "/.git"
+        self.escribir(dotgit + "/modules/libs/foo/HEAD")
+        self.escribir(dotgit + "/modules/libs/foo/modules/bar/HEAD")
+        self.escribir(dotgit + "/config.worktree", "")
+        with self.vm(git="rw"):
+            foo = dotgit + "/modules/libs/foo"
+            bar = foo + "/modules/bar"
+            self.assertEqual(
+                self.ws(),
+                [
+                    self.proyecto, dotgit,
+                    dotgit + "/hooks:ro", dotgit + "/config:ro", dotgit + "/config.worktree:ro",
+                    dotgit + "/modules", dotgit + "/modules/libs",
+                    foo, foo + "/hooks:ro", foo + "/config:ro",
+                    foo + "/modules", bar, bar + "/hooks:ro", bar + "/config:ro",
+                ],
+            )
+
+    def test_git_rw_warns_when_hooks_is_a_link(self):
+        dotgit = self.mkdir("proyectos", "Mi Proyecto", ".git")
+        self.enlazar(os.path.join(dotgit, "hooks"), self.mkdir("proyectos", "Mi Proyecto", "hooks"))
+        with self.vm(git="rw") as v:
+            self.assertEqual(len(v.warnings), 1)
+            self.assertIn(dotgit + "/hooks es un enlace", v.warnings[0])
+
+    def test_git_rw_without_git_mounts_nothing_else(self):
+        with self.vm(git="rw"):
+            self.assertEqual(self.ws(), [self.proyecto])
+
     def test_las_reglas_que_se_quitan_son_las_del_sandbox(self):
         self.fake.add_sandbox("otro")
         self.fake.add_rule("otro", "deny", "x.com")
@@ -189,6 +269,25 @@ class WorktreeTest(Base):
                 [self.wt, self.wt + "/.git:ro", self.principal + "/.git:ro"],
             )
 
+    def rw_workspaces(self, *, worktree_config=False):
+        common = self.principal + "/.git"
+        linked = common + "/worktrees/principal-wt"
+        return [
+            self.wt, self.wt + "/.git:ro", common, common + "/hooks:ro", common + "/config:ro",
+            *([common + "/config.worktree:ro"] if worktree_config else []),
+            common + "/worktrees", linked, linked + "/commondir:ro",
+            *([linked + "/config.worktree:ro"] if worktree_config else []),
+        ]
+
+    def test_git_rw_protects_the_git_file_hooks_and_config(self):
+        with self.vm(project=self.wt, git="rw"):
+            self.assertEqual(self.ws(), self.rw_workspaces())
+
+    def test_git_rw_with_worktree_config_protects_config_worktree(self):
+        git(self.principal, "config", "extensions.worktreeConfig", "true")
+        with self.vm(project=self.wt, git="rw"):
+            self.assertEqual(self.ws(), self.rw_workspaces(worktree_config=True))
+
     def test_repositorio_normal_solo_su_git(self):
         with self.vm(project=self.principal):
             self.assertEqual(self.ws(), [self.principal, self.principal + "/.git:ro"])
@@ -196,14 +295,14 @@ class WorktreeTest(Base):
     def test_sin_git_en_el_path_se_lee_el_fichero_git(self):
         vacio = self.mkdir("vacio")
         with unittest_patch_path(vacio):
-            rutas = vm.git_readonly_paths(self.wt)
+            rutas = vm.git_paths(self.wt)
         self.assertEqual(rutas, [self.wt + "/.git", self.principal + "/.git"])
 
     def test_fichero_git_que_no_se_entiende_es_error(self):
         proyecto = self.mkdir("raro")
         self.escribir(os.path.join(proyecto, ".git"), "basura\n")
         with self.assertRaises(vm.VmError) as cm:
-            vm.git_readonly_paths(proyecto)
+            vm.git_paths(proyecto)
         self.assertIn("repositorio principal", str(cm.exception))
 
 
@@ -361,6 +460,165 @@ class SkillsTest(Base):
             )
 
 
+class NoUserConfigTest(Base):
+    def setUp(self):
+        super().setUp()
+        # Everything of the person that must stay out of the VM.
+        self.enlazar(os.path.join(self.home, ".claude", "skills", "a"), self.mkdir("kit", "skills", "global", "a"))
+        self.escribir(os.path.join(self.home, ".claude", "agents", "b.md"))
+        self.escribir(os.path.join(self.home, ".claude", "CLAUDE.md"), "hola\n")
+        self.enlazar(os.path.join(self.proyecto, ".claude", "skills", "c"), self.mkdir("otro", "c"))
+        self.enlazar(os.path.join(self.proyecto, ".claude", "agents"), self.mkdir("otro", "agents"))
+        self.temp = self.mkdir("temp")
+        patch = unittest.mock.patch.object(tempfile, "tempdir", self.temp)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def vm_sin_config(self, skills=(), agent="claude"):
+        ctx = self.ctx()
+        ctx.user_config, ctx.skills, ctx.agent = False, list(skills), agent
+        return vm.Vm(ctx, home=self.home, kit=self.kit)
+
+    def composed(self):
+        """The host folder mounted as ~/.claude/skills in the last `sbx create`."""
+        create = self.fake.last_call("create")
+        mounts = [w for w in create.rest if w.endswith(":/home/agent/.claude/skills:ro")]
+        self.assertEqual(len(mounts), 1)
+        return mounts[0].split(":")[0]
+
+    def leer(self, *partes):
+        with open(os.path.join(*partes), encoding="utf-8") as f:
+            return f.read()
+
+    def test_nothing_of_the_person_is_mounted_or_added(self):
+        for agent in ("claude", "opencode"):
+            with self.subTest(agent=agent):
+                with self.vm_sin_config(agent=agent):
+                    self.assertEqual(self.fake.last_call("create").rest[-2:], [agent, self.proyecto])
+                    self.assertEqual(self.fake.calls("exec"), [])
+        self.assertEqual(os.listdir(self.temp), [])
+
+    def test_skills_are_copied_into_one_read_only_mount_and_removed(self):
+        uno = os.path.dirname(self.escribir(os.path.join(self.root, "s1", "uno", "SKILL.md"), "1"))
+        suelto = self.escribir(os.path.join(self.root, "fuera", "ref.md"), "ref")
+        self.enlazar(os.path.join(uno, "ref.md"), suelto)
+        self.enlazar(os.path.join(uno, "roto"), os.path.join(self.root, "nada"))
+        self.enlazar(os.path.join(self.root, "s2", "dos"), os.path.dirname(
+            self.escribir(os.path.join(self.root, "fuera", "dos", "SKILL.md"), "2")
+        ))
+        roto = self.enlazar(os.path.join(self.root, "s2", "roto"), os.path.join(self.root, "nada"))
+        with self.vm_sin_config([os.path.join(self.root, "s1"), os.path.join(self.root, "s2")]) as v:
+            composed = self.composed()
+            self.assertEqual(self.ws(), [self.proyecto, composed + ":/home/agent/.claude/skills:ro"])
+            self.assertEqual(os.path.dirname(composed), self.temp)
+            self.assertEqual(os.stat(composed).st_mode & 0o777, 0o755)
+            self.assertEqual(sorted(os.listdir(composed)), ["dos", "uno"])
+            self.assertEqual(sorted(os.listdir(os.path.join(composed, "uno"))), ["SKILL.md", "ref.md"])
+            for ruta, contenido in (("uno/SKILL.md", "1"), ("uno/ref.md", "ref"), ("dos/SKILL.md", "2")):
+                self.assertFalse(os.path.islink(os.path.join(composed, ruta)))
+                self.assertEqual(self.leer(composed, ruta), contenido)
+            self.assertFalse(os.path.islink(os.path.join(composed, "dos")))
+            self.assertEqual(len(v.warnings), 1)
+            self.assertIn(roto, v.warnings[0])
+        self.assertEqual(os.listdir(self.temp), [])
+        self.assertEqual(self.leer(uno, "SKILL.md"), "1")  # the sources are untouched
+
+    def test_a_read_only_skill_is_removed_too(self):
+        solo = os.path.dirname(self.escribir(os.path.join(self.root, "s", "solo", "SKILL.md")))
+        os.chmod(solo, 0o555)
+        self.addCleanup(os.chmod, solo, 0o755)
+        with self.vm_sin_config([os.path.dirname(solo)]):
+            pass
+        self.assertEqual(os.listdir(self.temp), [])
+
+    def test_the_folder_is_removed_when_the_creation_fails(self):
+        self.escribir(os.path.join(self.root, "s", "uno", "SKILL.md"))
+        with unittest.mock.patch.object(sbx, "create", side_effect=sbx.SbxError("boom")):
+            with self.assertRaises(sbx.SbxError):
+                self.vm_sin_config([os.path.join(self.root, "s")]).create()
+        self.assertEqual(os.listdir(self.temp), [])
+
+    def test_a_copy_that_fails_is_a_vm_error_and_creates_nothing(self):
+        self.mkdir("s")
+        os.mkfifo(os.path.join(self.root, "s", "tubo"))
+        with self.assertRaises(vm.VmError) as cm:
+            self.vm_sin_config([os.path.join(self.root, "s")]).create()
+        self.assertIn("--skills", str(cm.exception))
+        self.assertNotIn("create", self.comandos())
+        self.assertEqual(os.listdir(self.temp), [])
+
+
+class MountTest(Base):
+    def planned(self, mounts, project=None, git_mode="ro", user_config=True):
+        ctx = self.ctx(project, git=git_mode)
+        ctx.mounts, ctx.user_config = list(mounts), user_config
+        return vm.plan_workspaces(ctx, home=self.home, kit=self.kit)
+
+    def test_read_only_in_the_same_path_with_and_without_user_config(self):
+        b, a = self.mkdir("b"), self.mkdir("a")
+        home_skills = self.mkdir("home", ".claude", "skills")
+        for user_config in (True, False):
+            with self.subTest(user_config=user_config):
+                ctx = self.ctx()
+                ctx.mounts, ctx.user_config = [b, a], user_config
+                with vm.Vm(ctx, home=self.home, kit=self.kit):
+                    expected = [self.proyecto, a + ":ro", b + ":ro"]
+                    if user_config:
+                        expected.append(home_skills + ":/home/agent/.claude/skills:ro")
+                    self.assertEqual(self.ws(), expected)
+
+    def test_a_folder_inside_another_mount_is_not_repeated(self):
+        outer, inner = self.mkdir("a"), self.mkdir("a", "b")
+        workspaces, _ = self.planned([inner, outer])
+        self.assertEqual(workspaces, [self.proyecto, outer + ":ro"])
+
+    def test_inside_the_project_it_is_mounted_over_it(self):
+        docs = self.mkdir("proyectos", "Mi Proyecto", "docs")
+        workspaces, warnings = self.planned([docs])
+        self.assertEqual((workspaces, warnings), ([self.proyecto, docs + ":ro"], []))
+
+    def test_what_is_already_read_only_is_not_mounted_twice(self):
+        dotgit = self.mkdir("proyectos", "Mi Proyecto", ".git")
+        refs = self.mkdir("proyectos", "Mi Proyecto", ".git", "refs")
+        out = self.mkdir("proyectos", "Mi Proyecto", "out")
+        ctx = self.ctx(output=out)
+        ctx.mounts = [dotgit, refs, out]
+        workspaces, _ = vm.plan_workspaces(ctx, home=self.home, kit=self.kit)
+        self.assertEqual(workspaces, [self.proyecto, dotgit + ":ro", out + ":ro"])
+
+    def test_link_targets_inside_a_mount_are_not_mounted_apart(self):
+        skill = self.mkdir("fuera", "skills", "a")
+        self.enlazar(os.path.join(self.proyecto, ".claude", "skills", "a"), skill)
+        for folder in (skill, os.path.dirname(skill)):
+            with self.subTest(folder=folder):
+                workspaces, _ = self.planned([folder])
+                self.assertEqual(workspaces, [self.proyecto, folder + ":ro"])
+
+    def test_inside_a_link_target_it_is_already_there(self):
+        skill = self.mkdir("fuera", "a")
+        self.enlazar(os.path.join(self.proyecto, ".claude", "skills", "a"), skill)
+        workspaces, _ = self.planned([self.mkdir("fuera", "a", "ref")])
+        self.assertEqual(workspaces, [self.proyecto, skill + ":ro"])
+
+    def test_git_rw_keeps_git_writable_and_says_so(self):
+        dotgit = self.mkdir("proyectos", "Mi Proyecto", ".git")
+        hooks = self.mkdir("proyectos", "Mi Proyecto", ".git", "hooks")
+        workspaces, warnings = self.planned([dotgit, hooks], git_mode="rw")
+        self.assertEqual(workspaces, [self.proyecto, dotgit, hooks + ":ro", dotgit + "/config:ro"])
+        self.assertEqual(len(warnings), 1)
+        self.assertIn(dotgit, warnings[0])
+
+    def test_a_mount_goes_before_the_writable_git_it_holds(self):
+        main = self.mkdir("main")
+        git(main, "init", "-q")
+        git(main, "commit", "-q", "--allow-empty", "-m", "uno")
+        worktree = os.path.join(self.root, "wt")
+        git(main, "worktree", "add", "-q", worktree)
+        workspaces, _ = self.planned([main], project=worktree, git_mode="rw")
+        self.assertEqual(workspaces[0], worktree)
+        self.assertLess(workspaces.index(main + ":ro"), workspaces.index(main + "/.git"))
+
+
 class ComprobacionesTest(Base):
     def test_secreto_github_es_error_y_no_crea_nada(self):
         self.fake.set_secrets(["anthropic", "github"])
@@ -433,6 +691,76 @@ class ClaudeMdTest(Base):
         self.fake.exec_script(match="cat >>", code=1, stderr=["boom"])
         with self.assertRaises(sbx.SbxError):
             self.vm().create()
+        self.assertEqual(self.fake.sandbox_names(), [])
+        self.assertEqual(self.fake.rules(), [])
+
+
+class GitIdentityTest(Base):
+    def configured(self):
+        """The argv of every `git config --global` run inside the VM."""
+        return [c.exec["argv"] for c in self.fake.calls("exec") if c.exec["argv"][:3] == ["git", "config", "--global"]]
+
+    def expected(self, name, email):
+        pairs = (("user.name", name), ("user.email", email))
+        return [["git", "config", "--global", key, value] for key, value in pairs if value is not None]
+
+    def test_git_rw_configures_the_host_identity_before_the_claude_md(self):
+        self.escribir(os.path.join(self.home, ".claude", "CLAUDE.md"), "hola\n")
+        with self.vm(git="rw") as v:
+            self.assertEqual(self.configured(), self.expected("Ana", "ana@example.com"))
+            self.assertEqual(self.comandos()[-4:], ["policy deny", "exec", "exec", "exec"])
+            self.assertEqual(self.fake.calls("exec")[-1].exec["argv"][0], "sh")
+            self.assertEqual(v.warnings, [])
+
+    def test_git_ro_configures_nothing(self):
+        os.environ["GIT_AUTHOR_NAME"] = "Env"
+        with self.vm() as v:
+            self.assertEqual(self.fake.calls("exec"), [])
+            self.assertEqual(v.warnings, [])
+
+    def test_the_environment_wins_over_git_config(self):
+        os.environ.update(GIT_AUTHOR_NAME="Env", GIT_AUTHOR_EMAIL="env@example.com")
+        with self.vm(git="rw"):
+            self.assertEqual(self.configured(), self.expected("Env", "env@example.com"))
+
+    def test_each_value_falls_back_on_its_own_and_an_empty_variable_does_not_count(self):
+        os.environ.update(GIT_AUTHOR_NAME="", GIT_AUTHOR_EMAIL="env@example.com")
+        with self.vm(git="rw"):
+            self.assertEqual(self.configured(), self.expected("Ana", "env@example.com"))
+
+    def test_the_config_of_the_project_wins_over_the_global_one(self):
+        if shutil.which("git") is None:
+            self.skipTest("sin git")
+        git(self.proyecto, "init", "-q", ".")
+        git(self.proyecto, "config", "user.name", "Del proyecto")
+        with self.vm(git="rw"):
+            self.assertEqual(self.configured(), self.expected("Del proyecto", "ana@example.com"))
+
+    def test_any_character_arrives_as_it_is(self):
+        name = "-x O'Brien \"Ñ\" $(reboot) `id`; & | \\ *"
+        os.environ.update(GIT_AUTHOR_NAME=name, GIT_AUTHOR_EMAIL="a b@$HOME")
+        with self.vm(git="rw"):
+            self.assertEqual(self.configured(), self.expected(name, "a b@$HOME"))
+
+    def test_a_missing_value_is_not_configured_and_warns(self):
+        cases = (
+            (("Ana", None), "user.email de git"),
+            ((None, "ana@example.com"), "user.name de git"),
+            ((None, None), "user.name ni user.email de git"),
+        )
+        for (name, email), text in cases:
+            with self.subTest(name=name, email=email):
+                self.identity(name, email)
+                before = len(self.configured())
+                with self.vm(git="rw") as v:
+                    self.assertEqual(self.configured()[before:], self.expected(name, email))
+                    self.assertEqual(len(v.warnings), 1)
+                    self.assertIn(text, v.warnings[0])
+
+    def test_a_git_config_that_fails_in_the_vm_removes_it(self):
+        self.fake.exec_script(match="git config --global", code=1, stderr=["boom"])
+        with self.assertRaises(sbx.SbxError):
+            self.vm(git="rw").create()
         self.assertEqual(self.fake.sandbox_names(), [])
         self.assertEqual(self.fake.rules(), [])
 

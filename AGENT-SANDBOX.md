@@ -4,7 +4,7 @@ agent-sandbox ejecuta un agente (Claude Code u OpenCode) dentro de una microVM d
 
 Lo que tiene la VM:
 
-- El proyecto montado con escritura. Su `.git` va de **solo lectura**: el agente puede leer el historial, pero no hace commits ni cambia de rama. Eso lo decides tú después.
+- El proyecto montado con escritura. Su `.git` va de **solo lectura**: el agente puede leer el historial, pero no hace commits ni cambia de rama. Eso lo decides tú después, salvo que lances con `--git rw` para que los haga él. Ese «solo lectura» evita accidentes, pero [un agente que quiera puede saltárselo](#solo-lectura-dentro-de-una-carpeta-con-escritura).
 - Sin tu `GH_TOKEN` ni ninguna credencial de tu máquina.
 - Red a internet sí (instalar paquetes, buscar documentación), pero a tu red local y a los puertos de tu ordenador (`localhost`, `host.docker.internal`) no.
 
@@ -46,6 +46,7 @@ La segunda deja la máquina lista, en siete pasos, cada uno con su línea ✓ o 
 
 ```bash
 agent-sandbox.sh run --output <dir> --prompt "..."   # lanza un prompt en una VM nueva
+agent-sandbox.sh exec --output <dir> -- <orden>      # ejecuta una orden, sin agente, en una VM nueva
 agent-sandbox.sh answer <dir>                        # contesta la pregunta pendiente de una ejecución
 agent-sandbox.sh status <dir>                        # enseña el estado de una ejecución
 agent-sandbox.sh stop <dir>                          # para una ejecución
@@ -63,6 +64,9 @@ agent-sandbox.sh run --output /tmp/r2 --prompt-file prompt.md --model sonnet --t
 agent-sandbox.sh run --output /tmp/r3 --agent opencode --model opencode/big-pickle --prompt "Explica este proyecto"
 agent-sandbox.sh run --output /tmp/r4 --project ~/proyectos/api --prompt-file prompt.md \
     --answerer ./contesta.sh --wait 600
+agent-sandbox.sh run --output /tmp/r5 --prompt "Arregla el fallo y haz un commit" --git rw
+agent-sandbox.sh run --output /tmp/r6 --prompt-file prompt.md --no-ask --json-schema esquema.json \
+    --no-user-config --skills ~/mi-programa/skills --mount /tmp/entradas
 ```
 
 `run` va siempre en primer plano: ves el progreso (una línea por herramienta que usa el agente, que también queda en `progress.log`) y, al acabar, su respuesta final y un resumen con el estado, el coste y el tiempo. Cuando acaba, la VM ya está borrada.
@@ -77,10 +81,44 @@ agent-sandbox.sh run --output /tmp/r4 --project ~/proyectos/api --prompt-file pr
 | `--project <dir>` | La carpeta que se monta. Por defecto, la raíz git de la carpeta donde estás. |
 | `--answerer <orden>` | Una orden que contesta las preguntas del agente (ver [Las preguntas](#las-preguntas)). |
 | `--wait <segundos>` | Cuánto se espera una respuesta antes de que decida el agente. |
+| `--no-ask` | El agente no puede preguntar: toda pregunta se rechaza al momento y decide él. No va con `--answerer` ni con `--wait`. |
+| `--git ro\|rw` | El `.git` del proyecto, de solo lectura (`ro`, por defecto) o con escritura, para que el agente haga commits. Ver [`--git rw`](#--git-rw-el-agente-hace-commits). |
+| `--json-schema <fichero>` | Un esquema JSON de lo que tiene que devolver el agente; la salida queda en `structured_output` de `result.json`. Solo con Claude. agent-sandbox no la valida y puede ser `null` aunque la ejecución acabe bien: compruébalo. |
+| `--no-user-config` | La VM sin nada tuyo: ni tus skills y agentes de `~/.claude`, ni tu `CLAUDE.md`, ni los destinos de los enlaces de `.claude/skills` y `.claude/agents` del proyecto que apunten fuera de él. |
+| `--skills <dir>` | Una carpeta de skills que el agente ve como `~/.claude/skills`. Se puede repetir y exige `--no-user-config`. Se copian sus entradas (lo que cambies durante la ejecución no se ve), así que dos con el mismo nombre en dos carpetas son un error, también ficheros sueltos como `AGENTS.md`. |
+| `--mount <dir>` | Una carpeta más que el agente ve, de solo lectura y en la misma ruta. Se puede repetir. No puede ser el proyecto ni contenerlo. |
 
-Solo puede haber un `run` a la vez en el mismo proyecto (o en una carpeta que lo contenga o esté dentro; los worktrees hermanos sí pueden ir a la vez). Si hay otro, sale con 6 diciendo cuál lo ocupa y sin tocar `--output`. Con **Ctrl+C** (o un `SIGTERM`) la ejecución se para limpiamente: recoge la conversación y los cambios, deja `result.json` con `stopped` y borra la VM. Un segundo Ctrl+C borra la VM sin recoger nada.
+Solo puede haber un `run` o un `exec` a la vez en el mismo proyecto (o en una carpeta que lo contenga o esté dentro; los worktrees hermanos sí pueden ir a la vez). Si hay otro, sale con 6 diciendo cuál lo ocupa y sin tocar `--output`. Con **Ctrl+C** (o un `SIGTERM`) la ejecución se para limpiamente: recoge la conversación y los cambios, deja `result.json` con `stopped` y borra la VM. Un segundo Ctrl+C borra la VM sin recoger nada.
 
 Si el agente se queda sin cuota, acaba con `quota_exhausted` (7).
+
+### `--git rw`: el agente hace commits
+
+Con `--git rw` se monta con escritura el `.git` del proyecto (en un worktree, también el del repositorio principal). La carpeta del proyecto tiene que ser la raíz del repositorio o del worktree: con una subcarpeta la VM no vería el git, así que `run` y `exec` salen con un error de uso (2).
+
+> **Cuidado: el agente puede cambiar la historia.** No solo hacer commits: también cambiar de rama, reescribir o borrar commits de cualquier rama, borrar ramas y stashes, o commitear lo que tú tenías sin commitear. Lánzalo sobre algo que puedas recuperar (lo que ya esté subido a un remoto, o un clon).
+
+- **Los commits salen a tu nombre.** La VM recibe la identidad de git de tu máquina: `GIT_AUTHOR_NAME` y `GIT_AUTHOR_EMAIL` o, si no están, `git config user.name` y `user.email` en el proyecto. Si falta alguno, se avisa y el agente no puede hacer commits.
+- `.git/hooks`, `.git/config` y sus equivalentes (`config.worktree`, los de los submódulos, el fichero `.git` de un worktree) siguen de solo lectura, porque tu git los ejecuta o los lee. Por eso en la VM falla lo que escribe en la configuración (`git config`, `git branch -u`, `git remote add`). Es [una protección limitada](#solo-lectura-dentro-de-una-carpeta-con-escritura).
+- El agente no puede hacer push: la VM no tiene credenciales.
+- `result.json` dice el commit final (`git_commit_end`) y los commits desde el inicial (`commits`). Para saber si se ha reescrito la historia, comprueba que el inicial (`git_commit`) es antecesor del final (`git merge-base --is-ancestor`).
+- `changes.patch` también trae lo commiteado: no lo vuelvas a aplicar sobre ese repositorio.
+
+### `exec`: una orden sin agente
+
+```bash
+agent-sandbox.sh exec --output /tmp/v1 -- ./mvnw test
+agent-sandbox.sh exec --output /tmp/v2 --project ~/proyectos/api --timeout 900 -- sh -c 'npm ci && npm test'
+```
+
+Ejecuta la orden en una VM nueva, en la carpeta del proyecto, con los mismos montajes y la misma red que `run`. Sirve, por ejemplo, para verificar en limpio lo que ha hecho un agente.
+
+- Antes de la orden va siempre `--`. No hay shell: para tuberías o `&&`, usa `sh -c '...'`. La orden no recibe entrada.
+- Opciones: `--output` (obligatoria), `--project`, `--timeout`, `--git ro|rw` y `--mount`, como en `run`.
+- No se montan tus skills ni agentes, ni se añade tu `CLAUDE.md`, ni los enlaces de `.claude/` del proyecto que apunten fuera de él.
+- La salida normal y la de errores van juntas a la terminal y a `<output>/exec.log`; los mensajes de agent-sandbox, por la salida de errores.
+- Lo que la orden cambie en el proyecto se queda, y aquí no hay `changes.patch`. Con `--git rw`, `result.json` tampoco lista los commits.
+- `status`, `stop` y `list` valen igual que con `run`.
 
 ### `status`, `stop` y `list`
 
@@ -106,6 +144,9 @@ agent-sandbox.sh stop /tmp/r1      # lo mismo que Ctrl+C en su terminal
 | `run` | 5 | `infra_error`: falló sbx, la VM, la plantilla o el propio agent-sandbox. |
 | `run` | 6 | `busy`: otra ejecución ocupa el proyecto. |
 | `run` | 7 | `quota_exhausted`: el agente se quedó sin cuota. |
+| `exec` | 0 / 1 | `completed`: la orden acabó con 0 / `failed`: acabó con otro código (está en `command_exit_code`). |
+| `exec` | 2 / 6 | Error de uso / `busy`, como en `run`. |
+| `exec` | 3 / 4 / 5 | `timeout` / `stopped` / `infra_error`. |
 | `answer` | 0 / 1 | Respuesta escrita / no había pregunta pendiente (o ya estaba contestada). |
 | `status` | 0 | La ejecución está en marcha o esperando una respuesta. |
 | `status` | el de la ejecución | Ya acabó: el código de su `result.json`. |
@@ -129,7 +170,9 @@ agent-sandbox.sh stop /tmp/r1      # lo mismo que Ctrl+C en su terminal
 └── result.json        el estado final, la respuesta final y las métricas
 ```
 
-- `result.json` se escribe siempre, y el último: cuando existe, ya está todo lo demás. Lleva el estado y su código de salida, la respuesta final, la duración, los tokens y el coste (por modelo), los turnos, las herramientas usadas, la rama y el commit de git del proyecto, los ficheros cambiados y las versiones.
+La de un `exec` solo tiene `request.json`, `status.json`, `exec.log` y `result.json`, este con el estado, los dos códigos de salida, los tiempos, el proyecto, la rama y el commit, y las versiones.
+
+- `result.json` se escribe siempre, y el último: cuando existe, ya está todo lo demás. Lleva el estado y su código de salida, la respuesta final, la duración, los tokens y el coste (por modelo), los turnos, las herramientas usadas, la rama y el commit de git del proyecto, los ficheros cambiados y las versiones. De Claude, además, la salida estructurada de `--json-schema` y lo que él mismo dice de cómo acabó; con `--git rw`, el commit final y los commits.
 - `changes.patch` se aplica con `git apply` sobre el proyecto tal como estaba al empezar, y también se genera en una carpeta sin git. Sin cambios, queda vacío. Respeta el `.gitignore`.
 - Todos los JSON llevan `schema_version`.
 
@@ -144,19 +187,39 @@ A veces el agente necesita que alguien le decida algo. La pregunta se guarda en 
 - **Con `--answerer <orden>`**: una orden que se lanza en tu máquina (con `sh -c`, en la carpeta del proyecto) y recibe la pregunta (el JSON de `questions/NNN.question.json`) por la entrada estándar y escribe la respuesta (`{"answers": [...]}`) por la salida estándar. Tiene 5 minutos para contestar; si falla, la pregunta sigue pendiente para la terminal y los ficheros.
 - **Escribiendo el fichero** `questions/NNN.answer.json` (otro programa, o tú a mano). Hay que escribirlo en un temporal y publicarlo sin pisar (`mv -n`): el formato está en el [contrato](agents_wiki/agent-sandbox/contrato.md).
 
-Con `--wait <segundos>`, si nadie contesta a tiempo, el agente recibe un «decide tú lo que te parezca mejor» y sigue. Sin `--wait`, se espera sin límite, hasta el `--timeout` o hasta pararlo. Si no hay terminal ni `--answerer`, la ejecución espera un fichero (o `--wait`).
+Con `--no-ask` no hay preguntas: se rechazan al momento y el agente decide. Con `--wait <segundos>`, si nadie contesta a tiempo, el agente recibe un «decide tú lo que te parezca mejor» y sigue. Sin `--wait`, se espera sin límite, hasta el `--timeout` o hasta pararlo. Si no hay terminal ni `--answerer`, la ejecución espera un fichero (o `--wait`).
 
 ## Qué protege la VM y qué no
 
-La VM protege tu ordenador **mientras el agente trabaja**: no ve tus ficheros (salvo el proyecto), tu red local, tus puertos ni tus credenciales, y no puede tocar el `.git`.
+La VM protege tu ordenador **mientras el agente trabaja**: no ve tus ficheros (salvo el proyecto, tus skills y agentes y las carpetas de `--mount`), tu red local, tus puertos ni tus credenciales. El `.git` va de solo lectura, pero eso es [una barrera contra accidentes](#solo-lectura-dentro-de-una-carpeta-con-escritura).
 
 Lo que no protege:
 
 - **El proyecto está montado en vivo.** El agente puede borrar o cambiar cualquier fichero de la carpeta, y también dejar código que luego se ejecuta en tu máquina (hooks de `.claude/settings.json`, scripts de `package.json`, `.husky/`, `.envrc`...). **Revisa `changes.patch` antes de usar el resultado** o de commitearlo. Si te importa, trabaja sobre una copia, un worktree o una rama que puedas tirar.
 - **Internet está abierto.** El agente puede descargar lo que quiera y enviar a cualquier sitio de internet lo que vea en el proyecto: no metas en él secretos que no quieras que vea.
-- Lo que el agente escribe en la carpeta de resultados lo recoge agent-sandbox; el agente no puede tocarla si está dentro del proyecto (se monta de solo lectura).
+- La carpeta de resultados la escribe agent-sandbox. Si está dentro del proyecto se monta de solo lectura, pero con la misma limitación de abajo: mejor ponla fuera.
 
-El agente ve tus skills y agentes de `~/.claude` y los del proyecto (también de solo lectura), y el `~/.claude/CLAUDE.md` global, que se añade a las instrucciones de la VM.
+El agente ve los skills y agentes del proyecto, los tuyos de `~/.claude` (de solo lectura, como los enlaces del proyecto a fuera de él) y el `~/.claude/CLAUDE.md` global, que se añade a las instrucciones de la VM. Con `--no-user-config` no ve nada tuyo.
+
+### Solo lectura dentro de una carpeta con escritura
+
+Lo que se monta de solo lectura **fuera** de toda carpeta con escritura (tus skills, un `--mount` de fuera del proyecto, el `.git` del repositorio principal de un worktree sin `--git rw`) lo impone tu máquina: el agente no puede escribirlo. Lo que está **dentro** de una carpeta con escritura solo lo impone la VM, y en ella el agente tiene `sudo`: puede quitar el montaje (`sudo umount`, `sudo mount -o remount,rw`) y escribir en tu máquina. Pasa con:
+
+- el `.git` del proyecto sin `--git rw` (comprobado en una VM real);
+- `hooks`, `config` y demás con `--git rw`;
+- `--output` dentro del proyecto;
+- `--mount` de una carpeta de dentro del proyecto.
+
+Además, hay huecos que no necesitan `sudo`. Con y sin `--git rw`:
+
+- Los ficheros `.git` de los submódulos en el árbol de trabajo no se protegen: el agente puede cambiarlos para que tu git use en ese submódulo otra carpeta, con sus propios hooks y configuración (basta un `git status` en el repositorio).
+
+Y solo con `--git rw`:
+
+- Si tu máquina reescribe `.git/config` durante la ejecución (`git config`, `git branch -u`, un IDE), la VM puede volver a escribirlo.
+- Un `.git/commondir` nuevo no se puede proteger, y con él tu git leería los hooks y la configuración de otra carpeta.
+
+Es decir: **es una barrera contra accidentes, no contra un agente que quiera saltársela**. Un hook o una configuración de git que escriba se ejecuta después en tu máquina, y no sale en `changes.patch`. Si no te fías de lo que puede hacer el agente (por ejemplo, porque va a leer contenido de internet o de terceros), lánzalo sobre un clon que puedas tirar, no te fíes después de su `.git`, y no uses `--git rw` en tu repositorio ni en un worktree suyo.
 
 ## Credenciales
 
@@ -164,7 +227,7 @@ Ninguna clave entra en la VM: las credenciales son **secretos de sbx**, que su p
 
 - **Claude**: el login que hace `setup` (el secreto `anthropic` de sbx). Si hay que repetirlo, vuelve a lanzar `agent-sandbox.sh setup`. También vale una clave de API: `sbx secret set anthropic`.
 - **OpenCode**: los modelos gratis `opencode/*` (por ejemplo `opencode/big-pickle`) no necesitan nada. Para los de otros proveedores (openai, google, openrouter, groq...), `sbx secret set <proveedor>`; `setup` te enseña los que tiene sbx. Un proveedor sin secreto no se puede usar.
-- **GitHub**: el agente no tiene `GH_TOKEN`. Si sbx tiene el secreto global `github`, su proxy lo pondría en las peticiones de todas las VM, así que `run` se niega a lanzar (`infra_error`) hasta que lo quites con `sbx secret rm github --force`.
+- **GitHub**: el agente no tiene `GH_TOKEN`. Si sbx tiene el secreto global `github`, su proxy lo pondría en las peticiones de todas las VM, así que `run` y `exec` se niegan a lanzar (`infra_error`) hasta que lo quites con `sbx secret rm github --force`.
 
 ## Todo lo demás
 

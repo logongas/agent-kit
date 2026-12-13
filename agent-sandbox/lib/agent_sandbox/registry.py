@@ -427,11 +427,14 @@ def _write_orphan_result(entry, old_status, state, error, ahora, cleanup):
         sbx_version = sbx.version()
     except Exception:
         sbx_version = None
-    data = result_mod.build_result(
-        ctx, estado=state, error=error, started_at=started_at, finished_at=ahora,
+    comunes = dict(
+        estado=state, error=error, started_at=started_at, finished_at=ahora,
         duration_ms=_duration_ms(started_at, ahora), sbx_version=sbx_version, host=texto(watcher.get("host")),
-        questions=_count_questions(output), waiting_ms=None,
     )
+    if request.get("kind") == "exec" or entry.agent == "exec":
+        data = result_mod.build_exec_result(ctx, **comunes)
+    else:
+        data = result_mod.build_result(ctx, questions=_count_questions(output), waiting_ms=None, **comunes)
     result_mod.write_result(ctx, data)
     cleanup.result_written = True
 

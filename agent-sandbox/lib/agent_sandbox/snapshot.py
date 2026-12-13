@@ -161,6 +161,26 @@ def git_info(project):
     return GitInfo(branch, commit)
 
 
+def git_commits(project, start, end):
+    """`[{"sha", "subject"}]` of `git log start..end`, oldest first, or `None` if git cannot tell. Never raises.
+
+    With `--git rw` the agent can write the repository config, and this runs on the host: signature display is
+    turned off so that a configured `gpg.program` is never run, and replace refs are ignored so they cannot
+    hide commits."""
+    args = [
+        "--no-replace-objects", "log", "--reverse", "--topo-order", "--no-show-signature", "--no-decorate",
+        "--no-color", "--encoding=UTF-8", "-z", "--format=tformat:%H%x00%s", "%s..%s" % (start, end), "--",
+    ]
+    try:
+        proc = _git(args, cwd=project, check=False)
+    except SnapshotError:
+        return None
+    if proc.returncode != 0:
+        return None
+    fields = [f.decode("utf-8", "replace") for f in proc.stdout.split(b"\0")[:-1]]
+    return [{"sha": sha, "subject": subject} for sha, subject in zip(fields[::2], fields[1::2])]
+
+
 def is_git(project):
     """Si `project` está dentro de un repositorio git."""
     return _git_text(["rev-parse", "--git-common-dir"], cwd=project) is not None
@@ -175,8 +195,8 @@ def _new_id():
     return "%s-%d-%s" % (time.strftime("%Y%m%dT%H%M%S"), os.getpid(), secrets.token_hex(3))
 
 
-def _remove_tree(path):
-    """Borra una carpeta de foto; si algo no se deja (permisos), lo intenta cambiando permisos."""
+def remove_tree(path):
+    """Borra una carpeta temporal (las de las fotos y la de --skills); si algo no se deja (permisos), lo intenta cambiando permisos."""
 
     def fix(func, p, exc_info):
         try:
@@ -199,7 +219,7 @@ def remove_snapshots_of_pid(pid):
         return
     for nombre in nombres:
         try:
-            _remove_tree(os.path.join(snapshots_dir(), nombre))
+            remove_tree(os.path.join(snapshots_dir(), nombre))
         except OSError:
             pass
 
@@ -329,7 +349,7 @@ class Snapshot:
         snap_dir, self.dir = self.dir, None
         if snap_dir:
             try:
-                _remove_tree(snap_dir)
+                remove_tree(snap_dir)
             except OSError:
                 pass
 

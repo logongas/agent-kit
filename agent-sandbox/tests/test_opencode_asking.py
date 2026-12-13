@@ -434,6 +434,25 @@ class FalloAlContestarTest(Base):
         self.assertEqual([t for t, _ in self.eventos_asker()].count("question_not_supported"), 2)
 
 
+# --- --no-ask ------------------------------------------------------------------------------------------
+
+
+class NoAskTest(Base):
+    def test_cada_form_recibe_decide_tu_y_no_se_apunta_como_pregunta(self):
+        ctx = self.ctx(agent="opencode", model=MODELO, no_ask=True)
+        o = self.go([{"ask": PREGUNTA}, {"say": "Elijo H2."}, {"ask": PREGUNTA}, {"say": "Otra vez H2."}], ctx=ctx)
+        self.assertEqual((o.stop, o.opencode["outcome"]), (runner.FINISHED, "succeeded"))
+        self.assertEqual(self.respuestas(), [{"answer": {"q0": DECIDE}}] * 2)
+        self.assertEqual(self.fake.opencode_requests("DELETE", "/form"), [])
+        self.assertFalse(os.path.exists(self.qdir))
+        self.assertEqual((self.r.asker.count, self.r.asker.waiting_ms), (0, 0))
+        self.assertEqual(self.estados, [("running", None)])
+        self.assertFalse(self.r.asker.questions_supported)
+        self.assertEqual(self.eventos_asker(), [("question_not_supported", "main")] * 2)
+        self.assertEqual([e["content"]["decision"] for e in self.r.asker.events], ["Elijo H2.", "Otra vez H2."])
+        self.sin_hilos()
+
+
 # --- la API de forms no existe -------------------------------------------------------------------------
 
 

@@ -352,7 +352,8 @@ class CleanupOrphanTest(Base):
         self.assertEqual((r["agent"], r["project"], r["host"]), ("claude", self.proyecto, "mi-portatil"))
         for campo in ("agent_exit_code", "agent_version", "final_message", "tokens", "cost_usd", "models", "turns",
                       "session_id", "git_branch", "git_commit", "files_changed", "subagents", "tool_calls",
-                      "waiting_ms", "duration_api_ms"):
+                      "waiting_ms", "duration_api_ms", "result_subtype", "is_error", "agent_duration_ms",
+                      "permission_denials", "agent_subagents"):
             self.assertIsNone(r[campo], campo)
         self.assertEqual(r["executor_version"], VERSION)
         self.assertEqual(r["sbx_version"], "v0.55.0")

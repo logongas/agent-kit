@@ -8,15 +8,17 @@ Devuelve un `RunContext` con todo lo resuelto (rutas absolutas con realpath), qu
 que usan las tareas siguientes para lanzar la VM y el agente.
 """
 
+import json
 import os
 import subprocess
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import VERSION, output as out
+from . import VERSION, output as out, snapshot
 from .errors import UsageError
 
 AGENTS = ("claude", "opencode")
+GIT_MODES = ("ro", "rw")
 
 
 @dataclass
@@ -35,6 +37,13 @@ class RunContext:
     wait_s: Optional[int]
     requested_at: str
     request: dict = field(default_factory=dict)  # lo que hay en request.json
+    git: str = "ro"  # "ro" | "rw": how the project's .git is mounted in the VM
+    json_schema: Optional[str] = None  # text of the --json-schema file, as Claude gets it
+    json_schema_file: Optional[str] = None
+    user_config: bool = True  # False with --no-user-config: nothing of the person's skills, agents or CLAUDE.md
+    skills: list = field(default_factory=list)  # the --skills folders, only with user_config False
+    mounts: list = field(default_factory=list)  # the --mount folders, mounted read only in the same path
+    no_ask: bool = False  # --no-ask: every question of the agent is rejected at once and it decides itself
 
     @property
     def prompt_text(self):
@@ -66,6 +75,37 @@ def default_project(cwd=None):
     if proc.returncode != 0 or not raiz or not os.path.isdir(raiz):
         return real(cwd)
     return real(raiz)
+
+
+def resolve_project(value, cwd=None):
+    """The folder of `--project` (with realpath), which has to exist; without it, `default_project`."""
+    if value is None:
+        return default_project(cwd)
+    project = real(value)
+    if not os.path.isdir(project):
+        raise UsageError("La carpeta de --project «%s» no existe." % project)
+    return project
+
+
+def check_git_rw_project(git, project):
+    """With `--git rw`, a project inside a repository has to be the root of the repository or of a worktree: from a
+    subfolder the VM would mount no `.git` at all, without saying so. Without a repository there is nothing to check."""
+    if git != "rw" or os.path.lexists(os.path.join(project, ".git")):
+        return
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=project, env=snapshot.git_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return
+    root = proc.stdout.rstrip("\n")
+    if proc.returncode == 0 and root:
+        raise UsageError(
+            "Con --git rw, --project tiene que ser la raíz del repositorio o del worktree: «%s» está dentro de «%s» "
+            "y desde ahí la VM no ve ningún .git. Usa --project «%s» o quita --git rw." % (project, root, root)
+        )
 
 
 def positive_int(value, option):
@@ -113,6 +153,73 @@ def _read_prompt(prompt, prompt_file):
     return content, source, path
 
 
+def _read_json_schema(schema_file):
+    """Devuelve `(texto, ruta_absoluta)` del fichero de `--json-schema`: solo se comprueba que es JSON."""
+    path = real(schema_file)
+    if not os.path.exists(path):
+        raise UsageError("El fichero de --json-schema «%s» no existe." % path)
+    if not os.path.isfile(path):
+        raise UsageError("--json-schema «%s» no es un fichero." % path)
+    try:
+        with open(path, "rb") as f:
+            text = f.read().decode("utf-8")
+        json.loads(text)
+    except UnicodeDecodeError:
+        raise UsageError("El fichero de --json-schema «%s» no es UTF-8 válido." % path)
+    except ValueError as e:
+        raise UsageError("El fichero de --json-schema «%s» no es JSON: %s." % (path, e))
+    except OSError as e:
+        raise UsageError("No se puede leer --json-schema «%s»: %s." % (path, e.strerror or e))
+    return text, path
+
+
+def _check_skills_dirs(values):
+    """Las carpetas de `--skills`, con realpath. Cada una tiene que existir, sin `:`, y ninguna entrada puede
+    estar en dos de ellas."""
+    folders, owners = [], {}
+    for value in values:
+        if not str(value).strip():
+            raise UsageError("--skills está vacío: tiene que ser una carpeta.")
+        folder = real(value)
+        if ":" in folder:
+            raise UsageError("La carpeta de --skills «%s» tiene «:», que sbx no admite en un workspace." % folder)
+        if not os.path.isdir(folder):
+            raise UsageError("La carpeta de --skills «%s» no existe o no es una carpeta." % folder)
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError as e:
+            raise UsageError("No se puede leer --skills «%s»: %s." % (folder, e.strerror or e))
+        for name in names:
+            if name in owners:
+                raise UsageError(
+                    "Dos carpetas de --skills tienen una entrada «%s»: «%s» y «%s»." % (name, owners[name], folder)
+                )
+            owners[name] = folder
+        folders.append(folder)
+    return folders
+
+
+def check_mount_dirs(values, project):
+    """Las carpetas de `--mount`, con realpath y sin repetir. Cada una tiene que existir, sin `:`, y no puede ser el
+    proyecto ni contenerlo (una de dentro del proyecto sí vale)."""
+    folders = []
+    for value in values:
+        if not str(value).strip():
+            raise UsageError("--mount está vacío: tiene que ser una carpeta.")
+        folder = real(value)
+        if ":" in folder:
+            raise UsageError("La carpeta de --mount «%s» tiene «:», que sbx no admite en un workspace." % folder)
+        if not os.path.isdir(folder):
+            raise UsageError("La carpeta de --mount «%s» no existe o no es una carpeta." % folder)
+        if os.path.commonpath([folder, project]) == folder:
+            raise UsageError(
+                "La carpeta de --mount «%s» es el proyecto o lo contiene: el proyecto ya se monta." % folder
+            )
+        if folder not in folders:
+            folders.append(folder)
+    return folders
+
+
 def _check_opencode_model(model):
     """OpenCode pide el modelo como `proveedor/modelo` (se parte en el primer «/»): `UsageError` si no lo es."""
     proveedor, barra, modelo = str(model).strip().partition("/")
@@ -150,19 +257,41 @@ def validate_run(args, *, cwd=None):
     if answerer is not None and not str(answerer).strip():
         raise UsageError("--answerer está vacío: tiene que ser una orden.")
 
-    if getattr(args, "project", None) is None:
-        project = default_project(cwd)
-    else:
-        project = real(args.project)
-        if not os.path.isdir(project):
-            raise UsageError("La carpeta de --project «%s» no existe." % project)
+    no_ask = bool(getattr(args, "no_ask", False))
+    if no_ask and (answerer is not None or wait is not None):
+        raise UsageError("--no-ask no va con --answerer ni con --wait: no habrá preguntas que contestar ni que esperar.")
+
+    git = getattr(args, "git", None) or "ro"
+    if git not in GIT_MODES:
+        raise UsageError("--git tiene que ser uno de: %s (has dado «%s»)." % (", ".join(GIT_MODES), git))
+
+    json_schema, json_schema_file = getattr(args, "json_schema", None), None
+    if json_schema is not None:
+        if agent != "claude":
+            raise UsageError("--json-schema es solo para Claude: no se puede usar con --agent %s." % agent)
+        json_schema, json_schema_file = _read_json_schema(json_schema)
+
+    user_config = not getattr(args, "no_user_config", False)
+    skills = getattr(args, "skills", None) or []
+    if skills and user_config:
+        raise UsageError(
+            "--skills va con --no-user-config: no se pueden montar dos carpetas en ~/.claude/skills de la VM."
+        )
+    skills = _check_skills_dirs(skills)
+
+    project = resolve_project(getattr(args, "project", None), cwd)
+    check_git_rw_project(git, project)
+
+    mounts = check_mount_dirs(getattr(args, "mount", None) or [], project)
 
     output = real(args.output)
     out.check_output_free(output)
 
     return RunContext(
         output=output, project=project, prompt=content, prompt_source=source, prompt_file=prompt_file,
-        agent=agent, model=model, timeout_s=timeout, answerer=answerer, wait_s=wait, requested_at="",
+        agent=agent, model=model, timeout_s=timeout, answerer=answerer, wait_s=wait, requested_at="", git=git,
+        json_schema=json_schema, json_schema_file=json_schema_file, user_config=user_config, skills=skills,
+        mounts=mounts, no_ask=no_ask,
     )
 
 
@@ -180,6 +309,12 @@ def build_request(ctx):
         "timeout_s": ctx.timeout_s,
         "answerer": ctx.answerer,
         "wait_s": ctx.wait_s,
+        "no_ask": ctx.no_ask,
+        "git": ctx.git,
+        "json_schema_file": ctx.json_schema_file,
+        "user_config": ctx.user_config,
+        "skills": ctx.skills,
+        "mounts": ctx.mounts,
         "executor_version": VERSION,
     }
 
@@ -205,7 +340,8 @@ def prepare_run(args, *, cwd=None, now=None):
     `registry.claim` en medio).
 
     - `args`: el `Namespace` de argparse de `run` (`output`, `prompt`, `prompt_file`, `agent`, `model`,
-      `timeout`, `project`, `answerer`, `wait`).
+      `timeout`, `project`, `answerer`, `wait`, `no_ask`, `git`, `json_schema`, `no_user_config`, `skills`,
+      `mount`).
     - Cualquier error de uso es un `UsageError` y, hasta ese punto, no se ha tocado `--output`.
     - `cwd` (para el proyecto por defecto) y `now` (la fecha de la petición, en texto) son para los tests.
     """

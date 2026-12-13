@@ -166,12 +166,140 @@ class PrepareRunTest(Base):
             "timeout_s": 3600,
             "answerer": "mi-orden --x",
             "wait_s": 30,
+            "no_ask": False,
+            "git": "ro",
+            "json_schema_file": None,
+            "user_config": True,
+            "skills": [],
+            "mounts": [],
             "executor_version": VERSION,
         }
         leido = output.read_json(os.path.join(self.out, "request.json"))
         self.assertEqual(leido, esperado)
         self.assertEqual(list(leido), list(esperado))  # y en este orden, con schema_version primero
         self.assertEqual(ctx.request, esperado)
+
+    def test_git_rw(self):
+        ctx = self.prepare(git="rw")
+        self.assertEqual((ctx.git, ctx.request["git"]), ("rw", "rw"))
+        self.assertEqual(output.read_json(os.path.join(self.out, "request.json"))["git"], "rw")
+
+    def test_git_rw_en_una_subcarpeta_del_repositorio_o_de_un_worktree_es_error_de_uso(self):
+        def git(*orden):
+            subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@b", *orden],
+                           cwd=self.proyecto, check=True, capture_output=True)
+
+        git("init", "-q")
+        git("commit", "-q", "--allow-empty", "-m", "uno")
+        worktree = os.path.join(self.root, "wt")
+        git("worktree", "add", "-q", worktree)
+        for raiz in (self.proyecto, worktree):
+            subcarpeta = os.path.join(raiz, "sub", "otra")
+            os.makedirs(subcarpeta)
+            with self.subTest(raiz=raiz):
+                mensaje = self.assertUso("la raíz del repositorio o del worktree", project=subcarpeta, git="rw")
+                self.assertIn("«%s»" % raiz, mensaje)
+                self.assertFalse(os.path.exists(self.out))
+        # Read only, a subfolder is still fine; and so is the root of the worktree with rw.
+        self.assertEqual(self.prepare(project=os.path.join(self.proyecto, "sub")).git, "ro")
+        self.out = os.path.join(self.root, "resultados", "r2")
+        self.assertEqual(self.prepare(project=worktree, git="rw").git, "rw")
+
+    def test_git_que_no_es_ro_ni_rw_es_error_de_uso(self):
+        with self.assertRaises(UsageError):
+            self.prepare(git="si")
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_json_schema(self):
+        texto = '{\n  "type": "object",\n  "title": "año"\n}\n'
+        esquema = self.escribir(os.path.join(self.root, "esquema.json"), texto.encode("utf-8"))
+        ctx = self.prepare(json_schema=esquema)
+        self.assertEqual((ctx.json_schema, ctx.json_schema_file), (texto, esquema))
+        self.assertEqual(output.read_json(os.path.join(self.out, "request.json"))["json_schema_file"], esquema)
+
+    def test_json_schema_que_no_vale_es_error_de_uso(self):
+        roto = self.escribir(os.path.join(self.root, "roto.json"), b"{")
+        binario = self.escribir(os.path.join(self.root, "binario.json"), b"\xff")
+        for valor, texto in (
+            (roto, "no es JSON"), (binario, "UTF-8"), (os.path.join(self.root, "nada"), "no existe"),
+            (self.proyecto, "no es un fichero"),
+        ):
+            with self.subTest(valor=valor):
+                self.assertUso(texto, json_schema=valor)
+                self.assertFalse(os.path.exists(self.out))
+
+    def test_json_schema_con_opencode_es_error_de_uso(self):
+        esquema = self.escribir(os.path.join(self.root, "esquema.json"), b"{}")
+        self.assertUso("solo para Claude", agent="opencode", json_schema=esquema)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_no_ask(self):
+        ctx = self.prepare(no_ask=True)
+        self.assertEqual((ctx.no_ask, ctx.request["no_ask"]), (True, True))
+        self.assertTrue(output.read_json(os.path.join(self.out, "request.json"))["no_ask"])
+
+    def test_no_ask_con_answerer_o_wait_es_error_de_uso(self):
+        for opciones in ({"answerer": "mi-orden"}, {"wait": "5"}):
+            with self.subTest(opciones=opciones):
+                self.assertUso("--no-ask", no_ask=True, **opciones)
+                self.assertFalse(os.path.exists(self.out))
+
+    def test_no_user_config(self):
+        ctx = self.prepare(no_user_config=True)
+        self.assertEqual((ctx.request["user_config"], ctx.request["skills"]), (False, []))
+
+    def test_skills(self):
+        a, b = self.mkdir("a"), self.mkdir("b")
+        self.mkdir("a", "uno")
+        self.mkdir("b", "dos")
+        enlace = os.path.join(self.root, "enlace-a")
+        os.symlink(a, enlace)
+        ctx = self.prepare(no_user_config=True, skills=[enlace, b])
+        self.assertEqual(ctx.skills, [a, b])
+        self.assertEqual(output.read_json(os.path.join(self.out, "request.json"))["skills"], [a, b])
+
+    def test_skills_sin_no_user_config_es_error_de_uso(self):
+        self.assertUso("--no-user-config", skills=[self.mkdir("a")])
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_skills_con_una_entrada_repetida_es_error_de_uso(self):
+        a, b = self.mkdir("a"), self.mkdir("b")
+        self.mkdir("a", "uno")
+        self.escribir(os.path.join(b, "uno"))
+        self.assertUso("«uno»", no_user_config=True, skills=[a, b])
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_skills_que_no_vale_es_error_de_uso(self):
+        fichero = self.escribir(os.path.join(self.root, "fichero"))
+        for valor, texto in (
+            (self.mkdir("a:b"), "«:»"), (os.path.join(self.root, "nada"), "no existe"), (fichero, "no es una carpeta"),
+            ("", "vacío"),
+        ):
+            with self.subTest(valor=valor):
+                self.assertUso(texto, no_user_config=True, skills=[valor])
+                self.assertFalse(os.path.exists(self.out))
+
+    def test_mount(self):
+        a, dentro = self.mkdir("a"), self.mkdir("proyecto", "docs")
+        self.assertEqual(os.path.dirname(dentro), self.proyecto)
+        enlace = os.path.join(self.root, "enlace-a")
+        os.symlink(a, enlace)
+        ctx = self.prepare(mount=[enlace, dentro, a])
+        self.assertEqual(ctx.mounts, [a, dentro])
+        self.assertEqual(output.read_json(os.path.join(self.out, "request.json"))["mounts"], [a, dentro])
+
+    def test_mount_que_no_vale_es_error_de_uso(self):
+        fichero = self.escribir(os.path.join(self.root, "fichero"))
+        enlace = os.path.join(self.root, "enlace-proyecto")
+        os.symlink(self.proyecto, enlace)
+        for valor, texto in (
+            (self.mkdir("a:b"), "«:»"), (os.path.join(self.root, "nada"), "no existe"), (fichero, "no es una carpeta"),
+            ("", "vacío"), (self.proyecto, "lo contiene"), (enlace, "lo contiene"), (self.root, "lo contiene"),
+            ("/", "lo contiene"),
+        ):
+            with self.subTest(valor=valor):
+                self.assertUso(texto, mount=[valor])
+                self.assertFalse(os.path.exists(self.out))
 
     def test_lo_que_no_se_da_va_a_null_y_no_se_omite(self):
         ctx = self.prepare()
@@ -415,6 +543,36 @@ class CmdRunTest(Base):
                 self.assertEqual(codigo, 2)
                 self.assertIn("Error:", err)
                 self.assertFalse(os.path.exists(self.out))
+
+    def test_json_schema_con_opencode_sale_con_2(self):
+        esquema = self.escribir(os.path.join(self.root, "esquema.json"), b"{}")
+        codigo, err = self.lanzar("run", "--output", self.out, "--prompt", "x", "--project", self.proyecto,
+                                  "--agent", "opencode", "--json-schema", esquema)
+        self.assertEqual(codigo, 2)
+        self.assertIn("solo para Claude", err)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_skills_sin_no_user_config_sale_con_2(self):
+        codigo, err = self.lanzar("run", "--output", self.out, "--prompt", "x", "--project", self.proyecto,
+                                  "--skills", self.mkdir("s"))
+        self.assertEqual(codigo, 2)
+        self.assertIn("--no-user-config", err)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_skills_repetible_llega_a_request_json(self):
+        a, b = self.mkdir("a"), self.mkdir("b")
+        codigo, err = self.lanzar("run", "--output", self.out, "--prompt", "x", "--project", self.proyecto,
+                                  "--no-user-config", "--skills", a, "--skills", b)
+        self.assertEqual(codigo, 0, err)
+        request = output.read_json(os.path.join(self.out, "request.json"))
+        self.assertEqual((request["user_config"], request["skills"]), (False, [a, b]))
+
+    def test_mount_repetible_llega_a_request_json(self):
+        a, b = self.mkdir("a"), self.mkdir("b")
+        codigo, err = self.lanzar("run", "--output", self.out, "--prompt", "x", "--project", self.proyecto,
+                                  "--mount", a, "--mount", b)
+        self.assertEqual(codigo, 0, err)
+        self.assertEqual(output.read_json(os.path.join(self.out, "request.json"))["mounts"], [a, b])
 
     def test_output_con_algo_sale_con_2(self):
         os.makedirs(self.out)

@@ -59,6 +59,9 @@ class MiTest(unittest.TestCase):
   SIGINT/SIGTERM de verdad (con el agente a medias, en la recogida, creando la VM y borrándola, y con
   la foto inicial o el patch final a medias: para eso pone en el PATH un `git` que se duerme en una
   subórden).
+- `test_exec.py` prueba `exec` (`exec_cmd.py`) con el sbx falso: cada código de salida, los errores de uso, los
+  montajes (sin nada de la persona, `--git rw`, `--mount`), y `status`, `list`, `stop`, SIGINT y la huérfana sobre
+  una ejecución de `exec`.
 - `test_opencode_result.py` prueba lo que sale de una ejecución de OpenCode: los estados (`completed`, `quota_exhausted`, `failed`,
   `interrupted` sin pedirlo = `failed`, `timeout`, `stopped`, `infra_error`), la recogida del export y los mensajes por la API
   (`opencode_native.py`, con paginación, hijas y fallos), el transcript de cada caso de `tests/data/opencode_*` y las métricas de

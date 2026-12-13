@@ -688,6 +688,38 @@ class VariasTest(Base):
         self.assertEqual(self.r.asker.count, 0)
 
 
+class NoAskTest(Base):
+    def test_se_rechaza_al_momento_y_no_se_apunta(self):
+        terminal = FalsaTerminal("2")
+        out = self.go([{"ask": PREGUNTA}, {"say": "Decido yo."}], ctx=self.ctx(no_ask=True), terminal_input=terminal)
+        self.assertTrue(claude.result_ok(out.result))
+        self.assertEqual([m["response"]["response"] for m in self.respuestas()],
+                         [{"behavior": "deny", "message": claude.WAIT_EXPIRED_MESSAGE}])
+        self.assertFalse(os.path.exists(self.qdir))
+        self.assertEqual((self.r.asker.count, self.r.asker.waiting_ms, self.r.asker.events), (0, 0, []))
+        self.assertTrue(self.r.asker.questions_supported)
+        self.assertEqual(self.estados, [("running", None)])
+        self.assertNotIn("Pregunta 001", self.terminal.getvalue())
+        self.assertTrue(any(re.search(r"\[main\] ! Pregunta rechazada \(--no-ask\)", l) for l in self.progreso()))
+        self.sin_hilos()
+
+    def test_la_de_un_subagente_tambien_y_las_demas_herramientas_se_permiten(self):
+        def pedido(request, tool, entrada):
+            return {"emit": {"type": "control_request", "request_id": request, "request": {
+                "subtype": "can_use_tool", "tool_name": tool, "tool_use_id": "toolu_" + request, "input": entrada}}}
+
+        out = self.go([
+            pedido("rq1", "AskUserQuestion", {"questions": PREGUNTA}), {"wait_stdin": True},
+            pedido("rq2", "AskUserQuestion", {"questions": []}), {"wait_stdin": True},
+            pedido("rq3", "Bash", {"command": "ls"}), {"wait_stdin": True},
+            {"say": "Sigo."},
+        ], ctx=self.ctx(no_ask=True))
+        self.assertTrue(claude.result_ok(out.result))
+        enviadas = {m["response"]["request_id"]: m["response"]["response"] for m in self.respuestas()}
+        self.assertEqual({k: v["behavior"] for k, v in enviadas.items()}, {"rq1": "deny", "rq2": "deny", "rq3": "allow"})
+        self.assertFalse(os.path.exists(self.qdir))
+
+
 class EjecucionTest(test_artifacts.Base):
     """`run` de punta a punta: `questions`, `waiting_ms`, el transcript y el estado final."""
 
@@ -721,6 +753,17 @@ class EjecucionTest(test_artifacts.Base):
         self.assertLess(preguntas[0]["seq"], respuestas[0]["seq"])
         self.assertEqual([e["seq"] for e in eventos], list(range(1, len(eventos) + 1)))
         self.assertIn("✓ Respuesta 001 (wait_expired)", self.stdout)
+
+    def test_no_ask_no_cuenta_preguntas_ni_espera(self):
+        self.fake.claude(match=CLAUDE, steps=[{"ask": PREGUNTA}, {"say": "Uso H2."}], session_id=test_artifacts.SID)
+        codigo = self.lanzar("--no-ask")
+        self.assertEqual(codigo, 0, self.stderr)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["questions"], r["waiting_ms"], r["questions_supported"]),
+                         ("completed", 0, 0, True))
+        self.assertTrue(output.read_json(self.res("request.json"))["no_ask"])
+        self.assertFalse(os.path.exists(os.path.join(self.out, "questions", "001.question.json")))
+        self.assertEqual([e for e in self.tipos() if e["type"] in ("question", "answer")], [])
 
     def respuesta(self):
         return output.read_json(self.res("questions", "001.answer.json"))

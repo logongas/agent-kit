@@ -4,7 +4,7 @@ description: El registro de ejecuciones de la máquina (registry.py) - dónde es
 
 # El registro de ejecuciones
 
-Cada `run` se apunta en un registro de la máquina al empezar y se quita al acabar, en cualquier estado. Sirve para
+Cada `run` y cada `exec` se apunta en un registro de la máquina al empezar y se quita al acabar, en cualquier estado. Sirve para
 dos cosas: que no haya dos ejecuciones en la misma carpeta de proyecto (`busy`, código 6) y que `status`, `stop` y
 `list` ([gestion](gestion.md)) sepan qué hay en marcha aunque la carpeta de resultados esté en cualquier sitio. Si
 el vigilante de una ejecución muere sin acabarla (se cierra la terminal, se reinicia la máquina, un SIGKILL), su
@@ -72,6 +72,9 @@ llaman fuera.
 4. `Execution(ctx, claim=claim)`: apunta el nombre de la VM con `set_sandbox`. `execute()` quita la entrada
    (`claim.release()`) en su `finally`, en cualquier estado final y también con Ctrl+C.
 
+`exec` hace lo mismo con `validate_exec`, `claim`, `create_exec` y `ExecRun` ([exec](exec.md)). Su entrada lleva
+`agent: "exec"`, y `ExecContext` tiene lo que `claim` lee de un `RunContext`.
+
 `with registry.claim(ctx) as claim:` la quita también si algo falla entre el paso 2 y `execute()`. `release()` es
 idempotente y no lanza (un fallo se avisa y, si la entrada queda, la limpiará como huérfana quien venga después).
 
@@ -126,7 +129,8 @@ y se sigue. Por defecto el estado es `infra_error`; `stop` lo llama con `stopped
    dejó en `snapshots/` ([foto](foto.md)). Solo si el pid ya no vive: con el pid reutilizado por otro proceso vivo no
    se sabe de quién son y se dejan.
 3. **`result.json`.** Si `--output` existe y no lo tiene, escribe uno con `infra_error` (5) y este `error` por
-   defecto, con lo que se sepa de `status.json` y `request.json`:
+   defecto, con lo que se sepa de `status.json` y `request.json` (con los campos de [`exec`](../contrato.md#la-carpeta-de-resultados-de-exec)
+   si `request.json` dice `kind: "exec"` o la entrada es de `exec`):
 
    > La ejecución quedó huérfana: el vigilante (pid N) murió sin acabarla (se cierra la terminal, se reinicia la máquina...). Último estado conocido: X.
 
@@ -152,7 +156,7 @@ quedaría de resto.
 
 ### Quién limpia
 
-- `claim` (por tanto, todo `run`), con `reap_orphans`.
+- `claim` (por tanto, todo `run` y todo `exec`), con `reap_orphans`.
 - `live_entries()`: coge el cerrojo, limpia y devuelve las vivas. Es lo que usa `list`.
 - `status` y `stop`, con `finish_entry` sobre la ejecución concreta ([gestion](gestion.md)).
 

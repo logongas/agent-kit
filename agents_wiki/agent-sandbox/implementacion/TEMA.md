@@ -1,5 +1,5 @@
 ---
-description: Qué es agent-sandbox y cómo está hecho hoy, con su estructura de módulos y el flujo de un run con Claude o con OpenCode (validación, registro, foto inicial, VM, agente, recogida, transcript y patch, result.json), y las páginas del tema - la VM y el cliente de sbx, la plantilla, la orden setup, el instalador, Claude en modo SDK, OpenCode (opencode serve y su API, sus preguntas, su conversación y su resultado), los ficheros de las preguntas, quién las contesta (el answerer, la terminal, answer y los ficheros), la clase Execution con sus estados y señales, la foto y changes.patch, el transcript normalizado, el registro de ejecuciones (busy y huérfanas), las órdenes status, stop y list, y las pruebas.
+description: Qué es agent-sandbox y cómo está hecho hoy, con su estructura de módulos y el flujo de un run con Claude o con OpenCode (validación, registro, foto inicial, VM, agente, recogida, transcript y patch, result.json), y las páginas del tema - la VM y el cliente de sbx, la orden exec, la plantilla, la orden setup, el instalador, Claude en modo SDK, OpenCode (opencode serve y su API, sus preguntas, su conversación y su resultado), los ficheros de las preguntas, quién las contesta (el answerer, la terminal, answer y los ficheros), la clase Execution con sus estados y señales, la foto y changes.patch, el transcript normalizado, el registro de ejecuciones (busy y huérfanas), las órdenes status, stop y list, y las pruebas.
 ---
 
 # agent-sandbox por dentro
@@ -8,11 +8,12 @@ agent-sandbox lanza un prompt a Claude Code o a OpenCode para que trabaje solo, 
 de sbx (Docker Sandboxes) que protege el ordenador, y deja en una carpeta de resultados el estado, el progreso, la
 conversación original y normalizada, lo que cambió en el proyecto y las métricas. Es una pieza independiente de la
 Software Factory ([ADR-01](../ADR.md#adr-01--agent-sandbox-es-una-pieza-independiente-de-la-software-factory)).
+También ejecuta una orden sin agente en una VM igual (`exec`).
 Está en [`/agent-sandbox/`](/agent-sandbox/README.md): Python 3.10+, solo biblioteca estándar, y un lanzador
 bash. Solo Linux x86_64, con `/dev/kvm`, Docker Engine sin `sudo` y sbx.
 
 Las órdenes son `run` (con Claude o con OpenCode, con `changes.patch`, `transcript.jsonl`, las preguntas del agente y el
-registro de ejecuciones que da `busy`), `answer` (contesta una pregunta pendiente), `status`, `stop` y `list` (miran y
+registro de ejecuciones que da `busy`), `exec` (una orden sin agente), `answer` (contesta una pregunta pendiente), `status`, `stop` y `list` (miran y
 paran las ejecuciones desde otra terminal) y `setup` (deja la máquina lista en siete pasos: requisitos, daemon, secreto
 `github`, login de Claude, proveedores de OpenCode, restos y plantilla). El instalador del kit deja el comando con
 `--con-agent-sandbox`. La documentación de uso para quien usa el kit está en [`/AGENT-SANDBOX.md`](/AGENT-SANDBOX.md).
@@ -24,6 +25,8 @@ Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo m
 
 - [La VM y el cliente de sbx](vm.md): cómo se lanza sbx, y la VM de una ejecución (montajes, red, `CLAUDE.md`,
   `GH_TOKEN`, borrado).
+- [La orden `exec`](exec.md): una orden sin agente en una VM limpia, qué comparte con `run`, cómo se lanza, sus
+  señales y su estado.
 - [La plantilla](plantilla.md): qué lleva la imagen `agent-sandbox:latest` y cómo se construye.
 - [La orden `setup`](setup.md): los siete pasos (requisitos, daemon, secreto `github`, login de Claude, OpenCode, restos y
   plantilla), qué cuenta para el código de salida, qué cambia con y sin terminal y qué se ha comprobado en real.
@@ -78,11 +81,12 @@ Los módulos de `lib/agent_sandbox/`:
 
 | Módulo | Qué hace |
 |---|---|
-| `cli.py` | Subórdenes y opciones (argparse), códigos de salida y qué órdenes están hechas (`COMANDOS`: `run`, `answer`, `status`, `stop`, `list` y `setup`). Convierte un `UsageError` en un mensaje y el código 2, un `BusyError` en el 6 y un Ctrl+C fuera de una ejecución en 4. `cmd_run` encadena `validate_run`, `registry.claim`, `create_run` y `Execution` |
+| `cli.py` | Subórdenes y opciones (argparse), códigos de salida y qué órdenes están hechas (`COMANDOS`: `run`, `exec`, `answer`, `status`, `stop`, `list` y `setup`). Convierte un `UsageError` en un mensaje y el código 2, un `BusyError` en el 6 y un Ctrl+C fuera de una ejecución en 4. `cmd_run` encadena `validate_run`, `registry.claim`, `create_run` y `Execution` |
+| `exec_cmd.py` | La orden `exec`: `validate_exec`, `ExecContext`, `ExecRun` y `cmd_exec` ([exec](exec.md)) |
 | `prepare.py` | Valida `run` entero antes de tocar nada (`validate_run`) y crea la carpeta de resultados con `request.json` y `prompt.md` (`create_run`). Devuelve el `RunContext` |
 | `output.py` | Escritura atómica de ficheros y del JSON del contrato, `AppendLog`, nombres de los ficheros y comprobación de `--output` |
 | `sbx.py` | El cliente de sbx: toda orden como `sbx --no-input …`, y `SbxError` |
-| `vm.py` | La VM de una ejecución (`Vm`): nombre, montajes, red, `CLAUDE.md` (o el `AGENTS.md` de OpenCode), el agente de `sbx create` y borrado garantizado |
+| `vm.py` | La VM de una ejecución (`Vm`): nombre, montajes (también los de `--git rw`, `--mount` y `--skills`), red, identidad de git, `CLAUDE.md` (o el `AGENTS.md` de OpenCode), el agente de `sbx create` y borrado garantizado |
 | `template.py` | Construye la plantilla con docker y la carga en sbx |
 | `setup.py` | La orden `setup`: los siete pasos (requisitos, daemon, secreto `github`, login de Claude, OpenCode, restos y plantilla) |
 | `claude.py` | Cómo se lanza Claude en modo SDK, los mensajes que se le mandan, cómo se lee su salida y la línea de progreso |
@@ -103,7 +107,7 @@ Los módulos de `lib/agent_sandbox/`:
 | `snapshot.py` | La foto inicial del proyecto en un repositorio aparte, `changes.patch` y `git_info` (rama y commit) |
 | `transcript.py` | Pasa la conversación nativa de Claude (sesión y subagentes) o la de OpenCode (export y sesiones hijas) a `transcript.jsonl` y cuenta herramientas y subagentes |
 | `result.py` | Clasifica el estado final (también el de una sesión de OpenCode), construye y escribe `result.json` y el resumen para la persona |
-| `execution.py` | `Execution`: una ejecución de punta a punta (foto, VM, agente, recogida, transcript, patch, resultado), con las señales y la entrada del registro, para Claude y para OpenCode |
+| `execution.py` | `SignalGuard` (las señales y el borrado de la VM, que comparte con `exec`) y `Execution`: una ejecución de punta a punta (foto, VM, agente, recogida, transcript, patch, resultado), con las señales y la entrada del registro, para Claude y para OpenCode |
 | `errors.py` | `UsageError` y `BusyError` |
 
 ## Cómo se lanza un `run`
@@ -114,7 +118,11 @@ Los módulos de `lib/agent_sandbox/`:
    `--model`, `--answerer` no vacíos (con `opencode`, `--model` tiene que ser `proveedor/modelo`); `--timeout` y `--wait` enteros mayores que 0 (se validan a mano porque
    argparse los recibe como texto); `--project` que exista. Sin `--project`, el proyecto es la raíz git de la
    carpeta actual (`git rev-parse --show-toplevel`; en un worktree, la raíz del worktree) o, si no es git, la
-   carpeta actual. `--answerer` y `--wait` los usa el vigilante si el agente pregunta ([contestar](contestar.md)).
+   carpeta actual. `--answerer` y `--wait` los usa el vigilante si el agente pregunta ([contestar](contestar.md)), y
+   no van con `--no-ask`. Además, `--git` es `ro` o `rw` y con `rw` el proyecto no puede ser una subcarpeta de un
+   repositorio; el fichero de `--json-schema` tiene que ser JSON y es solo para `claude`; `--skills` exige
+   `--no-user-config`, carpetas que existan, sin `:` y sin entradas repetidas entre ellas; y las de `--mount` tienen
+   que existir, sin `:`, y no pueden ser el proyecto ni contenerlo.
 2. **Registro** (`registry.claim`, [registro](registro.md)). Bajo el cerrojo de la máquina se limpian las huérfanas y,
    si otra ejecución ocupa el proyecto (la misma carpeta, una que la contiene o una dentro de ella), el `run` sale con
    6 (`busy`) sin haber tocado `--output`. Si no, se apunta y se quita al acabar en cualquier estado.

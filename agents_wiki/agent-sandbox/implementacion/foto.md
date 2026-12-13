@@ -1,5 +1,5 @@
 ---
-description: Cómo saca snapshot.py la foto inicial del proyecto en un repositorio git bare aparte (alternates al .git del proyecto, info/exclude copiado, índice propio, exclusión de --output, git sin variables GIT_* y con LC_ALL=C, carpeta borrada siempre, o por la limpieza de una ejecución huérfana) y cómo se escribe changes.patch y se cuenta files_changed; qué pasa si falla, de dónde salen git_branch y git_commit y qué límites conoce.
+description: Cómo saca snapshot.py la foto inicial del proyecto en un repositorio git bare aparte (alternates al .git del proyecto, info/exclude copiado, índice propio, exclusión de --output, git sin variables GIT_* y con LC_ALL=C, carpeta borrada siempre, o por la limpieza de una ejecución huérfana) y cómo se escribe changes.patch y se cuenta files_changed; qué pasa si falla, de dónde salen git_branch y git_commit, cómo se listan los commits de --git rw sin ejecutar nada de la configuración del repositorio, y qué límites conoce.
 ---
 
 # La foto y `changes.patch`
@@ -73,7 +73,15 @@ carpeta de la foto y la interrupción sigue ([señales](execution.md#ctrlc-y-las
 
 `result.json` lleva la rama y el commit de `HEAD` **al empezar**: los saca la foto inicial
 (`Snapshot.git_branch` y `git_commit`) o, si no hubo foto, `git_info(project)` al final. `git_branch` es `null`
-con `HEAD` separado, y los dos son `null` sin git o sin commits. `git_info` nunca lanza.
+con `HEAD` separado, y los dos son `null` sin git o sin commits. `git_info` nunca lanza. Con `--git rw` y sin foto,
+`git_info` se llama antes de lanzar el agente, no al final.
+
+## Los commits de `--git rw`
+
+`git_commits(proyecto, inicio, fin)` da los de `git log inicio..fin`, del más antiguo al más nuevo, o `None` si git no
+puede; nunca lanza. Se ejecuta en el host sobre un repositorio en el que el agente ha podido escribir, así que lleva
+`--no-show-signature` (para no ejecutar un `gpg.program` configurado) y `--no-replace-objects` (para que una
+referencia `replace` no esconda commits).
 
 ## Límites conocidos
 

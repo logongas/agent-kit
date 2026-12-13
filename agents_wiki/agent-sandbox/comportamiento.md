@@ -1,5 +1,5 @@
 ---
-description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - git de solo lectura, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
+description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
 ---
 
 # Lo medido sobre sbx, Claude y OpenCode
@@ -21,6 +21,23 @@ general (códigos de `exec`, `SIGTERM`, reglas de red) está en
 - Montar `:ro` un fichero suelto (el `.git` de un worktree) funciona y bloquea `git commit`.
 - Una carpeta de resultados dentro del proyecto montada `:ro` (`<proyecto>/out:ro`) no se puede escribir.
 - El `.git` se ve dentro de la VM: un `ls` de un subagente lo lista (visible, solo lectura).
+- **Un `:ro` anidado dentro de una carpeta con escritura solo lo impone la VM.** El usuario del agente tiene `sudo`:
+  con `sudo umount` o `sudo mount -o remount,rw` lo quita y escribe en el host. Medido en una VM real, también con el
+  `<proyecto>/.git:ro` de un `run` sin opciones. Lo que se monta `:ro` fuera de toda carpeta con escritura lo impone
+  el host y el agente no puede escribirlo.
+- **Un fichero montado `:ro` que el host reemplaza deja de estar protegido.** `git config` reescribe así
+  `.git/config`: después la VM puede escribirlo.
+- Qué se hace con esto, en [ADR-21](ADR.md#adr-21--el-solo-lectura-dentro-de-una-carpeta-con-escritura-es-una-barrera-contra-accidentes-no-de-seguridad).
+
+### `sbx exec` entrega stdout y stderr por separado
+
+Las dos salidas llegan por tuberías distintas y en el host se pierde el orden entre ellas. Para tenerlo hay que
+unirlas dentro de la VM (`sh -c 'exec "$@" 2>&1' sh …`), que es lo que hace [`exec`](implementacion/exec.md).
+
+### La identidad de git
+
+La VM no trae identidad de git, así que `git commit` falla aunque el `.git` se pueda escribir. Por eso con
+`--git rw` agent-sandbox pone en ella `user.name` y `user.email` ([la VM](implementacion/vm.md#con---git-rw)).
 
 ### Red
 
@@ -177,6 +194,42 @@ Comprobado a mano con un pty (no hay prueba automática, ver [pruebas](implement
   `thinkingTokens`), `permission_denials`, `subagent_stats`, `api_error_status`, `session_id`, `stop_reason`
   y `terminal_reason`.
 - Tras el `result` hay que cerrar stdin: `claude` sale entonces con 0.
+
+### La salida estructurada (`--json-schema`) en modo SDK
+
+Medido con Haiku, en una VM de agent-sandbox, con la orden de `claude.build_argv` más `--json-schema '<esquema>'`:
+
+- El evento `{"type":"result"}` **trae `structured_output`** (el objeto, por ejemplo `{"suma":5,"palabra":"hola"}`), y su
+  `result` es ese mismo objeto como texto JSON.
+- El agente lo entrega con una herramienta `StructuredOutput` (sale en `tools` del `init` y como un `tool_use` más en el
+  stream). No genera `control_request`.
+- **`subtype: "success"` e `is_error: false` no garantizan que haya `structured_output`.** Si el agente acaba sin llamar a
+  la herramienta, Claude le insiste con un mensaje `user` «[structured-output-enforce] You MUST call the StructuredOutput
+  tool…»; si aun así no la llama, el `result` llega con `structured_output: null`. Quien lo use tiene que mirar el campo.
+  Cómo lo pasa `run --json-schema`, en [Claude en modo SDK](implementacion/claude.md).
+
+### `/<skill> <fichero>` en modo SDK
+
+Un primer mensaje `user` `/<skill> <fichero>` por stdin **se expande igual que con `claude -p "/<skill> <fichero>"`**,
+también con un skill de `~/.claude/skills` de la VM que lleva `disable-model-invocation: true`. En los dos, la
+conversación nativa empieza con una línea `user` con `<command-name>/<skill></command-name>` y
+`<command-args><fichero></command-args>`, y otra con `isMeta` con el cuerpo del `SKILL.md` (`Base directory for this
+skill: …` y `$ARGUMENTS` ya sustituido), sin pasar por la herramienta `Skill`.
+
+### Cortar `AskUserQuestion` en modo SDK
+
+Medido con un prompt que pide usar `AskUserQuestion`, con `--json-schema`:
+
+- **Rechazarla al llegar el `control_request`** (`behavior: "deny"` con `claude.WAIT_EXPIRED_MESSAGE`): el agente
+  decide él y acaba con su `structured_output`. La pregunta rechazada **aparece en `permission_denials`** del `result`
+  (con `tool_name`, `tool_use_id` y `tool_input`), así que ese recuento incluye las preguntas rechazadas.
+- **`--disallowedTools AskUserQuestion`**: la herramienta no sale en `tools` del `init` y no llega ningún
+  `control_request`, con `permission_denials` vacío. Pero Haiku la buscó con `ToolSearch`, no decidió por su cuenta:
+  hizo la pregunta como texto, se negó a rellenar la salida y el `result` acabó con `subtype: "success"` y
+  `structured_output: null` (una sola ejecución).
+
+Por eso `--no-ask` la rechaza en el `control_request`
+([ADR-20](ADR.md#adr-20--con---no-ask-toda-pregunta-se-rechaza-y-decide-el-agente)).
 
 ### La conversación nativa de Claude
 

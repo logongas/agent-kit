@@ -1,11 +1,12 @@
 ---
-description: Formato campo a campo de la carpeta de resultados de agent-sandbox tal como la deja run hoy con Claude y con OpenCode (request.json, prompt.md, status.json con waiting_answer, progress.log, native/ de cada agente, questions/ con las preguntas y respuestas, su validación y cómo se escribe una respuesta a mano sin pisar, transcript.jsonl con sus tipos de evento (también question_not_supported), changes.patch y result.json con cuándo va a null cada campo y en qué se diferencia con OpenCode), el orden en que se escriben, la línea de progreso, el resumen final, el nombre de los sandboxes, el registro de ejecuciones de la máquina (formato de su entrada), el result.json de una ejecución huérfana o parada sin vigilante, el mensaje de busy y los códigos de salida de todas las órdenes (run, answer, status, stop, list y setup).
+description: Formato campo a campo de la carpeta de resultados de agent-sandbox tal como la dejan hoy run (con Claude y con OpenCode) y exec (request.json, prompt.md, status.json con waiting_answer, progress.log, native/ de cada agente, questions/ con las preguntas y respuestas, su validación y cómo se escribe una respuesta a mano sin pisar, transcript.jsonl con sus tipos de evento (también question_not_supported), changes.patch y result.json con cuándo va a null cada campo y en qué se diferencia con OpenCode), el orden en que se escriben, la línea de progreso, el resumen final, el nombre de los sandboxes, el registro de ejecuciones de la máquina (formato de su entrada), el result.json de una ejecución huérfana o parada sin vigilante, el mensaje de busy, la carpeta de exec (request.json, exec.log y su result.json) y los códigos de salida de todas las órdenes (run, exec, answer, status, stop, list y setup).
 ---
 
 # Contrato de la carpeta de resultados
 
 La carpeta de resultados (`--output`) es el contrato de agent-sandbox con quien lo lanza: su forma no cambia
-sin avisar, y todos sus JSON llevan `schema_version`. Esta página dice qué deja `run` en ella hoy; lo escriben
+sin avisar, y todos sus JSON llevan `schema_version`. Esta página dice qué dejan `run` y
+[`exec`](#la-carpeta-de-resultados-de-exec) en ella hoy. La de `run` la escriben
 `/agent-sandbox/lib/agent_sandbox/prepare.py` (`request.json`, `prompt.md`), `status.py` (`status.json`),
 `runner.py` (`progress.log` y `native/claude-stream.jsonl`), `opencode_runner.py` (`progress.log` y los `native/opencode-*` de los
 eventos y el servidor), `questions.py` (`questions/`), `asking.py` (`native/answerer-NNN.stderr.log`), `collect.py`
@@ -37,7 +38,7 @@ eventos y el servidor), `questions.py` (`questions/`), `asking.py` (`native/answ
 └── result.json        estado final, respuesta final y métricas
 ```
 
-`questions/` solo existe si el agente preguntó.
+`questions/` solo existe si el agente preguntó (con `--no-ask`, nunca).
 
 **Orden de escritura.** `run` escribe `native/` → `transcript.jsonl` → `changes.patch` → `result.json`: el último
 es `result.json`, así que quien lo lee (y lo espera para saber que la ejecución acabó) ya tiene todo lo demás. Cada
@@ -58,8 +59,8 @@ la recogida o la escritura no se escriben ni `transcript.jsonl` ni `changes.patc
   `request.json`.
 - Las rutas son absolutas y con los enlaces resueltos (`realpath`).
 - Lo que no se sabe vale `null`: no se omite ningún campo.
-- `--output` tiene que no existir o estar vacía; si no, `run` sale con 2 sin tocarla. Se valida todo antes de
-  crearla.
+- `--output` tiene que no existir o estar vacía; si no, `run` (y `exec`) sale con 2 sin tocarla. Se valida todo
+  antes de crearla.
 
 ## `request.json`
 
@@ -78,6 +79,12 @@ Lo pedido, validado. Se escribe antes de crear la VM.
   "timeout_s": 3600,
   "answerer": null,
   "wait_s": null,
+  "no_ask": false,
+  "git": "ro",
+  "json_schema_file": null,
+  "user_config": true,
+  "skills": [],
+  "mounts": [],
   "executor_version": "0.1.0"
 }
 ```
@@ -90,6 +97,12 @@ Lo pedido, validado. Se escribe antes de crear la VM.
   la ruta del fichero.
 - `timeout_s` y `wait_s`: enteros mayores que 0 o `null`. `answerer` (la orden de `--answerer`) y `wait_s` los
   usa el vigilante cuando el agente pregunta ([questions/](#questions)).
+- `no_ask`: `true` con `--no-ask`; entonces `answerer` y `wait_s` son `null`.
+- `git`: `"ro"` o `"rw"` (`--git`). Con `"rw"`, `project` es la raíz de un repositorio o de un worktree, o una carpeta
+  que no está en ningún repositorio.
+- `json_schema_file`: la ruta del fichero de `--json-schema` o `null`. Solo con `claude`.
+- `user_config`: `false` con `--no-user-config`. `skills`: las carpetas de `--skills`, que solo van con
+  `user_config: false`. `mounts`: las de `--mount`, sin repetir. Las dos listas, vacías si no se dieron.
 - `executor_version`: la versión de agent-sandbox (`VERSION` en `/agent-sandbox/lib/agent_sandbox/__init__.py`).
 
 ## `prompt.md`
@@ -164,6 +177,9 @@ La misma línea va a `progress.log` y a la salida estándar:
   `! Error del agente: <tipo: mensaje>` (el turno falló), `! Reintentando: …` (un reintento del proveedor) y, si la pregunta no
   se puede hacer, `! El agente no admite preguntas (<motivo>): decide él.`, `! Pregunta que OpenCode no puede hacer: …` y
   `(OpenCode ya tenía contestada la pregunta: no se repite)` (un 409).
+- Con `--no-ask`, tras la línea `AskUserQuestion: …` sale `! Pregunta rechazada (--no-ask): decide el agente.`; con
+  OpenCode, `! --no-ask: no se puede preguntar` y, la primera vez, `! El agente no admite preguntas (--no-ask: no se
+  puede preguntar): decide él.` No hay líneas `? Pregunta` ni `✓ Respuesta`.
 - Los fallos de la atención a las preguntas salen como `! …` en la misma línea de progreso: `! El answerer no ha
   contestado la pregunta 001 (<motivo>): sigue pendiente.`, `! La respuesta 001 no vale (<motivo>): se sigue
   esperando.` (un fichero de respuesta no válido, una vez por fichero), `! No se pudo escribir la respuesta 001:
@@ -172,8 +188,8 @@ La misma línea va a `progress.log` y a la salida estándar:
   escribir `NNN.question.json`: el agente recibe el `deny` de «decide tú»).
 - Lo que se enseña a la persona para contestar (la pregunta numerada, los avisos de «ya está contestada») sale por
   la terminal pero no va a `progress.log`.
-- Los avisos y los errores de agent-sandbox (la VM que se crea, un aviso de montaje) van por stderr y no están
-  en `progress.log`.
+- Los avisos y los errores de agent-sandbox (la VM que se crea, un aviso de montaje, que falta la identidad de git
+  con `--git rw`) van por stderr y no están en `progress.log`.
 
 Al acabar, por stdout salen la respuesta final del agente y el resumen:
 
@@ -320,6 +336,8 @@ apartados quedan en `questions/` y no cuentan para la numeración ni como respue
   `<etiqueta>, <texto>` con las dos cosas), o un **array** de strings en una pregunta de selección múltiple. Con `wait_expired`,
   ese mismo texto de «decide tú» va como respuesta libre de cada campo: **no hay rechazo, y el form no se cancela**
   ([ADR-13](ADR.md#adr-13--las-preguntas-de-opencode-se-contestan-siempre-y-cancelar-el-form-es-el-último-recurso)).
+- Con `--no-ask` recibe lo mismo que con `wait_expired`, al momento y sin ficheros
+  ([ADR-20](ADR.md#adr-20--con---no-ask-toda-pregunta-se-rechaza-y-decide-el-agente)).
 
 ### La orden de `--answerer`
 
@@ -355,7 +373,7 @@ cómo es la nativa de Claude, en [comportamiento](comportamiento.md#la-conversac
 | `tool_result` | `{"id", "is_error", "output"}` (`output` es el texto completo; se casa con su `tool_call` por `id`) |
 | `question` | `{"id": "001", "questions": [...]}` (lo mismo que `NNN.question.json`) |
 | `answer` | `{"id", "answered_by", "answers"}` (lo mismo que `NNN.answer.json`) |
-| `question_not_supported` | `{"questions": [...], "decision"}`: lo que el agente habría preguntado y no pudo (solo OpenCode; `decision` es lo que dijo después, o `null`) |
+| `question_not_supported` | `{"questions": [...], "decision"}`: lo que el agente habría preguntado y no pudo, también por `--no-ask` (solo OpenCode; `decision` es lo que dijo después, o `null`) |
 | `subagent_start` | `{"id", "subagent_type", "description"}` (los dos últimos, del `.meta.json` en Claude, o de la llamada al subagente en OpenCode; `null` si no se saben) |
 | `subagent_end` | `{"id"}` |
 | `error` | `{"message"}`: un error de la API que el agente dejó en la conversación (con OpenCode, `tipo: mensaje`, una sola vez) |
@@ -371,7 +389,8 @@ paró la ejecución) se queda sin `answer`. La llamada del agente a su herramien
 `tool_result` (`AskUserQuestion` en Claude, `question` en OpenCode) y no se funde con `question` y `answer`: con OpenCode el
 orden es `tool_call`, `question`, `answer`, `tool_result` (con Claude, `answer` va después del `tool_result`; el contrato no fija
 el orden entre ellos). `question_not_supported` lo anota agent-sandbox cuando un
-agente no puede preguntar (la API de forms de OpenCode no existe o no se pudo contestar): queda con el `source` de quien iba a
+agente no puede preguntar (la API de forms de OpenCode no existe, no se pudo contestar o se lanzó con `--no-ask`): queda con
+el `source` de quien iba a
 preguntar y sin `answer`.
 
 - **Vacío**: si no hubo sesión (el agente no llegó a arrancar) y la recogida de la conversación salió bien, el fichero
@@ -391,6 +410,8 @@ acabar. Cómo se sacan, en [la foto](implementacion/TEMA.md) y
   (incluidos sus cambios sin commitear: no parte de `HEAD`). Un fichero movido son un borrado y un alta.
 - Entra lo que un `git add -A` del proyecto guardaría: respeta `.gitignore` y `info/exclude`, y no entra
   `--output` si está dentro del proyecto. También vale en una carpeta sin git.
+- Con `--git rw` trae también lo que el agente commiteó (compara los ficheros, no los commits): no hay que volver a
+  aplicarlo sobre ese repositorio.
 - Sin cambios, el fichero existe y está vacío (`files_changed` 0).
 - Se escribe en **cualquier estado** si hubo foto inicial, también en `infra_error` sin VM (patch vacío,
   `files_changed` 0) y en `stopped`.
@@ -418,6 +439,11 @@ Se escribe siempre, también en `infra_error`, con lo que se sepa.
   "model_requested": "haiku",
   "models_used": ["claude-haiku-5-5"],
   "final_message": "He creado el fichero.",
+  "structured_output": null,
+  "result_subtype": "success",
+  "is_error": false,
+  "agent_duration_ms": 24000,
+  "permission_denials": 0,
   "tokens": {"input": 10, "output": 120, "cache_read": 4000, "cache_write": 8000, "reasoning": 0},
   "cost_usd": 0.0071,
   "models": {
@@ -428,12 +454,15 @@ Se escribe siempre, también en `infra_error`, con lo que se sepa.
   },
   "turns": 3,
   "subagents": 0,
+  "agent_subagents": 0,
   "tool_calls": {"Write": 1},
   "questions": 0,
   "questions_supported": true,
   "project": "/home/u/proyecto",
   "git_branch": "main",
   "git_commit": "3f26438a0c1d9e7b5a4f2c8d6e0b1a3c5d7f9e21",
+  "git_commit_end": null,
+  "commits": null,
   "files_changed": 1,
   "host": "mi-portatil",
   "executor_version": "0.1.0",
@@ -482,9 +511,17 @@ salida](#códigos-de-salida).
   `cost_usd` (`costUSD`). `cost_usd`: `total_cost_usd`. `turns`: `num_turns`. Si no llegó `result` (un
   `timeout`, un `stopped`), `tokens`, `models`, `models_used`, `cost_usd`, `turns`, `duration_api_ms` y
   `final_message` son `null`.
+- `structured_output`: el `structured_output` del `result` de Claude tal cual, lo que pide `--json-schema`.
+  agent-sandbox no lo valida contra el esquema. Es `null` si el `result` no lo trae, **aunque la ejecución acabe en
+  `completed`** ([comportamiento](comportamiento.md#la-salida-estructurada---json-schema-en-modo-sdk)), y con OpenCode.
+- `result_subtype`, `is_error`, `agent_duration_ms`, `permission_denials` y `agent_subagents`: lo que dice el propio
+  Claude en su `result` (`subtype`, `is_error`, `duration_ms`, el número de elementos de `permission_denials` y
+  `subagent_stats.spawned`). No son `duration_ms` (toda la ejecución) ni `subagents` (del transcript).
+  `permission_denials` cuenta las preguntas rechazadas con `--no-ask` o por vencer `--wait`. `null` sin `result` y
+  con OpenCode.
 - `questions`: cuántas preguntas hizo el agente (las de las que se escribió `NNN.question.json`, estén contestadas
-  o no). `questions_supported` es `true` salvo con OpenCode cuando no pudo preguntar (su API de forms no existe o no se pudo
-  contestar un form): entonces es `false`, decidió él y lo que habría preguntado está en el transcript como
+  o no). `questions_supported` es `true` salvo con OpenCode cuando no pudo preguntar (su API de forms no existe, no se pudo
+  contestar un form o se lanzó con `--no-ask` y preguntó): entonces es `false`, decidió él y lo que habría preguntado está en el transcript como
   `question_not_supported`.
 - `tool_calls` y `subagents`, del `transcript.jsonl`: `tool_calls` cuenta las llamadas por nombre de herramienta,
   también las de los subagentes y la propia llamada `Agent` que los lanza; `subagents` es el número de ficheros
@@ -494,6 +531,10 @@ salida](#códigos-de-salida).
 - `git_branch` y `git_commit`: la rama y el commit de `HEAD` **al empezar** (de la foto inicial o, si no hubo,
   de `git_info(project)`). `git_branch` es `null` con `HEAD` separado, y los dos con una carpeta sin git o sin
   commits.
+- `git_commit_end` y `commits`: solo con `--git rw`. El commit de `HEAD` al acabar y `[{"sha", "subject"}]` de
+  `git log git_commit..git_commit_end`, del más antiguo al más nuevo (`[]` sin commits nuevos; `null` si git no puede
+  decirlo). Con `--git ro`, o sin `git_commit`, los dos son `null`. Si el agente reescribió la historia, `git_commit`
+  no es antecesor de `git_commit_end`: comprobarlo es de quien lanza.
 - `files_changed`: los ficheros de `changes.patch` (`git diff --name-only -z --no-renames` contados: un fichero
   movido cuenta 2, un borrado y un alta). `null` si no hay patch.
 - `project`: el proyecto montado. `host`: el nombre de la máquina. `executor_version` y `sbx_version`: la de
@@ -543,7 +584,8 @@ resultado de una ejecución lee su `result.json`.
 - `output` y `project`: rutas reales, las mismas de `request.json`.
 - `sandbox`: el nombre de la VM, o `null` desde que `run` se apunta hasta que `Execution` genera el nombre (justo
   antes de `sbx create`).
-- `watcher`: `pid` y `pid_start` del proceso de `run` (el de `status.json`, sin `host`). Si ese proceso ya no vive,
+- `agent`: `claude`, `opencode` o `exec`.
+- `watcher`: `pid` y `pid_start` del proceso de `run` o de `exec` (el de `status.json`, sin `host`). Si ese proceso ya no vive,
   la ejecución es huérfana.
 - `started_at`: cuándo se apuntó la ejecución. **Puede diferir en uno o unos pocos segundos del `started_at` de
   `status.json` y de `result.json`**: la entrada se escribe en `claim`, antes de crear la carpeta de resultados y de
@@ -553,7 +595,7 @@ resultado de una ejecución lee su `result.json`.
 
 ## `busy` (6)
 
-Un `run` en un proyecto que otra ejecución ocupa (la misma carpeta, una que la contiene o una dentro de ella, o con
+Un `run` o un `exec` en un proyecto que otra ejecución ocupa (la misma carpeta, una que la contiene o una dentro de ella, o con
 la misma carpeta de resultados) sale con **6** sin crear nada: ni `--output`, ni VM, ni entrada. Escribe por stderr:
 
 ```
@@ -566,7 +608,7 @@ ocupan entre sí. Un error de uso (2) se da antes que `busy`. Cómo se decide, e
 ## `result.json` de una ejecución huérfana
 
 Si el vigilante de una ejecución muere sin acabarla (se cierra la terminal, se reinicia la máquina, un SIGKILL), el
-siguiente `run`, `status`, `stop` o `list` que la vea la limpia ([el registro](implementacion/registro.md#huérfanas)):
+siguiente `run`, `exec`, `status`, `stop` o `list` que la vea la limpia ([el registro](implementacion/registro.md#huérfanas)):
 borra su VM y, si su carpeta de resultados existe y **no tiene `result.json`**, escribe uno (uno que ya exista no se
 pisa) y deja el `status.json` con el estado final y `pending_question: null`. Si la carpeta no existe, no se crea.
 
@@ -579,8 +621,9 @@ El `result.json` es el de una ejecución sin agente: `status` `infra_error`, `ex
   entre los dos; `agent`, `model_requested` y `project` salen de `request.json`; `host` es el del vigilante de
   `status.json` (o esta máquina); `questions` cuenta los `NNN.question.json` que haya; `sbx_version` es la de sbx ahora;
 - a `null`: `agent_exit_code`, `duration_api_ms`, `waiting_ms`, `agent_version`, `models_used`, `final_message`,
-  `tokens`, `cost_usd`, `models`, `turns`, `subagents`, `tool_calls`, `git_branch`, `git_commit`, `files_changed` y
-  `session_id`. No hay `transcript.jsonl` ni `changes.patch`, y de `native/` solo lo que el vigilante dejó escrito.
+  `structured_output`, `result_subtype`, `is_error`, `agent_duration_ms`, `permission_denials`, `tokens`, `cost_usd`,
+  `models`, `turns`, `subagents`, `agent_subagents`, `tool_calls`, `git_branch`, `git_commit`, `git_commit_end`,
+  `commits`, `files_changed` y `session_id`. No hay `transcript.jsonl` ni `changes.patch`, y de `native/` solo lo que el vigilante dejó escrito.
 
 Un **`stop` sobre un vigilante que ya no existe o que no responde** (no hay a quién señalar, murió esperando o no
 contesta tras dos SIGTERM) limpia igual pero con **`stopped`** y `exit_code` 4, y el `status.json` final en `stopped`.
@@ -589,6 +632,81 @@ borrado su VM y se ha cerrado la ejecución sin recoger la conversación. Últim
 seguía vivo pero no respondió en 135 s, «…el vigilante (pid N) no respondió al SIGTERM en 135 s, así que se ha borrado su
 VM…». El resto de campos es como el de la huérfana ([gestion](implementacion/gestion.md#stop)).
 
+## La carpeta de resultados de `exec`
+
+La escribe `/agent-sandbox/lib/agent_sandbox/exec_cmd.py` ([`exec`](implementacion/exec.md)) con las
+[reglas comunes](#reglas-comunes) de arriba. No hay `prompt.md`, `progress.log`, `native/`, `questions/`,
+`transcript.jsonl` ni `changes.patch`.
+
+```
+<output>/
+├── request.json       lo pedido
+├── status.json        estado en vivo
+├── exec.log           stdout y stderr de la orden, juntos
+└── result.json        estado final y códigos, lo último que se escribe
+```
+
+`request.json`:
+
+```json
+{
+  "schema_version": 1,
+  "kind": "exec",
+  "requested_at": "2026-12-12T14:40:35Z",
+  "command": ["./mvnw", "test"],
+  "project": "/home/u/proyecto",
+  "output": "/home/u/resultados/v1",
+  "timeout_s": 900,
+  "git": "ro",
+  "mounts": [],
+  "executor_version": "0.1.0"
+}
+```
+
+`kind` solo está aquí: el `request.json` de `run` no lo lleva.
+
+`status.json` tiene los campos del de [`run`](#statusjson), con `agent: "exec"`; no pasa por `waiting_answer`.
+
+`exec.log` existe desde antes de crear la VM (vacío si la orden no llegó a lanzarse) y se va llenando byte a byte.
+
+`result.json`:
+
+```json
+{
+  "schema_version": 1,
+  "status": "failed",
+  "exit_code": 1,
+  "command_exit_code": 3,
+  "error": "La orden acabó con el código 3.",
+  "started_at": "2026-12-12T14:40:36Z",
+  "finished_at": "2026-12-12T14:41:02Z",
+  "duration_ms": 26000,
+  "project": "/home/u/proyecto",
+  "git_branch": "main",
+  "git_commit": "3f26438a0c1d9e7b5a4f2c8d6e0b1a3c5d7f9e21",
+  "host": "mi-portatil",
+  "executor_version": "0.1.0",
+  "sbx_version": "v0.55.0"
+}
+```
+
+| `status` | `exit_code` | Cuándo |
+|---|---|---|
+| `completed` | 0 | la orden acabó con 0 |
+| `failed` | 1 | acabó con otro código, también un 124 sin `--timeout` |
+| `timeout` | 3 | salió con 124 habiendo `--timeout`, o se pasó el límite del host |
+| `stopped` | 4 | `stop`, Ctrl+C o SIGTERM |
+| `infra_error` | 5 | falló sbx o la VM, `sbx exec` salió con 125 o lo mató una señal, o un error no previsto |
+
+- `command_exit_code`: el código de `sbx exec`, es decir, el de la orden. `null` si no se lanzó o la mató
+  agent-sandbox (parada o límite del host).
+- `git_branch` y `git_commit`: los de `HEAD` al empezar. No hay `git_commit_end` ni `commits`, tampoco con `--git rw`.
+- `finished_at` y `duration_ms`: cuando acaba la orden, antes de borrar la VM.
+- `error`: como en `run`, también con la nota de una VM que no se pudo borrar.
+
+Al acabar, por stderr sale el estado, el código de la orden y el tiempo. El de una ejecución huérfana o parada sin
+vigilante tiene los mismos campos, con `command_exit_code`, `git_branch` y `git_commit` a `null`.
+
 ## Códigos de salida
 
 | Orden | Código | Cuándo |
@@ -596,6 +714,8 @@ VM…». El resto de campos es como el de la huérfana ([gestion](implementacion
 | `run` | 0, 1, 3, 4, 5, 7 | El `exit_code` del estado final de `result.json` (tabla de [`result.json`](#resultjson)) |
 | `run` | 2 | Error de uso: no hay ejecución |
 | `run` | 6 | `busy`: otra ejecución ocupa el proyecto ([busy](#busy-6)) |
+| `exec` | 0, 1, 3, 4, 5 | El `exit_code` de su `result.json` ([`exec`](#la-carpeta-de-resultados-de-exec)) |
+| `exec` | 2, 6 | Error de uso y `busy`, como en `run` |
 | `answer` | 0 | La respuesta quedó escrita |
 | `answer` | 1 | No hay pregunta pendiente o ya estaba contestada, la ejecución ya acabó, otra vía contestó mientras tanto, Ctrl+C, la entrada se cerró o no se pudo escribir. No se escribe nada |
 | `answer`, `status`, `stop` | 2 | Argumentos mal, o `<dir>` no es una carpeta de resultados (no existe, no es carpeta, no tiene un `status.json` válido) |

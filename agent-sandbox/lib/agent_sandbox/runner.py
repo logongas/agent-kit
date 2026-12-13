@@ -265,14 +265,19 @@ class Runner:
 
     def handle_control_request(self, event):
         """Contesta un `control_request`: `AskUserQuestion` va al `Asker` (que contesta cuando llega la
-        respuesta, con `send_control_response`) y cualquier otra herramienta se permite con su entrada."""
+        respuesta, con `send_control_response`) y cualquier otra herramienta se permite con su entrada.
+        Con `--no-ask`, `AskUserQuestion` se rechaza al momento, sin pasar por el `Asker`."""
         pedido = claude.can_use_tool(event)
         request_id = event.get("request_id")
         if pedido is None:
             self.send(claude.control_error(request_id, "agent-sandbox no atiende este tipo de petición"))
             return
         request_id, nombre, entrada, tool_use_id = pedido
-        if nombre == claude.TOOL_ASK:
+        if nombre == claude.TOOL_ASK and self.ctx.no_ask:
+            # Denied here rather than with --disallowedTools: the agent reads the same text as an expired question.
+            self.say(self.question_origin(tool_use_id)[0], "! Pregunta rechazada (--no-ask): decide el agente.")
+            self.reject_question(request_id)
+        elif nombre == claude.TOOL_ASK:
             self.asker.ask(request_id, entrada, tool_use_id)
         else:
             self.send_control_response(request_id, claude.allow(entrada))
@@ -293,7 +298,8 @@ class Runner:
         threads = []
         stop = FINISHED
         try:
-            argv = claude.build_argv(self.ctx.model, remaining_timeout(self.ctx.timeout_s, self.started_monotonic))
+            argv = claude.build_argv(
+                self.ctx.model, remaining_timeout(self.ctx.timeout_s, self.started_monotonic), self.ctx.json_schema)
             self.proc = sbx.exec(self.vm.name, argv, workdir=self.ctx.project, interactive=True)
             self.set_state(status_mod.RUNNING)
             threads = [

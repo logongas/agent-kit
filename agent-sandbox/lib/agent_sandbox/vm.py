@@ -12,16 +12,30 @@ o de lo que se prepara es una `VmError`, que es una `SbxError`: quien llama la c
 `infra_error` (código 5) igual que las de `sbx.py`.
 
 Qué se monta, todo en la misma ruta que en el host (el orden es el de `sbx create`; el primero es el
-proyecto, el único con escritura):
+proyecto, el único con escritura salvo con `--git rw`):
 
 1. el proyecto;
 2. su `.git`, `:ro`. En un worktree `.git` es un fichero: ese fichero y el `git rev-parse
-   --git-common-dir` (el `.git` del repositorio principal), `:ro`;
+   --git-common-dir` (el `.git` del repositorio principal), `:ro`. Con `--git rw` las carpetas van sin `:ro`,
+   para que el agente pueda hacer commits, pero lo que el git de la máquina real ejecuta o lee como
+   configuración se vuelve a montar encima `:ro` (ver `git_rw_workspaces`: `hooks`, `config`, también los de
+   los submódulos, y el fichero `.git` de un worktree). Ese `:ro` de dentro de una carpeta con escritura solo
+   lo impone la VM: con `sudo` dentro de ella se puede quitar, y deja de valer si la máquina real reemplaza el
+   fichero durante la ejecución (un `git config`) (medido con sbx 0.55);
 3. `--output`, `:ro`, si está dentro del proyecto (el agente no puede tocar sus resultados);
 4. los destinos de los enlaces de `<proyecto>/.claude/{skills,agents}/*` y `~/.claude/{skills,agents}/*`
    que estén fuera del proyecto, `:ro`, reducidos a las carpetas mínimas (los del kit, a
    `<kit>/skills` y `<kit>/agents`);
 5. `~/.claude/skills` y `~/.claude/agents`, `:ro`, en `/home/agent/.claude/...` (ahí los busca Claude).
+
+Con `--no-user-config` no se monta nada de 4 ni de 5 ni se añade el `CLAUDE.md` de la persona. Con `--skills DIR`
+(solo con la anterior) se monta `:ro`, como `/home/agent/.claude/skills`, una carpeta temporal del host con la
+copia de las entradas de cada `DIR` (ver `compose_skills`), que `Vm.destroy` borra. Son copias y no enlaces porque
+los destinos de un enlace no se ven dentro de la VM.
+
+Cada `--mount DIR` se monta `:ro` en la misma ruta (ver `_add_mount`): no se repite lo que ya está montado de solo
+lectura, va delante de lo que contenga y los destinos de los enlaces que caen dentro de él no se montan aparte. Uno
+de dentro de una carpeta con escritura (el proyecto) solo lo impone la VM, como los `:ro` de `--git rw`.
 
 Con `--agent opencode` la VM se crea igual pero con `sbx create ... opencode ...` (`Vm.agent`): los mismos montajes, red y
 comprobaciones. OpenCode lee `~/.claude/skills` pero no `~/.claude/agents`; esos montajes se dejan igualmente (solo lectura,
@@ -41,9 +55,11 @@ llama a `destroy()`.
 import os
 import re
 import secrets as _secrets
+import shutil
 import subprocess
+import tempfile
 
-from . import sbx, template
+from . import sbx, snapshot, template
 
 # Prefijo de todos los sandboxes de agent-sandbox (los de la Software Factory no lo llevan).
 NAME_PREFIX = "agent-sandbox-"
@@ -69,6 +85,9 @@ DENIED_NETWORKS = (
     "fc00::/7", "fe80::/10", "::1/128",
     "host.docker.internal", "gateway.docker.internal", "localhost",
 )
+
+# Prefix of the host temporary folder that gathers the --skills entries.
+SKILLS_PREFIX = "agent-sandbox-skills-"
 
 # El secreto global de sbx que no puede existir, y la orden que lo quita.
 FORBIDDEN_SECRET = "github"
@@ -167,8 +186,9 @@ def _common_dir_from_file(project, dotgit):
     return gitdir
 
 
-def git_readonly_paths(project):
-    """Las rutas de git que van `:ro`: `[<proyecto>/.git]` en un repositorio normal;
+def git_paths(project):
+    """Las rutas de git que se montan (`:ro` salvo con `--git rw`, ver `git_rw_workspaces`):
+    `[<proyecto>/.git]` en un repositorio normal;
     `[<proyecto>/.git, <.git del repositorio principal>]` en un worktree (`.git` es un fichero);
     `[]` si no hay `.git`. Si el `.git` no es una carpeta y no se encuentra el del repositorio
     principal, es una `VmError`: sin él el agente podría escribir en el repositorio real."""
@@ -188,6 +208,110 @@ def git_readonly_paths(project):
             "sin montarlo de solo lectura el agente podría escribir en él." % project
         )
     return [dotgit] if comun == dotgit else [dotgit, comun]
+
+
+def git_rw_workspaces(project, warnings):
+    """The git workspaces of `--git rw`: the git folders writable and, mounted over them `:ro`, what git on the
+    host runs or reads as configuration. Returns `RUTA[:ro]` texts, parents before children.
+
+    Protected: `hooks`, `config` and `config.worktree` of the common git dir and of every submodule git dir,
+    `commondir` and `config.worktree` of every linked worktree, and the `.git` file of a worktree project. The
+    folders in between (`modules/...`, `worktrees/<n>`) are mounted too (writable) so that they are mount points:
+    otherwise they could be renamed and recreated without the `:ro` files. A missing `hooks` or `config` (and
+    `config.worktree` with `extensions.worktreeConfig`) is created empty on the host, or the agent could create it.
+
+    The guest is what enforces these `:ro`: root inside the VM can lift them, and a file replaced on the host during
+    the run (`git config` writes `config` that way) is writable again in the VM. A `commondir` created in the common
+    git dir itself is not prevented either: there is no file to mount over.
+    """
+    paths = git_paths(project)
+    if not paths:
+        return []
+    dotgit, common = paths[0], paths[-1]
+    workspaces = []
+    if os.path.islink(dotgit):
+        warnings.append("%s es un enlace: con --git rw el agente puede cambiar a dónde apunta." % dotgit)
+        workspaces.extend(paths[:-1])
+    elif os.path.isfile(dotgit):
+        workspaces.append(dotgit + ":ro")  # it says where the host reads config and hooks from
+    workspaces.append(common)
+    _protect_git_dir(common, workspaces, warnings)
+    return workspaces
+
+
+def _protect_git_dir(gitdir, workspaces, warnings):
+    """Appends to `workspaces` the protections of one repository git dir, its linked worktrees and submodules."""
+    worktree_config = _git(
+        gitdir, "config", "--file", os.path.join(gitdir, "config"), "--type=bool", "--get",
+        "extensions.worktreeConfig",
+    ) == "true"
+
+    def readonly(path, *, create=None):
+        if not os.path.lexists(path):
+            if create is None:
+                return
+            try:
+                if create == "dir":
+                    os.mkdir(path)
+                else:
+                    open(path, "a").close()
+            except OSError as e:
+                raise VmError("No se puede crear %s para montarlo de solo lectura: %s." % (path, e.strerror or e))
+        if os.path.islink(path):
+            warnings.append("%s es un enlace: con --git rw el agente puede cambiar a dónde apunta." % path)
+        workspaces.append(path + ":ro")
+
+    readonly(os.path.join(gitdir, "hooks"), create="dir")
+    readonly(os.path.join(gitdir, "config"), create="file")
+    readonly(os.path.join(gitdir, "config.worktree"), create="file" if worktree_config else None)
+
+    worktrees = os.path.join(gitdir, "worktrees")
+    if os.path.isdir(worktrees):
+        workspaces.append(worktrees)
+        for name in sorted(os.listdir(worktrees)):
+            linked = os.path.join(worktrees, name)
+            if not os.path.isdir(linked):
+                continue
+            workspaces.append(linked)
+            readonly(os.path.join(linked, "commondir"))
+            readonly(os.path.join(linked, "config.worktree"), create="file" if worktree_config else None)
+            _protect_submodules(os.path.join(linked, "modules"), workspaces, warnings)
+    _protect_submodules(os.path.join(gitdir, "modules"), workspaces, warnings)
+
+
+def _protect_submodules(folder, workspaces, warnings):
+    """A submodule name can have slashes, so the git dirs can be several folders down `modules`."""
+    if not os.path.isdir(folder) or os.path.islink(folder):
+        return
+    workspaces.append(folder)
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if not os.path.isdir(path) or os.path.islink(path):
+            continue
+        if os.path.isfile(os.path.join(path, "HEAD")):
+            workspaces.append(path)
+            _protect_git_dir(path, workspaces, warnings)
+        else:
+            _protect_submodules(path, workspaces, warnings)
+
+
+def _add_mount(workspaces, path, warnings):
+    """Adds the `--mount` folder `path` to `workspaces` (all of them `RUTA[:ro]` so far), parents before children.
+
+    Nothing is added if the closest mounted folder that holds it is already read only. A folder that `--git rw` mounts
+    writable stays writable (the same path cannot be mounted twice), with a warning.
+    """
+    mounted = [(w[:-len(":ro")], True) if w.endswith(":ro") else (w, False) for w in workspaces]
+    holders = [(folder, readonly) for folder, readonly in mounted if _inside(path, folder)]
+    if holders:
+        folder, readonly = max(holders, key=lambda holder: len(holder[0]))
+        if readonly:
+            return
+        if folder == path:
+            warnings.append("--mount %s: --git rw la monta con escritura y así se queda." % path)
+            return
+    index = next((i for i, (folder, _) in enumerate(mounted) if _inside(folder, path)), len(workspaces))
+    workspaces.insert(index, path + ":ro")
 
 
 def _link_targets(project, home, warnings):
@@ -254,11 +378,40 @@ def _kit_dir():
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 
 
-def plan_workspaces(ctx, *, home=None, kit=None):
+def compose_skills(folders, warnings):
+    """Creates a temporary host folder with a copy of every entry of `folders` (`--skills`) and returns its path.
+
+    Links are followed, so the copy is self contained: the VM would not see their targets. A broken link is skipped
+    with a warning. Raises `VmError` (leaving no folder behind) if something cannot be copied. Names repeated between
+    folders are rejected before (`prepare.validate_run`).
+    """
+    composed = tempfile.mkdtemp(prefix=SKILLS_PREFIX)
+    try:
+        os.chmod(composed, 0o755)  # mkdtemp gives 0700; the VM user has to read it
+        for folder in folders:
+            for name in sorted(os.listdir(folder)):
+                source, target = os.path.join(folder, name), os.path.join(composed, name)
+                if not os.path.exists(source):
+                    warnings.append("El enlace %s está roto: no se copia." % source)
+                elif os.path.isdir(source):
+                    shutil.copytree(source, target, ignore_dangling_symlinks=True)
+                else:
+                    shutil.copy2(source, target)
+    except OSError as e:  # shutil.Error too
+        snapshot.remove_tree(composed)
+        raise VmError("No se pueden copiar las carpetas de --skills: %s" % e)
+    except BaseException:
+        snapshot.remove_tree(composed)
+        raise
+    return composed
+
+
+def plan_workspaces(ctx, *, home=None, kit=None, skills_dir=None):
     """Calcula los workspaces de `sbx create` (ver el docstring del módulo).
 
     Devuelve `(workspaces, warnings)`: la lista de textos `RUTA[:DESTINO][:ro]` (el proyecto, el
-    primero) y los avisos para la persona (enlaces rotos, etc.). `home` y `kit` son para los tests.
+    primero) y los avisos para la persona (enlaces rotos, etc.). `home` y `kit` son para los tests;
+    `skills_dir` es la carpeta compuesta con `--skills` (`compose_skills`), si la hay.
     Lanza `VmError` si una ruta imprescindible tiene `:` (sbx no la admitiría) o no se encuentra el
     `.git` del repositorio principal.
     """
@@ -273,18 +426,34 @@ def plan_workspaces(ctx, *, home=None, kit=None):
         return ruta
 
     workspaces = [esencial(project)]
-    for ruta in git_readonly_paths(project):
-        workspaces.append(esencial(ruta) + ":ro")
+    if ctx.git == "rw":  # no credentials either way, so the agent can never push
+        for workspace in git_rw_workspaces(project, warnings):
+            esencial(workspace[:-len(":ro")] if workspace.endswith(":ro") else workspace)
+            workspaces.append(workspace)
+    else:
+        for ruta in git_paths(project):
+            workspaces.append(esencial(ruta) + ":ro")
     if ctx.output != project and _inside(ctx.output, project):
         workspaces.append(esencial(ctx.output) + ":ro")
 
-    destinos = _link_targets(project, home, warnings)
-    for ruta in reduce_mounts(destinos, project, kit, warnings):
-        if ":" in ruta:
-            warnings.append("La ruta «%s» tiene «:», que sbx no admite: no se monta." % ruta)
-            continue
-        if ruta not in workspaces and ruta + ":ro" not in workspaces:
-            workspaces.append(ruta + ":ro")
+    if ctx.user_config:
+        destinos = _link_targets(project, home, warnings)
+        for ruta in reduce_mounts(destinos, project, kit, warnings):
+            if any(_inside(ruta, folder) for folder in ctx.mounts):
+                continue  # the --mount folder already brings it
+            if ":" in ruta:
+                warnings.append("La ruta «%s» tiene «:», que sbx no admite: no se monta." % ruta)
+                continue
+            if ruta not in workspaces and ruta + ":ro" not in workspaces:
+                workspaces.append(ruta + ":ro")
+
+    for ruta in sorted(ctx.mounts):
+        _add_mount(workspaces, esencial(ruta), warnings)
+
+    if not ctx.user_config:
+        if skills_dir:
+            workspaces.append("%s:%s/.claude/skills:ro" % (esencial(skills_dir), VM_HOME))
+        return workspaces, warnings
 
     for sub in ("skills", "agents"):
         fuente = os.path.join(home, ".claude", sub)
@@ -325,6 +494,29 @@ def claude_md_addition(home=None):
     return cabecera + contenido
 
 
+def git_identity(project, environ=None):
+    """The identity git would use on the host for `project`: `({"user.name": ..., "user.email": ...}, warnings)`.
+
+    Each value comes from `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` and, without it, from `git config` read in the
+    project. A value that is not found is left out, with a warning: no identity is made up.
+    """
+    environ = os.environ if environ is None else environ
+    identity, missing = {}, []
+    for key, variable in (("user.name", "GIT_AUTHOR_NAME"), ("user.email", "GIT_AUTHOR_EMAIL")):
+        value = environ.get(variable) or _git(project, "config", "--get", key)
+        if value:
+            identity[key] = value
+        else:
+            missing.append(key)
+    warnings = []
+    if missing:
+        warnings.append(
+            "No hay %s de git para %s: no se configura en la VM y el agente no podrá hacer commits."
+            % (" ni ".join(missing), project)
+        )
+    return identity, warnings
+
+
 # --- la VM --------------------------------------------------------------------------------------
 
 
@@ -352,6 +544,7 @@ class Vm:
         self.destroy_error = None
         self._home = home
         self._kit = kit
+        self._skills_dir = None  # the composed --skills folder, while it exists
         self._touched = False  # se ha llegado a pedir algo a sbx: hay que limpiarlo
 
     @classmethod
@@ -366,7 +559,8 @@ class Vm:
     # --- crear ---
 
     def create(self):
-        """Hace las comprobaciones previas, crea la VM con sus montajes, su red y el `CLAUDE.md`.
+        """Hace las comprobaciones previas, crea la VM con sus montajes, su red, la identidad de git (con
+        `--git rw`) y el `CLAUDE.md`.
 
         Idempotente (si ya está creada, no hace nada). Si algo falla a mitad, la borra antes de
         propagar el error (también con Ctrl+C). Las comprobaciones previas, que no tocan nada, no
@@ -378,13 +572,25 @@ class Vm:
             return self
         check_secrets()
         check_template()
-        self.workspaces, self.warnings = plan_workspaces(self.ctx, home=self._home, kit=self._kit)
-        addition = claude_md_addition(self._home)
-        self._touched = True
         try:
+            skills_warnings = []
+            if self.ctx.skills:
+                self._skills_dir = compose_skills(self.ctx.skills, skills_warnings)
+            self.workspaces, planned_warnings = plan_workspaces(
+                self.ctx, home=self._home, kit=self._kit, skills_dir=self._skills_dir
+            )
+            self.warnings = skills_warnings + planned_warnings
+            identity = {}
+            if self.ctx.git == "rw":  # without it `git commit` fails in the VM
+                identity, identity_warnings = git_identity(self.ctx.project)
+                self.warnings += identity_warnings
+            addition = claude_md_addition(self._home) if self.ctx.user_config else None
+            self._touched = True
             sbx.create(self.name, self.agent, self.workspaces, template=template.REF)
             sbx.policy_allow(self.name, ALLOW_ALL)
             sbx.policy_deny(self.name, DENIED_NETWORKS)
+            for key, value in identity.items():  # no shell: the value can hold any character
+                sbx.exec_capture(self.name, ["git", "config", "--global", key, value], check=True)
             if addition is not None:
                 sbx.exec_capture(
                     self.name, ["sh", "-c", instructions_command(self.agent)], stdin=addition, check=True
@@ -409,6 +615,7 @@ class Vm:
         lo que se hace al segundo Ctrl+C, sin esperar. Lanza `VmError` si algo falla.
         """
         if self.destroyed or not self._touched:
+            self._remove_skills()
             return
         errores = []
         if clear_rules:
@@ -420,12 +627,18 @@ class Vm:
             sbx.rm(self.name)
         except sbx.SbxError as e:
             errores.append(e)
+        self._remove_skills()
         if errores:
             raise VmError(
                 "No se ha podido borrar la VM %s del todo (sbx rm --force %s a mano): %s"
                 % (self.name, self.name, "; ".join(str(e) for e in errores))
             ) from errores[0]
         self.destroyed = True
+
+    def _remove_skills(self):
+        if self._skills_dir is not None:
+            snapshot.remove_tree(self._skills_dir)
+            self._skills_dir = None
 
     # --- gestor de contexto ---
 

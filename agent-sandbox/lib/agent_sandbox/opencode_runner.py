@@ -35,6 +35,8 @@ llama a `shutdown()`, que lo para. Por eso `run()` no mata el `sbx exec` del ser
   turno entero). Un 409 (ya contestado) es un éxito silencioso. Si la respuesta falla, se reintenta y, como último recurso,
   se prueba con el texto de «decide tú»; si tampoco, `questions_supported: false` y se cancela el form (`DELETE`): termina el
   turno, pero es mejor que dejar la ejecución esperando para siempre.
+- Con `--no-ask`, el form no llega al `Asker`: queda anotado como pregunta que no se pudo hacer (`_unsupported_reply`) y
+  se contesta con el texto de «decide tú».
 - Si la API de forms no existe (404/405/501 en `GET /api/form`, que se prueba antes de crear la sesión), `questions_supported`
   es `false` y decide el agente: lo que habría preguntado (la llamada a su herramienta `question`) y lo que dijo después
   quedan como evento `question_not_supported` en `asker.events`.
@@ -413,6 +415,11 @@ class OpenCodeRunner(runner_mod.Runner):
             return
         self._forms_seen.add(form["id"])
         entrada, ref = opencode.parse_form(form)
+        if self.ctx.no_ask:
+            origen = self.question_origin(ref.session_id)[0]
+            self._unsupported_reply(ref, origen, "--no-ask: no se puede preguntar")
+            self.reject_question(ref)
+            return
         if not self.asker.questions_supported:
             origen, agente = self.question_origin(ref.session_id)
             self._note_unsupported(ref, origen, agente)
@@ -502,7 +509,8 @@ class OpenCodeRunner(runner_mod.Runner):
         self._cancel_form(form, origen)
 
     def _unsupported_reply(self, form, origen, motivo):
-        """No se ha podido dar la respuesta al form: queda anotado como una pregunta que no se pudo hacer."""
+        """No se ha podido dar la respuesta al form (o, con `--no-ask`, no se quiere preguntar): queda anotado como una
+        pregunta que no se pudo hacer."""
         self.say(origen, "! %s" % claude.one_line(motivo, 150))
         self.asker.mark_unsupported(motivo)
         self._note_unsupported(form, origen, form.session_id if origen != "main" else None)

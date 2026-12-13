@@ -15,6 +15,13 @@ EXIT_BUSY = 6
 
 PROG = "agent-sandbox.sh"
 
+# Epilog of `run --help` and `exec --help`.
+READONLY_NOTE = (
+    "Aviso: lo que se monta de solo lectura dentro de una carpeta con escritura (el .git del proyecto, sus hooks y "
+    "config con --git rw, --output o --mount dentro del proyecto) solo lo impone la VM, donde hay sudo: evita "
+    "accidentes, no a quien quiera saltárselo."
+)
+
 
 def crear_parser():
     parser = argparse.ArgumentParser(
@@ -25,7 +32,7 @@ def crear_parser():
     sub = parser.add_subparsers(dest="command", metavar="<command>", title="órdenes")
     sub.required = True
 
-    run = sub.add_parser("run", help="lanza un prompt en una VM nueva")
+    run = sub.add_parser("run", help="lanza un prompt en una VM nueva", epilog=READONLY_NOTE)
     run.add_argument("--output", metavar="<dir>", help="carpeta de resultados (debe no existir o estar vacía)")
     run.add_argument("--prompt", metavar="<text>", help="el prompt")
     run.add_argument("--prompt-file", metavar="<file>", help="fichero con el prompt")
@@ -35,6 +42,55 @@ def crear_parser():
     run.add_argument("--project", metavar="<dir>", help="carpeta que se monta (por defecto, la raíz git actual)")
     run.add_argument("--answerer", metavar="<command>", help="orden que contesta las preguntas del agente")
     run.add_argument("--wait", metavar="<seconds>", help="segundos que se espera una respuesta")
+    run.add_argument(
+        "--no-ask", action="store_true",
+        help="el agente no puede preguntar: toda pregunta se rechaza y decide él (no va con --answerer ni --wait)",
+    )
+    run.add_argument(
+        "--git", choices=["ro", "rw"], default="ro",
+        help="el .git del proyecto, de solo lectura (ro, por defecto) o con escritura (rw): el agente hace commits "
+             "a tu nombre y también puede cambiar o borrar la historia",
+    )
+    run.add_argument(
+        "--json-schema", metavar="<file>",
+        help="fichero con el esquema JSON de la salida estructurada (solo claude); va en structured_output",
+    )
+    run.add_argument(
+        "--no-user-config", action="store_true",
+        help="no monta los skills, los agentes ni el CLAUDE.md de la persona (tampoco los enlaces de .claude/ del proyecto)",
+    )
+    run.add_argument(
+        "--skills", action="append", metavar="<dir>",
+        help="carpeta de skills que el agente ve en ~/.claude/skills; se puede repetir y exige --no-user-config. Se "
+             "copian sus entradas: dos con el mismo nombre son un error",
+    )
+    run.add_argument(
+        "--mount", action="append", metavar="<dir>",
+        help="carpeta que el agente ve de solo lectura, en la misma ruta; se puede repetir",
+    )
+
+    exe = sub.add_parser(
+        "exec", help="ejecuta una orden (sin agente) en una VM nueva", epilog=READONLY_NOTE,
+        usage="%(prog)s --output <dir> [--project <dir>] [--timeout <seconds>] [--git ro|rw] [--mount <dir>]... "
+              "-- <orden> [<arg>...]",
+        description="Ejecuta en una VM nueva la orden que va detrás de «--» (obligatorio), en la carpeta del proyecto "
+                    "y sin los skills, los agentes ni el CLAUDE.md de la persona. Su salida va a la terminal y a "
+                    "<output>/exec.log. Lo que cambie en el proyecto se queda (no hay changes.patch). Sale con 0 si la "
+                    "orden acaba con 0, 1 si acaba con otro código, 2 si el uso es incorrecto, 3 por --timeout, 4 si se "
+                    "para, 5 si falla la infraestructura y 6 si el proyecto está ocupado.",
+    )
+    exe.add_argument("--output", metavar="<dir>", help="carpeta de resultados (debe no existir o estar vacía)")
+    exe.add_argument("--project", metavar="<dir>", help="carpeta que se monta (por defecto, la raíz git actual)")
+    exe.add_argument("--timeout", metavar="<seconds>", help="límite de tiempo, en segundos")
+    exe.add_argument(
+        "--git", choices=["ro", "rw"], default="ro",
+        help="el .git del proyecto, de solo lectura (ro, por defecto) o con escritura (rw): la orden puede hacer "
+             "commits y también cambiar o borrar la historia",
+    )
+    exe.add_argument(
+        "--mount", action="append", metavar="<dir>",
+        help="carpeta que la orden ve de solo lectura, en la misma ruta; se puede repetir",
+    )
 
     answer = sub.add_parser("answer", help="contesta la pregunta pendiente de una ejecución")
     answer.add_argument("dir", metavar="<dir>", help="carpeta de resultados de la ejecución")
@@ -85,6 +141,12 @@ def _list(args):
     return listing.cmd_list(args)
 
 
+def _exec(args):
+    from . import exec_cmd
+
+    return exec_cmd.cmd_exec(args)
+
+
 def cmd_run(args):
     """`run`: valida, se apunta en el registro, crea la carpeta de resultados y lanza la ejecución.
 
@@ -107,11 +169,18 @@ def cmd_run(args):
 
 
 # Órdenes ya implementadas: nombre -> función(args) que devuelve el código de salida.
-COMANDOS = {"run": cmd_run, "answer": _answer, "status": _status, "stop": _stop, "list": _list, "setup": _setup}
+COMANDOS = {"run": cmd_run, "exec": _exec, "answer": _answer, "status": _status, "stop": _stop, "list": _list, "setup": _setup}
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    orden = []
+    if argv[:1] == ["exec"] and "--" in argv:
+        # Split by hand: argparse treats a second «--», which belongs to the command, differently in each version.
+        corte = argv.index("--")
+        argv, orden = argv[:corte], argv[corte + 1:]
     args = crear_parser().parse_args(argv)
+    args.orden = orden
     funcion = COMANDOS.get(args.command)
     if funcion is None:
         return no_hecha(args.command)

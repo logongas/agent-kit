@@ -148,6 +148,11 @@ class ClaudeTest(unittest.TestCase):
         self.assertEqual(argv[:6], ["env", "-u", "GH_TOKEN", "timeout", "90", "claude"])
         self.assertEqual(argv[-2:], ["--model", "haiku"])
 
+    def test_argv_con_json_schema(self):
+        esquema = '{\n  "type": "object"\n}\n'
+        argv = claude.build_argv(json_schema=esquema)
+        self.assertEqual(argv, claude.build_argv() + ["--json-schema", esquema])
+
     def test_mensajes_de_stdin(self):
         linea = claude.user_message("hola ñ")
         self.assertTrue(linea.endswith("\n"))

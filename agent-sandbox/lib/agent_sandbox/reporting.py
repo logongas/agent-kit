@@ -20,7 +20,8 @@ Sigue este orden:
   transcurrido) y el pid del vigilante. Si espera una respuesta (`waiting_answer`), la pregunta pendiente tal
   como la enseña `answer` (`human.render_header` y `human.render_question`, sin pedir respuesta) y cómo contestarla.
 - Acabada: el resumen de `result.json` (`result.format_summary`: estado, coste, tiempo y modelo) más el código de
-  salida, los ficheros cambiados y el error si lo hay, y luego agente, proyecto, carpeta, sandbox y cuándo empezó
+  salida, los ficheros cambiados y el error si lo hay (de un `exec`, el código de la orden en vez de coste, modelo y
+  ficheros), y luego agente, proyecto, carpeta, sandbox y cuándo empezó
   y acabó. Una ejecución acabada sin `result.json` (o con uno roto) se enseña con lo que diga `status.json` y un
   aviso (stderr).
 
@@ -217,14 +218,17 @@ def status_run(output, *, stdout=None, stderr=None, now=None):
 
 
 def _finished_lines(output, st, entry, result, state, now):
+    is_exec = result is not None and "command_exit_code" in result
     if result is not None:
-        lineas = result_mod.format_summary(result).split("\n")
+        resumen = result_mod.format_exec_summary if is_exec else result_mod.format_summary
+        lineas = resumen(result).split("\n")
     else:
         lineas = ["Estado: %s" % state]
     lineas.append("Código de salida: %d" % _exit_code(result, state))
     if result is not None:
-        files = result.get("files_changed")
-        lineas.append("Ficheros cambiados: %s" % (files if isinstance(files, int) else "?"))
+        if not is_exec:
+            files = result.get("files_changed")
+            lineas.append("Ficheros cambiados: %s" % (files if isinstance(files, int) else "?"))
         error = _text(result.get("error"))
         if error:
             lineas.append("Error: %s" % error)

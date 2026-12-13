@@ -30,6 +30,9 @@ da en su `result`: `final_message`, `turns` (los mensajes del asistente, subagen
 incluye a los subagentes, pero sí el título que se genera al final). Sin conversación (no se pudo recoger), los de la sesión
 principal tal como los dio la API.
 
+`exec` (una orden sin agente, `exec_cmd.py`) usa los mismos estados y códigos, con su propio `classify_exec`,
+`build_exec_result` (sin campos de agente) y `format_exec_summary`.
+
 Lo que no se sabe va a `null`: el contrato no omite campos. Sin `usage` o `modelUsage` (un timeout sin
 `result`), `tokens` o `models` son `null`; un campo suelto que falta dentro de ellos, también.
 """
@@ -162,6 +165,21 @@ def _tokens(input_, output, cache_read, cache_write, reasoning):
     }
 
 
+def claude_result_fields(result):
+    """`(permission_denials, agent_duration_ms, result_subtype, is_error, agent_subagents)` del `result` de Claude
+    (`None` donde no se sabe): las denegaciones se cuentan y los subagentes son `subagent_stats.spawned`."""
+    denegaciones = result.get("permission_denials")
+    subtipo, es_error = result.get("subtype"), result.get("is_error")
+    stats = result.get("subagent_stats")
+    return (
+        len(denegaciones) if isinstance(denegaciones, list) else None,
+        _int(result.get("duration_ms")),
+        subtipo if isinstance(subtipo, str) else None,
+        es_error if isinstance(es_error, bool) else None,
+        _int(stats.get("spawned")) if isinstance(stats, dict) else None,
+    )
+
+
 def tokens_from_usage(usage):
     """`tokens` del contrato desde el `usage` del `result` (o `None` si no hay): `reasoning` sale de
     `output_tokens_details.thinking_tokens`."""
@@ -250,7 +268,7 @@ def build_result(
     ctx, *, estado, error, outcome=None, started_at, finished_at, duration_ms,
     agent_version=None, sbx_version=None, host=None, subagents=None, tool_calls=None, git_branch=None,
     git_commit=None, files_changed=None, session_id=None, questions=0, waiting_ms=0, questions_supported=True,
-    conversation=None,
+    conversation=None, git_commit_end=None, commits=None,
 ):
     """El `result.json` como dict, con los campos en el orden del contrato (`schema_version` primero lo
     pone `output.dump_json`). Lo que no se sabe va a `null`. Los campos de la conversación y de la foto
@@ -258,7 +276,13 @@ def build_result(
     da quien llama y valen `null` si no se dan. `session_id` es el del agente (`outcome`) o, si no llegó,
     el que se da (el de la conversación recogida). `questions` (las preguntas que hizo el agente) y `waiting_ms`
     (el tiempo con alguna sin contestar) los da `asking.Asker`, y `questions_supported` (si el agente podía preguntar; solo
-    OpenCode puede decir que no). `conversation` (solo OpenCode): la `opencode_native.Conversation` recogida, de donde salen
+    OpenCode puede decir que no). `git_commit_end` y `commits` (el `HEAD` al acabar y los commits desde `git_commit`) solo se
+    dan con `--git rw`. `structured_output` es el del `result` de Claude tal cual (sin validarlo contra el esquema de
+    `--json-schema`: eso lo hace quien llama) y vale `null` si no lo trae, aunque la ejecución acabe bien, y con OpenCode.
+    `permission_denials`, `agent_duration_ms`, `result_subtype`, `is_error` y `agent_subagents` salen también del `result`
+    de Claude (ver `claude_result_fields`): son lo que dice el propio Claude, distinto de `duration_ms` (toda la
+    ejecución) y de `subagents` (del transcript). Sin `result` y con OpenCode valen `null`.
+    `conversation` (solo OpenCode): la `opencode_native.Conversation` recogida, de donde salen
     `final_message`, `turns`, `duration_api_ms`, `models` y la suma de `tokens` y `cost_usd` (ver el docstring del módulo)."""
     resultado = outcome.result if outcome is not None else None
     resultado = resultado or {}
@@ -266,6 +290,7 @@ def build_result(
     modelos = models_from_usage(resultado.get("modelUsage"))
     tokens, coste = tokens_from_usage(resultado.get("usage")), _number(resultado.get("total_cost_usd"))
     texto_final, turnos, duracion = texto, _int(resultado.get("num_turns")), _int(resultado.get("duration_api_ms"))
+    denegaciones, duracion_agente, subtipo, es_error, subagentes_agente = claude_result_fields(resultado)
     if outcome is not None and outcome.opencode is not None:
         tokens, coste, modelos = opencode_metrics(outcome.opencode.get("session"), conversation)
         texto_final, turnos, duracion = opencode_conversation_numbers(conversation)
@@ -284,23 +309,92 @@ def build_result(
         "model_requested": ctx.model,
         "models_used": list(modelos) if modelos is not None else None,
         "final_message": texto_final if isinstance(texto_final, str) else None,
+        "structured_output": resultado.get("structured_output"),
+        "result_subtype": subtipo,
+        "is_error": es_error,
+        "agent_duration_ms": duracion_agente,
+        "permission_denials": denegaciones,
         "tokens": tokens,
         "cost_usd": coste,
         "models": modelos,
         "turns": turnos,
         "subagents": subagents,
+        "agent_subagents": subagentes_agente,
         "tool_calls": tool_calls,
         "questions": questions,
         "questions_supported": questions_supported,
         "project": ctx.project,
         "git_branch": git_branch,
         "git_commit": git_commit,
+        "git_commit_end": git_commit_end,
+        "commits": commits,
         "files_changed": files_changed,
         "host": host or socket.gethostname(),
         "executor_version": VERSION,
         "sbx_version": sbx_version,
         "session_id": (outcome.session_id if outcome is not None else None) or session_id,
     }
+
+
+# --- exec -----------------------------------------------------------------------------------------
+
+
+def classify_exec(
+    command_exit_code, *, exception=None, stopped=None, host_timeout=False, timeout_s=None, host_limit_s=None,
+):
+    """`(estado, error)` of an `exec`: the code of `sbx exec` (`None` if the command was not launched or was killed),
+    the exception that cut it, what asked to stop it (`stopped`, a signal name) and whether the host limit passed.
+    124 is the `timeout` inside the VM only with `--timeout`: without it, it is a code of the command."""
+    if exception is not None:
+        return status_mod.INFRA_ERROR, _describe_exception(exception)
+    if stopped is not None:
+        return status_mod.STOPPED, "Parado (%s)." % stopped
+    if host_timeout:
+        limite = "%d s" % host_limit_s if host_limit_s else "el del host"
+        return status_mod.TIMEOUT, "Se pasó el límite del host (%s): se mató la orden." % limite
+    if command_exit_code == 0:
+        return status_mod.COMPLETED, None
+    if command_exit_code == CODE_TIMEOUT and timeout_s:
+        return status_mod.TIMEOUT, "La orden pasó --timeout (%d s)." % timeout_s
+    if command_exit_code == CODE_NOT_LAUNCHED:
+        return status_mod.INFRA_ERROR, "sbx no pudo lanzar la orden (código 125)."
+    if command_exit_code is None:
+        return status_mod.INFRA_ERROR, "La ejecución no llegó a lanzar la orden."
+    if command_exit_code < 0:
+        return status_mod.INFRA_ERROR, "A sbx exec lo mató la señal %d: no se sabe cómo acabó la orden." % -command_exit_code
+    return status_mod.FAILED, "La orden acabó con el código %d." % command_exit_code
+
+
+def build_exec_result(
+    ctx, *, estado, error, command_exit_code=None, started_at, finished_at, duration_ms, git_branch=None,
+    git_commit=None, sbx_version=None, host=None,
+):
+    """The `result.json` of an `exec` as a dict, with the fields in the order of the contract. No agent fields."""
+    return {
+        "status": estado,
+        "exit_code": status_mod.EXIT_CODES[estado],
+        "command_exit_code": command_exit_code,
+        "error": error,
+        "started_at": started_at,
+        "finished_at": finished_at,
+        "duration_ms": duration_ms,
+        "project": ctx.project,
+        "git_branch": git_branch,
+        "git_commit": git_commit,
+        "host": host or socket.gethostname(),
+        "executor_version": VERSION,
+        "sbx_version": sbx_version,
+    }
+
+
+def format_exec_summary(data):
+    """The summary of an `exec` (state, code of the command, time) in lines of text, for the terminal."""
+    codigo = data.get("command_exit_code")
+    return "\n".join([
+        "Estado: %s" % data["status"],
+        "Código de la orden: %s" % (codigo if codigo is not None else "?"),
+        "Tiempo: %s" % format_duration(data.get("duration_ms")),
+    ])
 
 
 def write_result(ctx, data):

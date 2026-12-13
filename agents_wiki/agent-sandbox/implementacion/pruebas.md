@@ -1,5 +1,5 @@
 ---
-description: Cómo se prueba agent-sandbox - unitarios con unittest, el sbx y el docker falsos (con su claude falso), test_signals con señales de verdad, test_snapshot con el git real del host, test_artifacts, las pruebas de las preguntas (test_questions, test_asking y test_answering, con un claude falso que pregunta, scripts de python como answerer y una terminal falsa), las del registro y la gestión de ejecuciones (test_registry con procesos run de verdad, test_reporting, test_stopping con vigilantes falsos que contestan al SIGTERM como se quiera y test_listing, con un XDG_STATE_HOME temporal y fakesbx.descendants y kill_pids para limpiar lo que deja un SIGKILL), el run y el secret set --help del sbx falso para el login de setup, el OpenCode falso (tests/fakes/opencode_fake.py, con su servidor, su curl y sus eventos) y las pruebas de OpenCode (test_opencode, test_opencode_asking y test_opencode_result), las de setup (test_setup, con el login, los restos y la plantilla con y sin terminal) y las del instalador con agent-sandbox (AplicacionesTest y ConfigKitTest de bin/tests/test_agent_kit_install.py, con Base.en_maquina), lo que tarda cada suite, los datos de ejemplo de tests/data (cuatro conversaciones nativas de Claude y seis de OpenCode, saneadas o hechas a mano con su forma) y las pruebas de integración con sbx de verdad (AGENT_SANDBOX_IT=1), también las de las preguntas con opciones inventadas, las de list, status, stop, busy y la ejecución huérfana con un registro propio y las de OpenCode con un modelo gratis (qué cubren y qué no).
+description: Cómo se prueba agent-sandbox - unitarios con unittest, el sbx y el docker falsos (con su claude falso), test_signals con señales de verdad, test_exec, las pruebas de las opciones de run (--git rw, --no-user-config, --skills, --mount, --no-ask y --json-schema), test_snapshot con el git real del host, test_artifacts, las pruebas de las preguntas (test_questions, test_asking y test_answering, con un claude falso que pregunta, scripts de python como answerer y una terminal falsa), las del registro y la gestión de ejecuciones (test_registry con procesos run de verdad, test_reporting, test_stopping con vigilantes falsos que contestan al SIGTERM como se quiera y test_listing, con un XDG_STATE_HOME temporal y fakesbx.descendants y kill_pids para limpiar lo que deja un SIGKILL), el run y el secret set --help del sbx falso para el login de setup, el OpenCode falso (tests/fakes/opencode_fake.py, con su servidor, su curl y sus eventos) y las pruebas de OpenCode (test_opencode, test_opencode_asking y test_opencode_result), las de setup (test_setup, con el login, los restos y la plantilla con y sin terminal) y las del instalador con agent-sandbox (AplicacionesTest y ConfigKitTest de bin/tests/test_agent_kit_install.py, con Base.en_maquina), lo que tarda cada suite, los datos de ejemplo de tests/data (cuatro conversaciones nativas de Claude y seis de OpenCode, saneadas o hechas a mano con su forma) y las pruebas de integración con sbx de verdad (AGENT_SANDBOX_IT=1), también las de las preguntas con opciones inventadas, las de list, status, stop, busy y la ejecución huérfana con un registro propio y las de OpenCode con un modelo gratis (qué cubren y qué no).
 ---
 
 # Cómo se prueba
@@ -58,6 +58,16 @@ no usan el de verdad:
 - `test_signals.py` lanza `python -m agent_sandbox run` en un subproceso con el sbx falso y le manda SIGINT y
   SIGTERM de verdad: con el agente a medias, en la recogida, creando la VM y borrándola, y con la foto inicial o
   el patch final a medias (para eso pone en el `PATH` un `git` que se duerme en una subórden).
+- `test_exec.py` prueba [`exec`](exec.md) con el sbx falso: cada código de salida (0, 1, 3 por el `timeout` de dentro
+  y por el límite del host, un 124 sin `--timeout`, 5 y 6), los errores de uso, la orden tal cual aunque lleve más
+  guiones, los montajes (sin nada de la persona, con `--mount` y `--git rw`) y, con un `exec` en un subproceso,
+  `status`, `list`, `stop`, SIGINT y la ejecución huérfana.
+- Las opciones de `run` se prueban en el test de lo que tocan: `test_prepare.py` (validación y `request.json`),
+  `test_vm.py` (los montajes de `--git rw`, también con submódulos y worktrees, `--no-user-config`, `--skills`,
+  `--mount` y la identidad de git, con `GIT_CONFIG_GLOBAL` propio para no leer la de quien lanza los tests),
+  `test_runner.py` (el argv con `--json-schema`), `test_asking.py` y `test_opencode_asking.py` (`--no-ask`),
+  `test_result.py` (`structured_output` y los campos del `result` de Claude) y `test_artifacts.py` (`git_commit_end`,
+  `commits` y que las firmas configuradas en el repositorio no ejecuten nada).
 - `test_snapshot.py` (la foto y `changes.patch`) no usa el sbx falso: usa el **git real del host** con
   repositorios de juguete en una carpeta temporal, con `HOME` y `XDG_STATE_HOME` propios (nunca toca el estado de
   la persona), y se salta si no hay git. Cubre los cambios sin commitear del principio, un fichero nuevo, uno
@@ -179,6 +189,8 @@ hija): `opencode_herramientas` y `opencode_subagente_real` salen de ejecuciones 
 misma forma (la cuota, porque no se pudo provocar una real).
 
 ## Integración (`tests/it/`)
+
+No cubren `exec`, `--git rw`, `--no-user-config`, `--skills`, `--mount`, `--no-ask` ni `--json-schema`.
 
 Con sbx de verdad y Claude Haiku (las de OpenCode, con un modelo gratis): cada prueba cuesta unos céntimos (las de preguntas, 18-25 s y unos 0,006 USD cada una). Solo corren con
 `AGENT_SANDBOX_IT=1`; sin ella se saltan. `tests/it/` no es un paquete, así que el `discover` de `tests/` no la

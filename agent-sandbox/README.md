@@ -3,31 +3,62 @@
 Lanza un prompt a Claude Code u OpenCode para que trabaje solo, con todos los
 permisos, en una VM de sbx que protege el ordenador, y deja en una carpeta de
 resultados las métricas, la conversación completa y lo que cambió. Python 3.10+,
-solo biblioteca estándar.
+solo biblioteca estándar. También ejecuta una orden sin agente en una VM igual (`exec`).
 
 Cómo se usa, para quien usa el kit, está en [`AGENT-SANDBOX.md`](../AGENT-SANDBOX.md). Cómo está
 hecho por dentro, lo medido de sbx, Claude y OpenCode y el porqué de cada decisión, en
 `agents_wiki/agent-sandbox/` (el formato de la carpeta de resultados, en `contrato.md`).
 
 Todo funciona: las órdenes `run` (con Claude y con OpenCode: progreso, conversación, `changes.patch`,
-preguntas, `result.json`), `answer`, `status`, `stop`, `list` y `setup`. La instalación va por el
+preguntas, `result.json`), `exec`, `answer`, `status`, `stop`, `list` y `setup`. La instalación va por el
 instalador del kit: `agent-kit-install.sh --con-agent-sandbox` enlaza `agent-sandbox.sh` en `~/.local/bin`
 (solo Linux x86_64; no se guarda en `agents.config.json`).
 
-Cada `run` se apunta en un registro de la máquina (`${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/`) y,
-si ya hay otro en el mismo proyecto, sale con 6 (`busy`). Salida de `run`: 0 `completed`, 1 `failed`,
-2 error de uso, 3 `timeout`, 4 `stopped`, 5 `infra_error`, 6 `busy`, 7 `quota_exhausted`.
+Cada `run` y cada `exec` se apunta en un registro de la máquina (`${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/`)
+y, si ya hay otro en el mismo proyecto, sale con 6 (`busy`). Salida de `run`: 0 `completed`, 1 `failed`,
+2 error de uso, 3 `timeout`, 4 `stopped`, 5 `infra_error`, 6 `busy`, 7 `quota_exhausted`. La de `exec` es la misma
+sin el 7: 0 si la orden acaba con 0 y 1 si acaba con otro código.
 
 ## Cómo se lanza (desde el kit)
 
 ```bash
 <kit>/agent-sandbox/agent-sandbox.sh --help
 <kit>/agent-sandbox/agent-sandbox.sh run --output <dir> --prompt "..."
+<kit>/agent-sandbox/agent-sandbox.sh exec --output <dir> -- <orden> [<arg>...]
 ```
 
 `agent-sandbox.sh` busca `python3` o `python` con versión 3.10 o posterior
 (si no, error y código 5) y lanza `python -m agent_sandbox` con `lib/` en
 `PYTHONPATH`. Se puede lanzar desde un enlace.
+
+## Las opciones de `run` para quien lo llama desde un programa
+
+Sin ellas, `run` monta el `.git` de solo lectura y lo que la persona tiene en `~/.claude`. El detalle de cada una
+está en [`AGENT-SANDBOX.md`](../AGENT-SANDBOX.md) y en `run --help`.
+
+| Opción | Qué hace |
+|---|---|
+| `--git ro\|rw` | Con `rw` el agente hace commits, con la identidad de git de la persona. `result.json` gana `git_commit_end` y `commits`. |
+| `--json-schema <fichero>` | Salida estructurada en `structured_output` (solo Claude; no se valida). |
+| `--no-ask` | Toda pregunta se rechaza y decide el agente. No va con `--answerer` ni `--wait`. |
+| `--no-user-config` | No monta nada de la persona (skills, agentes, `CLAUDE.md`) ni los enlaces de `.claude/` que apunten fuera del proyecto. |
+| `--skills <dir>` | Repetible; exige `--no-user-config`. Copia las entradas en `~/.claude/skills` de la VM: nombres repetidos, también de ficheros sueltos, son un error. |
+| `--mount <dir>` | Repetible. Monta la carpeta de solo lectura en la misma ruta. |
+
+`exec --output <dir> [--project <dir>] [--timeout <s>] [--git ro|rw] [--mount <dir>]... -- <orden>` ejecuta la
+orden en la carpeta del proyecto, sin skills de la persona, y deja `request.json`, `status.json`, `exec.log` y
+`result.json`. El `--` es obligatorio.
+
+> **Cuidado con `--git rw`:** el agente puede cambiar la historia (cambiar de rama, reescribir o borrar commits y
+> ramas), no solo añadir commits.
+>
+> **El solo lectura no siempre lo impone la máquina.** Un montaje `:ro` dentro de una carpeta con escritura (el
+> `.git` del proyecto, sus `hooks` y `config` con `--git rw`, `--output` o `--mount` dentro del proyecto) solo lo
+> impone la VM, y el agente tiene `sudo` en ella: puede quitarlo y escribir en el host. Además, sin `sudo`, los
+> ficheros `.git` de los submódulos en el árbol de trabajo no se protegen (con y sin `--git rw`) y sirven para
+> redirigir el git del host; y con `--git rw` un `.git/config` reescrito por el host durante la ejecución vuelve a
+> ser escribible y un `.git/commondir` nuevo no se puede proteger. Es una barrera contra accidentes, no contra un
+> agente que quiera saltársela. Lo que está fuera de toda carpeta con escritura sí lo impone el host.
 
 ## La plantilla
 
@@ -86,6 +117,7 @@ lib/agent_sandbox/     paquete Python (cli.py: subórdenes y opciones; sbx.py: c
                        listing.py: la orden list y los restos de sandboxes;
                        result.py: estado final y result.json; execution.py: una ejecución de
                        punta a punta (foto, VM, agente, recogida, transcript, patch, estado y resumen);
-                       registry.py: el registro de ejecuciones de la máquina, busy y huérfanas)
+                       registry.py: el registro de ejecuciones de la máquina, busy y huérfanas;
+                       exec_cmd.py: la orden exec)
 lib/template/          Dockerfile: la plantilla de la VM
 ```

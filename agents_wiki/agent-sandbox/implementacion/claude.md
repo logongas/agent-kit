@@ -1,5 +1,5 @@
 ---
-description: Cómo se lanza Claude en modo SDK por sbx exec -i (la orden de claude.build_argv) y qué hace el Runner que lo vigila - prompt por stdin, hilos de lectura, native/claude-stream.jsonl, línea de progreso, AskUserQuestion delegada al Asker, cierre de stdin tras el result, matar el grupo y el RunOutcome - y qué pone el Runner a disposición de otro agente (question_origin, deliver_answer, reject_question, shutdown), que redefine OpenCodeRunner.
+description: Cómo se lanza Claude en modo SDK por sbx exec -i (la orden de claude.build_argv, con --json-schema) y qué hace el Runner que lo vigila - prompt por stdin, hilos de lectura, native/claude-stream.jsonl, línea de progreso, AskUserQuestion delegada al Asker o rechazada con --no-ask, cierre de stdin tras el result, matar el grupo y el RunOutcome - qué toma result.json del result de Claude y qué pone el Runner a disposición de otro agente (question_origin, deliver_answer, reject_question, shutdown), que redefine OpenCodeRunner.
 ---
 
 # Claude en modo SDK
@@ -8,8 +8,11 @@ description: Cómo se lanza Claude en modo SDK por sbx exec -i (la orden de clau
 
 ```
 env -u GH_TOKEN [timeout <s>] claude -p --input-format stream-json --output-format stream-json --verbose
-    --permission-prompt-tool stdio --dangerously-skip-permissions [--model M]
+    --permission-prompt-tool stdio --dangerously-skip-permissions [--model M] [--json-schema ESQUEMA]
 ```
+
+`ESQUEMA` es el **texto** del fichero de `--json-schema`, que `validate_run` lee y comprueba que es JSON; a la VM no
+llega ningún fichero.
 
 El porqué del modo SDK está en el [ADR-03](../ADR.md#adr-03--las-preguntas-de-claude-van-en-modo-sdk-desde-el-host), y lo
 que emite, en [comportamiento](../comportamiento.md#el-stream-json). `runner.Runner` lo vigila:
@@ -21,7 +24,10 @@ que emite, en [comportamiento](../comportamiento.md#el-stream-json). `runner.Run
   (`claude.ProgressFormatter`; formato en [contrato](../contrato.md#progresslog-y-la-terminal)). El stderr va a
   `native/claude-stderr.log` y su cola de 50 líneas se guarda para los mensajes de error. Un evento que no se
   puede interpretar no rompe la ejecución: se anota en el progreso.
-- Un `control_request` `can_use_tool` de `AskUserQuestion` **no se contesta en el momento**: se le pasa al `Asker`
+- Con `--no-ask`, un `control_request` de `AskUserQuestion` se rechaza al momento (`reject_question`, con la línea
+  `! Pregunta rechazada (--no-ask): decide el agente.`) sin pasar por el `Asker`
+  ([ADR-20](../ADR.md#adr-20--con---no-ask-toda-pregunta-se-rechaza-y-decide-el-agente)). Sin esa opción,
+  un `control_request` `can_use_tool` de `AskUserQuestion` **no se contesta en el momento**: se le pasa al `Asker`
   (`Runner.asker`, [quién contesta](contestar.md)), que deja la pregunta esperando y manda la respuesta a Claude por
   stdin (`Runner.send_control_response`) cuando llega: la de la persona, la del `--answerer` o un fichero
   ([preguntas](preguntas.md)) o, si vence `--wait` o la pregunta no se puede atender, un `deny` con el mensaje «Nadie ha
@@ -36,6 +42,14 @@ que emite, en [comportamiento](../comportamiento.md#el-stream-json). `runner.Run
 - `run()` devuelve un `RunOutcome` (por qué se dejó de vigilar: `finished`, `stopped` o `host_timeout`, el
   `result`, el código de `sbx exec`, el evento `init`, de donde salen la versión del agente y el `session_id`) y
   nunca borra la VM.
+
+## Lo que sale del `result`
+
+Además de los números y la respuesta final, `result.build_result` copia `structured_output` tal cual, sin validarlo
+contra el esquema (lo hace quien lanza; puede ser `null` aunque el `subtype` sea `success`,
+[comportamiento](../comportamiento.md#la-salida-estructurada---json-schema-en-modo-sdk)), y `claude_result_fields` saca
+`permission_denials`, `agent_duration_ms`, `result_subtype`, `is_error` y `agent_subagents`
+([contrato](../contrato.md#resultjson)).
 
 ## Lo que es de cada agente
 

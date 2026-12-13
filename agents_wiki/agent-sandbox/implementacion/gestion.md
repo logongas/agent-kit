@@ -37,7 +37,8 @@ acabado con ese estado. Uno ilegible o no válido se avisa por stderr y se ense�
   `Para contestar: agent-sandbox.sh answer <dir>`.
 - **Acabada**: el resumen de `result.json` (`result.format_summary`: estado, coste, tiempo y modelo), más el código de
   salida, los ficheros cambiados y el `error` si lo hay, y después agente, proyecto, carpeta, sandbox, cuándo empezó
-  y cuándo acabó.
+  y cuándo acabó. De un [`exec`](exec.md) (se reconoce porque su `result.json` tiene `command_exit_code`), el código
+  de la orden en vez del coste y el modelo, y sin ficheros cambiados. En `status` y en `list` su agente es `exec`.
 
 **Código de salida**: `0` si está en marcha o esperando; el `exit_code` de la ejecución si ha acabado (el del
 `result.json`, o el de su estado en `status.json` si no se puede leer, o 5 si no se conoce); `5` también si era

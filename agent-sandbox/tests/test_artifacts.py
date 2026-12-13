@@ -181,6 +181,76 @@ class ResultadoCompletoTest(Base):
 
 
 @unittest.skipUnless(HAY_GIT, "hace falta git")
+class GitRwTest(Base):
+    """`git_commit_end` and `commits` of `result.json` (`--git rw`)."""
+
+    def commit(self, subject):
+        git(self.proyecto, "commit", "-q", "--allow-empty", "-m", subject)
+        return git(self.proyecto, "rev-parse", "HEAD")
+
+    def run_committing(self, subjects, *extra):
+        """A run whose agent makes one commit per subject (the fake claude cannot run git by itself)."""
+        self.agente()
+        real_run = runner.Runner.run
+        shas = []
+
+        def run(this):
+            outcome = real_run(this)
+            shas.extend(self.commit(s) for s in subjects)
+            return outcome
+
+        with unittest.mock.patch.object(runner.Runner, "run", run):
+            self.assertEqual(self.lanzar(*extra), 0, self.stderr)
+        return shas
+
+    def check(self, start, end, commits):
+        r = self.resultado()
+        self.assertEqual((r["git_commit"], r["git_commit_end"], r["commits"]), (start, end, commits))
+
+    def test_rw_gives_the_final_commit_and_the_commits_in_order(self):
+        start = self.repo()
+        first, second = self.run_committing(["primero", "segundo: con \u00f1"], "--git", "rw")
+        self.check(start, second, [{"sha": first, "subject": "primero"}, {"sha": second, "subject": "segundo: con \u00f1"}])
+
+    def test_rw_without_commits(self):
+        start = self.repo()
+        self.run_committing([], "--git", "rw")
+        self.check(start, start, [])
+
+    def test_ro_gives_null_even_if_head_moved(self):
+        start = self.repo()
+        self.run_committing(["de la persona"])
+        self.check(start, None, None)
+
+    def test_rw_without_a_git_repository_gives_null(self):
+        self.run_committing([], "--git", "rw")
+        self.check(None, None, None)
+
+    def test_rw_without_snapshot_keeps_the_starting_commit(self):
+        start = self.repo()
+        with unittest.mock.patch.object(snapshot.Snapshot, "take_initial", side_effect=snapshot.SnapshotError("no")):
+            [sha] = self.run_committing(["uno mas"], "--git", "rw")
+        self.check(start, sha, [{"sha": sha, "subject": "uno mas"}])
+
+    def test_signature_display_in_the_repository_config_runs_nothing(self):
+        self.repo()
+        mark = os.path.join(self.root, "executed")
+        program = escribir(self.root, "gpg", "#!/bin/sh\ntouch %s\n" % mark)
+        os.chmod(program, 0o755)
+        git(self.proyecto, "config", "log.showSignature", "true")
+        git(self.proyecto, "config", "gpg.program", program)
+        tree = git(self.proyecto, "rev-parse", "HEAD^{tree}")
+        start = git(self.proyecto, "rev-parse", "HEAD")
+        signed = "tree %s\nparent %s\nauthor t <t@t> 0 +0000\ncommitter t <t@t> 0 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----\n\nfirmado\n" % (tree, start)
+        sha = subprocess.run(
+            ["git", "hash-object", "-t", "commit", "-w", "--stdin"], cwd=self.proyecto, input=signed,
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        self.assertEqual(snapshot.git_commits(self.proyecto, start, sha), [{"sha": sha, "subject": "firmado"}])
+        self.assertFalse(os.path.exists(mark))
+
+
+@unittest.skipUnless(HAY_GIT, "hace falta git")
 class EnCualquierEstadoTest(Base):
     """`changes.patch` sale con cualquier estado (si hubo foto) y la foto se borra siempre."""
 

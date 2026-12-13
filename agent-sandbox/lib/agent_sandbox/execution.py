@@ -29,7 +29,8 @@ El flujo (`execute`), con la VM borrada siempre al final (`finally`):
 fases anteriores: `tool_calls` y `subagents` del transcript (`null` si no se pudo leer la conversación; sin
 sesión pero con la recogida bien hecha, `{}` y `0`), `git_branch`, `git_commit` y `files_changed` de la foto
 (`git_info(project)` si no hubo foto, `files_changed` `null` sin patch), y `session_id` del agente o, si no
-llegó, el de la conversación recogida.
+llegó, el de la conversación recogida. Con `--git rw`, además, `git_commit_end` (`HEAD` al acabar) y `commits`
+(`_git_end`); si no hubo foto, `git_branch` y `git_commit` se leen entonces antes de lanzar el agente.
 
 Registro de la máquina (`registry.py`): `cmd_run` se apunta antes de crear `--output` (`registry.claim`) y le da
 la entrada (`claim`) a la ejecución, que le dice el nombre de la VM al construirse y la quita al acabar
@@ -122,7 +123,86 @@ def parse_version(text):
     return partes[0] if partes else None
 
 
-class Execution:
+class SignalGuard:
+    """What `run` (`Execution`) and `exec` (`exec_cmd.ExecRun`) share: the SIGINT and SIGTERM handlers, the
+    windows where a signal can cut what is being done and the guaranteed deletion of the VM.
+
+    Who inherits it has `vm`, `notes`, `phase`, `signals`, `stop_pending`, `abort_collect`, `_interruptible`
+    and its own `_on_signal(signum, frame)`.
+    """
+
+    @contextlib.contextmanager
+    def _signal_handlers(self):
+        """Instala los manejadores de SIGINT y SIGTERM y los deja como estaban al salir. Solo se puede
+        en el hilo principal: en otro (tests, otros programas) no se instalan y un Ctrl+C sigue siendo
+        un `KeyboardInterrupt` normal, que `execute()` también trata."""
+        if threading.current_thread() is not threading.main_thread():
+            yield
+            return
+        previos = {}
+        try:
+            for senal in STOP_SIGNALS:
+                previos[senal] = signal.signal(senal, self._on_signal)
+            yield
+        finally:
+            for senal, anterior in previos.items():
+                signal.signal(senal, anterior)
+
+    @contextlib.contextmanager
+    def _window(self):
+        """Una ventana donde una señal puede cortar lo que se está haciendo (lanza `StopRequested` desde
+        el manejador). Fuera de ella, el manejador solo apunta lo que ha pasado."""
+        self._interruptible = True
+        try:
+            yield
+        finally:
+            self._interruptible = False
+
+    def _tell(self, text):
+        """Un aviso desde el manejador. Sin buffers de Python (`os.write`): un manejador puede cortar
+        justo un `print` del hilo principal y no puede esperar a su cerrojo."""
+        try:
+            os.write(2, (text + "\n").encode("utf-8", "replace"))
+        except OSError:
+            pass
+
+    def _raise_if_stop_pending(self):
+        if self.stop_pending:
+            raise StopRequested(self.stop_pending)
+
+    def _destroy_vm(self):
+        """Borra la VM. Si no se puede, **no cambia el estado** (la ejecución ya acabó): se anota en
+        `notes` y se avisa, para que la persona la borre a mano.
+
+        Normalmente quita las reglas y la borra. Si una señal lo corta (o ya se pidió saltarse la
+        recogida), borra directo (`clear_rules=False`) y esa vez no se deja interrumpir."""
+        self.phase = DESTROY
+        fast = self.abort_collect
+        if not fast:
+            try:
+                with self._window():
+                    self._destroy_once()
+            except KeyboardInterrupt:
+                fast = True
+        if fast and not self.vm.destroyed:
+            try:
+                self._destroy_once(clear_rules=False)
+            except KeyboardInterrupt:  # sin manejadores (otro hilo): no hay nada más que hacer
+                pass
+        if self.vm.destroy_error is not None:
+            print("Aviso: %s" % self.vm.destroy_error, file=sys.stderr)
+            self.notes.append("No se pudo borrar la VM: %s" % self.vm.destroy_error)
+
+    def _destroy_once(self, clear_rules=True):
+        try:
+            self.vm.destroy(clear_rules=clear_rules)
+            if self.vm.destroyed:
+                self.vm.destroy_error = None  # un borrado anterior falló, pero este sí ha podido
+        except vm_mod.VmError as e:
+            self.vm.destroy_error = e
+
+
+class Execution(SignalGuard):
     """Una ejecución de `run` (ver el docstring del módulo).
 
     - `ctx`: el `RunContext` (ya con `--output` creada).
@@ -248,41 +328,6 @@ class Execution:
 
     # --- señales ------------------------------------------------------------------------------------
 
-    @contextlib.contextmanager
-    def _signal_handlers(self):
-        """Instala los manejadores de SIGINT y SIGTERM y los deja como estaban al salir. Solo se puede
-        en el hilo principal: en otro (tests, otros programas) no se instalan y un Ctrl+C sigue siendo
-        un `KeyboardInterrupt` normal, que `execute()` también trata."""
-        if threading.current_thread() is not threading.main_thread():
-            yield
-            return
-        previos = {}
-        try:
-            for senal in STOP_SIGNALS:
-                previos[senal] = signal.signal(senal, self._on_signal)
-            yield
-        finally:
-            for senal, anterior in previos.items():
-                signal.signal(senal, anterior)
-
-    @contextlib.contextmanager
-    def _window(self):
-        """Una ventana donde una señal puede cortar lo que se está haciendo (lanza `StopRequested` desde
-        el manejador). Fuera de ella, el manejador solo apunta lo que ha pasado."""
-        self._interruptible = True
-        try:
-            yield
-        finally:
-            self._interruptible = False
-
-    def _tell(self, text):
-        """Un aviso desde el manejador. Sin buffers de Python (`os.write`): un manejador puede cortar
-        justo un `print` del hilo principal y no puede esperar a su cerrojo."""
-        try:
-            os.write(2, (text + "\n").encode("utf-8", "replace"))
-        except OSError:
-            pass
-
     def _on_signal(self, signum, frame):
         """El manejador de SIGINT y SIGTERM (ver el docstring del módulo). No bloquea ni hace nada largo."""
         try:
@@ -321,41 +366,6 @@ class Execution:
         else:
             self._tell("Acabando, un momento (%s)..." % name)
 
-    def _raise_if_stop_pending(self):
-        if self.stop_pending:
-            raise StopRequested(self.stop_pending)
-
-    def _destroy_vm(self):
-        """Borra la VM. Si no se puede, **no cambia el estado** (la ejecución ya acabó): se anota en
-        `notes` y se avisa, para que la persona la borre a mano.
-
-        Normalmente quita las reglas y la borra. Si una señal lo corta (o ya se pidió saltarse la
-        recogida), borra directo (`clear_rules=False`) y esa vez no se deja interrumpir."""
-        self.phase = DESTROY
-        fast = self.abort_collect
-        if not fast:
-            try:
-                with self._window():
-                    self._destroy_once()
-            except KeyboardInterrupt:
-                fast = True
-        if fast and not self.vm.destroyed:
-            try:
-                self._destroy_once(clear_rules=False)
-            except KeyboardInterrupt:  # sin manejadores (otro hilo): no hay nada más que hacer
-                pass
-        if self.vm.destroy_error is not None:
-            print("Aviso: %s" % self.vm.destroy_error, file=sys.stderr)
-            self.notes.append("No se pudo borrar la VM: %s" % self.vm.destroy_error)
-
-    def _destroy_once(self, clear_rules=True):
-        try:
-            self.vm.destroy(clear_rules=clear_rules)
-            if self.vm.destroyed:
-                self.vm.destroy_error = None  # un borrado anterior falló, pero este sí ha podido
-        except vm_mod.VmError as e:
-            self.vm.destroy_error = e
-
     # --- la foto, el transcript y el patch ----------------------------------------------------------
 
     def _take_snapshot(self):
@@ -365,6 +375,8 @@ class Execution:
             self.snap = snapshot_mod.Snapshot.take_initial(self.ctx)
         except snapshot_mod.SnapshotError as e:
             self._warn("No se sacó la foto inicial del proyecto, así que no habrá changes.patch: %s" % e)
+            if self.ctx.git == "rw":
+                self._git_info()  # now, not in finish(): the agent may move HEAD
         else:
             self.git_branch, self.git_commit, self.git_known = self.snap.git_branch, self.snap.git_commit, True
 
@@ -552,6 +564,7 @@ class Execution:
         except Exception:
             sbx_version = None
         branch, commit = self._git_info()
+        commit_end, commits = self._git_end(commit)
         self.result = result_mod.build_result(
             self.ctx, estado=estado, error=error, outcome=self.outcome, started_at=self.started_at,
             finished_at=self.finished_at, duration_ms=self.duration_ms, agent_version=self.agent_version,
@@ -560,7 +573,7 @@ class Execution:
             session_id=self.session_id_found, questions=self.asker.count if self.asker is not None else 0,
             waiting_ms=self.asker.waiting_ms if self.asker is not None else 0,
             questions_supported=self.asker.questions_supported if self.asker is not None else True,
-            conversation=conversacion,
+            conversation=conversacion, git_commit_end=commit_end, commits=commits,
         )
         codigo = self.result["exit_code"]
         try:
@@ -586,6 +599,16 @@ class Execution:
             self.git_branch, self.git_commit = snapshot_mod.git_info(self.ctx.project)
             self.git_known = True
         return self.git_branch, self.git_commit
+
+    def _git_end(self, start):
+        """`(git_commit_end, commits)` of a `--git rw` run that started at `start`: `HEAD` now and the commits
+        made since. `(None, None)` with `--git ro` or without a starting commit."""
+        if self.ctx.git != "rw" or start is None:
+            return None, None
+        end = snapshot_mod.git_info(self.ctx.project).commit
+        if end is None:
+            return None, None
+        return end, snapshot_mod.git_commits(self.ctx.project, start, end)
 
     def show_summary(self):
         """Enseña la respuesta final (stdout) y el resumen; el error, si lo hay, por stderr."""

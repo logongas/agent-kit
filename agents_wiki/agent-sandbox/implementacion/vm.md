@@ -1,5 +1,5 @@
 ---
-description: El cliente de sbx (toda orden con --no-input, stdin en /dev/null, sesión propia, SbxError, rm idempotente) y la VM de una ejecución - comprobaciones previas, creación, los montajes (proyecto, .git de solo lectura, --output, skills y agentes), la red, el CLAUDE.md (o el AGENTS.md de OpenCode), GH_TOKEN, el borrado, qué cambia con OpenCode (sbx create con el agente opencode) y lo que la VM no protege.
+description: El cliente de sbx (toda orden con --no-input, stdin en /dev/null, sesión propia, SbxError, rm idempotente) y la VM de una ejecución - comprobaciones previas, creación, los montajes (proyecto, git de solo lectura o, con --git rw, con escritura y sus hooks y config protegidos, --output, enlaces a skills y agentes, --mount, y los skills de la persona o los de --skills), qué quita --no-user-config, la identidad de git, la red, el CLAUDE.md (o el AGENTS.md de OpenCode), GH_TOKEN, el borrado, qué cambia con OpenCode (sbx create con el agente opencode) y lo que la VM no protege.
 ---
 
 # La VM y el cliente de sbx
@@ -26,7 +26,7 @@ la orden `sbx secret rm github --force`) y tiene que estar la plantilla (si no, 
 fallos son `infra_error`.
 
 **Creación**: `sbx create --name <n> --skills off --pull never --no-progress -t docker.io/library/agent-sandbox:latest
-claude <workspaces…>`, después las reglas de red y, si hace falta, el `CLAUDE.md`. Si algo falla a mitad (también
+claude <workspaces…>`, después las reglas de red, con `--git rw` la identidad de git y, si hace falta, el `CLAUDE.md`. Si algo falla a mitad (también
 con Ctrl+C), borra lo creado antes de propagar el error.
 
 **Con `--agent opencode`** la VM se crea igual con `sbx create … opencode <workspaces…>` (`Vm.agent`, que sale de `ctx.agent`):
@@ -36,37 +36,87 @@ montajes de `~/.claude/agents` se dejan aunque OpenCode no los lea (solo lee `~/
 cuestan nada. Lo que cambia es el `CLAUDE.md` de la persona (más abajo).
 
 **Montajes.** Todos en la misma ruta que en el host salvo los de `/home/agent`. El orden es el de `sbx create`; el
-primero es el único con escritura:
+primero es el proyecto, con escritura, y lo demás va `:ro` salvo con `--git rw`:
 
 1. el proyecto;
 2. su `.git`, `:ro`. En un worktree (`.git` es un fichero) ese fichero y el `.git` del repositorio principal
-   (`git rev-parse --git-common-dir`), los dos `:ro` ([ADR-02](../ADR.md#adr-02--el-git-del-agente-es-de-solo-lectura-y-lo-impone-la-vm)).
-   Sin `.git`, no se monta nada;
-3. `--output`, `:ro`, si está dentro del proyecto: el agente no puede tocar sus resultados;
+   (`git rev-parse --git-common-dir`), los dos `:ro`
+   ([ADR-02](../ADR.md#adr-02--el-git-del-agente-es-de-solo-lectura-salvo-que-se-pida-otra-cosa)). Sin `.git`, no se
+   monta nada. Con `--git rw`, [de otra forma](#con---git-rw);
+3. `--output`, `:ro`, si está dentro del proyecto, para que el agente no toque sus resultados;
 4. los destinos (con `realpath`) de los enlaces de `<proyecto>/.claude/{skills,agents}/*` y
    `~/.claude/{skills,agents}/*` que estén fuera del proyecto, `:ro`. Se reducen a las carpetas mínimas: lo que
    está en el kit va como `<kit>/skills` y `<kit>/agents`; no se monta lo que ya está dentro del proyecto ni
    una carpeta dentro de otra ya montada ni una que contenga al proyecto (se avisa). Un enlace roto se salta
    con un aviso;
-5. `~/.claude/skills` y `~/.claude/agents` en `/home/agent/.claude/skills` y `/home/agent/.claude/agents`, `:ro`,
+5. las carpetas de [`--mount`](#--mount), `:ro`;
+6. `~/.claude/skills` y `~/.claude/agents` en `/home/agent/.claude/skills` y `/home/agent/.claude/agents`, `:ro`,
    que es donde los busca Claude.
 
-Una ruta con `:` (que sbx no admite en un workspace) es un error si es el proyecto, su `.git` o `--output`; en los
-demás montajes se salta con un aviso.
+Con `--no-user-config` no hay 4 ni 6 (ver [más abajo](#--no-user-config-y---skills)).
+
+Una ruta con `:` (que sbx no admite en un workspace) es un error si es el proyecto, su `.git`, `--output`, una carpeta
+de `--mount` o la de `--skills`; en los demás montajes se salta con un aviso.
+
+### Con `--git rw`
+
+`git_rw_workspaces` monta con escritura el `.git` (en un worktree, el común) y encima, `:ro`, lo que el git del host
+ejecuta o lee como configuración
+([ADR-17](../ADR.md#adr-17----git-rw-deja-que-el-agente-haga-commits-con-los-hooks-y-la-configuración-de-git-protegidos)):
+
+- `hooks`, `config` y `config.worktree` del git común y del de cada submódulo (`modules/…`, a cualquier profundidad);
+- `commondir` y `config.worktree` de cada worktree (`worktrees/<nombre>`);
+- el fichero `.git`, si el proyecto es un worktree.
+
+Las carpetas intermedias (`modules/…`, `worktrees/<nombre>`) también se montan, con escritura, para que sean puntos
+de montaje: si no, el agente podría renombrarlas y rehacerlas sin los ficheros `:ro`. Un `hooks` o un `config` que no
+exista (y `config.worktree` con `extensions.worktreeConfig`) se crea vacío **en el host**, o el agente podría crearlo.
+Si `.git` o alguna de esas rutas es un enlace, se avisa: el agente puede cambiar a dónde apunta.
+
+Con `--git rw`, además, `git_identity` toma `user.name` y `user.email` de `GIT_AUTHOR_NAME` y `GIT_AUTHOR_EMAIL` o, si
+no están, de `git config` en el proyecto, y los pone en la VM con `git config --global` por `sbx exec`, sin shell (el
+valor puede llevar cualquier carácter). El que falte no se configura y se avisa de que el agente no podrá hacer
+commits.
+
+### `--mount`
+
+`_add_mount` añade cada carpeta delante de lo que contenga. No la repite si la carpeta montada más cercana que la
+contiene ya es `:ro`; si `--git rw` ya monta esa misma ruta con escritura, se queda así y se avisa. Los destinos de
+enlaces (punto 4) que caen dentro de un `--mount` no se montan aparte.
+
+### `--no-user-config` y `--skills`
+
+Con `--no-user-config` no se monta nada de la persona ni los destinos de los enlaces del proyecto (un enlace de
+`.claude/` que apunte fuera del proyecto queda roto en la VM) ni se le añade su `CLAUDE.md`
+([ADR-19](../ADR.md#adr-19----skills-y---no-user-config-dan-una-vm-sin-nada-de-la-persona)).
+
+Con `--skills`, `compose_skills` crea en la carpeta temporal del host `agent-sandbox-skills-*` (con permisos 0755, para
+que la lea el usuario de la VM) una copia de las entradas de cada `DIR`, siguiendo los enlaces (uno roto se salta con
+un aviso), y se monta `:ro` como `/home/agent/.claude/skills`. `destroy()` la borra, también si la creación falla. Si
+algo no se puede copiar, `infra_error`. La limpieza de una ejecución huérfana no la conoce (usa `Vm.adopt`), así que
+si el vigilante muere se queda en el temporal del host.
+
+### Qué impone el host
+
+Lo montado `:ro` fuera de toda carpeta con escritura lo impone el host. Lo montado `:ro` **dentro** de una (el `.git`
+del proyecto, los `hooks` y `config` de `--git rw`, `--output` o `--mount` dentro del proyecto) solo lo impone la VM,
+y con `sudo` en ella se quita
+([ADR-21](../ADR.md#adr-21--el-solo-lectura-dentro-de-una-carpeta-con-escritura-es-una-barrera-contra-accidentes-no-de-seguridad)).
 
 **Red.** `policy allow network --sandbox <n> "**"` y `policy deny network` de la red local y los alias del host
 ([ADR-04](../ADR.md#adr-04--la-red-es-todo-internet-menos-la-red-local-con-deny-por-sandbox)).
 
-**`CLAUDE.md`.** Si el `~/.claude/CLAUDE.md` del host existe y no está vacío, se añade, con un comentario que dice
+**`CLAUDE.md`.** Salvo con `--no-user-config`, si el `~/.claude/CLAUDE.md` del host existe y no está vacío, se añade, con un comentario que dice
 de dónde viene, al final del `/home/agent/.claude/CLAUDE.md` de la VM, que es el del kit de sbx, con las
 instrucciones del sandbox. Se copia, no se monta, para no taparlo: el agente ve los dos y lo que cambie se pierde con
 la VM. Con OpenCode, que no tiene `~/.claude/CLAUDE.md`, va al final de `/home/agent/.config/opencode/AGENTS.md`, donde carga las
 instrucciones del kit de sbx, con la misma cabecera de comentario (`vm.instructions_command`).
 
-**`GH_TOKEN`.** No se toca en la VM: se quita al lanzar el agente (`env -u GH_TOKEN`, también delante de `opencode serve`).
+**`GH_TOKEN`.** No se toca en la VM: se quita al lanzar el agente (`env -u GH_TOKEN`, también delante de `opencode serve`)
+o la orden de `exec`.
 
-**Borrado.** `destroy()` quita las reglas de red del sandbox (`policy rm`, como la Software Factory) y hace `rm
---force`; es idempotente y, si falla, se puede repetir. `Vm.adopt(nombre)` da la `Vm` de un sandbox que ya existe
+**Borrado.** `destroy()` quita las reglas de red del sandbox (`policy rm`, como la Software Factory), hace `rm
+--force` y borra la carpeta de `--skills`; es idempotente y, si falla, se puede repetir. `Vm.adopt(nombre)` da la `Vm` de un sandbox que ya existe
 (sin `ctx`), solo para `destroy()`: lo usa la limpieza de una ejecución huérfana ([registro](registro.md#cómo-se-limpia)),
 que solo borra nombres con el prefijo `agent-sandbox-`. Con `clear_rules=False` va directo al `rm`, que borra
 también las reglas (lo que se hace con la segunda señal).

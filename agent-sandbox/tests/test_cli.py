@@ -10,7 +10,7 @@ import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 from agent_sandbox import VERSION, cli
 
 LANZADOR = os.path.join(_path.RAIZ, "agent-sandbox.sh")
-ORDENES = ["run", "answer", "status", "stop", "list", "setup"]
+ORDENES = ["run", "exec", "answer", "status", "stop", "list", "setup"]
 
 
 class VersionTest(unittest.TestCase):

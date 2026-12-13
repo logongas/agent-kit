@@ -1,5 +1,5 @@
 ---
-description: La clase Execution y el flujo de estados de un run con Claude o con OpenCode (foto inicial, VM, agente, recogida, borrado de la VM, transcript y patch, result.json), qué cambia con OpenCode (otro vigilante, el servidor vivo hasta shutdown() tras recoger por la API, la conversación y el error de la sesión para result.json), cómo se clasifica el estado final, la recogida de la conversación de Claude con la extracción segura del tar, la entrada del registro de la máquina (claim) que apunta el nombre de la VM y se quita al acabar, y qué hace cada fase (create, run, collect, destroy, artifacts, finish) ante la primera y la segunda señal (Ctrl+C o SIGTERM, que es lo que manda stop).
+description: La clase Execution (y su base SignalGuard, que comparte con exec) y el flujo de estados de un run con Claude o con OpenCode (foto inicial, VM, agente, recogida, borrado de la VM, transcript y patch, result.json), qué cambia con OpenCode (otro vigilante, el servidor vivo hasta shutdown() tras recoger por la API, la conversación y el error de la sesión para result.json), cómo se clasifica el estado final, la recogida de la conversación de Claude con la extracción segura del tar, la entrada del registro de la máquina (claim) que apunta el nombre de la VM y se quita al acabar, y qué hace cada fase (create, run, collect, destroy, artifacts, finish) ante la primera y la segunda señal (Ctrl+C o SIGTERM, que es lo que manda stop).
 ---
 
 # La clase `Execution`
@@ -8,6 +8,10 @@ description: La clase Execution y el flujo de estados de un run con Claude o con
 `--output` creada y la ejecución apuntada en el registro de la máquina ([registro](registro.md)). `claim` es la
 entrada del registro (`registry.Claim`) y es opcional (sin ella, las pruebas y quien use `Execution` solo no se
 apuntan).
+
+**`SignalGuard`.** Es la base de `Execution` y de la ejecución de [`exec`](exec.md): instala los manejadores de SIGINT
+y SIGTERM, da las ventanas donde una señal puede cortar lo que se hace y borra la VM pase lo que pase. Cada una pone
+su propio `_on_signal`.
 
 **El registro.** El constructor genera el nombre de la VM y se lo dice a la entrada (`claim.set_sandbox(vm.name)`)
 antes de crear nada en sbx, así que una VM que existe siempre está en el registro y, si el vigilante muere, quien
@@ -21,7 +25,8 @@ Flujo de `execute()`:
 
 1. `status.json` pasa a `running`.
 2. **La foto inicial del proyecto** ([foto](foto.md)), antes de crear la VM y dentro de la misma ventana
-   interrumpible que la creación. Si falla, la ejecución sigue **sin patch**: se avisa y se anota en `error`.
+   interrumpible que la creación. Si falla, la ejecución sigue **sin patch**: se avisa y se anota en `error`; con
+   `--git rw`, además, la rama y el commit de partida se leen en ese momento, porque el agente puede mover `HEAD`.
 3. Se crea la VM.
 4. El vigilante lanza al agente y lo vigila: el `Runner` ([Claude en modo SDK](claude.md)) o, con `--agent opencode`, el
    `OpenCodeRunner` ([OpenCode](opencode.md)); `_new_runner` elige. Si el agente pregunta, el vigilante se queda esperando la
@@ -51,7 +56,8 @@ El orden en la carpeta de resultados es, por tanto, `native/` → `transcript.js
 
 De lo que dejan los pasos anteriores, `result.json` toma `tool_calls` y `subagents` del transcript, `git_branch`,
 `git_commit` y `files_changed` de la foto, `questions`, `questions_supported` y `waiting_ms` del `Asker` (0, `true` y 0 si no
-hubo `Runner`), y `session_id` del agente o, si no llegó, el de la conversación recogida. Cuándo cada uno vale `null`, en
+hubo `Runner`), y `session_id` del agente o, si no llegó, el de la conversación recogida. Con `--git rw`, `_git_end`
+añade `git_commit_end` (`HEAD` al acabar) y `commits` ([foto](foto.md#los-commits-de---git-rw)). Cuándo cada uno vale `null`, en
 [contrato](../contrato.md#resultjson).
 
 ## Con OpenCode

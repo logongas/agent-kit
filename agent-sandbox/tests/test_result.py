@@ -23,8 +23,11 @@ CLAUDE = "claude -p"
 CAMPOS = [
     "schema_version", "status", "exit_code", "agent_exit_code", "error", "started_at", "finished_at",
     "duration_ms", "duration_api_ms", "waiting_ms", "agent", "agent_version", "model_requested",
-    "models_used", "final_message", "tokens", "cost_usd", "models", "turns", "subagents", "tool_calls",
-    "questions", "questions_supported", "project", "git_branch", "git_commit", "files_changed", "host",
+    "models_used", "final_message", "structured_output",
+    "result_subtype", "is_error", "agent_duration_ms", "permission_denials",
+    "tokens", "cost_usd", "models", "turns", "subagents", "agent_subagents", "tool_calls",
+    "questions", "questions_supported", "project", "git_branch", "git_commit", "git_commit_end",
+    "commits", "files_changed", "host",
     "executor_version", "sbx_version", "session_id",
 ]
 CONVERSACION = {"-proyecto/1e7d7157.jsonl": '{"type":"user"}\n', "-proyecto/1e7d7157/subagents/agent-a1.jsonl": "{}\n"}
@@ -318,6 +321,38 @@ class MetricasTest(unittest.TestCase):
         )
         self.assertEqual(list(lleno), list(vacio))  # el mismo orden de campos
 
+    def test_campos_del_result_de_claude(self):
+        ctx = prepare.RunContext(
+            output="/o", project="/p", prompt=b"x", prompt_source="argument", prompt_file=None, agent="claude",
+            model=None, timeout_s=None, answerer=None, wait_s=None, requested_at="2026-12-12T14:40:35Z",
+        )
+        datos = dict(estado="completed", error=None, started_at="a", finished_at="b", duration_ms=9000)
+        campos = ("result_subtype", "is_error", "agent_duration_ms", "permission_denials", "agent_subagents")
+
+        def sacados(**kwargs):
+            r = result_mod.build_result(ctx, **datos, **kwargs)
+            return tuple(r[c] for c in campos)
+
+        lleno = outcome(result=res(
+            subtype="success", is_error=False, duration_ms=1500,
+            permission_denials=[{"tool_name": "Bash"}, {"tool_name": "Write"}],
+            subagent_stats={"spawned": 3, "completed": 2},
+        ))
+        self.assertEqual(sacados(outcome=lleno, subagents=1), ("success", False, 1500, 2, 3))
+        r = result_mod.build_result(ctx, **datos, outcome=lleno, subagents=1)
+        self.assertEqual((r["duration_ms"], r["subagents"]), (9000, 1))  # ours, not Claude's
+
+        # Zero and empty are known values, not null.
+        vacio = outcome(result={"subtype": "error_max_turns", "is_error": True, "duration_ms": 0,
+                                "permission_denials": [], "subagent_stats": {"spawned": 0}})
+        self.assertEqual(sacados(outcome=vacio), ("error_max_turns", True, 0, 0, 0))
+
+        nulos = (None,) * len(campos)
+        self.assertEqual(sacados(), nulos)
+        self.assertEqual(sacados(outcome=outcome(result=None)), nulos)
+        self.assertEqual(sacados(outcome=outcome(result={"permission_denials": None, "subagent_stats": None})), nulos)
+        self.assertEqual(sacados(outcome=outcome(opencode={"outcome": "succeeded", "session": None})), nulos)
+
     def test_duraciones(self):
         textos = [result_mod.format_duration(ms) for ms in (None, 400, 45000, 187000, 3720000)]
         self.assertEqual(textos, ["?", "0 s", "45 s", "3 min 07 s", "1 h 02 min"])
@@ -372,6 +407,10 @@ class CompletedTest(RunBase):
         self.assertEqual((r["agent"], r["agent_version"], r["model_requested"]), ("claude", "2.1.346", "haiku"))
         self.assertEqual(r["models_used"], ["haiku"])
         self.assertEqual(r["final_message"], "Hay un fichero.")
+        self.assertIsNone(r["structured_output"])  # no --json-schema, and the `result` does not carry it
+        self.assertEqual((r["result_subtype"], r["is_error"], r["permission_denials"]), ("success", False, 0))
+        self.assertIsInstance(r["agent_duration_ms"], int)
+        self.assertIsNone(r["agent_subagents"])  # the `result` does not carry `subagent_stats`
         self.assertEqual(r["tokens"], {"input": 10, "output": 40, "cache_read": 30, "cache_write": 20, "reasoning": 5})
         self.assertEqual(r["cost_usd"], 0.01)
         self.assertEqual(r["models"]["haiku"], {
@@ -386,6 +425,18 @@ class CompletedTest(RunBase):
         self.assertEqual((r["tool_calls"], r["subagents"]), ({}, 1))
         self.assertTrue(os.path.isfile(self.res("changes.patch")))
         self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
+
+    def test_structured_output_del_result_con_json_schema(self):
+        esquema = os.path.join(self.root, "esquema.json")
+        with open(esquema, "w", encoding="utf-8") as f:
+            f.write('{"type": "object"}')
+        self.fake.clear_exec()
+        self.fake.projects_tar(CONVERSACION)
+        self.fake.claude(match=CLAUDE, steps=[], result={"structured_output": {"suma": 5, "palabra": "hola"}})
+        self.assertEqual(self.lanzar("--json-schema", esquema), 0, self.stderr)
+        self.assertEqual(self.resultado()["structured_output"], {"suma": 5, "palabra": "hola"})
+        argv = next(c.exec["argv"] for c in self.fake.calls("exec") if "claude" in c.exec["argv"] and "-p" in c.exec["argv"])
+        self.assertEqual(argv[argv.index("--json-schema") + 1], '{"type": "object"}')
 
     def test_conversacion_recogida_antes_de_borrar_la_vm(self):
         self.assertEqual(self.lanzar(), 0, self.stderr)

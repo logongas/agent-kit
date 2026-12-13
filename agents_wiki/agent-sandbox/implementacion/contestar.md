@@ -1,5 +1,5 @@
 ---
-description: Quién contesta una pregunta del agente (de Claude o de OpenCode) y cómo se espera - el Asker del Runner, que no sabe de qué agente es (question_origin, deliver_answer y reject_question los da cada runner; questions_supported, mark_unsupported y note_unsupported) (las tres vías, el answerer primero con su límite de 5 min y su grupo de procesos, la persona en la terminal y los ficheros siempre sondeados desde tick), --wait y wait_expired, varias preguntas a la vez, parar esperando, human.py (cómo se enseña y se lee) y la orden answer con sus códigos de salida.
+description: Quién contesta una pregunta del agente (de Claude o de OpenCode) y cómo se espera - el Asker del Runner, que no sabe de qué agente es (question_origin, deliver_answer y reject_question los da cada runner; questions_supported, mark_unsupported y note_unsupported) (las tres vías, el answerer primero con su límite de 5 min y su grupo de procesos, la persona en la terminal y los ficheros siempre sondeados desde tick), --wait y wait_expired, varias preguntas a la vez, parar esperando, human.py (cómo se enseña y se lee) y la orden answer con sus códigos de salida, y --no-ask, que no deja preguntar.
 ---
 
 # Quién contesta una pregunta
@@ -8,6 +8,14 @@ Cuando Claude usa `AskUserQuestion` (o OpenCode crea un form de pregunta), el vi
 pasa al `Asker` (`/agent-sandbox/lib/agent_sandbox/asking.py`), que deja la pregunta esperando y contesta al agente cuando llega una
 respuesta. Los ficheros están en [preguntas](preguntas.md) y el formato, en [contrato](../contrato.md#questions);
 el porqué de que sea así, en [ADR-08](../ADR.md#adr-08--las-preguntas-son-ficheros-y-gana-la-primera-respuesta).
+
+## Con `--no-ask`
+
+Nadie contesta porque la pregunta no llega al `Asker`: no hay `NNN.question.json`, ni answerer, ni terminal, ni espera,
+y `status.json` no pasa por `waiting_answer`. El agente recibe al momento el «decide tú»
+([ADR-20](../ADR.md#adr-20--con---no-ask-toda-pregunta-se-rechaza-y-decide-el-agente)). Lo hace cada vigilante: el de
+Claude en `handle_control_request` ([claude](claude.md)) y el de OpenCode al llegar el form
+([opencode-preguntas](opencode-preguntas.md#con---no-ask)). No se admite con `--answerer` ni con `--wait`.
 
 ## El `Asker`
 
