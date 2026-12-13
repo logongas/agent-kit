@@ -1,4 +1,4 @@
-"""Tests of github/bin/github-issue.sh, subcommand by subcommand, against the fake gh (never GitHub).
+"""Tests of github/github-issue.sh, subcommand by subcommand, against the fake gh (never GitHub).
 
 For each subcommand they check the API call that is made (method, path, fields of the body or of the
 GraphQL variables), the output in text and in JSON (the fields of the specification), the exit codes

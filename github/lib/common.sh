@@ -4,7 +4,7 @@
 # This file is meant to be SOURCED, never run. A command does:
 #
 #   set -euo pipefail
-#   root="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+#   root="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"   # the folder of the command: github/
 #   GHC_CMD="github-issue.sh"            # optional; defaults to the basename of $0
 #   source "$root/lib/common.sh"
 #

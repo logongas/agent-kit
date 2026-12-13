@@ -6,7 +6,7 @@ description: Formato campo a campo de la carpeta de resultados de agent-sandbox 
 
 La carpeta de resultados (`--output`) es el contrato de agent-sandbox con quien lo lanza: su forma no cambia
 sin avisar, y todos sus JSON llevan `schema_version`. Esta página dice qué deja `run` en ella hoy; lo escriben
-`/agent-sandbox/agent_sandbox/prepare.py` (`request.json`, `prompt.md`), `status.py` (`status.json`),
+`/agent-sandbox/lib/agent_sandbox/prepare.py` (`request.json`, `prompt.md`), `status.py` (`status.json`),
 `runner.py` (`progress.log` y `native/claude-stream.jsonl`), `opencode_runner.py` (`progress.log` y los `native/opencode-*` de los
 eventos y el servidor), `questions.py` (`questions/`), `asking.py` (`native/answerer-NNN.stderr.log`), `collect.py`
 (`native/claude-projects/`), `opencode_native.py` (el export y los mensajes de OpenCode), `transcript.py` (`transcript.jsonl`),
@@ -51,7 +51,7 @@ la recogida o la escritura no se escriben ni `transcript.jsonl` ni `changes.patc
   escapar Unicode (`ensure_ascii=False`) y un salto de línea final.
 - Se escribe de forma atómica: un temporal `.<nombre>.tmp-<pid>-<hex>` en la misma carpeta y `os.replace`, así
   que quien lo lee (otro proceso, mientras la ejecución corre) nunca ve un JSON a medias
-  (`/agent-sandbox/agent_sandbox/output.py`).
+  (`/agent-sandbox/lib/agent_sandbox/output.py`).
 - Los nombres de campo van en `snake_case`.
 - Las fechas son texto ISO 8601 en UTC con `Z` y segundos (`2026-12-12T14:40:35Z`).
 - Las duraciones son `*_ms` (milisegundos, enteros) en `result.json` y `*_s` (segundos enteros) en
@@ -90,7 +90,7 @@ Lo pedido, validado. Se escribe antes de crear la VM.
   la ruta del fichero.
 - `timeout_s` y `wait_s`: enteros mayores que 0 o `null`. `answerer` (la orden de `--answerer`) y `wait_s` los
   usa el vigilante cuando el agente pregunta ([questions/](#questions)).
-- `executor_version`: la versión de agent-sandbox (`VERSION` en `/agent-sandbox/agent_sandbox/__init__.py`).
+- `executor_version`: la versión de agent-sandbox (`VERSION` en `/agent-sandbox/lib/agent_sandbox/__init__.py`).
 
 ## `prompt.md`
 
@@ -519,7 +519,7 @@ El del login de Claude que lanza [`setup`](implementacion/setup.md#los-siete-pas
 ## El registro de la máquina
 
 Fuera de la carpeta de resultados, en `${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/`, hay un registro con una
-entrada por ejecución en marcha (lo escribe `/agent-sandbox/agent_sandbox/registry.py`; cómo funciona, en
+entrada por ejecución en marcha (lo escribe `/agent-sandbox/lib/agent_sandbox/registry.py`; cómo funciona, en
 [el registro](implementacion/registro.md)). Es lo que usan `busy`, `status`, `stop` y `list`. Es un detalle de la
 máquina más que un contrato con quien lanza: quien quiera saber qué hay en marcha usa `list`, y quien quiera el
 resultado de una ejecución lee su `result.json`.

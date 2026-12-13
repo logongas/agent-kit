@@ -1,6 +1,6 @@
 # Formato de `spec.md`
 
-Es lo que acepta `human-markdown build` (el parser de `human-markdown/back/src/conversion/` del kit):
+Es lo que acepta `human-markdown.sh build` (el parser de `human-markdown/lib/back/src/conversion/` del kit):
 markdown normal más **bloques con tipo** (```` ```tipo ````). Lo que no está aquí no existe: un bloque
 de otro tipo, una línea que no encaja o un atributo desconocido hacen fallar `build`. El ejemplo
 completo, que `build` acepta, está en [`ejemplo-spec.md`](ejemplo-spec.md): **parte siempre de él**.

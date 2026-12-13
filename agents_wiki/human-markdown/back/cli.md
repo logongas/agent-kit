@@ -6,13 +6,17 @@ description: Los comandos del back (node dist/cli.js) - build (de dónde lee, qu
 
 `back/src/cli.ts` es el comando con el que el agente (Claude) maneja el back: genera `spec.json` a
 partir de `spec.md` (`build`), levanta el servidor en segundo plano (`start`) y lo para (`stop`).
-Tras `npm run build` del back se lanza con:
+Tras `npm run build` del back, desde `/human-markdown/lib`, se lanza con:
 
 ```bash
 node back/dist/cli.js build --spec <ruta/spec.json>
 node back/dist/cli.js start --spec <ruta/spec.json> [--panel <id>] [--port N] [--front <carpeta>] [--token <t>]
 node back/dist/cli.js stop  --spec <ruta/spec.json>
 ```
+
+Instalado, se lanza con la orden `human-markdown.sh <comando> ...` (`human-markdown.cmd` en
+Windows), que ejecuta el `cli.js` de la app compilada (ver
+[Arquitectura](../comun/arquitectura.md#cómo-se-instala-y-se-compila)).
 
 El orden normal de uso de Claude es `start` → editar `spec.md` y `build` las veces que haga falta →
 `stop`. `main(argv)` (exportado) ejecuta el comando con los argumentos sin `node` ni el script y
@@ -82,7 +86,7 @@ URL (`http://127.0.0.1:<puerto>/`) por `stdout` y sale con 0. El token no se imp
   3. **El `spec.json` existe** (si no: «ejecuta antes `build`»).
   4. **El puerto está libre** en `127.0.0.1` (se abre y se cierra).
   5. **El front está compilado**: `index.html` en la carpeta de `--front` o, si no se dio, en
-     `back/public/browser`; si no, dice que se compile con `cd front && npx ng build`.
+     `back/public/browser`; si no, dice que se compile con `cd lib/front && npx ng build`.
 
   `start` no consulta a herdr: si hay `--panel`, quien comprueba que el panel tiene un agente
   (cualquiera, no solo `claude`) es el servidor al arrancar, y si no lo tiene sale con 1 (ver

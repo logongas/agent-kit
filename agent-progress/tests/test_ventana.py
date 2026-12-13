@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(APP))
+sys.path.insert(0, str(APP / "lib"))
 
 import ventana  # noqa: E402
 

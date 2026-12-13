@@ -9,20 +9,23 @@ la persona desde la app le llegan al agente por herdr como mensajes que empiezan
 
 | Parte | Dónde | Qué hace |
 | --- | --- | --- |
-| **Back** | [`back/`](back/), NestJS | El CLI (`build`, `start`, `stop`) y el servidor que sirve el front y la API, y que manda las peticiones al agente con herdr |
-| **Front** | [`front/`](front/), Angular | La app que usa la persona. Se compila en `back/public` y la sirve el back |
-| **Lanzador** | [`bin/human-markdown`](bin/human-markdown) | La orden `human-markdown`, que lanza el CLI de la app compilada |
-| **App compilada** | `app/`, en git | Lo que se usa: back y front compilados y las dependencias de producción. No se edita a mano |
+| **Back** | [`lib/back/`](lib/back/), NestJS | El CLI (`build`, `start`, `stop`) y el servidor que sirve el front y la API, y que manda las peticiones al agente con herdr |
+| **Front** | [`lib/front/`](lib/front/), Angular | La app que usa la persona. Se compila en `lib/back/public` y la sirve el back |
+| **Lanzador** | [`human-markdown.sh`](human-markdown.sh) y [`human-markdown.cmd`](human-markdown.cmd) | La orden que lanza el CLI de la app compilada: `human-markdown.sh` en Linux y Git Bash, `human-markdown.cmd` en Windows (PowerShell y cmd) |
+| **App compilada** | `lib/app/`, en git | Lo que se usa: back y front compilados y las dependencias de producción. No se edita a mano |
 | **Skill** | [`/skills/global/k-human-markdown/`](../skills/global/k-human-markdown/SKILL.md) | Le dice al agente cuándo y cómo usar la app |
 
 Cómo funciona por dentro, en la [wiki del kit](../agents_wiki/index.md#human-markdown).
 
 ## Instalar
 
-Lo instala `agent-kit-install.sh` (con `--sin-human-markdown` no lo toca), junto con los skills globales:
+Lo instala `agent-kit-install.sh --con-human-markdown`; una vez instalado, se sigue actualizando solo cada
+vez que se lanza el instalador:
 
-- **La orden `human-markdown`**: un enlace en `~/.local/bin` a [`bin/human-markdown`](bin/human-markdown),
-  que usa la app compilada de [`app/`](app/). No se baja ni se copia nada.
+- **La orden `human-markdown.sh`**: un enlace en `~/.local/bin` a [`human-markdown.sh`](human-markdown.sh),
+  que usa la app compilada de [`lib/app/`](lib/app/). No se baja ni se copia nada.
+- **En Windows**, además, `human-markdown.cmd` en `%USERPROFILE%\.local\bin`, para PowerShell y cmd: llama
+  al [`human-markdown.cmd`](human-markdown.cmd) del kit.
 - **El hook `pre-commit`** del kit (ver «Compilar la app»).
 - **Avisos** si falta `node` (20 o posterior) o `herdr`. No los instala.
 
@@ -34,34 +37,36 @@ hasta que se para.
 Lo normal es que lo haga el agente, siguiendo el skill. A mano:
 
 ```bash
-human-markdown build --spec <carpeta>/spec.json                              # spec.md → spec.json
-human-markdown start --spec <carpeta>/spec.json --panel "$HERDR_PANE_ID"     # imprime la URL
-human-markdown stop  --spec <carpeta>/spec.json
+human-markdown.sh build --spec <carpeta>/spec.json                              # spec.md → spec.json
+human-markdown.sh start --spec <carpeta>/spec.json --panel "$HERDR_PANE_ID"     # imprime la URL
+human-markdown.sh stop  --spec <carpeta>/spec.json
 ```
+
+En PowerShell y cmd son las mismas, con `human-markdown.cmd`.
 
 ## Desarrollar
 
 ```bash
-cd human-markdown/back  && npm ci && npm run build && npm test && npm run test:e2e
-cd human-markdown/front && npm ci && npx ng build && npx ng test --watch=false
+(cd human-markdown/lib/back  && npm ci && npm run build && npm test && npm run test:e2e)
+(cd human-markdown/lib/front && npm ci && npx ng build && npx ng test --watch=false)
 ```
 
-Eso compila en `back/dist` y `back/public`, que no están en git. Para usar lo compilado ahí en vez de
-`app/`: `HUMAN_MARKDOWN_APP=<kit>/human-markdown human-markdown ...`.
+Eso compila en `lib/back/dist` y `lib/back/public`, que no están en git. Para usar lo compilado ahí en vez
+de `lib/app/`: `HUMAN_MARKDOWN_APP=<kit>/human-markdown/lib human-markdown.sh ...`.
 
 Para ir viendo los cambios mientras se usa la app, el skill del proyecto
 [`do-human-markdown-desarrollar`](../.claude/skills/do-human-markdown-desarrollar/SKILL.md).
 
 ## Compilar la app
 
-No hay releases: lo que se usa es [`app/`](app/), que está en git. Al commitear en `master` cambios
-de `back/` o `front/`, el hook [`bin/pre-commit`](bin/pre-commit) compila lo que se commitea, pasa
-los tests del back y mete `app/` en el mismo commit; si algo falla, no hay commit.
+No hay releases: lo que se usa es [`lib/app/`](lib/app/), que está en git. Al commitear en `master` cambios
+de `lib/back/` o `lib/front/`, el hook [`lib/pre-commit`](lib/pre-commit) compila lo que se commitea, pasa
+los tests del back y mete `lib/app/` en el mismo commit; si algo falla, no hay commit.
 
-En las demás ramas no hace nada, para que `app/` no dé conflictos al juntarlas. El hook tampoco se
-lanza en un `git pull` o un `git rebase`: si después de uno `app/` se ha quedado atrás, se compila a
+En las demás ramas no hace nada, para que `lib/app/` no dé conflictos al juntarlas. El hook tampoco se
+lanza en un `git pull` o un `git rebase`: si después de uno `lib/app/` se ha quedado atrás, se compila a
 mano y se commitea:
 
 ```bash
-human-markdown/bin/compilar-app
+human-markdown/lib/compilar-app
 ```

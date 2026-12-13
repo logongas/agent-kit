@@ -16,14 +16,15 @@ cd agent-kit
 ./bin/agent-kit-install.sh
 ```
 
-`agent-kit-install.sh` solo busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `agent-kit-install.py` con los mismos argumentos; en Windows lo hace `agent-kit-install.ps1`.
+`agent-kit-install.sh` solo busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `bin/lib/agent-kit-install.py` con los mismos argumentos; en Windows lo hace `agent-kit-install.cmd`.
 
 La primera vez que se ejecuta, el instalador:
 
 - Enlaza los skills globales en `~/.claude/skills` y los agentes globales en `~/.claude/agents`, e instala lo que necesiten en el ordenador (por ejemplo `playwright-cli`).
 - Se añade a sí mismo al `PATH` (enlace en `~/.local/bin`), así que a partir de ahí lo puedes lanzar desde cualquier carpeta con `agent-kit-install.sh`. Si hace falta, abre una terminal nueva.
-- Deja siempre el comando `agent-progress` (enlace en `~/.local/bin` a `agent-progress/bin/agent-progress`; lo usa el skill `do-agent-progress` y se puede lanzar a mano, ver [agent-progress/README.md](agent-progress/README.md)), también con `--solo-global` y sin ninguna opción. Para que tenga Rich crea el venv `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` (con `pip install -r agent-progress/requirements.txt`), pero solo si falta o su python no importa Rich: si ya está bien no hace nada ni necesita red. Si falla (sin red, o en Debian y Ubuntu falta `python3-venv`: `sudo apt install python3-venv`), avisa y sigue; el comando no instala nada, así que hay que arreglarlo y volver a lanzar el instalador. Rich no se actualiza solo: para ponerlo al día, borra ese venv y lanza el instalador.
-- Solo si se lo pides, instala la [Software Factory](SOFTWARE-FACTORY.md) (`--con-factory`, comando `software-factory`; más detalle en [software-factory/README.md](software-factory/README.md)) y [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown`, que usa el skill global `k-human-markdown`; más detalle en [human-markdown/README.md](human-markdown/README.md)). Una vez instaladas se siguen actualizando solas cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-factory` o `--con-human-markdown`.
+- Deja siempre el comando `agent-progress.sh` (enlace en `~/.local/bin` a `agent-progress/agent-progress.sh`; en Windows, además `agent-progress.cmd`; si había un enlace `~/.local/bin/agent-progress` al kit, lo quita; lo usa el skill `do-agent-progress` y se puede lanzar a mano, ver [agent-progress/README.md](agent-progress/README.md)), también con `--solo-global` y sin ninguna opción. Para que tenga Rich crea el venv `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` (con `pip install -r agent-progress/lib/requirements.txt`), pero solo si falta o su python no importa Rich: si ya está bien no hace nada ni necesita red. Si falla (sin red, o en Debian y Ubuntu falta `python3-venv`: `sudo apt install python3-venv`), avisa y sigue; el comando no instala nada, así que hay que arreglarlo y volver a lanzar el instalador. Rich no se actualiza solo: para ponerlo al día, borra ese venv y lanza el instalador.
+- Deja siempre las órdenes `github-issue.sh` y `github-kanban.sh` (enlaces en `~/.local/bin` a las de `github/`; en Windows, solo los enlaces para Git Bash, sin `.cmd`), para trabajar con los issues y los kanban de GitHub (ver [github/README.md](github/README.md)), también con `--solo-global` y sin ninguna opción. Necesitan `gh`: si no está en el `PATH`, avisa y las enlaza igual.
+- Solo si se lo pides, instala la [Software Factory](SOFTWARE-FACTORY.md) (`--con-factory`, comando `software-factory`; más detalle en [software-factory/README.md](software-factory/README.md)) y [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown.sh`, en Windows además `human-markdown.cmd`, que usa el skill global `k-human-markdown`; más detalle en [human-markdown/README.md](human-markdown/README.md)). Una vez instaladas se siguen actualizando solas cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-factory` o `--con-human-markdown`.
 - Solo si se lo pides, `--con-agent-sandbox` instala [agent-sandbox](AGENT-SANDBOX.md) (comando `agent-sandbox.sh`, que ejecuta un agente en una VM de sbx; solo Linux x86_64). Hay que lanzar después `agent-sandbox.sh setup`. Una vez instalado se sigue actualizando solo, igual que las otras (también con `--solo-global` y desde el hook `post-merge`), pero es de la máquina: no se guarda en el `agents.config.json`.
 - Instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los skills globales solos.
 
@@ -38,7 +39,7 @@ Todo el kit funciona en Windows menos la Software Factory y agent-sandbox (si la
   - Modo de desarrollador (Configuración → Sistema → Para programadores), para crear enlaces simbólicos.
   - Python 3.8 o posterior.
   - node 20 o posterior, solo si usas human-markdown.
-- **Clonar**, con enlaces simbólicos y rutas largas (`human-markdown/app` lleva miles de ficheros en `node_modules`):
+- **Clonar**, con enlaces simbólicos y rutas largas (`human-markdown/lib/app` lleva miles de ficheros en `node_modules`):
 
   ```powershell
   git clone -c core.symlinks=true -c core.longpaths=true https://github.com/logongas/agent-kit.git
@@ -47,13 +48,13 @@ Todo el kit funciona en Windows menos la Software Factory y agent-sandbox (si la
 - **Instalar** (una vez por máquina):
 
   ```powershell
-  powershell -ExecutionPolicy Bypass -File <kit>\bin\agent-kit-install.ps1 --solo-global
+  <kit>\bin\agent-kit-install.cmd --solo-global
   ```
 
-  `agent-kit-install.ps1` busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `agent-kit-install.py`. Antes de hacer nada, el instalador comprueba que se pueden crear enlaces simbólicos y que el kit tiene `core.symlinks=true` (y que sus enlaces son enlaces); si no, te explica cómo arreglarlo y para. Solo avisa si falta `core.longpaths`.
-- **Comandos:** quedan en `%USERPROFILE%\.local\bin`: `agent-kit-install.cmd`, `agent-progress.cmd` y `human-markdown.cmd` (este solo si instalas human-markdown), para PowerShell y cmd, más los enlaces `agent-kit-install.sh`, `agent-progress` y `human-markdown` para Git Bash. El venv de agent-progress queda en `%USERPROFILE%\.local\share\agent-progress\venv` y el `.cmd` usa su python. Esa carpeta se añade al `Path` del usuario (`HKCU\Environment`), así que abre una terminal nueva. No se toca `~/.bashrc`.
+  Antes de hacer nada, el instalador comprueba que se pueden crear enlaces simbólicos y que el kit tiene `core.symlinks=true` (y que sus enlaces son enlaces); si no, te explica cómo arreglarlo y para. Solo avisa si falta `core.longpaths`.
+- **Comandos:** quedan en `%USERPROFILE%\.local\bin`: `agent-kit-install.cmd`, `agent-progress.cmd` y `human-markdown.cmd` (este solo si instalas human-markdown), para PowerShell y cmd, más los enlaces `agent-kit-install.sh`, `agent-progress.sh`, `github-issue.sh`, `github-kanban.sh` y `human-markdown.sh` para Git Bash (las órdenes de github son de bash y no tienen `.cmd`). El venv de agent-progress queda en `%USERPROFILE%\.local\share\agent-progress\venv` y el `.cmd` usa su python. Esa carpeta se añade al `Path` del usuario (`HKCU\Environment`), así que abre una terminal nueva. No se toca `~/.bashrc`.
 - **Skills:** sus órdenes son de bash y van con la herramienta Bash de Claude Code (Git Bash), no con PowerShell. Cada skill con órdenes bash lo dice al principio. Los hooks de git del kit (`post-merge`, `pre-commit`) los lanza Git for Windows con su `sh`.
-- **Python:** las órdenes de los skills buscan `python3`, `python` o `py`. `.gitattributes` fuerza LF en todo el repositorio (menos `human-markdown/app`) para que los scripts de bash no lleguen con CRLF.
+- **Python:** las órdenes de los skills buscan `python3`, `python` o `py`. `.gitattributes` fuerza LF en todo el repositorio (menos `human-markdown/lib/app`) para que los scripts de bash no lleguen con CRLF; los `.cmd` van con CRLF, porque con LF `cmd.exe` falla al saltar a las etiquetas.
 
 ## Uso en un proyecto
 
@@ -127,7 +128,7 @@ Los skills necesitan en la raíz del proyecto un `agents.config.json` con, al me
 
 El instalador propone como valores por defecto la plataforma que dice la URL de `origin`, `develop`, `agents_wiki` y `agents_plans`, que son también los que usan los skills si falta una entrada. El fichero se commitea en el proyecto.
 
-Las claves de la raíz tienen que seguir en una línea cada una (`"clave": "valor"`), porque `human-markdown/bin/pre-commit` y `software-factory/bin/software-factory` las leen con `sed`. El instalador reescribe el JSON con el módulo `json` (4 espacios, mismo orden de claves, la clave nueva al final) solo si algo cambia. Si el JSON no es válido, avisa y para sin tocar nada.
+Las claves de la raíz tienen que seguir en una línea cada una (`"clave": "valor"`), porque `human-markdown/lib/pre-commit` y `software-factory/bin/software-factory` las leen con `sed`. El instalador reescribe el JSON con el módulo `json` (4 espacios, mismo orden de claves, la clave nueva al final) solo si algo cambia. Si el JSON no es válido, avisa y para sin tocar nada.
 
 ### Wiki y planes
 
@@ -159,14 +160,15 @@ skills/
 agents/
 └── global/     → enlazados en ~/.claude/agents (todos los proyectos)
 bin/
-├── agent-kit-install.py    → el instalador (Python 3.8+, sin dependencias)
-├── agent-kit-install.sh    → lanzador en Linux: busca python y lanza el .py
-├── agent-kit-install.ps1   → lanzador en Windows (PowerShell)
-└── test_agent_kit_install.py   → tests del instalador (python3 -m unittest)
+├── agent-kit-install.sh    → lanzador en Linux y Git Bash: busca python y lanza el instalador
+├── agent-kit-install.cmd   → lanzador en Windows (cmd y PowerShell)
+├── lib/agent-kit-install.py    → el instalador (Python 3.8+, sin dependencias)
+└── tests/test_agent_kit_install.py → tests del instalador (python3 -m unittest discover -s bin/tests)
 software-factory/   → la Software Factory (ver software-factory/README.md)
-human-markdown/     → la app del skill global k-human-markdown (ver human-markdown/README.md)
+human-markdown/     → la app del skill global k-human-markdown y su comando human-markdown.sh (ver human-markdown/README.md)
 agent-sandbox/      → la orden agent-sandbox.sh (ver agent-sandbox/README.md)
-agent-progress/     → la app y el comando agent-progress, del skill global do-agent-progress (ver agent-progress/README.md)
+agent-progress/     → la app agent-progress y su comando agent-progress.sh, del skill global do-agent-progress (ver agent-progress/README.md)
+github/             → órdenes github-issue.sh y github-kanban.sh, que el instalador deja siempre (ver github/README.md)
 ```
 
 ### Añadir un grupo, un skill o un agente

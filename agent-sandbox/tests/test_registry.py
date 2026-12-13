@@ -18,7 +18,7 @@ import time
 import unittest
 import unittest.mock
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 
 from agent_sandbox import VERSION, cli, execution, output, prepare, registry, sbx, snapshot, status
@@ -808,7 +808,7 @@ class ProcesosTest(RunBase):
 
     def lanzar_proceso(self, nombre, proyecto, salida):
         env = dict(os.environ)
-        env["PYTHONPATH"] = _path.RAIZ
+        env["PYTHONPATH"] = _path.LIB
         logs = [open(os.path.join(self.root, "%s.%s" % (nombre, n)), "w+", encoding="utf-8") for n in ("out", "err")]
         p = subprocess.Popen(
             [sys.executable, "-m", "agent_sandbox", "run", "--output", salida, "--prompt", "haz algo",

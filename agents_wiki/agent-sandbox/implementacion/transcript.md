@@ -4,7 +4,7 @@ description: Cómo transcript.py pasa la conversación nativa de Claude (sesión
 
 # El transcript normalizado
 
-`/agent-sandbox/agent_sandbox/transcript.py` lee la conversación que dejó `collect.py` en
+`/agent-sandbox/lib/agent_sandbox/transcript.py` lee la conversación que dejó `collect.py` en
 `native/claude-projects/` y escribe `transcript.jsonl` con el formato del [contrato](../contrato.md#transcriptjsonl).
 Lo que Claude escribe de verdad (cómo son sus líneas) está en
 [comportamiento](../comportamiento.md#la-conversación-nativa-de-claude); aquí, qué se hace con ello. Con OpenCode, el

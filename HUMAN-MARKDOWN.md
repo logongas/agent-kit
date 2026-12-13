@@ -17,7 +17,7 @@ El instalador no los instala: si falta alguno, te avisa.
 agent-kit-install.sh --con-human-markdown
 ```
 
-Deja el comando `human-markdown` en `~/.local/bin`. La app ya viene compilada en el kit, así que no se baja nada. Una vez instalada, se actualiza sola cada vez que se lanza el instalador (también después de un `git pull` del kit), sin volver a pasar `--con-human-markdown`. En Windows, el comando es `agent-kit-install` en vez de `agent-kit-install.sh`.
+Deja el comando `human-markdown.sh` en `~/.local/bin`. La app ya viene compilada en el kit, así que no se baja nada. Una vez instalada, se actualiza sola cada vez que se lanza el instalador (también después de un `git pull` del kit), sin volver a pasar `--con-human-markdown`. En Windows, el instalador es `agent-kit-install` en vez de `agent-kit-install.sh`, y además de `human-markdown.sh` (para Git Bash) deja `human-markdown.cmd`, para PowerShell y cmd.
 
 ## Todo lo demás
 

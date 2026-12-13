@@ -19,7 +19,7 @@ import time
 import unittest
 import unittest.mock
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 import test_asking
 import test_opencode

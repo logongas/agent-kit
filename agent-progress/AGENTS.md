@@ -9,11 +9,12 @@ puede dejar abierta mientras el agente trabaja.
 
 ## Cómo se usa
 
-Con el comando `agent-progress`, que deja `agent-kit-install.sh` (siempre, también con `--solo-global`).
+Con el comando `agent-progress.sh` (en PowerShell y cmd, `agent-progress.cmd`, que se lanza escribiendo
+`agent-progress`), que deja `agent-kit-install.sh` (siempre, también con `--solo-global`).
 Se le pasa el fichero principal de tareas del plan:
 
 ```bash
-agent-progress ruta/del/plan/tareas.md
+agent-progress.sh ruta/del/plan/tareas.md
 ```
 
 Abre siempre una ventana de terminal nueva y vuelve en cuanto la app ha arrancado en ella.
@@ -36,12 +37,16 @@ Se sale con `q`.
 
 ## Cómo está hecha
 
-- `progreso.py`: el punto de entrada. `ventana.py` abre la ventana nueva (Linux: `x-terminal-emulator`;
-  Windows: `wt.exe` o una consola nueva) y comprueba que la app arranca. `extraer.py` lee los checks,
-  `pintar.py` los pinta con Rich y `agente.py` pregunta a herdr.
-- `bin/agent-progress` (bash, Linux y Git Bash) y `agent-progress.cmd` (Windows, lo escribe el instalador):
-  solo eligen python (el venv, o uno del sistema con Rich) y ejecutan `progreso.py`; nunca instalan nada.
-- El instalador deja el enlace `~/.local/bin/agent-progress` y crea el venv con Rich
+En la raíz de la carpeta solo están los comandos, `README.md`, `AGENTS.md`, `tests/` y `example/`; la
+implementación va en `lib/`.
+
+- `agent-progress.sh` (bash, Linux y Git Bash) y `agent-progress.cmd` (Windows): solo eligen python (el venv,
+  o uno del sistema con Rich) y ejecutan `lib/progreso.py`; nunca instalan nada.
+- `lib/progreso.py`: el punto de entrada. `lib/ventana.py` abre la ventana nueva (Linux: `x-terminal-emulator`;
+  Windows: `wt.exe` o una consola nueva) y comprueba que la app arranca. `lib/extraer.py` lee los checks,
+  `lib/pintar.py` los pinta con Rich y `lib/agente.py` pregunta a herdr. Rich está en `lib/requirements.txt`.
+- El instalador deja el enlace `~/.local/bin/agent-progress.sh` (en Windows, además un `agent-progress.cmd`
+  que llama al de esta carpeta) y crea el venv con Rich
   (`${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv`) solo si falta o está roto.
 - Necesita Python 3.8 o posterior. Rich lo usan `progreso.py` y `pintar.py`;
   `ventana.py` y `extraer.py` solo usan la biblioteca estándar.
@@ -50,10 +55,10 @@ Se sale con `q`.
 ## Si el agente se está ejecutando en herdr
 
 Dentro de herdr toma solo el panel de la variable `HERDR_PANE_ID`; también se le puede pasar a mano
-con `--panel` (en Windows, `python` o `py` en vez de `python3`):
+con `--panel`:
 
 ```bash
-agent-progress --panel wZ:p1 ruta/del/plan/tareas.md
+agent-progress.sh --panel wZ:p1 ruta/del/plan/tareas.md
 ```
 
 Así, junto al progreso, se avisa de cuándo hay que ir a mirar al agente:

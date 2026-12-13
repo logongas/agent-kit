@@ -12,7 +12,7 @@ import time
 import unittest
 import unittest.mock
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 from test_asking import PREGUNTA
 from test_reporting import Base, NOW, SANDBOX, START
 

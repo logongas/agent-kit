@@ -20,7 +20,7 @@ import time
 import unittest
 import unittest.mock
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 
 from agent_sandbox import cli, execution, output, prepare, sbx, snapshot, vm as vm_mod
@@ -63,7 +63,7 @@ class SubprocesoBase(unittest.TestCase):
 
     def lanzar(self, *extra):
         env = dict(os.environ)
-        env["PYTHONPATH"] = _path.RAIZ
+        env["PYTHONPATH"] = _path.LIB
         self._logs = [open(os.path.join(self.root, n), "w+", encoding="utf-8") for n in ("stdout", "stderr")]
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "agent_sandbox", "run", "--output", self.out, "--prompt", "haz algo",

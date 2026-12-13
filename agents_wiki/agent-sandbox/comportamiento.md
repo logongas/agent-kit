@@ -49,7 +49,7 @@ general (códigos de `exec`, `SIGTERM`, reglas de red) está en
 
 - `sbx rm --force <n>` de un sandbox que no existe sale con código 1 y `error: sandbox '<n>' not found` por
   stderr, igual que un fallo de verdad. `Sbx.rm` solo toma por «no existe» ese texto
-  (`/agent-sandbox/agent_sandbox/sbx.py`).
+  (`/agent-sandbox/lib/agent_sandbox/sbx.py`).
 - `sbx rm` directo borra también las reglas de red del sandbox (confirmado). Por eso la segunda señal usa `rm`
   sin `policy rm`.
 

@@ -10,7 +10,7 @@ dos cosas: que no haya dos ejecuciones en la misma carpeta de proyecto (`busy`, 
 el vigilante de una ejecución muere sin acabarla (se cierra la terminal, se reinicia la máquina, un SIGKILL), su
 entrada queda en el registro y quien la mire después la limpia como **huérfana**. Por qué es así, en
 [ADR-09](../ADR.md#adr-09--el-registro-de-ejecuciones-es-un-fichero-por-ejecución-y-la-huérfana-se-detecta-por-su-vigilante).
-Lo escribe `/agent-sandbox/agent_sandbox/registry.py`.
+Lo escribe `/agent-sandbox/lib/agent_sandbox/registry.py`.
 
 ## Dónde está
 

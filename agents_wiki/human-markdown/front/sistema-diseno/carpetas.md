@@ -4,7 +4,7 @@ description: La carpeta front/src/styles, qué va en cada una de sus seis carpet
 
 # La carpeta styles/
 
-Todo el SASS global va en `/human-markdown/front/src/styles/` y lo carga `/human-markdown/front/src/styles.scss`. `ng build` lo
+Todo el SASS global va en `/human-markdown/lib/front/src/styles/` y lo carga `/human-markdown/lib/front/src/styles.scss`. `ng build` lo
 compila y lo mete en la página: no hay `styles.css` ni se instala SASS aparte. La
 estructura es una adaptación del patrón 7-1 de
 [Sass Guidelines](https://sass-guidelin.es/es/#arquitectura).

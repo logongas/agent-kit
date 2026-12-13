@@ -147,15 +147,17 @@ Los planes quedan en la carpeta `agents_plans/` del proyecto, una subcarpeta por
 - Abre en una ventana de terminal nueva las barras de progreso del plan y de cada fase, y la tarea que se está haciendo. Solo lee los planes, no cambia nada.
 - Sales de la ventana con `q`.
 - Si usas herdr, además te avisa cuando el agente está bloqueado o parado.
-- El skill solo elige el plan y lanza el comando `agent-progress`, que deja instalado `agent-kit-install.sh` (siempre, también con `--solo-global`). Si no existe, lanza el instalador.
+- El skill solo elige el plan y lanza el comando `agent-progress.sh`, que deja instalado `agent-kit-install.sh` (siempre, también con `--solo-global`). Si no existe, lanza el instalador.
 
 También puedes lanzarlo a mano desde cualquier carpeta; abre siempre una ventana nueva y vuelve:
 
 ```bash
-agent-progress agents_plans/<plan>/tareas.md
-agent-progress --refresco 3 agents_plans/<plan>/tareas.md   # refresca cada 3 s
-agent-progress --en-esta-terminal agents_plans/<plan>/tareas.md   # en esta terminal, sin ventana
+agent-progress.sh agents_plans/<plan>/tareas.md
+agent-progress.sh --refresco 3 agents_plans/<plan>/tareas.md   # refresca cada 3 s
+agent-progress.sh --en-esta-terminal agents_plans/<plan>/tareas.md   # en esta terminal, sin ventana
 ```
+
+En Windows, desde PowerShell o cmd, el comando es `agent-progress.cmd` (basta escribir `agent-progress`).
 
 Sin entorno gráfico se ejecuta solo en la terminal actual. Dentro de herdr toma el panel de `HERDR_PANE_ID` (o `--panel ID`) para avisar del estado del agente. Más detalle en [`agent-progress/README.md`](agent-progress/README.md).
 

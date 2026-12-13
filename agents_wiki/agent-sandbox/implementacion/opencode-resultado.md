@@ -6,7 +6,7 @@ description: Cómo se recoge la conversación de OpenCode por su API con el serv
 
 Con Claude la conversación se trae de la VM con un `tar` ([`Execution`](execution.md#la-recogida-y-la-extracción-segura-del-tar));
 con OpenCode, **por la API del servidor, que sigue vivo** ([opencode](opencode.md#el-servidor-sigue-vivo-hasta-shutdown)).
-Lo hace `/agent-sandbox/agent_sandbox/opencode_native.py`. Después `transcript.py` y `result.py` leen lo recogido de
+Lo hace `/agent-sandbox/lib/agent_sandbox/opencode_native.py`. Después `transcript.py` y `result.py` leen lo recogido de
 `native/`, como con Claude.
 
 ## Qué se recoge

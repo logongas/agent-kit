@@ -155,7 +155,7 @@ El back también sirve el front compilado en el mismo puerto, sin CORS. Esas rut
 - `/api` y todo lo que cuelgue de `/api` sin endpoint es un 404 con `{ mensajes }`, no el
   `index.html`.
 - Si el front no está compilado, 503 con una página que dice cómo compilarlo
-  (`cd front && npx ng build`).
+  (`cd lib/front && npx ng build`).
 
 Cómo se sirve, en [`front/`](../back/arquitectura.md).
 

@@ -12,7 +12,7 @@ import shutil
 import tempfile
 import unittest
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 
 from agent_sandbox import output as out, transcript
 

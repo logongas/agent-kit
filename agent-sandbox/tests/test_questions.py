@@ -8,7 +8,7 @@ import time
 import unittest
 import unittest.mock
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 
 from agent_sandbox import claude, questions as q
 

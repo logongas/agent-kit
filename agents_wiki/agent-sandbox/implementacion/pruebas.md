@@ -1,5 +1,5 @@
 ---
-description: Cómo se prueba agent-sandbox - unitarios con unittest, el sbx y el docker falsos (con su claude falso), test_signals con señales de verdad, test_snapshot con el git real del host, test_artifacts, las pruebas de las preguntas (test_questions, test_asking y test_answering, con un claude falso que pregunta, scripts de python como answerer y una terminal falsa), las del registro y la gestión de ejecuciones (test_registry con procesos run de verdad, test_reporting, test_stopping con vigilantes falsos que contestan al SIGTERM como se quiera y test_listing, con un XDG_STATE_HOME temporal y fakesbx.descendants y kill_pids para limpiar lo que deja un SIGKILL), el run y el secret set --help del sbx falso para el login de setup, el OpenCode falso (tests/fakes/opencode_fake.py, con su servidor, su curl y sus eventos) y las pruebas de OpenCode (test_opencode, test_opencode_asking y test_opencode_result), las de setup (test_setup, con el login, los restos y la plantilla con y sin terminal) y las del instalador con agent-sandbox (AplicacionesTest y ConfigKitTest de bin/test_agent_kit_install.py, con Base.en_maquina), lo que tarda cada suite, los datos de ejemplo de tests/data (cuatro conversaciones nativas de Claude y seis de OpenCode, saneadas o hechas a mano con su forma) y las pruebas de integración con sbx de verdad (AGENT_SANDBOX_IT=1), también las de las preguntas con opciones inventadas, las de list, status, stop, busy y la ejecución huérfana con un registro propio y las de OpenCode con un modelo gratis (qué cubren y qué no).
+description: Cómo se prueba agent-sandbox - unitarios con unittest, el sbx y el docker falsos (con su claude falso), test_signals con señales de verdad, test_snapshot con el git real del host, test_artifacts, las pruebas de las preguntas (test_questions, test_asking y test_answering, con un claude falso que pregunta, scripts de python como answerer y una terminal falsa), las del registro y la gestión de ejecuciones (test_registry con procesos run de verdad, test_reporting, test_stopping con vigilantes falsos que contestan al SIGTERM como se quiera y test_listing, con un XDG_STATE_HOME temporal y fakesbx.descendants y kill_pids para limpiar lo que deja un SIGKILL), el run y el secret set --help del sbx falso para el login de setup, el OpenCode falso (tests/fakes/opencode_fake.py, con su servidor, su curl y sus eventos) y las pruebas de OpenCode (test_opencode, test_opencode_asking y test_opencode_result), las de setup (test_setup, con el login, los restos y la plantilla con y sin terminal) y las del instalador con agent-sandbox (AplicacionesTest y ConfigKitTest de bin/tests/test_agent_kit_install.py, con Base.en_maquina), lo que tarda cada suite, los datos de ejemplo de tests/data (cuatro conversaciones nativas de Claude y seis de OpenCode, saneadas o hechas a mano con su forma) y las pruebas de integración con sbx de verdad (AGENT_SANDBOX_IT=1), también las de las preguntas con opciones inventadas, las de list, status, stop, busy y la ejecución huérfana con un registro propio y las de OpenCode con un modelo gratis (qué cubren y qué no).
 ---
 
 # Cómo se prueba
@@ -9,7 +9,7 @@ Desde la raíz del kit:
 ```bash
 python3 -m unittest discover -s agent-sandbox/tests
 AGENT_SANDBOX_IT=1 python3 -m unittest discover -s agent-sandbox/tests/it
-python3 -m unittest bin/test_agent_kit_install.py
+python3 -m unittest discover -s bin/tests
 ```
 
 Los unitarios de `tests/` tardan unos 6 minutos (hay procesos y señales de verdad), las de integración unos 10 (sbx y los
@@ -17,8 +17,9 @@ agentes de verdad) y las del instalador, unos segundos.
 
 ## Unitarios
 
-Solo `unittest`; cada test importa antes `_path`, que pone `agent-sandbox/` en `sys.path`. Los que tocan sbx no
-usan el de verdad:
+Solo `unittest`; cada test importa antes `_path`, que pone `agent-sandbox/lib/` en `sys.path`. Los que lanzan
+`python -m agent_sandbox` en un subproceso le pasan esa misma carpeta en `PYTHONPATH` (`_path.LIB`). Los que tocan sbx
+no usan el de verdad:
 
 - `tests/fakes/sbx` es un script en Python que hace de `sbx` y se pone el primero en el PATH. Guarda en la
   carpeta `AGENT_SANDBOX_FAKE_DIR` (una por test) `config.json` (lo que prepara el test), `state.json` (sandboxes,
@@ -155,7 +156,7 @@ usan el de verdad:
 
 ## El instalador
 
-Los tests de lo que el instalador hace con agent-sandbox están en `/bin/test_agent_kit_install.py`, con los demás del
+Los tests de lo que el instalador hace con agent-sandbox están en `/bin/tests/test_agent_kit_install.py`, con los demás del
 instalador. No prueban agent-sandbox, solo que queda (o no) instalado y lo que se guarda en el config: `AplicacionesTest` y
 `ConfigKitTest`, con el lanzador falso que deja `crear_kit()` y `Base.en_maquina(argv, sistema, maquina)`, que lanza `main()`
 como si la máquina fuera otra (Windows, Linux aarch64, Darwin) y sin ningún programa en el PATH
@@ -181,7 +182,7 @@ misma forma (la cuota, porque no se pudo provocar una real).
 
 Con sbx de verdad y Claude Haiku (las de OpenCode, con un modelo gratis): cada prueba cuesta unos céntimos (las de preguntas, 18-25 s y unos 0,006 USD cada una). Solo corren con
 `AGENT_SANDBOX_IT=1`; sin ella se saltan. `tests/it/` no es un paquete, así que el `discover` de `tests/` no la
-recorre. `ItCase` (`itsupport.py`) da una carpeta temporal por prueba, `run_agent` (lanza `bin/agent-sandbox.sh
+recorre. `ItCase` (`itsupport.py`) da una carpeta temporal por prueba, `run_agent` (lanza `agent-sandbox.sh
 run` de verdad) y un `tearDown` que exige que no quede ningún sandbox `agent-sandbox-*` ni reglas de red. Cada
 prueba pide al agente un guion de bash que deja su resultado en `probe.txt` dentro de un repositorio de juguete
 (nunca el kit) y lo comprueba desde el host.

@@ -5,7 +5,7 @@ description: Quién contesta una pregunta del agente (de Claude o de OpenCode) y
 # Quién contesta una pregunta
 
 Cuando Claude usa `AskUserQuestion` (o OpenCode crea un form de pregunta), el vigilante no la deniega ni la contesta él: se la
-pasa al `Asker` (`/agent-sandbox/agent_sandbox/asking.py`), que deja la pregunta esperando y contesta al agente cuando llega una
+pasa al `Asker` (`/agent-sandbox/lib/agent_sandbox/asking.py`), que deja la pregunta esperando y contesta al agente cuando llega una
 respuesta. Los ficheros están en [preguntas](preguntas.md) y el formato, en [contrato](../contrato.md#questions);
 el porqué de que sea así, en [ADR-08](../ADR.md#adr-08--las-preguntas-son-ficheros-y-gana-la-primera-respuesta).
 
@@ -119,7 +119,7 @@ conversación nativa y `transcript.py` los escribe sin ella), `count` (para `que
 
 ## La terminal
 
-`/agent-sandbox/agent_sandbox/human.py` enseña una pregunta y lee la respuesta; lo usan el `Asker` y `answer`, así que
+`/agent-sandbox/lib/agent_sandbox/human.py` enseña una pregunta y lee la respuesta; lo usan el `Asker` y `answer`, así que
 la persona ve lo mismo en las dos. No escribe ficheros.
 
 - **Enseñar.** Una cabecera `Pregunta 001 (main) del agente:` y, por cada pregunta del fichero, `[header] texto` (con
@@ -138,7 +138,7 @@ la persona ve lo mismo en las dos. No escribe ficheros.
 
 ## `answer <dir>`
 
-`/agent-sandbox/agent_sandbox/answering.py`. Contesta, desde otra terminal, la pregunta pendiente de una ejecución:
+`/agent-sandbox/lib/agent_sandbox/answering.py`. Contesta, desde otra terminal, la pregunta pendiente de una ejecución:
 `status.load_status(<dir>)` valida que sea una carpeta de resultados, la enseña como el vigilante, lee la respuesta de
 la entrada estándar (también si no es una terminal, para poder preparar la entrada) y la publica como `human`.
 

@@ -74,8 +74,8 @@ export GH_TOKEN
 unset GH_REPO GITHUB_TOKEN
 
 here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
-issue_sh="$here/../bin/github-issue.sh"
-kanban_sh="$here/../bin/github-kanban.sh"
+issue_sh="$here/../github-issue.sh"
+kanban_sh="$here/../github-kanban.sh"
 repo=$GITHUB_E2E_REPO
 
 stamp="$(date +%Y%m%d%H%M%S)-$$"

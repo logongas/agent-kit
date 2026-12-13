@@ -1,7 +1,7 @@
 # Tests de agent-sandbox
 
 `python3 -m unittest discover -s agent-sandbox/tests` (desde la raíz del kit). Solo `unittest`. Cada
-test importa antes `_path` (pone `agent-sandbox/` en `sys.path`).
+test importa antes `_path` (pone `agent-sandbox/lib/` en `sys.path`).
 
 ## El sbx falso
 
@@ -114,7 +114,7 @@ AGENT_SANDBOX_IT=1 python3 -m unittest discover -s agent-sandbox/tests/it
 
 `tests/it/` no es un paquete, así que `discover -s agent-sandbox/tests` no la recorre. `itsupport.py` trae
 la base `ItCase` (carpeta temporal, `run_agent`, y un `tearDown` que exige que no quede ningún sandbox
-`agent-sandbox-*` ni reglas de red) y `_itpath.py` pone el paquete y `tests/` en `sys.path`. Cada prueba
+`agent-sandbox-*` ni reglas de red) y `_itpath.py` pone `agent-sandbox/lib/` y `tests/` en `sys.path`. Cada prueba
 pide al agente un guion de bash concreto que deja su resultado en `probe.txt` dentro del proyecto de
 juguete (carpeta temporal, nunca el kit) y lo verifica desde el host.
 - `test_snapshot.py` (la foto de `changes.patch`) no usa el sbx falso: usa el **git real del host** con repositorios de

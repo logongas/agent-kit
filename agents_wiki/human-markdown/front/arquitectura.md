@@ -5,7 +5,7 @@ description: Carpetas de front/src/app (api, core, shared, features), dónde va 
 # Arquitectura del front
 
 El front es una app de Angular 22 con Angular Material, con componentes *standalone*, `input()` e
-`inject()`. Todo va en `/human-markdown/front/src`: el SASS global en `styles/` (ver
+`inject()`. Todo va en `/human-markdown/lib/front/src`: el SASS global en `styles/` (ver
 [Sistema de diseño](sistema-diseno/TEMA.md)) y los componentes en `app/`.
 
 La idea que lo explica todo: **los componentes los pone Angular Material** (ADR-01 de
@@ -294,7 +294,7 @@ así que `ng build` deja `back/public/browser/index.html` y sus ficheros (esa ca
 El back reparte el `index.html` con el token de la API en un `<meta name="hm-token">`; ver
 [Arquitectura del back](../back/arquitectura.md) y [API](../comun/api.md).
 
-- **Compilar**: `cd front && npx ng build`.
+- **Compilar**: desde `/human-markdown/lib`, `cd front && npx ng build`.
 - **Desarrollar**: dos procesos, el back arrancado (con su comando `start`, o a mano con
   `--spec` y, para mandar peticiones al agente, `--panel`) y `cd front && npm start`, que es `ng build --watch --configuration development`. El
   back lee el `index.html` del disco en cada petición, así que basta recargar el navegador en

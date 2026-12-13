@@ -8,7 +8,7 @@ import threading
 import time
 import unittest
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import test_asking
 import test_opencode
 import test_result

@@ -4,7 +4,7 @@
 test llama a GitHub. Hace falta `jq` (el `gh` falso lo usa para aplicar de verdad los filtros `--jq` de los
 scripts); si no está, los tests que usan el falso se saltan (`skipTest`).
 
-Los tests lanzan los scripts de `github/bin` como subproceso, con el `gh` falso delante en el `PATH`.
+Los tests lanzan los scripts de `github/` como subproceso, con el `gh` falso delante en el `PATH`.
 
 ## Qué hay
 
@@ -95,7 +95,7 @@ class MiTest(unittest.TestCase):
   con las mismas claves que las reglas; `kind` es `"api"`, `"version"`, `"auth_token"` u `"other"`.
   `api_calls(match=None)`, `last_call(match=None)` (o `None`), `clear_calls()`, `clear_rules()`.
 - `Call`: un `dict` cuyas claves también son atributos (`call.endpoint`).
-- `script(name)`: ruta de un script de `github/bin`. `require_jq(test=None)`, `HAS_JQ`, `FAKES_DIR`, `BIN_DIR`.
+- `script(name)`: ruta de un script de `github/`. `require_jq(test=None)`, `HAS_JQ`, `FAKES_DIR`, `BIN_DIR`.
 
 ### Reglas
 

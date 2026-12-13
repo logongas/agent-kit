@@ -1,4 +1,4 @@
-"""Smoke tests of the fake gh and of fakegh.py (they do not touch the scripts of github/bin)."""
+"""Smoke tests of the fake gh and of fakegh.py (they do not touch the scripts of github/)."""
 
 import json
 import os

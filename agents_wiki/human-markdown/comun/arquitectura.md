@@ -1,5 +1,5 @@
 ---
-description: Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill k-human-markdown, start, build y stop), cómo se instala y se compila (la app compilada en git, el hook pre-commit, el instalador del kit y el lanzador human-markdown), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para compilar y probar el front y el back
+description: Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill k-human-markdown, start, build y stop), cómo se instala y se compila (la app compilada en git, el hook pre-commit, el instalador del kit y los lanzadores human-markdown.sh y human-markdown.cmd), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para compilar y probar el front y el back
 ---
 
 # Arquitectura
@@ -26,7 +26,7 @@ Lo técnico de cada parte va en su carpeta de la wiki: `front/` y `back/`. El fr
 ## Cómo usa Claude el back
 
 Quien maneja el back es el agente, no la persona: levanta el servidor cuando lo necesita, edita
-`spec.md`, regenera `spec.json` y lo para, todo con los comandos de `back/dist/cli.js`, que lanza con la orden `human-markdown`. La persona
+`spec.md`, regenera `spec.json` y lo para, todo con los comandos de `back/dist/cli.js`, que lanza con la orden `human-markdown.sh`. La persona
 solo mira el navegador, revisa y pide cambios.
 
 ```
@@ -78,28 +78,29 @@ skill no salen de los comandos:
 - **Las peticiones.** Al recibir una petición cambia solo lo afectado de `spec.md` y ejecuta `build`;
   no marca nada como revisado, porque eso solo lo hace la persona.
 
-El skill vive en el kit, en `skills/global/`, y el instalador del kit (`bin/agent-kit-install.py`) lo enlaza en
-`~/.claude/skills` como los demás globales. Llama al CLI con la orden `human-markdown`, no por una
+El skill vive en el kit, en `skills/global/`, y el instalador del kit (`bin/lib/agent-kit-install.py`) lo enlaza en
+`~/.claude/skills` como los demás globales. Llama al CLI con la orden `human-markdown.sh`, no por una
 ruta, así que funciona desde cualquier carpeta de trabajo y en cualquier ordenador (ver
 [Cómo se instala y se compila](#cómo-se-instala-y-se-compila)).
 
 ## Cómo se instala y se compila
 
 No hay releases ni nada que publicar: la app compilada está en el repositorio, en
-[`human-markdown/app/`](/human-markdown/app/), así que quien instala o actualiza el kit no compila ni
+[`human-markdown/lib/app/`](/human-markdown/lib/app/), así que quien instala o actualiza el kit no compila ni
 descarga nada (ADR-01 de [comun/ADR.md](ADR.md)).
 
-- **Qué hay en `app/`.** `back/{dist,public,schema}` y las dependencias de producción del back. Son
+- **Qué hay en `lib/app/`.** `back/{dist,public,schema}` y las dependencias de producción del back. Son
   solo de JavaScript, así que valen en cualquier ordenador con `node` 20 o posterior. No se edita a
-  mano: la escribe [`bin/compilar-app`](/human-markdown/bin/compilar-app), que compila el front y el
+  mano: la escribe [`lib/compilar-app`](/human-markdown/lib/compilar-app), que compila el front y el
   back y pasa los tests del back; si algo falla, no la toca.
-- **Cuándo se compila.** El hook [`bin/pre-commit`](/human-markdown/bin/pre-commit), al commitear en
-  la rama principal cambios de `back/` o `front/`, compila lo que está en el índice y mete `app/` en
-  el mismo commit. En las demás ramas no hace nada. No se lanza en un `git pull` ni en un
-  `git rebase`: si después de uno `app/` se queda atrás, se lanza `compilar-app` a mano y se commitea.
-- **Instalación.** El instalador del kit (`bin/agent-kit-install.py`) solo instala human-markdown si se
+- **Cuándo se compila.** El hook [`lib/pre-commit`](/human-markdown/lib/pre-commit), al commitear en
+  la rama principal cambios de `back/` o `front/`, compila lo que está en el índice y mete `lib/app/`
+  en el mismo commit. En las demás ramas no hace nada. No se lanza en un `git pull` ni en un
+  `git rebase`: si después de uno `lib/app/` se queda atrás, se lanza `lib/compilar-app` a mano y se
+  commitea.
+- **Instalación.** El instalador del kit (`bin/lib/agent-kit-install.py`) solo instala human-markdown si se
   lanza con `--con-human-markdown`: enlaza en `~/.local/bin` el lanzador
-  [`bin/human-markdown`](/human-markdown/bin/human-markdown), pone el hook `pre-commit` en el kit y
+  [`human-markdown.sh`](/human-markdown/human-markdown.sh), pone el hook `pre-commit` en el kit y
   avisa si falta `node` 20 o `herdr`. Una vez instalado (su lanzador en `~/.local/bin` apunta al kit)
   se sigue actualizando solo cada vez que se lanza el instalador, también con `--solo-global` y desde
   el hook `post-merge` tras un `git pull`, sin repetir `--con-human-markdown`. Un proyecto que usa
@@ -108,14 +109,21 @@ descarga nada (ADR-01 de [comun/ADR.md](ADR.md)).
   en otra máquina el instalador lo vuelve a instalar solo, sin `--con-human-markdown`. Para quitarlo
   del proyecto se edita el JSON a mano. Para actualizar basta `git pull`. Un servidor ya arrancado
   sigue con el back que cargó hasta su `stop`.
-- **Lanzador.** `human-markdown <comando> ...` es `node <app>/back/dist/cli.js <comando> ...`. Con
-  `HUMAN_MARKDOWN_APP=<kit>/human-markdown` usa lo compilado en las carpetas de desarrollo
-  (`back/dist` y `back/public`, que no están en git).
+- **Instalaciones con el nombre o la ruta antiguos.** Se arreglan solas al lanzar el instalador. El
+  enlace sin `.sh` en `~/.local/bin` (`LANZADORES_ANTIGUOS_HUMAN_MARKDOWN`) también cuenta como
+  instalado: se enlaza `human-markdown.sh` y el antiguo se quita, si apunta al kit. El hook
+  `pre-commit` que ya existe no se reescribe: si llama al script en su ruta antigua
+  (`RUTA_ANTIGUA_PRE_COMMIT`) solo se cambia esa ruta, y si no llama a ninguna de las dos se avisa.
+- **Lanzador.** `human-markdown.sh <comando> ...` es `node <app>/back/dist/cli.js <comando> ...`,
+  donde `<app>` es `lib/app/`. Con `HUMAN_MARKDOWN_APP=<kit>/human-markdown/lib` usa lo compilado en
+  las carpetas de desarrollo (`lib/back/dist` y `lib/back/public`, que no están en git).
 - **En Windows.** Funciona igual que en Linux, con Git for Windows. El instalador deja el comando
   en `%USERPROFILE%\.local\bin` (que añade al `Path` de usuario) de dos maneras: `human-markdown.cmd`,
-  que hace `node "<kit>\human-markdown\app\back\dist\cli.js" %*` y es el que se usa desde PowerShell
-  y `cmd`, y el enlace `human-markdown` al lanzador del kit, para Git Bash. El `.cmd` se escribe en
-  `bin/agent-kit-install.py` y se rehace si cambia. En Windows `start` lanza el servidor sin
+  que es el que se usa desde PowerShell y `cmd`, y el enlace `human-markdown.sh` al lanzador del kit,
+  para Git Bash. Ese `.cmd` solo llama al
+  [`human-markdown.cmd`](/human-markdown/human-markdown.cmd) del kit, que comprueba que hay `node` y
+  lanza `lib\app\back\dist\cli.js`; lo escribe `bin/lib/agent-kit-install.py` y se rehace si cambia.
+  En Windows `start` lanza el servidor sin
   ventana de consola y el back reintenta el renombrado de la
   [escritura atómica](../back/glosario.md) (ver [Comandos](../back/cli.md) y
   [Arquitectura del back](../back/arquitectura.md)).
@@ -170,7 +178,7 @@ tests nunca se manda un prompt real: `HerdrService`, la ejecución del proceso o
 
 ## Cómo se sirve el front
 
-`cd front && npx ng build` compila el front en `back/public/browser` (`outputPath` de
+`cd front && npx ng build`, desde `/human-markdown/lib`, compila el front en `back/public/browser` (`outputPath` de
 `front/angular.json`; git lo ignora) y el back lo sirve con un controller propio
 (`FrontController`): los ficheros tal cual y, para `/` y las rutas del router de Angular, el
 `index.html` con el token del arranque en un `<meta name="hm-token">`. Si el front no está
@@ -188,8 +196,12 @@ suyos, contra el DNS rebinding. El front lo manda con un interceptor (`core/toke
 
 ## Dónde está cada parte
 
-El front vive en `/human-markdown/front` y el back en `/human-markdown/back`: dos proyectos de npm independientes, cada uno con
-sus dependencias. Los comandos se lanzan desde la carpeta de cada uno:
+En la raíz de `/human-markdown/` solo están los comandos (`human-markdown.sh` y `human-markdown.cmd`)
+y el `README.md`; lo demás está en `lib/`, por la regla de carpetas del kit (ver las decisiones de
+[`/AGENTS.md`](/AGENTS.md#decisiones)). El front vive en `/human-markdown/lib/front` y el back en
+`/human-markdown/lib/back`: dos proyectos de npm independientes, cada uno con sus dependencias y sus
+tests. Los comandos se lanzan desde la carpeta de cada uno (las órdenes `cd` de esta tabla, desde
+`/human-markdown/lib`):
 
 | Parte | Compilar | Tests |
 |-------|----------|-------|

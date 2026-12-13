@@ -8,7 +8,7 @@ Solo se ejecutan con `AGENT_SANDBOX_IT=1` (`IT_ENABLED`); sin ella, cada clase s
 `ItCase` hace de base:
 
 - cada test tiene una carpeta temporal propia (`self.tmp`), que se borra al acabar;
-- `self.run_agent(...)` lanza `bin/agent-sandbox.sh run` de verdad y devuelve un `Run`;
+- `self.run_agent(...)` lanza `agent-sandbox.sh run` de verdad y devuelve un `Run`;
 - `tearDown` comprueba que no queda ningún sandbox `agent-sandbox-*` en `sbx ls` ni reglas de red
   `sandbox:agent-sandbox-*` en `sbx policy ls` (si queda algo, lo borra y el test falla).
 """
@@ -22,13 +22,13 @@ import subprocess
 import tempfile
 import unittest
 
-import _itpath  # noqa: F401  (pone agent-sandbox/ y agent-sandbox/tests/ en sys.path)
+import _itpath  # noqa: F401  (pone agent-sandbox/lib/ y agent-sandbox/tests/ en sys.path)
 
 IT_ENABLED = os.environ.get("AGENT_SANDBOX_IT") == "1"
 SKIP_REASON = "tests de integración: hace falta AGENT_SANDBOX_IT=1 (sbx de verdad, Haiku; cuestan unos céntimos)"
 
 KIT = _itpath.KIT
-LAUNCHER = os.path.join(KIT, "agent-sandbox", "bin", "agent-sandbox.sh")
+LAUNCHER = os.path.join(KIT, "agent-sandbox", "agent-sandbox.sh")
 PREFIX = "agent-sandbox-"
 MODEL = "haiku"
 RUN_LIMIT_S = 900  # límite de pared de cada `run` desde el test (por si algo se cuelga)

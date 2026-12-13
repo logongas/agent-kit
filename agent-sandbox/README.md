@@ -21,13 +21,13 @@ si ya hay otro en el mismo proyecto, sale con 6 (`busy`). Salida de `run`: 0 `co
 ## Cómo se lanza (desde el kit)
 
 ```bash
-<kit>/agent-sandbox/bin/agent-sandbox.sh --help
-<kit>/agent-sandbox/bin/agent-sandbox.sh run --output <dir> --prompt "..."
+<kit>/agent-sandbox/agent-sandbox.sh --help
+<kit>/agent-sandbox/agent-sandbox.sh run --output <dir> --prompt "..."
 ```
 
-`bin/agent-sandbox.sh` busca `python3` o `python` con versión 3.10 o posterior
-(si no, error y código 5) y lanza `python -m agent_sandbox` con `PYTHONPATH` en
-esta carpeta. Se puede lanzar desde un enlace.
+`agent-sandbox.sh` busca `python3` o `python` con versión 3.10 o posterior
+(si no, error y código 5) y lanza `python -m agent_sandbox` con `lib/` en
+`PYTHONPATH`. Se puede lanzar desde un enlace.
 
 ## La plantilla
 
@@ -40,7 +40,7 @@ esta carpeta. Se puede lanzar desde un enlace.
    agent-sandbox-login --rm` sobre una carpeta vacía para hacer `/login`, y vuelve a comprobarlo;
 5. OpenCode: los secretos de proveedor que tiene sbx y cómo añadir uno (`sbx secret set <proveedor>`);
 6. los restos (sandboxes `agent-sandbox-*` sin ejecución): con terminal pregunta y los borra, sin ella los lista;
-7. la plantilla de la VM, `agent-sandbox:latest`: la construye a partir de `template/Dockerfile` si falta
+7. la plantilla de la VM, `agent-sandbox:latest`: la construye a partir de `lib/template/Dockerfile` si falta
    (`docker build --pull --no-cache`, `docker image save` a un tar temporal en
    `${XDG_CACHE_HOME:-~/.cache}/agent-sandbox/`, que se borra siempre, y `sbx template load`) y, con terminal,
    pregunta si se reconstruye para tener las últimas versiones.
@@ -55,14 +55,22 @@ Desde la raíz del kit:
 python3 -m unittest discover -s agent-sandbox/tests
 ```
 
-Los tests usan solo `unittest`. `tests/_path.py` pone `agent-sandbox/` en
+Los tests usan solo `unittest`. `tests/_path.py` pone `agent-sandbox/lib/` en
 `sys.path`; cada test lo importa primero (`import _path`).
+
+Los de integración, en `tests/it/`, usan sbx y los agentes de verdad (cuestan unos céntimos) y solo corren con
+`AGENT_SANDBOX_IT=1`:
+
+```bash
+AGENT_SANDBOX_IT=1 python3 -m unittest discover -s agent-sandbox/tests/it
+```
 
 ## Estructura
 
 ```
-bin/agent-sandbox.sh   lanzador bash
-agent_sandbox/         paquete Python (cli.py: subórdenes y opciones; sbx.py: cliente de sbx;
+agent-sandbox.sh       lanzador bash
+tests/                 unittest (ver tests/README.md: sbx y docker falsos en tests/fakes/ y tests/fakesbx.py)
+lib/agent_sandbox/     paquete Python (cli.py: subórdenes y opciones; sbx.py: cliente de sbx;
                        template.py: construye y carga la plantilla; setup.py: la orden setup;
                        prepare.py: validación de run y carpeta de resultados inicial;
                        output.py: JSON atómico del contrato y carpeta de resultados;
@@ -79,6 +87,5 @@ agent_sandbox/         paquete Python (cli.py: subórdenes y opciones; sbx.py: c
                        result.py: estado final y result.json; execution.py: una ejecución de
                        punta a punta (foto, VM, agente, recogida, transcript, patch, estado y resumen);
                        registry.py: el registro de ejecuciones de la máquina, busy y huérfanas)
-template/Dockerfile    la plantilla de la VM
-tests/                 unittest (ver tests/README.md: sbx y docker falsos en tests/fakes/ y tests/fakesbx.py)
+lib/template/          Dockerfile: la plantilla de la VM
 ```

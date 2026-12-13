@@ -13,7 +13,8 @@ python3 -m unittest discover -s github/tests
 Solo `unittest` y ningún test llama a GitHub. Hace falta `jq`: el `gh` falso lo usa para aplicar de verdad los
 filtros `--jq` de las órdenes, y sin él los tests que usan el falso se saltan con `skipTest`. Cómo se usa el
 falso, campo a campo, está en [`/github/tests/README.md`](/github/tests/README.md); esta página dice qué hay y
-qué hay que respetar.
+qué hay que respetar. Que el instalador enlace las órdenes no se prueba aquí, sino en los tests del instalador
+(`GithubTest` en `/bin/tests/test_agent_kit_install.py`).
 
 ## El gh falso
 

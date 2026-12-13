@@ -4,7 +4,7 @@ description: Cómo está hecho github-kanban.sh (proyectos v2 como kanban, sus c
 
 # github-kanban.sh
 
-`/github/bin/github-kanban.sh` gestiona un [kanban](glosario.md) de GitHub: un proyecto v2 cuyas
+`/github/github-kanban.sh` gestiona un [kanban](glosario.md) de GitHub: un proyecto v2 cuyas
 [columnas](glosario.md) son las opciones de un campo de selección única (`Status` por defecto). Crea, lista,
 ve, borra, enlaza y desenlaza proyectos, gestiona sus columnas y mueve las [tarjetas](glosario.md) (los issues del
 tablero) de una columna a otra. Las

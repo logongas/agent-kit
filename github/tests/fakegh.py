@@ -35,7 +35,7 @@ import unittest
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 FAKES_DIR = os.path.join(TESTS_DIR, "fakes")
-BIN_DIR = os.path.join(os.path.dirname(TESTS_DIR), "bin")
+BIN_DIR = os.path.dirname(TESTS_DIR)  # github/, where the commands are
 ENV_DIR = "FAKE_GH_DIR"
 # Variables of the real environment that would change how gh or the scripts behave.
 CLEARED_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_REPO",
@@ -67,7 +67,7 @@ def require_jq(test=None):
 
 
 def script(name):
-    """Path of a script of github/bin (`script("github-issue.sh")`)."""
+    """Path of a script of github/ (`script("github-issue.sh")`)."""
     return os.path.join(BIN_DIR, name)
 
 

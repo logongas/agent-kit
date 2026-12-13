@@ -1,5 +1,5 @@
 ---
-description: Por qué las órdenes de github/ van sobre gh api con el token en GH_TOKEN (y no sobre gh issue, gh project ni curl), por qué son genéricas y no saben nada de quien las llama, por qué cada cambio de columnas manda a GitHub la lista entera con el id de las que se conservan, por qué create de un kanban hace cada paso por separado y deja el proyecto si uno falla y por qué una tarjeta es solo un issue del repositorio (lo demás del proyecto no se enseña ni se toca), y qué se descartó en cada caso.
+description: Por qué las órdenes de github/ van sobre gh api con el token en GH_TOKEN (y no sobre gh issue, gh project ni curl), por qué son genéricas y no saben nada de quien las llama, por qué cada cambio de columnas manda a GitHub la lista entera con el id de las que se conservan, por qué create de un kanban hace cada paso por separado y deja el proyecto si uno falla y por qué una tarjeta es solo un issue del repositorio (lo demás del proyecto no se enseña ni se toca), por qué el instalador del kit las enlaza siempre, sin opción --con-*, y qué se descartó en cada caso.
 ---
 
 # Decisiones de github
@@ -41,8 +41,8 @@ llegan con HTTP 200 y hay que mirarlos aparte. Los tests necesitan un `gh` falso
 skill, un script o una persona, cada uno con sus nombres de etiquetas y de estados.
 **Decisión:** las órdenes no llevan nada de un uso concreto: ni la Software Factory ni los skills del kit, ni
 nombres, colores o estados por defecto propios (salvo los de serie de GitHub). Todo eso lo decide quien llama con
-los argumentos. Su contrato son las opciones, la salida JSON en una línea y los códigos de salida. No se
-instalan con el instalador del kit y no se cambian los skills `do-git-*`.
+los argumentos. Su contrato son las opciones, la salida JSON en una línea y los códigos de salida. Los skills
+`do-git-*` no las usan.
 **Alternativas descartadas:**
 - *Integrarlas en la Software Factory ya, o hacer que los skills las usen*: las ataría a un solo consumidor y a su
   forma de trabajar; la integración es una tarea aparte, que usa la interfaz como cualquier otro.
@@ -115,3 +115,21 @@ recuentos de columnas (`columns`, `column delete`, `columns set`) cuentan **todo
 los contiene a todos y borrarla los deja sin columna: pueden dar más que lo que enseña `items`
 ([github-kanban.md](github-kanban.md)). Que un pull request sea código 3 en `add`, `move` y `remove` (no es un
 issue, aunque REST lo sirva igual) es consecuencia de esto.
+
+## ADR-06 · El instalador enlaza siempre las órdenes de github/, sin opción para pedirlas
+
+**Contexto:** para lanzar las órdenes por su nombre tienen que estar en `~/.local/bin`, y el kit tiene dos formas
+de dejar allí un comando: siempre, como el de agent-progress, o solo si se pide con un `--con-*`, como las
+aplicaciones.
+**Decisión:** cada ejecución del instalador enlaza `github-issue.sh` y `github-kanban.sh`, también con
+`--solo-global` y desde el hook `post-merge`, sin `--con-*` ni entrada en `agents.config.json`, porque se quieren
+tener siempre. Si `gh` no está en el `PATH`, avisa y las enlaza igual. En Windows solo deja los enlaces, para
+Git Bash.
+**Alternativas descartadas:**
+- *Enlazarlas a mano quien las quiera*: es un paso que repetir en cada máquina.
+- *Pedirlas con `--con-github`, guardándolo en el config o solo en la máquina*: se quieren siempre, como
+  agent-progress, y no hay nada que bajar ni compilar.
+- *Un `.cmd` para Windows*: las órdenes son de bash y allí se usan desde Git Bash.
+**Consecuencias:** quien instala el kit tiene las dos órdenes aunque no las use, y no hay opción para quitarlas.
+Un fichero con ese nombre en `~/.local/bin` que no sea un enlace se respeta y se avisa. Instalarlas no las hace
+menos genéricas (ADR-02).

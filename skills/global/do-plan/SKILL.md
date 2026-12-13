@@ -323,7 +323,7 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   formato, siguiendo «La especificación como plan de `/do-plan`» de su
   `references/formato.md`: se llama `spec.md`, su cabecera lleva además
   `proyecto` y `modulo`, y lleva sus secciones y, además, las del esqueleto
-  de abajo. Se comprueba con `human-markdown build`, que solo escribe el
+  de abajo. Se comprueba con `human-markdown.sh build`, que solo escribe el
   `spec.json` junto al plan.
 - **Contenido**, en Markdown, tras la cabecera. Tiene un esqueleto fijo y un
   cuerpo que depende del tipo de documento (ver «El cuerpo depende de lo que

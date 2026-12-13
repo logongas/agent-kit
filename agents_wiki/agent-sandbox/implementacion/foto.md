@@ -6,7 +6,7 @@ description: Cómo saca snapshot.py la foto inicial del proyecto en un repositor
 
 `changes.patch` dice qué cambió el agente en el proyecto: la diferencia entre el proyecto al empezar y al acabar.
 Para tener «al empezar» (con los cambios sin commitear que ya hubiera, que `HEAD` no incluye) se saca una foto del
-proyecto antes de crear la VM, y otra al acabar. `/agent-sandbox/agent_sandbox/snapshot.py` lo hace **sin escribir
+proyecto antes de crear la VM, y otra al acabar. `/agent-sandbox/lib/agent_sandbox/snapshot.py` lo hace **sin escribir
 nada en el `.git` del proyecto** y también en una carpeta que no es git
 ([ADR-07](../ADR.md#adr-07--la-foto-de-changespatch-en-un-repositorio-aparte)). Qué se escribe y cuándo vale
 `null`, en [contrato](../contrato.md#changespatch); lo medido de git, en

@@ -11,7 +11,7 @@ import unittest
 import unittest.mock
 import warnings
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 
 from agent_sandbox import VERSION, cli, collect, execution, output, prepare, result as result_mod, runner, sbx, status

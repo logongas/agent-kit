@@ -5,7 +5,7 @@ description: La orden setup (setup.py) - los siete pasos con sus marcas ✓ ✗ 
 # La orden `setup`
 
 `agent-sandbox.sh setup` deja la máquina lista para `run`, **una vez por máquina** y cada vez que hace falta
-(actualizar la plantilla, rehacer un login). Está en `/agent-sandbox/agent_sandbox/setup.py`: la clase `Setup` hace los
+(actualizar la plantilla, rehacer un login). Está en `/agent-sandbox/lib/agent_sandbox/setup.py`: la clase `Setup` hace los
 siete pasos y `run_setup()` los lanza. El instalador del kit solo deja el comando y avisa de que hay que lanzarlo
 ([el instalador](instalador.md)). Por qué no arregla todo solo, en
 [ADR-16](../ADR.md#adr-16--setup-no-toca-lo-que-es-de-toda-la-máquina-y-pregunta-antes-de-borrar-o-de-abrir-algo).

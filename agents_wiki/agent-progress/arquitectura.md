@@ -1,5 +1,5 @@
 ---
-description: Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress), la carpeta /agent-progress/ y sus módulos (progreso.py, ventana.py, extraer.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, --en-esta-terminal y la caída a la terminal actual, herdr (--panel, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (bin/agent-progress y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
+description: Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, --en-esta-terminal y la caída a la terminal actual, herdr (--panel, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
 ---
 
 # Arquitectura de agent-progress
@@ -7,22 +7,28 @@ description: Qué es agent-progress (la app de barras de progreso de los planes,
 agent-progress enseña, en una ventana de terminal, el progreso de un plan: una barra del plan entero y una de cada
 fase, con las tareas hechas, las fallidas y la que toca ahora, cuándo empezó, cuánto lleva o cuánto duró, y un
 aviso si el agente de herdr que lo aplica está bloqueado o parado. Se actualiza sola mientras el agente trabaja y
-se sale con `q`. Es un comando del kit (`agent-progress`), no un skill ([ADR-01](ADR.md)): todo el código está en
-`/agent-progress/`, como `/github/` o `/human-markdown/`.
+se sale con `q`. Es un comando del kit (`agent-progress.sh`; en PowerShell y cmd, `agent-progress.cmd`), no un
+skill ([ADR-01](ADR.md)): todo el código está en `/agent-progress/`.
+
+En la raíz de la carpeta solo está lo que se lanza, su documentación, sus tests y su ejemplo; la implementación
+va en `lib/` (la regla está en «Decisiones» de [`/AGENTS.md`](/AGENTS.md)):
 
 ```
 agent-progress/
-├── bin/agent-progress   lanzador bash (Linux y Git Bash): elige python y ejecuta progreso.py
-├── progreso.py          punto de entrada: opciones, decide qué hacer y, en la terminal, el bucle de pantalla
-├── ventana.py           abre la ventana nueva y comprueba que la app arranca en ella
-├── extraer.py           lee los checks de los ficheros markdown y calcula el progreso
-├── pintar.py            dibuja el progreso con Rich
-├── agente.py            pregunta a herdr en qué estado está el agente
-├── requirements.txt     rich
-├── example/             un plan de prueba de tres fases
-├── tests/               tests con unittest (ver pruebas.md)
-├── README.md            el uso, para quien lo lanza
-└── AGENTS.md            cómo está hecha, para quien la toca
+├── agent-progress.sh      lanzador bash (Linux y Git Bash): elige python y ejecuta lib/progreso.py
+├── agent-progress.cmd     lo mismo en Windows (cmd y PowerShell)
+├── lib/
+│   ├── progreso.py        punto de entrada: opciones, decide qué hacer y, en la terminal, el bucle de pantalla
+│   ├── ventana.py         abre la ventana nueva y comprueba que la app arranca en ella
+│   ├── extraer.py         lee los checks de los ficheros markdown y calcula el progreso
+│   ├── pintar.py          dibuja el progreso con Rich
+│   ├── agente.py          pregunta a herdr en qué estado está el agente
+│   ├── requirements.txt   rich
+│   └── screenshot.png     la imagen del README
+├── example/               un plan de prueba de tres fases
+├── tests/                 tests con unittest (ver pruebas.md)
+├── README.md              el uso, para quien lo lanza
+└── AGENTS.md              cómo está hecha, para quien la toca
 ```
 
 Necesita Python 3.8 o posterior. Solo `progreso.py` y `pintar.py` usan Rich; `ventana.py`, `extraer.py` y
@@ -52,12 +58,12 @@ tareas.md ──► extraer.py ──► un diccionario (raíz, fases, tarea act
   de la ventana, y sale con `q` (teclas con `termios` o `msvcrt`). El inicio es la hora a la que se lanza la app;
   el fin, la primera vez que se ve el plan terminado o parado en una tarea fallida.
 
-`extraer.py` y `pintar.py` también se pueden lanzar sueltos con `python3` (`extraer.py fichero.md | pintar.py`)
-para depurar. Lo que pinta la app y cómo lee los planes se ve en el código; esta página cuenta cómo se arranca.
+`extraer.py` y `pintar.py` también se pueden lanzar sueltos con `python3`
+(`python3 lib/extraer.py fichero.md | python3 lib/pintar.py`, desde `/agent-progress/`) para depurar. Lo que pinta la app y cómo lee los planes se ve en el código; esta página cuenta cómo se arranca.
 
 ## Cómo se abre: siempre en una ventana nueva
 
-`agent-progress [--refresco SEGUNDOS] [--panel ID] [--en-esta-terminal] <tareas.md>` **abre siempre una ventana
+`agent-progress.sh [--refresco SEGUNDOS] [--panel ID] [--en-esta-terminal] <tareas.md>` **abre siempre una ventana
 nueva y vuelve en cuanto la app ha arrancado en ella** ([ADR-02](ADR.md)): quien lo lanza (una persona o Claude
 con su herramienta Bash) no se queda con la terminal ocupada. Lo hace `ventana.py`, en Python y con el mismo
 código en los dos sistemas. `progreso.main` convierte la ruta del plan en absoluta y, con `ventana.decidir`,
@@ -123,33 +129,39 @@ herdr ([ADR-05](ADR.md)):
 
 ## Los lanzadores y el venv
 
-El comando `agent-progress` que queda en `~/.local/bin` es un lanzador que **solo elige python y ejecuta
-`progreso.py`**; la lógica de abrir la ventana no está en él. Nunca instala nada.
+Los dos lanzadores, `agent-progress.sh` y `agent-progress.cmd`, **solo eligen python y ejecutan
+`lib/progreso.py`**; la lógica de abrir la ventana no está en ellos. Nunca instalan nada. El python es, por este
+orden:
 
-- **`bin/agent-progress`** (bash: Linux y Git Bash): resuelve su carpeta real con `readlink -f` y ejecuta
-  `<python> -B <app>/progreso.py "$@"`. El python es, por este orden:
-  1. el del venv, `${XDG_DATA_HOME:-$HOME/.local/share}/agent-progress/venv/bin/python` (o
-     `…/venv/Scripts/python.exe` en Git Bash);
-  2. el primero de `python3`, `python` o `py` que pueda importar `rich`;
-  3. si ninguno, el error «falta Rich: lanza agent-kit-install.sh».
-- **`agent-progress.cmd`** (Windows, para PowerShell y cmd): lo escribe el instalador en
-  `%USERPROFILE%\.local\bin` (`cmd_agent_progress` en `/bin/agent-kit-install.py`) y hace lo mismo: el python del
-  venv, cuya ruta absoluta escribe el instalador en el `.cmd`, o el primero de `python3`, `python` o `py` que
-  importe `rich`, o el error. No hay un `.ps1`: con un solo código en Python no hace falta ([ADR-02](ADR.md)).
+1. el del venv de `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv`;
+2. el primero de `python3`, `python` o `py` que pueda importar `rich`;
+3. si ninguno, el error «falta Rich».
+
+- **`agent-progress.sh`** (bash: Linux y Git Bash): resuelve su carpeta real con `readlink -f`, así que funciona
+  desde el enlace, y ejecuta `<python> -B <carpeta>/lib/progreso.py "$@"`. El python del venv es `bin/python` o,
+  en Git Bash, `Scripts/python.exe`.
+- **`agent-progress.cmd`** (Windows, para PowerShell y cmd): encuentra `lib\` con `%~dp0`. El venv lo busca en
+  `%XDG_DATA_HOME%` o, si no está definida, en `%USERPROFILE%\.local\share`, que es la ruta de
+  `ruta_venv_agent_progress` en el instalador: si cambia una, se cambia la otra.
+
+No hay un `.ps1`: el `.cmd` vale en cmd y en PowerShell y la lógica está en Python ([ADR-02](ADR.md)).
 
 ### Rich y el venv
 
 Rich es la única dependencia que no trae Python ([ADR-03](ADR.md)). La prepara el instalador
-(`/bin/agent-kit-install.py`, sección «agent-progress»), que **siempre**, en cada ejecución, también con
+(`/bin/lib/agent-kit-install.py`, sección «agent-progress»), que **siempre**, en cada ejecución, también con
 `--solo-global`, sin terminal y desde el hook `post-merge` del kit ([ADR-04](ADR.md)), hace `instalar_agent_progress`:
 
-1. Enlaza `~/.local/bin/agent-progress` a `agent-progress/bin/agent-progress` (`enlazar_lanzador`: un fichero real
-   en su sitio se deja y se avisa; un enlace a otro sitio se rehace).
-2. En Windows, además, escribe `agent-progress.cmd` (`escribir_cmd`: solo reescribe un `.cmd` que ya nombra a
-   `agent-progress\progreso.py`; uno ajeno se deja y se avisa).
+1. Enlaza `~/.local/bin/agent-progress.sh` a `agent-progress/agent-progress.sh` (`enlazar_lanzador`: un fichero
+   real en su sitio se deja y se avisa; un enlace a otro sitio se rehace), y borra `~/.local/bin/agent-progress`
+   solo si es un enlace que apunta al kit, aunque esté roto (`quitar_enlace_antiguo`).
+2. En Windows, además, escribe en `~/.local/bin` un `agent-progress.cmd` que solo llama, por su ruta absoluta, al
+   del kit (`cmd_agent_progress`): un `.cmd` no se puede enlazar, porque enlazado no sabría dónde está `lib\`.
+   `escribir_cmd` solo reescribe un `.cmd` que reconoce como del kit (el que ejecuta `progreso.py` directamente
+   o el que llama al del kit); uno ajeno se deja y se avisa.
 3. Prepara el venv `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` (`preparar_venv_agent_progress`): si su
    python importa `rich` **no hace nada** (no necesita red), y si falta o está roto lo crea con
-   `<python del instalador> -m venv --clear` y `pip install -r agent-progress/requirements.txt`. Si falla, borra el
+   `<python del instalador> -m venv --clear` y `pip install -r agent-progress/lib/requirements.txt`. Si falla, borra el
    venv a medias, avisa (falta red, o en Debian y Ubuntu `apt install python3-venv`) y sigue con el resto de la
    instalación.
 
@@ -164,6 +176,6 @@ funcione sin él).
 
 `/skills/global/do-agent-progress/SKILL.md` es lo único que queda del skill, sin código: elige el fichero de
 tareas **principal** del plan (el del argumento, el plan que se está aplicando o se acaba de escribir, o
-pregunta; nunca una fase suelta salvo que se pida) y lanza `agent-progress <ruta/tareas.md>` con la herramienta
+pregunta; nunca una fase suelta salvo que se pida) y lanza `agent-progress.sh <ruta/tareas.md>` con la herramienta
 Bash. Si el comando no existe, dice que se lance `agent-kit-install.sh`. `do-plan-aplicar` ofrece abrirlo al
 empezar a aplicar un plan, siguiendo este skill.

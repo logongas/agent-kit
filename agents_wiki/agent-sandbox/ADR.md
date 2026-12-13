@@ -66,7 +66,7 @@ allow network --sandbox <n> "**"` llega a todo, incluida la red local y los puer
 **Decisión:** por sandbox, `allow **` y un `deny` de las redes privadas, de la local y de los alias del host:
 `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `100.64.0.0/10`,
 `fc00::/7`, `fe80::/10`, `::1/128`, `host.docker.internal`, `gateway.docker.internal` y `localhost`
-(`DENIED_NETWORKS` en `/agent-sandbox/agent_sandbox/vm.py`). Dentro no hay credenciales de GitHub: `run`
+(`DENIED_NETWORKS` en `/agent-sandbox/lib/agent_sandbox/vm.py`). Dentro no hay credenciales de GitHub: `run`
 exige que sbx no tenga el secreto global `github` (su proxy lo pondría en las peticiones de todos los
 sandboxes) y lanza el agente con `env -u GH_TOKEN`.
 **Alternativas descartadas:** `allow **` sin más (llega a la red local y a la máquina real); una red sin
@@ -80,7 +80,7 @@ Las reglas son de cada sandbox y se quitan con él.
 **Contexto:** las imágenes de serie de sbx no llevan lo que un agente necesita para programar sin pedir
 nada (Maven con su caché, Angular, Playwright, clientes de bases de datos...), y la de Claude no trae
 OpenCode: con `-t` esa imagen y `sbx create opencode` no hay `opencode`.
-**Decisión:** una imagen propia, `agent-sandbox:latest`, construida desde `/agent-sandbox/template/Dockerfile`
+**Decisión:** una imagen propia, `agent-sandbox:latest`, construida desde `/agent-sandbox/lib/template/Dockerfile`
 (parte de `docker/sandbox-templates:claude-code`) por `agent-sandbox.sh setup` con `docker build --pull
 --no-cache`, `docker image save` y `sbx template load`, como la Software Factory. Se vuelve a lanzar
 `setup` para actualizarla. Lleva lo que dice [la página de la plantilla](implementacion/TEMA.md) del tema.
@@ -271,7 +271,7 @@ OpenCode da un `error.type` de texto libre y ningún campo de cuota, y **no se h
 (`provider.free-limit`, `provider.go-limit`, `provider.budget-limit`, `provider.model-budget-limit`, `provider.quota`,
 `provider.chatgpt-limit`, `provider.chatgpt-workspace-limit`), su `status` es 402, o es un 429 de un tipo que no es
 `provider.rate-limit` cuyo mensaje o cuerpo hablan de cuota, créditos o facturación. Cualquier otro error es `failed`
-(`/agent-sandbox/agent_sandbox/opencode.py`, `is_quota_error`).
+(`/agent-sandbox/lib/agent_sandbox/opencode.py`, `is_quota_error`).
 **Alternativas descartadas:** solo la lista de tipos (el binario puede traer otros y un 402 o un 429 de un proveedor con otro
 tipo se confundiría con un fallo); todo 429 es cuota (suele ser un `rate-limit` transitorio que OpenCode reintenta solo, y quien
 lanza esperaría para nada); ninguna cuota con OpenCode (quien lanza no podría distinguirla).

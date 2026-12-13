@@ -5,11 +5,11 @@ import subprocess
 import unittest
 import unittest.mock
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 
 from agent_sandbox import VERSION, cli
 
-LANZADOR = os.path.join(_path.RAIZ, "bin", "agent-sandbox.sh")
+LANZADOR = os.path.join(_path.RAIZ, "agent-sandbox.sh")
 ORDENES = ["run", "answer", "status", "stop", "list", "setup"]
 
 

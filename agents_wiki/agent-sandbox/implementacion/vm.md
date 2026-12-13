@@ -6,7 +6,7 @@ description: El cliente de sbx (toda orden con --no-input, stdin en /dev/null, s
 
 ## El cliente de sbx
 
-`/agent-sandbox/agent_sandbox/sbx.py` lanza toda orden como `sbx --no-input …`, con stdin en `/dev/null` (salvo en
+`/agent-sandbox/lib/agent_sandbox/sbx.py` lanza toda orden como `sbx --no-input …`, con stdin en `/dev/null` (salvo en
 `exec -i`) y un límite de 5 minutos en el host. Las que confirman llevan `--force`. Todas van con
 `start_new_session=True`: el Ctrl+C de la terminal va al grupo de procesos, y así no llega a sbx (por ejemplo, a un
 `rm` en marcha): lo gestiona agent-sandbox. Cualquier fallo (no encontrar sbx, un código distinto de 0, pasar el

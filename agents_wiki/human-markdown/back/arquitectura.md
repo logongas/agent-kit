@@ -4,7 +4,7 @@ description: Carpetas de back/src (config, seguridad, spec, vista, peticion, fro
 
 # Arquitectura del back
 
-El back es una app de NestJS 12 en `/human-markdown/back`, en ESM y con Vitest: los imports relativos acaban en
+El back es una app de NestJS 12 en `/human-markdown/lib/back`, en ESM y con Vitest: los imports relativos acaban en
 `.js`, no existe `__dirname` (se usa `import.meta.dirname`) y los mocks son `vi.fn()`. Escucha solo
 en `127.0.0.1`. Su razón de ser (hacer de puente entre el front y herdr) está en
 [Arquitectura](../comun/arquitectura.md); las palabras propias, en [Glosario del back](glosario.md).
@@ -262,7 +262,7 @@ orden de los módulos.
   3. **Cualquier otra ruta** (`/`, `/datos/entidades`: las del router de Angular) → `index.html`
      con el token y `Cache-Control: no-store`.
   4. **Sin carpeta de front** → 503 con una página HTML que dice que hay que compilarlo
-     (`cd front && npx ng build`).
+     (`cd lib/front && npx ng build`).
 - **`FrontService`** (`src/front/front.service.ts`): la lógica sin HTTP.
   - `indexConToken()` lee `index.html` **del disco en cada petición** (con `ng build --watch`
     cambia mientras el back está arrancado) y mete `<meta name="hm-token" content="<token>">`
@@ -368,7 +368,7 @@ marca de la persona; solo con el lock, un lector podría ver el fichero a medias
 
 ## Compilar y probar
 
-Desde `/human-markdown/back`:
+Desde `/human-markdown/lib/back`:
 
 | Comando | Qué hace |
 |---------|----------|

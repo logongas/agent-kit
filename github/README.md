@@ -3,9 +3,9 @@
 Dos órdenes de bash para trabajar con GitHub desde un script, un agente o a mano, sin escribir
 llamadas a la API:
 
-- `bin/github-issue.sh`: los issues de un repositorio (crear, ver, listar, editar, comentar, cerrar,
+- `github-issue.sh`: los issues de un repositorio (crear, ver, listar, editar, comentar, cerrar,
   reabrir, issue status) y sus etiquetas.
-- `bin/github-kanban.sh`: un kanban, que es un proyecto v2 de GitHub cuyas columnas son las opciones
+- `github-kanban.sh`: un kanban, que es un proyecto v2 de GitHub cuyas columnas son las opciones
   de un campo de selección única (`Status` por defecto): proyectos, columnas y tarjetas (los issues
   del tablero).
 
@@ -29,15 +29,21 @@ Cómo están hechas, en `agents_wiki/github/`.
 Nada más: no usan `jq` (filtran con el `--jq` que lleva `gh`). Si falta `gh` o es demasiado antiguo,
 salen con el código 5.
 
+## Instalación
+
+No hay que hacer nada aparte: `agent-kit-install.sh` enlaza siempre las dos órdenes en `~/.local/bin`,
+también con `--solo-global` y desde el hook `post-merge` del kit, sin ninguna opción ni entrada en
+`agents.config.json`. Si `gh` no está en el `PATH`, avisa y las enlaza igual. Un fichero con ese nombre
+en `~/.local/bin` que no sea un enlace se deja como está y se avisa. En Windows no tienen `.cmd`: son de
+bash y se usan desde Git Bash, donde quedan los enlaces.
+
 ## Cómo se lanzan
 
-`agent-kit-install.sh` no las instala. Se lanzan desde el kit o se enlazan donde convenga (funcionan
-desde un enlace):
+Por su nombre, o por su ruta en el kit (funcionan desde un enlace):
 
 ```bash
-<kit>/github/bin/github-issue.sh --help
-<kit>/github/bin/github-kanban.sh --help
-ln -s <kit>/github/bin/github-issue.sh ~/.local/bin/github-issue.sh      # opcional
+github-issue.sh --help
+<kit>/github/github-kanban.sh --help
 ```
 
 La forma es `<orden> <subcomando> [argumentos] [opciones]`. Las opciones globales valen en cualquier

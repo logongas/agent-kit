@@ -12,10 +12,10 @@ formas JSON, eventos), en [comportamiento](../comportamiento.md#opencode).
 Todo lo demás de una ejecución es igual que con Claude ([`Execution`](execution.md)): la foto inicial, la VM, el registro,
 `status.json`, `progress.log`, las paradas, `transcript.jsonl`, `changes.patch` y `result.json`. Lo que cambia está en:
 
-- `/agent-sandbox/agent_sandbox/opencode.py`: el cliente de la API (`Api`), las órdenes que se lanzan (`build_serve_argv`,
+- `/agent-sandbox/lib/agent_sandbox/opencode.py`: el cliente de la API (`Api`), las órdenes que se lanzan (`build_serve_argv`,
   `curl_argv`, `sse_argv`), los cuerpos de las peticiones, cómo se leen las respuestas y el `ProgressFormatter`. **No lanza
   procesos propios**.
-- `/agent-sandbox/agent_sandbox/opencode_runner.py`: `OpenCodeRunner`, el vigilante. Es un `Runner` ([claude](claude.md))
+- `/agent-sandbox/lib/agent_sandbox/opencode_runner.py`: `OpenCodeRunner`, el vigilante. Es un `Runner` ([claude](claude.md))
   con otro agente: mismas paradas (`request_stop`), mismo límite del host, misma terminal, mismo `progress.log` y mismo
   `RunOutcome`.
 - La recogida de la conversación y el resultado, en [opencode-resultado](opencode-resultado.md); las preguntas, en

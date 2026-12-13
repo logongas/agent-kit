@@ -1,4 +1,7 @@
 * text=auto eol=lf
 
-# Compilado por human-markdown/bin/compilar-app: sin diferencias de texto ni retoques de fin de línea
-human-markdown/app/** -text -diff linguist-generated
+# Los .cmd de Windows, con CRLF: con LF cmd.exe falla al saltar a las etiquetas
+*.cmd text eol=crlf
+
+# Compilado por human-markdown/lib/compilar-app: sin diferencias de texto ni retoques de fin de línea
+human-markdown/lib/app/** -text -diff linguist-generated

@@ -1,5 +1,5 @@
 ---
-description: Qué es la carpeta github/ (órdenes de bash genéricas sobre gh api, github-issue.sh y github-kanban.sh, que no saben nada de quien las llama), su forma común (opciones globales, salida en texto y en JSON de una línea, códigos de salida 0 a 5), cómo se resuelven el token (--token, GH_TOKEN, GITHUB_TOKEN, sesión de gh; sin gh auth login) y el repositorio, cómo lib/common.sh llama a gh api y clasifica sus errores (también los de GraphQL con HTTP 200) y qué hay que respetar al escribir una orden nueva.
+description: Qué es la carpeta github/ (órdenes de bash genéricas sobre gh api, github-issue.sh y github-kanban.sh, que no saben nada de quien las llama), su forma común (opciones globales, salida en texto y en JSON de una línea, códigos de salida 0 a 5), cómo se resuelven el token (--token, GH_TOKEN, GITHUB_TOKEN, sesión de gh; sin gh auth login) y el repositorio, cómo lib/common.sh llama a gh api y clasifica sus errores (también los de GraphQL con HTTP 200), cómo las enlaza el instalador del kit y qué hay que respetar al escribir una orden nueva.
 ---
 
 # Arquitectura de github/
@@ -12,8 +12,8 @@ concretos de etiquetas o columnas; lo que es de un uso concreto lo decide quien 
 
 ```
 github/
-├── bin/github-issue.sh      issues, comentarios, etiquetas e issue status (ver github-issue.md)
-├── bin/github-kanban.sh     proyectos v2 como kanban, sus columnas y sus tarjetas (ver github-kanban.md)
+├── github-issue.sh          issues, comentarios, etiquetas e issue status (ver github-issue.md)
+├── github-kanban.sh         proyectos v2 como kanban, sus columnas y sus tarjetas (ver github-kanban.md)
 ├── lib/common.sh            lo que comparten las órdenes: opciones globales, token, repositorio, llamadas a gh
 ├── tests/                   tests con un gh falso, sin red, y e2e.sh contra GitHub de verdad (ver pruebas.md)
 └── README.md                el uso de las dos órdenes, para quien las lanza (token, subcomandos, ejemplos)
@@ -21,10 +21,13 @@ github/
 
 Las palabras con un sentido propio (columna, issue status, kanban, tarjeta) están en [glosario.md](glosario.md).
 
-Las órdenes no se instalan con `agent-kit-install.sh`: se lanzan por su ruta (el `README.md` de la carpeta cuenta
-cómo, y el `AGENTS.md` del kit la lista en su estructura). Los skills `do-git-*` siguen usando `gh issue` y
-`gh label` con la sesión de `gh auth login`; no usan estas órdenes. El `README.md` es el uso para quien las
-llama: no repite lo que dicen las ayudas de las órdenes y remite a esta wiki para saber cómo están hechas.
+En la raíz de la carpeta están solo lo que se lanza, el `README.md` y `tests/`; lo demás va en `lib/`. El
+instalador del kit enlaza siempre las dos órdenes en `~/.local/bin` (`instalar_github` y `ORDENES_GITHUB` en
+`/bin/lib/agent-kit-install.py`), sin opción ni entrada en `agents.config.json`, y en Windows sin `.cmd`, solo
+los enlaces para Git Bash ([ADR-06](ADR.md)). Si falta `gh` en el `PATH`, avisa y las enlaza igual. Los skills
+`do-git-*` usan `gh issue` y `gh label` con la sesión de `gh auth login`, no estas órdenes. El `README.md` es el
+uso para quien las llama: no repite lo que dicen las ayudas de las órdenes y remite a esta wiki para saber cómo
+están hechas.
 
 ## Forma común de las órdenes
 

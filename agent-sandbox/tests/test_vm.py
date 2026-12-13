@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 
 from agent_sandbox import prepare, sbx, template, vm
@@ -561,6 +561,9 @@ class BorradoTest(Base):
 
 
 class AuxiliaresTest(Base):
+    def test_la_raiz_del_kit(self):
+        self.assertEqual(vm._kit_dir(), os.path.dirname(os.path.realpath(_path.RAIZ)))
+
     def test_without_gh_token(self):
         self.assertEqual(vm.without_gh_token(["claude", "-p"]), ["env", "-u", "GH_TOKEN", "claude", "-p"])
 

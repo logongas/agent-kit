@@ -6,7 +6,7 @@ argument-hint: "[tareas.md, carpeta del proyecto o slug]"
 
 # /do-agent-progress [plan]
 
-Lanza el comando `agent-progress` con el plan elegido, para que la persona vea
+Lanza el comando `agent-progress.sh` con el plan elegido, para que la persona vea
 su progreso en una ventana de terminal nueva. Solo lee los planes: no los
 modifica ni aplica nada.
 
@@ -29,7 +29,7 @@ Se le pasa el fichero **principal** de tareas: de él salen las fases que enlaza
 Con la herramienta Bash:
 
 ```bash
-agent-progress <ruta/tareas.md>
+agent-progress.sh <ruta/tareas.md>
 ```
 
 Si el comando no existe, decir que se lance `agent-kit-install.sh` (es el que

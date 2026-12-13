@@ -1,4 +1,4 @@
-"""Tests of github/bin/github-kanban.sh against the fake gh (never GitHub): projects, columns and cards.
+"""Tests of github/github-kanban.sh against the fake gh (never GitHub): projects, columns and cards.
 
 How they are built (the tests of the cards, at the end, add their own base, `CardsBase`, on this one):
 

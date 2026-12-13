@@ -10,14 +10,14 @@ ni `-d` ([ADR-06](../ADR.md#adr-06--run-siempre-va-en-primer-plano)): `run` va s
 seguirlo, se lanza `status` las veces que haga falta. Los códigos de salida de las tres, junto a los de las demás
 órdenes, en [contrato](../contrato.md#códigos-de-salida).
 
-`<dir>` de `status` y `stop` se valida con `status.load_status(<dir>)` (`/agent-sandbox/agent_sandbox/status.py`): tiene
+`<dir>` de `status` y `stop` se valida con `status.load_status(<dir>)` (`/agent-sandbox/lib/agent_sandbox/status.py`): tiene
 que ser una carpeta que exista con un `status.json` legible, que sea un objeto y traiga `schema_version` y `state`. Si
 no, es un `UsageError` y la orden sale con 2 (lo mismo que `answer`). Se vuelve a leer después de coger el cerrojo,
 porque la ejecución puede haber cambiado mientras tanto.
 
 ## `status`
 
-`/agent-sandbox/agent_sandbox/reporting.py`. Flujo:
+`/agent-sandbox/lib/agent_sandbox/reporting.py`. Flujo:
 
 1. `load_status(<dir>)`: 2 si no es una ejecución.
 2. Bajo el cerrojo del registro: si la ejecución está en él (`find_entry`) y su vigilante no vive (`is_orphan`), se
@@ -51,7 +51,7 @@ comprobar, sale con `0` con el aviso.
 
 ## `stop`
 
-`/agent-sandbox/agent_sandbox/stopping.py`. Hace lo mismo que un Ctrl+C en la terminal del `run`: el vigilante recoge
+`/agent-sandbox/lib/agent_sandbox/stopping.py`. Hace lo mismo que un Ctrl+C en la terminal del `run`: el vigilante recoge
 `native/`, escribe `result.json` con `stopped` y borra la VM ([`Execution`](execution.md#ctrlc-y-las-señales)). Flujo:
 
 1. `load_status(<dir>)`: 2 si no es una ejecución.
@@ -91,7 +91,7 @@ pero con `stopped` y exit 4 ([contrato](../contrato.md#resultjson-de-una-ejecuci
 
 ## `list`
 
-`/agent-sandbox/agent_sandbox/listing.py`. Siempre sale con 0: la tabla ya se ha enseñado y los avisos son
+`/agent-sandbox/lib/agent_sandbox/listing.py`. Siempre sale con 0: la tabla ya se ha enseñado y los avisos son
 informativos.
 
 1. `registry.live_entries()`: bajo el cerrojo limpia las huérfanas y devuelve las vivas.

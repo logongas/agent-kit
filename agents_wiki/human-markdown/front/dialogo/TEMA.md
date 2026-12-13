@@ -27,8 +27,8 @@ por diálogo.
 Se crea **una sola vez** y se copia tal cual, sin modificarlo:
 
 - `templates/dialogo.ts`, `dialogo.html` y `dialogo.scss` en
-  `/human-markdown/front/src/app/shared/ui/componentes/dialogo/`.
-- `templates/_dialog.scss` en `/human-markdown/front/src/styles/s02_vendor/material/` (y su `@forward` en el
+  `/human-markdown/lib/front/src/app/shared/ui/componentes/dialogo/`.
+- `templates/_dialog.scss` en `/human-markdown/lib/front/src/styles/s02_vendor/material/` (y su `@forward` en el
   `_index.scss` de `s02_vendor`).
 
 Tiene dos funciones:

@@ -4,7 +4,7 @@ description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 21, 
 
 # La plantilla
 
-`agent-sandbox:latest` se construye desde `/agent-sandbox/template/Dockerfile`, que parte de
+`agent-sandbox:latest` se construye desde `/agent-sandbox/lib/template/Dockerfile`, que parte de
 `docker/sandbox-templates:claude-code` y añade
 ([ADR-05](../ADR.md#adr-05--la-plantilla-de-la-vm-es-propia-y-la-construye-setup)):
 
@@ -19,7 +19,7 @@ description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 21, 
 - `psql` y `mysql`, `python3-pip`, `python3-venv` y uv;
 - Claude Code actualizado (`claude update`), sin las versiones viejas.
 
-`template.build()` hace `docker build --pull --no-cache -t agent-sandbox:latest` (contexto `template/`), borra la
+`template.build()` hace `docker build --pull --no-cache -t agent-sandbox:latest` (contexto `lib/template/`), borra la
 imagen anterior que quede sin etiqueta, `docker image save` a un tar en `${XDG_CACHE_HOME:-~/.cache}/agent-sandbox/`
 (no en `/tmp`, que suele ser memoria y la imagen pesa varios GB; se borra siempre, y los restos de un proceso
 muerto, al empezar), `sbx template load` y comprueba con `sbx template ls --json` que existe

@@ -4,7 +4,7 @@ description: Cómo questions.py (neutro respecto al agente) maneja los ficheros 
 
 # Los ficheros de preguntas y respuestas
 
-`/agent-sandbox/agent_sandbox/questions.py` es lo único que toca los ficheros de `questions/`: no lanza procesos ni
+`/agent-sandbox/lib/agent_sandbox/questions.py` es lo único que toca los ficheros de `questions/`: no lanza procesos ni
 habla con ningún agente (solo usa `claude.allow` y `claude.deny` para armar lo que se le contesta a Claude; la respuesta a OpenCode
 la arma `opencode.form_answer`, [opencode-preguntas](opencode-preguntas.md#cómo-se-contesta)). Cómo son los ficheros,
 cuándo vale una respuesta y cómo la escribe quien lo hace a mano, en [contrato](../contrato.md#questions); por qué es

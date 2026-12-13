@@ -4,7 +4,7 @@ description: Cómo está hecho github-issue.sh (issues, comentarios, etiquetas e
 
 # github-issue.sh
 
-`/github/bin/github-issue.sh` gestiona los issues de un repositorio de GitHub: crear, ver, listar, editar,
+`/github/github-issue.sh` gestiona los issues de un repositorio de GitHub: crear, ver, listar, editar,
 comentar, cerrar y reabrir, el issue status y las etiquetas del repositorio. Las opciones, la salida y los
 códigos de salida comunes a toda la carpeta están en [arquitectura.md](arquitectura.md); los subcomandos, sus
 opciones y sus campos JSON, en `github-issue.sh --help` y `github-issue.sh SUBCOMANDO --help`, que es donde se

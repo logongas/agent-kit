@@ -24,12 +24,12 @@ git) es otro skill (`do-human-markdown-desarrollar`) que va en `.claude/skills` 
 
 Cuando se está creando una especificación (`spec.md`), se carga este skill porque la especificación **sigue el formato
 de human-markdown**: así la persona puede verla en la app web y modificarla desde ella. Tú siempre ejecutas la orden
-`human-markdown`:
+`human-markdown.sh`:
 
 ```bash
-human-markdown build --spec <carpeta>/spec.json                              # spec.md → spec.json: comprueba que la especificación es válida
-human-markdown start --spec <carpeta>/spec.json --panel "$HERDR_PANE_ID"     # levanta el servidor e imprime la URL
-human-markdown stop  --spec <carpeta>/spec.json                              # lo para, solo si se te pide
+human-markdown.sh build --spec <carpeta>/spec.json                              # spec.md → spec.json: comprueba que la especificación es válida
+human-markdown.sh start --spec <carpeta>/spec.json --panel "$HERDR_PANE_ID"     # levanta el servidor e imprime la URL
+human-markdown.sh stop  --spec <carpeta>/spec.json                              # lo para, solo si se te pide
 ```
 
 - `build`: tras cada cambio en `spec.md`, hasta que pase.
@@ -57,17 +57,17 @@ human-markdown stop  --spec <carpeta>/spec.json                              # l
 
 ## Requisitos
 
-El CLI es la orden `human-markdown`, que deja instalada `agent-kit-install.sh` (con la app ya compilada) y se lanza
+El CLI es la orden `human-markdown.sh`, que deja instalada `agent-kit-install.sh` (con la app ya compilada) y se lanza
 desde cualquier carpeta:
 
 ```bash
-human-markdown <comando> ...
+human-markdown.sh <comando> ...
 ```
 
 Si dice que no encuentra la orden o que no está la app, la persona tiene que lanzar `agent-kit-install.sh --solo-global`.
-En Windows, `agent-kit-install` deja la orden `human-markdown` como `human-markdown.cmd` (en
-`%USERPROFILE%\.local\bin`) y como enlace para Git Bash; se instala con `agent-kit-install --con-human-markdown`
-(en Linux, `agent-kit-install.sh --con-human-markdown`).
+En Windows, `agent-kit-install` deja en `%USERPROFILE%\.local\bin` `human-markdown.cmd`, para PowerShell y cmd, y el
+enlace `human-markdown.sh` para Git Bash, que es con el que se lanzan las órdenes de este skill; se instala con
+`agent-kit-install --con-human-markdown` (en Linux, `agent-kit-install.sh --con-human-markdown`).
 Necesita `node` 20 o posterior y `herdr`.
 
 ## Tu panel de herdr
@@ -92,7 +92,7 @@ No uses nunca `herdr agent prompt` para probar: manda un prompt de verdad a ese 
 ### 1. Generar `spec.json` tras cada cambio en `spec.md`
 
 ```bash
-human-markdown build --spec <carpeta>/spec.json
+human-markdown.sh build --spec <carpeta>/spec.json
 ```
 
 Lee `spec.md` de la misma carpeta que el `spec.json` indicado (en los proyectos suele ser `spec/spec.json`). Imprime
@@ -103,7 +103,7 @@ estricto: falla con bloques o atributos desconocidos.
 ### 2. Levantar la app al acabar la especificación, para que la persona la revise
 
 ```bash
-human-markdown start --spec <carpeta>/spec.json --panel "$HERDR_PANE_ID"
+human-markdown.sh start --spec <carpeta>/spec.json --panel "$HERDR_PANE_ID"
 ```
 
 `spec.json` tiene que existir (haz `build` antes). Si todo va bien, imprime **la URL** (`http://127.0.0.1:3000/`) y
@@ -146,7 +146,7 @@ Petición: <lo que pide>
 ### 4. Parar la app cuando se pida
 
 ```bash
-human-markdown stop --spec <carpeta>/spec.json
+human-markdown.sh stop --spec <carpeta>/spec.json
 ```
 
 Para el servidor y borra `.human-markdown.json` (el log se queda). Imprime `parado` (o `no estaba arrancado`, y sale con 0 igualmente).

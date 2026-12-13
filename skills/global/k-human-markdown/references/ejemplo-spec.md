@@ -1,1 +1,1 @@
-../../../../human-markdown/back/test/fixtures/banco-cuentas/spec.md
+../../../../human-markdown/lib/back/test/fixtures/banco-cuentas/spec.md

@@ -1,17 +1,34 @@
 # agent-progress
 
 Barras de progreso a partir de los checks de ficheros markdown enlazados.
-Necesita Python 3.8 o posterior y Rich (`requirements.txt`).
+Necesita Python 3.8 o posterior y Rich (`lib/requirements.txt`).
 
-![agent-progress con un plan al 60 %: una barra del plan, otra por cada fase, la tarea actual y el estado del agente](screenshot.png)
+![agent-progress con un plan al 60 %: una barra del plan, otra por cada fase, la tarea actual y el estado del agente](lib/screenshot.png)
+
+## La carpeta
+
+```
+agent-progress/
+├── agent-progress.sh    el comando en Linux y Git Bash
+├── agent-progress.cmd   el comando en Windows (cmd y PowerShell)
+├── README.md            este fichero
+├── AGENTS.md            el resumen para agentes
+├── example/             un plan de prueba de tres fases
+├── tests/               los tests
+└── lib/                 la app: progreso.py, ventana.py, extraer.py, pintar.py, agente.py,
+                         requirements.txt y screenshot.png
+```
 
 ## El comando
 
 ```bash
-agent-progress [--refresco SEGUNDOS] [--panel ID] [--en-esta-terminal] ruta/tareas.md
+agent-progress.sh [--refresco SEGUNDOS] [--panel ID] [--en-esta-terminal] ruta/tareas.md
 ```
 
-`agent-progress` **abre siempre una ventana de terminal nueva** y vuelve en cuanto la app ha
+En PowerShell y cmd el comando es `agent-progress.cmd`, que se lanza escribiendo `agent-progress`, con los
+mismos argumentos.
+
+`agent-progress.sh` **abre siempre una ventana de terminal nueva** y vuelve en cuanto la app ha
 arrancado en ella. Se sale de la ventana con `q`. El skill global
 [`do-agent-progress`](../skills/global/do-agent-progress/SKILL.md) solo elige el plan y lanza este comando.
 
@@ -23,7 +40,7 @@ Opciones:
 - `--en-esta-terminal`: lo ejecuta en la terminal actual en vez de abrir una ventana. Es lo que ejecuta
   la ventana nueva, y lo que se hace solo si no hay entorno gráfico.
 
-Cómo abre la ventana (`ventana.py`, el mismo código en los dos sistemas):
+Cómo abre la ventana (`lib/ventana.py`, el mismo código en los dos sistemas):
 
 - **Linux:** con `DISPLAY` o `WAYLAND_DISPLAY` y `x-terminal-emulator` en el PATH (Debian y Ubuntu),
   `x-terminal-emulator -T agent-progress -e …` en una sesión nueva. Fuera de eso (sin entorno gráfico o
@@ -43,25 +60,28 @@ Cómo abre la ventana (`ventana.py`, el mismo código en los dos sistemas):
 La deja `agent-kit-install.sh` (ver [`INSTALACION.md`](../INSTALACION.md)), siempre, también con
 `--solo-global`:
 
-- **El comando:** un enlace `~/.local/bin/agent-progress` a `bin/agent-progress`. En Windows, además,
-  `%USERPROFILE%\.local\bin\agent-progress.cmd` (sin escribir extensión lo encuentran PowerShell y cmd) y
-  el enlace para Git Bash.
+- **El comando:** un enlace `~/.local/bin/agent-progress.sh` a `agent-progress.sh`; si hay un enlace
+  `~/.local/bin/agent-progress` que apunta al kit, lo quita. En Windows el enlace es para Git Bash, y además
+  escribe `%USERPROFILE%\.local\bin\agent-progress.cmd`, de una línea, que llama al `agent-progress.cmd` de
+  esta carpeta (PowerShell y cmd lo encuentran sin escribir la extensión).
 - **Rich:** el instalador crea el venv `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` con
-  `requirements.txt`, solo si falta o su python no importa Rich. Si falla (sin red, o en Debian y Ubuntu
+  `lib/requirements.txt`, solo si falta o su python no importa Rich. Si falla (sin red, o en Debian y Ubuntu
   falta `python3-venv`), avisa y sigue. Para ponerlo al día, borra el venv y lanza el instalador.
-- **Los lanzadores** (`bin/agent-progress` en bash y el `.cmd` de Windows) solo eligen python y ejecutan
-  `progreso.py`; nunca instalan nada. Usan el python del venv; si no hay venv, el primero de `python3`,
-  `python` o `py` que importe Rich; si ninguno, dan el error «falta Rich: lanza agent-kit-install.sh».
+- **Los lanzadores** (`agent-progress.sh` en bash y `agent-progress.cmd` en Windows) solo eligen python y
+  ejecutan `lib/progreso.py`; nunca instalan nada. Usan el python del venv; si no hay venv, el primero de
+  `python3`, `python` o `py` que importe Rich; si ninguno, dan el error «falta Rich: lanza
+  agent-kit-install.sh» (el `.cmd`, «lanza agent-kit-install»).
 
 ## Desde el código
 
-(En Windows, `python` o `py` en vez de `python3`.) Es lo mismo que el comando, con el python que tenga Rich:
+Desde la carpeta `agent-progress/` (en Windows, `python` o `py` en vez de `python3`). Es lo mismo que el
+comando, con el python que tenga Rich:
 
 ```bash
-python3 progreso.py ruta/tareas.md                  # abre una ventana nueva y vuelve
-python3 progreso.py --refresco 3 ruta/tareas.md     # refresca cada 3 s
-python3 progreso.py --panel wZ:p1 ruta/tareas.md    # vigila además al agente
-python3 progreso.py --en-esta-terminal ruta/tareas.md   # en esta terminal
+python3 lib/progreso.py ruta/tareas.md                  # abre una ventana nueva y vuelve
+python3 lib/progreso.py --refresco 3 ruta/tareas.md     # refresca cada 3 s
+python3 lib/progreso.py --panel wZ:p1 ruta/tareas.md    # vigila además al agente
+python3 lib/progreso.py --en-esta-terminal ruta/tareas.md   # en esta terminal
 ```
 
 Hay un plan de prueba de tres fases en `example/` (`example/tareas.md`).
@@ -76,7 +96,7 @@ Sin abrir ventanas: sustituyen `subprocess`, `shutil.which` y el entorno. `tests
 la orden que construye `ventana.py` en Linux (con y sin herdr) y en Windows (con y sin `wt.exe`), cuándo
 se elige ventana, terminal actual o error, y que `HERDR_PANE_ID` da `--panel` y un `--panel` explícito
 manda. `tests/test_extraer.py` cubre `extraer.py` sobre `example/` (totales, fases y tarea actual). Los
-tests del instalador (enlace, venv y `.cmd`) están en `bin/test_agent_kit_install.py`.
+tests del instalador (enlace, venv y `.cmd`) están en `bin/tests/test_agent_kit_install.py`.
 
 ## Aviso del agente (herdr)
 
@@ -105,13 +125,13 @@ ficheros .md ──> extraer.py ──> JSON ──> pintar.py ──> terminal
                       └──── progreso.py (cada N s) ─────┘
 ```
 
-`ventana.py` abre la ventana y `agente.py` pregunta a herdr; `progreso.py` los junta.
+`ventana.py` abre la ventana y `agente.py` pregunta a herdr; `progreso.py` los junta. Todos están en `lib/`.
 
 Cada parte también funciona por separado (en Windows, `python` o `py`):
 
 ```bash
-python3 extraer.py ruta/tareas.md > datos.json
-python3 pintar.py datos.json
+python3 lib/extraer.py ruta/tareas.md > datos.json
+python3 lib/pintar.py datos.json
 ```
 
 ## El JSON

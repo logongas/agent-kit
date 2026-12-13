@@ -59,21 +59,22 @@ Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo m
 
 ```
 /agent-sandbox/
-├── bin/agent-sandbox.sh     lanzador bash
-├── agent_sandbox/           el paquete
-├── template/Dockerfile      la plantilla de la VM
+├── agent-sandbox.sh         lanzador bash
+├── README.md
 ├── tests/                   unittest, con sbx y docker falsos; tests/it/ con sbx de verdad
-└── README.md
+└── lib/
+    ├── agent_sandbox/       el paquete
+    └── template/Dockerfile  la plantilla de la VM
 ```
 
-Fuera de la carpeta, el instalador del kit (`/bin/agent-kit-install.py`) enlaza `bin/agent-sandbox.sh` en
+Fuera de la carpeta, el instalador del kit (`/bin/lib/agent-kit-install.py`) enlaza `agent-sandbox.sh` en
 `~/.local/bin` ([el instalador](instalador.md)).
 
-`bin/agent-sandbox.sh` busca `python3` o `python` con versión 3.10 o posterior (si no, sale con 5), pone
-`PYTHONPATH` en la carpeta de agent-sandbox y hace `exec python -m agent_sandbox "$@"`. Resuelve su ruta con
+`agent-sandbox.sh` busca `python3` o `python` con versión 3.10 o posterior (si no, sale con 5), pone
+`agent-sandbox/lib/` en `PYTHONPATH` y hace `exec python -m agent_sandbox "$@"`. Resuelve su ruta con
 `readlink -f`, así que se puede lanzar desde un enlace.
 
-Los módulos de `agent_sandbox/`:
+Los módulos de `lib/agent_sandbox/`:
 
 | Módulo | Qué hace |
 |---|---|

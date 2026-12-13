@@ -4,7 +4,7 @@ description: La clase Execution y el flujo de estados de un run con Claude o con
 
 # La clase `Execution`
 
-`Execution(ctx, claim=claim).execute()` (`/agent-sandbox/agent_sandbox/execution.py`) es lo que ejecuta `run`, ya con
+`Execution(ctx, claim=claim).execute()` (`/agent-sandbox/lib/agent_sandbox/execution.py`) es lo que ejecuta `run`, ya con
 `--output` creada y la ejecución apuntada en el registro de la máquina ([registro](registro.md)). `claim` es la
 entrada del registro (`registry.Claim`) y es opcional (sin ella, las pruebas y quien use `Execution` solo no se
 apuntan).
@@ -87,7 +87,7 @@ borrado.
 
 ## La recogida y la extracción segura del tar
 
-`/agent-sandbox/agent_sandbox/collect.py` trae la conversación con `sbx exec <n> tar -C
+`/agent-sandbox/lib/agent_sandbox/collect.py` trae la conversación con `sbx exec <n> tar -C
 /home/agent/.claude/projects -cf - .` y la extrae en `native/claude-projects/`. **El tar sale de la VM y no se
 fía**: el agente podría haber puesto lo que quisiera en ella. `safe_extract` valida cada miembro a mano y solo deja
 pasar ficheros y carpetas normales cuya ruta, relativa y sin `..`, cae dentro de la carpeta de destino; rutas

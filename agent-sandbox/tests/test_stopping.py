@@ -18,7 +18,7 @@ import time
 import unittest
 import unittest.mock
 
-import _path  # noqa: F401  (pone agent-sandbox/ en sys.path)
+import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 from test_reporting import Base, NOW, SANDBOX, START
 
@@ -508,7 +508,7 @@ class ProcesosTest(unittest.TestCase):
 
     def env(self):
         env = dict(os.environ)
-        env["PYTHONPATH"] = _path.RAIZ
+        env["PYTHONPATH"] = _path.LIB
         return env
 
     def lanzar_run(self):
