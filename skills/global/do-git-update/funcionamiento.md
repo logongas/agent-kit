@@ -46,13 +46,15 @@ Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
 
 1. **Empezar** — `/do-git-issue-create "<lo que hay que hacer>"`, desde la carpeta principal en
    develop:
-   - guarda en un stash los cambios sin commitear de develop, si los hay;
-   - baja lo último de develop;
    - crea el issue con su título, su descripción (`**Problema:**` / `**Solución:**`) y la etiqueta
      de su tipo;
-   - crea la rama `issue_<nnn>_<titulo_acortado>` y su worktree en
-     `../<repositorio>-wt-issue_<nnn>_<titulo_acortado>`, lo prepara (`npm ci`) y sube la rama;
-   - vuelve a poner los cambios del stash.
+   - con `git-manager.sh start`, crea desde lo último de `origin/develop` la rama
+     `issue_<nnn>_<titulo_acortado>` y su worktree en
+     `../<repositorio>-wt-issue_<nnn>_<titulo_acortado>`, y sube la rama;
+   - prepara el worktree (`npm ci`).
+
+   No toca los ficheros de la carpeta principal: sus cambios sin commitear y sus commits sin subir
+   se quedan en ella y no entran en la rama.
 2. **Trabajar** — en el worktree. La carpeta principal sigue en develop y se puede seguir usando el
    modo simple a la vez.
 3. **Commitear** — `/do-git-commit` en el worktree (modo `completo`), las veces que haga falta:
@@ -61,17 +63,20 @@ Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
    - **nunca** crea ni cierra issues.
 4. **Terminar** — `/do-git-issue-close [<nnn>]`, desde la carpeta principal en develop (si no se
    da el número, enseña los worktrees de issues abiertos y pregunta cuál):
-   - busca el worktree y la rama que llevan el número del issue, se llamen como se llamen;
+   - busca el worktree y la rama que llevan el número del issue;
    - la rama del issue tiene que estar limpia (lo pendiente se commitea antes con
      `/do-git-commit` en el worktree);
-   - guarda en un stash los cambios sin commitear de develop, si los hay;
-   - baja lo último de develop;
-   - si develop ha avanzado, lo junta en la rama del issue **dentro del worktree** (los conflictos
-     los resuelve allí un subagente, nunca en develop; ver «Conflictos»);
-   - hace un squash: todos los commits de la rama se quedan en **un solo commit** en develop,
-     `<tipo>(#<nnn>):<título del issue>`, con el tipo sacado de la etiqueta del issue;
-   - hace push de develop, cierra el issue y borra el worktree y la rama (local y en `origin`);
-   - vuelve a poner los cambios del stash.
+   - con `git-manager.sh update`, junta lo último de `origin/develop` en la rama del issue **dentro
+     del worktree** (los conflictos los resuelve allí un subagente, nunca en develop; ver
+     «Conflictos»);
+   - con `git-manager.sh close`, hace un squash: todos los commits de la rama se quedan en **un solo
+     commit** en develop, `<tipo>(#<nnn>):<título del issue>`, con el tipo sacado de la etiqueta del
+     issue; lo sube sin forzar y borra el worktree y la rama (local y en `origin`);
+   - cierra el issue.
+
+   El squash se hace en un worktree temporal sobre `origin/develop`: los cambios sin commitear de la
+   carpeta principal no se tocan y sus commits sin subir no entran. Su develop solo avanza si la
+   carpeta está limpia y se puede sin juntar historias.
 
 ## Reglas comunes
 
@@ -97,32 +102,34 @@ Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
   seguimiento) y no hace stash. Según la rama:
   - **Rama de un issue → `merge` normal** de `origin/develop`. Su rama ya está subida y sus
     commits no se reescriben (no se fuerza nunca); los conflictos se resuelven en la rama del
-    issue y no en develop. El commit de merge desaparece con el squash de `do-git-issue-close`.
+    issue y no en develop. El commit de merge desaparece con el squash de `do-git-issue-close`. En
+    el worktree de un issue lo hace con `git-manager.sh update`.
   - **develop → `rebase` sobre `origin/develop`.** Sus commits locales no están subidos, así que
     se reescriben sin problema y quedan después de los de `origin`: develop sigue siendo una línea
     recta, sin commits de merge.
 - **Crear issues solo en develop.** `do-git-commit` nunca crea issues en un worktree ni en una rama
   con un número en su nombre. Si una rama con número está en la carpeta principal (no en un
   worktree), pregunta antes, porque `do-git-issue-close` no la encontraría.
-- **Siempre lo último de develop.** Antes de crear o juntar nada se baja lo último con
-  `git pull --ff-only`. Si develop tiene commits sin subir y se ha separado de `origin`, se para.
-- **Stash automático** en `do-git-issue-create` y `do-git-issue-close`: los cambios sin commitear de
-  develop se guardan **todos** (también los ficheros sin seguimiento) y se vuelven a poner al
-  terminar o cuando el skill se para. Si el `pop` da conflictos, el stash no se borra.
+- **Siempre lo último de develop.** Antes de crear o juntar nada se baja lo último de `origin`. En
+  el modo simple, `do-git-commit` lo hace con `git pull --ff-only`: si develop tiene commits sin
+  subir y se ha separado de `origin`, se para. En el modo completo se trabaja sobre
+  `origin/develop`.
+- **El git de las ramas de issue lo hace `git-manager.sh`**, que deja el instalador del kit: crear la
+  rama y su worktree, traerles develop, el squash y el borrado. Nunca fuerza nada.
 - **Nada sin OK.** Antes de crear issues, commits o borrar nada, se enseña al usuario lo que se va
   a hacer y se espera su OK.
-- **Conflictos: los resuelve un subagente.** Cuando un merge, un rebase o un `stash pop` da
-  conflictos, el skill no se para: lanza un subagente (el prompt está en
-  `agentes/resolver-conflictos.md`, dentro de la carpeta del skill) que busca qué pretendía cada
-  lado (commits, issues, planes y wiki), conserva las dos intenciones, no inventa nada y lanza las
-  comprobaciones del proyecto. El subagente solo edita ficheros: lo que toca git lo hace el skill.
-  Luego el skill enseña una tabla con cómo ha resuelto cada trozo y pregunta qué hacer:
-  - **Continuar**: termina la operación (`merge --continue`, `rebase --continue`...) y todo lo que
-    le faltaba al skill (el push, cerrar issues, borrar el worktree, el `stash pop`...). En un
-    rebase se pregunta en cada parada.
+- **Conflictos: los resuelve un subagente.** Cuando un merge o un rebase da conflictos, el skill no
+  se para: lanza un subagente (el prompt está en `agentes/resolver-conflictos.md`, dentro de la
+  carpeta del skill) que busca qué pretendía cada lado (commits, issues, planes y wiki), conserva
+  las dos intenciones, no inventa nada y lanza las comprobaciones del proyecto. El subagente solo
+  edita ficheros: lo que toca git lo hace el skill. Luego el skill enseña una tabla con cómo ha
+  resuelto cada trozo y pregunta qué hacer:
+  - **Continuar**: termina la operación (`git-manager.sh update --continue`, `git merge --continue`
+    o `git rebase --continue`) y todo lo que le faltaba al skill (el push, cerrar issues, borrar el
+    worktree...). En un rebase se pregunta en cada parada.
   - **Abortar**: aborta el merge o el rebase y deshace lo que había hecho el skill, salvo lo que ya
-    esté subido a `origin`. En un `stash pop` solo se deshace el pop y el stash se queda. Cada
-    `SKILL.md` tiene su sección «Conflictos» con su tabla de qué hace en cada sitio.
+    esté subido a `origin`. Cada `SKILL.md` tiene su sección «Conflictos» con lo que hace en cada
+    sitio.
   - **Cambiar algo**: un subagente nuevo rehace la resolución con lo que pida el usuario.
 
   Nunca se fuerza nada (ni un `push --force`) para resolver un conflicto.

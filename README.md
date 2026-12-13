@@ -59,7 +59,9 @@ Skills: [`do-git-issue-create`](skills/global/do-git-issue-create/SKILL.md), [`d
 
 Requisitos: `gh` (GitHub) o `glab` (GitLab) con la sesión iniciada (`gh auth login` o `glab auth login`; `do-git-update` no lo necesita) y la rama de desarrollo, que sale de `ramaPrincipalDesarrollo` en `agents.config.json` (por defecto `develop`; ver [`INSTALACION.md`](INSTALACION.md#agentsconfigjson)).
 
-Los cuatro te enseñan lo que van a hacer y esperan tu OK antes de tocar nada. Si hay conflictos, los resuelve un subagente, te enseña una tabla de cómo lo ha hecho y te pregunta si continúas, abortas o cambias algo.
+`do-git-issue-create`, `do-git-update` y `do-git-issue-close` hacen el git de las ramas de issue con [`git-manager.sh`](git-manager/README.md), que deja el instalador y necesita bash 4 y git 2.38 o posterior.
+
+`do-git-issue-create`, `do-git-commit` y `do-git-issue-close` te enseñan lo que van a hacer y esperan tu OK antes de tocar nada; `do-git-update` no pregunta antes. Si hay conflictos, los resuelve un subagente, te enseña una tabla de cómo lo ha hecho y te pregunta si continúas, abortas o cambias algo.
 
 ### `/do-git-issue-create "<descripción>"`
 
@@ -70,7 +72,7 @@ Los cuatro te enseñan lo que van a hacer y esperan tu OK antes de tocar nada. S
 - Se lanza en la **carpeta principal**, en la rama de desarrollo. Desde otra rama o desde un worktree se para.
 - Te enseña el issue (título, problema y solución, y tipo) y la rama y el worktree que creará, y espera tu OK.
 - Crea el issue, la rama `issue_<nnn>_<título_acortado>` y el worktree `../<repo>-wt-issue_<nnn>_<título_acortado>`, hace `npm ci` en él y sube la rama a `origin`.
-- Si tenías cambios sin commitear en la carpeta principal, los guarda y te los vuelve a poner al acabar.
+- No toca la carpeta principal: la rama sale de lo último de `develop` en `origin`, así que tus cambios sin commitear y tus commits sin subir se quedan allí.
 - El título del issue acabará siendo el mensaje del commit final, así que redacta bien la descripción.
 
 ### `/do-git-commit`
@@ -104,7 +106,8 @@ Los cuatro te enseñan lo que van a hacer y esperan tu OK antes de tocar nada. S
 - Se lanza en la **carpeta principal**, en `develop`. Sin número, te enseña los issues con worktree abierto y te pregunta cuál.
 - La rama del issue tiene que estar toda commiteada.
 - Junta todos los commits de la rama en uno solo en `develop` (`<tipo>(#nnn):<título del issue>`), hace push, cierra el issue y borra el worktree y la rama (también en `origin`). Los commits intermedios del issue desaparecen.
-- Si `develop` ha avanzado, lo trae antes a la rama del issue. Si tenías cambios sin commitear en la carpeta principal, los guarda y los recupera al acabar.
+- Si `develop` ha avanzado, lo fusiona antes en la rama del issue.
+- No toca los cambios sin commitear de la carpeta principal. Si los tiene, o tiene commits sin subir, su `develop` no se avanza y te avisa.
 
 ## Planes
 
