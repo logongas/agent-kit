@@ -1,0 +1,25 @@
+# Una factoría como servicio. El nombre de la instancia es el de la factoría guardada:
+# software-factory@tienda lanza ~/.config/software-factory/tienda.json
+# Se copia a ~/.config/systemd/user/ (ver /SOFTWARE-FACTORY.md).
+
+[Unit]
+Description=Software Factory (%i)
+Requires=sbx-daemon.service
+After=sbx-daemon.service
+# Sin límite de reintentos: tras un reinicio puede tardar en haber red
+StartLimitIntervalSec=0
+
+[Service]
+# Un servicio no lee ~/.bashrc ni ~/.profile: el PATH se dice aquí
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/software-factory %i
+Restart=on-failure
+RestartSec=60
+# 2 es que las opciones están mal: reintentar no lo arregla
+RestartPreventExitStatus=2
+# La señal de parar la recibe solo el Engine, que para limpiamente a sus agentes
+KillMode=mixed
+TimeoutStopSec=180
+
+[Install]
+WantedBy=default.target

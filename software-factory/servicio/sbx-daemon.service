@@ -1,0 +1,17 @@
+# Daemon de Docker Sandboxes (sbx) como servicio del usuario de la factoría.
+# Se copia a ~/.config/systemd/user/ (ver /SOFTWARE-FACTORY.md).
+
+[Unit]
+Description=Daemon de Docker Sandboxes (sbx)
+
+[Service]
+ExecStart=/usr/bin/sbx daemon start
+# No se da por arrancado hasta que responde (`sbx daemon status` sale con 0 aunque esté parado)
+ExecStartPost=/bin/sh -c 'i=0; until /usr/bin/sbx daemon status | grep -q running; do i=$$((i+1)); [ $$i -ge 60 ] && exit 1; sleep 1; done'
+ExecStop=/usr/bin/sbx daemon stop
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=120
+
+[Install]
+WantedBy=default.target

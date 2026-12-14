@@ -37,54 +37,12 @@ fallos, cómo se para, la carpeta de trabajo, las pruebas y cómo añadir un Bra
 
 ## Puesta en marcha en un ordenador limpio
 
-En orden; cada paso enlaza con su sección.
-
-1. **Comprobar el equipo** e instalar lo que falte: Linux x86_64 con `/dev/kvm` accesible
-   (`sudo usermod -aG kvm $USER` y volver a iniciar sesión), Docker Engine y `sbx` (después,
-   `sbx login`), `git` 2.38 o posterior, `gh`, python 3.10 o posterior y un usuario que no sea root.
-   Ver [Requisitos del host](#requisitos-del-host).
-
-   ```bash
-   curl -fsSL https://get.docker.com | sudo SBX=1 sh
-   sbx login
-   ```
-
-2. **Instalar el agent-kit** con la Software Factory: baja el Engine, deja el comando
-   `software-factory` y las órdenes del kit que usa, también `agent-sandbox.sh`
-   ([Instalar](#instalar)):
-
-   ```bash
-   git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
-   ~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh --solo-global --con-factory
-   ```
-
-   Si avisa de algo que falta en el equipo, se arregla y se vuelve a lanzar.
-3. **Preparar la máquina para los agentes**, en una terminal
-   ([Preparar la máquina para los agentes](#preparar-la-máquina-para-los-agentes)):
-
-   ```bash
-   agent-sandbox.sh setup
-   ```
-
-4. **Preparar el proyecto**: la rama de desarrollo en GitHub y el skill `do-software-factory-build` en ella
-   ([Preparar el proyecto](#preparar-el-proyecto)).
-5. **Crear el token clásico de GitHub** ([El token de GitHub](#el-token-de-github)).
-6. **Lanzar una factoría**, sin argumentos: `software-factory` pregunta lo que necesita (repositorio,
-   token…), guarda la configuración y la arranca. Dejarla en marcha en una terminal o en `tmux`
-   ([Lanzar una factoría](#lanzar-una-factoría)):
-
-   ```bash
-   software-factory
-   ```
-
-   La primera vez crea el tablero del proyecto. Mientras no pueda arrancar del todo, el log dice qué
-   le falta. Opcional, una vez creado el tablero: desactivar en su web la actualización automática
-   del estado de los issues ([explicación](#una-vez-en-la-web-del-tablero-opcional)).
-7. **Trabajar con ella**: abrir un issue, que entra en Backlog, y mover su tarjeta a **Pendiente**
-   ([Trabajar con la fábrica](#trabajar-con-la-fábrica)).
+La guía completa, paso a paso, con un proyecto de ejemplo y los servicios de systemd, está en
+[`SOFTWARE-FACTORY.md`](../SOFTWARE-FACTORY.md). Lo que sigue es la referencia.
 
 ## Requisitos del host
 
+- **Ubuntu 24.04 o posterior**, que es lo que pide `sbx`.
 - **Lo que pide [agent-sandbox](../AGENT-SANDBOX.md#requisitos)**, que es quien lanza las VM de los
   agentes: Linux x86_64 con `/dev/kvm` accesible (si la máquina es virtual, necesita
   virtualización anidada), Docker Engine sin `sudo` (no hace falta Docker Desktop), `sbx`, `git` y
@@ -278,7 +236,8 @@ software-factory --config <fichero> [--brain <carpeta>] [--run-once] [-i|--issue
 | `-i`, `--issue-filter N\|LOGIN` | Solo el issue `N` o, si no es un número, los issues cuyo autor es esa cuenta (sin distinguir mayúsculas). Los demás requisitos para coger un issue siguen |
 
 El Engine no tiene subcomandos ni órdenes a mano: prepara todo lo que necesita y se recupera solo de
-los errores. Lo normal es dejarlo en marcha en una terminal (o en `tmux`).
+los errores. Lo normal es dejarlo [como servicio](../SOFTWARE-FACTORY.md#10-poner-la-factoría-como-servicio), con los
+ficheros de [`servicio/`](servicio/); para probarlo vale una terminal o `tmux`.
 
 **Dónde mirar**: el log sale por la salida estándar y en `<carpeta_trabajo>/logs/engine.log`, una
 línea por suceso (`fecha hora [factory|issue-N] mensaje`). Lo que falla antes de abrir el log (la
