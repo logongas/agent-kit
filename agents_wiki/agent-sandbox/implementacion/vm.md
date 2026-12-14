@@ -115,7 +115,7 @@ instrucciones del kit de sbx, con la misma cabecera de comentario (`vm.instructi
 **`GH_TOKEN`.** No se toca en la VM: se quita al lanzar el agente (`env -u GH_TOKEN`, también delante de `opencode serve`)
 o la orden de `exec`.
 
-**Borrado.** `destroy()` quita las reglas de red del sandbox (`policy rm`, como la Software Factory), hace `rm
+**Borrado.** `destroy()` quita las reglas de red del sandbox (`policy rm`), hace `rm
 --force` y borra la carpeta de `--skills`; es idempotente y, si falla, se puede repetir. `Vm.adopt(nombre)` da la `Vm` de un sandbox que ya existe
 (sin `ctx`), solo para `destroy()`: lo usa la limpieza de una ejecución huérfana ([registro](registro.md#cómo-se-limpia)),
 que solo borra nombres con el prefijo `agent-sandbox-`. Con `clear_rules=False` va directo al `rm`, que borra

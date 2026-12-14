@@ -4,6 +4,7 @@ Sin terminal por defecto (`interactive=False`): lo que pregunta `setup` se conte
 cada pregunta y devuelve lo que el test haya preparado. El `/dev/kvm` y la plataforma se inyectan.
 """
 
+import argparse
 import contextlib
 import io
 import os
@@ -15,7 +16,7 @@ import unittest.mock
 import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 from test_reporting import Base as RunBase
 
-from agent_sandbox import cli, sbx, setup, template
+from agent_sandbox import cli, output, registry, sbx, setup, template
 
 GITHUB = "sbx secret rm github --force"
 
@@ -655,6 +656,167 @@ class CodigoDeSalidaTest(SetupBase):
         codigo, salida = self.lanzar()
         self.assertEqual(codigo, 0)
         self.assertIn("!", salida)
+
+
+class CheckTest(SetupBase):
+    """`setup --check`: las mismas comprobaciones sin cambiar nada; los ✗, a stderr, en una línea cada uno."""
+
+    def setUp(self):
+        super().setUp()
+        self.sbx.add_template(template.REPOSITORY, template.TAG)
+
+    def comprobar(self, *, interactive=False):
+        salida, errores, ask = [], [], Preguntas()
+
+        def login(carpeta):
+            self.fail("--check no hace el login")
+
+        codigo = setup.run_setup(
+            argparse.Namespace(check=True), out=salida.append, err=errores.append, ask=ask, interactive=interactive,
+            login=login,
+        )
+        self.assertEqual(ask.hechas, [])
+        self.no_ha_cambiado_nada()
+        return codigo, "\n".join(salida), errores
+
+    def no_ha_cambiado_nada(self):
+        for orden in ("run", "secret set", "secret rm", "rm", "stop", "create", "policy rm", "template load",
+                      "daemon restart", "daemon start"):
+            self.assertEqual(self.llamadas(orden), [], orden)
+        for orden in ("build", "image save", "image rm"):
+            self.assertEqual(self.sbx.docker_calls(orden), [], orden)
+        self.assertFalse(os.path.exists(self.cache))
+
+    def falta(self, *textos, **kw):
+        """Sale con 1 y escribe en stderr una línea (solo una) que dice `textos`."""
+        codigo, salida, errores = self.comprobar(**kw)
+        self.assertEqual(codigo, 1, salida)
+        self.assertEqual(len(errores), 1, errores)
+        self.assertNotIn("\n", errores[0])
+        self.assertTrue(errores[0].startswith("✗ "), errores[0])
+        for texto in textos:
+            self.assertIn(texto, errores[0])
+        self.assertNotIn("✗", salida)
+        return salida
+
+    def test_todo_bien(self):
+        codigo, salida, errores = self.comprobar()
+        self.assertEqual((codigo, errores), (0, []), salida)
+        self.assertIn("✓ Ya está en sbx", salida)
+        self.assertNotIn("✗", salida)
+        self.assertIn("Todo listo", salida)
+
+    def test_con_terminal_tampoco_pregunta_ni_reconstruye(self):
+        self.sbx.add_sandbox("agent-sandbox-a-000001")
+        codigo, salida, errores = self.comprobar(interactive=True)
+        self.assertEqual((codigo, errores), (0, []), salida)
+        self.assertNotIn("Reconstru", salida)
+
+    def test_falta_la_plataforma(self):
+        with unittest.mock.patch.object(setup.platform, "machine", lambda: "aarch64"):
+            self.falta("Linux x86_64")
+
+    def test_falta_kvm(self):
+        os.remove(self.kvm)
+        self.falta("No existe", "modprobe")
+
+    def test_falta_docker(self):
+        self.sbx.docker_respond("info", code=1, stderr="boom")
+        self.falta("docker no está listo", "usermod -aG docker")
+
+    def test_falta_sbx_o_git(self):
+        for nombre, texto in (("check_sbx", "No se encuentra sbx"), ("check_git", "No se encuentra git")):
+            with self.subTest(nombre=nombre):
+                with unittest.mock.patch.object(setup, nombre, lambda: (False, texto)):
+                    self.falta(texto)
+
+    def test_el_daemon_no_responde(self):
+        self.sbx.respond("ls", code=1, stderr="error: cannot connect\nto sandboxd")
+        self.falta("El daemon de sbx no responde", "cannot connect to sandboxd", "sbx daemon start")
+
+    def test_el_daemon_pide_reinicio_y_no_lo_reinicia(self):
+        self.sbx.respond("ls", code=1, stderr=DaemonTest.REINICIO)
+        self.falta("pide reiniciar su daemon", "sbx daemon restart")
+
+    def test_hay_secreto_github(self):
+        self.sbx.set_secrets(["anthropic", "github"])
+        self.falta("secreto global «github»", GITHUB)
+
+    def test_falta_el_login_de_claude(self):
+        self.sbx.set_secrets([])
+        self.falta("Falta el login de Claude", "agent-sandbox.sh setup", interactive=True)
+
+    def test_no_se_leen_los_secretos(self):
+        self.sbx.respond("secret ls", code=1, stderr="error: boom")
+        self.falta("No se han podido leer los secretos de sbx", "agent-sandbox.sh setup")
+
+    def test_falta_la_plantilla_y_no_la_construye(self):
+        state = self.sbx.state()
+        state["templates"] = []
+        self.sbx._save_state(state)
+        self.falta("Falta la plantilla agent-sandbox:latest", "agent-sandbox.sh setup", interactive=True)
+
+    def test_no_se_leen_las_plantillas(self):
+        self.sbx.respond("template ls", code=1, stderr="error: boom")
+        self.falta("No se ha podido mirar las plantillas de sbx", "agent-sandbox.sh setup")
+
+    def test_sbx_ls_falla_al_mirar_los_restos(self):
+        self.sbx.respond_seq("ls", [{}, {"code": 1, "stderr": "error: boom"}])
+        self.falta("No se han podido comprobar los restos", "agent-sandbox.sh setup")
+
+    def test_cada_cosa_que_falta_en_su_linea(self):
+        self.sbx.set_secrets(["github"])
+        state = self.sbx.state()
+        state["templates"] = []
+        self.sbx._save_state(state)
+        codigo, salida, errores = self.comprobar()
+        self.assertEqual(codigo, 1)
+        self.assertEqual(len(errores), 3, errores)
+        self.assertIn("Faltan 3 cosas", salida)
+
+    def test_los_restos_solo_se_avisan(self):
+        self.sbx.add_sandbox("agent-sandbox-a-000001")
+        codigo, salida, errores = self.comprobar()
+        self.assertEqual((codigo, errores), (0, []), salida)
+        self.assertIn("! Hay 1 sandbox", salida)
+        self.assertIn("agent-sandbox-a-000001", salida)
+        self.assertEqual(self.sbx.sandbox_names(), ["agent-sandbox-a-000001"])
+
+    def test_no_cierra_las_huerfanas_ni_toca_el_registro(self):
+        ctx, entry = self.ejecucion(watcher=dict(self.proceso_vivo(), pid=self.pid_muerto()))
+        rota = os.path.join(registry.runs_dir(), "rota.json")
+        with open(rota, "w", encoding="utf-8") as f:
+            f.write("{")
+        codigo, salida, errores = self.comprobar()
+        self.assertEqual((codigo, errores), (0, []), salida)
+        self.assertIn("! Hay 1 ejecución huérfana", salida)
+        self.assertTrue(os.path.exists(entry.path))
+        self.assertTrue(os.path.exists(rota))
+        self.assertFalse(os.path.exists(ctx.path(output.RESULT)))
+        self.assertEqual(len(self.sbx.sandbox_names()), 1)
+
+    def test_los_proveedores_de_opencode_solo_se_avisan(self):
+        self.sbx.set_secrets(["anthropic", "openai"])
+        codigo, salida, _ = self.comprobar()
+        self.assertEqual(codigo, 0)
+        self.assertIn("Proveedores con secreto en sbx: anthropic, openai.", salida)
+
+    def test_por_la_cli_los_fallos_salen_por_stderr(self):
+        self.sbx.set_secrets([])
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            codigo = cli.main(["setup", "--check"])
+        self.assertEqual(codigo, 1)
+        self.assertEqual(len(err.getvalue().splitlines()), 1, err.getvalue())
+        self.assertIn("Falta el login de Claude", err.getvalue())
+        self.assertNotIn("✗", out.getvalue())
+        self.no_ha_cambiado_nada()
+
+    def test_la_ayuda_dice_la_opcion(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            cli.main(["setup", "--help"])
+        self.assertIn("--check", out.getvalue())
 
 
 class PreguntasTest(unittest.TestCase):

@@ -152,7 +152,7 @@ def _retry(entradas, live_outputs):
     return [e for e in entradas if e.output not in live_outputs and registry.is_orphan(e)]
 
 
-def find_leftovers(live_outputs):
+def find_leftovers(live_outputs, *, purge=True):
     """`(restos, a_reintentar)`.
 
     - `restos`: los nombres (ordenados) de los sandboxes `agent-sandbox-*` de `sbx ls` que no son de ninguna
@@ -160,10 +160,11 @@ def find_leftovers(live_outputs):
     - `a_reintentar`: las entradas huérfanas que siguen en el registro (porque no se pudo borrar su VM); no
       están en `live_outputs` (las salidas de las ejecuciones vivas de la tabla).
 
-    Lanza `sbx.SbxError` si `sbx ls` falla. El orden de las lecturas es el del docstring del módulo.
+    Lanza `sbx.SbxError` si `sbx ls` falla. El orden de las lecturas es el del docstring del módulo. `purge` es el de
+    `registry.load_entries` (`False`: no toca el registro).
     """
     candidatos = _agent_sandbox_names(sbx.ls())  # antes que el registro
-    entradas = registry.load_entries()
+    entradas = registry.load_entries(purge=purge)
     a_reintentar = _retry(entradas, live_outputs)
     restos = candidatos - _names(entradas)
     if restos:

@@ -9,8 +9,7 @@ Los estados (`status.py` tiene sus códigos de salida):
 
 - `completed`: el `result` de Claude tiene `subtype` `success` y no `is_error`.
 - `quota_exhausted`: `is_error` y `api_error == "usage_limit_reached"` o, si falta `api_error`, el
-  `result` empieza por «You've hit your» (como la Software Factory,
-  `software-factory/engine/internal/protocolos/claude/session.go`).
+  `result` empieza por «You've hit your».
 - `failed`: cualquier otro resultado del agente: un `result` de error, o el proceso acabó (con un código
   que no es 124 ni 125) sin llegar a dar `result`.
 - `timeout`: el código 124 (el `timeout` de dentro de la VM) o el límite del host.

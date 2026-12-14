@@ -1,5 +1,5 @@
 ---
-description: Por qué agent-sandbox es una pieza independiente de la Software Factory, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio, la foto de changes.patch en un repositorio aparte, las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, exec en su propio módulo, --skills con --no-user-config, --no-ask y el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad son como son, y qué se descartó.
+description: Por qué agent-sandbox es una pieza independiente de la Software Factory, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio, la foto de changes.patch en un repositorio aparte, las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json y que se instala también con la Software Factory, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, setup --check que comprueba sin cambiar nada, exec en su propio módulo, --skills con --no-user-config, --no-ask y el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad son como son, y qué se descartó.
 ---
 
 # Decisiones de agent-sandbox
@@ -8,20 +8,19 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 ## ADR-01 · agent-sandbox es una pieza independiente de la Software Factory
 
-**Contexto:** la Software Factory ya usa sbx, pero está atada a su bucle de issues de GitHub: el agente
-nunca pregunta, no se guarda su conversación (se pierde al borrar el sandbox) y solo admite Claude Code.
-Se quería ejecutar un prompt en una VM aislada desde cualquier sitio (una consola mientras se programa,
-un plan por implementar) y que la Software Factory pudiera usarlo más adelante.
+**Contexto:** ejecutar un agente en una VM aislada de sbx sirve a la Software Factory, pero también desde cualquier
+otro sitio (una consola mientras se programa, un plan por implementar), donde hace falta poder contestar sus
+preguntas, guardar su conversación y usar OpenCode además de Claude Code.
 **Decisión:** agent-sandbox vive en su carpeta `/agent-sandbox/`, en Python 3.10+ sin dependencias y con un
 lanzador bash, sin código del Engine. Se usa solo, y quien lo use (la Software Factory, un script, una
 persona) lo hace por su línea de órdenes y por su carpeta de resultados, que es el contrato
 ([contrato](contrato.md)).
-**Alternativas descartadas:** reutilizar `agentrunner.Runner` del Engine (acoplaría esta pieza a Go, a sus
+**Alternativas descartadas:** que fuera código del Engine de la Software Factory (acoplaría esta pieza a Go, a sus
 capas y a su bucle de issues, y tendría que seguir sus cambios); ampliar la propia Software Factory (seguiría
 atada a su bucle y no se podría usar desde otro sitio).
-**Consecuencias:** no comparte código con la Software Factory, así que lo que sbx hace ya está
-medido otra vez y aquí ([comportamiento](comportamiento.md)). Cuando la Software Factory lo use, la
-carpeta de resultados tiene que seguir siendo estable, por eso todos sus JSON llevan `schema_version`.
+**Consecuencias:** no comparte código con la Software Factory, que lanza sus agentes por la línea de órdenes y lee la
+carpeta de resultados ([el adaptador](../software-factory/integraciones/agentsandbox/agentsandbox.md)). La carpeta
+tiene que seguir siendo estable, por eso todos sus JSON llevan `schema_version`.
 
 ## ADR-02 · El git del agente es de solo lectura salvo que se pida otra cosa
 
@@ -87,7 +86,7 @@ nada (Maven con su caché, Angular, Playwright, clientes de bases de datos...), 
 OpenCode: con `-t` esa imagen y `sbx create opencode` no hay `opencode`.
 **Decisión:** una imagen propia, `agent-sandbox:latest`, construida desde `/agent-sandbox/lib/template/Dockerfile`
 (parte de `docker/sandbox-templates:claude-code`) por `agent-sandbox.sh setup` con `docker build --pull
---no-cache`, `docker image save` y `sbx template load`, como la Software Factory. Se vuelve a lanzar
+--no-cache`, `docker image save` y `sbx template load`. Se vuelve a lanzar
 `setup` para actualizarla. Lleva lo que dice [la página de la plantilla](implementacion/TEMA.md) del tema.
 Si falta, `run` falla con `infra_error` y dice que se lance `setup`.
 **Alternativas descartadas:** los agentes de serie de sbx sin plantilla (faltan herramientas y OpenCode no
@@ -136,7 +135,7 @@ vez de tumbarse.
 ## ADR-08 · Las preguntas son ficheros y gana la primera respuesta
 
 **Contexto:** el agente pregunta cuando nadie mira, y puede contestar una persona (en la terminal de `run` o desde
-otra con `answer`), un programa (otro modelo, la Software Factory más adelante) o nadie. Todos tienen que poder
+otra con `answer`), un programa (otro modelo, la Software Factory) o nadie. Todos tienen que poder
 contestar sin hablar con el proceso que vigila la ejecución, y si dos contestan a la vez no puede valer una mezcla
 ni perderse en silencio la primera.
 **Decisión:** cada pregunta es `questions/NNN.question.json` y se contesta escribiendo `NNN.answer.json`, quien sea
@@ -300,9 +299,9 @@ instala y también lo quita. Una vez instalado (su lanzador apunta al kit) se si
 **Alternativas descartadas:** guardarlo como las otras dos, que es lo que decía la especificación original (haría que
 un proyecto declarase una herramienta que no es suya, y su instalación se pediría en cada máquina donde se clone,
 también en las que no la admiten).
-**Consecuencias:** quien clona un proyecto en otra máquina pide `--con-agent-sandbox` y lanza `setup` él mismo; el
-config del proyecto no dice si se usa agent-sandbox con él. `aplicaciones` solo admite `human-markdown` y
-`software-factory`.
+**Consecuencias:** quien clona un proyecto en otra máquina pide `--con-agent-sandbox` (salvo que el proyecto lleve la
+Software Factory, que lo instala, ADR-23) y lanza `setup` él mismo; el config del proyecto no dice si se usa
+agent-sandbox con él. `aplicaciones` solo admite `human-markdown` y `software-factory`.
 
 ## ADR-16 · `setup` no toca lo que es de toda la máquina y pregunta antes de borrar o de abrir algo
 
@@ -410,3 +409,27 @@ cómo trabaja la VM con git).
 `changes.patch`. Quien no se fíe del agente (porque va a leer contenido de terceros, por ejemplo) lo lanza sobre un
 clon que pueda tirar, no se fía después de su `.git` y no usa `--git rw` sobre su repositorio. Lo que de verdad tiene
 que ser de solo lectura se pone fuera del proyecto.
+
+## ADR-22 · `setup --check` comprueba sin cambiar nada
+
+**Contexto:** un programa que usa agent-sandbox (la Software Factory) quiere saber al arrancar si la máquina está
+lista. `setup` es interactivo: lanza el login de Claude y construye la plantilla.
+**Decisión:** `setup --check` hace las mismas comprobaciones sin cambiar nada. Sale con 0 si todo está, y con 1 y la
+lista de lo que falta si no.
+**Alternativas descartadas:**
+- *Que quien llama compruebe la máquina por su cuenta*: duplicaba las comprobaciones y se desfasaba con la
+  plantilla.
+
+**Consecuencias:** lo que `setup` arreglaría solo se dice. Los restos de sandboxes y las ejecuciones huérfanas no
+cuentan para el código: se avisan y se quedan como estaban, y el registro se lee sin cerrojo y sin purgar
+([`setup --check`](implementacion/setup.md#setup---check)).
+
+## ADR-23 · `--con-factory` instala también agent-sandbox
+
+**Contexto:** la Software Factory lanza sus agentes con `agent-sandbox.sh`.
+**Decisión:** pedir la Software Factory (`--con-factory` o `software-factory` en el config) instala también
+agent-sandbox, y con la SF ya instalada se instala sin pedirlo. Como siempre, agent-sandbox no se guarda en
+`agents.config.json` (ADR-15).
+**Alternativas descartadas:**
+- *Que el instalador no lo instale y la SF solo avise*: la SF no funciona sin agent-sandbox.
+

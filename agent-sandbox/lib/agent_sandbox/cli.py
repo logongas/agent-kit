@@ -102,7 +102,16 @@ def crear_parser():
     stop.add_argument("dir", metavar="<dir>", help="carpeta de resultados de la ejecución")
 
     sub.add_parser("list", help="lista las ejecuciones en marcha")
-    sub.add_parser("setup", help="deja la máquina lista: requisitos, daemon, logins, restos y plantilla")
+    setup = sub.add_parser(
+        "setup", help="deja la máquina lista: requisitos, daemon, logins, restos y plantilla",
+        description="Deja la máquina lista para «run»: requisitos, daemon de sbx, logins, restos y plantilla. Sale "
+                    "con 0 si todo está listo y con 1 si falta algo.",
+    )
+    setup.add_argument(
+        "--check", action="store_true",
+        help="solo comprueba, sin cambiar ni preguntar nada: sale con 0 si todo está listo y, si no, con 1 y una "
+             "línea en stderr por cada cosa que falta",
+    )
     return parser
 
 

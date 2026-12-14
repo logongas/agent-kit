@@ -74,16 +74,6 @@ update_push() {
     fi
 }
 
-# require_no_overwrite N WORKTREE FROM TO -- exit 15 if going from FROM to TO
-# would write over files that git does not track.
-require_no_overwrite() {
-    gmc_overwritten "$2" "$3" "$4"
-    if ((${#GMC_ITEMS[@]} > 0)); then
-        gmc_die "$GMC_E_DIRTY" "the merge would write over ignored files of $2: $(gmc_join_list "${GMC_ITEMS[@]}");" \
-            "move them away and run update $1 again"
-    fi
-}
-
 # update_merge N BRANCH WORKTREE
 update_merge() {
     local n=$1 branch=$2 path=$3 base head there
@@ -108,7 +98,7 @@ update_merge() {
         if ! gmc_is_ancestor "$head" "$there"; then
             gmc_die "$GMC_E_ORIGIN_MOVED" "$branch and origin/$branch have diverged"
         fi
-        require_no_overwrite "$n" "$path" "$head" "$there"
+        gmc_require_no_overwrite update "$n" "$path" "$head" "$there"
         gmc_run "${merge[@]}" --ff-only "$there"
         head=$there
     fi
@@ -122,7 +112,7 @@ update_merge() {
     local -a predicted=()
     gmc_merge_conflicts "$path" "$head" "$base"
     predicted=(${GMC_ITEMS[@]+"${GMC_ITEMS[@]}"})
-    require_no_overwrite "$n" "$path" "$head" "$GMC_TREE"
+    gmc_require_no_overwrite update "$n" "$path" "$head" "$GMC_TREE"
 
     # The short name makes a better message, unless a local ref hides it.
     local source="origin/$GMC_BASE"

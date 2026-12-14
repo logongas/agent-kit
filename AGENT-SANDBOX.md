@@ -17,20 +17,22 @@ Solo en Linux x86_64. **No funciona en Windows** ni en otras arquitecturas: all�
 - `/dev/kvm` con lectura y escritura para tu usuario (`sudo usermod -aG kvm $USER` y vuelve a iniciar sesión).
 - Docker Engine, sin `sudo`.
 - `sbx`. Docker y `sbx` se instalan con `curl -fsSL https://get.docker.com | sudo SBX=1 sh`.
+- La sesión de Docker iniciada en `sbx`: `sbx login`, una vez por máquina. Ni el instalador ni `setup` la inician ni la comprueban por su cuenta.
 - `git` y python 3.10 o posterior (el lanzador busca `python3` o `python`).
 
-El instalador no instala nada de esto: si falta algo, te avisa.
+El instalador no instala nada de esto: te avisa si no puede usar `/dev/kvm` o si falta Docker, `sbx` o python.
 
 ## Cómo se instala
 
 ```bash
 agent-kit-install.sh --con-agent-sandbox
+sbx login
 agent-sandbox.sh setup
 ```
 
-La primera orden deja el comando `agent-sandbox.sh` en `~/.local/bin`. No hay nada que bajar. Una vez instalado, se actualiza solo cada vez que se lanza el instalador (también después de un `git pull` del kit y con `--solo-global`), sin volver a pasar `--con-agent-sandbox`. Es una herramienta de la máquina, no del proyecto: **nunca se guarda en el `agents.config.json`**.
+La primera orden deja el comando `agent-sandbox.sh` en `~/.local/bin`. No hay nada que bajar. También lo deja la [Software Factory](SOFTWARE-FACTORY.md), que lo usa: al pedirla (`--con-factory` o `software-factory` en el `agents.config.json`) o si ya está instalada. Una vez instalado, se actualiza solo cada vez que se lanza el instalador (también después de un `git pull` del kit y con `--solo-global`), sin volver a pasar `--con-agent-sandbox`. Es una herramienta de la máquina, no del proyecto: **nunca se guarda en el `agents.config.json`**.
 
-La segunda deja la máquina lista, en siete pasos, cada uno con su línea ✓ o ✗ y lo que hay que hacer si falla:
+`setup` deja la máquina lista, en siete pasos, cada uno con su línea ✓ o ✗ y lo que hay que hacer si falla:
 
 1. Los requisitos de arriba.
 2. El daemon de sbx (si pide reiniciarse, te da la orden `sbx daemon restart`, pero no la lanza).
@@ -42,6 +44,8 @@ La segunda deja la máquina lista, en siete pasos, cada uno con su línea ✓ o 
 
 `setup` sale con 0 si al final todo está listo y con 1 si falta algo. Se puede repetir las veces que haga falta.
 
+`agent-sandbox.sh setup --check` solo comprueba, para saber desde un script si la máquina está lista: no cambia ni pregunta nada (no abre el login, no borra restos y no construye la plantilla). Sale con 0 si todo está y, si no, con 1 y una línea en stderr por cada cosa que falta, con lo que hay que hacer. Los restos de sandboxes solo se avisan.
+
 ## Las órdenes
 
 ```bash
@@ -52,6 +56,7 @@ agent-sandbox.sh status <dir>                        # enseña el estado de una 
 agent-sandbox.sh stop <dir>                          # para una ejecución
 agent-sandbox.sh list                                # lista las ejecuciones en marcha
 agent-sandbox.sh setup                               # deja la máquina lista
+agent-sandbox.sh setup --check                       # solo comprueba que lo está
 ```
 
 `<dir>` es la carpeta de resultados de la ejecución (la de `--output`).
@@ -152,7 +157,7 @@ agent-sandbox.sh stop /tmp/r1      # lo mismo que Ctrl+C en su terminal
 | `status` | el de la ejecución | Ya acabó: el código de su `result.json`. |
 | `stop` | 0 / 1 / 5 | Parada o ya había acabado / no se pudo señalar al vigilante / no se pudo borrar la VM. |
 | `list` | 0 | Siempre. |
-| `setup` | 0 / 1 | Todo listo / falta algo. |
+| `setup`, `setup --check` | 0 / 1 | Todo listo / falta algo. |
 | `answer`, `status`, `stop` | 2 | Argumentos mal o `<dir>` no es una carpeta de resultados. |
 
 ## La carpeta de resultados

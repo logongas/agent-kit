@@ -15,8 +15,8 @@ bash. Solo Linux x86_64, con `/dev/kvm`, Docker Engine sin `sudo` y sbx.
 Las órdenes son `run` (con Claude o con OpenCode, con `changes.patch`, `transcript.jsonl`, las preguntas del agente y el
 registro de ejecuciones que da `busy`), `exec` (una orden sin agente), `answer` (contesta una pregunta pendiente), `status`, `stop` y `list` (miran y
 paran las ejecuciones desde otra terminal) y `setup` (deja la máquina lista en siete pasos: requisitos, daemon, secreto
-`github`, login de Claude, proveedores de OpenCode, restos y plantilla). El instalador del kit deja el comando con
-`--con-agent-sandbox`. La documentación de uso para quien usa el kit está en [`/AGENT-SANDBOX.md`](/AGENT-SANDBOX.md).
+`github`, login de Claude, proveedores de OpenCode, restos y plantilla; con `--check` solo comprueba que lo está). El instalador del kit deja el comando con
+`--con-agent-sandbox` o con la Software Factory. La documentación de uso para quien usa el kit está en [`/AGENT-SANDBOX.md`](/AGENT-SANDBOX.md).
 
 Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo medido de sbx y de los agentes, en
 [comportamiento](../comportamiento.md); por qué es así, en [las decisiones](../ADR.md).
@@ -29,8 +29,8 @@ Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo m
   señales y su estado.
 - [La plantilla](plantilla.md): qué lleva la imagen `agent-sandbox:latest` y cómo se construye.
 - [La orden `setup`](setup.md): los siete pasos (requisitos, daemon, secreto `github`, login de Claude, OpenCode, restos y
-  plantilla), qué cuenta para el código de salida, qué cambia con y sin terminal y qué se ha comprobado en real.
-- [El instalador y agent-sandbox](instalador.md): `--con-agent-sandbox`, el enlace de `agent-sandbox.sh`, cuándo se instala y
+  plantilla), qué cuenta para el código de salida, qué cambia con y sin terminal, `--check` y qué se ha comprobado en real.
+- [El instalador y agent-sandbox](instalador.md): `--con-agent-sandbox` y la Software Factory, el enlace de `agent-sandbox.sh`, cuándo se instala y
   por qué nunca se guarda en `agents.config.json`.
 - [Claude en modo SDK](claude.md): la orden de Claude y el `Runner` que lo vigila, y lo que el `Runner` deja redefinir a otro
   agente.
@@ -88,7 +88,7 @@ Los módulos de `lib/agent_sandbox/`:
 | `sbx.py` | El cliente de sbx: toda orden como `sbx --no-input …`, y `SbxError` |
 | `vm.py` | La VM de una ejecución (`Vm`): nombre, montajes (también los de `--git rw`, `--mount` y `--skills`), red, identidad de git, `CLAUDE.md` (o el `AGENTS.md` de OpenCode), el agente de `sbx create` y borrado garantizado |
 | `template.py` | Construye la plantilla con docker y la carga en sbx |
-| `setup.py` | La orden `setup`: los siete pasos (requisitos, daemon, secreto `github`, login de Claude, OpenCode, restos y plantilla) |
+| `setup.py` | La orden `setup`: los siete pasos (requisitos, daemon, secreto `github`, login de Claude, OpenCode, restos y plantilla), también sin cambiar nada (`--check`) |
 | `claude.py` | Cómo se lanza Claude en modo SDK, los mensajes que se le mandan, cómo se lee su salida y la línea de progreso |
 | `runner.py` | El vigilante de Claude (`Runner`): lanza el agente, lee su salida, contesta a `control_request` (las preguntas se las pasa al `Asker`), vigila el límite y la parada. Es la base de `OpenCodeRunner` |
 | `opencode.py` | OpenCode: el cliente de su API (`Api`, un `sbx exec curl` por petición), las órdenes de `serve`, de `curl` y de los eventos, `parse_form` y `form_answer`, las reglas de cuota y el progreso. No lanza procesos |

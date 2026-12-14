@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # git-manager.sh -- the git work of the issue branches (issue_<n>_<slug>) and their
-# worktrees: create, update from the base branch, push, squash into it and remove.
+# worktrees: create, pull, update from the base branch, push, squash into it and remove.
 # Only git: it knows nothing about GitHub, GitLab or its callers. It never forces.
 # Run `git-manager.sh --help` for the interface.
 # The implementation is in lib/: common.sh and one file per subcommand.
@@ -17,6 +17,8 @@ source "$root/lib/common.sh"
 source "$root/lib/start.sh"
 # shellcheck source=lib/status.sh
 source "$root/lib/status.sh"
+# shellcheck source=lib/pull.sh
+source "$root/lib/pull.sh"
 # shellcheck source=lib/update.sh
 source "$root/lib/update.sh"
 # shellcheck source=lib/push.sh
@@ -61,6 +63,7 @@ git, and it never forces.
 Subcommands:
   start N SLUG    Create the branch and the worktree of an issue
   status N        Show the state of the branch of an issue
+  pull N          Fast forward the branch of an issue to what origin has
   update N        Merge the base branch into the branch of an issue
   push N          Push the branch of an issue
   close N         Squash the branch of an issue into the base branch, push it and clean up
@@ -76,7 +79,7 @@ TXT
 show_help() {
     case ${1:-} in
         "") help_main ;;
-        start | status | update | push | close | remove) "help_$1" ;;
+        start | status | pull | update | push | close | remove) "help_$1" ;;
         *) gmc_usage_error "unknown subcommand: ${1%%=*}" ;;
     esac
 }
@@ -112,6 +115,7 @@ main() {
     case $sub in
         start) cmd_start "$@" ;;
         status) cmd_status "$@" ;;
+        pull) cmd_pull "$@" ;;
         update) cmd_update "$@" ;;
         push) cmd_push "$@" ;;
         close) cmd_close "$@" ;;

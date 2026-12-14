@@ -47,7 +47,9 @@ trata:
   registro, y una entrada con `null` todavía no tiene VM que borrar.
 - Se escribe de forma atómica (`write_json_atomic`). Una entrada ilegible (JSON roto, faltan campos) se borra al
   cargar: nadie puede estar escribiéndola y bloquearía las listas para siempre.
-- `load_entries()` no limpia nada y se puede llamar sin el cerrojo; quien decida algo con ellas lo hace con él.
+- `load_entries()` no limpia huérfanas y se puede llamar sin el cerrojo; quien decida algo con ellas lo hace con él.
+  Con `purge=False` tampoco borra las ilegibles, solo las salta: es lo que usa
+  [`setup --check`](setup.md#setup---check), que no cambia nada.
 
 ## El cerrojo
 

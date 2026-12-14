@@ -1,16 +1,35 @@
 ---
-description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
+description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - nombres y creación de sandboxes, códigos y salidas de exec, las plantillas, montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, exec y las opciones de run para quien lo lanza desde un programa (--git rw en un worktree, --no-user-config con --skills, --mount, --no-ask y --json-schema), y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
 ---
 
 # Lo medido sobre sbx, Claude y OpenCode
 
 Lo comprobado con sbx v0.55.0, Claude Code 2.1.346 y OpenCode 2.5.1 (los de dentro de la VM), con sandboxes de
 usar y tirar sobre repositorios de juguete en `/tmp` y con las pruebas de integración. Lo que se hace con ello
-está en [agent-sandbox por dentro](implementacion/TEMA.md), y por qué, en [las decisiones](ADR.md). Cómo se comporta sbx en
-general (códigos de `exec`, `SIGTERM`, reglas de red) está en
-[comportamiento-de-sbx](../software-factory/integraciones/sbx/comportamiento-de-sbx.md), de la Software Factory.
+está en [agent-sandbox por dentro](implementacion/TEMA.md), y por qué, en [las decisiones](ADR.md).
 
 ## sbx
+
+### Nombres y creación
+
+- El nombre de un sandbox tiene 63 caracteres como máximo (`create` con 64 falla al momento con código 1, «sandbox
+  name cannot exceed 63 characters»). La ayuda de `--name` dice además que cada parte entre puntos empieza y acaba en
+  letra o número, así que no puede acabar en `-`, y que `default` está reservado.
+- `sbx create … claude` avisa de que «claude now ships as a kit» (el kit usa `docker.io/sbx/claude:latest`), aunque se
+  le pase `-t <imagen>`. El sandbox lleva la regla de red del kit, que desaparece sola con `sbx rm`.
+- `sbx ls --json` da un array de objetos con `name`, `id`, `agent`, `status` (`running` o `stopped`), `last_used_at`,
+  `mounts`, `workspaces` y `created_at`.
+
+### Los códigos y las salidas de `exec`
+
+- 124 es el `timeout` de dentro; 137, un `kill -9` dentro, también a través de `timeout` (no es un timeout); 127, que
+  falta la orden; 125, que sbx no ha podido lanzarla (por ejemplo, «error: sandbox '<n>' not found»).
+- `sbx exec` no mete nada suyo en stdout: lo que sale por él es solo lo de la orden, así que se puede comparar byte a
+  byte. Sus avisos van a stderr.
+- Con `SIGTERM` a un `sbx exec` del host, sbx sale con 1 («context canceled») y la orden **sigue viva dentro** hasta
+  `sbx stop`. Por eso el límite va dentro, con `timeout`.
+- Dentro de la VM, `java -version` escribe antes en stderr «Picked up JAVA_TOOL_OPTIONS:
+  -Dhttp.proxyHost=gateway.docker.internal …»: Java va por el proxy de sbx.
 
 ### Montajes de solo lectura
 
@@ -37,7 +56,8 @@ unirlas dentro de la VM (`sh -c 'exec "$@" 2>&1' sh …`), que es lo que hace [`
 ### La identidad de git
 
 La VM no trae identidad de git, así que `git commit` falla aunque el `.git` se pueda escribir. Por eso con
-`--git rw` agent-sandbox pone en ella `user.name` y `user.email` ([la VM](implementacion/vm.md#con---git-rw)).
+`--git rw` agent-sandbox pone en ella `user.name` y `user.email` ([la VM](implementacion/vm.md#con---git-rw)). Lo que
+se ponga así vale para el autor y para quien commitea: las `GIT_COMMITTER_*` del host no llegan a la VM.
 
 ### Red
 
@@ -53,6 +73,16 @@ La VM no trae identidad de git, así que `git commit` falla aunque el `.git` se 
 - Dentro de la VM, `gateway.docker.internal` no resuelve (código curl 000, no 403). `host.docker.internal:PORT`
   y la IP de la red local del host dan 403, y el servidor HTTP del host no recibe nada. `example.com` da 200.
 - Las conexiones directas, sin pasar por el proxy, no salen.
+- Un `deny` del sandbox gana a su `allow **` y a los `allow` globales de sbx, que dejan pasar `github.com` y
+  `**.github.com`.
+- Lo denegado lo responde el proxy con `403 Forbidden` y «Blocked by local rule for api.github.com:443», pero
+  `curl -sS` sale con 0: se reconoce por el texto o con `-w '%{http_code}'`, no por el código.
+- Un `allow` del mismo recurso que un `deny` del mismo sandbox falla con código 1, y una regla repetida sale con 0
+  («Already covered») y no se duplica.
+- sbx guarda los hosts en minúsculas y un host inválido falla al momento. El `allow` se guarda con `[tcp]` y el `deny`
+  con `[tcp,udp]`.
+- `policy allow --sandbox <n>` falla si `<n>` no existe, y `policy rm` con `--no-input` y sin `--force` falla
+  pidiendo `--force`. La regla del kit tiene `editable: false`.
 
 ### `GH_TOKEN` y el secreto `github`
 
@@ -67,6 +97,8 @@ La VM no trae identidad de git, así que `git commit` falla aunque el `.git` se 
 - `sbx rm --force <n>` de un sandbox que no existe sale con código 1 y `error: sandbox '<n>' not found` por
   stderr, igual que un fallo de verdad. `Sbx.rm` solo toma por «no existe» ese texto
   (`/agent-sandbox/lib/agent_sandbox/sbx.py`).
+- `sbx stop` y `sbx policy ls <n>` de un sandbox que no existe fallan igual, con código 1. `sbx policy rm network
+  --sandbox <n> --id <id>` no mira si existe: busca la regla en las de `<n>`.
 - `sbx rm` directo borra también las reglas de red del sandbox (confirmado). Por eso la segunda señal usa `rm`
   sin `policy rm`.
 
@@ -103,8 +135,7 @@ una regla de red de origen kit que `sbx policy rm` rechaza:
 
 Las formas de sbx 0.55 de las que depende [`setup`](implementacion/setup.md), observadas a mano:
 
-- **`sbx version`** da la versión del cliente y no consulta el daemon (también lo dice la
-  [Software Factory](../software-factory/integraciones/sbx/comportamiento-de-sbx.md)), así que el daemon se comprueba
+- **`sbx version`** da la versión del cliente y no consulta el daemon, así que el daemon se comprueba
   con `sbx ls --json`.
 - **`sbx daemon`** tiene los subcomandos `log-level`, `logs`, `restart`, `start`, `status` y `stop`.
 - **`sbx secret ls -g --json`** da un objeto con `secrets`, una lista de `{scope, type, name, secret}`: de ahí sale la
@@ -114,8 +145,8 @@ Las formas de sbx 0.55 de las que depende [`setup`](implementacion/setup.md), ob
   `setup`; si algún día no se entiende, usa esa misma lista escrita en `sbx.KNOWN_SERVICES`.
 - **El aviso de reinicio del daemon** («Docker Sandboxes has been updated and needs to restart…» o, con `--no-input`,
   «daemon restart declined by user; run sbx daemon restart») no se ha podido provocar (haría falta actualizar sbx): `setup`
-  se fía de las dos marcas que grabó la Software Factory (`needs to restart` y `sbx daemon restart`), sin saber por
-  cuál de las dos salidas sale.
+  se fía de dos marcas sacadas de los textos del binario de sbx 0.55 (`needs to restart` y `sbx daemon restart`), sin
+  saber por cuál de las dos salidas sale.
 - **Sin comprobar con sbx de verdad:** el login de Claude de `setup` (`sbx run claude --name agent-sandbox-login --rm` con
   la terminal de la persona, sin `--no-input`), el borrado de restos y el reinicio del daemon. Solo están en los tests,
   con el sbx falso.
@@ -126,8 +157,24 @@ Las formas de sbx 0.55 de las que depende [`setup`](implementacion/setup.md), ob
   `~/.claude/skills:/home/agent/.claude/skills:ro` y `~/.claude/agents:/home/agent/.claude/agents:ro`,
   `claude -p` lista en `init` los skills globales, los del proyecto (un enlace `.claude/skills/nestjs` → kit)
   y los agentes globales. `touch` en ellos falla.
+- Sin `--skills off` (por defecto es `readonly`), sbx monta un almacén de skills compartido de solo lectura en
+  `/home/agent/.claude/skills`, con los skills de la persona: `touch` da «Read-only file system» y `rm -rf`, «busy».
 - El kit de sbx deja en la VM su `~/.claude/CLAUDE.md` (unos 21 KB de instrucciones del sandbox: red, proxy,
   paquetes, git) y su `~/.claude/settings.json` con hooks `sbx-claude-hook`.
+
+### Las plantillas
+
+- sbx no ve las imágenes del Docker del host: hay que hacer `docker image save` y `sbx template load`.
+- `sbx template ls --json` da un array de objetos con `id`, `repository`, `tag`, `digest`, `flavor`, `created_at`
+  (RFC 3339, UTC) y `size`. El nombre se guarda normalizado (`x:v1` sale con `repository` `docker.io/library/x` y
+  `tag` `v1`), `created_at` es la fecha de creación de la imagen, no la de la carga, y su `id` no es el de Docker.
+- `sbx template inspect` solo funciona con `--cloud`: no sirve para las plantillas locales. `sbx template rm` pide
+  confirmación: sin terminal va con `-f`.
+- Al crear el primer sandbox con una plantilla, sbx le añade el kit de claude y deja una segunda etiqueta
+  `docker.io/library/sandbox-kit-assembled:<hex>` sobre la misma imagen. Solo guarda la última: las anteriores
+  desaparecen sin que nadie las borre. No hay que tocarlas.
+- `docker build --pull` trae la base de Docker Hub si hay una más nueva y entonces mueve la etiqueta local de Docker.
+  La plantilla de sbx con ese nombre no cambia.
 
 ## Claude Code
 
@@ -278,6 +325,25 @@ Medida con Claude Code 2.1.346 (Haiku), tal como la trae la recogida a `native/c
   usa `python3 -c 'import time; time.sleep(N)'`.
 - Una ejecución mínima con Haiku tarda 19-25 s de pared y cuesta 0,006-0,008 USD; con una pregunta, 18-25 s y unos
   0,006 USD ([cómo pregunta Haiku](#cómo-pregunta-haiku)).
+
+## Las opciones para quien lo lanza desde un programa
+
+Comprobado de punta a punta, con sbx de verdad y Claude Haiku
+([pruebas](implementacion/pruebas.md#integración-testsit)):
+
+- **`exec`**: una orden que acaba con 0 da 0 y `completed`; con `exit 3`, 1, `failed` y `command_exit_code` 3; con
+  `--timeout 5` y un `sleep 60`, 3 y `timeout`. `exec.log` recoge stdout y stderr, también lo escrito antes de vencer
+  el límite.
+- **`run --git rw` sobre un worktree**: el commit queda en la rama del worktree en el host y `main` no se mueve. Con
+  la identidad en `GIT_AUTHOR_NAME` y `GIT_AUTHOR_EMAIL`, es la del autor y la de quien commitea. `result.json` da
+  `git_branch`, `git_commit`, `git_commit_end` y `commits`.
+- **`--no-user-config --skills <dir>`**: `/<skill> <args>` se expande, el skill de `<dir>` sale en el `init` y no se
+  ve ninguno de `~/.claude/skills`.
+- **`--mount`** (una carpeta de fuera del proyecto): se lee por su ruta del host; sobrescribir, crear y borrar en
+  ella fallan.
+- **`--no-ask`**: con un prompt que pide preguntar, Haiku pregunta, `progress.log` lleva «Pregunta rechazada
+  (--no-ask)» y acaba en `completed`, sin `questions/` y con `questions` y `waiting_ms` a 0.
+- **`--json-schema`**: `structured_output` llega y cumple el esquema.
 
 ## La plantilla
 

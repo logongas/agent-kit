@@ -4,16 +4,17 @@ description: Qué es git-manager/ (git-manager.sh, el git de las ramas de issue,
 
 # Arquitectura de git-manager/
 
-`/git-manager/git-manager.sh` hace el git de las ramas de issue, cada una en su worktree: crearlas, traerles la
-rama base, subirlas, juntarlas en la rama base con un squash y borrarlas. Es **solo git**: no sabe nada de
+`/git-manager/git-manager.sh` hace el git de las ramas de issue, cada una en su worktree: crearlas, traerles lo que
+otro haya subido a ellas, traerles la rama base, subirlas, juntarlas en la rama base con un squash y borrarlas. Es **solo git**: no sabe nada de
 GitHub ni de GitLab, ni de quien la llama, y no decide nada en un conflicto ([ADR-01 y ADR-02](ADR.md)). La usan
-los [skills de issues](#quién-la-usa); la Software Factory no, que hace ese git con su propio código en Go.
+los [skills de issues](#quién-la-usa) y la Software Factory, con su
+[adaptador](../software-factory/integraciones/gitmanager/gitmanager.md).
 
 ```
 git-manager/
 ├── git-manager.sh   la orden: carga lib/, la ayuda general y el case de subcomandos
 ├── lib/common.sh    lo que comparten los subcomandos: opciones, git, token, worktrees, push, conflictos, JSON
-├── lib/<sub>.sh     un fichero por subcomando (start, status, update, push, close, remove), con su ayuda
+├── lib/<sub>.sh     un fichero por subcomando (start, status, pull, update, push, close, remove), con su ayuda
 ├── tests/           repositorios git de verdad, sin red (ver pruebas.md)
 └── README.md        el uso, para quien la lanza
 ```
@@ -29,10 +30,13 @@ Git Bash ([ADR-06](ADR.md)). El instalador no comprueba los requisitos: la orden
 
 ## Quién la usa
 
+La Software Factory hace con ella todo lo que toca el remoto, la rama de desarrollo o hace merges en las ramas de sus
+issues (ADR-09 de [`software-factory/comun/ADR.md`](../software-factory/comun/ADR.md)).
+
 Los skills [`do-git-issue-create`](/skills/global/do-git-issue-create/SKILL.md),
 [`do-git-update`](/skills/global/do-git-update/SKILL.md) y
 [`do-git-issue-close`](/skills/global/do-git-issue-close/SKILL.md) hacen con ella el git de las ramas de issue, así
-que piden también bash 4 y git 2.38. `do-git-commit` no la usa.
+que piden también bash 4 y git 2.38. `do-git-commit` no la usa, y ningún skill lanza `pull`.
 
 Los skills ponen lo que no es git o necesita criterio: crear y cerrar el issue con `gh` o `glab`, el slug, el tipo
 y el mensaje del squash, las confirmaciones y resolver los conflictos, con un subagente que solo edita ficheros.
@@ -85,6 +89,8 @@ skills `do-git-*` y se cambian a la vez.
 
 - Todo lo público empieza por `gmc_` (funciones) o `GMC_` (variables). La cabecera de `common.sh` tiene el
   esquema de una orden.
+- **Lo que comparten dos subcomandos va en `common.sh`**, como `gmc_require_no_overwrite`: `pull` y `update` salen
+  con 15 antes de que un merge pise ficheros ignorados.
 - **Las funciones de `common.sh` no dependen de `set -e`**, para que sirvan dentro de un `if` o tras `||`. Dentro
   de `$(...)`, un `gmc_die` solo sale del subshell. Con `set -u` y bash anterior a 4.4, un array que puede estar
   vacío se expande como `${arr[@]+"${arr[@]}"}`.
@@ -159,5 +165,6 @@ autenticación (`gmc_remote_code`) y 1 si no.
 
 - Windows con Git Bash.
 - Un git 2.38, la versión mínima que se admite.
-- El token contra un GitHub o un GitLab de verdad (solo contra un servidor HTTP local); en particular, que GitLab
-  acepte `oauth2` como usuario.
+- Un `origin` por SSH de verdad.
+- El token contra un GitLab de verdad; en particular, que acepte `oauth2` como usuario. Contra GitHub está
+  comprobado ([pruebas.md](pruebas.md#contra-github-de-verdad-e2esh)), salvo leer un repositorio privado.

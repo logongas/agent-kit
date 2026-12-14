@@ -12,7 +12,7 @@ Carpeta de estado: la de la variable AGENT_SANDBOX_FAKE_DIR (sin ella, el falso 
                   sembrarlo el test antes de lanzar nada
     calls.jsonl   el log de llamadas, un JSON por línea (ver abajo)
 
-Lo que sabe hacer (con el formato de las salidas de sbx 0.55, grabado en testdata/ de la SF):
+Lo que sabe hacer (con el formato de las salidas de sbx 0.55, grabado en tests/data/sbx/):
     version, ls [--json|-q], create, run, stop, rm, policy allow|deny network, policy ls [--json],
     policy rm network, secret ls, secret set --help, template ls, template load, exec.
 Cualquier otra orden sale con 99 (se puede responder con `responses`).

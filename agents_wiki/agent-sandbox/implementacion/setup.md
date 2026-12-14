@@ -1,5 +1,5 @@
 ---
-description: La orden setup (setup.py) - los siete pasos con sus marcas ✓ ✗ ! ·, cuáles impiden seguir y cuáles cuentan para el código de salida (requisitos, daemon con su reinicio sin lanzar, secreto github, login de Claude en un sandbox de usar y tirar con sbx run sin --no-input, proveedores de OpenCode, restos de sandboxes, plantilla), qué cambia con y sin terminal, qué se puede inyectar para probarla y lo que no se ha comprobado en real.
+description: La orden setup (setup.py) - los siete pasos con sus marcas ✓ ✗ ! ·, cuáles impiden seguir y cuáles cuentan para el código de salida (requisitos, daemon con su reinicio sin lanzar, secreto github, login de Claude en un sandbox de usar y tirar con sbx run sin --no-input, proveedores de OpenCode, restos de sandboxes, plantilla), qué cambia con y sin terminal, cómo comprueba setup --check sin cambiar nada, qué se puede inyectar para probarla y lo que no se ha comprobado en real.
 ---
 
 # La orden `setup`
@@ -9,6 +9,7 @@ description: La orden setup (setup.py) - los siete pasos con sus marcas ✓ ✗ 
 siete pasos y `run_setup()` los lanza. El instalador del kit solo deja el comando y avisa de que hay que lanzarlo
 ([el instalador](instalador.md)). Por qué no arregla todo solo, en
 [ADR-16](../ADR.md#adr-16--setup-no-toca-lo-que-es-de-toda-la-máquina-y-pregunta-antes-de-borrar-o-de-abrir-algo).
+Para solo saber si la máquina está lista está [`setup --check`](#setup---check).
 
 ## Cómo sale
 
@@ -36,7 +37,7 @@ que haga falta. Cada `✗` dice qué hacer, con la orden. Los códigos del resto
    - responde: ✓;
    - **pide reiniciarse** (se ha actualizado sbx): ✗ con la orden `sbx daemon restart` y el motivo de no lanzarla (para
      todos los sandboxes de la máquina). Se reconoce con las marcas `needs to restart` y `sbx daemon restart` de la
-     salida, las que grabó la Software Factory;
+     salida;
    - no responde por otra razón: ✗ con «sbx daemon status», «sbx daemon logs» y `sbx daemon start`.
 
    En los dos ✗ **no sigue**: los demás pasos hablan con sbx.
@@ -86,11 +87,34 @@ que haga falta. Cada `✗` dice qué hacer, con la orden. Los códigos del resto
 abre nada: diagnostica, construye la plantilla si falta y lo demás lo deja dicho. Es lo que pasa lanzado desde un script, y
 por eso un `setup` sin terminal con el login de Claude sin hacer sale con 1.
 
+## `setup --check`
+
+Para un programa que quiere saber si la máquina está lista: hace las comprobaciones de los siete pasos **sin cambiar
+nada ni preguntar**, también con terminal ([ADR-22](../ADR.md#adr-22--setup---check-comprueba-sin-cambiar-nada)). Es la
+misma clase `Setup`, con `check`.
+
+- **Salida**: las cabeceras, las líneas `✓`, `!` y `·` y el resumen van a stdout; cada `✗` va **solo a stderr**, en una
+  sola línea (los mensajes de varias se juntan) que dice qué hacer. Donde el mensaje solo dice qué ha fallado, se le
+  añade (`SBX_HINT` en los fallos de sbx).
+- **Código**: 0 si no hay ningún `✗` y 1 si lo hay. Como `setup`, se para si falla un requisito o el daemon no
+  responde.
+
+Lo que cambia en los pasos:
+
+| Paso | Con `--check` |
+|---|---|
+| Daemon | No lo reinicia |
+| Login de Claude | No lo lanza: si falta, `✗` |
+| OpenCode | Enseña los proveedores con secreto, pero no la lista de servicios que admite sbx: saldría de `sbx secret set --help` |
+| Restos | Solo `!`: no los borra. Las huérfanas tampoco se cierran ni se borra su VM. Lee el registro sin cerrojo y sin purgar (`registry.load_entries(purge=False)`, no `live_entries()`). Si falla `sbx ls`, `✗` |
+| Plantilla | Si falta, `✗`: no la construye |
+
 ## Cómo se prueba
 
-`run_setup(args=None, *, out, ask, interactive, login)` recibe lo que habla con la persona: `out(texto)` escribe una
-línea, `ask(pregunta, default)` devuelve `True` o `False`, `interactive` dice si hay terminal y `login(carpeta)` lanza el
-login y devuelve el código de `sbx run`. Los tests de `/agent-sandbox/tests/test_setup.py` los sustituyen, y también el
+`run_setup(args=None, *, out, ask, interactive, login, err)` recibe lo que habla con la persona: `out(texto)` escribe una
+línea, `err(texto)` otra por stderr (los `✗` de `--check`, que se activa con `args.check`), `ask(pregunta, default)`
+devuelve `True` o `False`, `interactive` dice si hay terminal y `login(carpeta)` lanza el login y devuelve el código de
+`sbx run`. Los tests de `/agent-sandbox/tests/test_setup.py` los sustituyen, y también el
 `/dev/kvm` y la plataforma (`setup.KVM`, `platform`), con el sbx y el docker falsos
 ([pruebas](pruebas.md)).
 
@@ -98,5 +122,6 @@ login y devuelve el código de `sbx run`. Los tests de `/agent-sandbox/tests/tes
 
 Con el sbx real se ha comprobado el `setup` entero en una máquina lista (los siete pasos en ✓ y código 0), la construcción
 de la plantilla y las formas de salida de `sbx version`, `sbx secret ls -g --json` y `sbx secret set --help`
-([comportamiento](../comportamiento.md#lo-que-usa-setup-de-sbx)). **Solo con fakes** están: el login de Claude de la
-terminal, el borrado de restos y el reinicio del daemon (su aviso no se ha podido provocar: haría falta actualizar sbx).
+([comportamiento](../comportamiento.md#lo-que-usa-setup-de-sbx)), y `setup --check` en una máquina lista (código 0).
+**Solo con fakes** están: los `✗` de `--check`, el login de Claude de la terminal, el borrado de restos y el reinicio
+del daemon (su aviso no se ha podido provocar: haría falta actualizar sbx).

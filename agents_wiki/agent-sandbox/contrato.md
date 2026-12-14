@@ -554,7 +554,7 @@ que `tokens`, que incluyen el título que OpenCode genera; `turns` son los mensa
 `agent-sandbox-<slug>-<6 hex aleatorios>`. `<slug>` es el nombre de la carpeta del proyecto en minúsculas, con
 cada racha de caracteres que no sean `[a-z0-9]` cambiada por un `-`, sin guiones en los extremos y recortado a
 30 caracteres (`p` si queda vacío). Así nunca pasa de 63 caracteres (el máximo de sbx) ni acaba en `-`. El
-prefijo `agent-sandbox-` distingue estos sandboxes de los de la Software Factory.
+prefijo `agent-sandbox-` distingue estos sandboxes de los demás de la máquina.
 El del login de Claude que lanza [`setup`](implementacion/setup.md#los-siete-pasos) se llama `agent-sandbox-login`, sin sufijo.
 
 ## El registro de la máquina
@@ -726,7 +726,7 @@ vigilante tiene los mismos campos, con `command_exit_code`, `git_branch` y `git_
 | `stop` | 1 | No se pudo señalar al vigilante (es de otro usuario) o se dejó de esperar con Ctrl+C (la parada sigue) |
 | `stop` | 5 | Se cerró la ejecución pero no se pudo borrar su VM: su entrada queda para reintentarlo |
 | `list` | 0 | Siempre |
-| `setup` | 0 | Ningún paso ha acabado en ✗: todo listo |
-| `setup` | 1 | Algún paso ha acabado en ✗ (un requisito, el daemon, el secreto `github`, el login de Claude, la plantilla...). Los avisos (`!`) y los restos de sandboxes que no se borran no cuentan ([setup](implementacion/setup.md#cómo-sale)) |
+| `setup`, `setup --check` | 0 | Ningún paso ha acabado en ✗: todo listo |
+| `setup`, `setup --check` | 1 | Algún paso ha acabado en ✗ (un requisito, el daemon, el secreto `github`, el login de Claude, la plantilla...). Los avisos (`!`) y los restos de sandboxes que no se borran no cuentan ([setup](implementacion/setup.md#cómo-sale)). Con `--check`, cada ✗ va a stderr en una línea ([`setup --check`](implementacion/setup.md#setup---check)) |
 
 `status` no tiene opción para esperar: no hay `status -f` ([ADR-06](ADR.md#adr-06--run-siempre-va-en-primer-plano)).

@@ -1,5 +1,5 @@
 ---
-description: Por qué git-manager es una pieza genérica solo de git en bash, nunca fuerza y deja los conflictos a medias, close exige la base dentro y hace el squash en un worktree temporal, el token va por GIT_CONFIG_* sin otras credenciales, el slug lo da quien llama, se instala siempre, una rama issue_M es solo del issue M, update --continue no commitea lo que no estaba en conflicto, close reconoce un squash ya publicado como lo hace, remove no borra commits que no ha visto, los push salen del worktree y los skills no guardan ni ponen al día la carpeta principal, y qué se descartó.
+description: Por qué git-manager es una pieza genérica solo de git en bash, nunca fuerza y deja los conflictos a medias, close exige la base dentro y hace el squash en un worktree temporal, el token va por GIT_CONFIG_* sin otras credenciales, el slug lo da quien llama, se instala siempre, una rama issue_M es solo del issue M, update --continue no commitea lo que no estaba en conflicto, close reconoce un squash ya publicado como lo hace, remove no borra commits que no ha visto, los push salen del worktree, los skills no guardan ni ponen al día la carpeta principal y pull trae la rama del issue sin fusionar la base, y qué se descartó.
 ---
 
 # Decisiones de git-manager
@@ -10,7 +10,7 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 **Contexto:** los skills `do-git-*` de issues y la Software Factory necesitan las mismas operaciones de git con las
 ramas de issue (crearlas, traerles la rama base, el squash, el push sin forzar y el borrado). Escritas como pasos
-en el texto de un skill no se pueden probar, y la Software Factory las tiene aparte, en Go.
+en el texto de un skill no se pueden probar, y escritas aparte en cada consumidor acaban siendo distintas.
 **Decisión:** `git-manager.sh` hace esas operaciones con git y nada más. No sabe de GitHub ni de GitLab (los
 issues los crea y cierra quien la llama) ni de quién la llama. Está en bash, para que valga con Git Bash en
 Windows.
@@ -78,8 +78,8 @@ la cabecera: con token, solo se usa en repositorios en cuyos hooks se confíe. E
 **Decisión:** como las de `github/` ([ADR-06 de github](../github/ADR.md)): también con `--solo-global` y desde
 `post-merge`, sin `--con-*` ni entrada en `agents.config.json`. En Windows, solo el enlace para Git Bash.
 **Alternativas descartadas:**
-- *Pedirla con `--con-git-manager`*: la llaman skills globales, que valen en cualquier máquina, y no hay nada que
-  bajar ni compilar.
+- *Pedirla con `--con-git-manager`*: la llaman skills globales, que valen en cualquier máquina, y la Software
+  Factory, y no hay nada que bajar ni compilar.
 
 **Consecuencias:** quien la llame puede darla por instalada. Los skills solo comprueban que está y, si no, piden
 lanzar el instalador.
@@ -155,3 +155,17 @@ si la carpeta está limpia y es un avance rápido.
 
 **Consecuencias:** la rama base local puede quedarse atrasada (se pone al día con `do-git-update`), y lo que no
 esté subido a `origin/<base>` no entra ni en la rama del issue ni en el squash.
+
+## ADR-13 · `pull` trae la rama del issue de origin sin fusionar la base
+
+**Contexto:** alguien que no es quien usa el worktree (la persona desde otra máquina, al resolver un conflicto)
+puede subir commits a la rama del issue. `update` los trae, pero también fusiona la base, y `status` mira el `HEAD`
+del worktree.
+**Decisión:** `pull N` hace solo un avance rápido desde `origin/<rama>`. Sale con 12 si se ha divergido, con 15 si
+el worktree está sucio o el avance pisaría ficheros ignorados y con 0 si no hay nada que traer.
+**Alternativas descartadas:**
+- *Una opción de `update`*: mezclaba dos operaciones distintas en un subcomando.
+- *Que quien llama lea `origin/<rama>`*: el worktree seguiría atrás para lo siguiente que se haga en él.
+
+**Consecuencias:** `pull` no sube nada ni necesita la rama base. La comprobación de los ficheros ignorados es la
+misma que la de `update` (`gmc_require_no_overwrite`).

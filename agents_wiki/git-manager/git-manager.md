@@ -1,5 +1,5 @@
 ---
-description: Cómo está hecho cada subcomando de git-manager.sh (start, status, update con --continue y --abort, push, close y remove) - sus pasos y en qué orden, su JSON, qué se comprueba antes de crear o borrar nada, cómo se repite uno cortado, cómo reconoce close un squash ya publicado, qué hay que respetar al tocarlos y sus límites conocidos.
+description: Cómo está hecho cada subcomando de git-manager.sh (start, status, pull, update con --continue y --abort, push, close y remove) - sus pasos y en qué orden, su JSON, qué se comprueba antes de crear o borrar nada, cómo se repite uno cortado, cómo reconoce close un squash ya publicado, qué hay que respetar al tocarlos y sus límites conocidos.
 ---
 
 # git-manager.sh por dentro
@@ -15,6 +15,7 @@ Una sola línea por ejecución:
 |---|---|
 | `start` | `rama`, `worktree`, `sha` (`HEAD` del worktree), `creada` (rama nueva desde la base en esta ejecución) |
 | `status` | `rama`, `worktree`, `limpio`, `merge_en_curso`, `por_delante`, `por_detras` (`null` si no está en `origin`), `base_dentro`, `conflictos`; según las opciones, `desciende_de`, `contiene` y `bloques` |
+| `pull` | `rama`, `sha` (`HEAD` del worktree), `avanzada` (la rama se ha movido en esta ejecución) |
 | `update` | `fusionada` (se ha fusionado la base en esta ejecución), `sha`; con código 10, `conflictos` |
 | `push` | `rama`, `sha`, `subida` |
 | `close` | `squash`, `rama`, `rama_remota_borrada`, `base_local_actualizada`; con código 16, `squash` y `ficheros` |
@@ -41,6 +42,23 @@ reescrito), `contiene` y `bloques` (`fichero:línea` de los bloques de conflicto
 `<<<<<<< `, una línea exacta `=======` y `>>>>>>> `; un `=======` suelto (el subrayado de un título) no lo es. Se
 miran los ficheros cambiados desde `--desde` y se quitan los que están igual que en `--contiene`, que pueden
 llevar un bloque a propósito. Los SHA tienen que ser SHA: un nombre de rama es un error de uso.
+
+## pull
+
+Trae al worktree los commits que otro haya subido a la rama del issue, solo si es un avance rápido: no fusiona la
+base ni sube nada ([ADR-13](ADR.md)). Pasos:
+
+1. Busca el worktree del issue (3 si no hay o falta su carpeta, 2 si hay varios).
+2. Con un merge a medias o el worktree sin limpiar, 15.
+3. `fetch`.
+4. Si la rama no está en `origin` (nunca se subió o la han borrado allí), o la local ya contiene a
+   `origin/issue_N_SLUG`, no cambia nada y sale con 0. Una borrada no se vuelve a subir.
+5. Si `origin/issue_N_SLUG` contiene a la local, `merge --ff-only` en el worktree, anulando las `mergeoptions` de
+   la rama, que podrían convertirlo en un squash. Antes, como en `update`, los ficheros ignorados que pisaría lo
+   paran con 15.
+6. Si han divergido, 12 sin tocar nada.
+
+Sin `--json` escribe el SHA del `HEAD` del worktree. No necesita que la rama base exista en `origin`.
 
 ## update
 

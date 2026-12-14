@@ -125,6 +125,9 @@ juguete (carpeta temporal, nunca el kit) y lo verifica desde el host.
 
 ## Datos de ejemplo (`tests/data/`)
 
+`sbx/` tiene salidas de sbx grabadas de verdad (`secret ls -g --json` y el aviso de reinicio del daemon), para
+`test_sbx.py`.
+
 Conversaciones nativas de Claude (`claude-projects/<proyecto>/<session_id>.jsonl`, con `subagents/` y `.meta.json`)
 sacadas de ejecuciones reales (Claude Code 2.1.346, Haiku), recortadas y saneadas, para `test_transcript.py`:
 `claude_herramientas`, `claude_subagentes`, `claude_error` y `claude_linea_rara`.

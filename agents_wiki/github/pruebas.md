@@ -1,5 +1,5 @@
 ---
-description: Cómo se prueba github/ - sin red con python3 -m unittest discover -s github/tests (el gh falso con sus reglas, sus cabeceras, su registro de llamadas y su jq de verdad, el driver de common.sh y qué cubre cada fichero de tests, con las clases base de columnas, de tarjetas y de ensure) y contra GitHub de verdad con tests/e2e.sh (qué necesita, cómo se lanza, qué crea, qué no cubre y cómo se limpia).
+description: Cómo se prueba github/ - sin red con python3 -m unittest discover -s github/tests (el gh falso con sus reglas, sus cabeceras, su registro de llamadas y su jq de verdad, el driver de common.sh y qué cubre cada fichero de tests, con las clases base de columnas, de tarjetas y de ensure) y contra GitHub de verdad con tests/e2e.sh (qué necesita, cómo se lanza, qué comprueba, qué crea, qué no cubre y cómo se limpia).
 ---
 
 # Pruebas de github/
@@ -33,6 +33,9 @@ qué hay que respetar. Que el instalador enlace las órdenes no se prueba aquí,
   la mutación o la consulta GraphQL y si había `GH_TOKEN` en el entorno. El valor del token solo está en su
   campo (`call.token`), nunca en los argumentos, para poder comprobar que llega a `gh` sin que se cuele en nada
   más.
+- **El orden de las claves no es el de GitHub de verdad**: el falso usa `jq`, que deja las claves de un `tojson` en
+  el orden del filtro, y el `gh` real las escribe en orden alfabético. Ni quien llama a las órdenes ni `e2e.sh`
+  pueden depender del orden.
 - Los errores de la API se imitan con `respond_http_error` (HTTP 4xx con su mensaje, `gh` sale con 1) y
   `respond_graphql_errors` (con `exit=0` llega como un HTTP 200 con `errors`, que es lo que hace GitHub).
 - `gh --version` y `gh auth token` se configuran aparte (`set_version`, `set_session_token`), para probar un `gh`
@@ -89,8 +92,7 @@ conexiones de proyectos, tarjetas y repositorios.
 ## La prueba contra GitHub de verdad: `e2e.sh`
 
 [`/github/tests/e2e.sh`](/github/tests/e2e.sh) es un script de bash, no un test de `unittest`: `discover` no lo
-lanza y **no se ha ejecutado nunca**. Es la primera comprobación real de lo que el falso no puede decir (lo
-marcado en [github-kanban.md](github-kanban.md)) y se lanza a mano:
+lanza. Comprueba lo que el falso no puede decir y se lanza a mano:
 
 ```bash
 GITHUB_E2E_REPO=owner/repo GH_TOKEN=ghp_xxx github/tests/e2e.sh
@@ -99,21 +101,29 @@ GITHUB_E2E_REPO=owner/repo github/tests/e2e.sh --token ghp_xxx
 
 - **Qué necesita**: un repositorio de pruebas donde se pueda escribir (`GITHUB_E2E_REPO=owner/repo`) y un token
   clásico con los scopes `repo` y `project` (`GH_TOKEN` o `--token`; los fine-grained no sirven para proyectos de
-  una cuenta de usuario). Sin el repositorio o sin el token **no hace nada, explica cómo se lanza y sale con 0**; un `GITHUB_E2E_REPO` que no sea `OWNER/REPO` es código 2.
-  Quita `GH_REPO` y `GITHUB_TOKEN` del entorno para que no se cuele otro repositorio ni otro token.
-- **Qué hace**: crea una etiqueta, un issue con ella, lo edita y lo comenta, crea un proyecto con tres columnas y
-  mueve el issue a la segunda (`move`, que lo añade antes), renombra esa columna y comprueba con `items` y `view`
-  que la tarjeta sigue en ella, hace `columns set` (que borra la tercera y añade otra) y comprueba lo mismo, lanza
-  `ensure` sobre ese proyecto (con el título en mayúsculas; comprueba que la columna con la tarjeta se queda al
-  final, que la que sobra vacía se borra y que repetirlo da lo mismo) y cierra el issue. Cada paso imprime `ok:` o
-  `FAIL:` con el paso y para en el primero que falla. Los nombres llevan la fecha y el pid, para no chocar con
-  nada.
-- **Qué deja**: solo el issue cerrado, aunque falle a medias: una trampa en `EXIT` borra el proyecto, cierra el issue como
-  `not_planned` (GitHub no borra issues, así que en el repositorio queda un issue cerrado) y borra la etiqueta, de
-  lo más nuevo a lo más viejo y sin parar si una de esas limpiezas falla (lo avisa por stderr).
-- **Qué no cubre**: `add` y `remove` por sí solos (el `move` ejercita añadir y poner la columna, pero
-  `deleteProjectV2Item` solo se prueba a mano); que `ensure` cree el proyecto, lo enlace o cree la vista;
-  `status`, `permission`, `comment-editors` y `whoami`; y los errores de GitHub.
+  una cuenta de usuario). Sin el repositorio o sin el token **no hace nada, explica cómo se lanza y sale con 0**; un
+  `GITHUB_E2E_REPO` que no sea `OWNER/REPO` es código 2. Quita `GH_REPO` y `GITHUB_TOKEN` del entorno para que no se
+  cuele otro repositorio ni otro token.
+- **Qué comprueba de `github-issue.sh`**: `whoami`, `permission` (de la cuenta del token y de una que no existe),
+  las etiquetas (crear y `--force`), `create`, `view`, `list`, `edit`, `comment` (con `--body` y `--body-file -`),
+  `view --comments`, `comment-editors`, `status` (también `--skip-closed`), `close` y los códigos 3 y 4.
+- **Qué comprueba de `github-kanban.sh`**: `create`, `move`, `column rename` y `columns set` (la tarjeta sigue en su
+  columna), `ensure` sobre un proyecto que ya existe y sobre un título nuevo (lo crea, lo enlaza y crea la vista),
+  `items` y `view`, y que repetir `ensure` o mover a la misma columna no escribe.
+- **Cómo lo hace**: cada paso imprime `ok:` o `FAIL:` y para en el primero que falla. Las lecturas que siguen a una
+  escritura se repiten hasta que cuadran, porque GitHub tarda unos segundos en enseñarla. Para comprobar que algo
+  no escribe, pone delante del `gh` de verdad otro que apunta las llamadas que escriben.
+- **Qué deja**: solo el issue cerrado (GitHub no borra issues). Crea dos etiquetas, un issue con dos comentarios y
+  dos proyectos, todos con `[e2e]`, la fecha y el pid en el nombre; una trampa en `EXIT`, también si falla a
+  medias, borra los proyectos, cierra el issue como `not_planned` y borra las etiquetas, sin parar si una de esas
+  limpiezas falla (lo avisa por stderr).
+- **Comprobado con**: GitHub real, `gh` 2.45.0, un token clásico y un repositorio de una cuenta de usuario. Lo que
+  se sabe de cada orden gracias a ella está en [github-issue.md](github-issue.md#comprobado-contra-la-api-real) y
+  [github-kanban.md](github-kanban.md#comprobado-contra-la-api-real).
+- **Qué no cubre**: `add` y `remove` por sí solos (el `move` ejercita añadir y poner la columna, pero no
+  `deleteProjectV2Item`), la paginación de más de una página, el filtro de los pull requests y borradores del
+  tablero, las tarjetas archivadas, `status` en un repositorio sin issue status, `reopen`, `list --search`, los
+  milestones y asignados, el corte por exceso de peticiones y los proyectos de una organización.
 
 ## Al añadir una orden o un subcomando
 
@@ -121,6 +131,6 @@ GITHUB_E2E_REPO=owner/repo github/tests/e2e.sh --token ghp_xxx
 - Si la orden usa GraphQL con `--jq`, probar también que un `errors` con HTTP 200 acaba en el código que toca.
 - Una orden que cambia el estado de GitHub (crear, borrar) no se prueba contra GitHub desde estos tests: si hay
   que comprobarla de verdad, se añade un paso a `e2e.sh`, que limpia lo que crea.
-- Lo que solo se puede saber contra GitHub de verdad (por ejemplo, lo que `github-kanban.sh` no ha podido
-  comprobar, ver [github-kanban.md](github-kanban.md) y [github-issue.md](github-issue.md)) se anota en la página
+- Lo que solo se puede saber contra GitHub de verdad (por ejemplo, lo que `e2e.sh` no cubre, ver
+  [github-kanban.md](github-kanban.md) y [github-issue.md](github-issue.md)) se anota en la página
   de la orden, no se da por bueno porque el falso lo acepte.

@@ -941,6 +941,17 @@ gmc_require_issue_folder() {
     fi
 }
 
+# gmc_require_no_overwrite SUBCOMMAND N WORKTREE FROM TO -- exit 15 if going from
+# FROM to TO would write over files that git does not track. SUBCOMMAND is what
+# the message says to run again.
+gmc_require_no_overwrite() {
+    gmc_overwritten "$3" "$4" "$5"
+    if ((${#GMC_ITEMS[@]} > 0)); then
+        gmc_die "$GMC_E_DIRTY" "the merge would write over ignored files of $3: $(gmc_join_list "${GMC_ITEMS[@]}");" \
+            "move them away and run $1 $2 again"
+    fi
+}
+
 # gmc_require_removable N WORKTREE -- exit 15 if removing WORKTREE could lose work.
 # The check of git is not enough: with status.showUntrackedFiles=no,
 # `worktree remove` deletes the untracked files.

@@ -1,5 +1,5 @@
 ---
-description: Cómo está hecho github-kanban.sh (proyectos v2 como kanban, sus columnas y sus tarjetas) - las opciones --owner, --project y --field, cómo se resuelven el dueño y el proyecto (número y, si no, título exacto), cómo se lee el campo de las columnas y cómo se cuentan sus items (los archivados no, salvo en ensure), cómo cambia las columnas mandando la lista entera con el id de las que se conservan, las reglas de cada operación de columnas, qué es una tarjeta y cómo se leen (issues del repositorio, con su issue status), cómo funcionan add, move, remove, items y view con tarjetas, los pasos de create y de ensure y qué pasa si uno falla, link y unlink idempotentes y lo que no se ha comprobado contra la API real.
+description: Cómo está hecho github-kanban.sh (proyectos v2 como kanban, sus columnas y sus tarjetas) - las opciones --owner, --project y --field, cómo se resuelven el dueño y el proyecto (número y, si no, título exacto), cómo se lee el campo de las columnas y cómo se cuentan sus items (los archivados no, salvo en ensure), cómo cambia las columnas mandando la lista entera con el id de las que se conservan, las reglas de cada operación de columnas, qué es una tarjeta y cómo se leen (issues del repositorio, con su issue status), cómo funcionan add, move, remove, items y view con tarjetas, los pasos de create y de ensure y qué pasa si uno falla, link y unlink idempotentes y qué se ha comprobado contra la API real y qué no.
 ---
 
 # github-kanban.sh
@@ -91,6 +91,9 @@ camino, decidido en [ADR-03](ADR.md) (`ensure`, que manda la lista entera igual,
    resultan, igual que `columns` (después de escribir, los arrays se rellenan con lo que contesta GitHub, con
    los ids de las nuevas).
 
+`updateProjectV2Field` conserva el id y las tarjetas de cada opción que llega con su `id`, crea las que van sin
+él y borra las demás, también las de serie de un proyecto nuevo (medido).
+
 **Si nada cambia, no se manda nada a GitHub** (es lo que hace idempotentes a `column add` de una columna que ya
 existe, a `rename` al mismo nombre y a `move` donde ya está), y se imprimen las columnas igualmente.
 
@@ -146,6 +149,11 @@ subcomandos: `--project` (2), requisitos, repositorio (2) y token, y el proyecto
 que la columna exista (3, con la lista de las que hay), y solo entonces se leen las tarjetas y se pregunta por el
 issue. Así un error de uso o una columna que no existe no hacen llamadas inútiles ni dejan nada escrito.
 
+**Cómo contesta GitHub a lo que ya no está** (medido): `addProjectV2ItemById` con un issue que no existe y
+`updateProjectV2ItemFieldValue` con un item borrado dan `NOT_FOUND`; con un id de opción que no es del campo, la
+mutación contesta HTTP 200 con `type: VALIDATION`, no `UNPROCESSABLE`. `addProjectV2ItemById` de un issue que ya
+tiene tarjeta devuelve el mismo item.
+
 - **`add NUMBER [--column C]` y `move NUMBER --column C`** son la misma función (`cmd_card_put`): `move` exige
   `--column`, `add` no.
   - Si el issue **ya tiene tarjeta**, se reutiliza su item: no se llama a REST ni a `addProjectV2ItemById`.
@@ -165,7 +173,10 @@ issue. Así un error de uso o una columna que no existe no hacen llamadas inúti
   también si es un pull request), para no dar por bueno un número que no es de nada. Sin `--json` no escribe
   nada; con `--json` escribe `number`, `item_id` (`null` si no estaba) y `removed`. Este JSON no estaba en la
   especificación: lo ha decidido la implementación.
-- **`items [--column C] [--state open|closed|all]`** lista las tarjetas en el orden de GitHub. El estado es el del
+- **`items [--column C] [--state open|closed|all]`** lee siempre el campo de las columnas antes que las
+  tarjetas: con un campo que no existe, `fieldValueByName` da `null` sin error, y sin esa lectura un campo
+  borrado o renombrado daría todas las tarjetas sin columna en vez de código 3. Lista las tarjetas en el orden de
+  GitHub. El estado es el del
   issue (`all` por defecto; otro valor, código 2) y `--column` una columna que tiene que existir (código 3; un
   filtro sin tarjetas no es un error y da una lista vacía). Texto: número, título, columna (`(none)` si no tiene)
   y estado, separados por tabuladores; JSON: un array de `number`, `title`, `state`, `column`, `issue_status`
@@ -242,36 +253,39 @@ Lo que conviene saber:
   y solo llaman a la mutación si el estado cambia, así que enlazar un proyecto ya enlazado o desenlazar uno que
   no lo está no es un error. No escriben nada, o el proyecto con `--json`.
 
-## Lo que no se ha comprobado contra la API real
+## Comprobado contra la API real
 
-Los tests usan un `gh` falso ([pruebas.md](pruebas.md)), así que hay cosas que dependen de cómo responde
-GitHub de verdad y que se tienen que mirar en la primera ejecución real:
+Los tests usan un `gh` falso ([pruebas.md](pruebas.md)); lo que depende de cómo responde GitHub se comprueba con
+[`tests/e2e.sh`](pruebas.md#la-prueba-contra-github-de-verdad-e2esh) (`gh` 2.45.0, un token clásico, proyectos de
+una cuenta de usuario):
 
-- `createProjectV2View` con la disposición de tablero: que acepte la mutación tal como la manda `create` y que
-  la vista salga como tablero.
-- Que GitHub acepte el `id` de cada opción dentro de `singleSelectOptions` en `updateProjectV2Field` tal como
-  lo manda `kb_write_options`. Se parte de lo medido por la Software Factory con otro cliente (ver
-  [ADR-03](ADR.md)); esta orden no lo ha medido.
-- Que `gh api --paginate` pagine bien las conexiones anidadas (`projectsV2`, `items`, `repositories`) con la
-  variable `$endCursor` y su `pageInfo`.
-- Las mutaciones de tarjetas: `addProjectV2ItemById`, `updateProjectV2ItemFieldValue` y `deleteProjectV2Item`,
-  y que el item que sale de añadir un issue sea el mismo que luego se lee en la lista de items.
-- Que un pull request o un borrador lleguen con el contenido vacío (sin `number`) al fragmento `... on Issue`,
-  que es en lo que se apoya el filtro de las tarjetas.
-- Las consultas del issue status de las tarjetas, de los items con los archivados (`archivedStates`,
-  `totalCount`, `type`) y de las vistas solo están validadas contra el esquema público de GraphQL.
+- `createProjectV2View` crea la vista `Kanban` como tablero (`BOARD_LAYOUT`), y el proyecto queda enlazado al
+  repositorio.
+- `updateProjectV2Field` acepta el `id` de cada opción en `singleSelectOptions`: la tarjeta sigue en su columna
+  tras `column rename` y `columns set`.
+- `addProjectV2ItemById` y `updateProjectV2ItemFieldValue` añaden la tarjeta y le ponen la columna.
+- El issue status de las tarjetas (`items` lo da en `issue_status`), las vistas y los items con los archivados:
+  `ensure` borra la columna vacía que sobra, así que `totalCount` coincide con lo que lee.
+- Repetir `ensure` y mover a la columna en la que ya está no escriben nada, y una columna que no existe es código 3.
+  Mover a un proyecto que no existe, o un issue que no existe, también.
+
+**Sin comprobar**:
+
+- `add` y `remove` por sí solos, y con ellos `deleteProjectV2Item`.
+- La paginación de más de una página de las conexiones (`projectsV2`, `items`, `repositories`).
+- Que un pull request o un borrador lleguen con el contenido vacío (sin `number`) al fragmento `... on Issue`, que
+  es en lo que se apoya el filtro de las tarjetas.
+- Las tarjetas archivadas.
+- `ensure` con varios proyectos con el mismo título.
 - Con qué texto falla GitHub al pedir `status` en un repositorio sin issue status, o si siquiera falla:
   `kb_issue_status_failed` lo supone. Si fuera otro, los subcomandos de tarjetas darían código 1 en vez de
   leerlas sin él.
-- Que `totalCount` coincida con los items que se leen. Si no, `ensure` no borraría ninguna columna.
-
-[`tests/e2e.sh`](pruebas.md) es la primera comprobación real de todo esto (y la de `github-issue.sh`), y **no se
-ha ejecutado nunca**. No cubre `add` ni `remove` por sí solos: `move` de un issue que no está en el tablero
-ejercita `addProjectV2ItemById` y `updateProjectV2ItemFieldValue`, pero `deleteProjectV2Item` solo se prueba al
-lanzar `remove` a mano. Lanza `ensure` sobre un proyecto que ya existe, así que tampoco cubre que lo cree, lo
-enlace o cree la vista.
 
 ## Lo que no hace
 
 No usa `gh project`, no toca issues ni pull requests (de un issue solo toca su tarjeta) y no crea campos. De las
 vistas solo crea una de tablero (`create`, la `Kanban`; `ensure`, la de `--view`) y no cambia ni borra ninguna.
+
+Tampoco toca la sincronización del proyecto con el issue status: la API no deja leerla ni cambiarla
+(`UpdateProjectV2Input` solo admite `title`, `shortDescription`, `readme`, `closed` y `public`, y los workflows
+del proyecto solo se pueden leer y borrar), así que se apaga a mano en la web.

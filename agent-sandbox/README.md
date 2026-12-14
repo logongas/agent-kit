@@ -78,6 +78,10 @@ orden en la carpeta del proyecto, sin skills de la persona, y deja `request.json
 
 Sale con 0 si al final todo está listo y con 1 si falta algo.
 
+`agent-sandbox.sh setup --check` hace las mismas comprobaciones sin cambiar ni preguntar nada, para quien lo llama desde
+un programa: no lanza el login ni `sbx secret set`, no borra restos ni cierra huérfanas (solo avisa) y no construye la
+plantilla. Sale con los mismos códigos, y cada cosa que falta va a stderr en una línea con lo que hay que hacer.
+
 ## Cómo se prueba
 
 Desde la raíz del kit:

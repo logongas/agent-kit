@@ -114,9 +114,10 @@ informativos.
      como en marcha; se reintentan en la próxima orden que limpie.
    - **Restos**: sandboxes `agent-sandbox-*` de `sbx ls --json` que no están en ninguna entrada del registro
      (`load_entries`, no `live_entries`: así la VM de una entrada «a reintentar» no sale como resto). Un sandbox sin ese
-     prefijo (los `claude-*` de la persona, los `sf-*` de la Software Factory) nunca es un resto. El aviso dice que
+     prefijo (los `claude-*` de la persona) nunca es un resto. El aviso dice que
      `setup` los borra: con terminal, pregunta y los borra ([setup](setup.md#los-siete-pasos), paso 6, que usa la misma
-     comprobación, `find_leftovers`). `list` nunca borra nada.
+     comprobación, `find_leftovers`; `setup --check` le pasa `purge=False` para no tocar el registro). `list` nunca borra
+     nada.
    - Si `sbx ls` falla (sbx no instalado, daemon parado), avisa de que no se han podido comprobar los restos y sale
      igual con 0.
 

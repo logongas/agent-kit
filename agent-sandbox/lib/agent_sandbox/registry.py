@@ -148,13 +148,13 @@ def _write_entry(entry):
     out.write_json_atomic(entry.path, entry.to_dict())
 
 
-def load_entries():
-    """Todas las entradas del registro, por `started_at` y `output`. No limpia nada.
+def load_entries(*, purge=True):
+    """Todas las entradas del registro, por `started_at` y `output`. No limpia huérfanas.
 
     Una entrada ilegible (JSON roto o sin los campos) se quita: nadie puede estar escribiéndola (las
-    escrituras son atómicas) y bloquearía la lista para siempre. Los temporales (`.…tmp-…`) se saltan.
-    Sin la carpeta, no hay entradas. Se puede llamar sin el cerrojo (lectura de ficheros completos),
-    pero quien decida algo con ellas lo tiene que hacer con él.
+    escrituras son atómicas) y bloquearía la lista para siempre (con `purge=False`, solo se salta). Los
+    temporales (`.…tmp-…`) se saltan. Sin la carpeta, no hay entradas. Se puede llamar sin el cerrojo (lectura de
+    ficheros completos), pero quien decida algo con ellas lo tiene que hacer con él.
     """
     try:
         nombres = os.listdir(runs_dir())
@@ -170,8 +170,9 @@ def load_entries():
         except FileNotFoundError:
             continue  # otro proceso la acaba de quitar
         except (OSError, ValueError):  # json.JSONDecodeError y UnicodeDecodeError son ValueError
-            with contextlib.suppress(OSError):
-                os.unlink(ruta)
+            if purge:
+                with contextlib.suppress(OSError):
+                    os.unlink(ruta)
     entradas.sort(key=lambda e: (e.started_at, e.output))
     return entradas
 

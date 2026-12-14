@@ -10,7 +10,7 @@ que no se entiende) es una `SbxError`; quien llama la convierte en `infra_error`
 Matar `sbx exec` en el host no mata la orden de dentro: el límite de tiempo de lo que corre en la
 VM hay que ponerlo dentro (`timeout <s> ...`), y `rm` es lo que acaba con ella.
 
-Formatos de referencia (grabados): software-factory/engine/internal/integraciones/sbx/testdata/.
+Los formatos de sbx que se esperan son los que imita el sbx falso de los tests (agent-sandbox/tests/fakes/sbx).
 """
 
 import json
@@ -265,10 +265,10 @@ def rm(name):
     raise _fallo(args, proc.returncode, proc.stderr)
 
 
-# Lo que dice sbx cuando su daemon se ha quedado desfasado tras actualizar sbx (grabado por la Software Factory:
-# «Docker Sandboxes has been updated and needs to restart; all running sandboxes will be stopped» y, con
-# `--no-input`, «error: daemon restart declined by user; run sbx daemon restart»). No está medido por cuál de las
-# dos salidas sale: se miran las dos.
+# Lo que dice sbx cuando su daemon se ha quedado desfasado tras actualizar sbx (grabado en
+# `tests/data/sbx/sbx-daemon-restart.stderr`): «Docker Sandboxes has been updated and needs to restart; all running
+# sandboxes will be stopped» y, con `--no-input`, «error: daemon restart declined by user; run sbx daemon restart». No
+# está medido por cuál de las dos salidas sale: se miran las dos.
 RESTART_MARKS = ("needs to restart", "sbx daemon restart")
 
 # Servicios de `sbx secret set` si no se puede leer la lista de su ayuda (sbx 0.55).

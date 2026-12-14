@@ -83,6 +83,7 @@ slug lleve otros números: `issue_5_java_21` no es del 21. Si no hay ninguno, c�
 |---|---|
 | `start N SLUG [--carpeta DIR]` | Crea la rama `issue_N_SLUG` desde `origin/<base>` (o usa la que ya existe), su worktree (en `DIR` o junto al repositorio) y la sube. Si el issue ya tiene worktree no hace nada. Ver «start». |
 | `status N [--desde SHA] [--contiene SHA]` | Cómo está la rama: limpia, merge a medias, commits por delante y por detrás, si tiene dentro la base y qué conflictos habría. Con `--desde` o `--contiene`, además comprueba la historia y los bloques de conflicto que quedan. Ver «status». |
+| `pull N` | Trae a la rama los commits de `origin/issue_N_SLUG`, solo si es un avance rápido. No fusiona la base ni sube nada. Ver «pull». |
 | `update N` | Fusiona `origin/<base>` en la rama y la sube. Con conflictos, deja el merge a medias y sale con 10. Ver «update». |
 | `update N --continue` / `--abort` | Termina el merge a medias (comprueba que no quedan bloques de conflicto, commit y push) o lo deshace. |
 | `push N` | Sube la rama del issue, sin forzar. Ver «push». |
@@ -135,6 +136,21 @@ ese commit no existe, cuentan todos los ficheros como cambiados.
 
 Un fallo de git (por ejemplo, historias sin relación, que no se pueden fusionar) es un error, nunca una lista
 vacía.
+
+## pull
+
+`pull N` trae al worktree los commits que otro haya subido a la rama del issue. El worktree tiene que estar
+limpio y sin un merge a medias (código 15). Hace `fetch` y:
+
+1. Si la rama no está en `origin`, o la rama local ya contiene a `origin/issue_N_SLUG`, no cambia nada.
+2. Si `origin/issue_N_SLUG` contiene a la local, `git merge --ff-only` en el worktree.
+3. Si han divergido, código 12 y no toca nada.
+
+Nunca fusiona la base (para eso está `update`) ni sube nada. Como en `update`, los ficheros ignorados que el
+avance pisaría lo paran antes, con código 15.
+
+Escribe el SHA del `HEAD` del worktree; con `--json`, `{rama, sha, avanzada}`, donde `avanzada` dice si la
+rama se ha movido en esta ejecución.
 
 ## update
 
@@ -287,6 +303,11 @@ git-manager.sh close 12 -m "feat(#12):Pantalla de login" --verificar "npm test"
 ```
 
 ```bash
+git-manager.sh pull 12 --json    # alguien ha subido commits a la rama: traerlos sin fusionar la base
+# {"rama":"issue_12_pantalla_login","sha":"<sha>","avanzada":true}
+```
+
+```bash
 export GIT_MANAGER_TOKEN=ghp_xxx
 git-manager.sh status 12 --json --repo ~/proyectos/app --base main
 git-manager.sh remove 12 --conservar-remota
@@ -306,3 +327,24 @@ Son tests de `unittest`, sin dependencias ni red. Cada uno crea en una carpeta t
 un clon con la rama base y lanza la orden como subproceso con el git de verdad, sin leer la configuración de
 git de la persona (`tests/gitrepo.py`). Las funciones de `lib/common.sh` que aún no se ven desde un
 subcomando se prueban con `tests/driver.sh`, que carga la biblioteca y hace una cosa por ejecución.
+
+### Contra GitHub de verdad
+
+`tests/e2e.sh` es la prueba de punta a punta contra GitHub. No es un test de `unittest` (`discover` no lo
+lanza): se lanza a mano, con un repositorio de pruebas en el que se pueda subir y un token que pueda escribir
+en él. Sin las dos variables escribe el uso y sale con 0.
+
+```bash
+GIT_MANAGER_E2E_REPO=me/test GIT_MANAGER_TOKEN=ghp_xxx git-manager/tests/e2e.sh
+```
+
+Crea la rama base temporal `e2e-gm-<marca>` desde la rama por defecto y lo lanza todo con `--base` sobre ella,
+así que no toca `develop` ni ningún issue. Las ramas de issue son `issue_999999_e2e_<marca>` y
+`issue_999998_e2e_<marca>`. Al acabar, también si falla, borra en `origin` las tres ramas y su carpeta
+temporal. Cubre `start`, `push`, `pull`, `update` (con conflictos, `--continue` y `--abort`), `close` (con
+`--fichero` y con una verificación que pasa y otra que falla), `remove` y un token falso.
+
+No usa las credenciales de git de la persona (git va con otro `HOME` y sin credential helpers) y comprueba que
+el token llega a git por `GIT_CONFIG_*` y no aparece en sus argumentos ni en ningún fichero. La verificación
+de `close` se hace en `agent-sandbox.sh exec` si `agent-sandbox.sh setup --check` sale con 0; si no, avisa y
+la hace sin sandbox.

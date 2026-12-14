@@ -7,7 +7,7 @@ import unittest
 
 import gitrepo
 
-SUBCOMMANDS = ("start", "status", "update", "push", "close", "remove")
+SUBCOMMANDS = ("start", "status", "pull", "update", "push", "close", "remove")
 
 
 class HelpTest(gitrepo.RepoTest):

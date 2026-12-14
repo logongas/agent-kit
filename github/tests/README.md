@@ -37,11 +37,28 @@ token clásico con los scopes `repo` y `project` (`GH_TOKEN` o `--token`):
 GITHUB_E2E_REPO=me/test GH_TOKEN=ghp_xxx github/tests/e2e.sh
 ```
 
-Sin el repositorio o sin el token, explica cómo se lanza y sale con 0. Con ellos, crea en esa cuenta una
-etiqueta, un issue con un comentario y un proyecto con tres columnas, mueve el issue de columna,
-comprueba que la tarjeta sigue en su columna tras `column rename` y tras `columns set`, y cierra el
-issue. Al final (también si un paso falla, con `trap`) borra el proyecto, cierra el issue como
-`not_planned` y borra la etiqueta.
+Sin el repositorio o sin el token, explica cómo se lanza y sale con 0. Con ellos, comprueba:
+
+- **`github-issue.sh`**: `whoami` (con los scopes `repo` y `project`); `permission` de la cuenta del token
+  (`admin` o `write`) y de una que no existe (`none`); `label create`, `label create --force` cambiando el color
+  y `label list`; `create`, `view`, `list --state open --limit 0`, `edit` (título, cuerpo, `--add-label` y
+  `--remove-label`); `comment` con `--body` y con `--body-file -`; `view --comments` (con `node_id` y `url`);
+  `comment-editors` de un comentario editado y de uno sin editar; `status` a un estado que existe y a uno que no
+  (3; si el repositorio no tiene issue status, que leer y escribir den 3); `close --reason completed`;
+  `status --skip-closed` sobre el issue cerrado; `view` de un issue que no existe (3) y un token falso (4).
+- **`github-kanban.sh`**: `create` con tres columnas, `move`, `column rename` y `columns set` (la tarjeta sigue
+  en su columna); `ensure` sobre ese proyecto; `ensure` sobre un título que no existe (lo crea, lo enlaza, pone
+  las columnas con su color y crea la vista) y repetido (no escribe nada); `move` de una tarjeta que ya está en
+  la columna (no escribe) y a una columna que no existe (3); `items --state all` con `issue_status` e
+  `items --state closed`.
+
+Para comprobar que algo no escribe, pone delante del `gh` de verdad otro que apunta las llamadas que escriben.
+GitHub tarda unos segundos en enseñar lo recién escrito, así que las lecturas que siguen a una escritura se
+repiten hasta que cuadran (hasta unos 30 s).
+
+Solo toca lo que crea: dos etiquetas, un issue con dos comentarios y dos proyectos, todos con `[e2e]` en el
+nombre. Al final (también si un paso falla, con `trap`) borra los proyectos, cierra el issue como `not_planned`
+(GitHub no borra issues) y borra las etiquetas.
 
 ## El gh falso
 

@@ -1,5 +1,5 @@
 ---
-description: Cómo se prueba agent-sandbox - unitarios con unittest, el sbx y el docker falsos (con su claude falso), test_signals con señales de verdad, test_exec, las pruebas de las opciones de run (--git rw, --no-user-config, --skills, --mount, --no-ask y --json-schema), test_snapshot con el git real del host, test_artifacts, las pruebas de las preguntas (test_questions, test_asking y test_answering, con un claude falso que pregunta, scripts de python como answerer y una terminal falsa), las del registro y la gestión de ejecuciones (test_registry con procesos run de verdad, test_reporting, test_stopping con vigilantes falsos que contestan al SIGTERM como se quiera y test_listing, con un XDG_STATE_HOME temporal y fakesbx.descendants y kill_pids para limpiar lo que deja un SIGKILL), el run y el secret set --help del sbx falso para el login de setup, el OpenCode falso (tests/fakes/opencode_fake.py, con su servidor, su curl y sus eventos) y las pruebas de OpenCode (test_opencode, test_opencode_asking y test_opencode_result), las de setup (test_setup, con el login, los restos y la plantilla con y sin terminal) y las del instalador con agent-sandbox (AplicacionesTest y ConfigKitTest de bin/tests/test_agent_kit_install.py, con Base.en_maquina), lo que tarda cada suite, los datos de ejemplo de tests/data (cuatro conversaciones nativas de Claude y seis de OpenCode, saneadas o hechas a mano con su forma) y las pruebas de integración con sbx de verdad (AGENT_SANDBOX_IT=1), también las de las preguntas con opciones inventadas, las de list, status, stop, busy y la ejecución huérfana con un registro propio y las de OpenCode con un modelo gratis (qué cubren y qué no).
+description: Cómo se prueba agent-sandbox - unitarios con unittest, el sbx y el docker falsos (con su claude falso), test_signals con señales de verdad, test_exec, las pruebas de las opciones de run (--git rw, --no-user-config, --skills, --mount, --no-ask y --json-schema), test_snapshot con el git real del host, test_artifacts, las pruebas de las preguntas (test_questions, test_asking y test_answering, con un claude falso que pregunta, scripts de python como answerer y una terminal falsa), las del registro y la gestión de ejecuciones (test_registry con procesos run de verdad, test_reporting, test_stopping con vigilantes falsos que contestan al SIGTERM como se quiera y test_listing, con un XDG_STATE_HOME temporal y fakesbx.descendants y kill_pids para limpiar lo que deja un SIGKILL), el run y el secret set --help del sbx falso para el login de setup, el OpenCode falso (tests/fakes/opencode_fake.py, con su servidor, su curl y sus eventos) y las pruebas de OpenCode (test_opencode, test_opencode_asking y test_opencode_result), las de setup (test_setup, con el login, los restos y la plantilla con y sin terminal, y setup --check) y las del instalador con agent-sandbox (AplicacionesTest y ConfigKitTest de bin/tests/test_agent_kit_install.py, con Base.en_maquina), lo que tarda cada suite, los datos de ejemplo de tests/data (cuatro conversaciones nativas de Claude y seis de OpenCode, saneadas o hechas a mano con su forma) y las pruebas de integración con sbx de verdad (AGENT_SANDBOX_IT=1), también las de las preguntas con opciones inventadas, las de list, status, stop, busy y la ejecución huérfana con un registro propio, las de OpenCode con un modelo gratis y las de exec y las opciones de run para quien lo lanza desde un programa (qué cubren y qué no).
 ---
 
 # Cómo se prueba
@@ -12,7 +12,7 @@ AGENT_SANDBOX_IT=1 python3 -m unittest discover -s agent-sandbox/tests/it
 python3 -m unittest discover -s bin/tests
 ```
 
-Los unitarios de `tests/` tardan unos 6 minutos (hay procesos y señales de verdad), las de integración unos 10 (sbx y los
+Los unitarios de `tests/` tardan unos 6 minutos (hay procesos y señales de verdad), las de integración unos 13 (sbx y los
 agentes de verdad) y las del instalador, unos segundos.
 
 ## Unitarios
@@ -111,7 +111,9 @@ no usan el de verdad:
   secreto, que se restaure SIGINT), los proveedores de OpenCode (la lista de servicios de la ayuda y la de respaldo), los
   restos (con y sin terminal, el que deja de serlo tras la pregunta, el login en marcha de otro `setup`, huérfanas del
   registro), la plantilla (falta, ya está, con y sin terminal, fallos de docker y de sbx), el código de salida y las
-  preguntas por terminal (`ask_yes_no`).
+  preguntas por terminal (`ask_yes_no`). `CheckTest` cubre [`setup --check`](setup.md#setup---check): cada cosa que
+  falta da 1 y una sola línea en stderr que la nombra, restos, huérfanas y entradas ilegibles se quedan como estaban y
+  nunca se llama a `sbx run`, `secret set`, `secret rm`, `rm`, `docker build` ni a nada que cambie la máquina.
 - `test_template.py` prueba `template.py` y el Dockerfile ([la plantilla](plantilla.md)): qué lleva cada herramienta, la caché del tar y la
   construcción entera (construir, guardar, cargar y los fallos de cada paso) con el docker falso. Lo de `setup` está en `test_setup.py`.
 - `test_transcript.py` prueba la normalización con conversaciones montadas a mano y con los datos de ejemplo.
@@ -190,14 +192,12 @@ misma forma (la cuota, porque no se pudo provocar una real).
 
 ## Integración (`tests/it/`)
 
-No cubren `exec`, `--git rw`, `--no-user-config`, `--skills`, `--mount`, `--no-ask` ni `--json-schema`.
-
-Con sbx de verdad y Claude Haiku (las de OpenCode, con un modelo gratis): cada prueba cuesta unos céntimos (las de preguntas, 18-25 s y unos 0,006 USD cada una). Solo corren con
+Con sbx de verdad y Claude Haiku (las de OpenCode, con un modelo gratis): cada prueba con Claude cuesta unos céntimos (las de preguntas, 18-25 s y unos 0,006 USD cada una). Solo corren con
 `AGENT_SANDBOX_IT=1`; sin ella se saltan. `tests/it/` no es un paquete, así que el `discover` de `tests/` no la
 recorre. `ItCase` (`itsupport.py`) da una carpeta temporal por prueba, `run_agent` (lanza `agent-sandbox.sh
 run` de verdad) y un `tearDown` que exige que no quede ningún sandbox `agent-sandbox-*` ni reglas de red. Cada
-prueba pide al agente un guion de bash que deja su resultado en `probe.txt` dentro de un repositorio de juguete
-(nunca el kit) y lo comprueba desde el host.
+prueba trabaja sobre un repositorio de juguete (nunca el kit) y lo comprueba desde el host; casi todas las de `run`
+piden al agente un guion de bash que deja su resultado en `probe.txt` o en el repositorio.
 
 - `test_integration.py`: un `run` que crea un fichero y acaba en `completed` con coste y tokens; el repositorio y un
   worktree intactos tras pedir `commit`, `branch`, `switch` y `stash`; que no se pueda escribir en `--output`
@@ -254,6 +254,11 @@ prueba pide al agente un guion de bash que deja su resultado en `probe.txt` dent
   - la red de siempre (internet sí, el host y la LAN no);
   - `stop` sobre un `run` en marcha: `stopped`, sin sandbox ni entrada en el registro.
 
-  **Sin cubrir en integración:** los subagentes, una cuota real, `questions_supported: false`, un worktree y `--wait`
+  **Sin cubrir en integración con OpenCode:** los subagentes, una cuota real, `questions_supported: false`, un worktree y `--wait`
   (los subagentes, la cuota, `questions_supported: false` y `--wait` están en los unitarios, con el OpenCode falso; el worktree,
   solo con Claude). Con un pty se comprobó a mano una pregunta contestada en la terminal.
+- `test_integration_phase6.py`: [`exec`](exec.md) y las opciones de `run` para quien lo lanza desde un programa
+  (unos 3 minutos). `exec` no usa Claude y no cuesta nada: una orden que acaba con 0, otra con 3 y otra que pasa
+  `--timeout`, con su salida en `exec.log`. Con Haiku, `--git rw` sobre un worktree con la identidad de `GIT_AUTHOR_*`,
+  `--no-user-config --skills`, `--mount` (se lee y no se escribe), `--no-ask` y `--json-schema`. Lo que dan está en
+  [comportamiento](../comportamiento.md#las-opciones-para-quien-lo-lanza-desde-un-programa).

@@ -31,21 +31,23 @@ con `gh --jq`, y el código de salida sale de clasificar el error de `gh` (ver
 **Consecuencias:** hace falta `gh` 2.40 o posterior, pero no su login. Los errores se clasifican leyendo el texto
 que escribe `gh` y el cuerpo de la respuesta, así que un cambio en esos textos puede descolocar un código de
 salida: por eso la clasificación está en un solo sitio (`ghc_call`) y cubierta por tests. Los errores de GraphQL
-llegan con HTTP 200 y hay que mirarlos aparte. Los tests necesitan un `gh` falso y un `jq` de verdad
+llegan con HTTP 200 y hay que mirarlos aparte. Hacia fuera, cuando un código de salida junta cosas distintas,
+quien llama las distingue por el mensaje, así que esos mensajes también son parte del contrato
+([arquitectura.md](arquitectura.md)). Los tests necesitan un `gh` falso y un `jq` de verdad
 ([pruebas.md](pruebas.md)).
 
 ## ADR-02 · Las órdenes de github/ son genéricas: no saben nada de quien las llama
 
 **Contexto:** el kit está sacando piezas independientes y reutilizables (como
-[agent-sandbox](../agent-sandbox/ADR.md)). Estas son las de GitHub, y las podrán usar la Software Factory, un
+[agent-sandbox](../agent-sandbox/ADR.md)). Estas son las de GitHub, y las usan o pueden usar la Software Factory, un
 skill, un script o una persona, cada uno con sus nombres de etiquetas y de estados.
 **Decisión:** las órdenes no llevan nada de un uso concreto: ni la Software Factory ni los skills del kit, ni
 nombres, colores o estados por defecto propios (salvo los de serie de GitHub). Todo eso lo decide quien llama con
 los argumentos. Su contrato son las opciones, la salida JSON en una línea y los códigos de salida. Los skills
 `do-git-*` no las usan.
 **Alternativas descartadas:**
-- *Integrarlas en la Software Factory ya, o hacer que los skills las usen*: las ataría a un solo consumidor y a su
-  forma de trabajar; la integración es una tarea aparte, que usa la interfaz como cualquier otro.
+- *Hacerlas a medida de la Software Factory o de los skills*: las ataría a un solo consumidor y a su forma de
+  trabajar; cada consumidor usa la interfaz como cualquier otro.
 - *Una sola orden `github.sh` con todo*: se prefirió una orden por cosa (issues, y aparte el tablero), cada una
   con su ayuda.
 **Consecuencias:** quien las llama pasa siempre lo que es suyo (etiquetas, estados, repositorio). Los cambios de
@@ -56,9 +58,9 @@ fijados en [arquitectura.md](arquitectura.md).
 
 **Contexto:** las columnas de un kanban son las opciones de un campo de selección única, y se cambian con
 `updateProjectV2Field`, que recibe la lista completa de opciones del campo y no un cambio sobre una. Cada tarjeta
-guarda el id de la opción en la que está. Lo medido por la Software Factory con otro cliente es que esa mutación
-conserva el id y las tarjetas de cada opción que llega con su `id`, crea las que llegan sin él y borra las demás
-([comportamiento de la API](../software-factory/integraciones/github/comportamiento-de-la-api.md)).
+guarda el id de la opción en la que está. Está medido que esa mutación conserva el id y las tarjetas de cada
+opción que llega con su `id`, crea las que llegan sin él y borra las demás, también las de serie de un proyecto
+nuevo.
 **Decisión:** todas las operaciones de `github-kanban.sh` que cambian columnas (añadir, renombrar, editar, mover,
 borrar, `columns set` y `ensure`) leen las opciones actuales, calculan la lista nueva en memoria y mandan la lista
 entera. Las columnas que se conservan van siempre con su `id`, aunque cambien de nombre, de color o de posición;
@@ -167,6 +169,8 @@ todos los del proyecto, se queda detrás de las pedidas. No tiene `--yes`. Los p
 **Alternativas descartadas:**
 - *Que quien llama lo componga con los demás subcomandos*: son varias llamadas y no hay subcomando que cree la
   vista de un proyecto que ya existe.
+- *Buscar el proyecto con `projectsV2(query:)`*: es una búsqueda que casa trozos del título (`bucl` encuentra
+  `prueba-bucle`), así que daría proyectos con otro nombre; por eso se recorren todos.
 **Consecuencias:** `ensure` puede dejar más columnas de las pedidas, y para borrarlas está `column delete`, que no
 cuenta los items archivados: una columna que solo los tenga la borra sin pedir `--yes`, igual que `columns set`
 ([github-kanban.md](github-kanban.md#el-campo-y-las-columnas)). Con

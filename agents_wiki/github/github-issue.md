@@ -1,5 +1,5 @@
 ---
-description: Cómo está hecho github-issue.sh (issues, comentarios, etiquetas, issue status y cuentas) - qué endpoints REST y GraphQL usa, cómo construye el JSON y el texto con gh --jq, cómo valida el número de issue, cómo pagina list (y su tope en --search), el orden de efectos de create, edit y close, cómo funciona status con planningStatuses y --skip-closed, permission, comment-editors y whoami, las reglas de idempotencia y de error de cada subcomando y lo que no se ha comprobado contra la API real.
+description: Cómo está hecho github-issue.sh (issues, comentarios, etiquetas, issue status y cuentas) - qué endpoints REST y GraphQL usa, cómo construye el JSON y el texto con gh --jq, cómo valida el número de issue, cómo pagina list (y su tope en --search), el orden de efectos de create, edit y close, cómo funciona status con planningStatuses y --skip-closed, permission, comment-editors y whoami, las reglas de idempotencia y de error de cada subcomando y qué se ha comprobado contra la API real y qué no.
 ---
 
 # github-issue.sh
@@ -24,8 +24,11 @@ cambia es el issue status del repositorio, que no es la columna de un kanban (ve
 - **El JSON y el texto de salida los da `gh --jq`**, no la orden: los filtros están al principio del script
   (`JQ_ISSUE` para el issue en JSON, `JQ_LINE` para una línea de texto, `JQ_VIEW`, `JQ_LABEL_*`...). Con `--json`
   cada elemento sale con `| tojson`, en una línea. Un issue sin cuerpo da `""`, un autor borrado `ghost` y las
-  etiquetas son sus nombres. Con `view --comments --json`, cada comentario lleva además su `node_id` y su `url`
+  etiquetas son sus nombres. El `gh` real escribe las claves de un `tojson` en orden alfabético, así que su orden no
+  es parte del contrato. Con `view --comments --json`, cada comentario lleva además su `node_id` y su `url`
   (el `html_url`), para pedir sus editores o enlazarlo.
+- **`blocked_by` cuenta solo los bloqueos abiertos** (`issue_dependencies_summary.blocked_by`): un issue
+  bloqueado solo por uno ya cerrado da 0 (`total_blocked_by` cuenta también los cerrados).
 - **`NUMBER` es un entero positivo escrito con dígitos ASCII** (`parse_number`). La expresión regular lista los
   dígitos (`[123456789][0123456789]*`) en vez de usar `[1-9]` y `[0-9]`: en una locale UTF-8 un rango también
   casa dígitos de otras escrituras (árabes, por ejemplo). Lo mismo con `--limit` y el milestone numérico.
@@ -52,6 +55,7 @@ Sin `--json` escribe solo el número del issue.
 - **Pagina a mano**, de 100 en 100, con `--jq`: la primera línea de cada página que devuelve el filtro es cuántos
   elementos tenía (pull requests incluidos), y con eso decide si hay otra página (menos de 100 es la última).
   Se para además al llegar a `--limit` (por defecto 30; `0` = todos).
+- **`--label` va con retraso**: justo después de poner una etiqueta, GitHub puede no dar aún el issue.
 - **Con `--search`, la paginación acaba en la página 10**: la API de búsqueda solo da los primeros 1000
   resultados, así que `--limit 0` con `--search` no devuelve más de eso.
 
@@ -65,7 +69,8 @@ Sin `--json` escribe solo el número del issue.
   etiqueta o, si no hay otro, en la lectura final.
 - **`close` comenta antes de cerrar**: con `--comment`, publica el comentario y después hace el `PATCH` con
   `state=closed` y `state_reason` (`completed` por defecto o `not_planned`). Cerrar un issue cerrado, o reabrir
-  uno abierto, no es un error.
+  uno abierto, no es un error. Cerrar con otro motivo uno cerrado lo cambia: `close --reason not_planned` sobre uno
+  cerrado como `completed` le deja `state_reason` `not_planned` y el issue status `Not planned`.
 
 ## `status`
 
@@ -74,7 +79,10 @@ un tablero: cada repositorio tiene una lista (`planningStatuses`) y cada issue p
 GraphQL.
 
 - Una sola consulta trae el id del issue, su `state`, su estado actual y los posibles. Sin `STATUS`, los enseña.
-  Con `STATUS`, lo cambia con la mutación `setIssueStatus`.
+  Con `STATUS`, lo cambia con la mutación `setIssueStatus`. Los posibles se leen en cada llamada porque cada
+  repositorio tiene los suyos, con ids propios (en el de pruebas: `Backlog`, `Todo`, `In progress`,
+  `In review`, `Done`, `Not planned` y `Duplicate`). REST también da el estado de un issue (`status`), pero la
+  orden lo lee por GraphQL.
 - **Poner un estado abierto a un issue cerrado lo reabre.** Con `--skip-closed`, un issue cerrado no se toca: sale
   con 0 sin escribir nada o, con `--json`, lee el issue por REST y lo da con `"skipped":true`. Se decide antes de
   validar `STATUS`, así que en un issue cerrado tampoco es un error un estado que no existe ni un repositorio sin
@@ -95,8 +103,7 @@ GraphQL.
 - **Falla cerrado** ([ADR-09](ADR.md)): la única respuesta de error que es `none` es el 404 cuyo mensaje dice
   `is not a user`. Un repositorio que no existe o que el token no ve es código 3.
 - **`none` no es «sin relación con el repositorio»**: en un repositorio público, una cuenta que existe y no tiene
-  nada que ver con él da `read`
-  ([comportamiento de la API](../software-factory/integraciones/github/comportamiento-de-la-api.md)).
+  nada que ver con él, como `ghost`, da 200 con `read`. El 404 solo sale con una cuenta que no existe.
 - El login va en la ruta de la llamada, así que se valida antes (`check_login`: letras ASCII, dígitos, `-`, `_` y
   el `[bot]` de las apps). Otra cosa es un error de uso.
 
@@ -120,6 +127,7 @@ que ya no existe). Uno que nunca se ha editado no da ninguna.
 `gh api -i user`: `login`, `id`, `name` y los scopes, que solo vienen en la cabecera `X-OAuth-Scopes`; la orden
 separa las cabeceras del cuerpo. En JSON, `scopes` es `null` si la cabecera falta (un token que no es clásico,
 como uno de permisos finos) y `[]` si está vacía (uno clásico sin scopes); en texto, las dos cosas salen igual.
+El token OAuth de `gh` (`gh auth token`, `gho_…`) lleva la cabecera como uno clásico.
 No necesita repositorio ni mira `--repo`.
 
 ## `label`
@@ -132,17 +140,30 @@ No necesita repositorio ni mira `--repo`.
 - `--color` son seis dígitos hexadecimales (se admite un `#` delante, que se quita).
 - Los nombres van escapados con `ghc_urlencode` en la ruta (espacios, `/`, UTF-8).
 
-## Lo que no se ha comprobado contra la API real
+## Comprobado contra la API real
 
-Nada de esta orden se ha ejecutado contra GitHub: los tests usan un `gh` falso ([pruebas.md](pruebas.md)) y
-`tests/e2e.sh`, que no se ha lanzado nunca, no cubre `status`, `permission`, `comment-editors` ni `whoami`. En
-particular:
+Con [`tests/e2e.sh`](pruebas.md#la-prueba-contra-github-de-verdad-e2esh) (`gh` 2.45.0, un token clásico, un
+repositorio de una cuenta de usuario):
 
-- La consulta de `comment-editors` y la de `status` solo están validadas contra el esquema público de GraphQL.
-- El 404 `is not a user` de `permission` se midió con otro cliente
-  ([comportamiento de la API](../software-factory/integraciones/github/comportamiento-de-la-api.md)); que
-  `gh api` escriba ese texto en su error es un supuesto.
-- La forma en que `gh api -i` escribe las cabeceras, que el `gh` falso imita y de la que depende `whoami`.
+- `permission` da `admin` o `write` para la cuenta del token (`admin` si es la dueña), `read` para `ghost` y
+  `none` para una que no existe: `gh api` escribe en su error el `is not a user` del que depende.
+- `whoami` saca los scopes de las cabeceras de `gh api -i`.
+- `comment-editors` funciona con el número del comentario y con su `node_id`: de uno editado da quién lo editó y de
+  uno sin editar, nada.
+- `status` lee y escribe (el repositorio de pruebas tiene issue status aunque es de una cuenta de usuario), un
+  estado que no existe es código 3 y `--skip-closed` sobre un issue cerrado no escribe.
+- `create`, `view` (con `node_id` y `url` en los comentarios), `list --state open --limit 0`, `edit` (con
+  `--add-label` y `--remove-label`), `label create --force` cambiando el color, `comment --body-file -` (conserva
+  las comillas y los saltos de línea), `close --reason completed`, el código 3 de un issue que no existe y el 4 de
+  un token que no vale (`Bad credentials (HTTP 401)`).
+- Poner una etiqueta a un issue que no existe es código 3 (404), y `label create --force` sin `--description`
+  conserva la que hubiera.
+- Un comentario de 70 000 caracteres se acepta; uno de 262 145 da un 422 (código 1).
+- `status` sobre un issue cerrado con `--skip-closed` sale con 0, y cerrar un issue cerrado, también.
+- `comment-editors` de un comentario sin ediciones da una lista vacía, y un `node_id` que no existe es código 3.
+
+**Sin comprobar**: `reopen`, `list --search`, la paginación de más de una página, los milestones y asignados, el
+corte por exceso de peticiones (6), un 403 y `status` en un repositorio sin issue status.
 
 ## Lo que no hace
 

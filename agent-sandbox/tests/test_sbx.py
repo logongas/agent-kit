@@ -439,9 +439,7 @@ class SecretosYPlantillasTest(Base):
         self.assertEqual(sbx.secrets(), ["anthropic", "github"])
 
     def test_secrets_objeto_entero_con_el_formato_real(self):
-        grabado = os.path.join(
-            _path.RAIZ, "..", "software-factory", "engine", "internal", "integraciones", "sbx", "testdata",
-            "sbx-secret-ls.json")
+        grabado = os.path.join(_path.RAIZ, "tests", "data", "sbx", "sbx-secret-ls.json")
         with open(grabado, encoding="utf-8") as f:
             self.fake.set_secrets(json.load(f))
         self.assertEqual(sbx.secrets(), ["anthropic", "ejemplo-servicio"])
@@ -510,9 +508,7 @@ class RespuestasPreparadasTest(Base):
         self.assertEqual(ctx.exception.returncode, 99)
 
     def test_el_aviso_de_reinicio_del_daemon_es_sbx_error(self):
-        ruta = os.path.join(
-            _path.RAIZ, "..", "software-factory", "engine", "internal", "integraciones", "sbx", "testdata",
-            "sbx-daemon-restart.stderr")
+        ruta = os.path.join(_path.RAIZ, "tests", "data", "sbx", "sbx-daemon-restart.stderr")
         with open(ruta, encoding="utf-8") as f:
             self.fake.respond("ls", code=1, stderr=f.read())
         with self.assertRaises(sbx.SbxError) as ctx:

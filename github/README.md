@@ -242,7 +242,7 @@ GITHUB_E2E_REPO=me/test GH_TOKEN=ghp_xxx github/tests/e2e.sh
 GITHUB_E2E_REPO=me/test github/tests/e2e.sh --token ghp_xxx
 ```
 
-Crea en esa cuenta una etiqueta, un issue con un comentario y un proyecto con columnas, los mueve y los
-cambia, y al final (también si falla a medias) borra el proyecto, cierra el issue como `not_planned`
-(GitHub no borra issues) y borra la etiqueta. Sin `GITHUB_E2E_REPO` o sin token, no hace nada: explica
+Crea en esa cuenta dos etiquetas, un issue con dos comentarios y dos proyectos con columnas (todos con
+`[e2e]` en el nombre), los mueve y los cambia, y al final (también si falla a medias) borra los proyectos,
+cierra el issue como `not_planned` (GitHub no borra issues) y borra las etiquetas. Sin `GITHUB_E2E_REPO` o sin token, no hace nada: explica
 cómo se lanza y sale con 0.

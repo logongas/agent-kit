@@ -1,6 +1,6 @@
 """La orden `setup`: deja la máquina lista para `run`, en siete pasos, cada uno con su línea ✓ o ✗.
 
-    agent-sandbox.sh setup
+    agent-sandbox.sh setup [--check]
 
 1. **Requisitos**: Linux x86_64, `/dev/kvm` con lectura y escritura, `docker` sin sudo, `sbx` (con su versión) y `git`.
    Si falta uno, no se sigue: el resto necesita todos.
@@ -17,8 +17,13 @@
 
 Sale con 0 si al final todo está listo y con 1 si falta algo (un ✗). Los avisos (`!`) no cuentan.
 
+Con `--check` (para un programa que quiere saber si la máquina está lista) hace las mismas comprobaciones **sin cambiar
+nada** y sin preguntar, también con terminal: no lanza el login, no borra restos ni cierra huérfanas (solo avisa), no
+construye la plantilla (si falta es un ✗) y no llama a `sbx secret set`, ni para su ayuda. Cada ✗ va a stderr, en una
+sola línea con lo que hay que hacer; lo demás, a stdout. Los códigos son los mismos.
+
 Con terminal es que la entrada y la salida estándar lo son. Todo lo que habla con la persona (`out`, `ask`,
-`interactive`) y el login (`login`) se puede inyectar, para los tests.
+`err`, `interactive`) y el login (`login`) se puede inyectar, para los tests.
 """
 
 import os
@@ -39,6 +44,9 @@ KVM = "/dev/kvm"
 LOGIN_NAME = vm_mod.NAME_PREFIX + "login"
 LOGIN_ARGS = ["run", "claude", "--name", LOGIN_NAME, "--rm"]
 CLAUDE_SECRET = "anthropic"
+
+# Lo que `--check` añade a un ✗ cuyo mensaje solo dice qué ha fallado.
+SBX_HINT = "Mira «sbx daemon logs» y lanza «agent-sandbox.sh setup»."
 
 OK = "✓"
 FAIL = "✗"
@@ -154,6 +162,10 @@ def _say(texto):
     print(texto, flush=True)
 
 
+def _say_error(texto):
+    print(texto, file=sys.stderr, flush=True)
+
+
 def is_terminal():
     """¿Hay una persona delante? La entrada y la salida estándar son una terminal."""
     try:
@@ -185,12 +197,17 @@ def login_claude(cwd):
 
 
 class Setup:
-    """Los siete pasos. Cada uno escribe sus líneas con `ok`, `fail`, `warn` e `info`; `missing` cuenta los ✗."""
+    """Los siete pasos. Cada uno escribe sus líneas con `ok`, `fail`, `warn` e `info`; `missing` cuenta los ✗.
 
-    def __init__(self, out, ask, interactive, login):
+    Con `check` no cambia nada ni pregunta (`interactive` no vale) y los ✗ van a `err`, cada uno en una línea.
+    """
+
+    def __init__(self, out, ask, interactive, login, *, check=False, err=_say_error):
         self.out = out
+        self.err = err
+        self.check = check
         self.ask = ask
-        self.interactive = interactive
+        self.interactive = interactive and not check
         self.login = login
         self.missing = 0
         self._secrets_error = None  # por qué no se pudieron leer los secretos
@@ -210,9 +227,15 @@ class Setup:
     def ok(self, texto):
         self._line(OK, texto)
 
-    def fail(self, texto):
+    def fail(self, texto, hacer=None):
+        """Un ✗. `hacer` solo se añade con `check`, donde cada línea tiene que decir qué hacer."""
         self.missing += 1
-        self._line(FAIL, texto)
+        if not self.check:
+            self._line(FAIL, texto)
+            return
+        if hacer:
+            texto = "%s %s" % (texto.rstrip().rstrip(".") + ".", hacer)
+        self.err("%s %s" % (FAIL, " ".join(texto.split())))
 
     def warn(self, texto):
         self._line(WARN, texto)
@@ -271,7 +294,7 @@ class Setup:
     def github_secret(self, nombres):
         self.step(3, "Secreto «%s» de sbx" % vm_mod.FORBIDDEN_SECRET)
         if nombres is None:
-            self.fail("No se han podido leer los secretos de sbx: %s" % self._secrets_error)
+            self.fail("No se han podido leer los secretos de sbx: %s" % self._secrets_error, SBX_HINT)
         elif vm_mod.FORBIDDEN_SECRET in nombres:
             self.fail(
                 "sbx tiene un secreto global «%s»: su proxy pondría esas credenciales en las peticiones del agente, "
@@ -346,6 +369,9 @@ class Setup:
             self.info("Proveedores con secreto en sbx: %s." % ", ".join(proveedores))
         else:
             self.info("sbx no tiene ningún secreto de proveedor.")
+        if self.check:  # la lista de servicios sale de `sbx secret set --help`: aquí no se llama a «secret set»
+            self.info("Para usar otro proveedor hace falta su secreto en sbx: sbx secret set <proveedor>")
+            return
         servicios = [x for x in sbx.secret_services() if x != vm_mod.FORBIDDEN_SECRET]
         self.info(
             "Para usar otro proveedor (--agent opencode --model <proveedor>/<modelo>) hace falta su secreto en sbx:\n"
@@ -360,10 +386,14 @@ class Setup:
     def _leftovers(self):
         """`(restos, a_reintentar)` tras limpiar las huérfanas del registro. Lanza `SbxError` si `sbx ls` falla.
 
+        Con `check` no limpia nada: `a_reintentar` son todas las huérfanas, que siguen en el registro.
         Un `agent-sandbox-login` que está en marcha es el login de otro `setup`: no es un resto.
         """
-        vivas = registry.live_entries()
-        restos, a_reintentar = listing.find_leftovers({e.output for e in vivas})
+        if self.check:
+            vivas = [e for e in registry.load_entries(purge=False) if not registry.is_orphan(e)]
+        else:
+            vivas = registry.live_entries()
+        restos, a_reintentar = listing.find_leftovers({e.output for e in vivas}, purge=not self.check)
         if LOGIN_NAME in restos:
             en_marcha = any(s.get("name") == LOGIN_NAME and s.get("status") == "running" for s in sbx.ls())
             if en_marcha:
@@ -375,9 +405,14 @@ class Setup:
         try:
             restos, a_reintentar = self._leftovers()
         except sbx.SbxError as e:
-            self.fail("No se han podido comprobar los restos: %s" % e)
+            self.fail("No se han podido comprobar los restos: %s" % e, SBX_HINT)
             return
-        if a_reintentar:
+        if a_reintentar and self.check:
+            uno = len(a_reintentar) == 1
+            self.warn("%s en el registro: «agent-sandbox.sh setup» %s cierra y borra %s."
+                      % ("Hay 1 ejecución huérfana" if uno else "Hay %d ejecuciones huérfanas" % len(a_reintentar),
+                         "la" if uno else "las", "su VM" if uno else "sus VM"))
+        elif a_reintentar:
             self.warn("\n".join(listing.render_retry(a_reintentar)).replace("Aviso: ", ""))
         if not restos:
             self.ok("No hay sandboxes de agent-sandbox sin ejecución.")
@@ -388,6 +423,9 @@ class Setup:
             "una limpieza que falló):\n%s"
             % ("Hay 1 sandbox" if uno else "Hay %d sandboxes" % len(restos), "es" if uno else "son", "\n".join(restos))
         )
+        if self.check:
+            self.info("Para borrarlos, lanza «agent-sandbox.sh setup» en una terminal o «sbx rm --force <nombre>».")
+            return
         if not self.interactive:
             self.info("Sin terminal no los borro. Para borrarlos, lanza «agent-sandbox.sh setup» en una terminal "
                       "o «sbx rm --force <nombre>».")
@@ -419,13 +457,19 @@ class Setup:
         try:
             actual = template.find()
         except sbx.SbxError as e:
-            self.fail("No se ha podido mirar las plantillas de sbx: %s" % e)
+            self.fail("No se ha podido mirar las plantillas de sbx: %s" % e, SBX_HINT)
+            return
+        if actual is None and self.check:
+            self.fail("Falta la plantilla %s en sbx: lanza «agent-sandbox.sh setup» para construirla." % template.IMAGE)
             return
         if actual is not None:
             detalle = "pesa %s en sbx%s" % (
                 human_bytes(actual.get("size")),
                 ", creada el %s" % str(actual["created_at"])[:10] if actual.get("created_at") else "",
             )
+            if self.check:
+                self.ok("Ya está en sbx (%s)." % detalle)
+                return
             if not self.interactive:
                 self.ok("Ya está en sbx (%s). Para tener las últimas versiones, lanza «agent-sandbox.sh setup» en una "
                         "terminal y reconstrúyela." % detalle)
@@ -478,12 +522,14 @@ class Setup:
         return EXIT_OK
 
 
-def run_setup(args=None, *, out=_say, ask=None, interactive=None, login=None):
-    """Lo que hace `agent-sandbox.sh setup`. Devuelve el código de salida.
+def run_setup(args=None, *, out=_say, ask=None, interactive=None, login=None, err=_say_error):
+    """Lo que hace `agent-sandbox.sh setup` (con `args.check`, `setup --check`). Devuelve el código de salida.
 
-    `out(texto)` escribe una línea; `ask(pregunta, default)` devuelve `True` o `False`; `interactive` dice si hay
+    `out(texto)` escribe una línea y `err(texto)` otra por stderr (los ✗ de `--check`);
+    `ask(pregunta, default)` devuelve `True` o `False`; `interactive` dice si hay
     terminal (por defecto, si la entrada y la salida estándar lo son); `login(carpeta)` lanza el login de Claude
     sobre esa carpeta y devuelve el código de `sbx run`.
     """
     interactive = is_terminal() if interactive is None else interactive
-    return Setup(out, ask or ask_yes_no, interactive, login or login_claude).run()
+    check = bool(getattr(args, "check", False))
+    return Setup(out, ask or ask_yes_no, interactive, login or login_claude, check=check, err=err).run()

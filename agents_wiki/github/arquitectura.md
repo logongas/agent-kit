@@ -51,6 +51,9 @@ están hechas.
   - Los errores van a stderr como `<orden>: error: <mensaje>`. Los de la API acaban en `(HTTP nnn)` cuando se
     sabe el estado, y en el corte por exceso de peticiones va antes una línea `rate limit; ...`
     ([ADR-07](ADR.md)).
+  - Cuando un código junta cosas distintas, quien llama las distingue por el mensaje, que por eso es parte del
+    contrato: `project not found`, `field not found` y `column not found` (código 3 de `github-kanban.sh`),
+    `several projects are called` (código 2 de `ensure`), `(HTTP nnn)` y, sin token, `no GitHub token`.
 - **Códigos de salida** (constantes `GHC_E_*` de `common.sh`):
 
   | Código | Cuándo |
@@ -111,6 +114,8 @@ actual. Acepta `OWNER/REPO` y las URL de github.com por `https`, `ssh://` y `git
 se cae al `origin`; si nada da un repositorio, también es un error de uso (código 2).
 
 ### Llamar a la API
+
+GitHub corta en su lado las peticiones que pasan de 10 s.
 
 Toda llamada a GitHub pasa por `ghc_call` (que guarda el resultado en `GHC_OUT`, `GHC_RC`, `GHC_ERR` y
 `GHC_HTTP`) o por `ghc_api` (que además imprime la salida, o el error). `ghc_call` lanza `gh api` en el shell
