@@ -18,6 +18,7 @@ const (
 	issueSHA  = "a1b2c3d4e5f60718293a4b5c6d7e8f9001122334"
 	squashSHA = "9f8e7d6c5b4a39281706f5e4d3c2b1a099887766"
 	url       = "https://github.com/logongas/prueba-bucle-ralph/issues/7#issuecomment-123"
+	branch    = "issue_7_pagina_de_inicio"
 	noTelem   = "<!-- factory:telemetria -->\n_(No hay telemetría de este issue.)_\n"
 )
 
@@ -123,10 +124,10 @@ func goldenCases() map[string]func(Texts) string {
 			return x.MergeReport(MergeReportData{Report: report("no_probado", "no_ejecutados", "nada", ""), Files: []string{"servidor/pom.xml"}, Reason: "las dos ramas cambian la versión de Spring Boot", Commits: twoCommits[:1]})
 		},
 		"verificacion-bien": func(x Texts) string {
-			return x.Verification(VerificationData{Branch: "issue-7", SHA: issueSHA, OK: true, Output: "todo bien"})
+			return x.Verification(VerificationData{Branch: branch, SHA: issueSHA, OK: true, Output: "todo bien"})
 		},
 		"verificacion-falla": func(x Texts) string {
-			return x.Verification(VerificationData{Branch: "issue-7", SHA: issueSHA, Output: numberedLines(45)})
+			return x.Verification(VerificationData{Branch: branch, SHA: issueSHA, Output: numberedLines(45)})
 		},
 		"verificacion-squash-bien": func(x Texts) string {
 			return x.Verification(VerificationData{Branch: "develop", Squash: true, OK: true})
@@ -149,22 +150,25 @@ func goldenCases() map[string]func(Texts) string {
 			return x.AnswerApplied("### Dudas resueltas\n- D-01 · ¿Cliente aparte? → Sí, en `cliente/`\n- **Desde**: "+url, twoCommits)
 		},
 		"conflicto-recogido": func(x Texts) string {
-			return x.ConflictCollected(ConflictCollectedData{Round: marker(RoundConflicts), SHA: "c3d4e5f60718293a4b5c6d7e8f90011223344556", DevBranch: "develop"})
+			return x.ConflictCollected(ConflictCollectedData{Round: marker(RoundConflicts), Branch: branch, SHA: "c3d4e5f60718293a4b5c6d7e8f90011223344556", DevBranch: "develop"})
 		},
 		"conflicto-falta": func(x Texts) string {
 			return x.ConflictMissing(ConflictMissingData{
-				Person: "logongas", RoundURL: url, Round: marker(RoundConflicts), SHA: "c3d4e5f60718293a4b5c6d7e8f90011223344556", DevBranch: "develop",
+				Person: "logongas", RoundURL: url, Round: marker(RoundConflicts), Branch: branch, SHA: "c3d4e5f60718293a4b5c6d7e8f90011223344556", DevBranch: "develop",
 				Rewritten: true, MissingDev: true, Conflicts: []ConflictFile{{Path: "servidor/pom.xml", Lines: []int{12, 40}}},
 			})
 		},
 		"cerrado-borrada": func(x Texts) string {
-			return x.Closed(ClosedData{Issue: 7, DevBranch: "develop", SHA: squashSHA, Title: "Página de inicio", Telemetry: noTelem})
+			return x.Closed(ClosedData{Issue: 7, Branch: branch, DevBranch: "develop", SHA: squashSHA, Title: "Página de inicio", Telemetry: noTelem})
 		},
 		"cerrado-conservada": func(x Texts) string {
-			return x.Closed(ClosedData{Issue: 7, DevBranch: "develop", SHA: squashSHA, Title: "Página de inicio", BranchKept: true, BranchSHA: issueSHA, Telemetry: noTelem})
+			return x.Closed(ClosedData{Issue: 7, Branch: branch, DevBranch: "develop", SHA: squashSHA, Title: "Página de inicio", BranchKept: true, BranchSHA: issueSHA, Telemetry: noTelem})
+		},
+		"cerrado-sin-fusionar-sin-rama": func(x Texts) string {
+			return x.ClosedUnmerged(ClosedData{Issue: 7, RoundURL: url, Telemetry: noTelem})
 		},
 		"cerrado-sin-fusionar": func(x Texts) string {
-			return x.ClosedUnmerged(ClosedData{Issue: 7, BranchSHA: issueSHA, RoundURL: url, Telemetry: noTelem})
+			return x.ClosedUnmerged(ClosedData{Issue: 7, Branch: branch, BranchSHA: issueSHA, RoundURL: url, Telemetry: noTelem})
 		},
 	}
 	for name, compose := range roundGoldenCases() {
@@ -176,7 +180,7 @@ func goldenCases() map[string]func(Texts) string {
 func roundGoldenCases() map[string]func(Texts) string {
 	conflict := func(atClose bool, files ...string) func(Texts) string {
 		return func(x Texts) string {
-			return x.ConflictRound(ConflictData{Marker: marker(RoundConflicts), Person: "logongas", DevBranch: "develop", Folder: "agents_plans/7-pagina-de-inicio", AtClose: atClose, Files: files})
+			return x.ConflictRound(ConflictData{Marker: marker(RoundConflicts), Person: "logongas", DevBranch: "develop", Branch: branch, Folder: "agents_plans/7-pagina-de-inicio", AtClose: atClose, Files: files})
 		}
 	}
 	return map[string]func(Texts) string{
@@ -187,13 +191,13 @@ func roundGoldenCases() map[string]func(Texts) string {
 		"fallos-respuesta":      failuresGolden(url),
 		"fallos-fusion": func(x Texts) string {
 			return x.FailuresRound(FailuresData{
-				Marker: marker(RoundFailures), Person: "logongas", Max: 3,
+				Marker: marker(RoundFailures), Person: "logongas", Branch: branch, Max: 3,
 				Mismatch: &Mismatch{DevBranch: "develop", SHA: squashSHA, Title: "Página de inicio", Files: []string{"cliente/src/app/app.routes.ts", "README.md"}},
 			})
 		},
 		"fallos-fusion-squash": func(x Texts) string {
 			return x.FailuresRound(FailuresData{
-				Marker: marker(RoundFailures), Person: "logongas", Max: 3,
+				Marker: marker(RoundFailures), Person: "logongas", Branch: branch, Max: 3,
 				Mismatch: &Mismatch{DevBranch: "develop", SHA: squashSHA, Title: "Página de inicio"},
 			})
 		},
@@ -216,12 +220,12 @@ func doubtsGolden(x Texts) string {
 }
 
 func topeGolden(x Texts) string {
-	return x.TopeRound(TopeData{Marker: marker(RoundDoubts), Person: "logongas", Turns: 30, Phase: "Depurando", Reason: "SaludApiTest.devuelveOk sigue fallando"})
+	return x.TopeRound(TopeData{Marker: marker(RoundDoubts), Person: "logongas", Branch: branch, Turns: 30, Phase: "Depurando", Reason: "SaludApiTest.devuelveOk sigue fallando"})
 }
 
 func closeGolden(x Texts) string {
 	return x.CloseRound(CloseData{
-		Marker: marker(RoundClose), Person: "logongas", Repo: "logongas/prueba-bucle-ralph", DevBranch: "develop", Title: "Página de inicio",
+		Marker: marker(RoundClose), Person: "logongas", Repo: "logongas/prueba-bucle-ralph", DevBranch: "develop", Branch: branch, Title: "Página de inicio",
 		Commits:  twoCommits,
 		DiffStat: " cliente/src/app/app.routes.ts | 12 ++++++++++--\n README.md                     |  2 +-\n 2 files changed, 11 insertions(+), 3 deletions(-)",
 	})
@@ -231,7 +235,7 @@ func failuresGolden(answerURL string) func(Texts) string {
 	day := time.Date(2026, 12, 3, 22, 51, 5, 0, time.UTC)
 	return func(x Texts) string {
 		return x.FailuresRound(FailuresData{
-			Marker: marker(RoundFailures), Person: "logongas", Max: 3, AnswerURL: answerURL,
+			Marker: marker(RoundFailures), Person: "logongas", Branch: branch, Max: 3, AnswerURL: answerURL,
 			Rows: []FailureRow{
 				{Turn: 4, Date: day, Session: "do-factory-fase-depurando", Reason: "timeout (7200 s)"},
 				{Turn: 5, Date: day.Add(2 * time.Hour), Reason: "vuelta cortada"},
@@ -246,7 +250,7 @@ func failuresGolden(answerURL string) func(Texts) string {
 func TestTopeReasonSinglePeriod(t *testing.T) {
 	x := newTexts(t)
 	want := topeGolden(x)
-	got := x.TopeRound(TopeData{Marker: marker(RoundDoubts), Person: "logongas", Turns: 30, Phase: "Depurando", Reason: "SaludApiTest.devuelveOk sigue fallando. "})
+	got := x.TopeRound(TopeData{Marker: marker(RoundDoubts), Person: "logongas", Branch: branch, Turns: 30, Phase: "Depurando", Reason: "SaludApiTest.devuelveOk sigue fallando. "})
 	if got != want {
 		t.Errorf("con el motivo acabado en punto sale\n%s\n---- y quiere\n%s", got, want)
 	}
@@ -261,6 +265,18 @@ func TestAnswerAppliedSameTitle(t *testing.T) {
 	}
 	if strings.Contains(without, "Commits") {
 		t.Errorf("AnswerApplied sin commits lleva la línea de commits:\n%s", without)
+	}
+}
+
+// Sin rama que nombrar (ninguna o varias), issue_<N>_*; y la que hay, sin marcas.
+func TestBranchName(t *testing.T) {
+	x := newTexts(t)
+	got := x.FailuresRound(FailuresData{Marker: marker(RoundFailures), Person: "logongas", Max: 3})
+	if !strings.Contains(got, "`issue_7_*`") {
+		t.Errorf("sin rama, la ronda fallos no nombra issue_7_*:\n%s", got)
+	}
+	if got := branchName("issue_7_<!--x", 7); got != "issue_7_x" {
+		t.Errorf("branchName = %q", got)
 	}
 }
 

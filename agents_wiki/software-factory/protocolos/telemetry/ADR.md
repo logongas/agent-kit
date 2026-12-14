@@ -46,20 +46,20 @@ de `tokens` complica a quien los suma.
 puede ir a `null`.
 **Alternativas descartadas:** todos punteros: en los 339 `telemetria.jsonl` reales de la versión
 en bash, el único campo de `tokens` que sale `null` es `razonamiento`, que es también el único
-puntero de `agent.Usage`.
-**Consecuencias:** si una versión de claude dejara de traer otro campo de `tokens`, saldría `0` y
-no `null`; habría que hacerlo puntero en `Tokens` y en `agent.Usage` a la vez.
+puntero de `agentsandbox.Tokens`.
+**Consecuencias:** si el `result.json` de agent-sandbox dejara de traer otro campo de `tokens`,
+saldría `0` y no `null`; habría que hacerlo puntero en `Tokens` y en `agentsandbox.Tokens` a la vez
+(`factory` convierte uno en otro directamente).
 
-## ADR-04 · `Lines` salta las líneas con un campo de otro tipo, al revés que ADR-03 de `protocolos/claude/ADR.md`
+## ADR-04 · `Lines` salta las líneas con un campo de otro tipo
 
 **Contexto:** el `telemetria.jsonl` puede tener una línea cortada (el Engine se cayó al escribir) o
-editada a mano. ADR-03 de `protocolos/claude/ADR.md` tolera un campo de otro tipo en la salida de claude.
+editada a mano.
 **Decisión:** `Lines` salta toda línea que no sea un objeto JSON (también `null`, `42` o una línea
 cortada) y toda línea con un campo de otro tipo; los campos desconocidos se aceptan
 (`/software-factory/engine/internal/protocolos/telemetry/file.go`).
-**Alternativas descartadas:** tolerar el campo de otro tipo como ADR-03 de `protocolos/claude/ADR.md`: aquella es para la salida
-de claude, que el Engine no controla; este fichero lo escribe el Engine, y una línea a medio leer
-daría cuentas engañosas (una `vuelta` a 0, un `resultado` vacío). Fallar con la primera línea rota:
+**Alternativas descartadas:** tolerar el campo de otro tipo y leer el resto de la línea: este
+fichero lo escribe el Engine, y una línea a medio leer daría cuentas engañosas (una `vuelta` a 0, un `resultado` vacío). Fallar con la primera línea rota:
 un issue se quedaría sin poder contar vueltas por una línea.
 **Consecuencias:** una línea saltada no cuenta para la vuelta, el tope ni los fallos. Ojo:
 `json.Unmarshal("null", &line)` no da error y deja la `Line` vacía; por eso se rechaza lo que no

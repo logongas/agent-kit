@@ -1,5 +1,5 @@
 ---
-description: Por qué el Brain se valida, se identifica por slug y se empaqueta como se hace y qué se descartó.
+description: Por qué el Brain se valida y se identifica por slug como se hace, por qué sus subagentes no llegan al agente, el filtro de test del do-software-factory-build de ejemplo, cómo se aprueba un cambio de prd.md al revisar el cierre y qué se descartó.
 ---
 
 # Decisiones del Brain
@@ -14,13 +14,10 @@ que en Go no existe) o `{fase}` en un agente al que no se llama
 con fase.
 **Decisión:** la carga falla con un campo desconocido (`DisallowUnknownFields`), con contenido
 después del objeto, con `nombre` vacío, con un tipo de agente que no es de los cinco y con `{fase}`
-en el skill de un agente que no es `fase` (`/software-factory/engine/internal/protocolos/brain/load.go`). El
-`nombre` no se valida como etiqueta de Docker.
+en el skill de un agente que no es `fase` (`/software-factory/engine/internal/protocolos/brain/load.go`).
 **Alternativas descartadas:** el modo tolerante de `encoding/json`: una errata en un campo o un
 agente que sobra pasarían en silencio y el Brain se usaría con valores que nadie ha escrito.
-Validar el `nombre` como etiqueta de Docker: lo hará `docker build` al construir la imagen.
-**Consecuencias:** `nombre` es obligatorio porque forma la etiqueta `software-factory-<brain>:<hash>`
-de la imagen. Un campo nuevo en `brain.json` hay que añadirlo al `manifest` de `load.go` antes de
+**Consecuencias:** un campo nuevo en `brain.json` hay que añadirlo al `manifest` de `load.go` antes de
 usarlo en un Brain. Un `brain.json` de la versión en bash no carga sin quitarle `conflictos`.
 
 ## ADR-02 · Las fases se comparan por su `Slug`, no por su texto
@@ -57,52 +54,18 @@ para las letras que no se descomponen: código de más para casos raros.
 **Consecuencias:** las letras que no se descomponen (ß, æ, ø, œ, ł) cuentan como separador:
 «Straße» da `stra-e`, cuando bash daba `strasse`.
 
-## ADR-05 · El Brain no lleva carpeta `agents/` mientras no tenga subagentes
+## ADR-05 · Los subagentes del Brain no llegan al agente, y `java-angular` no lleva carpeta `agents/`
 
-**Contexto:** un Brain puede llevar `brain/<nombre>/agents/` para los subagentes, que se copian a
-`~/.claude/agents/` del sandbox, pero `java-angular` aún no tiene ninguno. Ni git ni `go:embed`
-guardan una carpeta vacía.
-**Decisión:** la carpeta no existe hasta que haya un subagente, y quien copia los subagentes al
-sandbox la trata como opcional.
-**Alternativas descartadas:** crearla con un `.gitkeep`: se embebería y acabaría copiado en
-`~/.claude/agents/` del sandbox.
-**Consecuencias:** el primer subagente del Brain crea la carpeta; la carga no la comprueba.
+**Contexto:** un Brain puede llevar `brain/<nombre>/agents/` para sus subagentes. A la VM de un agente
+solo llega lo que `agent-sandbox.sh run` sabe dar, y tiene opción para skills (`--skills`) pero no
+para subagentes. `java-angular` no tiene ninguno, y ni git ni `go:embed` guardan una carpeta vacía.
+**Decisión:** `ExtractSkills` trata `agents/` como opcional y, si existe, lo deja en `agents/` dentro
+de la carpeta de skills. El Engine no hace nada más por ellos.
+**Alternativas descartadas:**
+- Crear la carpeta con un `.gitkeep`: se embebería y se extraería sin servir para nada.
+- Copiarlos al worktree en `.claude/agents/`: el agente podría commitearlos en el proyecto.
 
-## ADR-06 · Un extra de `WriteHomeTar` que choca con un fichero del Brain da error
-
-**Contexto:** `WriteHomeTar` junta en un tar los ficheros del Brain (`.claude/skills/`,
-`.claude/agents/`) y los `extra` que le pasa quien llama. Nada impide que un
-extra caiga en la ruta de un fichero del Brain o que una ruta sea a la vez fichero y carpeta.
-**Decisión:** la llamada falla si un extra tiene la ruta de un fichero del Brain, si no es una ruta
-válida de `fs.FS` (absoluta, con `..`, o `.`) o si una ruta del tar es fichero y a la vez carpeta
-de otra (`/software-factory/engine/internal/protocolos/brain/hometar.go`).
-**Alternativas descartadas:** dejar que el extra pise: sustituía en silencio el fichero de un
-skill, y `{"factory", "factory/x"}` o un extra `.claude` daban un tar con un fichero y una carpeta
-en la misma ruta, que no se descomprime bien.
-**Consecuencias:** los extra solo pueden ir fuera de lo que ocupa el Brain (hoy, `factory/`).
-
-## ADR-07 · El hash de la plantilla es SHA-256 de `ruta\0longitud\0contenido` de cada fichero, sin permisos
-
-**Contexto:** la etiqueta de la imagen sale de un hash de «las rutas y contenidos de `plantilla/`
-en orden», y había que decidir cómo se juntan.
-**Decisión:** por cada fichero, en el orden de `fs.WalkDir` (alfabético), entra en el SHA-256
-`ruta\0longitud\0` y el contenido; la etiqueta usa los 12 primeros hexadecimales
-(`/software-factory/engine/internal/protocolos/brain/template.go`). Los permisos no entran.
-**Alternativas descartadas:** solo `ruta\0contenido`: es ambiguo, porque un fichero `a` con
-`"xb\0y"` daría los mismos bytes que `a` = `"x"` y `b` = `"y"`. Meter los permisos: con el Brain embebido todos son 0444.
-**Consecuencias:** con un `--brain` local, un `chmod +x` en `plantilla/` cambia lo que copia el
-`COPY` del Dockerfile sin cambiar la etiqueta, así que no se reconstruye la imagen. Con el Brain
-embebido no pasa.
-
-## ADR-08 · El tar del home se escribe a mano, sin `tar.Writer.AddFS`
-
-**Contexto:** `archive/tar` trae `AddFS`, que escribe un `fs.FS` entero.
-**Decisión:** `writeTar` arma cada cabecera: ruta con prefijo, modo, fecha y dueño
-(`/software-factory/engine/internal/protocolos/brain/hometar.go`).
-**Alternativas descartadas:** `AddFS`: toma el modo y la fecha del `fs.FileInfo` (embed da 0444 y
-fecha cero: la fecha fija es `time.Unix(0, 0)`, ver [brain.md](brain.md)) y no deja poner el prefijo `.claude/` ni mezclar los extra.
-**Consecuencias:** los permisos (0755 a carpetas y `.sh`, 0644 al resto) los decide el nombre, no
-el `fs.FS`: un ejecutable que no acabe en `.sh` sale sin bit de ejecución.
+**Consecuencias:** un Brain que necesite subagentes necesita antes que `agent-sandbox` sepa dárselos.
 
 ## ADR-09 · En el `do-software-factory-build` de ejemplo, el filtro de `test` va solo a `-Dtest` del servidor, y con filtro no se pasan los tests del cliente
 

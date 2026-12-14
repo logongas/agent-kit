@@ -30,17 +30,14 @@ func validManifest() map[string]any {
 	}
 }
 
-// brainFS monta un Brain con manifest y los skills y la plantilla que pide validManifest.
+// brainFS monta un Brain con manifest y los skills que pide validManifest.
 func brainFS(t *testing.T, manifest map[string]any) fstest.MapFS {
 	t.Helper()
 	data, err := json.Marshal(manifest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fsys := fstest.MapFS{
-		"brain.json":           {Data: data},
-		"plantilla/Dockerfile": {Data: []byte("FROM scratch\n")},
-	}
+	fsys := fstest.MapFS{"brain.json": {Data: data}}
 	for _, skill := range []string{
 		"do-factory-siguiente-fase", "do-factory-fase-planeando", "do-factory-fase-creando-tests",
 		"do-factory-fusionar", "do-factory-dudas", "do-factory-cerrar",
@@ -84,6 +81,19 @@ func TestLoadValid(t *testing.T) {
 	b.Phases()[0] = "Cambiada"
 	if b.Phases()[0] != "Planeando" {
 		t.Error("cambiar lo que devuelve Phases cambia el Brain")
+	}
+}
+
+// FS es la carpeta entera del Brain, con los subagentes: de ella salen los skills de los agentes.
+func TestFS(t *testing.T) {
+	fsys := brainFS(t, validManifest())
+	fsys["agents/revisor.md"] = &fstest.MapFile{Data: []byte("# revisor\n")}
+	b, err := Load(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fstest.TestFS(b.FS(), "brain.json", "skills/do-factory-fusionar/SKILL.md", "agents/revisor.md"); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -150,13 +160,10 @@ func invalidCases() []invalidCase {
 		}, want: "do-factory-fase-anadir-archunit del agente fase"},
 		{
 			name:     "skill fuera de skills/",
-			manifest: func(m map[string]any) { agentOf(m, agent.Merge)["skill"] = "../plantilla" },
-			files:    func(fsys fstest.MapFS) { fsys["plantilla/SKILL.md"] = &fstest.MapFile{} },
-			want:     "../plantilla del agente fusionar",
+			manifest: func(m map[string]any) { agentOf(m, agent.Merge)["skill"] = "../fuera" },
+			files:    func(fsys fstest.MapFS) { fsys["fuera/SKILL.md"] = &fstest.MapFile{} },
+			want:     "../fuera del agente fusionar",
 		},
-		{name: "sin Dockerfile", files: func(fsys fstest.MapFS) {
-			delete(fsys, "plantilla/Dockerfile")
-		}, want: "falta plantilla/Dockerfile"},
 	}
 }
 

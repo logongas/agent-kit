@@ -11,19 +11,16 @@ import (
 var shortOptions = regexp.MustCompile(`^-[A-Za-z]+$`)
 
 // forced dice por qué la orden git con args fuerza algo: -f o una
-// opción que empiece por --force en cualquier subcomando, un refspec que empiece por +, branch -D,
-// switch -C, o traer de un sandbox sin --refmap=. Si no fuerza nada, "".
+// opción que empiece por --force en cualquier subcomando, un refspec que empiece por +, branch -D o
+// switch -C. Si no fuerza nada, "".
 func forced(args []string) string {
 	sub, rest := subcommand(args)
-	refmap := false
 	for _, a := range rest {
 		if a == "--" {
 			break
 		}
 		short := shortOptions.MatchString(a)
 		switch {
-		case a == "--refmap=":
-			refmap = true
 		case strings.HasPrefix(a, "--force"), short && strings.Contains(a, "f"):
 			return "opción " + a
 		case strings.HasPrefix(a, "+"):
@@ -31,10 +28,6 @@ func forced(args []string) string {
 		case sub == "branch" && short && strings.Contains(a, "D"), sub == "switch" && short && strings.Contains(a, "C"):
 			return sub + " " + a
 		}
-	}
-	fromSandbox := slices.ContainsFunc(rest, func(a string) bool { return strings.HasPrefix(a, "sandbox-") })
-	if sub == "fetch" && fromSandbox && !refmap {
-		return "fetch de un sandbox sin --refmap="
 	}
 	return ""
 }
@@ -63,14 +56,12 @@ func TestForced(t *testing.T) {
 		{[]string{"clean", "-fdx"}, "opción -fdx"},
 		{[]string{"-c", "a=b", "checkout", "--force", "x"}, "opción --force"},
 		{[]string{"fetch", "origin", "+refs/heads/*:refs/remotes/origin/*"}, "refspec +refs/heads/*:refs/remotes/origin/*"},
-		{[]string{"branch", "-D", "issue-3"}, "branch -D"},
-		{[]string{"switch", "-qC", "issue-3"}, "switch -qC"},
-		{[]string{"fetch", "sandbox-x", "refs/heads/issue-3"}, "fetch de un sandbox sin --refmap="},
-		{[]string{"fetch", "--refmap=", "sandbox-x", "refs/heads/issue-3"}, ""},
+		{[]string{"branch", "-D", issueBranch}, "branch -D"},
+		{[]string{"switch", "-qC", issueBranch}, "switch -qC"},
 		{[]string{"fetch", "--prune", "origin"}, ""},
-		{[]string{"push", "origin", "--delete", "refs/heads/issue-3"}, ""},
-		{[]string{"switch", "-c", "issue-3"}, ""},
-		{[]string{"branch", "-d", "issue-3"}, ""},
+		{[]string{"push", "origin", "--delete", "refs/heads/" + issueBranch}, ""},
+		{[]string{"switch", "-c", issueBranch}, ""},
+		{[]string{"branch", "-d", issueBranch}, ""},
 		{[]string{"-c", "core.quotePath=false", "diff", "--stat=200", "a...b", "--"}, ""},
 		{[]string{"log", "--format=%H %s", "a..b", "--"}, ""},
 		{[]string{"merge", "--ff-only", "origin/develop"}, ""},
@@ -82,23 +73,20 @@ func TestForced(t *testing.T) {
 	}
 }
 
-// El registro de TestMain ve las órdenes de Repo con sus argumentos tal cual, también los que
+// El registro de TestMain ve las órdenes de Local con sus argumentos tal cual, también los que
 // llevan espacios o saltos de línea, y no ve las que preparan la prueba.
-func TestRepoCommandsAreRecorded(t *testing.T) {
+func TestLocalCommandsAreRecorded(t *testing.T) {
 	origin, _ := newOrigin(t)
-	r, _ := cloneOrigin(t, origin)
-	if err := r.Detach(t.Context(), "origin/issue-3"); err != nil {
-		t.Fatal(err)
-	}
-	msg := "merge de prueba\n\ncon varias líneas"
-	if err := r.Merge(t.Context(), "origin/"+dev, msg); err != nil {
+	l, _ := cloneOrigin(t, origin)
+	msg := "commit de prueba\n\ncon varias líneas"
+	if _, err := l.CommitAll(t.Context(), msg, true); err != nil {
 		t.Fatal(err)
 	}
 	commands, err := recordedCommands()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"merge", "--no-ff", "-m", msg, "origin/" + dev}
+	want := []string{"commit", "-q", "-m", msg, "--allow-empty"}
 	if !slices.ContainsFunc(commands, func(args []string) bool { return slices.Equal(args, want) }) {
 		t.Errorf("no se ha registrado git %q", want)
 	}

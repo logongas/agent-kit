@@ -10,7 +10,6 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
@@ -18,15 +17,15 @@ import (
 // conflictBlock es un bloque de conflicto completo, el que deja git en un fichero sin resolver.
 const conflictBlock = "<<<<<<< HEAD\ndel issue\n=======\nde desarrollo\n>>>>>>> develop\n"
 
-// conflictEnv prepara la respuesta a la ronda conflictos del issue 1, en Respondido: issue-1 con un
+// conflictEnv prepara la respuesta a la ronda conflictos del issue 1, en Respondido: issue_1_un_issue con un
 // commit que cambia README.md, la rama de desarrollo después con otro que lo cambia distinto y con
 // devFiles, y la ronda de la fábrica con los dos SHA y las casillas boxes marcadas. Devuelve los
-// commits de issue-1 y de la rama de desarrollo.
+// commits de issue_1_un_issue y de la rama de desarrollo.
 func conflictEnv(t *testing.T, devFiles map[string]string, boxes ...string) (e *startEnv, f *factory, n int, issue, dev string) {
 	t.Helper()
 	e = newStartEnv(t)
 	n = e.issueIn(colAnswered)
-	issue = e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "plan", map[string]string{testFolder + "/plan.md": "plan\n", "README.md": "del issue\n"})
+	issue = e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "plan", map[string]string{testFolder + "/plan.md": "plan\n", "README.md": "del issue\n"})
 	devFiles["README.md"] = "de desarrollo\n"
 	dev = e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "en desarrollo", devFiles)
 	x, err := comment.New()
@@ -42,23 +41,23 @@ func conflictEnv(t *testing.T, devFiles map[string]string, boxes ...string) (e *
 	}
 	f = e.started(t, Options{RunOnce: true})
 	// Sin agentes: la ronda conflictos se aplica sin ellos.
-	e.sbx.Agent = byKind(t, nil)
+	e.agents.Agent = byKind(t, nil)
 	return e, f, n, issue, dev
 }
 
-// personMerge hace, con el git de la persona, lo que pide la ronda conflictos: trae dev a issue-n con
+// personMerge hace, con el git de la persona, lo que pide la ronda conflictos: trae dev a issue_n_* con
 // un merge, deja files en el árbol (así resuelve el conflicto, o no), hace el commit y lo sube.
 // Devuelve el SHA subido.
 func (e *testEnv) personMerge(t *testing.T, n int, dev string, files map[string]string) string {
 	t.Helper()
 	setupGit(t, e.work, "fetch", "-q", "origin")
-	setupGit(t, e.work, "switch", "-q", "--detach", "origin/"+workspace.IssueBranch(n))
+	setupGit(t, e.work, "switch", "-q", "--detach", "origin/"+issueBranch(n))
 	// Choca en README.md: el merge se queda a medias, y el commit lo termina.
 	if _, err := fakes.RunGit(t.Context(), e.work, "merge", "-q", "--no-edit", dev); err == nil {
 		t.Fatal("el merge de la prueba no choca")
 	}
 	commit(t, e.work, "Merge de la rama de desarrollo", files)
-	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/"+workspace.IssueBranch(n))
+	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/"+issueBranch(n))
 	return setupGit(t, e.work, "rev-parse", "HEAD")
 }
 
@@ -80,7 +79,7 @@ func requireMissingAnswer(t *testing.T, e *startEnv, n int, kind comment.RoundKi
 	requireRoundStays(t, e, n, kind)
 }
 
-// «Ya está resuelto» con un merge limpio subido a issue-N: «Conflicto recogido» y Pendiente. Una línea
+// «Ya está resuelto» con un merge limpio subido a issue_N_*: «Conflicto recogido» y Pendiente. Una línea
 // ======= suelta no es un bloque de conflicto, y tampoco cuenta un bloque que llega tal cual de la
 // rama de desarrollo, que lo lleva a propósito.
 func TestConflictCollected(t *testing.T) {
@@ -101,12 +100,12 @@ func TestConflictCollected(t *testing.T) {
 			if want := answerWrites("comment #1: ### Conflicto recogido", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.Writes, want) {
 				t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 			}
-			if body := lastComment(e, n); !strings.Contains(body, "issue-1 en "+merged[:7]) || !strings.Contains(body, dev[:7]) {
-				t.Errorf("«Conflicto recogido» no lleva issue-1 en %s ni %s:\n%s", merged[:7], dev[:7], body)
+			if body := lastComment(e, n); !strings.Contains(body, "`issue_1_un_issue` en "+merged[:7]) || !strings.Contains(body, dev[:7]) {
+				t.Errorf("«Conflicto recogido» no lleva issue_1_un_issue en %s ni %s:\n%s", merged[:7], dev[:7], body)
 			}
 			requireTurnEnd(t, e, n, telemetry.ResultOK, "")
-			if prepares := countCalls(e.sbx.Calls, "Prepare"); prepares != 0 {
-				t.Errorf("%d Prepare; la ronda conflictos se aplica sin sandbox", prepares)
+			if runs := countCalls(e.agents.Calls, "Run"); runs != 0 {
+				t.Errorf("%d Run; la ronda conflictos se aplica sin agente", runs)
 			}
 		})
 	}
@@ -117,7 +116,7 @@ func TestConflictCollected(t *testing.T) {
 func TestConflictMissing(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		// push sube a issue-1 lo que haya hecho la persona, que estaba en issue, para traer dev.
+		// push sube a issue_1_un_issue lo que haya hecho la persona, que estaba en issue, para traer dev.
 		push func(t *testing.T, e *startEnv, n int, issue, dev string)
 		want []string
 		not  []string
@@ -139,7 +138,7 @@ func TestConflictMissing(t *testing.T) {
 		{
 			name: "con la rama reescrita",
 			push: func(t *testing.T, e *startEnv, n int, _, dev string) {
-				setupGit(t, e.origin, "branch", "-f", workspace.IssueBranch(n), dev)
+				setupGit(t, e.origin, "branch", "-f", issueBranch(n), dev)
 			},
 			want: []string{"ya no parte de"},
 			not:  []string{"falta `git merge ", "quedan marcas"},
@@ -209,7 +208,7 @@ func TestFailuresRoundOfAConflictAnswer(t *testing.T) {
 	e.gh.Errs["Comment"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"}}}
 	runOnce(t, e, f, nil)
 	requireSpent(t, e)
-	round := requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", workspace.IssueBranch(n)), "rc 1", "rc 1", "GitHub 422: Validation Failed")
+	round := requireFailuresRound(t, e, n, setupGit(t, e.origin, "rev-parse", issueBranch(n)), "rc 1", "rc 1", "GitHub 422: Validation Failed")
 	if want := "Tus respuestas a " + url + " no se han aplicado"; !strings.Contains(round, want) {
 		t.Errorf("la ronda no lleva %q:\n%s", want, round)
 	}

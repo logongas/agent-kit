@@ -24,8 +24,8 @@ las distingue es `sesion`:
 | Línea | `sesion` | Quién la escribe y cuándo |
 |-------|----------|---------------------------|
 | Vuelta, `iniciada` | `vuelta` | `startTurn`, al elegir el issue, antes de lanzar nada |
-| Sesión de agente | el tipo de agente (`decidir-fase`, `fusionar`, `respuestas-dudas`, `respuestas-cerrar`) o, si es el agente de fase, el nombre del skill (`do-factory-fase-…`) | `land`, al acabar la sesión y saber si hay commits; una sola vez por sesión |
-| Red de seguridad | `red de seguridad` | `safetyNet`, al acabar la orden de verificar |
+| Sesión de agente | el tipo de agente (`decidir-fase`, `fusionar`, `respuestas-dudas`, `respuestas-cerrar`) o, si es el agente de fase, el nombre del skill (`do-factory-fase-…`) | `writeSessionLine`, al aterrizar la sesión, cuando ya se sabe si hay commits; una sola vez por sesión |
+| Red de seguridad | `red de seguridad` | `netLine`, al acabar la orden de verificar |
 | Vuelta, final | `vuelta` | `recordTurn`, al acabar la vuelta; o `abandon`, que escribe `cortada` si la vuelta se corta por una parada |
 
 Una vuelta deja, por tanto, su `iniciada`, **ninguna o varias** líneas de sesión y de red, y su
@@ -42,48 +42,54 @@ Todos van siempre en la línea salvo los que dicen «solo en…», que se omiten
 
 | Campo | Tipo | Qué es |
 |-------|------|--------|
-| `fecha` | texto ISO 8601, en segundos, con zona (`Z` si es UTC) | Sesión y red: cuándo empezaron (la red, antes de preparar su sandbox). Vuelta: cuándo se escribe la línea |
+| `fecha` | texto ISO 8601, en segundos, con zona (`Z` si es UTC) | Sesión y red: cuándo empezaron (la sesión, antes de lanzar su VM; la red, al preparar su carpeta de resultados). Vuelta: cuándo se escribe la línea |
 | `inicio_ms` | entero | La misma hora, en milisegundos desde 1970 |
 | `issue` | entero | Número del issue |
 | `vuelta` | entero | Número de la vuelta: la mayor del fichero más uno, contando también las `iniciada` |
 | `fase` | texto | Sesión de agente de fase: la fase que lanza. `decidir-fase`: la fase que ha elegido, o `Error` si su resultado no vale. `fusionar`: `Fusionando`. `respuestas-*`: `Respondido`. Red: `Terminado` en la vuelta normal y `Respondido` en la de respuesta. Líneas de vuelta: `""` |
 | `sesion` | texto | Ver la tabla de arriba |
 | `tipo` | `normal` o `respuesta` | Solo en las líneas de vuelta: si la vuelta trabaja el issue o aplica la respuesta de una ronda |
-| `donde` | `sandbox` o `verificar` | Solo en sesión y red: `sandbox` la sesión de agente, `verificar` la red. No sale en las de vuelta |
-| `session_id` | texto o `null` | El id de la sesión de claude; `null` si claude no dejó salida y en red y vuelta |
-| `rc` | entero o `null` | Código de salida de la orden lanzada (124 con un timeout); `null` en las de vuelta |
+| `donde` | `sandbox` o `verificar` | Solo en sesión y red: `sandbox` la sesión de agente (en su VM de agent-sandbox), `verificar` la red. No sale en las de vuelta |
+| `session_id` | texto o `null` | El id de la sesión del agente; `null` si no se sabe y en red y vuelta |
+| `rc` | entero o `null` | Sesión: el `exit_code` de agent-sandbox (ver su [contrato](/agents_wiki/agent-sandbox/contrato.md#resultjson)); `null` sin `result.json`. Red: el código de la orden de verificar y, si no se sabe, el de agent-sandbox. `null` en las de vuelta |
 | `resultado` | texto | Ver los valores más abajo |
 | `motivo` | texto | Solo en la línea final `fallo` de una vuelta: por qué ha fallado (`timeout`, `rc 1`, `sin esquema`, el motivo que dé `factory`…) |
-| `error` | `true`, `false` o `null` | Sesión: si ha ido mal (`is_error` de claude, o un `resultado` que no es `success`). Red: si ha fallado. Vuelta: `null` |
-| `duracion_ms` | entero | Lo que ha durado: de la sesión, solo la orden; de la red, lo que ha esperado la vuelta, desde antes de preparar el sandbox, con las esperas de infraestructura incluidas. En las de vuelta, `0` |
-| `duracion_claude_ms`, `duracion_api_ms` | entero o `null` | Lo que cuenta claude de su duración total y de la de la API |
-| `turnos` | entero o `null` | Turnos de la sesión, según claude |
-| `tokens` | objeto o `null` | Los de la salida de claude (`usage`), no la suma de los modelos: `entrada`, `salida`, `cache_leida`, `cache_escrita` y `razonamiento`, que es el único que puede ser `null`. `null` entero si claude no dejó salida |
-| `modelos` | objeto o `null` | Por cada modelo (`claude-…`), con los subagentes incluidos: `coste_usd`, `entrada`, `salida`, `cache_leida`, `cache_escrita` |
-| `coste_usd` | número o `null` | Coste que dice claude de la sesión |
-| `subagentes`, `permisos_denegados` | entero o `null` | Lo que dice claude |
+| `error` | `true`, `false` o `null` | Sesión: si ha ido mal (`is_error` del agente, o un `resultado` que no es `success`). Red: si ha fallado. Vuelta: `null` |
+| `duracion_ms` | entero | Lo que ha durado la ejecución de agent-sandbox, con la creación de la VM (`duration_ms` de su `result.json`); en una sesión sin `result.json`, lo que la ha medido el Engine. En las de vuelta, `0` |
+| `duracion_claude_ms`, `duracion_api_ms` | entero o `null` | Lo que cuenta el agente de su duración total y de la de la API |
+| `turnos` | entero o `null` | Turnos de la sesión, según el agente |
+| `tokens` | objeto o `null` | Los de la sesión (`tokens` del `result.json`), no la suma de los modelos: `entrada`, `salida`, `cache_leida`, `cache_escrita` y `razonamiento`, que es el único que puede ser `null`. `null` entero si no se saben |
+| `modelos` | objeto o `null` | Por cada modelo, con los subagentes incluidos: `coste_usd`, `entrada`, `salida`, `cache_leida`, `cache_escrita` |
+| `coste_usd` | número o `null` | Coste de la sesión |
+| `subagentes`, `permisos_denegados` | entero o `null` | Subagentes lanzados y permisos denegados, según el agente |
 | `dentro_de_sesion` | `false` | Solo en la red de seguridad: hoy siempre `false` (ninguna red corre ya dentro de una sesión) |
 
-Sin salida de claude (no hay objeto de resultado: lo normal en un timeout), todos los campos de
-claude de una sesión salen `null` y solo quedan `rc`, `resultado`, `error` y las duraciones.
+Los datos de una sesión salen del `result.json` de su `agent-sandbox.sh run` (`telemetryRun`, en
+[`session.go`](/software-factory/engine/internal/factory/session.go)). Lo que agent-sandbox no sabe
+(un timeout, una parada) va a `null`; sin `result.json` solo quedan `resultado`, `error` y
+`duracion_ms`. Si la sesión ha necesitado varios intentos porque fallaba la infraestructura, la
+línea es una sola: suma la duración, los turnos, los tokens y el coste de todos (ver
+[sandboxes.md](../../managers/sandboxes/sandboxes.md)).
 
 ### `resultado`
 
 - **Sesión de agente**: el primero que se cumple de esta lista (`sessionResult`, en
   [`session.go`](/software-factory/engine/internal/factory/session.go)):
-  1. `timeout`: el límite vencido o el código 124.
-  2. `sin JSON`: claude no ha dejado objeto de resultado.
-  3. El `subtype` de claude, si no es `success` (`error_max_turns`…).
-  4. `sin esquema`: la salida no trae `structured_output` o no cumple el esquema del agente.
+  1. `timeout`: la ejecución ha acabado con `status` `timeout`.
+  2. `sin JSON`: no hay `result.json`.
+  3. Si el `status` es `failed`, el `result_subtype` del agente (`error_max_turns`…) o, si no lo
+     hay, `failed`.
+  4. `sin esquema`: falta `structured_output` o no cumple el esquema del agente.
   5. `success`.
 
-  `resultado` habla de la salida: con `rc` distinto de 0 y una salida buena sale `success` y el
-  fallo se ve en `rc` y en `error`; el motivo de la vuelta será «rc N». `land` lo cambia a
-  `sin esquema` (y `error` a `true`) si después ve que la respuesta no vale, por ejemplo una
-  respuesta Humano o Cerrar de `respuestas-*` con commits. La cuota agotada no tiene `resultado`
-  propio: la salida de claude no trae `structured_output`, así que sale `sin esquema`; que es cuota
-  lo dice la línea final de la vuelta.
-- **Red de seguridad**: `bien` o `mal`.
+  Puede salir `success` con un `rc` distinto de 0: el fallo se ve en `rc` y en `error`, y el motivo
+  de la vuelta es «rc N». `writeSessionLine` lo cambia a `sin esquema` (y `error` a `true`) si la
+  respuesta no vale aunque pase el esquema, por ejemplo una respuesta Humano o Cerrar de
+  `respuestas-*` con commits. La cuota agotada no tiene `resultado` propio: la línea sigue al
+  esquema como las demás, así que lo normal es `sin esquema`; que es cuota lo dice la línea final
+  de la vuelta.
+- **Red de seguridad**: `bien` o `mal`. Una red que no llega a decir nada del proyecto (ha fallado
+  la VM, la han parado o no se puede leer su resultado) no tiene línea.
 - **Vuelta**: `iniciada` (la primera línea), y la final, que es una de `bien`, `fallo` (con su
   `motivo`), `cuota` (cuota de Claude agotada) o `cortada` (parada limpia, o `--run-once` que
   tendría que esperar). Una red de seguridad que da `mal` en la vuelta normal no es un fallo de la
@@ -97,7 +103,7 @@ una sola línea de fichero):
 
 ```jsonl
 {"fecha":"2026-12-01T22:51:05+01:00","inicio_ms":1796161865855,"issue":22,"vuelta":1,"fase":"","sesion":"vuelta","tipo":"normal","session_id":null,"rc":null,"resultado":"iniciada","error":null,"duracion_ms":0,"duracion_claude_ms":null,"duracion_api_ms":null,"turnos":null,"tokens":null,"modelos":null,"coste_usd":null,"subagentes":null,"permisos_denegados":null}
-{"fecha":"2026-12-01T22:51:07+01:00","inicio_ms":1796161867855,"issue":22,"vuelta":1,"fase":"Terminado","sesion":"decidir-fase","donde":"sandbox","session_id":"37dfad6b-0000-4000-8000-000000000001","rc":0,"resultado":"success","error":false,"duracion_ms":10719,"duracion_claude_ms":10343,"duracion_api_ms":9395,"turnos":7,"tokens":{"entrada":4,"salida":1237,"cache_leida":32811,"cache_escrita":34318,"razonamiento":223},"modelos":{"claude-sonnet-5-5":{"coste_usd":0.1529311,"entrada":4,"salida":1237,"cache_leida":32811,"cache_escrita":34318}},"coste_usd":0.1529311,"subagentes":0,"permisos_denegados":0}
+{"fecha":"2026-12-01T22:51:07+01:00","inicio_ms":1796161867855,"issue":22,"vuelta":1,"fase":"Terminado","sesion":"decidir-fase","donde":"sandbox","session_id":"37dfad6b-0000-4000-8000-000000000001","rc":0,"resultado":"success","error":false,"duracion_ms":38719,"duracion_claude_ms":10343,"duracion_api_ms":9395,"turnos":7,"tokens":{"entrada":4,"salida":1237,"cache_leida":32811,"cache_escrita":34318,"razonamiento":223},"modelos":{"claude-sonnet-5-5":{"coste_usd":0.1529311,"entrada":4,"salida":1237,"cache_leida":32811,"cache_escrita":34318}},"coste_usd":0.1529311,"subagentes":0,"permisos_denegados":0}
 {"fecha":"2026-12-01T22:52:25+01:00","inicio_ms":1796161945855,"issue":22,"vuelta":1,"fase":"Terminado","sesion":"red de seguridad","donde":"verificar","session_id":null,"rc":0,"resultado":"bien","error":false,"duracion_ms":65000,"duracion_claude_ms":null,"duracion_api_ms":null,"turnos":null,"tokens":null,"modelos":null,"coste_usd":null,"subagentes":null,"permisos_denegados":null,"dentro_de_sesion":false}
 {"fecha":"2026-12-01T22:53:35+01:00","inicio_ms":1796162015855,"issue":22,"vuelta":1,"fase":"","sesion":"vuelta","tipo":"normal","session_id":null,"rc":null,"resultado":"bien","error":null,"duracion_ms":0,"duracion_claude_ms":null,"duracion_api_ms":null,"turnos":null,"tokens":null,"modelos":null,"coste_usd":null,"subagentes":null,"permisos_denegados":null}
 ```
@@ -151,7 +157,7 @@ línea final de esa vuelta se escribe después y no sale. La carpeta del issue e
   65 536 caracteres de GitHub. Si las sesiones no caben, la tabla deja las últimas, con una fila
   «N sesiones anteriores (en `<carpeta>/telemetria.jsonl`)» delante, y el JSON se escribe sin las
   sesiones y con `sesiones_en` apuntando a ese fichero. Sin carpeta del issue (`t.folder` vacía: no
-  hay rama `issue-N` o el issue tiene varias carpetas de planes), dice «el jsonl del issue».
+  hay rama del issue, o tiene varias ramas o varias carpetas de planes), dice «el jsonl del issue».
 - **Sin sesiones**, o sin ninguna línea, el bloque es la marca y `_(No hay telemetría de este
   issue.)_`. Si el JSON no se pudo codificar, la marca y `_(No se ha podido generar la telemetría.)_`.
 - **El fichero en git**: el squash del cierre lleva una copia del jsonl tal como está al cerrar, en

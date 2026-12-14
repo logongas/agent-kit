@@ -1,11 +1,11 @@
 ---
-description: Qué es la carpeta proyecto/ del Brain (el README para los proyectos, la plantilla de issue opcional y el do-software-factory-build de ejemplo), por qué va embebida pero no se copia al sandbox ni entra en el hash de la plantilla, y las reglas del do-software-factory-build de ejemplo (POSIX sh, códigos de salida, filtro de test solo a -Dtest, verificar, red y tiempos).
+description: Qué es la carpeta proyecto/ del Brain (el README para los proyectos, la plantilla de issue opcional y el do-software-factory-build de ejemplo), por qué va embebida pero no llega a las VM de los agentes ni la mira la carga, y las reglas del do-software-factory-build de ejemplo (POSIX sh, códigos de salida, filtro de test solo a -Dtest, verificar y red).
 ---
 
 # `proyecto/` y el `do-software-factory-build` de ejemplo
 
 [`brain/java-angular/proyecto/`](/software-factory/brain/java-angular/proyecto/) es lo que el Brain
-da a los proyectos, no a los sandboxes. Tiene tres cosas:
+da a los proyectos, no a los agentes. Tiene tres cosas:
 
 - [`README.md`](/software-factory/brain/java-angular/proyecto/README.md): la documentación para los
   proyectos. Qué tiene que tener un repositorio para usar la fábrica (el skill `do-software-factory-build`, su
@@ -24,13 +24,9 @@ da a los proyectos, no a los sandboxes. Tiene tres cosas:
 Reglas:
 
 - **Todo `proyecto/` va embebido** (el `//go:embed all:brain` de
-  [`brains.go`](/software-factory/brains.go) lo coge todo), pero **no se copia al sandbox, no lo mira
-  la carga y no entra en el hash de la plantilla**: `WriteHomeTar` solo lleva `skills/` y `agents/`
-  ([`hometar.go`](/software-factory/engine/internal/protocolos/brain/hometar.go)), `Load` solo mira
-  `brain.json`, `plantilla/Dockerfile` y los `SKILL.md` de `skills/`, y el hash de la plantilla
-  solo cubre `plantilla/` (`Template` en
-  [`brain.go`](/software-factory/engine/internal/protocolos/brain/brain.go)). Así, cambiar el README, la
-  plantilla de issue o el ejemplo no reconstruye la plantilla del sandbox.
+  [`brains.go`](/software-factory/brains.go) lo coge todo), pero **no llega a las VM de los agentes ni
+  lo mira la carga**: `ExtractSkills` de `managers/sandboxes` solo extrae `skills/` y `agents/`, y
+  `Load` solo mira `brain.json` y los `SKILL.md` de `skills/`.
 - **El `do-software-factory-build` de ejemplo lo usa el banco de skills**, que lo pone en un commit encima de la
   `base` de un caso que no lo trae (ADR-03 de `factory/banco-de-skills/ADR.md`), salvo si el caso lleva
   `sin_do_proyecto` (ADR-06 de `factory/banco-de-skills/ADR.md`).
@@ -43,9 +39,9 @@ Reglas:
   acción, no la conoce o sobran argumentos.
 - **El filtro de `test` va solo a `-Dtest` del servidor** (ADR-09): con filtro no se pasan los tests
   del cliente, y uno vacío vale lo mismo que no darlo. Lo descartado, en el ADR.
-- **`verificar`** lo lanza la red de seguridad en un sandbox limpio, no los agentes: hace `npm ci`
-  siempre y es la más lenta.
+- **`verificar`** lo lanza la red de seguridad en una VM nueva, sobre una copia limpia, no los
+  agentes: hace `npm ci` siempre y es la más lenta.
 - **El build del cliente necesita red**: descarga la hoja de Material Icons de
   `fonts.googleapis.com`.
-- **`compilar` tarda unos 35 s** en un sandbox nuevo con la plantilla real (Maven, `npm ci` y
-  `ng build`). Lo comprueba cada vez el caso `do-software-factory-build-compilar` del banco.
+- **Que `compilar` funciona en una VM** (Maven, `npm ci` y `ng build`) lo comprueba el caso
+  `do-software-factory-build-compilar` del banco.

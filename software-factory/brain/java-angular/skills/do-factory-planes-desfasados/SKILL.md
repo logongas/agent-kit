@@ -12,7 +12,7 @@ de los planes está en `formatos.md` de `do-factory-comun`, «Los planes».
 
 ## Cómo se lanza
 
-Desde la raíz del clon, con la carpeta del issue (`carpeta_issue` de la entrada):
+Desde la raíz del proyecto, con la carpeta del issue (`carpeta_issue` de la entrada):
 
 ```
 bash ~/.claude/skills/do-factory-planes-desfasados/planes-desfasados.sh <carpeta>

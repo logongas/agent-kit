@@ -1,57 +1,49 @@
 package github
 
 import (
-	"net/http"
+	"reflect"
 	"testing"
-
-	"github.com/google/go-cmp/cmp"
 )
 
 func TestAccount(t *testing.T) {
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/user" {
-			t.Errorf("ruta = %q, quiere /user", r.URL.Path)
-		}
-		if r.Header.Get("Authorization") != "Bearer "+token {
-			t.Errorf("Authorization = %q, quiere el token", r.Header.Get("Authorization"))
-		}
-		w.Header().Set("X-OAuth-Scopes", "repo, project, workflow, read:org")
-		_, _ = w.Write([]byte(`{"login": "fabrica", "id": 42, "name": "La Fábrica"}`))
-	})
-	got, err := c.Account(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := Account{Login: "fabrica", ID: 42, Name: "La Fábrica", Scopes: []string{"repo", "project", "workflow", "read:org"}}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("Account (-quiere +da):\n%s", diff)
+	for name, tc := range map[string]struct {
+		stdout string
+		want   Account
+	}{
+		"token clásico": {
+			`{"id":7,"login":"fabrica","name":"La fábrica","scopes":["repo","project"]}`,
+			Account{Login: "fabrica", ID: 7, Name: "La fábrica", Scopes: []string{"repo", "project"}},
+		},
+		"token clásico sin scopes": {
+			`{"login":"fabrica","id":7,"name":null,"scopes":[]}`,
+			Account{Login: "fabrica", ID: 7, Scopes: []string{}},
+		},
+		"token de grano fino": {
+			`{"login":"fabrica","id":7,"name":null,"scopes":null}`,
+			Account{Login: "fabrica", ID: 7},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, run := newTestClient(t, ok(tc.stdout))
+			got, err := c.Account(t.Context())
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Account = %#v, %v; quiere %#v", got, err, tc.want)
+			}
+			wantArgs(t, run, issueArgs("whoami"))
+		})
 	}
 }
 
-func TestAccountScopes(t *testing.T) {
-	for name, tc := range map[string]struct {
-		header []string // nil: sin cabecera
-		want   []string
-	}{
-		"sin cabecera":     {nil, nil},
-		"cabecera vacía":   {[]string{""}, []string{}},
-		"varias cabeceras": {[]string{"repo, project", "workflow"}, []string{"repo", "project", "workflow"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
-				for _, v := range tc.header {
-					w.Header().Add("X-OAuth-Scopes", v)
-				}
-				_, _ = w.Write([]byte(`{"login": "fabrica"}`))
-			})
-			got, err := c.Account(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			// cmp distingue nil de una lista vacía.
-			if diff := cmp.Diff(tc.want, got.Scopes); diff != "" {
-				t.Errorf("Scopes (-quiere +da):\n%s", diff)
-			}
-		})
+func TestPermission(t *testing.T) {
+	c, run := newTestClient(t, ok(`{"login":"autora","permission":"write"}`))
+	got, err := c.Permission(t.Context(), "autora")
+	if err != nil || got != "write" {
+		t.Errorf("Permission = %q, %v", got, err)
+	}
+	wantArgs(t, run, issueArgs("permission", "autora"))
+
+	c, _ = newTestClient(t, failed(3, "Not Found (HTTP 404)"))
+	if got, err := c.Permission(t.Context(), "autora"); got != "" || class(err) != "permanente 404" {
+		t.Errorf("Permission = %q, %v; quiere un 404", got, err)
 	}
 }

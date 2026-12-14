@@ -6,21 +6,21 @@ description: Los skills de la fábrica que lleva el Brain y lo que hay que saber
 
 Los skills `do-factory-*` de
 [`brain/java-angular/skills/`](/software-factory/brain/java-angular/skills/) los lanza la fábrica
-dentro del sandbox, uno por tipo de agente. Aquí va lo que no se ve leyéndolos: de dónde leen, qué
-devuelven, qué vigila el Engine de lo que hacen y lo que se ha observado en las sesiones del banco de
-skills. La carga del Brain, el tar del home y el hash de la plantilla están en
+en una VM de `agent-sandbox` nueva, sobre el worktree del issue, uno por tipo de agente. Aquí va lo
+que no se ve leyéndolos: de dónde leen, qué devuelven, qué vigila el Engine de lo que hacen y lo que
+se ha observado en las sesiones del banco de skills. La carga del Brain está en
 [el Brain](/agents_wiki/software-factory/protocolos/brain/brain.md).
 
 ## Lo común de los skills de la fábrica
 
 - **[`do-factory-comun`](/software-factory/brain/java-angular/skills/do-factory-comun/)** no lo
   lanza la fábrica: es lo que comparten los skills `do-factory-*`, que remiten a él.
-  - `contrato.md`: cómo se lanza un skill (`/<skill> ~/factory/entrada.json`), los campos de la
-    entrada, qué se lee al empezar, cómo se compila y se prueba, las reglas de git y qué ficheros
+  - `contrato.md`: cómo se lanza un skill (`/<skill> <ruta absoluta de entrada.json>`), los campos de
+    la entrada, qué se lee al empezar, cómo se compila y se prueba, las reglas de git y qué ficheros
     puede cambiar cada tipo de agente, cómo se termina (commits y salida estructurada, sin push, sin
     comentar ni crear issues) y dónde están los esquemas de la salida
-    (`~/factory/esquemas/<tipo>.v1.json`, los mismos que el Engine pasa con `--json-schema`; no se
-    copian ni se resumen).
+    (`esquemas/<tipo>.v1.json`, junto a la entrada, los mismos que el Engine pasa con
+    `--json-schema`; no se copian ni se resumen).
   - `formatos.md`: la entrada, la carpeta del issue, los planes, `progreso.md`, `cambios-plan.md`,
     `dudas.md`, `notas.md`, los commits de la vuelta, los campos del informe y las rondas de Humano.
     **No describe nada que haga el Engine** (dónde se trabaja en el host, la telemetría, que está en
@@ -33,6 +33,12 @@ skills. La carga del Brain, el tar del home y el hash de la plantilla están en
   - Los nombres de los campos de la entrada son los tags JSON de `agent.Input`
     ([`input.go`](/software-factory/engine/internal/protocolos/agent/input.go)): un campo nuevo en la entrada va
     también a la tabla de `contrato.md`.
+- **La entrada es el argumento del skill** (`$ARGUMENTS`): un fichero de la carpeta de la sesión,
+  montado en la VM de solo lectura, con los esquemas en la carpeta `esquemas/` de al lado. Ningún
+  skill supone una ruta fija.
+- **El agente no tiene token ni credenciales de GitHub**: todo lo del issue le llega en la entrada. La
+  red de la VM no está restringida, así que los `SKILL.md` dicen expresamente que no intente leerlo
+  por ella, aunque el repositorio sea público.
 - **La carpeta de la wiki es el campo `wiki` de la entrada**, y `contrato.md` lo dice por encima de
   lo que diga `k-wiki`, que la busca en el `agents.config.json` del proyecto: un proyecto puede no
   tenerlo (prueba-bucle-ralph tiene `agents.config.js`), y la que vale es la de la configuración de la
@@ -40,7 +46,7 @@ skills. La carga del Brain, el tar del home y el hash de la plantilla están en
 - **[`do-factory-planes-desfasados`](/software-factory/brain/java-angular/skills/do-factory-planes-desfasados/)**
   dice qué planes de la carpeta de un issue están desfasados (su `revisado-contra` no es el último
   commit de su source) con `planes-desfasados.sh`, sin que el agente lea los planes. Se lanza desde
-  la raíz del clon con la carpeta del issue y da una línea `al día` o `desfasado` por plan y al final
+  la raíz del proyecto con la carpeta del issue y da una línea `al día` o `desfasado` por plan y al final
   `desfasados: N`; sale con 0 aunque haya desfasados y con 2 si falta la carpeta. Solo usa bash, git,
   awk y grep. Lo prueba el caso `planes-desfasados` del
   [tema del banco de skills](../../factory/banco-de-skills/TEMA.md), página «banco de skills», con la salida
@@ -52,10 +58,9 @@ skills. La carga del Brain, el tar del home y el hash de la plantilla están en
 decide la fase del issue al principio de cada vuelta, solo leyendo. Sus reglas de decisión son las
 de la versión en bash; lo que cambia es de dónde lee y qué devuelve.
 
-- **Todo lo del issue sale de `~/factory/entrada.json`**: `issue`, `comentarios` (solo los de la
-  fábrica), `estado`, `fases`, `carpeta_issue`, `rama`, `rama_issue`, `wiki` y `planes`. El sandbox
-  no llega a GitHub. El subagente refutador de «Antes de devolver Terminado» también lee el issue de
-  la entrada.
+- **Todo lo del issue sale de la entrada**: `issue`, `comentarios` (solo los de la fábrica),
+  `estado`, `fases`, `carpeta_issue`, `rama`, `rama_issue`, `wiki` y `planes`. El subagente refutador
+  de «Antes de devolver Terminado» también lee el issue de la entrada.
 - **Devuelve la salida estructurada** de
   [`decidir-fase.v1.json`](/software-factory/engine/internal/protocolos/agent/schemas/decidir-fase.v1.json):
   `{version, fase, motivo, dudas}`, con el `motivo` en una línea y una sola unidad de trabajo, que se
@@ -76,10 +81,10 @@ de la versión en bash; lo que cambia es de dónde lee y qué devuelve.
   proyecto. Lo vigila `checkSkills` en cada caso del banco (ver
   [tema del banco de skills](../../factory/banco-de-skills/TEMA.md), página «banco de skills»).
 - **El merge de la rama de desarrollo**, después del cual toca Depurando, se reconoce por
-  `Merge branch '<rama>' into issue-N` (el mensaje que pone la fábrica, en
-  [`devbranch.go`](/software-factory/engine/internal/factory/devbranch.go)), por un commit
-  `[Fusionando] …` (`do-factory-fusionar`) o por un merge de la persona que trae `<rama>`. Si cambia
-  el mensaje de `devbranch.go`, se cambia también el skill.
+  `Merge remote-tracking branch 'origin/<rama>' into issue_N_slug` (el que hace la fábrica con
+  `git-manager update`, también cuando el conflicto lo ha resuelto `do-factory-fusionar`) o por un
+  merge de la persona que trae `<rama>`. Es el mensaje por defecto de git: si `git-manager` pasa a
+  poner otro, se cambia también el skill.
 - Lo prueban los casos `decidir-*` del banco de skills, con Claude.
 
 ## Los skills de fase (`do-factory-fase-*`)
@@ -90,7 +95,7 @@ Los cuatro skills del agente `fase`
 la versión en bash: «Cuándo toca», qué unidad se elige y cómo se hace son los mismos. Lo que cambia
 es de dónde leen, cómo compilan y prueban, cómo escriben la wiki y cómo terminan.
 
-- **La entrada**: se lanzan con `/do-factory-fase-<slug> ~/factory/entrada.json` y, además de lo
+- **La entrada**: se lanzan con `/do-factory-fase-<slug> <ruta de entrada.json>` y, además de lo
   que lee todo agente, usan `fase`, `motivo` y `carpeta_issue`. El `motivo` es el de `decidir-fase`
   tal cual y pide **una sola unidad** de trabajo: se hace esa y se termina (`contrato.md`, «En los
   skills de fase»).
@@ -150,8 +155,7 @@ el `SKILL.md`.
   informe decía que la sesión se cortó antes de terminar el patrón y que `tareas.md` no estaba
   escrito (se sospechó que fue a mitad del patrón de `do-factory-decidir`, sin confirmar). En las
   demás vueltas de Planeando de ese recorrido (la de la e2e del Engine y la de un issue de cuatro
-  fases) fue bien. Sin explicar. Qué es `stop_reason` y qué hace el Engine con él, en
-  [agent](../claude/claude.md#la-salida-de-claude--p---output-format-json).
+  fases) fue bien. Sin explicar.
 - Creando tests puso una vez `compila` `si` con la orden de `test` y otra `no_probado`: las dos
   valen, porque la orden es de `proyecto.sh`.
 
@@ -159,35 +163,39 @@ el `SKILL.md`.
 
 Son los skills de los agentes `fusionar`, `respuestas-dudas` y `respuestas-cerrar`
 ([`brain/java-angular/skills/`](/software-factory/brain/java-angular/skills/)). Se lanzan como los
-demás, con `/<skill> ~/factory/entrada.json`, no preguntan nada y terminan con commits sin push y
-una salida estructurada (`fusionar.v1`, `respuestas-dudas.v1` y `respuestas-cerrar.v1`): no comentan,
+demás, con `/<skill> <ruta de entrada.json>`, no preguntan nada y terminan sin push y con una salida
+estructurada (`fusionar.v1`, `respuestas-dudas.v1` y `respuestas-cerrar.v1`): no comentan,
 no mueven el issue ni lo cierran, porque eso lo hace la fábrica con la salida. `dudas` y `cerrar` solo
 tienen el modo respuestas: el modo interactivo de la versión en bash ya no existe. En el Brain no hay
 `do-factory-conflictos`: la ronda `conflictos` no tiene agente.
 
 ### `fusionar`
 
-- **El merge llega empezado y a medias** (`MERGE_HEAD`): lo empieza la fábrica en el sandbox. La
-  intención del otro lado sale de `desarrollo.issues` de la entrada (el título y el cuerpo de los
-  issues de los `feat(#M)` que trae), no de GitHub.
+- **El merge llega empezado y a medias** (`MERGE_HEAD`), en el worktree: lo deja así
+  `git-manager update`. La intención del otro lado sale de `desarrollo.issues` de la entrada (el
+  título y el cuerpo de los issues de los `feat(#M)` que trae), no de GitHub.
+- **Solo edita ficheros**: ni `git add`, ni `git commit`, ni `git merge --abort`. Dice en su salida
+  `resultado` `resuelto` o `cancelado`, y la fábrica cierra o cancela el merge (ADR-21 de
+  `factory/bucle/ADR.md`). Para dejar un fichero como en un lado usa `git show <lado>:<fichero>`
+  redirigido al fichero.
+- **Todo lo que quede cambiado entra en el commit del merge**, también los ficheros nuevos que git no
+  ignora: el skill borra sus temporales y, si no resuelve, deshace lo que haya tocado fuera de los
+  ficheros del merge y solo deja `notas.md`.
 - **«Si un lado ya contiene lo que hace el otro, queda ese lado»**: es la regla general para
   resolver, y se comprueba comparando lo que cambia cada lado, no por el nombre de los commits. Pasa
   cuando la rama de desarrollo trae, en un `feat(#M)`, el mismo cambio que el issue y algo más
   encima. Es lo que prueba `fusionar-conflicto` (ADR-09 de `factory/banco-de-skills/ADR.md`).
-- **Cada fichero de `.claude/skills/do-software-factory-build/` queda igual que en HEAD o que en `MERGE_HEAD`**,
-  también si git lo ha fusionado solo, sin conflicto; si no, se cancela. La fábrica lo vigila con
-  `forbidden` sobre los ficheros propios de la sesión (ADR-04 de `managers/workspace/ADR.md`).
+- **Cada fichero de `.claude/skills/do-software-factory-build/` queda igual que en HEAD o que en
+  `MERGE_HEAD`**, también si git lo ha fusionado solo, sin conflicto; si no, no se resuelve. La
+  fábrica lo vigila con `forbidden` sobre los ficheros que ha tocado la sesión (`MergeChanges` de
+  `workspace`).
 - **Compila con `proyecto.sh compilar`**; los tests no se arreglan aquí, los verá Depurando. Si falla
-  el entorno, se cancela y el `motivo` dice qué falla.
-- **Para cancelar, `git merge --abort`, y si falla, `git reset --hard`**: el abort falla si se ha
-  cambiado un fichero que el merge trajo sin conflicto, y el reset hace lo mismo sin tocar ningún
-  commit. Después, un commit solo de `notas.md`.
+  el entorno, no se da por resuelto y el `motivo` dice qué falla.
 - **`informe.ha_surgido` va `nada`, con el `detalle` vacío, y no se publica**: `MergeReport`
   ([`report.go`](/software-factory/engine/internal/protocolos/comment/report.go)) pone en su lugar
   `conflicto resuelto: <ficheros>` o `conflicto sin resolver: <ficheros>` con el motivo. Un fallo de
   entorno va en `motivo`, no en `ha_surgido`.
-- Los commits que lista el informe de Fusionando son solo los de la sesión: el merge, `notas.md` y
-  los restos (ADR-19 de `factory/bucle/ADR.md`).
+- El único commit `[Fusionando]` es el de la fábrica con las notas de un conflicto sin resolver.
 
 ### `dudas`
 

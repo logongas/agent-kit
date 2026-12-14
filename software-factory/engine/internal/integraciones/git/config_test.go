@@ -41,7 +41,7 @@ func markerScript(t *testing.T, path, mark string) {
 }
 
 // La configuración de la persona (HOME y XDG_CONFIG_HOME) y un GIT_ASKPASS heredado no cambian lo
-// que hace Repo: ni sus credenciales llegan a un remoto que rechaza la autenticación, ni su firma
+// que hace Local: ni sus credenciales llegan a un remoto que rechaza la autenticación, ni su firma
 // o su ignore cambian un commit.
 func TestIgnoresThePersonsConfiguration(t *testing.T) {
 	ctx := t.Context()
@@ -68,9 +68,10 @@ func TestIgnoresThePersonsConfiguration(t *testing.T) {
 	}))
 	defer server.Close()
 
-	r, dir := cloneOrigin(t, origin)
+	l, dir := cloneOrigin(t, origin)
+	setupGit(t, dir, "remote", "set-url", "origin", server.URL+"/a/b.git")
 	var remoteErr *RemoteError
-	if err := r.Fetch(ctx, server.URL+"/a/b.git"); !errors.As(err, &remoteErr) {
+	if err := l.Fetch(ctx); !errors.As(err, &remoteErr) {
 		t.Errorf("Fetch con un 401: err = %v, se esperaba *RemoteError", err)
 	}
 	if requests.Load() == 0 {
@@ -83,10 +84,8 @@ func TestIgnoresThePersonsConfiguration(t *testing.T) {
 	}
 
 	writeFile(t, filepath.Join(dir, "ignorado.txt"), "x\n")
-	for _, args := range [][]string{{"add", "ignorado.txt"}, {"commit", "-q", "-m", "sin firma"}} {
-		if _, err := r.(*repo).git(ctx, args...); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := l.CommitAll(ctx, "sin firma", false); err != nil {
+		t.Fatal(err)
 	}
 	if files := setupGit(t, dir, "show", "--name-only", "--format=", "HEAD"); files != "ignorado.txt" {
 		t.Errorf("ficheros del commit = %q, se esperaba ignorado.txt", files)

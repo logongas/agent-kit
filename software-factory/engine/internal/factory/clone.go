@@ -15,11 +15,12 @@ func (f *factory) prepareClone(ctx context.Context) error {
 // devOnGitHub da un *waitError si la rama de desarrollo no existe en GitHub o no se sabe.
 func (f *factory) devOnGitHub(ctx context.Context) error {
 	dev := f.cfg.DevBranch
-	exists, err := f.issues.BranchExists(ctx, dev)
+	// Sin clon y sin reintentar: se mira antes de clonar, y el que espera es waitFor.
+	sha, err := f.ws.RemoteSHAByURL(ctx, dev)
 	switch {
 	case err != nil:
 		return notYet("mirar si la rama %s existe en GitHub: %v", dev, err)
-	case !exists:
+	case sha == "":
 		return notYet("la rama de desarrollo %s no existe en GitHub", dev)
 	}
 	return nil

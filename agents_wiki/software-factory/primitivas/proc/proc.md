@@ -14,13 +14,12 @@ como entrada) está en los comentarios de
 - **Un `Stdin` que no sea nil no puede bloquearse en `Read`**: `Run` espera a la copia de la
   entrada aunque venza `Limit` o se cancele `ctx`, y `WaitDelay` no la corta. Con un `io.Pipe` sin
   nadie que escriba, `Run` no vuelve nunca. Un lector infinito que no se bloquea no cuelga: cuando
-  la orden muere, la copia recibe `EPIPE`. Por eso los tar de `sbx exec -i` y de `docker build` van en
-  memoria.
+  la orden muere, la copia recibe `EPIPE`.
 - **Lo que tenga que seguir vivo sale del grupo**: al volver, `Run` manda SIGKILL al grupo de la
   orden. Un daemon que se quede en el grupo muere con ella.
-- **El límite vencido no es `*ExitError`**: es un error sin tipo, sea cual sea el código (sbx
-  puede salir con 0 o 143 tras SIGTERM), y solo `Result.LimitHit` lo distingue. `classify` no ve
-  el `Result`: cada paquete de borde lo convierte en un error que `classify` reconozca (en `git`,
+- **El límite vencido no es `*ExitError`**: es un error sin tipo, sea cual sea el código (una orden
+  puede salir con 0 o 143 tras SIGTERM), y solo `Result.LimitHit` lo distingue. `infra.Classify` no ve
+  el `Result`: cada paquete de borde lo convierte en un error que reconozca (en `git`,
   `git.ErrLimit`: ver [git](../../integraciones/git/git.md#errores)).
 - **La orden hereda el entorno del proceso**: `Cmd.Env` se añade a `os.Environ()`, así que lo que
   no deba llegar a la orden se quita del proceso al arrancar (como las variables `GIT_*` de
@@ -35,7 +34,7 @@ como entrada) está en los comentarios de
 
 - **El límite vencido es siempre error**, con `Result` y `LimitHit`, como un `ctx` cancelado. Se
   descartó dejarlo solo en `LimitHit` con `err == nil` cuando la orden sale con 0 tras SIGTERM
-  (sbx lo hace): sería un éxito falso para quien se olvide de mirar `LimitHit`. También se
+  (hay programas que lo hacen, sbx entre ellos): sería un éxito falso para quien se olvide de mirar `LimitHit`. También se
   descartó `*ExitError` con código distinto de 0 y error de límite con 0: la clase del error
   dependería de cómo reacciona cada programa a SIGTERM. No envuelve `context.DeadlineExceeded`,
   que es del `ctx` de quien llama, ni es un tipo nuevo.
@@ -57,7 +56,7 @@ como entrada) está en los comentarios de
 - **`Wait` espera a que se cierren las tuberías capturadas**: un hijo vivo que se las queda
   (`sleep &`, o uno que salió del grupo con `setsid`) colgaba `Run` aunque vencieran `Limit` o
   `ctx`, y daba `LimitHit` falsos. Para eso está `WaitDelay`.
-- **El daemon real de sbx** (`sbx daemon start`) tiene su propia sesión y la entrada y las salidas
+- **El daemon real de sbx** (`sbx daemon start`, que puede arrancar lo que lanza `agent-sandbox.sh`) tiene su propia sesión y la entrada y las salidas
   en `/dev/null`: sobrevive al SIGKILL final sin hacer nada. `git gc --auto` también se separa
   del grupo.
 

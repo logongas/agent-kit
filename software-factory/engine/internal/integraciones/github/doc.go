@@ -1,16 +1,23 @@
-// Package github es todo lo que el Engine lee y escribe en GitHub: REST con go-github y GraphQL con
-// githubv4, los dos sobre un mismo transporte que pone el token y convierte el cupo agotado en
-// *RateLimitError. Es el único paquete que importa esas dos bibliotecas.
+// Package github es todo lo que el Engine lee y escribe en GitHub. No habla con la API: lanza las
+// órdenes del kit github-issue.sh y github-kanban.sh con proc, lee su --json y traduce su código de
+// salida a los errores de Client.
+//
+// Cada método de Client y la orden que lo resuelve:
+//
+//   - Account: github-issue.sh whoami.
+//   - OpenIssues e Issue: github-issue.sh list y view.
+//   - Comments y Comment: github-issue.sh view --comments y comment.
+//   - Permission y Editors: github-issue.sh permission y comment-editors.
+//   - EnsureLabel: github-issue.sh label create --force.
+//   - AddLabel y RemoveLabel: github-issue.sh edit.
+//   - RemoveLabelEverywhere: github-issue.sh list --label y un edit por issue.
+//   - Close y SetIssueStatus: github-issue.sh close y status --skip-closed.
+//   - EnsureBoard, Cards y Move: github-kanban.sh ensure, items y move.
 //
 // Lo que no se ve en el código:
 //
-//   - El cupo se mira con las cabeceras de cada respuesta, sin guardarlas: rateTransport convierte
-//     el 403 o el 429 de cupo, y client.query y client.mutate el RATE_LIMITED que llega con HTTP
-//     200. go-github va con WithDisableRateLimitCheck, para que no corte peticiones por su cuenta
-//     con su propio *RateLimitError. Nunca se usa la consulta rateLimit, que gasta cupo.
-//   - githubv4 (shurcooL/graphql) pierde el código HTTP de una respuesta que no es 200 y el campo
-//     type de los errores GraphQL. Por eso las consultas pasan por client.query y las mutaciones por
-//     client.mutate, que piden al transporte una copia de la respuesta (un hueco en el ctx, como
-//     httptrace) y clasifican con ella. Con errores, los datos parciales de la respuesta no se usan.
-//   - Un RoundTripper no interpreta las respuestas: la única excepción es el cupo agotado.
+//   - Los mensajes de error de las órdenes son parte de su contrato: varios códigos de salida solo
+//     se distinguen por el mensaje (agents_wiki/github/ADR.md, ADR-01).
+//   - list no trae el cuerpo de los issues, así que OpenIssues los da sin Body.
+//   - Aquí no hay nada de ramas: saber si una existe es cosa de git.
 package github

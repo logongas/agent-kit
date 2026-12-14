@@ -1,5 +1,6 @@
 // Software-factory es el Engine de la Software Factory: lleva los issues de un repositorio de GitHub
-// por las fases de su Brain, con un agente de Claude Code en un sandbox de sbx por issue.
+// por las fases de su Brain, con agentes de Claude Code, cada uno en una VM de agent-sandbox sobre el
+// worktree del issue.
 package main
 
 import (
@@ -19,9 +20,9 @@ import (
 
 	softwarefactory "github.com/logongas/agent-kit/software-factory"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/factory"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/agentsandbox"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
@@ -30,7 +31,6 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/logging"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/brain"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/claude"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
@@ -54,7 +54,7 @@ type options struct {
 
 func main() {
 	// Lo primero, antes de lanzar nada: con GIT_DIR o las demás heredadas, git trabajaría en otro
-	// repositorio, y git.Repo se niega a lanzar git (ADR-03 de agents_wiki/software-factory/integraciones/git/ADR.md).
+	// repositorio, y el paquete git se niega a lanzar git (ADR-03 de agents_wiki/software-factory/integraciones/git/ADR.md).
 	cleared, err := git.ClearInheritedRepo()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -152,38 +152,28 @@ func engine(ctx context.Context, opts options, cleared []string, lockDir string,
 	f := factory.New(cfg, b, newManagers(cfg, b, run, opts.runOnce, log), texts, log, factory.Options{
 		RunOnce: opts.runOnce,
 		Filter:  factory.ParseFilter(opts.issueFilter),
-		Runner:  claude.Runner{},
 	})
 	return serve(ctx, f, log), ""
 }
 
-// newManagers crea los managers de la factoría con las herramientas de verdad: git y lo instalado con
-// run, GitHub, sbx y los cerrojos de la máquina. El Retrier y el Manager de los sandboxes se necesitan
-// el uno al otro (el Retrier recibe el Manager como su infra.Daemon y el Manager repite con el
-// Retrier), y se resuelve con retry, que llama al Retrier cuando ya está hecho; los demás managers
-// repiten con el mismo retry.
+// newManagers crea los managers de la factoría con las herramientas de verdad, que se lanzan con run:
+// las órdenes del kit (github-issue.sh, github-kanban.sh, git-manager.sh y agent-sandbox.sh) y git.
+// Todos repiten lo que falla por la infraestructura con el mismo Retrier.
 func newManagers(cfg config.Config, b brain.Brain, run proc.Runner, runOnce bool, log *slog.Logger) factory.Managers {
-	var retrier *infra.Retrier
-	retry := func(ctx context.Context, what string, op func(context.Context) error) error {
-		return retrier.Do(ctx, what, op)
-	}
-	clon := filepath.Join(cfg.Dir, "clon")
-	prefix := sandboxes.Prefix(config.Slug(cfg.Repo))
-	boxes := sandboxes.NewManager(sandboxes.New(sbx.New(run, clon), prefix, clon, cfg.Network),
-		prefix, sandboxes.LockDir, log, retry)
-	retrier = infra.NewRetrier(log, runOnce, boxes)
+	retrier := infra.NewRetrier(log, runOnce)
 	return factory.Managers{
 		Infra: retrier,
-		Boxes: boxes,
+		Boxes: sandboxes.NewManager(agentsandbox.New(run, agentsandbox.Config{}), log, retrier.Do),
 		Workspace: workspace.New(run, workspace.Config{
-			Dir:       clon,
-			URL:       cfg.Repo.URL(),
-			DevBranch: cfg.DevBranch,
-			Plans:     cfg.Plans,
-			Token:     cfg.Token,
-		}, log, retry),
-		Issues:  issues.New(github.New(cfg.Token, cfg.Repo), issues.Config{Repo: cfg.Repo, Brain: b}, log, retry),
-		Machine: func() error { return sandboxes.CheckMachine(sandboxes.KVM, run.LookPath) },
+			Dir:           cfg.Dir,
+			URL:           cfg.Repo.URL(),
+			DevBranch:     cfg.DevBranch,
+			Plans:         cfg.Plans,
+			Token:         cfg.Token,
+			VerifyTimeout: b.VerifyTimeout(),
+		}, log, retrier.Do),
+		Issues:  issues.New(github.New(run, cfg.Token, cfg.Repo, github.Commands{}), issues.Config{Repo: cfg.Repo, Brain: b}, log, retrier.Do),
+		Machine: func() error { return sandboxes.CheckMachine(run.LookPath) },
 	}
 }
 

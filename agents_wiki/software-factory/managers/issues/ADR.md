@@ -6,17 +6,16 @@ description: Por qué el tablero, las tarjetas y los comentarios del issue se es
 
 Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 
-## ADR-01 · Una tarjeta sin columna se pone en Backlog con `SetColumn`, no solo con su issue status
+## ADR-01 · Una tarjeta sin columna se mueve a Backlog, no solo recibe su issue status
 
 **Contexto:** un issue sin tarjeta, o con la tarjeta sin columna, está en
-Backlog. Una tarjeta se queda sin columna si la persona la saca a «No Status» o si el Engine falla
-entre el `AddCard` y el `SetColumn` de un issue nuevo.
+Backlog. Una tarjeta se queda sin columna si la persona la saca a «No Status» o si `github-kanban.sh
+move` falla entre añadirla y ponerle la columna.
 **Decisión:** `SyncBoard` ([`board.go`](/software-factory/engine/internal/managers/issues/board.go)) trata
-una tarjeta sin columna como un issue sin tarjeta, salvo el `AddCard`: `SetColumn(Backlog)` y
-después el issue status Backlog. Si `SetColumn` falla, se apunta y se sigue; la vuelta siguiente lo
-repite.
-**Alternativas descartadas:** ponerle solo el issue status Backlog: deja para siempre sin columna la tarjeta de un `SetColumn` que ha fallado tras
-el `AddCard`.
+una tarjeta sin columna como un issue sin tarjeta: lo mueve a Backlog y después le pone el issue
+status Backlog. Si el movimiento falla, se apunta y se sigue; la vuelta siguiente lo repite.
+**Alternativas descartadas:** ponerle solo el issue status Backlog: deja para siempre sin columna la
+tarjeta de un movimiento que ha fallado tras añadirla.
 **Consecuencias:** `Cards` puede ir unos segundos por detrás de lo escrito (ver
 [github.md](../../integraciones/github/github.md#retraso-de-las-lecturas-después-de-escribir)), así que una tarjeta que la
 persona acaba de sacar de «No Status» puede volver a Backlog. En la vuelta en que se ve, `pick` la
@@ -55,25 +54,20 @@ no se elige.
 **Consecuencias:** la persona solo lo ve en el log, y el WARN sale en cada vuelta hasta que cierra
 el issue o le cambia la tarjeta a mano.
 
-## ADR-04 · Si `SetColumn` falla, `Move` devuelve la tarjeta vacía y el intento siguiente la pide a `AddCard`
+## ADR-04 · `Move` mueve por el número del issue en una sola llamada, sin guardar el id de la tarjeta
 
-**Contexto:** la vuelta mueve la tarjeta con el item que leyó al elegir el issue. Si la persona
-borra el proyecto durante la vuelta, `boardOp` rehace el tablero con `EnsureBoard`, que crea uno
-nuevo sin tarjetas: el item leído es del proyecto viejo, `SetColumn` vuelve a
-dar `*github.BoardGoneError` y mover a una fase esperaría para siempre. Lo que lee `EnsureBoard` con
-retraso no es el problema: no puede borrar una columna a la que ha movido el Engine (ADR-14 de `integraciones/github/ADR.md`).
-**Decisión:** `Move` ([`board.go`](/software-factory/engine/internal/managers/issues/board.go))
-devuelve la tarjeta vacía (la vuelta la guarda en `t.item`) cada vez que `SetColumn` falla, y el
-intento siguiente, ya con el tablero que da `boardOp`, pide la tarjeta a `AddCard`, que no la
-duplica si ya está. Todo movimiento de la tarjeta del issue en la vuelta pasa por `Move`.
-**Alternativas descartadas:** llamar siempre a `AddCard` antes de `SetColumn`: una mutación más en
-cada movimiento para un caso raro. Comparar el id del proyecto del tablero con el de cuando se leyó
-el item: no ve un tablero rehecho entre `Cards` y `SyncBoard`, y en ese caso esperaría para siempre.
-**Consecuencias:** un `SetColumn` que falla por otra cosa cuesta un `AddCard` de más al repetir.
-Riesgo conocido, sin medir: si en una misma vuelta hay dos `EnsureBoard` por `BoardGone` con pocos
-segundos entre ellos y la segunda lectura no ve aún la opción de `Status` que creó la primera, la
-crearía otra vez con otro id y la tarjeta recién movida se quedaría sin columna. Hacen falta dos
-borrados seguidos y no está medido que las opciones de un campo tarden en verse.
+**Contexto:** la vuelta mueve varias veces la tarjeta de su issue, y la persona puede borrar el
+proyecto entre una y otra: `boardOp` lo rehace con `EnsureBoard`, que crea uno nuevo sin tarjetas.
+**Decisión:** `Move` ([`board.go`](/software-factory/engine/internal/managers/issues/board.go)) llama a
+`Client.Move` con el tablero, el número del issue y la columna; `github-kanban.sh move` añade la
+tarjeta si falta y no la duplica si ya está. Todo movimiento de la tarjeta del issue pasa por `Move`.
+**Alternativas descartadas:** guardar en la vuelta el id de la tarjeta y mover por él: con el tablero
+rehecho el id es del proyecto viejo y habría que saber cuándo tirarlo. Dos métodos, añadir la tarjeta y
+ponerle la columna: la orden ya hace las dos cosas.
+**Consecuencias:** cada movimiento lee las tarjetas del tablero (lo hace la orden). Riesgo conocido,
+sin medir: si en una misma vuelta hay dos `EnsureBoard` por `BoardGone` con pocos segundos entre ellos
+y el segundo no ve aún la columna que creó el primero, la sustituiría por otra con el mismo nombre y la
+tarjeta recién movida se quedaría sin columna. Hacen falta dos borrados seguidos.
 
 ## ADR-05 · `Publish` solo busca el duplicado al repetir: un comentario de la fábrica con el mismo texto normalizado, creado desde el principio de la operación menos 10 s
 

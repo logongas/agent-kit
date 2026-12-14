@@ -25,15 +25,15 @@ La primera vez que se ejecuta, el instalador:
 - Deja siempre el comando `agent-progress.sh` (enlace en `~/.local/bin` a `agent-progress/agent-progress.sh`; en Windows, además `agent-progress.cmd`; si había un enlace `~/.local/bin/agent-progress` al kit, lo quita; lo usa el skill `do-agent-progress` y se puede lanzar a mano, ver [agent-progress/README.md](agent-progress/README.md)), también con `--solo-global` y sin ninguna opción. Para que tenga Rich crea el venv `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` (con `pip install -r agent-progress/lib/requirements.txt`), pero solo si falta o su python no importa Rich: si ya está bien no hace nada ni necesita red. Si falla (sin red, o en Debian y Ubuntu falta `python3-venv`: `sudo apt install python3-venv`), avisa y sigue; el comando no instala nada, así que hay que arreglarlo y volver a lanzar el instalador. Rich no se actualiza solo: para ponerlo al día, borra ese venv y lanza el instalador.
 - Deja siempre las órdenes `github-issue.sh` y `github-kanban.sh` (enlaces en `~/.local/bin` a las de `github/`; en Windows, solo los enlaces para Git Bash, sin `.cmd`), para trabajar con los issues y los kanban de GitHub (ver [github/README.md](github/README.md)), también con `--solo-global` y sin ninguna opción. Necesitan `gh`: si no está en el `PATH`, avisa y las enlaza igual.
 - Deja siempre la orden `git-manager.sh` (enlace en `~/.local/bin` a la de `git-manager/`; en Windows, solo el enlace para Git Bash, sin `.cmd`), para el git de las ramas de issue (ver [git-manager/README.md](git-manager/README.md)), también con `--solo-global` y sin ninguna opción. Necesita bash 4 y git 2.38 o posterior.
-- Solo si se lo pides, instala la [Software Factory](SOFTWARE-FACTORY.md) (`--con-factory`, comando `software-factory`; más detalle en [software-factory/README.md](software-factory/README.md)) y [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown.sh`, en Windows además `human-markdown.cmd`, que usa el skill global `k-human-markdown`; más detalle en [human-markdown/README.md](human-markdown/README.md)). Una vez instaladas se siguen actualizando solas cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-factory` o `--con-human-markdown`.
-- Solo si se lo pides, `--con-agent-sandbox` instala [agent-sandbox](AGENT-SANDBOX.md) (comando `agent-sandbox.sh`, que ejecuta un agente en una VM de sbx; solo Linux x86_64). Hay que lanzar después `agent-sandbox.sh setup`. Una vez instalado se sigue actualizando solo, igual que las otras (también con `--solo-global` y desde el hook `post-merge`), pero es de la máquina: no se guarda en el `agents.config.json`.
+- Solo si se lo pides, instala la [Software Factory](SOFTWARE-FACTORY.md) (`--con-factory`, comando `software-factory`; más detalle en [software-factory/README.md](software-factory/README.md)) y [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown.sh`, en Windows además `human-markdown.cmd`, que usa el skill global `k-human-markdown`; más detalle en [human-markdown/README.md](human-markdown/README.md)). La Software Factory trae además agent-sandbox, que usa para lanzar sus agentes. Una vez instaladas se siguen actualizando solas cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-factory` o `--con-human-markdown`.
+- Solo si se lo pides, `--con-agent-sandbox` instala [agent-sandbox](AGENT-SANDBOX.md) (comando `agent-sandbox.sh`, que ejecuta un agente en una VM de sbx; solo Linux x86_64); se instala también al pedir la Software Factory (`--con-factory` o en el config) o si ya está instalada. Hay que lanzar después `agent-sandbox.sh setup`. Una vez instalado se sigue actualizando solo, igual que las otras (también con `--solo-global` y desde el hook `post-merge`), pero es de la máquina: no se guarda en el `agents.config.json`.
 - Instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los skills globales solos.
 
 En los proyectos no hace falta volver a lanzar nada cuando editas un skill. Solo tienes que volver a lanzar el instalador en un proyecto cuando se añade o se borra un skill o agente de alguno de sus grupos.
 
 ## Windows
 
-Todo el kit funciona en Windows menos la Software Factory y agent-sandbox (si la Software Factory está pedida, con `--con-factory` o en el config, se avisa, no se instala y se quita del config; con `--con-agent-sandbox` se avisa y no se instala).
+Todo el kit funciona en Windows menos la Software Factory y agent-sandbox (si la Software Factory está pedida, con `--con-factory` o en el config, se avisa de ella y de agent-sandbox, no se instala ninguno de los dos y la Software Factory se quita del config; con `--con-agent-sandbox` se avisa y no se instala).
 
 - **Requisitos:**
   - Git for Windows (da Git Bash).
@@ -66,13 +66,13 @@ agent-kit-install.sh                               # pregunta grupos y agents.co
 agent-kit-install.sh --grupos java                 # sin preguntar los grupos
 agent-kit-install.sh --grupos ""                   # quita los grupos del proyecto
 agent-kit-install.sh --no-config                   # no crea agents.config.json
-agent-kit-install.sh --con-factory                 # instala también la Software Factory
+agent-kit-install.sh --con-factory                 # instala también la Software Factory y agent-sandbox
 agent-kit-install.sh --con-human-markdown          # instala también human-markdown
 agent-kit-install.sh --con-agent-sandbox           # instala también agent-sandbox (solo Linux x86_64)
 agent-kit-install.sh --solo-global                 # solo actualiza ~/.claude/skills y ~/.claude/agents
 ```
 
-- `--con-factory`: instala también la [Software Factory](SOFTWARE-FACTORY.md). Solo en Linux x86_64.
+- `--con-factory`: instala también la [Software Factory](SOFTWARE-FACTORY.md) y [agent-sandbox](AGENT-SANDBOX.md), que ella usa. Solo en Linux x86_64. Hay que lanzar después `agent-sandbox.sh setup`.
 - `--con-human-markdown`: instala también [human-markdown](HUMAN-MARKDOWN.md).
 - `--con-agent-sandbox`: instala también [agent-sandbox](AGENT-SANDBOX.md). Solo en Linux x86_64. No se guarda en el `agents.config.json`.
 - `--solo-global`: no toca ningún proyecto; ni lee ni escribe el `agents.config.json`.
@@ -148,7 +148,7 @@ Los enlaces de los grupos no se suben a git (van en el `.gitignore` del proyecto
 
 Al clonar el proyecto en otra máquina, basta lanzar `agent-kit-install.sh`: propone esos grupos marcados e instala esas aplicaciones. Sin terminal (o desde un script) instala directamente lo del config, y sin `agents.config.json` y sin `--grupos` no toca lo enlazado y avisa.
 
-Se rellena sola: al acabar, el instalador guarda los grupos elegidos (en el menú o con `--grupos`) y las aplicaciones que ya tenía el config más las de `--con-factory` / `--con-human-markdown`. Las aplicaciones solo instaladas en la máquina no se añaden, y agent-sandbox (`--con-agent-sandbox`) nunca se guarda: si estaba en el config, se avisa y se quita. No hay opción para quitar una aplicación: se quita editando el JSON a mano. Con `--no-config` y sin fichero, no se guarda nada. Si la Software Factory está pedida (config o `--con-factory`) en una máquina que no la admite (Windows o Linux que no es x86_64), se avisa, no se instala y se quita del config. `--solo-global` no lee ni escribe el config.
+Se rellena sola: al acabar, el instalador guarda los grupos elegidos (en el menú o con `--grupos`) y las aplicaciones que ya tenía el config más las de `--con-factory` / `--con-human-markdown`. Las aplicaciones solo instaladas en la máquina no se añaden, y agent-sandbox (pedido con `--con-agent-sandbox` o traído por la Software Factory) nunca se guarda: si estaba en el config, se avisa y se quita. No hay opción para quitar una aplicación: se quita editando el JSON a mano. Con `--no-config` y sin fichero, no se guarda nada. Si la Software Factory está pedida (config o `--con-factory`) en una máquina que no la admite (Windows o Linux que no es x86_64), se avisa, no se instala y se quita del config. `--solo-global` no lee ni escribe el config.
 
 ## Estructura del repositorio
 

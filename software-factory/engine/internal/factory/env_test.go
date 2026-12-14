@@ -2,7 +2,6 @@ package factory
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -21,55 +20,51 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/brain"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/claude"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 )
 
-// wiring es lo que una prueba pone en una factoría: las herramientas (run, gh, boxes), de dónde se
-// clona, el log, las opciones y la máquina (lockDir, kvm y el LookPath de run). Arma los managers
-// como main (newManagers de cmd/software-factory) y llama a New, así que una prueba que quiere otro
-// log u otras opciones las pone aquí y no cambia la factoría después.
+// wiring es lo que una prueba pone en una factoría: las herramientas (run, gh, agents), de dónde se
+// clona, el log y las opciones. Arma los managers como main (newManagers de cmd/software-factory) y
+// llama a New, así que una prueba que quiere otro log u otras opciones las pone aquí y no cambia la
+// factoría después.
 type wiring struct {
-	cfg     config.Config
-	brain   brain.Brain
-	texts   comment.Texts
-	run     proc.Runner // con lo que se lanza git y se busca lo instalado
-	gh      github.Client
-	boxes   sandboxes.Sandboxes
-	url     string // de donde se clona
-	log     *slog.Logger
-	opts    Options
-	lockDir string // los cerrojos de la máquina
-	kvm     string // el /dev/kvm de la máquina
+	cfg        config.Config
+	brain      brain.Brain
+	texts      comment.Texts
+	run        proc.Runner // con lo que se lanza git y git-manager y se busca lo instalado
+	gh         github.Client
+	agents     sandboxes.Agents
+	gitManager string // la ruta de git-manager.sh
+	url        string // de donde se clona
+	log        *slog.Logger
+	opts       Options
 }
 
 // factory devuelve la factoría de w, con los managers armados como main.
 func (w wiring) factory() *factory {
-	var retrier *infra.Retrier
-	retry := func(ctx context.Context, what string, op func(context.Context) error) error {
-		return retrier.Do(ctx, what, op)
-	}
-	boxes := sandboxes.NewManager(w.boxes, sandboxes.Prefix(config.Slug(w.cfg.Repo)), w.lockDir, w.log, retry)
-	retrier = infra.NewRetrier(w.log, w.opts.RunOnce, boxes)
+	retrier := infra.NewRetrier(w.log, w.opts.RunOnce)
 	m := Managers{
 		Infra: retrier,
-		Boxes: boxes,
+		Boxes: sandboxes.NewManager(w.agents, w.log, retrier.Do),
 		Workspace: workspace.New(w.run, workspace.Config{
-			Dir:       filepath.Join(w.cfg.Dir, "clon"),
-			URL:       w.url,
-			DevBranch: w.cfg.DevBranch,
-			Plans:     w.cfg.Plans,
-			Token:     w.cfg.Token,
-		}, w.log, retry),
-		Issues:  issues.New(w.gh, issues.Config{Repo: w.cfg.Repo, Brain: w.brain}, w.log, retry),
-		Machine: func() error { return sandboxes.CheckMachine(w.kvm, w.run.LookPath) },
+			Dir:           w.cfg.Dir,
+			URL:           w.url,
+			DevBranch:     w.cfg.DevBranch,
+			Plans:         w.cfg.Plans,
+			Token:         w.cfg.Token,
+			GitManager:    w.gitManager,
+			VerifyTimeout: w.brain.VerifyTimeout(),
+		}, w.log, retrier.Do),
+		Issues:  issues.New(w.gh, issues.Config{Repo: w.cfg.Repo, Brain: w.brain}, w.log, retrier.Do),
+		Machine: func() error { return sandboxes.CheckMachine(w.run.LookPath) },
 	}
-	opts := w.opts
-	if opts.Runner == nil {
-		opts.Runner = claude.Runner{}
-	}
-	return New(w.cfg, w.brain, m, w.texts, w.log, opts).(*factory)
+	return New(w.cfg, w.brain, m, w.texts, w.log, w.opts).(*factory)
+}
+
+// issueBranch es la rama del issue n de las pruebas, cuyo título es «un issue».
+func issueBranch(n int) string {
+	return workspace.BranchName(n, "un issue")
 }
 
 // setupGit lanza git args en dir para preparar o mirar una prueba y devuelve su salida.
@@ -100,15 +95,16 @@ func commit(t *testing.T, dir, msg string, files map[string]string) {
 }
 
 // testEnv es lo que hay en git de una prueba de factory, en t.TempDir(): origin, un bare que hace de
-// GitHub, con main (su rama por defecto) y develop, que llevan el skill do-software-factory-build; work, un clon de
-// la persona desde el que se sube a origin; y el clon del Engine, hecho con git.Clone en
-// <cfg.Dir>/clon, con develop como única rama local.
+// GitHub, con main (su rama por defecto) y develop, que llevan el skill do-software-factory-build;
+// work, un clon de la persona desde el que se sube a origin; y el clon del Engine, hecho con
+// workspace.Prepare en <cfg.Dir>/clon, con develop como única rama local.
 type testEnv struct {
 	cfg    config.Config
 	origin string
 	work   string
 	clone  string
-	repo   git.Repo
+	// gitManager es la ruta del git-manager.sh del kit.
+	gitManager string
 	// run es con lo que lanza git la factoría de la prueba (ver runner).
 	run *runner
 }
@@ -145,7 +141,6 @@ func newTestEnv(t *testing.T) *testEnv {
 			DevBranch:   "develop",
 			Wiki:        "agents_wiki",
 			Plans:       "agents_plans",
-			Network:     []string{"**"},
 			Dir:         filepath.Join(root, "factoria"),
 			Wait:        time.Minute,
 			MaxTurns:    30,
@@ -161,24 +156,40 @@ func newTestEnv(t *testing.T) *testEnv {
 	setupGit(t, root, "init", "-q", "--bare", "-b", "main", e.origin)
 	setupGit(t, root, "clone", "-q", e.origin, e.work)
 	commit(t, e.work, "inicio", map[string]string{
-		"README.md":                              "hola\n",
+		"README.md": "hola\n",
 		".claude/skills/do-software-factory-build/SKILL.md":    "---\nname: do-software-factory-build\n---\n",
 		".claude/skills/do-software-factory-build/proyecto.sh": "#!/bin/sh\n",
 	})
 	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/"+e.cfg.DevBranch)
-	repo, err := git.Clone(t.Context(), proc.New(), e.origin, e.clone, e.cfg.DevBranch, e.cfg.Token, *e.cfg.GitAuthor)
-	if err != nil {
+	e.gitManager = fakes.GitManagerPath(t)
+	log := slog.New(slog.DiscardHandler)
+	ws := workspace.New(proc.New(), workspace.Config{
+		Dir: e.cfg.Dir, URL: e.origin, DevBranch: e.cfg.DevBranch, Plans: e.cfg.Plans, Token: e.cfg.Token, GitManager: e.gitManager,
+	}, log, infra.NewRetrier(log, true).Do)
+	// Start crea la carpeta de trabajo antes de preparar el clon.
+	if err := os.MkdirAll(e.cfg.Dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	e.repo = repo
+	if err := ws.Prepare(t.Context(), *e.cfg.GitAuthor, func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
 	return e
 }
 
 // refusePushes pone en origin un hook pre-receive que rehúsa todo push con el mensaje msg, como una
-// protección de rama de GitHub: un push del Engine da *git.PushRefusedError.
+// protección de rama de GitHub.
 func (e *testEnv) refusePushes(t *testing.T, msg string) {
 	t.Helper()
 	writeHook(t, filepath.Join(e.origin, "hooks", "pre-receive"), "cat >&2 <<'EOF'\n"+msg+"\nEOF\nexit 1\n")
+}
+
+// refuseDeletes pone en origin un hook pre-receive que rehúsa borrar cualquier rama.
+func (e *testEnv) refuseDeletes(t *testing.T) {
+	t.Helper()
+	writeHook(t, filepath.Join(e.origin, "hooks", "pre-receive"), `while read -r _ sha _; do
+	case $sha in *[!0]*) ;; *) echo 'no se borra' >&2; exit 1 ;; esac
+done
+`)
 }
 
 // writeHook escribe en path un hook de git, ejecutable, que hace script con sh.
@@ -213,13 +224,9 @@ func javaAngular(t *testing.T) brain.Brain {
 func TestRefusePushes(t *testing.T) {
 	env := newTestEnv(t)
 	env.refusePushes(t, "rama protegida")
-	err := env.repo.Push(t.Context(), "HEAD", "issue-1")
-	refused, ok := errors.AsType[*git.PushRefusedError](err)
-	if !ok {
-		t.Fatalf("Push = %v; quiere *git.PushRefusedError", err)
-	}
-	if !strings.Contains(refused.Msg, "rama protegida") {
-		t.Errorf("Msg = %q; quiere el mensaje del hook", refused.Msg)
+	_, err := fakes.RunGit(t.Context(), env.work, "push", "-q", "origin", "HEAD:refs/heads/otra")
+	if err == nil || !strings.Contains(err.Error(), "rama protegida") {
+		t.Errorf("push = %v; quiere el rechazo con el mensaje del hook", err)
 	}
 }
 

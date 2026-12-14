@@ -11,8 +11,8 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 )
 
-// gitEnv es el entorno de git de las pruebas fuera de git.Repo: el de git.Repo sin el token
-// (ADR-02 de agents_wiki/software-factory/integraciones/git/ADR.md), con la identidad que el Engine pone dentro de los sandboxes.
+// gitEnv es el entorno de git de las pruebas: el de git.Local sin el token
+// (ADR-02 de agents_wiki/software-factory/integraciones/git/ADR.md), con la identidad de un agente.
 var gitEnv = []string{
 	"LC_ALL=C",
 	"GIT_CONFIG_GLOBAL=/dev/null",
@@ -41,7 +41,7 @@ func RunGit(ctx context.Context, dir string, args ...string) (string, error) {
 	return strings.TrimSuffix(string(res.Stdout), "\n"), nil
 }
 
-// AgentCommit hace como el agente, en el clon dir del sandbox, un commit msg que crea o cambia file
+// AgentCommit hace como el agente, en el worktree dir, un commit msg que crea o cambia file
 // (con sus carpetas), y devuelve su SHA.
 func AgentCommit(ctx context.Context, t *testing.T, dir, msg, file string) string {
 	t.Helper()
@@ -62,10 +62,4 @@ func AgentCommit(ctx context.Context, t *testing.T, dir, msg, file string) strin
 		t.Fatal(err)
 	}
 	return head
-}
-
-// ClaudeOutput es el stdout de claude -p --output-format json de una sesión que acaba bien con el
-// resultado structured, un objeto JSON: lo que escribe el «agente» de una prueba.
-func ClaudeOutput(structured string) string {
-	return `{"type":"result","subtype":"success","is_error":false,"result":"hecho","structured_output":` + structured + `}`
 }

@@ -3,6 +3,7 @@ package comment
 import (
 	"embed"
 	"fmt"
+	"strconv"
 	"strings"
 	"text/template"
 )
@@ -36,7 +37,7 @@ var _ Texts = (*texts)(nil)
 // New compila las plantillas de templates/. Un error aquí es de una plantilla y es fatal al
 // arrancar.
 func New() (Texts, error) {
-	funcs := template.FuncMap{"short": short, "fence": fenceFor}
+	funcs := template.FuncMap{"short": short, "fence": fenceFor, "branch": branchName}
 	t, err := template.New("").Funcs(funcs).ParseFS(templateFiles, "templates/*.md.tmpl")
 	if err != nil {
 		return nil, fmt.Errorf("plantillas de los comentarios: %w", err)
@@ -61,6 +62,15 @@ func short(sha string) string {
 		return sha[:7]
 	}
 	return sha
+}
+
+// branchName es el nombre con el que un comentario nombra la rama del issue: branch, saneada, o, sin
+// ella (factory no sabe cuál es: el issue no tiene ninguna o tiene varias), issue_<N>_*.
+func branchName(branch string, issue int) string {
+	if branch == "" {
+		return "issue_" + strconv.Itoa(issue) + "_*"
+	}
+	return line(branch)
 }
 
 // line sanea un texto ajeno que va en un sitio de una sola línea (título, casilla, elemento de

@@ -35,7 +35,7 @@ const (
 type Marker struct {
 	Kind  RoundKind
 	Issue int
-	// SHA es el commit completo de issue-N ya subido al abrir la ronda.
+	// SHA es el commit completo de la rama del issue ya subido al abrir la ronda.
 	SHA string
 	// DevSHA es el commit completo de la rama de desarrollo que se quería traer. Solo en
 	// RoundConflicts.

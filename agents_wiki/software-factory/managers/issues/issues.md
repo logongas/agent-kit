@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al tocar lo que la fábrica hace con el issue en GitHub, en managers/issues (los estados del tablero y su issue status, la tarjeta sin columna en SyncBoard, statusFor solo con columnas conocidas, Move que devuelve la tarjeta, CloseCut que salta el issue con un *infra.Failure, todo comentario por Publish después del push y su deduplicación con ClockSkew, commits de un comentario del más antiguo al más nuevo, la etiqueta y las rondas)
+description: Qué hay que respetar al tocar lo que la fábrica hace con el issue en GitHub, en managers/issues (los estados del tablero y su issue status, la tarjeta sin columna en SyncBoard, statusFor solo con columnas conocidas, Move por número de issue, el cuerpo que OpenIssues no trae, CloseCut que salta el issue con un *infra.Failure, todo comentario por Publish después del push y su deduplicación con ClockSkew, commits de un comentario del más antiguo al más nuevo, la etiqueta y las rondas)
 ---
 
 # El manager issues
@@ -9,7 +9,7 @@ description: Qué hay que respetar al tocar lo que la fábrica hace con el issue
 comentarios que publica, el movimiento de la tarjeta, la etiqueta «agente trabajando», las rondas y
 el cierre del issue. Es el `Manager` de
 [`/software-factory/engine/internal/managers/issues/`](/software-factory/engine/internal/managers/issues/doc.go),
-sobre `github.Client` (el tablero y el cliente de GitHub están en
+sobre `github.Client`, el adaptador de las órdenes `github-issue.sh` y `github-kanban.sh` (ver
 [github](/agents_wiki/software-factory/integraciones/github/github.md)); recibe números de issue y
 valores y no sabe nada de la vuelta:
 
@@ -30,9 +30,10 @@ valores y no sabe nada de la vuelta:
   (ADR-06 de [`comun/ADR.md`](../../comun/ADR.md)). Son los mismos tipos y errores. Un tipo o un error nuevo
   de `github` que `factory` necesite lleva su alias aquí.
 - [`read.go`](/software-factory/engine/internal/managers/issues/read.go) y
-  [`account.go`](/software-factory/engine/internal/managers/issues/account.go): lecturas de issues,
-  de la rama y de ediciones (`OpenIssues`, `Issue`, `IssueBranchExists`, `Editors`), la cuenta del
-  token (`ReadAccount`, `SetAccount`) y los permisos (`CanWrite`).
+  [`account.go`](/software-factory/engine/internal/managers/issues/account.go): lecturas de issues
+  y de ediciones (`OpenIssues`, `Issue`, `Editors`), la cuenta del token (`ReadAccount`,
+  `SetAccount`) y los permisos (`CanWrite`). Las ramas no son de este manager (ADR-06 de
+  [`integraciones/github/ADR.md`](../../integraciones/github/ADR.md)).
 
 Lo que repite por la infraestructura lo repite con la función `Retry` que le da `main`. Cómo usa la
 vuelta lo que aquí se cuenta está en el [tema del bucle](/agents_wiki/software-factory/factory/bucle/TEMA.md);
@@ -41,13 +42,13 @@ tema).
 
 ## Reglas al tocar el tablero
 
-- **Una tarjeta sin columna se trata en `SyncBoard` como un issue sin tarjeta, salvo el
-  `AddCard`**: `SetColumn(Backlog)` y después su issue status Backlog (ADR-01 de
-  [ADR.md](ADR.md)). En la vuelta en que se ve, `pick` la salta y la apunta en `skip`, porque lee
-  las mismas tarjetas.
+- **Un issue sin tarjeta y una tarjeta sin columna se tratan igual en `SyncBoard`**: se mueven a
+  Backlog, que añade la tarjeta si falta, y después se les pone su issue status Backlog (ADR-01 de
+  [ADR.md](ADR.md)). En la vuelta en que se ve, `pick` lo salta, porque lee las mismas tarjetas.
 - **El manager habla de estados, no de columnas de GitHub**: el título del proyecto es el nombre del
   repositorio y la vista `Kanban` (`boardView`), que `EnsureBoard` de `github.Client` recibe por
-  parámetro; las columnas salen de `columns(b)`, en su orden y con sus colores.
+  parámetro; las columnas salen de `columns(b)`, en su orden y con sus colores, que `EnsureBoard`
+  repone si alguien los ha cambiado.
 - **`statusFor` solo recibe columnas de `columns`**: toda columna que no es de la fábrica la toma
   por una fase y da «In progress» (ADR-02). Quien la llame con una columna leída del tablero la
   filtra antes, con `isPhase` (`brain.IsPhase`) o dejando que `pick` la descarte.
@@ -60,12 +61,11 @@ tema).
 - **La deduplicación de `Publish` compara el texto normalizado y usa el margen `ClockSkew`**, que
   tiene que seguir siendo menor que `readDelay` de `factory` (ADR-05): si no, un `### Fase` igual de
   la vuelta anterior contaría como ya publicado y se perdería.
-- **Todo movimiento de la tarjeta del issue pasa por `Move`** (ADR-04): devuelve la tarjeta que le
-  queda al issue, que la vuelta guarda para el movimiento siguiente (`t.item`), y devuelve `""` si
-  `SetColumn` falla, para que el intento siguiente pida otra vez la tarjeta a `AddCard` si el
-  tablero se ha rehecho durante la vuelta. Un `SetColumn` suelto con la tarjeta vieja esperaría para
-  siempre con el proyecto borrado. Si el issue status no se puede poner, se apunta y se sigue: manda
-  la columna.
+- **Todo movimiento de la tarjeta del issue pasa por `Move`** (ADR-04): recibe el número del issue y
+  la columna, y ni el manager ni la vuelta guardan el id de la tarjeta. Si el issue status no se
+  puede poner, se apunta y se sigue: manda la columna.
+- **`OpenIssues` no trae el cuerpo de los issues**: quien lo necesite lo lee con `Issue` (ADR-17 de
+  [`integraciones/github/ADR.md`](../../integraciones/github/ADR.md)).
 - **En un comentario, los commits van del más antiguo al más nuevo** (`commentCommits` de
   [`session.go`](/software-factory/engine/internal/factory/session.go)), como `git log --reverse`
   en bash y como en los goldens de `comment`; `land` los da del más nuevo al más antiguo, así que
@@ -74,9 +74,9 @@ tema).
 ## Reglas al tocar el cierre del issue
 
 - **`CloseCut` salta el issue con un `*infra.Failure`** y lo apunta como WARN (ADR-03); la
-  infraestructura, `infra.ErrWouldWait` y la parada siguen subiendo. Igual hace `cleanedBox` con un
-  sandbox que no se deja borrar (ADR-07 de `managers/sandboxes/ADR.md`, ver
-  [`sandboxes`](/agents_wiki/software-factory/managers/sandboxes/sandboxes.md)). Son las únicas excepciones a «antes
+  infraestructura, `infra.ErrWouldWait` y la parada siguen subiendo. Igual hace `removeClosedWorktrees` de
+  `factory` con el worktree de un issue cerrado que no se deja borrar (ver el
+  [tema del bucle](../../factory/bucle/TEMA.md)). Son las únicas excepciones a «antes
   de elegir, un error del issue espera como infraestructura».
 - **`Close` es lo último del cierre y del descarte**: así una caída deja el issue abierto, y lo
   termina la vuelta siguiente o, ya en Hecho, `CloseCut`.

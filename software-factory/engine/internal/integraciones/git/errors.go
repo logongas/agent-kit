@@ -21,27 +21,11 @@ func (e *RemoteError) Unwrap() error { return e.Err }
 
 // ErrLimit es una orden git que ha pasado su límite: es infraestructura
 // (un límite de una orden corta), también en las órdenes que hablan con el
-// remoto. No es *RemoteError: un merge local colgado no es un fallo de la red ni del token.
+// remoto. No es *RemoteError: una orden local colgada no es un fallo de la red ni del token.
 var ErrLimit = errors.New("pasó el límite")
 
-// ErrRejected es un push que no es de avance rápido: alguien ha subido antes a esa rama. Quien
-// llama decide si vuelve a intentarlo desde el principio.
-var ErrRejected = errors.New("push rechazado")
-
-// ErrEmptySquash es un SquashCommit sin nada que fusionar: factory mira si es un cierre cortado.
-var ErrEmptySquash = errors.New("nada que fusionar")
-
-// PushRefusedError es un push que GitHub rehúsa por algo que no es el avance rápido: una
-// protección de rama, un hook pre-receive o un cambio en .github/workflows/ sin el scope workflow.
-// Repetirlo no lo arregla.
-type PushRefusedError struct {
-	Branch string
-	Msg    string // el mensaje de GitHub: las líneas remote: y el motivo del rechazo
-}
-
-func (e *PushRefusedError) Error() string {
-	return "GitHub rechaza el push a " + e.Branch + ": " + e.Msg
-}
+// ErrSeveralBranches es un issue con más de una rama issue_<n>_* en origin: el Engine no elige.
+var ErrSeveralBranches = errors.New("varias ramas del issue")
 
 // cmdError da contexto al error de la orden cmd. El límite vencido se mira antes que nada: la
 // salida de una orden cortada a medias no dice nada fiable. Si la orden habla con el remoto
@@ -87,8 +71,7 @@ func isExitError(err error) bool {
 
 // isExit1 dice si err es una orden git que ha acabado con 1: en las que no cambian nada, es la
 // respuesta «no» (merge-base --is-ancestor, rev-parse --verify --quiet, diff --quiet,
-// symbolic-ref --quiet) o el conflicto
-// (merge-tree).
+// symbolic-ref --quiet).
 func isExit1(err error) bool {
 	var exitErr *proc.ExitError
 	return errors.As(err, &exitErr) && exitErr.Code == 1

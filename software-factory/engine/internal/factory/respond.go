@@ -25,7 +25,7 @@ type round struct {
 	// hasta el final. Las rondas fallos que abren las vueltas que no consiguen terminar un cierre
 	// cortado no lo tapan.
 	cut       issues.Round
-	head      string          // origin/issue-N en el clon, u origin/<rama> en fallos sin issue-N; "" sin issue-N
+	head      string          // el de issueHead: el de la rama del issue, o el de desarrollo en fallos sin ella; "" sin ella
 	descends  bool            // head desciende del SHA de la marca; solo donde lo mira roundProblem
 	badEditor string          // el primer editor del comentario de la ronda sin permiso de escritura
 	replies   []agent.Comment // los comentarios posteriores de cuentas con permiso que no son de la fábrica
@@ -35,37 +35,44 @@ type round struct {
 type next int
 
 const (
-	nextPending  next = iota // a Pendiente; el sandbox se queda para las vueltas siguientes
-	nextHuman                // a Humano con la misma ronda, y se borra el sandbox
+	nextPending  next = iota // a Pendiente
+	nextHuman                // a Humano con la misma ronda
 	nextClose                // cierre con fusión
 	nextDiscard              // descarte, cerrar sin fusionar
 	nextNoSchema             // la respuesta no cabe en la ronda: fallo de esquema
 )
 
 // respond es la vuelta de respuesta de un issue en Respondido: lee la ronda y, si vale, aplica lo
-// que ha respondido la persona. No trae la rama de desarrollo ni crea issue-N: si no existe, la
-// ronda no cuadra. Devuelve cómo acaba, y la línea final la escribe recordTurn; una respuesta que
-// no se recoge acaba bien, porque no es un fallo de la fábrica.
+// que ha respondido la persona. No trae la rama de desarrollo ni crea la rama del issue: si no
+// existe, la ronda no cuadra. Devuelve cómo acaba, y la línea final la escribe recordTurn; una
+// respuesta que no se recoge acaba bien, porque no es un fallo de la fábrica.
 func (f *factory) respond(ctx context.Context, t *turnCtx) error {
-	// Primero GitHub y después el Fetch, como en ensureIssueBranch: así el clon tiene siempre la rama
-	// que GitHub ha dicho que existe, aunque alguien la cree entre las dos llamadas.
-	exists, err := f.issueExists(ctx, t.issue.Number)
-	if err != nil {
-		return err
-	}
+	n := t.issue.Number
 	if err := f.ws.Fetch(ctx); err != nil {
 		return err
 	}
-	// Sin issue-N no hay carpeta: la ronda no cuadra. El fallo de varias carpetas de planes se aplaza
-	// hasta leer la ronda: una ronda fallos se aplica sin carpeta, y es así como la persona sale de
-	// ese mismo fallo. Cualquier otro error de la carpeta falla ya.
-	var folderFail *infra.Failure
-	if exists {
-		if err := f.findFolder(ctx, t); err != nil && !errors.As(err, &folderFail) {
+	// La persona ha podido subir a la rama del issue: el worktree, si lo hay, se pone al día antes de
+	// leer nada de él.
+	switch _, err := f.ws.Worktree(ctx, n); {
+	case err == nil:
+		if err := f.pullWorktree(ctx, n); err != nil {
 			return err
 		}
+	case !errors.Is(err, workspace.ErrNotFound):
+		return err
 	}
-	r, err := f.readRound(ctx, t, exists)
+	// Sin la rama del issue no hay carpeta: la ronda no cuadra. El fallo de varias ramas o de varias
+	// carpetas de planes se aplaza hasta leer la ronda: una ronda fallos se aplica sin carpeta, y es
+	// así como la persona sale de ese mismo fallo. Cualquier otro error falla ya.
+	var folderFail *infra.Failure
+	branch, exists, err := f.issueExists(ctx, t)
+	if err == nil && exists {
+		err = f.findFolder(ctx, t)
+	}
+	if err != nil && !errors.As(err, &folderFail) {
+		return err
+	}
+	r, err := f.readRound(ctx, t, branch, exists)
 	if err != nil {
 		return err
 	}
@@ -76,12 +83,12 @@ func (f *factory) respond(ctx context.Context, t *turnCtx) error {
 		t.log.Info("la ronda fallos se aplica sin carpeta del issue", "motivo", folderFail.Reason)
 		t.folderFail = folderFail
 	}
-	// Antes que nada más, el cierre o el descarte cortado, sin agente ni respuestas: issue-N puede
-	// estar ya borrada.
-	if cut, err := f.resumeCut(ctx, t, r.cut, exists); err != nil || cut {
+	// Antes que nada más, el cierre o el descarte cortado, sin agente ni respuestas: la rama del
+	// issue puede estar ya borrada.
+	if cut, err := f.resumeCut(ctx, t, r.cut, branch, exists); err != nil || cut {
 		return err
 	}
-	if problem := roundProblem(r.Round, t.issue.Number, r.head, r.descends, r.badEditor); problem != "" {
+	if problem := roundProblem(r.Round, n, branch, r.head, r.descends, r.badEditor); problem != "" {
 		return f.notCollected(ctx, t, problem)
 	}
 	t.roundURL = r.Comment.URL
@@ -96,11 +103,10 @@ func (f *factory) respond(ctx context.Context, t *turnCtx) error {
 
 // resumeCut termina el cierre o el descarte que se cortó tras la ronda r, sin agente ni respuestas,
 // y dice si lo era: después de la ronda ya hay «Cerrado» o «Cerrado sin fusionar» de un cierre que
-// no terminó (closedLater), o es una ronda cerrar cuya fusión ya está subida (pushedClose). exists
-// dice si existe issue-N: sin ella no hay fusión que comprobar ni rama que borrar. Tras «Cerrado»,
-// el SHA comprobado de issue-N sale de comprobar otra vez la fusión: si ya no cuadra, alguien ha
-// subido a issue-N después, y la rama se conserva.
-func (f *factory) resumeCut(ctx context.Context, t *turnCtx, r issues.Round, exists bool) (bool, error) {
+// no terminó (closedLater), o es una ronda cerrar cuya fusión ya está subida (pushedClose). La
+// fábrica publica los dos comentarios con el worktree y las ramas ya recogidos, así que tras ellos
+// solo falta el issue. branch y exists son los de issueExists.
+func (f *factory) resumeCut(ctx context.Context, t *turnCtx, r issues.Round, branch string, exists bool) (bool, error) {
 	if r.Closed != "" {
 		lines, err := t.tel.Lines()
 		if err != nil {
@@ -111,27 +117,69 @@ func (f *factory) resumeCut(ctx context.Context, t *turnCtx, r issues.Round, exi
 			t.log.Info("el cierre de después de la ronda terminó: el issue se ha reabierto", "comentario", r.Closed)
 			return false, nil
 		}
-	}
-	if r.Closed == issues.ClosedUnmerged {
-		t.log.Info("descarte cortado: se termina")
-		return true, f.closeOut(ctx, t, issues.CloseNotPlanned)
-	}
-	var squash, checked string
-	if exists && r.Valid && r.Marker.Kind == comment.RoundClose && r.Marker.Issue == t.issue.Number {
-		var err error
-		if squash, checked, err = f.pushedClose(ctx, t, r.Marker.SHA); err != nil {
-			return false, err
+		reason := issues.CloseCompleted
+		if r.Closed == issues.ClosedUnmerged {
+			reason = issues.CloseNotPlanned
 		}
+		t.log.Info("cierre cortado después de su comentario: se termina", "comentario", r.Closed)
+		return true, f.closeOut(ctx, t, reason)
 	}
+	if !r.Valid || r.Marker.Kind != comment.RoundClose || r.Marker.Issue != t.issue.Number {
+		return false, nil
+	}
+	feat, err := f.pushedClose(ctx, t, r.Marker.SHA)
+	if err != nil || feat == "" {
+		return false, err
+	}
+	// Sin carpeta no se puede repetir close, y «Reintentar» llevaría a Pendiente un issue ya
+	// fusionado.
+	if t.folderFail != nil {
+		return false, t.folderFail
+	}
+	return f.finishPushed(ctx, t, feat, branch, exists)
+}
+
+// noPublish es la verificación del close que solo termina un cierre ya subido: con el squash
+// publicado, git-manager no la lanza y solo recoge; si no lo está, falla y no sube nada.
+func noPublish() string { return "false" }
+
+// finishPushed termina el cierre cuya fusión, feat, ya está en la rama de desarrollo y que se cortó
+// antes de «Cerrado», y dice si lo era. close se puede repetir: con su squash publicado solo recoge
+// el worktree y las ramas, sin tocar la de origin si alguien ha subido a ella después. Sin la rama en
+// GitHub (exists) no hay nada con lo que comparar la fusión: close la borra después de subirla.
+func (f *factory) finishPushed(ctx context.Context, t *turnCtx, feat, branch string, exists bool) (bool, error) {
+	n := t.issue.Number
+	if !exists {
+		t.log.Info("cierre cortado después del push: se termina", "fusión", feat)
+		return true, f.finishMerged(ctx, t, feat, branch)
+	}
+	// close necesita el worktree o la rama local.
+	if _, err := f.ws.Start(ctx, n, t.issue.Title); err != nil {
+		return false, err
+	}
+	closed, err := f.ws.Close(ctx, n, closeMessage(t), f.closeFiles(t), noPublish, nil)
 	switch {
-	case r.Closed == issues.ClosedMerged:
-		t.log.Info("cierre cortado después de «Cerrado»: se termina")
-		return true, f.finishClose(ctx, t, "", checked)
-	case squash != "":
-		t.log.Info("cierre cortado después del push: se termina", "fusión", squash)
-		return true, f.finishClose(ctx, t, squash, checked)
+	case errors.Is(err, workspace.ErrBaseOutside), errors.Is(err, workspace.ErrVerifyFailed):
+		// feat no es la fusión de la rama como está ahora: no era un cierre cortado.
+		return false, nil
+	case errors.Is(err, workspace.ErrNothingToMerge):
+		// Todo lo de la rama está ya en la de desarrollo: la fusión es feat, aunque no sea de close.
+		t.log.Info("la rama del issue ya está entera en la de desarrollo: se termina el cierre", "fusión", feat)
+		return true, f.finishMerged(ctx, t, feat, branch)
+	case err != nil:
+		return false, pushFailure(err)
 	}
-	return false, nil
+	t.log.Info("cierre cortado después del push: se termina", "fusión", closed.Squash)
+	return true, f.finishClose(ctx, t, closed)
+}
+
+// finishMerged termina el cierre de un issue sin nada que fusionar, con feat como su fusión: borra lo
+// que quede de su worktree y sus ramas, que close no recoge, y acaba como el cierre.
+func (f *factory) finishMerged(ctx context.Context, t *turnCtx, feat, branch string) error {
+	if _, err := f.ws.Remove(ctx, t.issue.Number, false); err != nil {
+		return err
+	}
+	return f.finishClose(ctx, t, workspace.Closed{Squash: feat, Rama: branch})
 }
 
 // closedLater dice si en lines, la telemetría del issue, hay una vuelta de respuesta acabada en
@@ -150,79 +198,36 @@ func closedLater(lines []telemetry.Line, at time.Time) bool {
 	})
 }
 
-// pushedClose mira, en el clon ya traído y con issue-N, si la fusión de la ronda cerrar del commit
-// roundSHA ya está en origin/<rama>: hay un feat(#N) en Log(roundSHA..origin/<rama>), que así es
-// posterior a la ronda y no el de un cierre anterior de un issue reabierto, y origin/issue-N es
-// igual, sin contar la copia de la telemetría del squash, que uno de ellos o que origin/<rama>. Lo
-// primero lo ve aunque la rama de desarrollo haya avanzado después, y aunque después haya otro
-// feat(#N) hecho a mano; lo segundo, aunque la persona haya llevado a la rama de desarrollo lo que
-// subió a issue-N después del squash. Si está, devuelve el commit de la fusión y el SHA de
-// origin/issue-N comprobado; si no, los dos vacíos. Un commit de ronda que el clon no tiene no
-// tiene nada posterior (ADR-06 de agents_wiki/software-factory/managers/workspace/ADR.md).
-func (f *factory) pushedClose(ctx context.Context, t *turnCtx, roundSHA string) (squash, checked string, err error) {
+// pushedClose mira, en el clon ya traído, si la fusión de la ronda cerrar del commit roundSHA puede
+// estar ya en origin/<rama>: devuelve el feat(#N) más nuevo de roundSHA..origin/<rama>, que así es
+// posterior a la ronda y no el de un cierre anterior de un issue reabierto, o "" si no hay ninguno.
+// Un commit de ronda que el clon no tiene no tiene nada posterior (ADR-06 de
+// agents_wiki/software-factory/managers/workspace/ADR.md).
+func (f *factory) pushedClose(ctx context.Context, t *turnCtx, roundSHA string) (string, error) {
 	known, err := f.ws.HasCommit(ctx, roundSHA)
 	if err != nil {
-		return "", "", fmt.Errorf("mirar si el clon tiene el commit de la ronda: %w", err)
+		return "", fmt.Errorf("mirar si el clon tiene el commit de la ronda: %w", err)
 	}
 	if !known {
-		return "", "", nil
+		return "", nil
 	}
-	n := t.issue.Number
-	dev, issue := "refs/remotes/origin/"+f.cfg.DevBranch, "refs/remotes/origin/"+workspace.IssueBranch(n)
-	devLog, err := f.ws.Log(ctx, roundSHA+".."+dev)
+	devLog, err := f.ws.Log(ctx, roundSHA+"..refs/remotes/origin/"+f.cfg.DevBranch)
 	if err != nil {
-		return "", "", fmt.Errorf("leer los commits de la rama de desarrollo desde la ronda: %w", err)
+		return "", fmt.Errorf("leer los commits de la rama de desarrollo desde la ronda: %w", err)
 	}
-	feats := closeCommits(devLog, n)
-	if len(feats) == 0 {
-		return "", "", nil
-	}
-	// Sin carpeta no se sabe qué copia de la telemetría ignorar, y un cierre subido podría pasar por
-	// no subido: «Reintentar» llevaría a Pendiente un issue ya fusionado.
-	if t.folderFail != nil {
-		return "", "", t.folderFail
-	}
-	revs := slices.Clone(feats)
-	if devLog[0].SHA != feats[0] {
-		revs = append(revs, dev)
-	}
-	for _, rev := range revs {
-		diff, err := f.ws.ChangedFiles(ctx, rev, issue)
-		if err != nil {
-			return "", "", fmt.Errorf("comparar %s con %s: %w", rev, workspace.IssueBranch(n), err)
-		}
-		if len(mergeDiff(diff, telemetryCopy(t.folder))) > 0 {
-			continue
-		}
-		if checked, err = f.ws.RevParse(ctx, issue); err != nil {
-			return "", "", fmt.Errorf("leer origin/%s: %w", workspace.IssueBranch(n), err)
-		}
-		// Con la rama de desarrollo igual que issue-N, la fusión que anuncia «Cerrado» es el feat(#N)
-		// más nuevo.
-		if rev == dev {
-			rev = feats[0]
-		}
-		return rev, checked, nil
-	}
-	return "", "", nil
-}
-
-// closeCommits son los SHA de los feat(#n) de devLog, del más nuevo al más viejo, como devLog.
-func closeCommits(devLog []workspace.Commit, n int) []string {
-	var shas []string
 	for _, c := range devLog {
-		if featIssue(c.Subject) == n {
-			shas = append(shas, c.SHA)
+		if featIssue(c.Subject) == t.issue.Number {
+			return c.SHA, nil
 		}
 	}
-	return shas
+	return "", nil
 }
 
-// readRound lee la última ronda del issue de la vuelta; exists dice si issue-N existe. Solo con una
-// ronda de este issue que se entiende y sigue abierta lee además las ediciones de su comentario,
-// issue-N y los comentarios posteriores: sin ella roundProblem ya tiene el motivo, y un cierre o
-// descarte cortado se termina sin leer las respuestas.
-func (f *factory) readRound(ctx context.Context, t *turnCtx, exists bool) (round, error) {
+// readRound lee la última ronda del issue de la vuelta; branch y exists son los de issueExists. Solo
+// con una ronda de este issue que se entiende y sigue abierta lee además las ediciones de su
+// comentario, la rama del issue y los comentarios posteriores: sin ella roundProblem ya tiene el
+// motivo, y un cierre o descarte cortado se termina sin leer las respuestas.
+func (f *factory) readRound(ctx context.Context, t *turnCtx, branch string, exists bool) (round, error) {
 	comments, err := f.issues.Comments(ctx, t.issue.Number)
 	if err != nil {
 		return round{}, err
@@ -238,7 +243,7 @@ func (f *factory) readRound(ctx context.Context, t *turnCtx, exists bool) (round
 	if r.badEditor, err = f.badEditor(ctx, t, r.Comment.NodeID); err != nil {
 		return round{}, err
 	}
-	if r.head, r.descends, err = f.issueHead(ctx, t.issue.Number, r.Marker, exists); err != nil {
+	if r.head, r.descends, err = f.issueHead(ctx, t.issue.Number, r.Marker, branch, exists); err != nil {
 		return round{}, err
 	}
 	after := slices.IndexFunc(comments, func(c issues.Comment) bool { return c.ID == r.Comment.ID })
@@ -247,11 +252,12 @@ func (f *factory) readRound(ctx context.Context, t *turnCtx, exists bool) (round
 }
 
 // roundProblem dice por qué no se puede recoger la ronda r del issue issue, con el motivo de
-// «Respuesta no recogida», o "" si se puede. head es el de issueHead, descends si desciende del SHA
-// de la marca y badEditor, el primer editor del comentario sin permiso. closed no es un problema:
-// respond lo mira antes. Sin issue-N (head vacío) la ronda no cuadra, y el motivo es el de un SHA
-// del que ya no parte: no hay rama en la que esté. conflictos no mira el SHA de issue-N.
-func roundProblem(r issues.Round, issue int, head string, descends bool, badEditor string) string {
+// «Respuesta no recogida», o "" si se puede. branch es la rama del issue, head el de issueHead,
+// descends si desciende del SHA de la marca y badEditor, el primer editor del comentario sin permiso.
+// closed no es un problema: respond lo mira antes. Sin la rama del issue (head vacío) la ronda no
+// cuadra, y el motivo es el de un SHA del que ya no parte: no hay rama en la que esté. conflictos no
+// mira el SHA de la rama.
+func roundProblem(r issues.Round, issue int, branch, head string, descends bool, badEditor string) string {
 	m := r.Marker
 	switch {
 	case r.Comment == nil:
@@ -265,7 +271,7 @@ func roundProblem(r issues.Round, issue int, head string, descends bool, badEdit
 	case badEditor != "":
 		return "el comentario de la ronda lo ha editado @" + badEditor + ", que no tiene permiso de escritura"
 	}
-	branch := "`" + workspace.IssueBranch(issue) + "`"
+	branch = "`" + branch + "`"
 	switch {
 	case head == "",
 		(m.Kind == comment.RoundClose || m.Kind == comment.RoundFailures) && head != m.SHA && !descends:
@@ -293,31 +299,39 @@ func (f *factory) badEditor(ctx context.Context, t *turnCtx, nodeID string) (str
 	return "", nil
 }
 
-// issueExists dice si issue-n existe en GitHub. Se pregunta a GitHub, como al crearla, y no se toma
-// por inexistente un error del clon, que es un fallo o infraestructura y nunca una «Respuesta no
-// recogida».
-func (f *factory) issueExists(ctx context.Context, n int) (bool, error) {
-	return f.issues.IssueBranchExists(ctx, n)
+// issueExists dice si la rama del issue de la vuelta está en GitHub según el último Fetch: nunca se
+// toma un error del clon por «no existe». branch es su nombre o, sin ninguna, el que se le daría.
+// Branch da también la rama del worktree aunque la hayan borrado en GitHub, así que se mira además
+// origin/<rama>.
+func (f *factory) issueExists(ctx context.Context, t *turnCtx) (branch string, exists bool, err error) {
+	branch = workspace.BranchName(t.issue.Number, t.issue.Title)
+	found, err := f.ws.Branch(ctx, t.issue.Number)
+	if err != nil || found == "" {
+		return branch, false, err
+	}
+	exists, err = f.ws.HasCommit(ctx, "refs/remotes/origin/"+found)
+	return found, exists, err
 }
 
-// issueHead es el HEAD de origin/issue-n en el clon ya traído, o "" si no existe (exists): la
-// vuelta de respuesta no la crea. La excepción es la ronda fallos, que sin issue-N se abre sobre
-// origin/<rama>, desde donde la vuelta normal siguiente la vuelve a crear: su HEAD es entonces el
-// de origin/<rama>. descends, si desciende del SHA de la marca m, solo se mira donde lo usa
-// roundProblem, en cerrar y fallos con otro HEAD. Un SHA que el clon no tiene (la persona ha
-// reescrito la rama y el clon es nuevo) no desciende: con el clon ya traído no está en la historia
-// de origin/issue-N, e IsAncestor daría error y no false, así que la ronda acabaría en fallos en
-// vez de no recogerse.
-func (f *factory) issueHead(ctx context.Context, n int, m comment.Marker, exists bool) (head string, descends bool, err error) {
-	branch := workspace.IssueBranch(n)
+// issueHead es el HEAD de la rama branch del issue n, el de su worktree o, sin él, el de
+// origin/<branch>; "" si la rama no existe (exists): la vuelta de respuesta no la crea. La excepción
+// es la ronda fallos, que sin la rama se abre sobre origin/<rama de desarrollo>, desde donde la
+// vuelta normal siguiente la vuelve a crear: su HEAD es entonces ese. descends, si desciende del SHA
+// de la marca m, solo se mira donde lo usa roundProblem, en cerrar y fallos con otro HEAD. Un SHA que
+// el clon no tiene (la persona ha reescrito la rama y el clon es nuevo) no desciende: con el clon ya
+// traído no está en la historia de la rama, e IsAncestor daría error y no false, así que la ronda
+// acabaría en fallos en vez de no recogerse.
+func (f *factory) issueHead(ctx context.Context, n int, m comment.Marker, branch string, exists bool) (head string, descends bool, err error) {
 	switch {
-	case !exists && m.Kind == comment.RoundFailures:
-		branch = f.cfg.DevBranch
-	case !exists:
+	case exists:
+		head, err = f.branchHead(ctx, n, branch)
+	case m.Kind == comment.RoundFailures:
+		head, err = f.ws.RevParse(ctx, "refs/remotes/origin/"+f.cfg.DevBranch)
+	default:
 		return "", false, nil
 	}
-	if head, err = f.ws.RevParse(ctx, "refs/remotes/origin/"+branch); err != nil {
-		return "", false, fmt.Errorf("leer origin/%s: %w", branch, err)
+	if err != nil {
+		return "", false, fmt.Errorf("leer el HEAD de la rama del issue: %w", err)
 	}
 	if head == m.SHA || m.Kind != comment.RoundClose && m.Kind != comment.RoundFailures {
 		return head, false, nil
@@ -326,6 +340,18 @@ func (f *factory) issueHead(ctx context.Context, n int, m comment.Marker, exists
 		return "", false, err
 	}
 	return head, descends, nil
+}
+
+// branchHead es el HEAD del worktree del issue n o, sin él, el de origin/<branch>.
+func (f *factory) branchHead(ctx context.Context, n int, branch string) (string, error) {
+	wt, err := f.ws.Worktree(ctx, n)
+	if errors.Is(err, workspace.ErrNotFound) {
+		return f.ws.RevParse(ctx, "refs/remotes/origin/"+branch)
+	}
+	if err != nil {
+		return "", err
+	}
+	return wt.RevParse(ctx, "HEAD")
 }
 
 // replies son los comentarios de after, los posteriores a la ronda, que puede leer el agente: los
@@ -368,34 +394,22 @@ func (f *factory) notCollected(ctx context.Context, t *turnCtx, reason string) e
 	return f.move(ctx, t, colHuman)
 }
 
-// answer aplica con respuestas-dudas o respuestas-cerrar la respuesta a la ronda r, en un sandbox
-// nuevo: el de antes se borró al abrir la ronda. El sandbox solo
-// se queda con Pendiente; con Humano o Cerrar se borra siempre, también si falla el comentario o el
-// movimiento. Con Cerrar lo borran el cierre o el descarte, en el orden que les toca. Si la sesión
-// falla o se queda sin cuota, también se borra y el issue se queda en Respondido sin comentario: la
-// ronda sigue valiendo, porque issue-N no ha cambiado.
+// answer aplica con respuestas-dudas o respuestas-cerrar la respuesta a la ronda r. Si la sesión
+// falla o se queda sin cuota, el issue se queda en Respondido sin comentario: la ronda sigue
+// valiendo, porque la rama del issue no ha cambiado.
 func (f *factory) answer(ctx context.Context, t *turnCtx, r round) error {
-	before, err := f.prepareBox(ctx, t)
-	if err != nil {
+	// El agente trabaja sobre el worktree, que puede no estar. La rama existe: la ronda ha cuadrado.
+	if _, err := f.ws.Start(ctx, t.issue.Number, t.issue.Title); err != nil {
 		return err
 	}
-	a, act, commits, err := f.answerSession(ctx, t, r, before)
+	a, act, commits, err := f.answerSession(ctx, t, r)
 	if len(commits) > 0 {
 		t.roundURL = ""
 	}
 	if err != nil {
-		return f.dropBox(ctx, t, err)
-	}
-	err = f.applyAnswer(ctx, t, r, a, act, commits)
-	switch {
-	case act == nextPending:
 		return err
-	case err != nil:
-		return f.dropBox(ctx, t, err)
-	case act == nextHuman:
-		return f.boxes.RemoveBox(ctx, t.box)
 	}
-	return nil
+	return f.applyAnswer(ctx, t, r, a, act, commits)
 }
 
 // applyAnswer publica el comentario de la respuesta a a la ronda r, si lo hay, con los commits ya
@@ -419,12 +433,12 @@ func (f *factory) applyAnswer(ctx context.Context, t *turnCtx, r round, a agent.
 	return fmt.Errorf("respuesta sin acción que aplicar (%d)", act)
 }
 
-// answerSession lanza el agente de la ronda r en el sandbox, que está en before, y sube o descarta
-// sus commits con land. Devuelve la respuesta, qué hacer con ella y los commits subidos. El error es
-// el de runAgent o land, o el de la propia sesión (s.err). Con él no se publica ni se mueve nada, como
-// en decidePhase y runPhase, aunque land haya subido algo: devuelve lo subido también con error, por
-// ejemplo si falla devolver el sandbox al HEAD traído tras el push (ADR-04 de agents_wiki/software-factory/factory/bucle/ADR.md).
-func (f *factory) answerSession(ctx context.Context, t *turnCtx, r round, before string) (agent.Answer, next, []workspace.Commit, error) {
+// answerSession lanza el agente de la ronda r sobre el worktree y sube o descarta sus commits con
+// land. Devuelve la respuesta, qué hacer con ella y los commits subidos. El error es el de runAgent o
+// land, o el de la propia sesión (s.err). Con él no se publica ni se mueve nada, como en decidePhase
+// y runPhase, aunque land haya subido algo: devuelve lo subido también con error, por ejemplo si
+// falla limpiar el worktree tras el push (ADR-04 de agents_wiki/software-factory/factory/bucle/ADR.md).
+func (f *factory) answerSession(ctx context.Context, t *turnCtx, r round) (agent.Answer, next, []workspace.Commit, error) {
 	var a agent.Answer
 	kind := agent.AnswersDoubts
 	if r.Marker.Kind == comment.RoundClose {
@@ -444,7 +458,7 @@ func (f *factory) answerSession(ctx context.Context, t *turnCtx, r round, before
 		return a, nextNoSchema, nil, err
 	}
 	a, act := f.checkAnswer(&s, r.Marker.Kind)
-	commits, err := f.land(ctx, t, kind, before, s)
+	commits, err := f.land(ctx, t, kind, s)
 	if err == nil {
 		err = s.err()
 	}
@@ -498,21 +512,4 @@ func afterAnswer(kind comment.RoundKind, a agent.Answer) next {
 		}
 	}
 	return nextNoSchema
-}
-
-// dropBox borra el sandbox de una vuelta de respuesta que ha acabado con err, un fallo o la cuota,
-// y devuelve err: lo que tenga sin subir no se subirá nunca, y la vuelta siguiente crea otro. Con
-// la parada o infra.ErrWouldWait no lo borra: abandon deja la vuelta cortada y la vuelta siguiente lo
-// prepara otra vez. Si no se puede borrar, el error lleva los dos, como en push: errors.As da el
-// motivo del fallo, y classify, la parada del borrado.
-func (f *factory) dropBox(ctx context.Context, t *turnCtx, err error) error {
-	// Antes de unirlo al del borrado: si no, un *infra.Failure de RemoveBox daría el motivo.
-	err = infra.AsFailure(err)
-	if !errors.Is(err, infra.ErrQuota) && infra.Classify(err) != infra.ClassIssue {
-		return err
-	}
-	if rmErr := f.boxes.RemoveBox(ctx, t.box); rmErr != nil {
-		return errors.Join(err, rmErr)
-	}
-	return err
 }

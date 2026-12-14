@@ -2,17 +2,17 @@
 name: do-factory-dudas
 model: opus
 description: Aplica, sin preguntar, lo que la persona ha respondido desde GitHub a una ronda de dudas de la fábrica (también la del tope de vueltas) - apunta las respuestas en dudas.md o cambios-plan.md con un commit [Humano] Dudas resueltas, o dice qué falta en la respuesta, o pide cerrar el issue sin fusionar, y termina con el resultado y el comentario como salida estructurada, sin push. Lo lanza la fábrica como agente respuestas-dudas dentro del sandbox, cuando la persona mueve el issue a Respondido.
-argument-hint: "~/factory/entrada.json"
+argument-hint: "<ruta de entrada.json>"
 disable-model-invocation: true
 ---
 
-# /do-factory-dudas ~/factory/entrada.json
+# /do-factory-dudas $ARGUMENTS
 
 Es el agente `respuestas-dudas` del contrato de los skills de la fábrica (`~/.claude/skills/do-factory-comun/contrato.md`): qué leer al empezar, qué se puede tocar en git y qué se hace al terminar. Los formatos están en `formatos.md`, en la misma carpeta, sobre todo «dudas.md», «cambios-plan.md» y «Las rondas de Humano».
 
 La fábrica pasa un issue a **Humano** cuando hace falta una respuesta que solo puede dar una persona, y abre una **ronda**: un comentario con las dudas como casillas. La persona marca las casillas, escribe sus comentarios `D-nn: ...` y mueve la tarjeta a Respondido. Entonces la fábrica lanza este skill. No hay nadie delante: **no se pregunta nada**. Solo se aplican las respuestas: mover el issue, comentar y cerrarlo lo hace la fábrica con la salida.
 
-Además de lo que lee todo agente (`contrato.md`, «Al empezar, leer»), de la entrada, `~/factory/entrada.json`, usas:
+Además de lo que lee todo agente (`contrato.md`, «Al empezar, leer»), de la entrada, el fichero `$ARGUMENTS`, usas:
 
 - `carpeta_issue` (`<carpeta>` en lo que sigue): solo se puede tocar lo que hay dentro;
 - `persona`: la cuenta a la que se menciona en el comentario (`@<persona>`);
@@ -94,7 +94,7 @@ La fábrica la abre cuando lleva muchas vueltas en el issue sin terminarlo. Tien
 - Con `Humano` o `Cerrar`, **ningún commit**: si los hay, la fábrica los descarta y la respuesta no se aplica. Lo que quede sin commit se tira al acabar la sesión.
 - La sesión termina en la rama del issue, sin nada a medias y **sin push**.
 
-La salida estructurada, con el esquema `~/factory/esquemas/respuestas-dudas.v1.json`:
+La salida estructurada, con el esquema `esquemas/respuestas-dudas.v1.json` de la carpeta de la entrada:
 
 - `version`: `1`.
 - `resultado`: `Pendiente`, `Humano` o `Cerrar`.

@@ -4,7 +4,7 @@
   "ficheros": ["servidor/src/main/java/es/ejemplo/TareaController.java"],
   "motivo": "Los dos lados añadían un endpoint al mismo controlador.\nSe quedan los dos.",
   "informe": {
-    "unidad": "Fusionar develop en issue-12",
+    "unidad": "Fusionar develop en issue_12_archivar_tareas",
     "hecho": "Conflicto en TareaController.java resuelto conservando los dos endpoints.",
     "queda": "nada",
     "compila": { "estado": "si", "orden": "proyecto.sh compilar", "resultado": "BUILD SUCCESS" },

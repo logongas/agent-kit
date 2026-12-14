@@ -1,6 +1,6 @@
 # Qué tiene que tener un proyecto para usar la fábrica
 
-Esto es para el repositorio del proyecto, no para el Brain: la fábrica no lo copia al sandbox. El
+Esto es para el repositorio del proyecto, no para el Brain: la fábrica no lo copia a la VM. El
 proyecto no sabe nada de la fábrica; solo necesita **un skill obligatorio, `do-software-factory-build`**, y,
 si quiere, una plantilla de issue.
 
@@ -34,17 +34,23 @@ sh .claude/skills/do-software-factory-build/proyecto.sh <accion> [args]
 | `test [filtro]` | Compila y pasa los tests unitarios y de API. Con `filtro`, solo los que casan (por ejemplo, una clase). Qué admite como filtro lo dice el `SKILL.md` del proyecto |
 | `verificar` | **Todas** las pruebas desde un clon limpio (unitarios, API y e2e cuando los haya). Es la red de seguridad |
 
-Corre dentro del sandbox, con lo que trae la plantilla del Brain (para `java-angular`, en
-[`../plantilla/Dockerfile`](../plantilla/Dockerfile): Java 25, Node 22, Python, Go, jq y Google
-Chrome; Maven y Angular CLI no están, así que se usan el wrapper `./mvnw` del proyecto y `npx`) y
-con la red que diga la configuración de la factoría (`red`). GitHub no está nunca al alcance del
-sandbox.
+Corre en una VM de [agent-sandbox](../../../../AGENT-SANDBOX.md), con lo que trae su plantilla, que es
+la misma para cualquier Brain ([`Dockerfile`](../../../../agent-sandbox/lib/template/Dockerfile)):
+entre otras cosas, Java 21, Maven, Node LTS, Angular CLI, Google Chrome (`CHROME_BIN`), Python, Go y
+jq. El ejemplo usa el wrapper `./mvnw` y `npx`, que cogen las versiones del proyecto.
+
+**Java:** el de por defecto (`java`, `javac` y `JAVA_HOME`) es el 21. El 25 también está instalado, en
+`/usr/lib/jvm/java-25-openjdk-amd64`: un proyecto que compile para Java 25 tiene que apuntar ahí
+`JAVA_HOME` en su `proyecto.sh`.
+
+La VM tiene toda la red de internet, GitHub incluido, pero no la red local ni los puertos de tu
+ordenador. No tiene token ni credenciales de GitHub.
 
 ### Quién lo usa
 
 - **Los agentes de la fábrica** compilan y prueban con `compilar` y `test`, siempre a través de
   este script.
-- **El Engine** lanza la **red de seguridad** en un sandbox nuevo, sin Claude, como:
+- **El Engine** lanza la **red de seguridad** sobre una copia limpia, en una VM nueva y sin agente, como:
 
   ```
   sh .claude/skills/do-software-factory-build/proyecto.sh verificar
@@ -62,8 +68,8 @@ sandbox.
 seguridad (por ejemplo, con un `verificar` que sale con 0 sin probar nada). Si los commits de una
 sesión tocan esa carpeta, el Engine los descarta todos y la vuelta cuenta como fallida.
 
-Lo cambia solo la persona, con un commit suyo en la rama de desarrollo o en la rama `issue-N` de un
-issue. Lo que llega a `issue-N` al traer la rama de desarrollo se acepta tal cual.
+Lo cambia solo la persona, con un commit suyo en la rama de desarrollo o en la rama `issue_N_slug` de un
+issue. Lo que llega a esa rama al traer la rama de desarrollo se acepta tal cual.
 
 ### Si falta
 

@@ -20,6 +20,8 @@ type DoubtsData struct {
 type TopeData struct {
 	Marker Marker
 	Person string
+	// Branch es la rama del issue; vacía, los comentarios la nombran issue_<N>_*.
+	Branch string
 	Turns  int // tope_vueltas
 	// Phase y Reason son la fase y el motivo del último «### Fase» de la fábrica. Se sanean los
 	// dos: se leen de un comentario de GitHub.
@@ -32,9 +34,10 @@ type CloseData struct {
 	Person    string
 	Repo      string // dueño/repo
 	DevBranch string
+	Branch    string   // la rama del issue
 	Title     string   // el del issue, que lleva el mensaje de la fusión
-	Commits   []Commit // origin/<rama>..issue-N
-	DiffStat  string   // git diff --stat origin/<rama>...issue-N
+	Commits   []Commit // origin/<desarrollo>..<rama del issue>
+	DiffStat  string   // git diff --stat origin/<desarrollo>...<rama del issue>
 }
 
 // ConflictData es la ronda conflictos. La marca lleva los dos SHA.
@@ -42,6 +45,7 @@ type ConflictData struct {
 	Marker    Marker
 	Person    string
 	DevBranch string
+	Branch    string // la rama del issue
 	Folder    string // carpeta_issue, donde está notas.md
 	// AtClose: el conflicto ha salido al cerrar, donde no hay agente fusionar.
 	AtClose bool
@@ -54,7 +58,8 @@ type ConflictData struct {
 type FailuresData struct {
 	Marker Marker
 	Person string
-	Max    int // fallos_max
+	Branch string // la rama del issue; vacía si no tiene ninguna o tiene varias
+	Max    int    // fallos_max
 	Rows   []FailureRow
 	// AnswerURL es la ronda cuyas respuestas no se han podido aplicar, si fallaba al aplicarlas.
 	AnswerURL string
@@ -84,7 +89,7 @@ type Mismatch struct {
 	DevBranch string
 	SHA       string // el del squash subido
 	Title     string // el del issue
-	// Files son los ficheros en que se diferencian el squash e issue-N. Sin ellos, lo que no cuadra
+	// Files son los ficheros en que se diferencian el squash y la rama del issue. Sin ellos, lo que no cuadra
 	// es que el squash ya no está en la historia de origin/<rama>.
 	Files []string
 }

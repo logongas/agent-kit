@@ -17,11 +17,11 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/agentsandbox"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
-
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/gitmanager"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 )
@@ -62,47 +62,25 @@ func (b *logBuffer) String() string {
 // el log.
 type startEnv struct {
 	*testEnv
-	gh  *fakes.GitHub
-	sbx *fakes.Sandboxes
-	// boxes son los sandboxes de la factoría: sbx, y encima lo que ponga hook.
-	boxes *boxesHook
-	logs  *logBuffer
-	// kvm y locks hacen de /dev/kvm y de /run/lock.
-	kvm, locks string
+	gh *fakes.GitHub
+	// client es el GitHub de la factoría: gh, o el que ponga la prueba.
+	client github.Client
+	agents *fakes.Sandboxes
+	logs   *logBuffer
 }
 
-// newStartEnv prepara una prueba de Start en la que todo cuadra: GitHub y sbx sin nada que esperar,
-// /dev/kvm con permiso y el clon del Engine ya hecho.
+// newStartEnv prepara una prueba de Start en la que todo cuadra: GitHub y agent-sandbox sin nada que
+// esperar y el clon del Engine ya hecho.
 func newStartEnv(t *testing.T) *startEnv {
 	t.Helper()
-	env := newTestEnv(t)
 	e := &startEnv{
-		testEnv: env,
-		gh:      fakes.NewGitHub(env.origin),
-		sbx:     fakes.NewSandboxes(t, env.cfg.Repo, env.clone),
+		testEnv: newTestEnv(t),
+		gh:      fakes.NewGitHub(),
+		agents:  fakes.NewSandboxes(),
 		logs:    &logBuffer{},
-		kvm:     filepath.Join(t.TempDir(), "kvm"),
-		locks:   t.TempDir(),
 	}
-	e.boxes = &boxesHook{Sandboxes: e.sbx, base: e.sbx}
-	if err := os.WriteFile(e.kvm, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	e.client = e.gh
 	return e
-}
-
-// boxesHook son los sandboxes de la factoría de una prueba: los fakes, con lo que la prueba ponga
-// encima con hook, como runner con los proc.Runner. Las factorías ya hechas lo ven, porque la
-// factoría no cambia: cambia lo que hay debajo de sus sandboxes.
-type boxesHook struct {
-	sandboxes.Sandboxes
-	base sandboxes.Sandboxes
-}
-
-// hook hace que la factoría use wrapper, que recibe los sandboxes de antes de los hook, en vez de
-// los que usaba.
-func (b *boxesHook) hook(wrapper func(sandboxes.Sandboxes) sandboxes.Sandboxes) {
-	b.Sandboxes = wrapper(b.base)
 }
 
 // factory devuelve una factoría nueva de e con opts y con LookPath sin missing ("": no falta nada).
@@ -120,17 +98,16 @@ func (e *startEnv) factoryFrom(t *testing.T, opts Options, missing, url string) 
 		t.Fatal(err)
 	}
 	return wiring{
-		cfg:     e.cfg,
-		brain:   javaAngular(t),
-		texts:   texts,
-		run:     lookPath{Runner: e.run, missing: missing},
-		gh:      e.gh,
-		boxes:   e.boxes,
-		url:     url,
-		log:     log,
-		opts:    opts,
-		lockDir: e.locks,
-		kvm:     e.kvm,
+		cfg:        e.cfg,
+		brain:      javaAngular(t),
+		texts:      texts,
+		run:        lookPath{Runner: e.run, missing: missing},
+		gh:         e.client,
+		agents:     e.agents,
+		gitManager: e.gitManager,
+		url:        url,
+		log:        log,
+		opts:       opts,
 	}.factory()
 }
 
@@ -161,31 +138,157 @@ func TestStartChecksTheToken(t *testing.T) {
 			if tc.err != nil {
 				e.gh.Errs["Account"] = []fakes.Injected{{Err: tc.err}}
 			}
+			looks := countLooks(e, 0)
 			_, err := e.start(t)
 			if err == nil || errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Start = %v; se esperaba un error fatal con %q", err, tc.want)
 			}
-			if slices.ContainsFunc(e.gh.Calls, func(c string) bool { return strings.HasPrefix(c, "BranchExists") }) {
-				t.Errorf("con el token mal, Start ha seguido: %q", e.gh.Calls)
+			if *looks != 0 {
+				t.Errorf("con el token mal, Start ha seguido: %d miradas de la rama", *looks)
 			}
 		})
 	}
 }
 
 func TestStartChecksTheMachine(t *testing.T) {
-	t.Run("sin /dev/kvm", func(t *testing.T) {
-		e := newStartEnv(t)
-		e.kvm = filepath.Join(t.TempDir(), "no-existe")
-		if _, err := e.start(t); err == nil || !strings.Contains(err.Error(), e.kvm) {
-			t.Errorf("Start = %v; se esperaba un error fatal que nombre %s", err, e.kvm)
-		}
-	})
-	for _, missing := range []string{"sbx", "docker", "git"} {
+	const install = " no está instalado: lanza agent-kit-install.sh"
+	for _, missing := range []string{
+		"git", "gh", github.IssueCommand, github.KanbanCommand, gitmanager.Command, agentsandbox.Command,
+	} {
 		t.Run("sin "+missing, func(t *testing.T) {
 			e := newStartEnv(t)
 			err := e.factory(t, Options{}, missing).Start(t.Context())
-			if want := missing + " no está instalado"; err == nil || !strings.Contains(err.Error(), want) {
-				t.Errorf("Start = %v; se esperaba un error fatal con %q", err, want)
+			if err == nil || !strings.Contains(err.Error(), missing+install) {
+				t.Errorf("Start = %v; se esperaba un error fatal con %q", err, missing+install)
+			}
+			if len(e.gh.Calls) != 0 {
+				t.Errorf("sin %s, Start ha hablado con GitHub: %q", missing, e.gh.Calls)
+			}
+		})
+	}
+}
+
+// kitReply es lo que contesta kitCommands a una orden: stdout o, con exit, el error msg.
+type kitReply struct {
+	stdout string
+	exit   int
+	msg    string
+}
+
+// kitCommands es un proc.Runner que hace de github-issue.sh y github-kanban.sh sin lanzar nada:
+// contesta a cada orden según su nombre y su subcomando y guarda lo que le piden. Solo tiene Run,
+// que es lo único que usa el adaptador de GitHub.
+type kitCommands struct {
+	proc.Runner
+	replies map[string]kitReply
+	calls   []proc.Cmd
+}
+
+// newKitCommands contesta como con un token clásico y un repositorio sin issues.
+func newKitCommands() *kitCommands {
+	return &kitCommands{replies: map[string]kitReply{
+		github.IssueCommand + " whoami":  {stdout: `{"login":"fabrica","id":1001,"name":"Fábrica","scopes":["repo","project","workflow"]}`},
+		github.IssueCommand + " label":   {stdout: `{}`},
+		github.IssueCommand + " list":    {stdout: `[]`},
+		github.KanbanCommand + " ensure": {stdout: `{"number":7,"columns":[{"name":"Backlog","id":"a"}]}`},
+		github.KanbanCommand + " items":  {stdout: `[]`},
+	}}
+}
+
+func (k *kitCommands) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
+	k.calls = append(k.calls, c)
+	r, known := k.replies[c.Name+" "+c.Args[0]]
+	if !known {
+		return proc.Result{}, fmt.Errorf("orden no esperada: %s %q", c.Name, c.Args)
+	}
+	if r.exit == 0 {
+		return proc.Result{Stdout: []byte(r.stdout)}, nil
+	}
+	stderr := c.Name + ": error: " + r.msg + "\n"
+	res := proc.Result{ExitCode: r.exit, Stderr: []byte(stderr)}
+	return res, &proc.ExitError{Cmd: c.Name, Code: r.exit, Stderr: stderr}
+}
+
+// lines son las órdenes pedidas, cada una con sus argumentos.
+func (k *kitCommands) lines() []string {
+	lines := make([]string, 0, len(k.calls))
+	for _, c := range k.calls {
+		lines = append(lines, c.Name+" "+strings.Join(c.Args, " "))
+	}
+	return lines
+}
+
+// newKitStartEnv es newStartEnv con el adaptador de GitHub de verdad sobre unas órdenes falsas.
+func newKitStartEnv(t *testing.T) (*startEnv, *kitCommands) {
+	t.Helper()
+	e := newStartEnv(t)
+	kit := newKitCommands()
+	e.client = github.New(kit, e.cfg.Token, e.cfg.Repo, github.Commands{})
+	return e, kit
+}
+
+func TestStartAsksGitHubWithTheKitCommands(t *testing.T) {
+	e, kit := newKitStartEnv(t)
+	f, err := e.start(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if number := f.issues.Board().Number; number != 7 {
+		t.Errorf("tablero = %d, se esperaba el que da ensure (7)", number)
+	}
+	const end = " --repo duena/repo --json"
+	lines := kit.lines()
+	for _, want := range []string{
+		github.IssueCommand + " whoami" + end,
+		github.IssueCommand + " label create " + issues.WorkingLabel + " --color " + issues.WorkingColor + " --force" + end,
+	} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("no se ha lanzado %q:\n%s", want, strings.Join(lines, "\n"))
+		}
+	}
+	if !slices.ContainsFunc(lines, func(l string) bool {
+		return strings.HasPrefix(l, github.KanbanCommand+" ensure --title repo --column Backlog:GRAY ") &&
+			strings.HasSuffix(l, " --view Kanban --owner duena"+end)
+	}) {
+		t.Errorf("no se ha asegurado el tablero:\n%s", strings.Join(lines, "\n"))
+	}
+	for i, c := range kit.calls {
+		if !slices.Contains(c.Env, "GH_TOKEN="+e.cfg.Token.Reveal()) || strings.Contains(lines[i], e.cfg.Token.Reveal()) {
+			t.Errorf("%q: el token no va solo en el entorno", c.Args)
+		}
+	}
+}
+
+// Lo que las órdenes dicen con su código de salida y su mensaje llega al arranque.
+func TestStartUnderstandsTheErrorsOfTheKitCommands(t *testing.T) {
+	for _, tc := range []struct {
+		name, command string
+		reply         kitReply
+		want          string
+		waits         bool
+	}{
+		{
+			"token rechazado", github.IssueCommand + " whoami",
+			kitReply{exit: 4, msg: "Bad credentials (HTTP 401)"},
+			"token no válido", false,
+		},
+		{
+			"token de grano fino", github.IssueCommand + " whoami",
+			kitReply{stdout: `{"login":"fabrica","id":1001,"name":"","scopes":null}`},
+			"token no clásico", false,
+		},
+		{
+			"tablero ambiguo", github.KanbanCommand + " ensure",
+			kitReply{exit: 2, msg: "several projects are called 'repo' (1, 2)"},
+			"el tablero es ambiguo", true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, kit := newKitStartEnv(t)
+			kit.replies[tc.command] = tc.reply
+			err := e.factory(t, Options{RunOnce: true}, "").Start(t.Context())
+			if err == nil || !strings.Contains(err.Error(), tc.want) || errors.Is(err, infra.ErrWouldWait) != tc.waits {
+				t.Errorf("Start = %v; se esperaba %q (espera: %v)", err, tc.want, tc.waits)
 			}
 		})
 	}
@@ -228,17 +331,22 @@ func TestStartDefaultsTheCommitAuthorToTheTokenAccount(t *testing.T) {
 			e := newStartEnv(t)
 			e.cfg.GitAuthor = nil
 			e.gh.TokenAccount.Name = tc.accountName
-			commit(t, e.work, "trabajo del issue", map[string]string{"a.txt": "a\n"})
-			setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/issue-3")
 			f, err := e.start(t)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.ws.Squash(t.Context(), 3, "squash", nil); err != nil {
+			if _, err := f.ws.Start(t.Context(), 3, "un issue"); err != nil {
+				t.Fatal(err)
+			}
+			wt, err := f.ws.Worktree(t.Context(), 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := wt.CommitAll(t.Context(), "del Engine", true); err != nil {
 				t.Fatal(err)
 			}
 			for _, format := range []string{"%an <%ae>", "%cn <%ce>"} {
-				if got := setupGit(t, e.clone, "log", "-1", "--format="+format); got != tc.want {
+				if got := setupGit(t, wt.Dir(), "log", "-1", "--format="+format); got != tc.want {
 					t.Errorf("git log --format=%s = %q, se esperaba %q", format, got, tc.want)
 				}
 			}
@@ -273,20 +381,20 @@ func TestStartClonesTheFirstTimeAndThenOpens(t *testing.T) {
 		t.Errorf("el segundo Start no ha abierto el clon que había: %v", err)
 	}
 	requireCleanOnDev(t, e.testEnv)
-	if head, want := setupGit(t, e.clone, "rev-parse", "HEAD"), setupGit(t, e.work, "rev-parse", "HEAD"); head != want {
-		t.Errorf("el segundo Start no ha traído origin: HEAD = %s, se esperaba %s", head, want)
+	if head, want := setupGit(t, e.clone, "rev-parse", "origin/develop"), setupGit(t, e.work, "rev-parse", "HEAD"); head != want {
+		t.Errorf("el segundo Start no ha traído origin: origin/develop = %s, se esperaba %s", head, want)
 	}
 }
 
-// requireCleanOnDev falla si el clon de env no está en la rama de desarrollo, igual que
-// origin/<rama> y sin cambios ni merges a medias.
+// requireCleanOnDev falla si el clon de env no está en la rama de desarrollo, sin commits propios y
+// sin cambios ni merges a medias: el Engine trabaja en los worktrees de los issues, nunca en él.
 func requireCleanOnDev(t *testing.T, env *testEnv) {
 	t.Helper()
 	if head := setupGit(t, env.clone, "symbolic-ref", "HEAD"); head != "refs/heads/"+env.cfg.DevBranch {
 		t.Errorf("HEAD = %q, se esperaba la rama de desarrollo", head)
 	}
-	if head, origin := setupGit(t, env.clone, "rev-parse", "HEAD"), setupGit(t, env.clone, "rev-parse", "origin/"+env.cfg.DevBranch); head != origin {
-		t.Errorf("HEAD = %s, se esperaba origin/%s (%s)", head, env.cfg.DevBranch, origin)
+	if _, err := fakes.RunGit(t.Context(), env.clone, "merge-base", "--is-ancestor", "HEAD", "origin/"+env.cfg.DevBranch); err != nil {
+		t.Errorf("la rama de desarrollo del clon tiene commits que no están en origin: %v", err)
 	}
 	// Lo que no tiene seguimiento se queda: el Engine no lo crea y no lo limpia.
 	if status := setupGit(t, env.clone, "status", "--porcelain", "--untracked-files=no"); status != "" {
@@ -294,62 +402,6 @@ func requireCleanOnDev(t *testing.T, env *testEnv) {
 	}
 	if _, err := os.Stat(filepath.Join(env.clone, ".git", "MERGE_HEAD")); err == nil {
 		t.Error("queda un merge a medias en el clon")
-	}
-}
-
-// startMerge empieza en el clon de env un merge de origin/otra que choca en README.md con lo que
-// hay en HEAD, y lo deja a medias.
-func startMerge(t *testing.T, env *testEnv) {
-	t.Helper()
-	commit(t, env.clone, "README del clon", map[string]string{"README.md": "del clon\n"})
-	if _, err := fakes.RunGit(t.Context(), env.clone, "merge", "-q", "origin/otra"); err == nil {
-		t.Fatal("el merge de origin/otra no ha chocado")
-	}
-}
-
-func TestStartCleansWhatACrashLeftInTheClone(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		crash func(t *testing.T, env *testEnv)
-	}{
-		{"squash sin subir", func(t *testing.T, env *testEnv) {
-			commit(t, env.clone, "feat(#3): squash sin subir", map[string]string{"c.txt": "c\n"})
-		}},
-		{"HEAD separado con un commit", func(t *testing.T, env *testEnv) {
-			setupGit(t, env.clone, "switch", "-q", "--detach", "origin/develop")
-			commit(t, env.clone, "a medias", map[string]string{"c.txt": "c\n"})
-		}},
-		{"merge a medias en HEAD separado", func(t *testing.T, env *testEnv) {
-			setupGit(t, env.clone, "switch", "-q", "--detach", "origin/develop")
-			startMerge(t, env)
-		}},
-		{"squash con conflicto, sin merge en curso", func(t *testing.T, env *testEnv) {
-			commit(t, env.clone, "README del clon", map[string]string{"README.md": "del clon\n"})
-			if _, err := fakes.RunGit(t.Context(), env.clone, "merge", "--squash", "origin/otra"); err == nil {
-				t.Fatal("el merge --squash de origin/otra no ha chocado")
-			}
-		}},
-		{"rama de desarrollo reescrita en GitHub y HEAD separado", func(t *testing.T, env *testEnv) {
-			setupGit(t, env.clone, "switch", "-q", "--detach", "origin/develop")
-			commit(t, env.clone, "a medias", map[string]string{"c.txt": "c\n"})
-			setupGit(t, env.work, "checkout", "-q", "--orphan", "reescrita")
-			commit(t, env.work, "historia nueva", map[string]string{"d.txt": "d\n"})
-			setupGit(t, env.work, "push", "-q", "--force", "origin", "HEAD:refs/heads/develop")
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			e := newStartEnv(t)
-			commit(t, e.work, "README de otra", map[string]string{"README.md": "de otra\n"})
-			setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/otra")
-			setupGit(t, e.clone, "fetch", "-q", "origin")
-			tc.crash(t, e.testEnv)
-			f, err := e.start(t)
-			if err != nil {
-				t.Fatal(err)
-			}
-			requireCleanOnDev(t, e.testEnv)
-			requireNoFix(t, e, f)
-		})
 	}
 }
 
@@ -383,14 +435,13 @@ func pushDev(t *testing.T, e *startEnv) {
 	setupGit(t, e.work, "push", "-q", "origin", "HEAD:refs/heads/develop")
 }
 
-// devGoneBeforeTheFetch borra la rama de desarrollo en GitHub para git, pero la API la sigue viendo
-// la primera vez y la segunda no responde.
+// devGoneBeforeTheFetch borra la rama de desarrollo en GitHub entre la primera mirada y el fetch, y
+// la segunda mirada no responde.
 func devGoneBeforeTheFetch(t *testing.T, e *startEnv) {
-	api := filepath.Join(t.TempDir(), "api.git")
-	setupGit(t, e.work, "clone", "-q", "--bare", e.origin, api)
-	e.gh.Origin = api
-	e.gh.Errs["BranchExists"] = []fakes.Injected{{}, {Err: fmt.Errorf("leer la rama: %w: 502", github.ErrUnavailable)}}
-	setupGit(t, e.work, "push", "-q", "origin", "--delete", "develop")
+	e.run.wrap(func(r proc.Runner) proc.Runner {
+		return deleteOnFetch{Runner: r, t: t, origin: e.origin, once: &sync.Once{}}
+	})
+	countLooks(e, 2)
 }
 
 // waits es lo que apunta en el log el arranque al ponerse a esperar.
@@ -433,12 +484,16 @@ func infraStarts() []waitingStart {
 			ready: func(*testing.T, *startEnv) {},
 		},
 		{
-			name:    "sin poder coger el cerrojo de la plantilla",
-			want:    "no-existe/software-factory-plantilla-",
-			infra:   true,
-			unready: func(_ *testing.T, e *startEnv) { e.locks = filepath.Join(e.locks, "no-existe") },
+			name:  "sin poder escribir los skills del Brain",
+			want:  "escribir los skills del Brain",
+			infra: true,
+			unready: func(t *testing.T, e *startEnv) {
+				if err := os.WriteFile(filepath.Join(e.cfg.Dir, "brain"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
 			ready: func(t *testing.T, e *startEnv) {
-				if err := os.Mkdir(e.locks, 0o700); err != nil {
+				if err := os.Remove(filepath.Join(e.cfg.Dir, "brain")); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -469,7 +524,7 @@ func waitingStarts() []waitingStart {
 			ready: pushDev,
 		},
 		{
-			// La API ve la rama y el fetch ya no: se ha borrado entre las dos. Al volver a mirarla,
+			// La primera mirada ve la rama y el fetch ya no: se ha borrado entre las dos. Al volver a mirarla,
 			// GitHub no responde: se espera sin gastar el arreglo del clon.
 			name:    "origin/<rama> no llega al clon y GitHub no responde al volver a mirar la rama",
 			want:    "mirar si la rama develop existe en GitHub",
@@ -477,14 +532,12 @@ func waitingStarts() []waitingStart {
 			ready:   pushDev,
 		},
 		{
-			name:    "sin el login de Claude en sbx",
-			want:    "secreto anthropic",
-			unready: func(_ *testing.T, e *startEnv) { e.sbx.GlobalSecrets = nil },
-			ready: func(_ *testing.T, e *startEnv) {
-				e.sbx.Mu.Lock()
-				defer e.sbx.Mu.Unlock()
-				e.sbx.GlobalSecrets = []string{"anthropic"}
+			name: "sin lo que necesita agent-sandbox",
+			want: "la máquina no está lista para los agentes: agent-sandbox setup --check: falta el login de Claude",
+			unready: func(_ *testing.T, e *startEnv) {
+				e.agents.Errs["CheckSetup"] = []error{errors.New("falta el login de Claude")}
 			},
+			ready: func(*testing.T, *startEnv) {}, // el error se gasta en el primer intento
 		},
 		{
 			name: "sin do-software-factory-build en la rama de desarrollo",
@@ -586,29 +639,6 @@ func TestStartWithRunOnceDoesNotWait(t *testing.T) {
 	}
 }
 
-func TestStartWarnsAboutTheGitHubSecretInSbx(t *testing.T) {
-	const warning = "sbx tiene el secreto github"
-	for _, tc := range []struct {
-		name    string
-		secrets []string
-		warns   bool
-	}{
-		{"con el secreto github", []string{"anthropic", "github"}, true},
-		{"sin él", []string{"anthropic"}, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			e := newStartEnv(t)
-			e.sbx.GlobalSecrets = tc.secrets
-			if _, err := e.start(t); err != nil {
-				t.Fatal(err)
-			}
-			if got := strings.Contains(e.logs.String(), warning); got != tc.warns {
-				t.Errorf("aviso del secreto github = %v, se esperaba %v:\n%s", got, tc.warns, e.logs)
-			}
-		})
-	}
-}
-
 func TestStartCreatesTheWorkingFoldersOnlyForThePerson(t *testing.T) {
 	e := newStartEnv(t)
 	if err := os.RemoveAll(e.cfg.Dir); err != nil {
@@ -650,20 +680,26 @@ func requireOnlyForThePerson(t *testing.T, dirs ...string) {
 	}
 }
 
-func TestStartPreparesTheLabelAndTheTemplate(t *testing.T) {
+func TestStartPreparesTheLabelAndTheSkills(t *testing.T) {
 	e := newStartEnv(t)
+	// Lo que dejó un arranque anterior no sigue.
+	old := filepath.Join(e.cfg.Dir, "brain", "skills", "viejo", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(old), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.start(t); err != nil {
 		t.Fatal(err)
 	}
 	if color := e.gh.Labels[issues.WorkingLabel]; color != issues.WorkingColor {
 		t.Errorf("etiqueta %q con el color %q, se esperaba %q", issues.WorkingLabel, color, issues.WorkingColor)
 	}
-	_, hash, err := javaAngular(t).Template()
-	if err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(filepath.Join(e.cfg.Dir, "brain", "skills", "do-factory-siguiente-fase", "SKILL.md")); err != nil {
+		t.Errorf("no están los skills del Brain: %v", err)
 	}
-	tag := "software-factory-java-angular:" + hash
-	if e.sbx.Template != tag {
-		t.Errorf("plantilla de los sandboxes = %q, se esperaba %q", e.sbx.Template, tag)
+	if _, err := os.Stat(old); err == nil {
+		t.Error("siguen los skills de antes")
 	}
 }

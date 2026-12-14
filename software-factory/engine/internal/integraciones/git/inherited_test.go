@@ -11,7 +11,7 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 )
 
-// otherRepo crea un repositorio con un commit, el que no debe tocar el Repo, y devuelve su .git y
+// otherRepo crea un repositorio con un commit, el que no debe tocar Local, y devuelve su .git y
 // su HEAD.
 func otherRepo(t *testing.T) (gitDir, head string) {
 	t.Helper()
@@ -33,7 +33,7 @@ func TestInheritedRepoVarsAreGits(t *testing.T) {
 func TestClearInheritedRepo(t *testing.T) {
 	ctx := t.Context()
 	origin, _ := newOrigin(t)
-	r, dir := cloneOrigin(t, origin)
+	l, dir := cloneOrigin(t, origin)
 	gitDir, otherHead := otherRepo(t)
 	t.Setenv("GIT_DIR", gitDir)
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(gitDir, "index"))
@@ -45,7 +45,7 @@ func TestClearInheritedRepo(t *testing.T) {
 	if diff := cmp.Diff([]string{"GIT_DIR", "GIT_INDEX_FILE"}, cleared); diff != "" {
 		t.Errorf("quitadas (-quiere +hay):\n%s", diff)
 	}
-	if _, err := r.(*repo).git(ctx, "commit", "--allow-empty", "-q", "-m", "del clon"); err != nil {
+	if _, err := l.CommitAll(ctx, "del clon", true); err != nil {
 		t.Fatal(err)
 	}
 	if subject := setupGit(t, dir, "log", "-1", "--format=%s"); subject != "del clon" {
@@ -55,13 +55,13 @@ func TestClearInheritedRepo(t *testing.T) {
 	requireOnlyDev(t, dir)
 }
 
-func TestRepoRefusesInheritedRepo(t *testing.T) {
+func TestLocalRefusesInheritedRepo(t *testing.T) {
 	gitDir, otherHead := otherRepo(t)
-	r := Open(proc.New(), t.TempDir(), dev, fakeToken, author)
+	l := NewLocal(proc.New(), t.TempDir(), fakeToken, author)
 	t.Setenv("GIT_DIR", gitDir)
 	t.Setenv("GIT_CONFIG_PARAMETERS", "'http.extraheader'='Authorization: Basic secreto'")
 
-	_, err := r.(*repo).git(t.Context(), "commit", "--allow-empty", "-q", "-m", "del clon")
+	_, err := l.CommitAll(t.Context(), "del clon", true)
 	var remoteErr *RemoteError
 	if err == nil || errors.As(err, &remoteErr) || errors.Is(err, ErrLimit) {
 		t.Fatalf("err = %v, se esperaba un error sin clase", err)

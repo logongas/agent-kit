@@ -89,8 +89,8 @@ func (m *Manager) Cards(ctx context.Context) ([]github.Card, error) {
 // SyncBoard pone el tablero al día con la lectura de la vuelta: los
 // issues abiertos sin tarjeta o con la tarjeta sin columna, que son Backlog,
 // entran en la columna Backlog, y los de Backlog, Pendiente y Respondido reciben su issue status si
-// no lo tienen. Solo escribe lo que cambia. Así, la vuelta siguiente repara sola un SetColumn que
-// ha fallado tras añadir la tarjeta. El riesgo: Cards puede ir unos segundos por detrás de lo
+// no lo tienen. Solo escribe lo que cambia. Así, la vuelta siguiente repara sola un Move que ha
+// fallado tras añadir la tarjeta. El riesgo: Cards puede ir unos segundos por detrás de lo
 // escrito, y una tarjeta que la persona acaba de sacar de «No Status» puede volver a Backlog.
 // No va dentro de Retry: solo escribe un reflejo, así que un fallo, también un
 // *github.PermanentError, se apunta y se sigue con el issue siguiente.
@@ -100,18 +100,10 @@ func (m *Manager) SyncBoard(ctx context.Context, cards []github.Card, issues []g
 		byIssue[c.Issue] = c
 	}
 	for _, issue := range issues {
-		card, ok := byIssue[issue.Number]
-		if !ok {
-			item, err := m.addCard(ctx, issue.NodeID)
-			if err != nil {
-				m.log.Warn("no se ha podido añadir la tarjeta de un issue", "issue", issue.Number, "err", err)
-				continue
-			}
-			card = github.Card{ItemID: item, Issue: issue.Number}
-		}
+		card := byIssue[issue.Number] // sin tarjeta, la vacía: sin columna
 		if card.Column == "" {
-			if err := m.setColumn(ctx, card.ItemID, Backlog); err != nil {
-				m.log.Warn("no se ha podido poner en Backlog una tarjeta sin columna", "issue", issue.Number, "err", err)
+			if err := m.move(ctx, issue.Number, Backlog); err != nil {
+				m.log.Warn("no se ha podido poner en Backlog un issue sin tarjeta o sin columna", "issue", issue.Number, "err", err)
 				continue
 			}
 			m.log.Info("issue en Backlog", "issue", issue.Number)
@@ -133,10 +125,8 @@ func (m *Manager) SyncBoard(ctx context.Context, cards []github.Card, issues []g
 }
 
 // boardOp hace op con el tablero y, si ya no existe (*github.BoardGoneError: el proyecto, su campo
-// Status o una opción), lo prepara otra vez como al arrancar, se queda con el nuevo y repite op una
-// vez. Si vuelve a fallar, el error, que dice qué
-// falta, es de infraestructura. Un id de una tarjeta o de un issue que ya no existen también es
-// *github.BoardGoneError: rehace el tablero sin necesidad y el segundo fallo es infraestructura.
+// Status o una columna), lo prepara otra vez como al arrancar, se queda con el nuevo y repite op una
+// vez. Si vuelve a fallar, el error, que dice qué falta, es de infraestructura.
 func (m *Manager) boardOp(ctx context.Context, op func(context.Context, github.Board) error) error {
 	err := op(ctx, m.board)
 	if !errors.As(err, new(*github.BoardGoneError)) {
@@ -151,66 +141,37 @@ func (m *Manager) boardOp(ctx context.Context, op func(context.Context, github.B
 	return op(ctx, m.board)
 }
 
-// addCard añade al tablero el issue de node id nodeID por boardOp y devuelve el id de su tarjeta.
-func (m *Manager) addCard(ctx context.Context, nodeID string) (string, error) {
-	var item string
-	err := m.boardOp(ctx, func(ctx context.Context, b github.Board) error {
-		var err error
-		item, err = m.gh.AddCard(ctx, b, nodeID)
+// move pone el issue n en la columna column por boardOp, añadiendo su tarjeta si no la tiene.
+// Repetirlo no duplica la tarjeta.
+func (m *Manager) move(ctx context.Context, n int, column string) error {
+	return m.boardOp(ctx, func(ctx context.Context, b github.Board) error {
+		_, err := m.gh.Move(ctx, b, n, column)
 		return err
 	})
-	return item, err
 }
 
-// setColumn pone la tarjeta item en la columna column por boardOp.
-func (m *Manager) setColumn(ctx context.Context, item, column string) error {
-	return m.boardOp(ctx, func(ctx context.Context, b github.Board) error {
-		return m.gh.SetColumn(ctx, b, item, column)
-	})
-}
-
-// Move pone la tarjeta del issue n, de node id nodeID, en el estado state y, después, su issue
-// status, cada cosa dentro de Retry. item es la tarjeta que tiene el issue ("" si no se sabe) y
-// devuelve la tarjeta que le queda: la vuelta la guarda para el movimiento siguiente. El tablero
-// manda: si el issue status no se puede poner, se apunta y se sigue.
-//
-// Todo movimiento de la tarjeta del issue pasa por Move: si SetColumn falla devuelve "" como
-// tarjeta, porque puede ser de un tablero que boardOp acaba de rehacer, y el intento siguiente la
-// pide a AddCard, que no la duplica (ADR-04 de agents_wiki/software-factory/managers/issues/ADR.md).
-func (m *Manager) Move(ctx context.Context, n int, nodeID, item, state string) (string, error) {
+// Move pone la tarjeta del issue n en el estado state, añadiéndola si no la tiene, y, después, su
+// issue status, cada cosa dentro de Retry. El tablero manda: si el issue status no se puede poner,
+// se apunta y se sigue.
+func (m *Manager) Move(ctx context.Context, n int, state string) error {
 	log := m.log.With("issue", n)
 	err := m.retry(ctx, "mover el issue a "+state, func(ctx context.Context) error {
-		return m.boardOp(ctx, func(ctx context.Context, b github.Board) error {
-			if item == "" {
-				added, err := m.gh.AddCard(ctx, b, nodeID)
-				if err != nil {
-					return err
-				}
-				item = added
-			}
-			if err := m.gh.SetColumn(ctx, b, item, state); err != nil {
-				// Si boardOp ha rehecho el tablero porque el proyecto ya no existía, la tarjeta era
-				// del viejo: el intento siguiente la pide a AddCard, que no la duplica.
-				item = ""
-				return err
-			}
-			return nil
-		})
+		return m.move(ctx, n, state)
 	})
 	if err != nil {
-		return item, err
+		return err
 	}
 	log.Info("issue movido", "columna", state)
 	status, ok := statusFor(state)
 	if !ok {
-		return item, nil
+		return nil
 	}
 	err = m.retry(ctx, "poner el issue status "+status, func(ctx context.Context) error {
 		return m.gh.SetIssueStatus(ctx, n, status)
 	})
 	if err != nil && infra.Classify(err) == infra.ClassIssue {
 		log.Warn("no se ha podido poner el issue status", "status", status, "err", err)
-		return item, nil
+		return nil
 	}
-	return item, err
+	return err
 }

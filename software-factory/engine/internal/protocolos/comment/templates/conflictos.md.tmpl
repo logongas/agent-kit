@@ -1,6 +1,6 @@
 {{- /* Va detrás de «### Conflicto: falta tu ayuda» y «@<persona>, », que pone Round. */ -}}
-{{- $n := .Marker.Issue -}}
-{{if .AtClose}}al cerrar, al traer{{else}}al traer{{end}} `{{.DevBranch}}` (en {{short .Marker.DevSHA}}) a `issue-{{$n}}` hay conflictos que la fábrica no ha sabido resolver. {{if .Files}}Chocan estos ficheros:
+{{- $b := branch .Branch .Marker.Issue -}}
+{{if .AtClose}}al cerrar, al traer{{else}}al traer{{end}} `{{.DevBranch}}` (en {{short .Marker.DevSHA}}) a `{{$b}}` hay conflictos que la fábrica no ha sabido resolver. {{if .Files}}Chocan estos ficheros:
 {{range .Files}}- `{{.}}`
 {{end}}{{else}}Lo que ha visto está en `{{.Folder}}/notas.md`.
 {{end}}
@@ -12,18 +12,18 @@ Esto se resuelve a mano, con tu git:
 
 ```
 git fetch origin
-git switch issue-{{$n}}          # si no la tienes: git switch -c issue-{{$n}} origin/issue-{{$n}}
-git merge --ff-only origin/issue-{{$n}}
+git switch {{$b}}          # si no la tienes: git switch -c {{$b}} origin/{{$b}}
+git merge --ff-only origin/{{$b}}
 git merge {{.Marker.DevSHA}}
 # resuelve los conflictos, y después:
 git add <ficheros>
 git commit
-git push origin issue-{{$n}}
+git push origin {{$b}}
 ```
 
-Súbelo con un push normal, encima de lo que ya hay: la fábrica necesita que `issue-{{$n}}` siga partiendo de {{short .Marker.SHA}}.
+Súbelo con un push normal, encima de lo que ya hay: la fábrica necesita que `{{$b}}` siga partiendo de {{short .Marker.SHA}}.
 
 - [ ] Ya está resuelto
-- [ ] Cerrarlo sin fusionar (la rama `issue-{{$n}}` se conserva en GitHub)
+- [ ] Cerrarlo sin fusionar (la rama `{{$b}}` se conserva en GitHub)
 
-Con «Ya está resuelto», la fábrica comprobará que `issue-{{$n}}` parte de {{short .Marker.SHA}}, que contiene {{short .Marker.DevSHA}} y que no quedan bloques de conflicto (`<<<<<<<` … `=======` … `>>>>>>>`), y seguirá: la vuelta siguiente lo compilará y probará.
+Con «Ya está resuelto», la fábrica comprobará que `{{$b}}` parte de {{short .Marker.SHA}}, que contiene {{short .Marker.DevSHA}} y que no quedan bloques de conflicto (`<<<<<<<` … `=======` … `>>>>>>>`), y seguirá: la vuelta siguiente lo compilará y probará.

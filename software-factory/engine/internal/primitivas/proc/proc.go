@@ -2,7 +2,7 @@ package proc
 
 import "context"
 
-// Runner lanza órdenes del host. Lo usan git, sandbox y factory.
+// Runner lanza órdenes del host. Lo usan las integraciones, los managers y main.
 type Runner interface {
 	// Run lanza c en su propio grupo de procesos, con /dev/null como entrada si c.Stdin es nil, y
 	// espera a que acabe. Si vence c.Limit o se cancela ctx, manda SIGTERM al grupo y, pasado

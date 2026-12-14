@@ -8,17 +8,18 @@ los que aplican las respuestas de la persona (`respuestas-dudas` y `respuestas-c
 ## Cómo se lanzan
 
 ```
-/<skill> ~/factory/entrada.json
+/<skill> <ruta absoluta de entrada.json>
 ```
 
-Dentro del sandbox del issue, en la raíz del clon del proyecto y en la rama del issue
-(`rama_issue` de la entrada), sin nadie delante y con un tiempo máximo. El argumento es la ruta de
-la entrada: todo lo que el agente puede saber del issue está ahí.
+En una máquina virtual (el sandbox) nueva, solo de esta sesión, en la raíz del proyecto (el
+worktree del issue) y en la rama del issue (`rama_issue` de la entrada), sin nadie delante y con un
+tiempo máximo. El argumento es la ruta de la entrada: todo lo que el agente puede saber del issue
+está ahí.
 
 ## La entrada
 
-`~/factory/entrada.json`, fuera del clon (no entra en git). Su formato, en
-[formatos.md](formatos.md), «La entrada». Los campos:
+`entrada.json`, el fichero que llega como argumento del skill. Está fuera del proyecto (no entra en
+git) y es de solo lectura. Su formato, en [formatos.md](formatos.md), «La entrada». Los campos:
 
 | Campo | Para qué tipos | Qué es |
 | --- | --- | --- |
@@ -30,7 +31,7 @@ la entrada: todo lo que el agente puede saber del issue está ahí.
 | `fase`, `motivo` | `fase` | La fase que se trabaja y por qué la ha elegido `decidir-fase`, tal cual |
 | `carpeta_issue` | todos | La carpeta del issue, `<planes>/<N>-<slug>`. Puede no existir todavía: la crea quien escriba primero en ella |
 | `rama` | todos | La rama de desarrollo, de la que sale la del issue y a la que se fusiona |
-| `rama_issue` | todos | La rama del issue, `issue-N`: en la que se trabaja |
+| `rama_issue` | todos | La rama del issue, `issue_N_slug`: en la que se trabaja |
 | `wiki` | todos | La carpeta de la wiki del proyecto |
 | `planes` | todos | La carpeta de los planes |
 | `persona` | `respuestas-*` | La cuenta a la que se menciona en el comentario (`@<persona>`) |
@@ -40,10 +41,11 @@ la entrada: todo lo que el agente puede saber del issue está ahí.
 
 ## Al empezar, leer
 
-1. **La entrada**, `~/factory/entrada.json` (la ruta del argumento). No hay otra forma de leer el
-   issue: el sandbox no llega a GitHub.
+1. **La entrada**, el fichero que llega como argumento. No hay otra forma de leer el issue: el
+   agente no tiene token ni credenciales de GitHub, y no intenta leerlo por la red, aunque el
+   repositorio sea público.
 2. **[formatos.md](formatos.md)**: los formatos de todo lo que se lee y se escribe.
-3. **`AGENTS.md`** del proyecto, en la raíz del clon.
+3. **`AGENTS.md`** del proyecto, en su raíz.
 4. **La wiki**, con el skill `k-wiki`: lo que dice para leerla y para escribirla. La carpeta de la
    wiki es la del campo `wiki` de la entrada, no la que diga la configuración del proyecto.
 5. **Los planes** de la carpeta del issue, los que pide la lista de planes del cuerpo del issue
@@ -56,7 +58,7 @@ la entrada: todo lo que el agente puede saber del issue está ahí.
 ## Compilar y probar
 
 Con el skill **`do-software-factory-build`** del proyecto (`.claude/skills/do-software-factory-build/`), desde la raíz del
-clon:
+proyecto:
 
 ```
 sh .claude/skills/do-software-factory-build/proyecto.sh compilar
@@ -100,18 +102,19 @@ En los skills de fase, además:
 
 - **Se trabaja en `rama_issue`** y se termina en ella. No se cambia de rama, no se hace push, no se
   fuerza nada y no se reescribe la historia: nada de rebase, de `commit --amend` ni de `reset` de
-  commits ya hechos. Lo que la fábrica trae tiene que descender del commit con el que empezó la
-  sesión.
+  commits ya hechos. El commit en el que acaba la sesión tiene que descender del commit con el que
+  empezó.
 - **Nada a medias al terminar**: ni un rebase, ni un merge, ni un cherry-pick. Si la sesión acaba en
-  otra rama o con algo a medias, la fábrica la descarta entera (estado de git inválido). El merge de
-  `fusionar` se termina con su commit o se cancela con `git merge --abort`: si se queda a medias, la
-  fábrica lo cancela y el conflicto queda sin resolver.
-- **Lo que vale, con commit.** Los cambios sin commit de `decidir-fase` y de `respuestas-*` se tiran
-  al acabar la sesión. Los de una fase o de `fusionar` los guarda la fábrica en un commit aparte
-  (`[<Fase>] restos sin commit`, `[Fusionando] restos sin commit`), para que la vuelta siguiente lo
-  note: mejor no dejarlos.
-- **Qué ficheros puede cambiar cada agente** (la fábrica lo comprueba en los commits y, si no se
-  cumple, los descarta todos):
+  otra rama o con algo a medias, la fábrica la descarta entera (estado de git inválido). La excepción
+  es el merge de `fusionar`, que llega a medias y se deja a medias: ese agente solo edita ficheros,
+  sin `git add`, `git commit` ni `git merge --abort`, y la fábrica cierra o cancela el merge según su
+  salida.
+- **Lo que vale, con commit** (menos en `fusionar`). Los cambios sin commit de `decidir-fase` y de
+  `respuestas-*` se tiran al acabar la sesión. Los de una fase los guarda la fábrica en un commit
+  aparte (`[<Fase>] restos sin commit`), para que la vuelta siguiente lo note: mejor no dejarlos. En
+  `fusionar`, lo que quede cambiado entra en el commit del merge, si la fábrica lo cierra.
+- **Qué ficheros puede cambiar cada agente** (la fábrica lo comprueba en los commits, o en los
+  ficheros que ha tocado `fusionar`, y, si no se cumple, lo descarta todo):
 
   | Tipo | Puede cambiar |
   | --- | --- |
@@ -126,7 +129,8 @@ Aunque no se haya podido hacer nada:
 1. **`notas.md`**, en los skills de fase y en `fusionar`: añadir al final qué se intentó, qué pasó y
    qué se probaría después ([formatos.md](formatos.md), «notas.md»).
 2. **Los commits** de la sesión, con el prefijo de [formatos.md](formatos.md), «Los commits de la
-   vuelta». **Sin push**: los sube la fábrica cuando ha comprobado lo que tocan.
+   vuelta». **Sin push**: los sube la fábrica cuando ha comprobado lo que tocan. En `fusionar`,
+   ninguno.
 3. **El resultado, como salida estructurada**: la respuesta final de la sesión es el JSON del tipo de
    agente, que Claude Code valida con el esquema que le pasa la fábrica (`--json-schema`) y que la
    fábrica lee del campo `structured_output` de la salida. No se escribe en un fichero ni se copia en
@@ -134,21 +138,21 @@ Aunque no se haya podido hacer nada:
 
 Y nunca:
 
-- **Comentar en el issue ni moverlo**: no hay red hacia GitHub ni token. La fábrica compone y publica
-  los comentarios con la salida, después de subir los commits.
+- **Comentar en el issue ni moverlo**: no hay token ni credenciales de GitHub. La fábrica compone y
+  publica los comentarios con la salida, después de subir los commits.
 - **Crear issues.**
 
 ## Los esquemas de la salida
 
-La fábrica deja en cada sesión, en `~/factory/esquemas/`, el esquema de la salida de cada tipo de
-agente: el mismo que le pasa a Claude Code con `--json-schema` (el de `decidir-fase`, ya con las
-fases del proyecto). Ahí está el contrato: qué campos lleva cada salida, cuáles son obligatorios y
-qué valores admiten. Los nombres de los campos van en español.
+La fábrica deja en cada sesión, en la carpeta `esquemas/` que está junto a `entrada.json`, el
+esquema de la salida de cada tipo de agente: el mismo que le pasa a Claude Code con `--json-schema`
+(el de `decidir-fase`, ya con las fases del proyecto). Ahí está el contrato: qué campos lleva cada
+salida, cuáles son obligatorios y qué valores admiten. Los nombres de los campos van en español.
 
 | Tipo | Esquema |
 | --- | --- |
-| `decidir-fase` | `~/factory/esquemas/decidir-fase.v1.json` |
-| `fase` | `~/factory/esquemas/fase.v1.json` |
-| `fusionar` | `~/factory/esquemas/fusionar.v1.json` |
-| `respuestas-dudas` | `~/factory/esquemas/respuestas-dudas.v1.json` |
-| `respuestas-cerrar` | `~/factory/esquemas/respuestas-cerrar.v1.json` |
+| `decidir-fase` | `esquemas/decidir-fase.v1.json` |
+| `fase` | `esquemas/fase.v1.json` |
+| `fusionar` | `esquemas/fusionar.v1.json` |
+| `respuestas-dudas` | `esquemas/respuestas-dudas.v1.json` |
+| `respuestas-cerrar` | `esquemas/respuestas-cerrar.v1.json` |

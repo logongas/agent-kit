@@ -1,5 +1,5 @@
 ---
-description: Qué hay que respetar al escribir líneas de telemetria.jsonl (la de sesión, con su resultado (timeout, sin JSON, el subtype de la sesión si acaba en error, sin esquema o success) y los tokens de usage; la de la red de seguridad, con su fase y su duración como bash), tocar sus cuentas (constantes, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
+description: Qué hay que respetar al escribir líneas de telemetria.jsonl (la de sesión, con su resultado (timeout, sin JSON, el subtype de la sesión si acaba en error, sin esquema o success) y los tokens de usage; la de la red de seguridad, con su fase y su duración), tocar sus cuentas (constantes, fecha en segundos, qué va a null, líneas saltadas, la vuelta en curso) o el bloque de «Cerrado» (igual que telemetria.sh, números como jq), y cómo se prueba contra los jsonl y la salida reales de bash.
 ---
 
 # La telemetría de un issue (paquete `telemetry`)
@@ -31,24 +31,24 @@ se ve en el código.
   con `motivo: "vuelta cortada"`. Dan lo mismo con la vuelta en curso abierta o ya cerrada
   (ADR-05).
 - **Las cuentas siguen el orden del fichero**, nunca `inicio_ms`: el reloj puede ir hacia atrás.
-- **La línea de una sesión** la monta `SessionLine` ([`build.go`](/software-factory/engine/internal/protocolos/telemetry/build.go),
-  con la `agentrunner.Session` que da `Parse` del `Runner`, ver [agentrunner](../agentrunner/agentrunner.md)) y la escribe `factory` (solo `land`, ver
-  [tema del bucle](../../factory/bucle/TEMA.md), página «bucle y vuelta»), que le pone el `resultado` tal cual (por este orden: `timeout`, `sin JSON`, el `subtype` de la sesión si ha acabado en error (`StatusError`), `sin esquema` y `success`) y los `tokens` de
-  `usage`, como bash, no la suma de `modelos` (ADR-03 de `factory/bucle/ADR.md`). El resultado va en `success` aunque el
-  `rc` no sea 0: el código va en `rc`, y el motivo «rc N», en la línea de vuelta.
-- **La línea de la red de seguridad** la monta `SafetyNetLine` (`build.go`) y la escribe solo
-  `safetyNet` de `factory` (ver
-  [tema del bucle](../../factory/bucle/TEMA.md), página «bucle y vuelta»), con los valores y la fase de bash: `Terminado` en la vuelta normal y
-  `Respondido` en la de respuesta, que es donde va la red del cierre. Su `duracion_ms` es, como en
-  bash, lo que ha esperado la vuelta: desde antes de preparar el sandbox hasta que acaba la orden,
-  con las esperas de `infra` incluidas (con sbx caído sale inflada en las tablas de «Cerrado»). Las
-  de sesión, en cambio, usan solo lo que ha durado la orden (`exit.Elapsed`); con eso la red daría
-  menos tiempo que bash en las tablas.
+- **La línea de una sesión** la monta `SessionLine` ([`build.go`](/software-factory/engine/internal/protocolos/telemetry/build.go))
+  con un `telemetry.Run`, los datos del `result.json` que `factory` copia en `telemetryRun`: el
+  paquete no conoce agent-sandbox. La escribe solo `writeSessionLine` de `factory` (ver
+  [tema del bucle](../../factory/bucle/TEMA.md), página «sesiones»), que le pone el `resultado` y los
+  `tokens` de la sesión, no la suma de `modelos` (ADR-03 de `factory/bucle/ADR.md`). El resultado va
+  en `success` aunque el `rc` no sea 0: el código va en `rc`, y el motivo «rc N», en la línea de
+  vuelta.
+- **La línea de la red de seguridad** la monta `SafetyNetLine` (`build.go`) con un `telemetry.Exec`
+  y la escribe solo `netLine` de `factory` (ver
+  [tema del bucle](../../factory/bucle/TEMA.md), página «terminado y red»). Su fase es `Terminado` en
+  la vuelta normal y `Respondido` en la de respuesta, que es donde va la red del cierre. Su
+  `duracion_ms`, como la de una sesión, es la de la ejecución de agent-sandbox: no cuenta las
+  esperas de infraestructura.
 
 ## Qué se salta al leer
 
-`Lines` es estricta al revés que la lectura de la salida de claude (ADR-03 de [`protocolos/claude/ADR.md`](../claude/ADR.md)): salta lo que no es un
-objeto JSON y las líneas con un campo de otro tipo, y acepta campos desconocidos (ADR-04). Una
+`Lines` es estricta: salta lo que no es un objeto JSON y las líneas con un campo de otro tipo, y
+acepta campos desconocidos (ADR-04). Una
 línea saltada no cuenta para la vuelta, el tope ni los fallos.
 
 - Trampa de `encoding/json`: `json.Unmarshal([]byte("null"), &line)` no da error y deja la `Line`

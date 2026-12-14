@@ -2,7 +2,6 @@ package fakes
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -13,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 )
 
@@ -42,18 +40,16 @@ type Injected struct {
 // planningStatuses son los issue status del repositorio, como los del repositorio de pruebas.
 var planningStatuses = []string{"Backlog", "Todo", "In progress", "In review", "Done", "Not planned", "Duplicate"}
 
-// GitHub es GitHub en memoria para las pruebas del Engine (es github.Client). Las ramas son las del bare origin,
-// que hace de GitHub para git. Sigue las reglas de github.Client: una rama que no existe da false,
-// una cuenta sin relación da none, un issue que no existe da *github.PermanentError 404 (salvo en
-// RemoveLabel, donde todo 404 es nil), un comentario de más de 65 536 caracteres y un issue status
-// que no existe dan *github.PermanentError 422, una columna que no está en el Board también, pero
-// sin llegar a GitHub (ni se apunta ni gasta un error inyectado), y en el tablero lo que no existe
-// (un item, un issue al añadirlo, un Board que no es el actual) da *github.BoardGoneError. Las
-// pruebas preparan el estado con sus campos y con los helpers. Los helpers cogen Mu solos; los
-// campos se tocan con Mu cogido si el Engine está en marcha en otra goroutine.
+// GitHub es GitHub en memoria para las pruebas del Engine (es github.Client). Sigue las reglas de
+// github.Client: una cuenta sin relación da none, un issue que no existe da *github.PermanentError
+// 404 (salvo en RemoveLabel, donde todo 404 es nil) y un issue status que no existe, también; un
+// comentario de más de 65 536 caracteres da *github.PermanentError 422; una columna que no está en
+// el Board también, pero sin llegar a GitHub (ni se apunta ni gasta un error inyectado), y un Board
+// que no es el actual da *github.BoardGoneError. Las pruebas preparan el estado con sus campos y con
+// los helpers. Los helpers cogen Mu solos; los campos se tocan con Mu cogido si el Engine está en
+// marcha en otra goroutine.
 type GitHub struct {
 	Mu             sync.Mutex          // protege el resto de los campos
-	Origin         string              // el bare origin, que hace de GitHub para git
 	TokenAccount   github.Account      // Scopes nil: el token no es clásico
 	Issues         []*Issue            // Issues[n-1] es el issue n
 	cards          []*Card             // en el orden en que entraron en el tablero
@@ -61,9 +57,9 @@ type GitHub struct {
 	Labels         map[string]string   // etiquetas del repositorio: nombre → color
 	CommentEditors map[string][]string // node id de un comentario → cuentas que lo han editado
 	board          github.Board        // el tablero actual, el del último EnsureBoard
-	// BoardGone es que la persona ha borrado el proyecto del tablero: Cards, AddCard y SetColumn
-	// dan *github.BoardGoneError hasta que EnsureBoard crea uno nuevo. Un
-	// campo Status borrado y vuelto a crear dentro del mismo proyecto no se modela.
+	// BoardGone es que la persona ha borrado el proyecto del tablero: Cards y Move dan
+	// *github.BoardGoneError hasta que EnsureBoard crea uno nuevo. Un campo Status borrado y vuelto a
+	// crear dentro del mismo proyecto no se modela.
 	BoardGone bool
 	project   int                   // número del proyecto actual; va en sus ids y en los de sus items
 	Ambiguous bool                  // EnsureBoard da github.ErrAmbiguousBoard
@@ -74,11 +70,10 @@ type GitHub struct {
 
 var _ github.Client = (*GitHub)(nil)
 
-// NewGitHub devuelve un GitHub sin issues cuyo git es el bare origin. La cuenta del token es
-// fabrica, con los scopes que pide el Engine.
-func NewGitHub(origin string) *GitHub {
+// NewGitHub devuelve un GitHub sin issues. La cuenta del token es fabrica, con los scopes que pide
+// el Engine.
+func NewGitHub() *GitHub {
 	return &GitHub{
-		Origin:         origin,
 		TokenAccount:   github.Account{Login: "fabrica", ID: 1001, Name: "Fábrica", Scopes: []string{"repo", "project", "workflow"}},
 		Perms:          map[string]string{},
 		Labels:         map[string]string{},
@@ -184,7 +179,9 @@ func (f *GitHub) OpenIssues(context.Context) ([]github.Issue, error) {
 	var open []github.Issue
 	for _, i := range f.Issues {
 		if i.Open {
-			open = append(open, i.Issue)
+			issue := i.Issue
+			issue.Body = ""
+			open = append(open, issue)
 		}
 	}
 	slices.SortStableFunc(open, func(a, b github.Issue) int { return a.Created.Compare(b.Created) })
@@ -364,23 +361,6 @@ func (f *GitHub) Close(_ context.Context, n int, reason github.CloseReason) erro
 	return inj.Err
 }
 
-// BranchExists implementa github.Client.
-func (f *GitHub) BranchExists(ctx context.Context, branch string) (bool, error) {
-	f.Mu.Lock()
-	defer f.Mu.Unlock()
-	if inj := f.take("BranchExists", branch); inj.Err != nil {
-		return false, inj.Err
-	}
-	_, err := RunGit(ctx, f.Origin, "show-ref", "--verify", "-q", "refs/heads/"+branch)
-	if e, ok := errors.AsType[*proc.ExitError](err); ok && e.Code == 1 {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("buscar la rama %s: %w: %w", branch, github.ErrUnavailable, err)
-	}
-	return true, nil
-}
-
 // EnsureBoard implementa github.Client.
 func (f *GitHub) EnsureBoard(_ context.Context, _, _ string, columns []github.Column) (github.Board, error) {
 	f.Mu.Lock()
@@ -394,7 +374,7 @@ func (f *GitHub) EnsureBoard(_ context.Context, _, _ string, columns []github.Co
 	}
 	if f.BoardGone {
 		// El proyecto borrado se crea de nuevo, con el número siguiente y sin tarjetas: sus items
-		// ya no existen, y los que añada AddCard tienen ids nuevos.
+		// ya no existen, y los que añada Move tienen ids nuevos.
 		f.project++
 		f.cards = nil
 		f.BoardGone = false
@@ -404,20 +384,13 @@ func (f *GitHub) EnsureBoard(_ context.Context, _, _ string, columns []github.Co
 	for _, c := range columns {
 		options[c.Name] = "opt_" + id + "_" + c.Name
 	}
-	f.board = github.Board{ProjectID: "PVT_tablero_" + id, StatusFieldID: "PVTSSF_status_" + id, Options: options, Number: f.project}
+	f.board = github.Board{Columns: options, Number: f.project}
 	return f.board, inj.Err
 }
 
-// current dice si b es el tablero actual: no está borrado y es el del último EnsureBoard. Se llama
-// con mu cogido.
+// current dice si b es el tablero actual. Se llama con mu cogido.
 func (f *GitHub) current(b github.Board) bool {
-	return !f.BoardGone && f.board.ProjectID != "" && b.ProjectID == f.board.ProjectID
-}
-
-// errNoNode es el *github.BoardGoneError de GitHub cuando no existe el nodo id (un proyecto, un
-// issue o un item).
-func errNoNode(id string) error {
-	return &github.BoardGoneError{Msg: "Could not resolve to a node with the global id of '" + id + "'"}
+	return !f.BoardGone && f.board.Number != 0 && b.Number == f.board.Number
 }
 
 // Cards implementa github.Client.
@@ -439,48 +412,32 @@ func (f *GitHub) Cards(_ context.Context, b github.Board) ([]github.Card, error)
 	return cards, nil
 }
 
-// AddCard implementa github.Client.
-func (f *GitHub) AddCard(_ context.Context, b github.Board, issueNodeID string) (string, error) {
+// Move implementa github.Client.
+func (f *GitHub) Move(_ context.Context, b github.Board, n int, column string) (string, error) {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	inj := f.take("AddCard", issueNodeID)
+	if _, ok := b.Columns[column]; !ok {
+		err := &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "el tablero no tiene la columna " + column}
+		return "", fmt.Errorf("mover el issue %d a la columna %s: %w", n, column, err)
+	}
+	inj := f.take("Move", n, column)
 	if err := inj.failsNow(); err != nil {
 		return "", err
 	}
 	if !f.current(b) {
-		return "", errNoNode(b.ProjectID)
+		return "", &github.BoardGoneError{Msg: fmt.Sprintf("project not found: %d", b.Number)}
 	}
-	i := slices.IndexFunc(f.Issues, func(i *Issue) bool { return i.NodeID == issueNodeID })
-	if i < 0 {
-		return "", errNoNode(issueNodeID)
+	if _, err := f.issue(n); err != nil {
+		return "", err
 	}
-	c := f.CardOf(i + 1)
-	f.Writes = append(f.Writes, fmt.Sprintf("card #%d", c.issue))
+	added := !slices.ContainsFunc(f.cards, func(c *Card) bool { return c.issue == n })
+	c := f.CardOf(n)
+	if added {
+		f.Writes = append(f.Writes, fmt.Sprintf("card #%d", n))
+	}
+	c.Column = column
+	f.Writes = append(f.Writes, fmt.Sprintf("column #%d %s", n, column))
 	return c.Item, inj.Err
-}
-
-// SetColumn implementa github.Client.
-func (f *GitHub) SetColumn(_ context.Context, b github.Board, itemID, column string) error {
-	f.Mu.Lock()
-	defer f.Mu.Unlock()
-	if _, ok := b.Options[column]; !ok {
-		err := &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "el tablero no tiene la columna " + column}
-		return fmt.Errorf("mover la tarjeta %s a la columna %s: %w", itemID, column, err)
-	}
-	inj := f.take("SetColumn", itemID, column)
-	if err := inj.failsNow(); err != nil {
-		return err
-	}
-	if !f.current(b) {
-		return errNoNode(b.ProjectID)
-	}
-	i := slices.IndexFunc(f.cards, func(c *Card) bool { return c.Item == itemID })
-	if i < 0 {
-		return errNoNode(itemID)
-	}
-	f.cards[i].Column = column
-	f.Writes = append(f.Writes, fmt.Sprintf("column #%d %s", f.cards[i].issue, column))
-	return inj.Err
 }
 
 // Editors implementa github.Client.
@@ -510,7 +467,7 @@ func (f *GitHub) SetIssueStatus(_ context.Context, n int, status string) error {
 		return inj.Err
 	}
 	if !slices.Contains(planningStatuses, status) {
-		err := &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "el repositorio no tiene el issue status " + status}
+		err := &github.PermanentError{Status: http.StatusNotFound, Msg: "unknown issue status: " + status}
 		return fmt.Errorf("poner el issue status %s al issue %d: %w", status, n, err)
 	}
 	i.Status = status

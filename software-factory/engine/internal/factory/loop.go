@@ -12,7 +12,6 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agentrunner"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/brain"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
@@ -24,9 +23,9 @@ type factory struct {
 	brain   brain.Brain
 	retrier *infra.Retrier     // repite lo que falla por la infraestructura: f.infra
 	ws      *workspace.Manager // el clon del Engine: lo prepara Start cuando ya conoce el autor por defecto
-	boxes   *sandboxes.Manager // los sandboxes de la factoría: sus órdenes, el daemon, la plantilla y la limpieza
+	boxes   *sandboxes.Manager // las VM de los agentes y de las verificaciones, y los skills que ven
 	issues  *issues.Manager    // el issue en GitHub y su tablero: el tablero, los comentarios, la etiqueta y el cierre
-	machine func() error       // la comprobación de la máquina de Start
+	machine func() error       // la comprobación de las órdenes instaladas de Start
 	texts   comment.Texts
 	log     *slog.Logger
 	dirs    dirs
@@ -43,26 +42,22 @@ var _ Factory = (*factory)(nil)
 type Options struct {
 	RunOnce bool // lo que tendría que esperar acaba con infra.ErrWouldWait
 	Filter  Filter
-	// Runner es el programa con el que se ejecuta a los agentes: lo crea main y la factoría no sabe
-	// cuál es.
-	Runner agentrunner.Runner
 }
 
-// Managers son los managers con los que trabaja la factoría, ya hechos: los crea main (el Retrier y el
-// Manager de los sandboxes se necesitan el uno al otro, y eso se resuelve donde se crean) y la
-// factoría no sabe de qué herramientas salen.
+// Managers son los managers con los que trabaja la factoría, ya hechos: los crea main y la factoría
+// no sabe de qué herramientas salen.
 type Managers struct {
 	// Infra repite lo que falla por la infraestructura. Es el que usan los demás managers (por su
 	// Retry) y la vuelta.
 	Infra *infra.Retrier
-	// Boxes son los sandboxes de la factoría.
+	// Boxes lanza las VM de los agentes y de las verificaciones.
 	Boxes *sandboxes.Manager
 	// Workspace es el clon del Engine.
 	Workspace *workspace.Manager
 	// Issues son los issues de GitHub y su tablero.
 	Issues *issues.Manager
-	// Machine comprueba la máquina al arrancar (sandboxes.CheckMachine): el primer error que
-	// devuelve es fatal.
+	// Machine comprueba al arrancar que están las órdenes que se lanzan (sandboxes.CheckMachine):
+	// el primer error que devuelve es fatal.
 	Machine func() error
 }
 

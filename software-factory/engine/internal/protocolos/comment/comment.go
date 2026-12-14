@@ -16,7 +16,7 @@ type Texts interface {
 	// MergeReport es el informe de vuelta de Fusionando, con «conflicto resuelto» o «conflicto sin
 	// resolver» en «Ha surgido».
 	MergeReport(d MergeReportData) string
-	// Verification es «### Verificación» de la red de seguridad, sobre issue-N o sobre la rama de
+	// Verification es «### Verificación» de la red de seguridad, sobre la rama del issue o sobre la de
 	// desarrollo con el squash, con las últimas 40 líneas de la salida si falla.
 	Verification(d VerificationData) string
 	// DoubtsRound es la ronda dudas: cómo responder y cada duda con sus casillas, la recomendada

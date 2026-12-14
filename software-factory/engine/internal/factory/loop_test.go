@@ -20,7 +20,6 @@ import (
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/lock"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/telemetry"
 )
@@ -33,7 +32,7 @@ func (e *startEnv) started(t *testing.T, opts Options) *factory {
 	if err := f.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	e.gh.Calls, e.gh.Writes, e.sbx.Calls = nil, nil, nil
+	e.gh.Calls, e.gh.Writes, e.agents.Calls = nil, nil, nil
 	return f
 }
 
@@ -75,11 +74,11 @@ func (e *startEnv) ghCalls(method string) int {
 	return countCalls(e.gh.Calls, method)
 }
 
-// sbxCalls cuenta las llamadas a sbx al método method, también con el Engine en marcha.
-func (e *startEnv) sbxCalls(method string) int {
-	e.sbx.Mu.Lock()
-	defer e.sbx.Mu.Unlock()
-	return countCalls(e.sbx.Calls, method)
+// agentCalls cuenta las llamadas a agent-sandbox al método method, también con el Engine en marcha.
+func (e *startEnv) agentCalls(method string) int {
+	e.agents.Mu.Lock()
+	defer e.agents.Mu.Unlock()
+	return countCalls(e.agents.Calls, method)
 }
 
 // runInBackground lanza Run en otra goroutine con un ctx que se cancela con la función que devuelve;
@@ -109,11 +108,11 @@ func requireSpent(t *testing.T, e *startEnv) {
 		}
 	}
 	e.gh.Mu.Unlock()
-	e.sbx.Mu.Lock()
-	defer e.sbx.Mu.Unlock()
-	for method, queue := range e.sbx.Errs {
+	e.agents.Mu.Lock()
+	defer e.agents.Mu.Unlock()
+	for method, queue := range e.agents.Errs {
 		if len(queue) > 0 {
-			t.Errorf("quedan %d errores sin gastar en %s de sbx", len(queue), method)
+			t.Errorf("quedan %d errores sin gastar en %s de agent-sandbox", len(queue), method)
 		}
 	}
 }
@@ -323,13 +322,11 @@ func TestRunBackoffStartsAgainAfterAGoodTurn(t *testing.T) {
 	})
 }
 
-// Con --run-once, el error antes de elegir issue sale de Run sin esperar, y abandon deja el clon en
-// la rama de desarrollo igual que origin.
+// Con --run-once, el error antes de elegir issue sale de Run sin esperar.
 func TestRunOnceReturnsAnErrorBeforeThePick(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newStartEnv(t)
 		f := e.started(t, Options{RunOnce: true})
-		commit(t, e.clone, "feat(#3): squash sin subir", map[string]string{"c.txt": "c\n"})
 		e.gh.Errs["Cards"] = []fakes.Injected{{Err: &github.PermanentError{Status: http.StatusNotFound, Msg: "Not Found"}}}
 		begin := time.Now()
 		err := f.Run(t.Context())
@@ -416,106 +413,14 @@ func TestRunWaitsInTheSameOperation(t *testing.T) {
 		defer stop()
 		<-time.After(8 * time.Minute)
 		synctest.Wait()
-		if turns, cards := e.sbxCalls("DaemonNeedsRestart"), e.ghCalls("Cards"); turns != 1 || cards != 4 {
+		// La vuelta que no encuentra issues lo apunta al acabar.
+		if turns, cards := strings.Count(e.logs.String(), "no hay issues"), e.ghCalls("Cards"); turns != 1 || cards != 4 {
 			t.Errorf("%d vueltas y %d lecturas del tablero; se esperaba una vuelta con 4", turns, cards)
 		}
 		<-time.After(e.cfg.Wait)
 		synctest.Wait()
 		if got, want := infraWaits(e.logs.String()), []string{"1m0s", "2m0s", "5m0s", "1m0s"}; !slices.Equal(got, want) {
 			t.Errorf("esperas = %q, se esperaban %q", got, want)
-		}
-	})
-}
-
-// daemonLockOf es el cerrojo del daemon de sbx de las pruebas de e.
-func (e *startEnv) daemonLockOf() string {
-	return filepath.Join(e.locks, "software-factory-sbx-daemon.lock")
-}
-
-// Mientras infra espera, el cerrojo compartido del daemon está suelto, y lo vuelve a coger antes de
-// repetir la operación.
-func TestRunReleasesTheDaemonLockWhileWaiting(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		e := newStartEnv(t)
-		f := e.started(t, Options{})
-		e.gh.Errs["Cards"] = []fakes.Injected{{Err: unavailable("leer las tarjetas")}}
-		stop := runInBackground(t, f)
-		defer stop()
-		synctest.Wait()
-		other, err := lock.TryExclusive(e.daemonLockOf())
-		if err != nil {
-			t.Fatalf("el cerrojo del daemon no está suelto mientras infra espera: %v", err)
-		}
-		<-time.After(time.Minute)
-		synctest.Wait()
-		if n := e.ghCalls("Cards"); n != 1 {
-			t.Errorf("Cards repetida sin el cerrojo del daemon (%d llamadas)", n)
-		}
-		if err := other.Release(); err != nil {
-			t.Fatal(err)
-		}
-		<-time.After(2 * time.Second)
-		synctest.Wait()
-		if n := e.ghCalls("Cards"); n != 2 {
-			t.Errorf("%d lecturas del tablero tras soltar el cerrojo, se esperaban 2", n)
-		}
-	})
-}
-
-// La vuelta tiene el cerrojo compartido del daemon mientras usa sbx: aquí, mientras espera el de la
-// plantilla para construirla.
-func TestTurnHoldsTheDaemonLock(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		e := newStartEnv(t)
-		f := e.started(t, Options{RunOnce: true})
-		e.sbx.Templates[templateTag(t)] = time.Now().Add(-8 * 24 * time.Hour)
-		building, err := lock.TryExclusive(filepath.Join(e.locks, "software-factory-plantilla-java-angular.lock"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		done := make(chan error, 1)
-		go func() { done <- f.Run(t.Context()) }()
-		synctest.Wait()
-		if other, err := lock.TryExclusive(e.daemonLockOf()); !errors.Is(err, lock.ErrBusy) {
-			t.Errorf("TryExclusive del daemon = %v; se esperaba ErrBusy, la vuelta lo tiene", err)
-			if other != nil {
-				_ = other.Release()
-			}
-		}
-		if err := building.Release(); err != nil {
-			t.Fatal(err)
-		}
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
-	})
-}
-
-// El daemon se reinicia con el cerrojo exclusivo: mientras otra factoría tiene el compartido, se
-// espera, y con él se vuelve a mirar antes de reiniciar.
-func TestTurnRestartsTheDaemonWithTheLock(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		e := newStartEnv(t)
-		f := e.started(t, Options{RunOnce: true})
-		e.sbx.Daemon = []bool{true, true}
-		other, err := lock.Shared(t.Context(), e.daemonLockOf())
-		if err != nil {
-			t.Fatal(err)
-		}
-		done := make(chan error, 1)
-		go func() { done <- f.Run(t.Context()) }()
-		synctest.Wait()
-		if looks, restarts := e.sbxCalls("DaemonNeedsRestart"), e.sbxCalls("RestartDaemon"); looks != 1 || restarts != 0 {
-			t.Errorf("con el cerrojo de otra: %d miradas y %d reinicios; se esperaban 1 y 0", looks, restarts)
-		}
-		if err := other.Release(); err != nil {
-			t.Fatal(err)
-		}
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
-		if looks, restarts := countCalls(e.sbx.Calls, "DaemonNeedsRestart"), countCalls(e.sbx.Calls, "RestartDaemon"); looks != 2 || restarts != 1 {
-			t.Errorf("%d miradas y %d reinicios; se esperaban 2 y 1", looks, restarts)
 		}
 	})
 }
@@ -671,12 +576,12 @@ func TestTurnGoesOnWhenSyncingTheBoardFails(t *testing.T) {
 		n := e.issueIn(colPending)
 		e.workingAgents(t)
 		f := e.started(t, Options{RunOnce: true})
-		e.gh.Errs["AddCard"] = []fakes.Injected{{Err: unavailable("añadir la tarjeta")}}
+		e.gh.Errs["Move"] = []fakes.Injected{{Err: unavailable("mover la tarjeta")}}
 		begin := time.Now()
 		if err := f.Run(t.Context()); err != nil || time.Since(begin) != 0 {
 			t.Fatalf("Run = %v tras %s; se esperaba nil enseguida", err, time.Since(begin))
 		}
-		if logs := e.logs.String(); !strings.Contains(logs, "no se ha podido añadir la tarjeta") {
+		if logs := e.logs.String(); !strings.Contains(logs, "no se ha podido poner en Backlog") {
 			t.Errorf("el log no apunta el fallo de SyncBoard:\n%s", logs)
 		}
 		if got, want := e.turns(t, n), []string{"1 iniciada normal", "1 bien normal"}; !slices.Equal(got, want) {

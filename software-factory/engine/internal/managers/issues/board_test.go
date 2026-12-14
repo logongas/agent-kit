@@ -130,7 +130,7 @@ func direct(ctx context.Context, _ string, op func(context.Context) error) error
 // newSyncManager devuelve un Manager sin issues con el tablero de java-angular del fakes.GitHub.
 func newSyncManager(t *testing.T) (*Manager, *fakes.GitHub) {
 	t.Helper()
-	gh := fakes.NewGitHub(t.TempDir())
+	gh := fakes.NewGitHub()
 	m := New(gh, Config{Repo: github.Repo{Owner: "duena", Name: "repo"}, Brain: javaAngular(t)}, slog.New(slog.DiscardHandler), direct)
 	if err := m.EnsureBoard(t.Context()); err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func writeCalls(gh *fakes.GitHub) []string {
 	var writes []string
 	for _, c := range gh.Calls {
 		method, _, _ := strings.Cut(c, " ")
-		if method == "AddCard" || method == "SetColumn" || method == "SetIssueStatus" {
+		if method == "Move" || method == "SetIssueStatus" {
 			writes = append(writes, c)
 		}
 	}
@@ -194,14 +194,13 @@ func TestSyncBoard(t *testing.T) {
 
 	syncOnce(t, m, gh)
 	want := []string{
-		"AddCard I_1",
-		"SetColumn PVTI_1_1 Backlog",
+		"Move 1 Backlog",
 		"SetIssueStatus 1 Backlog",
 		"SetIssueStatus 2 Backlog",
 		"SetIssueStatus 3 Todo",
 		"SetIssueStatus 4 In progress",
 		// Sin columna es Backlog: la tarjeta va a Backlog y recibe su status.
-		"SetColumn PVTI_1_9 Backlog",
+		"Move 9 Backlog",
 		"SetIssueStatus 9 Backlog",
 	}
 	first := writeCalls(gh)
@@ -216,7 +215,7 @@ func TestSyncBoard(t *testing.T) {
 }
 
 func TestSyncBoardGoesOnAfterFailure(t *testing.T) {
-	unavailable := fmt.Errorf("añadir la tarjeta: %w", github.ErrUnavailable)
+	unavailable := fmt.Errorf("mover: %w", github.ErrUnavailable)
 	permanent := fmt.Errorf("escribir: %w", &github.PermanentError{Status: http.StatusUnprocessableEntity, Msg: "Validation Failed"})
 	tests := []struct {
 		name   string
@@ -224,9 +223,8 @@ func TestSyncBoardGoesOnAfterFailure(t *testing.T) {
 		err    error
 		column string // la del issue 1; "-": sin tarjeta
 	}{
-		{name: "AddCard sin GitHub", method: "AddCard", err: unavailable, column: "-"},
-		{name: "SetColumn permanente con la tarjeta recién añadida", method: "SetColumn", err: permanent, column: "-"},
-		{name: "SetColumn permanente con la tarjeta sin columna", method: "SetColumn", err: permanent, column: ""},
+		{name: "Move sin GitHub con el issue sin tarjeta", method: "Move", err: unavailable, column: "-"},
+		{name: "Move permanente con la tarjeta sin columna", method: "Move", err: permanent, column: ""},
 		{name: "SetIssueStatus permanente", method: "SetIssueStatus", err: permanent, column: "Backlog"},
 	}
 	for _, tc := range tests {
@@ -279,13 +277,11 @@ func TestFakeGitHubBoardGone(t *testing.T) {
 	n := gh.AddIssue(github.Issue{Author: "persona"})
 	gh.PutCard(n, "Pendiente")
 	old := m.board
-	const oldItem = "PVTI_1_1"
-	boardGone := func(when string, b github.Board, item string) {
+	boardGone := func(when string, b github.Board) {
 		t.Helper()
 		_, cardsErr := gh.Cards(t.Context(), b)
-		_, addErr := gh.AddCard(t.Context(), b, "I_1")
-		setErr := gh.SetColumn(t.Context(), b, item, "Backlog")
-		for name, err := range map[string]error{"Cards": cardsErr, "AddCard": addErr, "SetColumn": setErr} {
+		_, moveErr := gh.Move(t.Context(), b, n, "Backlog")
+		for name, err := range map[string]error{"Cards": cardsErr, "Move": moveErr} {
 			if _, ok := errors.AsType[*github.BoardGoneError](err); !ok {
 				t.Errorf("%s %s = %v; quiere *github.BoardGoneError", name, when, err)
 			}
@@ -293,18 +289,13 @@ func TestFakeGitHubBoardGone(t *testing.T) {
 	}
 
 	gh.BoardGone = true
-	boardGone("con el proyecto borrado", old, oldItem)
+	boardGone("con el proyecto borrado", old)
 
 	board, err := gh.EnsureBoard(t.Context(), "repo", boardView, columns(javaAngular(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	boardGone("con el Board de antes", old, oldItem)
-	// El proyecto nuevo no tiene los items del borrado.
-	err = gh.SetColumn(t.Context(), board, oldItem, "Backlog")
-	if _, ok := errors.AsType[*github.BoardGoneError](err); !ok {
-		t.Errorf("SetColumn de un item de antes = %v; quiere *github.BoardGoneError", err)
-	}
+	boardGone("con el Board de antes", old)
 
 	// SyncBoard vuelve a añadir la tarjeta, con un item nuevo, y la pone en Backlog.
 	m.board = board

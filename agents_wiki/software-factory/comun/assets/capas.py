@@ -17,8 +17,8 @@ CAPAS = [
     # (número, título, carpeta, colores (relleno, borde, texto), paquetes de izquierda a derecha)
     (5, "SoftwareFactory", "factory/", ("#fde2cf", "#d9772b", "#8a3f0a"), ["factory"]),
     (4, "Managers", "managers/", ("#f3e1f5", "#9b4fa6", "#5b2266"), ["sandboxes", "infra", "workspace", "issues"]),
-    (3, "Protocolos", "protocolos/", ("#dcebfa", "#3a78c2", "#174a85"), ["claude", "agentrunner", "telemetry", "config", "brain", "agent", "comment"]),
-    (2, "Integraciones", "integraciones/", ("#fdf3c8", "#c9a227", "#6b5400"), ["sbx", "git", "github"]),
+    (3, "Protocolos", "protocolos/", ("#dcebfa", "#3a78c2", "#174a85"), ["telemetry", "config", "brain", "agent", "comment"]),
+    (2, "Integraciones", "integraciones/", ("#fdf3c8", "#c9a227", "#6b5400"), ["agentsandbox", "gitmanager", "git", "github"]),
 ]
 # Las primitivas, en una columna a la derecha. (número, título, carpeta, colores, paquetes de arriba a abajo)
 PRIMITIVAS = (1, "Primitivas", "primitivas/", ("#dff3e0", "#3f9a48", "#1f5e26"), ["lock", "proc", "secret", "logging"])
@@ -30,7 +30,7 @@ DE_PRIMITIVA = {
 }
 SUBTITULO = {
     5: "la propia SF: bucle, vuelta, fases, respuesta, cierre, fallos y tope",
-    4: "dan a la SF el issue, el clon y los sandboxes en términos de la fábrica",
+    4: "dan a la SF el issue, el clon y las VM de los agentes en términos de la fábrica",
     3: "formatos y contratos de la SF, sin I/O externo",
     2: "un cliente por herramienta o servicio externo, sin saber nada de la SF",
     1: "lo más bajo: procesos, cerrojos, log y el secreto. Cualquier capa las puede usar",
@@ -38,23 +38,22 @@ SUBTITULO = {
 
 # Lo que importa cada paquete (producción). El que no sale no importa nada del Engine.
 DEPS = {
-    "factory": ["issues", "workspace", "sandboxes", "infra", "agentrunner", "agent", "brain", "comment",
-                "config", "telemetry"],
-    "issues": ["workspace", "infra", "github", "brain", "comment"],
-    "workspace": ["infra", "git", "brain", "comment"],
-    "sandboxes": ["infra", "sbx", "lock", "config"],
-    "infra": ["git", "github", "sbx"],
+    "factory": ["issues", "workspace", "sandboxes", "infra", "agent", "brain", "comment", "config",
+                "telemetry"],
+    "issues": ["infra", "github", "brain", "comment"],
+    "workspace": ["infra", "git", "gitmanager", "brain", "comment"],
+    "sandboxes": ["agentsandbox", "gitmanager", "github"],
+    "infra": ["agentsandbox", "git", "gitmanager", "github"],
     "config": ["git", "github", "secret"],
     "brain": ["agent"],
     "comment": ["agent"],
-    "telemetry": ["agentrunner"],
-    "claude": ["agentrunner"],
     "git": ["proc", "secret"],
-    "github": ["secret"],
-    "sbx": ["proc"],
+    "github": ["proc", "secret"],
+    "gitmanager": ["proc", "secret"],
+    "agentsandbox": ["proc"],
 }
-CMD_IMPORTA = ("factory, issues, workspace, sandboxes, infra, git, github, sbx, lock, logging, proc, "
-               "brain, claude, comment, config")
+CMD_IMPORTA = ("factory, issues, workspace, sandboxes, infra, agentsandbox, git, github, lock, logging, proc, "
+               "brain, comment, config")
 
 W, X0, X1 = 1530, 90, 1130
 CX0, CX1 = 1290, 1490  # la columna de las primitivas
@@ -226,6 +225,6 @@ add(f'<text transform="translate(34,{(yt + yb) // 2}) rotate(-90)" text-anchor="
 y = Y0 + len(CAPAS) * (ALTO_CAPA + HUECO) - HUECO + 14
 add(f'<rect x="{W // 2 - 380}" y="{y}" width="760" height="28" rx="8" fill="#eeeeee" stroke="#888" stroke-width="1.5"/>')
 add(f'<text x="{W // 2}" y="{y + 19}" text-anchor="middle" font-size="13" fill="#333">'
-    'fakes · fuera de las capas: solo los importan los *_test.go (importan github, sbx, proc, comment, config, sandboxes)</text>')
+    'fakes · fuera de las capas: solo los importan los *_test.go (importan agentsandbox, github, proc, comment, sandboxes)</text>')
 add('</svg>')
 print("\n".join(out))

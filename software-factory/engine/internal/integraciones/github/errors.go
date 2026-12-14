@@ -1,42 +1,53 @@
 package github
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
-
-	gogithub "github.com/google/go-github/v93/github"
 )
 
 // RateLimitError es el cupo de GitHub agotado: hay que esperar hasta Reset.
-type RateLimitError struct{ Reset time.Time }
+type RateLimitError struct {
+	Reset time.Time
+	Msg   string
+}
 
 func (e *RateLimitError) Error() string {
-	return "cupo de GitHub agotado hasta " + e.Reset.Format(time.DateTime)
+	msg := "cupo de GitHub agotado hasta " + e.Reset.Format(time.DateTime)
+	if e.Msg == "" {
+		return msg
+	}
+	return msg + ": " + e.Msg
 }
 
 // PermanentError es un error de GitHub que repetir no arregla (un 422, un 404 de algo que debe
-// existir): un fallo de la vuelta del issue, no infraestructura.
+// existir, un error de uso de una orden): un fallo de la vuelta del issue, no infraestructura.
+// Status es el estado HTTP equivalente, o 0 si no lo tiene.
 type PermanentError struct {
 	Status int
 	Msg    string
 }
 
-func (e *PermanentError) Error() string { return fmt.Sprintf("GitHub %d: %s", e.Status, e.Msg) }
+func (e *PermanentError) Error() string {
+	if e.Status == 0 {
+		return "GitHub: " + e.Msg
+	}
+	return fmt.Sprintf("GitHub %d: %s", e.Status, e.Msg)
+}
 
-// BoardGoneError es que el tablero, su campo Status o una de sus opciones ya no existe (NOT_FOUND
-// de GraphQL del proyecto, o 422 por una opción desconocida). No es culpa del issue: factory
-// prepara otra vez el tablero y repite la operación una vez.
+// BoardGoneError es que el tablero, su campo Status o una de sus columnas ya no existe. No es culpa
+// del issue: managers/issues prepara otra vez el tablero y repite la operación una vez.
 type BoardGoneError struct{ Msg string }
 
 func (e *BoardGoneError) Error() string { return "el tablero ya no existe: " + e.Msg }
 
 // ErrUnavailable marca los errores de infraestructura: GitHub no responde, responde con un 5xx o con
-// un error que no se sabe clasificar, se ha pasado el plazo de la petición o hay un 401. factory
-// los reintenta.
+// un error que no se sabe clasificar, se ha pasado el plazo de una orden, falta una orden o algo que
+// ella necesita, o hay un 401. factory los reintenta.
 var ErrUnavailable = errors.New("GitHub no disponible")
 
 // ErrAmbiguousBoard es que varios proyectos de la cuenta dueña se llaman como el repositorio y no
@@ -48,87 +59,111 @@ var ErrAmbiguousBoard = errors.New("tablero ambiguo")
 // válido.
 var ErrUnauthorized = errors.New("token no válido")
 
-// graphQLError es un error GraphQL que llega con HTTP 200, con su type ("NOT_FOUND"...).
-type graphQLError struct{ Type, Msg string }
+// Los códigos de salida de github-issue.sh y github-kanban.sh. El 5 (falta un requisito) y los que
+// no son suyos no necesitan nombre: son infraestructura.
+const (
+	exitError     = 1
+	exitUsage     = 2
+	exitNotFound  = 3
+	exitAuth      = 4
+	exitRateLimit = 6
+)
 
-func (e *graphQLError) Error() string { return "GraphQL " + e.Type + ": " + e.Msg }
+// retryAfter es lo que se espera tras un corte que no dice cuánto.
+const retryAfter = time.Minute
 
-// graphQLStatus da el código HTTP equivalente de un type que repetir no arregla; con otro type, ok
-// es false.
-func graphQLStatus(typ string) (status int, ok bool) {
-	switch typ {
-	case "NOT_FOUND":
-		return http.StatusNotFound, true
-	case "FORBIDDEN":
-		return http.StatusForbidden, true
-	case "UNPROCESSABLE":
-		return http.StatusUnprocessableEntity, true
-	// Lo da updateProjectV2ItemFieldValue con un id de opción de Status que no es del campo o que se
-	// ha borrado (medido en GitHub).
-	case "VALIDATION":
-		return http.StatusUnprocessableEntity, true
-	}
-	return 0, false
-}
+var (
+	httpStatus = regexp.MustCompile(`\(HTTP ([0-9]{3})\)`)
+	rateReset  = regexp.MustCompile(`rate limit; reset=([0-9]+)`)
+	rateRetry  = regexp.MustCompile(`rate limit; retry-after=([0-9]+)`)
+)
 
-// classify deja err en una de las clases de Client: *RateLimitError, *PermanentError o
-// infraestructura (envuelto con ErrUnavailable; un 401, también con ErrUnauthorized). El ctx
-// cancelado, que es la parada, va tal cual. Con board, la petición es del tablero: un 404 o un 422
-// es *BoardGoneError, porque lo que falta es el tablero, su campo Status o una opción, y no es
-// culpa del issue.
-//
-// Los límites secundarios de go-github (*AbuseRateLimitError) y su *RateLimitError, que solo sale
-// si la respuesta no dice hasta cuándo esperar, no son *ErrorResponse: quedan como infraestructura.
-func classify(err error, board bool) error {
-	if err == nil {
-		return nil
+// classify da el error de Client de una orden que ha salido con exit y ha escrito stderr. kanban
+// dice que es github-kanban.sh. El código no basta para todo: parte se distingue por el mensaje,
+// que es parte del contrato de las órdenes.
+func classify(exit int, stderr string, kanban bool) error {
+	// La última línea es el error, "<orden>: error: <mensaje>"; antes puede haber avisos.
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	line := strings.TrimSpace(lines[len(lines)-1])
+	if line == "" {
+		line = fmt.Sprintf("la orden salió con %d sin decir nada", exit)
 	}
-	if _, ok := errors.AsType[*RateLimitError](err); ok || errors.Is(err, context.Canceled) {
-		return err
+	msg := line
+	if _, after, ok := strings.Cut(line, ": error: "); ok {
+		msg = after
 	}
-	status, msg, ok := apiError(err)
-	switch {
-	case !ok, status == http.StatusTooManyRequests, status < 400 || status > 499:
-		return fmt.Errorf("%w: %w", ErrUnavailable, err)
-	case status == http.StatusUnauthorized:
-		return fmt.Errorf("%w, %w: %w", ErrUnavailable, ErrUnauthorized, err)
-	case board && (status == http.StatusNotFound || status == http.StatusUnprocessableEntity):
-		return &BoardGoneError{Msg: msg}
-	}
-	return &PermanentError{Status: status, Msg: msg}
-}
-
-// apiError saca el código HTTP y el mensaje de una respuesta de error de GitHub, REST o GraphQL.
-func apiError(err error) (status int, msg string, ok bool) {
-	if e, ok := errors.AsType[*gogithub.ErrorResponse](err); ok && e.Response != nil {
-		return e.Response.StatusCode, restMessage(e), true
-	}
-	if e, ok := errors.AsType[*graphQLError](err); ok {
-		status, ok := graphQLStatus(e.Type)
-		return status, e.Msg, ok
-	}
-	return 0, "", false
-}
-
-// restMessage es el mensaje de GitHub con el detalle de cada error («Validation Failed: body is
-// too long»).
-func restMessage(e *gogithub.ErrorResponse) string {
-	details := make([]string, 0, len(e.Errors))
-	for _, d := range e.Errors {
-		if d.Message != "" {
-			details = append(details, d.Message)
-		} else {
-			details = append(details, d.Error())
+	switch exit {
+	case exitRateLimit:
+		return &RateLimitError{Reset: resetTime(stderr), Msg: msg}
+	case exitNotFound:
+		if kanban && boardGone(msg) {
+			return &BoardGoneError{Msg: msg}
+		}
+		return &PermanentError{Status: http.StatusNotFound, Msg: msg}
+	case exitAuth:
+		if unauthorized(msg) {
+			return fmt.Errorf("%w, %w: %s", ErrUnavailable, ErrUnauthorized, line)
+		}
+		return &PermanentError{Status: http.StatusForbidden, Msg: msg}
+	case exitUsage:
+		// Solo ensure lo dice así. Cualquier otro error de uso es un fallo del Engine, que
+		// reintentar no arregla.
+		if kanban && strings.Contains(msg, "several projects are called") {
+			return fmt.Errorf("%w: %s", ErrAmbiguousBoard, line)
+		}
+		return &PermanentError{Msg: msg}
+	case exitError:
+		if status := status(msg); status >= 400 && status <= 499 && status != http.StatusTooManyRequests {
+			return &PermanentError{Status: status, Msg: msg}
 		}
 	}
-	if len(details) == 0 {
-		return e.Message
-	}
-	return e.Message + ": " + strings.Join(details, "; ")
+	return fmt.Errorf("%w: %s", ErrUnavailable, line)
 }
 
-// isNotFound dice si err es un 404 de REST, para los que no son error y se tratan antes de classify.
-func isNotFound(err error) bool {
-	e, ok := errors.AsType[*gogithub.ErrorResponse](err)
-	return ok && e.Response != nil && e.Response.StatusCode == http.StatusNotFound
+// boardGone dice si msg, de un "no existe" de github-kanban.sh, es del tablero y no del issue.
+func boardGone(msg string) bool {
+	for _, prefix := range []string{"project not found", "field not found", "column not found"} {
+		if strings.HasPrefix(msg, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// unauthorized dice si msg, de un fallo de autenticación o de permisos, es que no hay un token
+// válido: un 401 o ninguno.
+func unauthorized(msg string) bool {
+	msg = strings.ToLower(msg)
+	return strings.Contains(msg, "(http 401)") || strings.Contains(msg, "bad credentials") ||
+		strings.Contains(msg, "no github token")
+}
+
+// status es el estado HTTP que dice msg, o 0.
+func status(msg string) int {
+	m := httpStatus.FindStringSubmatch(msg)
+	if m == nil {
+		return 0
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// resetTime es hasta cuándo hay que esperar, según el aviso que las órdenes escriben antes del
+// error: "rate limit; reset=<epoch>" o "rate limit; retry-after=<segundos>".
+func resetTime(stderr string) time.Time {
+	if m := rateReset.FindStringSubmatch(stderr); m != nil {
+		if epoch, err := strconv.ParseInt(m[1], 10, 64); err == nil {
+			return time.Unix(epoch, 0)
+		}
+	}
+	wait := retryAfter
+	if m := rateRetry.FindStringSubmatch(stderr); m != nil {
+		if seconds, err := strconv.Atoi(m[1]); err == nil {
+			wait = time.Duration(seconds) * time.Second
+		}
+	}
+	return time.Now().Add(wait)
 }

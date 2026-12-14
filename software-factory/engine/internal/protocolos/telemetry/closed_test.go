@@ -147,7 +147,8 @@ func largeLines() []Line {
 			Session: "do-factory-fase-" + strings.ToLower(phases[i/2%len(phases)]), Where: "sandbox",
 			RC: &rc, Result: "success", Error: &failed, DurationMs: int64(60000 + 37*i), Turns: &turns,
 			Models: map[string]ModelCost{"claude-opus-5-5": {
-				CostUSD: cost, Input: int64(i), Output: int64(1000 + i), CacheRead: 100000, CacheWrite: 5000,
+				Tokens:  Tokens{Input: int64(i), Output: int64(1000 + i), CacheRead: 100000, CacheWrite: 5000},
+				CostUSD: &cost,
 			}},
 			CostUSD: &cost,
 		}

@@ -4,10 +4,10 @@ import "context"
 
 // Factory es la factoría de un repositorio. La usa main.
 type Factory interface {
-	// Start prepara la factoría: comprueba la máquina y el token,
+	// Start prepara la factoría: comprueba las órdenes instaladas y el token,
 	// deja el clon en la rama de desarrollo igual que origin, espera a que cuadre lo que se arregla
-	// sin relanzar, avisa de lo que conviene arreglar y deja listos el tablero, la etiqueta y la
-	// plantilla. Solo devuelve un error fatal (main sale con 1), el de ctx o, con --run-once, uno
+	// sin relanzar, avisa de lo que conviene arreglar y deja listos el tablero, la etiqueta y los
+	// skills de los agentes. Solo devuelve un error fatal (main sale con 1), el de ctx o, con --run-once, uno
 	// que dice que tendría que esperar (main sale con 1).
 	Start(ctx context.Context) error
 

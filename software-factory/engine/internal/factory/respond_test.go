@@ -13,14 +13,10 @@ import (
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/issues"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
@@ -38,33 +34,33 @@ func roundBody(kind comment.RoundKind, n int, sha string) string {
 	return comment.Round(comment.Marker{Kind: kind, Issue: n, SHA: sha}, "Dudas: falta tu respuesta", "persona", roundText)
 }
 
-// answerEnv prepara una vuelta de respuesta: el issue 1 de persona en Respondido, issue-1 en GitHub
+// answerEnv prepara una vuelta de respuesta: el issue 1 de persona en Respondido, issue_1_un_issue en GitHub
 // con un commit encima de la rama de desarrollo y, si kind no es "", la ronda kind de la fábrica con
 // ese commit; y la factoría arrancada con opts y con los push de su clon en las escrituras de
-// GitHub. Devuelve el commit de issue-1.
+// GitHub. Devuelve el commit de issue_1_un_issue.
 func answerEnv(t *testing.T, opts Options, kind comment.RoundKind) (e *startEnv, f *factory, n int, sha string) {
 	t.Helper()
 	return answerEnvWith(t, opts, kind, map[string]string{testFolder + "/plan.md": "plan\n"})
 }
 
-// answerEnvWith es answerEnv con files, y no el plan de testFolder, en el commit de issue-1.
+// answerEnvWith es answerEnv con files, y no el plan de testFolder, en el commit de issue_1_un_issue.
 func answerEnvWith(t *testing.T, opts Options, kind comment.RoundKind, files map[string]string) (e *startEnv, f *factory, n int, sha string) {
 	t.Helper()
 	e = newStartEnv(t)
 	n = e.issueIn(colAnswered)
-	sha = e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "plan", files)
+	sha = e.pushOn(t, e.cfg.DevBranch, issueBranch(n), "plan", files)
 	if kind != "" {
 		e.gh.AddComment(n, "fabrica", roundBody(kind, n, sha))
 	}
 	f = e.started(t, opts)
-	e.run.hook(func(r proc.Runner) proc.Runner { return pushesInWrites{Runner: r, gh: e.gh} })
+	e.run.hook(func(r proc.Runner) proc.Runner { return pushesInWrites{Runner: r, gh: e.gh, origin: e.origin} })
 	return e, f, n, sha
 }
 
-// answering es el «agente» de una vuelta de respuesta: solo hace sesiones de kind, que escriben out
-// tras hacer work, si no es nil.
-func answering(t *testing.T, kind agent.Kind, out string, exit sbx.Exit, work func(ctx context.Context, t *testing.T, dir string)) fakes.AgentFunc {
-	return byKind(t, map[agent.Kind]fakes.AgentFunc{kind: agentDoing(t, out, exit, work)})
+// answering es el «agente» de una vuelta de respuesta: solo hace sesiones de kind, que acaban con
+// result tras hacer work, si no es nil.
+func answering(t *testing.T, kind agent.Kind, result sandboxes.RunResult, work func(ctx context.Context, t *testing.T, dir string)) fakes.AgentFunc {
+	return byKind(t, map[agent.Kind]fakes.AgentFunc{kind: agentDoing(t, result, work)})
 }
 
 // answerCommit es el trabajo de un agente respuestas-* que hace un commit en la carpeta del issue.
@@ -95,8 +91,8 @@ func sessionResults(t *testing.T, e *startEnv, n int) []string {
 	return out
 }
 
-// requireUntouched falla si la vuelta de respuesta del issue n ha subido algo a issue-1 (que estaba
-// en sha), ha comentado o movido el issue, o ha dejado su sandbox.
+// requireUntouched falla si la vuelta de respuesta del issue n ha subido algo a issue_1_un_issue (que estaba
+// en sha), ha comentado o movido el issue, o ha dejado en su worktree, si lo tiene, algo que no sea sha.
 func requireUntouched(t *testing.T, e *startEnv, f *factory, n int, sha string) {
 	t.Helper()
 	requireRemote(t, f, n, sha)
@@ -106,8 +102,8 @@ func requireUntouched(t *testing.T, e *startEnv, f *factory, n int, sha string) 
 	if col := e.gh.CardOf(n).Column; col != colAnswered {
 		t.Errorf("el issue está en %s; se esperaba en Respondido", col)
 	}
-	if len(e.sbx.Boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
+	if _, err := os.Stat(e.worktree(n)); err == nil {
+		requireWorktreeAt(t, e, n, sha)
 	}
 }
 
@@ -123,7 +119,7 @@ func TestRoundProblem(t *testing.T) {
 	other.Marker.Issue = 2
 	conflicts := open(comment.RoundConflicts)
 	conflicts.Marker.DevSHA = head
-	moved := "`issue-1` ya no parte de " + sha + ", el commit de la ronda"
+	moved := "`issue_1_un_issue` ya no parte de " + sha + ", el commit de la ronda"
 	for _, tc := range []struct {
 		name      string
 		r         issues.Round
@@ -143,24 +139,24 @@ func TestRoundProblem(t *testing.T) {
 		{name: "dudas", r: open(comment.RoundDoubts), head: sha},
 		{
 			name: "dudas con otro HEAD", r: open(comment.RoundDoubts), head: head,
-			want: "`issue-1` ha cambiado desde la ronda (la ronda es de " + sha + " y la rama está en " + head + ")",
+			want: "`issue_1_un_issue` ha cambiado desde la ronda (la ronda es de " + sha + " y la rama está en " + head + ")",
 		},
 		{
 			name: "dudas con un descendiente", r: open(comment.RoundDoubts), head: head, descends: true,
-			want: "`issue-1` ha cambiado desde la ronda (la ronda es de " + sha + " y la rama está en " + head + ")",
+			want: "`issue_1_un_issue` ha cambiado desde la ronda (la ronda es de " + sha + " y la rama está en " + head + ")",
 		},
-		{name: "dudas sin issue-1", r: open(comment.RoundDoubts), want: moved},
+		{name: "dudas sin issue_1_un_issue", r: open(comment.RoundDoubts), want: moved},
 		{name: "cerrar", r: open(comment.RoundClose), head: sha},
 		{name: "cerrar con un descendiente", r: open(comment.RoundClose), head: head, descends: true},
 		{name: "cerrar con otro HEAD", r: open(comment.RoundClose), head: head, want: moved},
-		{name: "cerrar sin issue-1", r: open(comment.RoundClose), want: moved},
+		{name: "cerrar sin issue_1_un_issue", r: open(comment.RoundClose), want: moved},
 		{name: "fallos con un descendiente", r: open(comment.RoundFailures), head: head, descends: true},
 		{name: "fallos con otro HEAD", r: open(comment.RoundFailures), head: head, want: moved},
 		{name: "conflictos con otro HEAD", r: conflicts, head: head},
-		{name: "conflictos sin issue-1", r: conflicts, want: moved},
+		{name: "conflictos sin issue_1_un_issue", r: conflicts, want: moved},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := roundProblem(tc.r, 1, tc.head, tc.descends, tc.badEditor); got != tc.want {
+			if got := roundProblem(tc.r, 1, "issue_1_un_issue", tc.head, tc.descends, tc.badEditor); got != tc.want {
 				t.Errorf("roundProblem = %q; se esperaba %q", got, tc.want)
 			}
 		})
@@ -209,8 +205,8 @@ func pastTurns(t *testing.T, e *startEnv, n int) {
 }
 
 // requireNotCollected falla si la vuelta de respuesta del issue n no ha publicado, sin marca de ronda,
-// «Respuesta no recogida» con el motivo reason y movido el issue a Humano, o si ha preparado algún
-// sandbox o lanzado algún agente.
+// «Respuesta no recogida» con el motivo reason y movido el issue a Humano, o si ha lanzado algún
+// agente.
 func requireNotCollected(t *testing.T, e *startEnv, n int, reason string) {
 	t.Helper()
 	want := answerWrites("comment #1: ### Respuesta no recogida", "column #1 Humano", "status #1 In review")
@@ -224,8 +220,8 @@ func requireNotCollected(t *testing.T, e *startEnv, n int, reason string) {
 	if _, found, _ := comment.ParseMarker(body); found {
 		t.Errorf("«Respuesta no recogida» lleva marca de ronda:\n%s", body)
 	}
-	if prepares, runs := countCalls(e.sbx.Calls, "Prepare"), countCalls(e.sbx.Calls, "Run"); prepares+runs != 0 {
-		t.Errorf("%d Prepare y %d Run; no se esperaba ninguno", prepares, runs)
+	if runs := countCalls(e.agents.Calls, "Run"); runs != 0 {
+		t.Errorf("%d Run; no se esperaba ninguno", runs)
 	}
 }
 
@@ -252,7 +248,7 @@ func TestRespondDoesNotCollectTheAnswer(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		// prepare deja el issue n, con issue-1 en sha, como lo pide la prueba y devuelve el motivo.
+		// prepare deja el issue n, con issue_1_un_issue en sha, como lo pide la prueba y devuelve el motivo.
 		prepare func(t *testing.T, e *startEnv, n int, sha string) string
 	}{
 		{"sin ronda", func(_ *testing.T, e *startEnv, n int, _ string) string {
@@ -277,31 +273,31 @@ func TestRespondDoesNotCollectTheAnswer(t *testing.T) {
 			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundDoubts, 2, sha))
 			return "la última ronda es del issue 2, no de este"
 		}},
-		{"issue-1 cambiada", func(t *testing.T, e *startEnv, n int, sha string) string {
+		{"issue_1_un_issue cambiada", func(t *testing.T, e *startEnv, n int, sha string) string {
 			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundDoubts, n, sha))
-			head := e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "de la persona", map[string]string{"README.md": "otro\n"})
-			return "`issue-1` ha cambiado desde la ronda (la ronda es de " + sha + " y la rama está en " + head + ")"
+			head := e.pushOn(t, issueBranch(n), issueBranch(n), "de la persona", map[string]string{"README.md": "otro\n"})
+			return "`issue_1_un_issue` ha cambiado desde la ronda (la ronda es de " + sha + " y la rama está en " + head + ")"
 		}},
-		{"issue-1 borrada", func(t *testing.T, e *startEnv, n int, sha string) string {
+		{"issue_1_un_issue borrada", func(t *testing.T, e *startEnv, n int, sha string) string {
 			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundClose, n, sha))
-			setupGit(t, e.origin, "branch", "-D", workspace.IssueBranch(n))
-			return "`issue-1` ya no parte de " + sha + ", el commit de la ronda"
+			setupGit(t, e.origin, "branch", "-D", issueBranch(n))
+			return "`issue_1_un_issue` ya no parte de " + sha + ", el commit de la ronda"
 		}},
 		{"ronda cerrar con un commit que el clon no tiene", func(_ *testing.T, e *startEnv, n int, _ string) string {
-			// Como tras reclonar con issue-N reescrita: el commit de la ronda ya no está en ningún sitio.
+			// Como tras reclonar con issue_N_* reescrita: el commit de la ronda ya no está en ningún sitio.
 			lost := strings.Repeat("b", 40)
 			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundClose, n, lost))
-			return "`issue-1` ya no parte de " + lost + ", el commit de la ronda"
+			return "`issue_1_un_issue` ya no parte de " + lost + ", el commit de la ronda"
 		}},
 		{"ronda fallos con un commit que el clon no tiene", func(_ *testing.T, e *startEnv, n int, _ string) string {
 			lost := strings.Repeat("b", 40)
 			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundFailures, n, lost))
-			return "`issue-1` ya no parte de " + lost + ", el commit de la ronda"
+			return "`issue_1_un_issue` ya no parte de " + lost + ", el commit de la ronda"
 		}},
-		{"ronda fallos con issue-1 borrada y un commit que no está en la rama de desarrollo", func(t *testing.T, e *startEnv, n int, sha string) string {
+		{"ronda fallos con issue_1_un_issue borrada y un commit que no está en la rama de desarrollo", func(t *testing.T, e *startEnv, n int, sha string) string {
 			e.gh.AddComment(n, "fabrica", roundBody(comment.RoundFailures, n, sha))
-			setupGit(t, e.origin, "branch", "-D", workspace.IssueBranch(n))
-			return "`issue-1` ya no parte de " + sha + ", el commit de la ronda"
+			setupGit(t, e.origin, "branch", "-D", issueBranch(n))
+			return "`issue_1_un_issue` ya no parte de " + sha + ", el commit de la ronda"
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -311,6 +307,8 @@ func TestRespondDoesNotCollectTheAnswer(t *testing.T) {
 			runOnce(t, e, f, nil)
 
 			requireNotCollected(t, e, n, reason)
+			// Sin agente no hace falta el worktree, y no se crea.
+			requireNoWorktree(t, e, n)
 			wantTurns := []string{"1 iniciada normal", "1 bien normal", "2 iniciada normal", "2 fallo normal", "3 iniciada respuesta", "3 bien respuesta"}
 			if got := e.turns(t, n); !slices.Equal(got, wantTurns) {
 				t.Errorf("telemetría = %q, se esperaba %q", got, wantTurns)
@@ -324,13 +322,13 @@ func TestRespondDoesNotCollectTheAnswer(t *testing.T) {
 // recoge otra vez.
 func TestRespondToAnAppliedRound(t *testing.T) {
 	e, f, n, _ := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
-	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(pendingAnswer), sbx.Exit{}, answerCommit)
+	e.agents.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(pendingAnswer), answerCommit)
 	runOnce(t, e, f, nil)
 	if col := e.gh.CardOf(n).Column; col != colPending {
 		t.Fatalf("tras la respuesta, el issue está en %s; se esperaba en Pendiente", col)
 	}
 	e.gh.PutCard(n, colAnswered)
-	e.gh.Writes, e.sbx.Calls = nil, nil
+	e.gh.Writes, e.agents.Calls = nil, nil
 	runOnce(t, e, f, nil)
 
 	requireNotCollected(t, e, n, "la última ronda ya se aplicó")
@@ -341,20 +339,20 @@ func TestRespondToAnAppliedRound(t *testing.T) {
 }
 
 // Pendiente a una ronda dudas: primero se sube el commit, después se comenta con su SHA y después se
-// mueve. El sandbox se queda. La rama de desarrollo, aunque haya avanzado, no se trae.
+// mueve. El worktree se queda. La rama de desarrollo, aunque haya avanzado, no se trae.
 func TestRespondAppliesPendingToDoubts(t *testing.T) {
 	e, f, n, sha := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
 	dev := e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "en desarrollo", map[string]string{"otro.md": "otro\n"})
 	var resolved string
-	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(pendingAnswer), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+	e.agents.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(pendingAnswer), func(ctx context.Context, t *testing.T, dir string) {
 		if head, err := fakes.RunGit(ctx, dir, "rev-parse", "HEAD"); err != nil || head != sha {
-			t.Errorf("HEAD del sandbox = %s, %v; se esperaba el de la ronda, %s", head, err, sha)
+			t.Errorf("HEAD del worktree = %s, %v; se esperaba el de la ronda, %s", head, err, sha)
 		}
 		resolved = fakes.AgentCommit(ctx, t, dir, "[Humano] Dudas resueltas", testFolder+"/dudas.md")
 	})
 	runOnce(t, e, f, nil)
 
-	want := answerWrites("push issue-1", "comment #1: ### Dudas resueltas", "column #1 Pendiente", "status #1 Todo")
+	want := answerWrites("push issue_1_un_issue", "comment #1: ### Dudas resueltas", "column #1 Pendiente", "status #1 Todo")
 	if !slices.Equal(e.gh.Writes, want) {
 		t.Errorf("escrituras = %q\nse esperaban %q", e.gh.Writes, want)
 	}
@@ -362,10 +360,10 @@ func TestRespondAppliesPendingToDoubts(t *testing.T) {
 		t.Errorf("el comentario no lleva el texto del agente y el commit subido con su SHA corto:\n%s", body)
 	}
 	requireRemote(t, f, n, resolved)
-	if _, err := fakes.RunGit(t.Context(), e.origin, "merge-base", "--is-ancestor", dev, workspace.IssueBranch(n)); err == nil {
-		t.Errorf("issue-1 contiene %s: la vuelta de respuesta ha traído la rama de desarrollo", dev)
+	if _, err := fakes.RunGit(t.Context(), e.origin, "merge-base", "--is-ancestor", dev, issueBranch(n)); err == nil {
+		t.Errorf("issue_1_un_issue contiene %s: la vuelta de respuesta ha traído la rama de desarrollo", dev)
 	}
-	requireBoxAt(t, e, &turnCtx{issue: e.gh.Issues[n-1].Issue, box: sandboxes.IssueName(sandboxes.Prefix(config.Slug(e.cfg.Repo)), n)}, resolved)
+	requireWorktreeAt(t, e, n, resolved)
 	if got, want := sessionResults(t, e, n), []string{string(agent.AnswersDoubts) + " " + resultSuccess}; !slices.Equal(got, want) {
 		t.Errorf("sesiones = %q, se esperaba %q", got, want)
 	}
@@ -375,10 +373,10 @@ func TestRespondAppliesPendingToDoubts(t *testing.T) {
 }
 
 // Humano sin commits publica «Falta algo en tu respuesta», que deja la ronda abierta, mueve el issue
-// a Humano y borra el sandbox.
+// a Humano y deja el worktree como estaba.
 func TestRespondHumanWithoutCommits(t *testing.T) {
-	e, f, n, _ := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
-	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(humanAnswer), sbx.Exit{}, nil)
+	e, f, n, sha := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
+	e.agents.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(humanAnswer), nil)
 	runOnce(t, e, f, nil)
 
 	want := answerWrites("comment #1: ### Falta algo en tu respuesta", "column #1 Humano", "status #1 In review")
@@ -388,9 +386,7 @@ func TestRespondHumanWithoutCommits(t *testing.T) {
 	if r := issues.LastRound(e.gh.Issues[n-1].Comments, "fabrica"); r.Comment == nil || !r.Open {
 		t.Errorf("tras «Falta algo en tu respuesta» la ronda no sigue abierta: %+v", r)
 	}
-	if len(e.sbx.Boxes) != 0 {
-		t.Errorf("quedan sandboxes: %v", e.sbx.Boxes)
-	}
+	requireWorktreeAt(t, e, n, sha)
 	if got, want := e.turns(t, n), []string{"1 iniciada respuesta", "1 bien respuesta"}; !slices.Equal(got, want) {
 		t.Errorf("telemetría = %q, se esperaba %q", got, want)
 	}
@@ -401,9 +397,10 @@ func TestRespondHumanWithoutCommits(t *testing.T) {
 // persona.
 func TestRespondInputHasTheRoundAndTheReplies(t *testing.T) {
 	e, f, n, sha := answerEnv(t, Options{RunOnce: true}, "")
-	// La cuenta del token tiene permiso de escritura, como en GitHub: sube a issue-N.
+	// La cuenta del token tiene permiso de escritura, como en GitHub: sube a issue_N_*.
 	e.gh.Perms["fabrica"] = "write"
 	e.gh.Perms["jefa"] = "admin"
+	e.gh.Issues[n-1].Body = "lo que pide el issue"
 	e.gh.AddComment(n, "persona", "D-01: antes de la ronda")
 	round := roundBody(comment.RoundDoubts, n, sha)
 	e.gh.AddComment(n, "fabrica", round)
@@ -416,12 +413,15 @@ func TestRespondInputHasTheRoundAndTheReplies(t *testing.T) {
 	} {
 		e.gh.AddComment(n, c.author, c.body)
 	}
-	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(humanAnswer), sbx.Exit{}, nil)
+	e.agents.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(humanAnswer), nil)
 	runOnce(t, e, f, nil)
 
 	in := inputs(t, e, n)[agent.AnswersDoubts]
 	if in.Person != "persona" || in.Folder != testFolder || in.Round == nil {
 		t.Fatalf("entrada de respuestas-dudas = %+v", in)
+	}
+	if in.Issue.Body != "lo que pide el issue" {
+		t.Errorf("cuerpo del issue en la entrada = %q", in.Issue.Body)
 	}
 	r := in.Round
 	url := e.gh.Issues[n-1].Comments[1].URL
@@ -441,7 +441,7 @@ func TestRespondInputHasTheRoundAndTheReplies(t *testing.T) {
 }
 
 // Una respuesta que no cabe en la ronda es un fallo «sin esquema»: no se sube ni se comenta nada, el
-// sandbox se borra y el issue se queda en Respondido. Lo ve el esquema, la comprobación en Go del
+// worktree se queda como estaba y el issue en Respondido. Lo ve el esquema, la comprobación en Go del
 // título de Pendiente (que el esquema ve antes de Sanitize) o land, con Humano o Cerrar con commits.
 func TestRespondWithAnAnswerThatDoesNotFit(t *testing.T) {
 	pending := func(text string) string {
@@ -463,7 +463,7 @@ func TestRespondWithAnAnswerThatDoesNotFit(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f, n, sha := answerEnv(t, Options{RunOnce: true}, tc.round)
-			e.sbx.Agent = answering(t, tc.kind, fakes.ClaudeOutput(tc.out), sbx.Exit{}, answerCommit)
+			e.agents.Agent = answering(t, tc.kind, fakes.ClaudeOutput(tc.out), answerCommit)
 			runOnce(t, e, f, nil)
 			requireUntouched(t, e, f, n, sha)
 			if got, want := sessionResults(t, e, n), []string{string(tc.kind) + " " + resultNoSchema}; !slices.Equal(got, want) {
@@ -477,17 +477,17 @@ func TestRespondWithAnAnswerThatDoesNotFit(t *testing.T) {
 	}
 }
 
-// Una sesión que falla tras un commit no deja nada: ni el commit, ni un comentario, ni el sandbox. El
+// Una sesión que falla tras un commit no deja nada: ni el commit ni un comentario. El
 // issue sigue en Respondido y, en la vuelta siguiente, la ronda sigue valiendo.
 func TestRespondWithAFailedSession(t *testing.T) {
 	e, f, n, sha := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
-	e.sbx.Agent = answering(t, agent.AnswersDoubts, "", sbx.Exit{Code: 1}, answerCommit)
+	e.agents.Agent = answering(t, agent.AnswersDoubts, fakes.Failed(1), answerCommit)
 	runOnce(t, e, f, nil)
 	requireUntouched(t, e, f, n, sha)
 	requireTurnEnd(t, e, n, telemetry.ResultFailed, "rc 1")
 
 	e.gh.Writes = nil
-	e.sbx.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(pendingAnswer), sbx.Exit{}, nil)
+	e.agents.Agent = answering(t, agent.AnswersDoubts, fakes.ClaudeOutput(pendingAnswer), nil)
 	runOnce(t, e, f, nil)
 	// El issue status ya es el de Respondido.
 	want := []string{"label #1 +" + issues.WorkingLabel, "comment #1: ### Dudas resueltas", "column #1 Pendiente", "status #1 Todo", "label #1 -" + issues.WorkingLabel}
@@ -500,13 +500,13 @@ func TestRespondWithAFailedSession(t *testing.T) {
 	}
 }
 
-// Con la cuota agotada en respuestas-dudas tras un commit, no se sube nada, el sandbox se borra, la
+// Con la cuota agotada en respuestas-dudas tras un commit, no se sube nada ni queda el commit, la
 // vuelta acaba con cuota (no cortada) y la etiqueta se quita; con --run-once, Run devuelve infra.ErrQuota
 // sin esperar.
 func TestRespondWithTheQuotaExhausted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e, f, n, sha := answerEnv(t, Options{RunOnce: true}, comment.RoundDoubts)
-		e.sbx.Agent = answering(t, agent.AnswersDoubts, quotaOutput, sbx.Exit{}, answerCommit)
+		e.agents.Agent = answering(t, agent.AnswersDoubts, fakes.Quota(), answerCommit)
 		begin := time.Now()
 		runOnce(t, e, f, infra.ErrQuota)
 		requireNoWait(t, e, begin)
@@ -522,7 +522,7 @@ func TestRespondWithTheQuotaExhausted(t *testing.T) {
 func TestRunWaitsAfterTheQuotaInAnAnswer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e, f, n, sha := answerEnv(t, Options{}, comment.RoundDoubts)
-		e.sbx.Agent = answering(t, agent.AnswersDoubts, quotaOutput, sbx.Exit{}, answerCommit)
+		e.agents.Agent = answering(t, agent.AnswersDoubts, fakes.Quota(), answerCommit)
 		stop := runInBackground(t, f)
 		synctest.Wait()
 		<-time.After(time.Minute)
@@ -539,7 +539,7 @@ func TestRunWaitsAfterTheQuotaInAnAnswer(t *testing.T) {
 	})
 }
 
-// Una ronda cerrar vale con issue-1 en un descendiente de su commit: respuestas-cerrar parte de él.
+// Una ronda cerrar vale con issue_1_un_issue en un descendiente de su commit: respuestas-cerrar parte de él.
 // gitArgs es un proc.Runner que apunta en args los argumentos de cada orden git que lanza.
 type gitArgs struct {
 	proc.Runner
@@ -553,25 +553,27 @@ func (r gitArgs) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 	return r.Runner.Run(ctx, c)
 }
 
-// La regla del SHA de dudas es el mismo commit: si issue-N ha avanzado, no se mira si desciende de
+// La regla del SHA de dudas es el mismo commit: si issue_N_* ha avanzado, no se mira si desciende de
 // la ronda (sin el commit en el clon, IsAncestor daría error). En cerrar, sí.
 func TestRespondLooksForTheDescendantOnlyWhereItCounts(t *testing.T) {
 	for _, tc := range []struct {
 		kind     comment.RoundKind
-		descends bool // si se mira que issue-1 desciende del commit de la ronda
+		descends bool // si se mira que issue_1_un_issue desciende del commit de la ronda
 	}{
 		{comment.RoundDoubts, false},
 		{comment.RoundClose, true},
 	} {
 		t.Run(string(tc.kind), func(t *testing.T) {
-			e, f, n, _ := answerEnv(t, Options{RunOnce: true}, tc.kind)
-			e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "de la persona", map[string]string{"README.md": "otro\n"})
+			e, f, n, sha := answerEnv(t, Options{RunOnce: true}, tc.kind)
+			e.pushOn(t, issueBranch(n), issueBranch(n), "de la persona", map[string]string{"README.md": "otro\n"})
 			var args []string
 			e.run.hook(func(r proc.Runner) proc.Runner { return gitArgs{Runner: r, args: &args} })
-			e.sbx.Agent = answering(t, agent.AnswersClose, fakes.ClaudeOutput(humanAnswer), sbx.Exit{}, nil)
+			e.agents.Agent = answering(t, agent.AnswersClose, fakes.ClaudeOutput(humanAnswer), nil)
 			runOnce(t, e, f, nil)
 			looked := slices.ContainsFunc(args, func(a string) bool {
-				return strings.HasPrefix(a, "merge-base --is-ancestor") || strings.HasPrefix(a, "rev-parse --verify --quiet")
+				// pushedClose también mira, en cerrar, si el clon tiene el commit: lo que cuenta es la
+				// comparación.
+				return strings.HasPrefix(a, "merge-base --is-ancestor "+sha)
 			})
 			if looked != tc.descends {
 				t.Errorf("órdenes git = %q; mira si desciende = %v, se esperaba %v", args, looked, tc.descends)
@@ -582,11 +584,11 @@ func TestRespondLooksForTheDescendantOnlyWhereItCounts(t *testing.T) {
 
 func TestRespondToACloseRoundWithADescendant(t *testing.T) {
 	e, f, n, _ := answerEnv(t, Options{RunOnce: true}, comment.RoundClose)
-	head := e.pushOn(t, workspace.IssueBranch(n), workspace.IssueBranch(n), "retoque de la persona", map[string]string{"README.md": "retocado\n"})
+	head := e.pushOn(t, issueBranch(n), issueBranch(n), "retoque de la persona", map[string]string{"README.md": "retocado\n"})
 	changes := `{"version":1,"resultado":"Pendiente","comentario":"### Cambios pedidos\n- retocar el saludo"}`
-	e.sbx.Agent = answering(t, agent.AnswersClose, fakes.ClaudeOutput(changes), sbx.Exit{}, func(ctx context.Context, t *testing.T, dir string) {
+	e.agents.Agent = answering(t, agent.AnswersClose, fakes.ClaudeOutput(changes), func(ctx context.Context, t *testing.T, dir string) {
 		if got, err := fakes.RunGit(ctx, dir, "rev-parse", "HEAD"); err != nil || got != head {
-			t.Errorf("HEAD del sandbox = %s, %v; se esperaba %s", got, err, head)
+			t.Errorf("HEAD del worktree = %s, %v; se esperaba %s", got, err, head)
 		}
 	})
 	runOnce(t, e, f, nil)
@@ -598,14 +600,14 @@ func TestRespondToACloseRoundWithADescendant(t *testing.T) {
 	}
 }
 
-// Una ronda fallos sin issue-N vale si origin/<rama>, sobre la que se abrió, parte de su commit: con
+// Una ronda fallos sin issue_N_* vale si origin/<rama>, sobre la que se abrió, parte de su commit: con
 // «Reintentar», el issue vuelve a Pendiente, y la vuelta normal siguiente creará la rama.
 func TestRespondToAFailuresRoundWithoutTheIssueBranch(t *testing.T) {
 	e, f, n, _ := answerEnv(t, Options{RunOnce: true}, "")
 	dev := setupGit(t, e.origin, "rev-parse", e.cfg.DevBranch)
 	e.gh.AddComment(n, "fabrica", comment.Round(comment.Marker{Kind: comment.RoundFailures, Issue: n, SHA: dev},
 		"Fallos: falta tu ayuda", "persona", "falla.\n\n- [x] Reintentar\n- [ ] Cerrarlo sin fusionar"))
-	setupGit(t, e.origin, "branch", "-D", workspace.IssueBranch(n))
+	setupGit(t, e.origin, "branch", "-D", issueBranch(n))
 	e.pushOn(t, e.cfg.DevBranch, e.cfg.DevBranch, "en desarrollo", map[string]string{"otro.md": "otro\n"})
 	runOnce(t, e, f, nil)
 	if want := answerWrites("comment #1: ### Reintentar", "column #1 Pendiente", "status #1 Todo"); !slices.Equal(e.gh.Writes, want) {
@@ -613,32 +615,5 @@ func TestRespondToAFailuresRoundWithoutTheIssueBranch(t *testing.T) {
 	}
 	if got, want := e.turns(t, n), []string{"1 iniciada respuesta", "1 bien respuesta"}; !slices.Equal(got, want) {
 		t.Errorf("telemetría = %q, se esperaba %q", got, want)
-	}
-}
-
-func TestCloseCommitsAndMergeDiff(t *testing.T) {
-	newer := git.Commit{SHA: strings.Repeat("a", 40), Subject: "feat(#1): un issue"}
-	older := git.Commit{SHA: strings.Repeat("c", 40), Subject: "feat(#1): un issue"}
-	other := git.Commit{SHA: strings.Repeat("b", 40), Subject: "feat(#2): otro issue"}
-	if got := closeCommits([]git.Commit{other}, 1); len(got) != 0 {
-		t.Errorf("closeCommits = %q; no se esperaba ninguno entre los de otro issue", got)
-	}
-	if got, want := closeCommits([]git.Commit{other, newer, older}, 1), []string{newer.SHA, older.SHA}; !slices.Equal(got, want) {
-		t.Errorf("closeCommits = %q; se esperaban los feat(#1) del más nuevo al más viejo, %q", got, want)
-	}
-	telemetryPath := testFolder + "/telemetria.jsonl"
-	for _, tc := range []struct {
-		name string
-		diff []string
-		want []string
-	}{
-		{"sin diferencias", nil, nil},
-		{"solo la telemetría", []string{telemetryPath}, nil},
-		{"con otro fichero", []string{telemetryPath, "README.md"}, []string{"README.md"}},
-		{"otra telemetría", []string{"agents_plans/2-otro/telemetria.jsonl"}, []string{"agents_plans/2-otro/telemetria.jsonl"}},
-	} {
-		if got := mergeDiff(tc.diff, telemetryPath); !slices.Equal(got, tc.want) {
-			t.Errorf("%s: mergeDiff = %q; se esperaba %q", tc.name, got, tc.want)
-		}
 	}
 }

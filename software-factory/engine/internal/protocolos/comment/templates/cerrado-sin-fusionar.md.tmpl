@@ -1,5 +1,6 @@
 ### Cerrado sin fusionar
 - **Motivo**: lo has pedido en {{.RoundURL}}.
-- **Rama**: `issue-{{.Issue}}` se conserva en GitHub, en {{short .BranchSHA}}.
+{{$b := branch .Branch .Issue -}}
+- **Rama**: {{if .BranchSHA}}`{{$b}}` se conserva en GitHub, en {{short .BranchSHA}}{{else}}en GitHub no se borra ninguna rama `{{$b}}`{{end}}.
 
 {{.Telemetry}}

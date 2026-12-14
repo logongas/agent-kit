@@ -1,4 +1,4 @@
-// Package proc lanza las órdenes del host (git, sbx, docker). Es el único paquete que importa
+// Package proc lanza las órdenes del host (git, gh y las órdenes del kit). Es el único paquete que importa
 // os/exec, también en las pruebas.
 //
 // Cada orden va en su propio grupo de procesos y, si no se le da otra, con /dev/null como entrada,
@@ -14,8 +14,8 @@
 //   - Con su propio grupo, un Ctrl+C en la terminal no llega a los hijos: la parada la gestiona el
 //     Engine.
 //   - Un proceso de un grupo de fondo que lee la terminal recibe SIGTTIN y se queda parado para
-//     siempre, sin que se vea. sbx, tras actualizarse, pregunta en la terminal si reinicia su
-//     daemon. Con /dev/null como entrada, leer da EOF enseguida.
+//     siempre, sin que se vea. sbx, que lanza agent-sandbox, tras actualizarse pregunta en la
+//     terminal si reinicia su daemon. Con /dev/null como entrada, leer da EOF enseguida.
 //   - sbx captura SIGTERM y puede no acabar: tras Grace, SIGKILL al grupo.
 //
 // Las goroutines del Engine están solo aquí: la copia de las tuberías y el temporizador que mata

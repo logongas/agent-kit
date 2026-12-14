@@ -3,7 +3,6 @@ package factory
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,13 +13,8 @@ import (
 	"time"
 
 	"github.com/logongas/agent-kit/software-factory/engine/internal/fakes"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/config"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/sandboxes"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 )
 
@@ -41,15 +35,6 @@ func gitState(t *testing.T, dir string) string {
 	return setupGit(t, dir, "rev-parse", "HEAD") + "\n" +
 		setupGit(t, dir, "for-each-ref") + "\n" +
 		setupGit(t, dir, "ls-files", "--stage")
-}
-
-// lockIndex deja en el clon de e un index.lock, como el de un git que se cayó a medias: falla toda
-// orden que escribe el índice.
-func lockIndex(t *testing.T, e *startEnv) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(e.clone, ".git", "index.lock"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // brokenClone es una prueba del arreglo: breakClone rompe el clon y want es lo que dice el aviso
@@ -89,20 +74,6 @@ func brokenClones() []brokenClone {
 		{"origin/<rama> no llega al clon con la rama en GitHub", "origin/develop no está en el clon ya traído", func(t *testing.T, e *startEnv) {
 			setupGit(t, e.clone, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
 			setupGit(t, e.clone, "update-ref", "-d", "refs/remotes/origin/develop")
-		}},
-		{"ResetHard que falla", "git reset --hard", func(t *testing.T, e *startEnv) {
-			lockIndex(t, e)
-		}},
-		{"HEAD separado y SwitchDev que falla", "antes no se pudo volver a la rama de desarrollo", func(t *testing.T, e *startEnv) {
-			setupGit(t, e.clone, "switch", "-q", "--detach", "origin/develop")
-			lockIndex(t, e)
-		}},
-		{"MergeAbort que falla", "git merge --abort", func(t *testing.T, e *startEnv) {
-			head := setupGit(t, e.clone, "rev-parse", "HEAD")
-			if err := os.WriteFile(filepath.Join(e.clone, ".git", "MERGE_HEAD"), []byte(head+"\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			lockIndex(t, e)
 		}},
 	}
 }
@@ -159,18 +130,18 @@ func TestStartRemakesABrokenClone(t *testing.T) {
 }
 
 // deleteOnFetch es el proc.Runner de la factoría que, al primer git fetch, borra la rama de
-// desarrollo en api: se borra en GitHub entre la primera mirada de BranchExists y la segunda.
+// desarrollo en origin: se borra en GitHub entre la primera mirada de la rama y la segunda.
 type deleteOnFetch struct {
 	proc.Runner
-	t    *testing.T
-	api  string
-	once *sync.Once
+	t      *testing.T
+	origin string
+	once   *sync.Once
 }
 
 func (r deleteOnFetch) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 	if c.Name == "git" && slices.Contains(c.Args, "fetch") {
 		r.once.Do(func() {
-			if _, err := fakes.RunGit(ctx, r.api, "update-ref", "-d", "refs/heads/develop"); err != nil {
+			if _, err := fakes.RunGit(ctx, r.origin, "update-ref", "-d", "refs/heads/develop"); err != nil {
 				r.t.Error(err)
 			}
 		})
@@ -178,22 +149,76 @@ func (r deleteOnFetch) Run(ctx context.Context, c proc.Cmd) (proc.Result, error)
 	return r.Runner.Run(ctx, c)
 }
 
+// isLook dice si c es una mirada de una rama en GitHub, un git ls-remote.
+func isLook(c proc.Cmd) bool {
+	return c.Name == "git" && len(c.Args) > 0 && c.Args[0] == "ls-remote"
+}
+
+// lookCounter es el proc.Runner de la factoría que cuenta las miradas y que, con fail, hace que la
+// número fail no llegue a GitHub.
+type lookCounter struct {
+	proc.Runner
+	n    *int
+	fail int
+}
+
+func (r lookCounter) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
+	if isLook(c) {
+		*r.n++
+		if *r.n == r.fail {
+			return proc.Result{}, errors.New("GitHub no responde")
+		}
+	}
+	return r.Runner.Run(ctx, c)
+}
+
+// countLooks cuenta en lo que devuelve las miradas de la factoría de e; fail es la de lookCounter.
+func countLooks(e *startEnv, fail int) *int {
+	n := new(int)
+	e.run.wrap(func(r proc.Runner) proc.Runner { return lookCounter{Runner: r, n: n, fail: fail} })
+	return n
+}
+
+// seenAt es el proc.Runner de la factoría que hace que las miradas de url respondan como las de
+// origin: GitHub dice que tiene la rama, pero de url no se puede clonar.
+type seenAt struct {
+	proc.Runner
+	url, origin string
+}
+
+func (r seenAt) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
+	if isLook(c) {
+		c.Args = slices.Clone(c.Args)
+		if i := slices.Index(c.Args, r.url); i >= 0 {
+			c.Args[i] = r.origin
+		}
+	}
+	return r.Runner.Run(ctx, c)
+}
+
+// startFrom es la factoría de e que clona de url, un sitio del que no se puede clonar, con la rama
+// de desarrollo en GitHub.
+func startFrom(t *testing.T, e *startEnv, url string) *factory {
+	t.Helper()
+	e.run.wrap(func(r proc.Runner) proc.Runner { return seenAt{Runner: r, url: url, origin: e.origin} })
+	return e.factoryFrom(t, Options{}, "", url)
+}
+
 // La rama está en GitHub al mirarla y ya no al traer el clon: se espera sin arreglo.
 func TestStartWaitsWithoutTheFixIfTheBranchIsGone(t *testing.T) {
 	e := newStartEnv(t)
-	api := filepath.Join(t.TempDir(), "api.git")
-	setupGit(t, e.work, "clone", "-q", "--bare", e.origin, api)
-	e.gh.Origin = api
-	setupGit(t, e.work, "push", "-q", "origin", "--delete", "develop")
 	f := e.factory(t, Options{RunOnce: true}, "")
-	e.run.wrap(func(r proc.Runner) proc.Runner { return deleteOnFetch{Runner: r, t: t, api: api, once: &sync.Once{}} })
+	e.run.wrap(func(r proc.Runner) proc.Runner {
+		return deleteOnFetch{Runner: r, t: t, origin: e.origin, once: &sync.Once{}}
+	})
+	looks := countLooks(e, 0)
 
 	err := f.Start(t.Context())
 	if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "la rama de desarrollo develop no existe en GitHub") {
 		t.Fatalf("Start = %v; se esperaba infra.ErrWouldWait porque la rama no existe", err)
 	}
-	if n := countCalls(e.gh.Calls, "BranchExists"); n != 2 {
-		t.Errorf("BranchExists %d veces, se esperaban 2: %q", n, e.gh.Calls)
+	if *looks != 2 {
+		t.Errorf("%d miradas de la rama, se esperaban 2", *looks)
 	}
 	requireNoFix(t, e, f)
 }
@@ -323,7 +348,7 @@ func TestStartStopsIfTheBrokenCloneCannotBeEmptied(t *testing.T) {
 func TestStartFixesTheCloneOnlyOnce(t *testing.T) {
 	e := newStartEnv(t)
 	setupGit(t, e.clone, "remote", "remove", "origin")
-	f := e.factoryFrom(t, Options{}, "", t.TempDir()) // no es un repositorio: el reclonado falla sin clase
+	f := startFrom(t, e, t.TempDir()) // no es un repositorio: el reclonado falla sin clase
 
 	err := f.Start(t.Context())
 	if err == nil || errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "ni tras volver a clonarlo") ||
@@ -343,7 +368,7 @@ func TestStartRepeatsTheFixWhileGitHubIsUnreachable(t *testing.T) {
 		defer cancel()
 		e := newStartEnv(t)
 		setupGit(t, e.clone, "remote", "remove", "origin")
-		f := e.factoryFrom(t, Options{}, "", "http://127.0.0.1:1/repo.git")
+		f := startFrom(t, e, "http://127.0.0.1:1/repo.git")
 		done := make(chan error, 1)
 		go func() { done <- f.Start(ctx) }()
 
@@ -370,165 +395,78 @@ func TestStartRepeatsTheFixWhileGitHubIsUnreachable(t *testing.T) {
 	})
 }
 
-// withSandboxes pone en e dos sandboxes de la factoría, uno en marcha y otro parado, y uno de otra
-// factoría de la máquina, y devuelve el nombre de este último. El que está en marcha es de un issue
-// en el bucle, con su issue-N en GitHub: sin el arreglo del clon, la limpieza del arranque lo
-// conserva.
-func withSandboxes(t *testing.T, e *startEnv) string {
+// oldWorktree deja en el clon de e el worktree de un issue en el bucle, con cambios sin commit, y
+// devuelve su carpeta.
+func oldWorktree(t *testing.T, e *startEnv) string {
 	t.Helper()
-	prefix := sandboxes.Prefix(config.Slug(e.cfg.Repo))
-	e.sbx.SetTemplate("software-factory-java-angular:0123456789ab")
 	n := e.issueIn(colPending)
-	e.pushOn(t, e.cfg.DevBranch, workspace.IssueBranch(n), "en el issue", map[string]string{"issue.md": "issue\n"})
-	running, stopped := sandboxes.IssueName(prefix, n), sandboxes.VerifyName(prefix, "issue-4")
-	for _, p := range []struct{ name, branch string }{{running, workspace.IssueBranch(n)}, {stopped, "issue-4"}} {
-		if err := e.sbx.Prepare(t.Context(), p.name, p.branch, "refs/remotes/origin/develop"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := e.sbx.Stop(t.Context(), stopped); err != nil {
-		t.Fatal(err)
-	}
-	other := sandboxes.IssueName(sandboxes.Prefix(config.Slug(github.Repo{Owner: "otra", Name: "repo"})), 3)
-	e.sbx.Boxes[other] = &fakes.Box{Dir: filepath.Join(t.TempDir(), "clon"), Home: t.TempDir()}
-	return other
+	dir := e.worktree(n)
+	setupGit(t, e.clone, "worktree", "add", "-q", "-b", issueBranch(n), dir, "origin/develop")
+	leaveChanges(t, dir)
+	return dir
 }
 
-// requireSandboxes falla si los sandboxes de la factoría de e no son want, o si no está other.
-func requireSandboxes(t *testing.T, e *startEnv, other string, want int) {
+// requireWorktreeKept falla si la carpeta dir del worktree sigue o no como dice kept.
+func requireWorktreeKept(t *testing.T, dir string, kept bool) {
 	t.Helper()
-	ours, err := e.sbx.Ours(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(ours) != want {
-		t.Errorf("quedan %d sandboxes de la factoría, se esperaban %d: %v", len(ours), want, ours)
-	}
-	if _, ok := e.sbx.Boxes[other]; !ok {
-		t.Errorf("Start ha borrado el sandbox %s, de otra factoría", other)
+	_, err := os.Stat(dir)
+	if (err == nil) != kept {
+		t.Errorf("el worktree %s: %v; se esperaba que siguiera: %v", dir, err, kept)
 	}
 }
 
-func TestStartRemovesTheSandboxesOnlyAfterTheFix(t *testing.T) {
+// Los worktrees de un clon que se vuelve a clonar se borran: el nuevo no los conoce. Sin arreglo, se
+// quedan.
+func TestStartRemovesTheWorktreesOnlyAfterTheFix(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		broken bool
-		want   int
 	}{
-		{"con arreglo", true, 0},
-		{"sin arreglo", false, 1},
+		{"con arreglo", true},
+		{"sin arreglo", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newStartEnv(t)
-			other := withSandboxes(t, e)
+			dir := oldWorktree(t, e)
 			if tc.broken {
 				setupGit(t, e.clone, "remote", "remove", "origin")
 			}
 			if _, err := e.start(t); err != nil {
 				t.Fatal(err)
 			}
-			requireSandboxes(t, e, other, tc.want)
-			if got := strings.Contains(e.logs.String(), "se borran los sandboxes de la factoría"); got != tc.broken {
-				t.Errorf("aviso del borrado de los sandboxes = %v, se esperaba %v:\n%s", got, tc.broken, e.logs)
+			requireWorktreeKept(t, dir, !tc.broken)
+			if got := strings.Contains(e.logs.String(), "se borra un worktree de un clon que ya no está"); got != tc.broken {
+				t.Errorf("aviso del borrado del worktree = %v, se esperaba %v:\n%s", got, tc.broken, e.logs)
 			}
 		})
 	}
 }
 
-// Que hubo arreglo sobrevive a una espera de waitReady: el intento siguiente no vuelve a clonar y,
-// cuando todo cuadra, se borran los sandboxes.
-func TestStartRemovesTheSandboxesAfterAWait(t *testing.T) {
+// El arreglo del clon no se repite tras una espera de waitReady: el intento siguiente no vuelve a
+// clonar.
+func TestStartDoesNotCloneAgainAfterAWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
 		defer cancel()
 		e := newStartEnv(t)
-		other := withSandboxes(t, e)
+		dir := oldWorktree(t, e)
 		setupGit(t, e.clone, "remote", "remove", "origin")
-		e.sbx.GlobalSecrets = nil
+		e.agents.Errs["CheckSetup"] = []error{errors.New("falta el login de Claude")}
 		f := e.factory(t, Options{}, "")
 		done := make(chan error, 1)
 		go func() { done <- f.Start(ctx) }()
 
 		synctest.Wait()
-		if logs := e.logs.String(); !strings.Contains(logs, "secreto anthropic") {
+		if logs := e.logs.String(); !strings.Contains(logs, "falta el login de Claude") {
 			t.Fatalf("el log no dice que espera el login de Claude:\n%s", logs)
 		}
-		e.sbx.Mu.Lock()
-		e.sbx.GlobalSecrets = []string{"anthropic"}
-		e.sbx.Mu.Unlock()
 		<-time.After(e.cfg.Wait)
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
-		requireSandboxes(t, e, other, 0)
+		requireWorktreeKept(t, dir, false)
 		if n := strings.Count(e.logs.String(), fixWarning); n != 1 {
 			t.Errorf("%d arreglos, se esperaba 1:\n%s", n, e.logs)
 		}
 	})
-}
-
-func TestStartWaitsToRemoveTheSandboxes(t *testing.T) {
-	for _, method := range []string{"Ours", "Remove"} {
-		unavailable := fmt.Errorf("sbx no responde: %w", sbx.ErrUnavailable)
-		t.Run(method, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
-				defer cancel()
-				e := newStartEnv(t)
-				other := withSandboxes(t, e)
-				setupGit(t, e.clone, "remote", "remove", "origin")
-				e.sbx.Errs[method] = []error{unavailable}
-				f := e.factory(t, Options{}, "")
-				done := make(chan error, 1)
-				go func() { done <- f.Start(ctx) }()
-
-				synctest.Wait()
-				if logs := e.logs.String(); !strings.Contains(logs, infraWait) || !strings.Contains(logs, `operación="borrar los sandboxes de la factoría" err="sbx no responde`) {
-					t.Fatalf("el log no dice que espera para borrar los sandboxes:\n%s", logs)
-				}
-				<-time.After(e.cfg.Wait)
-				if err := <-done; err != nil {
-					t.Fatal(err)
-				}
-				requireSandboxes(t, e, other, 0)
-			})
-		})
-		t.Run(method+" con --run-once", func(t *testing.T) {
-			e := newStartEnv(t)
-			withSandboxes(t, e)
-			setupGit(t, e.clone, "remote", "remove", "origin")
-			e.sbx.Errs[method] = []error{unavailable}
-			err := e.factory(t, Options{RunOnce: true}, "").Start(t.Context())
-			if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "borrar los sandboxes de la factoría") {
-				t.Fatalf("Start = %v; se esperaba infra.ErrWouldWait al borrar los sandboxes", err)
-			}
-		})
-	}
-}
-
-// Los sandboxes se borran antes de la etiqueta y de la plantilla, que pueden tardar.
-func TestStartRemovesTheSandboxesBeforeTheLabelAndTheTemplate(t *testing.T) {
-	e := newStartEnv(t)
-	withSandboxes(t, e)
-	setupGit(t, e.clone, "remote", "remove", "origin")
-	e.sbx.Calls = nil
-	if _, err := e.start(t); err != nil {
-		t.Fatal(err)
-	}
-	removed := slices.IndexFunc(e.sbx.Calls, func(c string) bool { return strings.HasPrefix(c, "Remove ") })
-	template := slices.IndexFunc(e.sbx.Calls, func(c string) bool { return strings.HasPrefix(c, "SetTemplate ") })
-	if removed < 0 || template < removed || countCalls(e.sbx.Calls[template:], "Remove") != 0 {
-		t.Errorf("las llamadas a sbx no borran los sandboxes antes de la plantilla: %q", e.sbx.Calls)
-	}
-
-	// Con la etiqueta que no se puede preparar, los sandboxes ya están borrados.
-	e = newStartEnv(t)
-	other := withSandboxes(t, e)
-	setupGit(t, e.clone, "remote", "remove", "origin")
-	e.gh.Errs["EnsureLabel"] = []fakes.Injected{{Err: fmt.Errorf("crear la etiqueta: %w: 502", github.ErrUnavailable)}}
-	err := e.factory(t, Options{RunOnce: true}, "").Start(t.Context())
-	if !errors.Is(err, infra.ErrWouldWait) || !strings.Contains(err.Error(), "preparar la etiqueta") {
-		t.Fatalf("Start = %v; se esperaba infra.ErrWouldWait en la etiqueta", err)
-	}
-	requireSandboxes(t, e, other, 0)
 }

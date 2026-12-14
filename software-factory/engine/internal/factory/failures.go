@@ -81,8 +81,9 @@ func (f *factory) afterCut(t *turnCtx) error {
 // fallo, lleva fallos_max fallos seguidos según su telemetría: una fila por fallo, lo último de la
 // salida de la última sesión de esas vueltas y, si la vuelta aplicaba una respuesta sin haber
 // escrito nada de ella en GitHub, la ronda cuyas respuestas no se han aplicado (t.roundURL). La
-// marca lleva el SHA de issue-N en GitHub, que ya tiene todo lo subido en la vuelta, o el de la
-// rama de desarrollo si la persona la ha borrado: la vuelta siguiente la vuelve a crear desde ahí.
+// marca lleva el SHA de la rama del issue en GitHub, que ya tiene todo lo subido en la vuelta, o el
+// de la rama de desarrollo si la persona la ha borrado: la vuelta siguiente la vuelve a crear desde
+// ahí.
 func (f *factory) failuresRound(ctx context.Context, t *turnCtx) error {
 	lines, err := t.tel.Lines()
 	if err != nil {
@@ -93,10 +94,7 @@ func (f *factory) failuresRound(ctx context.Context, t *turnCtx) error {
 		return nil
 	}
 	n := t.issue.Number
-	sha, err := f.ws.RemoteSHA(ctx, workspace.IssueBranch(n))
-	if err == nil && sha == "" {
-		sha, err = f.ws.RemoteSHA(ctx, f.cfg.DevBranch)
-	}
+	branch, sha, err := f.failuresBranch(ctx, n)
 	if err != nil {
 		return err
 	}
@@ -104,12 +102,30 @@ func (f *factory) failuresRound(ctx context.Context, t *turnCtx) error {
 	round := f.texts.FailuresRound(comment.FailuresData{
 		Marker:    comment.Marker{Kind: comment.RoundFailures, Issue: n, SHA: sha},
 		Person:    f.cfg.Person,
+		Branch:    branch,
 		Max:       f.cfg.MaxFailures,
 		Rows:      failureRows(failures, lines),
 		AnswerURL: t.roundURL,
 		Last:      f.lastOutput(t, failures, lines),
 	})
 	return f.openRound(ctx, t, round)
+}
+
+// failuresBranch son la rama del issue n que nombra la ronda fallos y el SHA de su marca: el de la
+// rama en GitHub o, sin ella, el de la rama de desarrollo. Con varias ramas del issue, que es un fallo
+// del que la ronda tiene que sacarlo, branch es "" y el SHA, también el de desarrollo.
+func (f *factory) failuresBranch(ctx context.Context, n int) (branch, sha string, err error) {
+	branch, err = f.ws.Branch(ctx, n)
+	if err != nil && !errors.Is(err, workspace.ErrSeveralBranches) {
+		return "", "", err
+	}
+	if branch != "" {
+		if sha, err = f.ws.RemoteSHA(ctx, branch); err != nil || sha != "" {
+			return branch, sha, err
+		}
+	}
+	sha, err = f.ws.RemoteSHA(ctx, f.cfg.DevBranch)
+	return branch, sha, err
 }
 
 // failureRows son las filas de la ronda fallos de failures, las líneas de ConsecutiveFailures: cada
@@ -135,9 +151,9 @@ func lastSession(lines []telemetry.Line, turns []int) (telemetry.Line, bool) {
 	return telemetry.Line{}, false
 }
 
-// lastOutput es lo último de la salida de la última sesión de las vueltas de failures: su .txt, el
-// texto de claude, o si está vacío su .err. Sin ninguna sesión, nada. Si no se puede leer, la ronda
-// sale sin ella.
+// lastOutput es lo último de la salida de la última sesión de las vueltas de failures: su texto.txt,
+// el último mensaje del agente, o si está vacío su agent-sandbox.log. Sin ninguna sesión, nada. Si
+// no se puede leer, la ronda sale sin ella.
 func (f *factory) lastOutput(t *turnCtx, failures, lines []telemetry.Line) comment.LastOutput {
 	turns := make([]int, len(failures))
 	for i, l := range failures {
@@ -147,10 +163,10 @@ func (f *factory) lastOutput(t *turnCtx, failures, lines []telemetry.Line) comme
 	if !ok {
 		return comment.LastOutput{}
 	}
-	base := filepath.Join(f.dirs.issues, strconv.Itoa(t.issue.Number), "sesiones", sessionName(sessionKind(s.Session), s.Date))
+	dir := filepath.Join(f.dirs.issues, strconv.Itoa(t.issue.Number), "sesiones", sessionName(sessionKind(s.Session), s.Date))
 	out := comment.LastOutput{Turn: s.Turn, Session: s.Session}
-	for _, ext := range []string{".txt", ".err"} {
-		data, err := os.ReadFile(filepath.Clean(base + ext))
+	for _, name := range []string{sessionText, sessionLog} {
+		data, err := os.ReadFile(filepath.Clean(filepath.Join(dir, name)))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			t.log.Warn("no se puede leer la salida de la sesión para la ronda fallos", "err", err)
 		}
@@ -173,7 +189,7 @@ func sessionKind(name string) agent.Kind {
 // topeRound abre la ronda del tope de vueltas si el issue de la vuelta t ha llegado a tope_vueltas
 // vueltas normales buenas desde la última respuesta, contadas con su telemetría, y dice si la ha
 // abierto: la vuelta acaba ahí, bien. Va después del Fetch de ensureIssueBranch, así que la marca
-// lleva el SHA de origin/issue-N de ahora, también si la persona ha subido algo. La fase y el
+// lleva el SHA de origin/<rama del issue> de ahora, también si la persona ha subido algo. La fase y el
 // motivo salen del último «### Fase» de la fábrica; sin ninguno, la fase es la columna.
 func (f *factory) topeRound(ctx context.Context, t *turnCtx) (bool, error) {
 	lines, err := t.tel.Lines()
@@ -185,7 +201,10 @@ func (f *factory) topeRound(ctx context.Context, t *turnCtx) (bool, error) {
 		return false, nil
 	}
 	n := t.issue.Number
-	branch := workspace.IssueBranch(n)
+	branch, err := f.ws.Branch(ctx, n)
+	if err != nil {
+		return false, err
+	}
 	sha, err := f.ws.RevParse(ctx, "refs/remotes/origin/"+branch)
 	if err != nil {
 		return false, fmt.Errorf("leer origin/%s: %w", branch, err)
@@ -212,6 +231,7 @@ func (f *factory) topeRound(ctx context.Context, t *turnCtx) (bool, error) {
 	round := f.texts.TopeRound(comment.TopeData{
 		Marker: comment.Marker{Kind: comment.RoundDoubts, Issue: n, SHA: sha},
 		Person: f.cfg.Person,
+		Branch: branch,
 		Turns:  f.cfg.MaxTurns,
 		Phase:  phase,
 		Reason: reason,
@@ -220,7 +240,7 @@ func (f *factory) topeRound(ctx context.Context, t *turnCtx) (bool, error) {
 }
 
 // Las casillas de las rondas fallos y conflictos, como las escriben sus plantillas: la de seguir y la
-// de descartar, que lleva detrás qué pasa con issue-N.
+// de descartar, que lleva detrás qué pasa con la rama del issue.
 const (
 	boxRetry    = "Reintentar"
 	boxResolved = "Ya está resuelto"
@@ -258,7 +278,7 @@ func boxAnswer(body, proceed string) (ok, discard bool, problem string) {
 // applyFailures aplica sin agente la respuesta a la ronda fallos r: con
 // «Reintentar», el comentario Retry y Pendiente; con «Cerrarlo sin fusionar», el descarte; con
 // ninguna o las dos, «Falta algo en tu respuesta» y Humano con la misma ronda. La vuelta acaba bien
-// en los tres casos, así que la cuenta de fallos empieza de cero. Sin issue-N, con «Reintentar» la
+// en los tres casos, así que la cuenta de fallos empieza de cero. Sin la rama del issue, con «Reintentar» la
 // crea la vuelta siguiente.
 func (f *factory) applyFailures(ctx context.Context, t *turnCtx, r round) error {
 	ok, discard, problem := boxAnswer(r.Comment.Body, boxRetry)

@@ -116,7 +116,8 @@ comentario, nunca en la plantilla ni en quien llama, y siempre con uno de los he
 
 ## El recorte a `MaxLen`
 
-`MaxLen` son caracteres (runas), no bytes: lo que pasa de ahí lo rechaza GitHub con un 422. `fit`
+`MaxLen` son caracteres (runas), no bytes: es el tope que se pone la SF a cada comentario (GitHub
+rechaza con un 422 los muy largos). `fit`
 acorta primero los bloques de código cerrados más largos (de `` ` `` o de `~`), dejando sus primeras
 líneas y «… N líneas más» antes de la valla de cierre, y solo si no basta corta el final (ADR-03).
 Como las marcas van al principio, el corte nunca las quita.

@@ -31,7 +31,8 @@
 # en ~/.local/bin (ver instalar_software_factory()); deja human-markdown, cuya app
 # compilada está en el kit (ver instalar_human_markdown()); y enlaza agent-sandbox.sh, que
 # solo es de Linux x86-64 y nunca se guarda en el config porque es de la máquina (ver
-# instalar_agent_sandbox()).
+# instalar_agent_sandbox()). agent-sandbox se instala también siempre que se pida la Software
+# Factory o ya esté instalada, porque ella lo usa.
 #
 # Solo toca enlaces que apuntan al kit: una carpeta o fichero real o un enlace
 # a otro sitio con el mismo nombre se respeta y se avisa.
@@ -492,7 +493,8 @@ def instalar_software_factory():
       - el Engine (binario) de la última release de GitHub, en ~/.local/share/software-factory/engine,
         solo si no es ya la versión instalada (se mira con una petición, sin bajar nada);
       - su lanzador (software-factory/bin/software-factory del kit) enlazado en ~/.local/bin.
-    Si no hay red o falla algo, avisa y sigue."""
+    Si no hay red o falla algo, avisa y sigue. Lo que necesita para sus sandboxes lo avisa
+    instalar_agent_sandbox(), que se lanza siempre con ella (ver resolver_aplicaciones())."""
     datos = datos_usuario() / "software-factory"
     lanzador = KIT / "software-factory" / "bin" / "software-factory"
     engine = datos / "engine"
@@ -536,13 +538,6 @@ def instalar_software_factory():
     enlazar_lanzador("software-factory", lanzador, " (¿el binario de una instalación antigua?)")
 
     # Lo que tiene que tener el ordenador (solo avisa)
-    kvm = "/dev/kvm"
-    if not (os.access(kvm, os.R_OK) and os.access(kvm, os.W_OK)):
-        aviso("  /dev/kvm no accesible: sudo usermod -aG kvm $USER y vuelve a iniciar sesión")
-    if not shutil.which("docker"):
-        aviso("  falta Docker Engine (y sbx): curl -fsSL https://get.docker.com | sudo SBX=1 sh")
-    if not shutil.which("sbx"):
-        aviso("  falta sbx: curl -fsSL https://get.docker.com | sudo SBX=1 sh")
     if shutil.which("git"):
         _, salida = ejecutar(["git", "--version"])
         m = re.search(r"(\d+)\.(\d+)", salida or "")
@@ -552,10 +547,6 @@ def instalar_software_factory():
         aviso("  eres root: la Software Factory tiene que usarla un usuario normal")
     if not (os.path.isdir("/run/lock") and os.access("/run/lock", os.W_OK)):
         aviso("  /run/lock no es escribible por tu usuario")
-    if shutil.which("sbx"):
-        _, salida = ejecutar(["sbx", "secret", "ls", "-g"])
-        if not re.search(r"\banthropic\b", salida or ""):
-            aviso("  sbx no tiene el login de Claude (ver software-factory/README.md, «El login de Claude en sbx»)")
 
 
 # ---------- agent-sandbox ----------
@@ -685,9 +676,10 @@ def resolver_aplicaciones(args, de_config):
       - a_guardar: las del config más las de --con-*, sin las desconocidas (se avisa), sin la
         Software Factory si la máquina no la admite (se avisa) y sin agent-sandbox, que es de la
         máquina y nunca se guarda (si venía en el config se avisa y se quita);
-      - a_instalar: a_guardar más agent-sandbox si se pide (--con-agent-sandbox o el config) y la
-        máquina lo admite, más las que ya están instaladas en la máquina (su lanzador de
-        ~/.local/bin apunta al kit), que se siguen actualizando pero no se guardan."""
+      - a_instalar: a_guardar más agent-sandbox si se pide (--con-agent-sandbox o el config) o lo
+        necesita la Software Factory (--con-factory, el config o ya instalada) y la máquina lo
+        admite, más las que ya están instaladas en la máquina (su lanzador de ~/.local/bin apunta
+        al kit), que se siguen actualizando pero no se guardan."""
     pedidas = []
     for n in de_config:
         if n not in APLICACIONES:
@@ -705,12 +697,13 @@ def resolver_aplicaciones(args, de_config):
         aviso(aviso_factory_no_admitida() + (" y se quita de agents.config.json" if "software-factory" in de_config else ""))
         pedidas.remove("software-factory")
         descartadas.append("software-factory")
-    # agent-sandbox: se instala si se pide, pero no se guarda en el config
+    # agent-sandbox: se instala si se pide (él o la Software Factory), pero no se guarda en el config
     sandbox_en_config = "agent-sandbox" in pedidas
     if sandbox_en_config:
         pedidas.remove("agent-sandbox")
     a_instalar = list(pedidas)
-    if args.con_agent_sandbox or sandbox_en_config:
+    pide_factory = args.con_factory or "software-factory" in de_config
+    if args.con_agent_sandbox or sandbox_en_config or pide_factory:
         if not agent_sandbox_admitida():
             aviso(aviso_agent_sandbox_no_admitida() + (" y se quita de agents.config.json" if sandbox_en_config else ""))
             descartadas.append("agent-sandbox")
@@ -722,7 +715,9 @@ def resolver_aplicaciones(args, de_config):
         if n in a_instalar or n in descartadas:
             continue
         if n == "agent-sandbox":
-            if agent_sandbox_admitida() and app_instalada(LANZADOR_AGENT_SANDBOX):
+            if agent_sandbox_admitida() and (
+                app_instalada(LANZADOR_AGENT_SANDBOX) or app_instalada("software-factory")
+            ):
                 a_instalar.append(n)
         elif n == "human-markdown":
             if app_instalada(LANZADOR_HUMAN_MARKDOWN, LANZADORES_ANTIGUOS_HUMAN_MARKDOWN):
@@ -1463,7 +1458,8 @@ def crear_parser():
     p.add_argument(
         "--con-factory",
         action="store_true",
-        help="Instalar la Software Factory (el Engine y su comando). Una vez instalada se sigue actualizando sola",
+        help="Instalar la Software Factory (el Engine y su comando) y agent-sandbox, que ella usa. Una vez "
+        "instalada se sigue actualizando sola",
     )
     p.add_argument(
         "--con-human-markdown",

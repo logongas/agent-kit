@@ -1,5 +1,5 @@
 ---
-description: Cómo se compila el módulo Go (go.mod sin toolchain, la release con GoReleaser), cómo se lanza el Engine a mano (el cerrojo, un repositorio sin do-software-factory-build, --brain, comprobar que el token no se filtra, un token inventado), cómo se saca una versión con la etiqueta v0.N.0, qué reglas del linter no se tocan (depguard también en las pruebas, que por eso hablan con GitHub por gh, y sus reglas de capa), las trampas de golangci-lint v2 que condicionan su configuración, las reglas generales de los tests (los tags e2e, integration y skills, synctest, procesos hijo), cómo se lanza la prueba de arquitectura de las capas y cómo probar una regla de depguard sobre una biblioteca que no está en go.mod.
+description: Cómo se compila el módulo Go (go.mod sin toolchain, la release con GoReleaser), cómo se lanza el Engine a mano (el cerrojo, un repositorio sin do-software-factory-build, --brain, comprobar que el token no se filtra, un token inventado), cómo se saca una versión con la etiqueta v0.N.0 y por qué el lanzador y el Engine publicado tienen que casar, qué reglas del linter no se tocan (depguard también en las pruebas, que por eso lanzan procesos con proc, y sus reglas de capa), las trampas de golangci-lint v2 que condicionan su configuración, las reglas generales de los tests (los tags e2e, integration y skills, con las variables SF_IT_AGENTSANDBOX y SF_SKILLS, el git-manager.sh real, synctest, procesos hijo), cómo se lanza la prueba de arquitectura de las capas y cómo probar una regla de depguard sobre una biblioteca que no está en go.mod.
 ---
 
 # Compilar, lanzar, probar y pasar el linter en la Software Factory
@@ -20,7 +20,7 @@ se cuenta en [Linter](#linter).
   [`/.github/workflows/release.yml`](/.github/workflows/release.yml) usa
   [`/software-factory/.goreleaser.yaml`](/software-factory/.goreleaser.yaml) y publica en GitHub un
   `tar.gz` con el binario y los README, más `checksums.txt`. Solo hay Linux x86-64 (la fábrica depende
-  de KVM, sbx y docker) y el binario sale estático (`CGO_ENABLED=0`). Para probar la configuración sin
+  de agent-sandbox, que pide KVM, sbx y docker) y el binario sale estático (`CGO_ENABLED=0`). Para probar la configuración sin
   publicar nada, desde `/software-factory/`: `goreleaser release --snapshot --clean` (deja `dist/`,
   que `.gitignore` ignora). El nombre de la etiqueta no lleva el prefijo `software-factory/`, así que
   Go no la toma por una versión del módulo.
@@ -43,7 +43,7 @@ además al desarrollar:
   cada `espera_min`, con el motivo en el log, después de clonar: sirve para ver el clon y el log sin
   que el Engine coja issues.
 - **`--brain <carpeta>`** carga el Brain de esa carpeta en vez del embebido: con una copia de
-  `brain/java-angular` sin algo que pide (`plantilla/Dockerfile`, `brain.json`) se ve el «Brain
+  `brain/java-angular` sin algo que pide (`brain.json`, el skill de una fase) se ve el «Brain
   inválido».
 - **Que el token no se filtra** (en `clon/.git/config`, el log o la salida) se mira con un script
   que lo lee del JSON de la factoría y solo cuenta apariciones, sin escribirlo nunca: un `grep` con
@@ -73,6 +73,12 @@ qué; para repetirla se borra la etiqueta (`git push origin :refs/tags/<etiqueta
 <etiqueta>`) y se vuelve a subir. Antes de etiquetar se puede probar la configuración sin publicar
 nada con `goreleaser release --snapshot --clean` (ver arriba).
 
+**El lanzador y el Engine tienen que casar.** El lanzador
+([`bin/software-factory`](/software-factory/bin/software-factory)) es del kit y se actualiza con
+`git pull`; el Engine es el de la última release. Como el Engine rechaza un campo que no conoce y uno
+obligatorio que falta, un cambio en los campos de la configuración no llega a quien instala hasta que se
+publica una versión.
+
 ## Linter
 
 `golangci-lint run` comprueba también el formato (`gofumpt` y `goimports`); `golangci-lint fmt`
@@ -83,10 +89,7 @@ Reglas al tocar el código:
 - Un aviso del linter se arregla en el código: nada de `//nolint` ni de cambiar `.golangci.yml`
   para que pase, salvo que lo pida una decisión de [ADR.md](ADR.md).
 - Las reglas de `depguard` (`$all`) miran también los `_test.go`: un test que lance un proceso lo
-  hace con `proc` (`engine/internal/primitivas/proc`), no con `os/exec`. Tampoco pueden importar
-  go-github ni githubv4 fuera de `engine/internal/integraciones/github`: las pruebas de `cmd/` que
-  escriben en GitHub lo hacen con el CLI `gh` y `GH_TOKEN` (ADR-03 de
-  [`factory/ADR.md`](../factory/ADR.md)).
+  hace con `proc` (`engine/internal/primitivas/proc`), no con `os/exec`.
 - **Reglas de capa de `depguard`** (ADR-05 de [ADR.md](ADR.md); qué prohíbe cada una, en
   [capas](arquitectura.md#cómo-se-cumple-y-se-vigila)): `capa-primitivas`, `capa-integraciones`,
   `capa-protocolos`, `capa-managers`, `nadie-importa-cmd` y `fakes-solo-en-pruebas`. La regla de
@@ -94,8 +97,7 @@ Reglas al tocar el código:
   prohíbe a la producción de `factory` importar integraciones, `factory` (ADR-06). Un
   paquete nuevo con imports de otra capa se arregla moviéndolo a su capa o cambiando el import, no
   la regla.
-- Una interfaz de más de 10 métodos solo vale en `integraciones/git/git.go`,
-  `integraciones/github/github.go`, `integraciones/sbx/sbx.go`, `managers/sandboxes/sandboxes.go` y
+- Una interfaz de más de 10 métodos solo vale en `integraciones/github/github.go` y
   `protocolos/comment/comment.go` de `engine/internal/`, hasta 25 (ADR-02). Una interfaz de borde
   nueva en otro fichero obliga a cambiar la ruta de esa exclusión.
 
@@ -144,23 +146,27 @@ Reglas al tocar el código:
   `GIT_INDEX_FILE`, `GIT_WORK_TREE`…): las pruebas que lanzan git real escribirían en ese
   repositorio. Un paquete que pruebe con git real lleva un `TestMain` con
   `git.ClearInheritedRepo()`. Qué pasó y cómo se arregla, en [git](../integraciones/git/git.md).
-- **Las pruebas contra GitHub real llevan `//go:build e2e`**: `go test ./...` y `golangci-lint run`
-  no las ven. Se comprueba que compilan con `go vet -tags e2e ./...` y
-  `golangci-lint run --build-tags e2e`, y solo las lanza la persona, porque escriben en GitHub. Cómo
-  se lanzan y qué dejan, en [el cliente de GitHub](../integraciones/github/pruebas.md#prueba-contra-github-e2e).
 - **La e2e del Engine**
-  ([`e2e_test.go`](/software-factory/engine/cmd/software-factory/e2e_test.go)) también lleva `//go:build e2e` y
-  gasta cuota de Claude (dos sesiones). La orden con que se lanza, qué necesita y qué deja, en
-  [main y e2e](/agents_wiki/software-factory/factory/main-y-e2e.md#prueba-del-engine-contra-github-sbx-y-claude-e2e).
-- **Las pruebas contra sbx real llevan `//go:build integration`** y solo corren con
-  `SF_IT_SBX=1`: `SF_IT_SBX=1 go test -tags integration ./engine/internal/integraciones/sbx/...
-  ./engine/internal/managers/sandboxes/...` (tardan minutos; qué test se lleva el tiempo, en
-  [sbx](../integraciones/sbx/pruebas.md#pruebas)). Solo crean sandboxes con el prefijo de prueba (`sfit-`) y los borran al acabar; los sandboxes de
-  la persona no se tocan. `go test ./...` y `golangci-lint run` no las ven: el linter se pasa
-  también con `golangci-lint run --build-tags integration`, y que compilan se comprueba con
-  `go vet -tags integration ./...`. Qué necesitan, en [sbx](../integraciones/sbx/pruebas.md#pruebas).
+  ([`e2e_test.go`](/software-factory/engine/cmd/software-factory/e2e_test.go)) es la única prueba de Go
+  contra GitHub real y lleva `//go:build e2e`: `go test ./...` y `golangci-lint run` no la ven. Se
+  comprueba que compila con `go vet -tags e2e ./...` y `golangci-lint run --build-tags e2e`, y solo la
+  lanza la persona, porque escribe en GitHub y gasta cuota de Claude (dos sesiones). La orden con que
+  se lanza, qué necesita y qué deja, en
+  [main y e2e](/agents_wiki/software-factory/factory/main-y-e2e.md#prueba-del-engine-contra-github-agent-sandbox-y-claude-e2e).
+  Las órdenes de GitHub se prueban en real con [`github/tests/e2e.sh`](/github/tests/e2e.sh).
+- **La prueba contra una VM de verdad lleva `//go:build integration`** y solo corre con
+  `SF_IT_AGENTSANDBOX=1`:
+  `SF_IT_AGENTSANDBOX=1 go test -tags integration -run Integration
+  ./engine/internal/integraciones/agentsandbox/...`. `go test ./...` y `golangci-lint run` no la ven:
+  el linter se pasa también con `golangci-lint run --build-tags integration`, y que compila se
+  comprueba con `go vet -tags integration ./...`. Necesita que `agent-sandbox.sh setup --check` salga
+  con 0, lanza un agente con Haiku (gasta cuota) y tarda unos 30 s (ver
+  [agentsandbox](../integraciones/agentsandbox/agentsandbox.md#pruebas)).
+- **Las pruebas de `gitmanager` usan el `git-manager.sh` real** del kit y van en `go test ./...`; se
+  saltan si la máquina no puede lanzarlo (ver
+  [gitmanager](../integraciones/gitmanager/gitmanager.md#pruebas)).
 - **El banco de pruebas de los skills del Brain lleva `//go:build skills`** y solo corre con
-  `SF_IT_SBX=1`: lanza los skills en un sandbox real. Cómo se lanza y qué necesita, en
+  `SF_SKILLS=1`: lanza los skills en VM de agent-sandbox. Cómo se lanza y qué necesita, en
   [su tema](/agents_wiki/software-factory/factory/banco-de-skills/TEMA.md).
 - `go vet`, que también lanza `go test`, avisa de un verbo que no casa con el tipo (`%d` sobre un
   string) si el formato es un literal. Un test que pruebe varios verbos sobre el mismo valor los
@@ -205,5 +211,4 @@ Para ver que una regla que limita una biblioteca a un paquete falla fuera de él
 biblioteca al módulo: se copia el módulo a `/tmp`, se crea allí un módulo falso con la ruta de la
 biblioteca, se apunta a él con una directiva `replace` en el `go.mod` de la copia, se importa desde
 otro paquete y se lanza `golangci-lint run` en la copia. El módulo real no se toca. Con una
-biblioteca que ya está en `go.mod` (go-github, githubv4) basta con importarla desde otro paquete en
-la copia.
+biblioteca que ya está en `go.mod` basta con importarla desde otro paquete en la copia.

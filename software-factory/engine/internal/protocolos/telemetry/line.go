@@ -61,22 +61,19 @@ type Line struct {
 	InsideSession *bool                `json:"dentro_de_sesion,omitempty"` // solo en la red: siempre false
 }
 
-// Tokens son los tokens de una sesión, de todos sus modelos.
+// Tokens son unos tokens: los de la sesión o los de uno de sus modelos.
 type Tokens struct {
 	Input      int64  `json:"entrada"`
 	Output     int64  `json:"salida"`
 	CacheRead  int64  `json:"cache_leida"`
 	CacheWrite int64  `json:"cache_escrita"`
-	Thinking   *int64 `json:"razonamiento"` // nil si la salida de claude no lo trae
+	Reasoning  *int64 `json:"razonamiento"` // nil si el agente no lo dice
 }
 
 // ModelCost es lo que ha gastado un modelo en una sesión (claude-<modelo>), subagentes incluidos.
 type ModelCost struct {
-	CostUSD    float64 `json:"coste_usd"`
-	Input      int64   `json:"entrada"`
-	Output     int64   `json:"salida"`
-	CacheRead  int64   `json:"cache_leida"`
-	CacheWrite int64   `json:"cache_escrita"`
+	Tokens  Tokens   `json:"tokens"`
+	CostUSD *float64 `json:"coste_usd"`
 }
 
 // Started es la línea iniciada de una vuelta de tipo kind (KindNormal o KindAnswer), que se

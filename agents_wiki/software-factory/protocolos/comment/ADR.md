@@ -51,8 +51,8 @@ línea (no tiene `<!--`). Si `telemetry` cambia su marca, hay que cambiar tambi�
 
 ## ADR-03 · El recorte a `MaxLen` acorta primero los bloques de código más largos y deja sus primeras líneas
 
-**Contexto:** un comentario de más de 65 536 caracteres (runas, no bytes) lo rechaza GitHub con un
-422. Se recortan los bloques largos con «… N líneas más», y había que decidir cuáles
+**Contexto:** GitHub rechaza con un 422 un comentario demasiado largo, y la SF se pone como tope
+65 536 caracteres (runas, no bytes), que se admiten. Se recortan los bloques largos con «… N líneas más», y había que decidir cuáles
 y qué se hace si no basta.
 **Decisión:** `fit` acorta los bloques de código cerrados (los que ve `codeBlocks`, vallas de
 `` ` `` o de `~` con la regla de ADR-08) de mayor a menor, uno a uno y solo lo necesario: conserva

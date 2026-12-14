@@ -2,17 +2,17 @@
 name: do-factory-cerrar
 model: opus
 description: Aplica, sin preguntar, lo que la persona ha respondido desde GitHub a la ronda de cierre de un issue terminado - con «Acepto cerrar» pide el cierre, con «Que la fábrica siga» apunta lo que pide en cambios-plan.md o notas.md con un commit [Humano] Revisión, o dice qué falta en la respuesta, y termina con el resultado y el comentario como salida estructurada, sin push. Lo lanza la fábrica como agente respuestas-cerrar dentro del sandbox, cuando la persona mueve el issue a Respondido.
-argument-hint: "~/factory/entrada.json"
+argument-hint: "<ruta de entrada.json>"
 disable-model-invocation: true
 ---
 
-# /do-factory-cerrar ~/factory/entrada.json
+# /do-factory-cerrar $ARGUMENTS
 
 Es el agente `respuestas-cerrar` del contrato de los skills de la fábrica (`~/.claude/skills/do-factory-comun/contrato.md`): qué leer al empezar, qué se puede tocar en git y qué se hace al terminar. Los formatos están en `formatos.md`, en la misma carpeta, sobre todo «cambios-plan.md», «notas.md» y «Las rondas de Humano».
 
-Cuando la fábrica da un issue por terminado y todas las pruebas pasan en un clon limpio, abre la **ronda de cierre**: un comentario con lo que se va a fusionar y dos casillas, «Acepto cerrar» y «Que la fábrica siga». La persona revisa, marca una (si pide que siga, explica en un comentario qué quiere) y mueve la tarjeta a Respondido. Entonces la fábrica lanza este skill. No hay nadie delante: **no se pregunta nada**. Solo se aplica la respuesta: fusionar, cerrar el issue, moverlo y comentar lo hace la fábrica con la salida.
+Cuando la fábrica da un issue por terminado y todas las pruebas pasan en limpio, abre la **ronda de cierre**: un comentario con lo que se va a fusionar y dos casillas, «Acepto cerrar» y «Que la fábrica siga». La persona revisa, marca una (si pide que siga, explica en un comentario qué quiere) y mueve la tarjeta a Respondido. Entonces la fábrica lanza este skill. No hay nadie delante: **no se pregunta nada**. Solo se aplica la respuesta: fusionar, cerrar el issue, moverlo y comentar lo hace la fábrica con la salida.
 
-Además de lo que lee todo agente (`contrato.md`, «Al empezar, leer»), de la entrada, `~/factory/entrada.json`, usas:
+Además de lo que lee todo agente (`contrato.md`, «Al empezar, leer»), de la entrada, el fichero `$ARGUMENTS`, usas:
 
 - `carpeta_issue` (`<carpeta>` en lo que sigue): solo se puede tocar lo que hay dentro;
 - `persona`: la cuenta a la que se menciona en el comentario (`@<persona>`);
@@ -79,7 +79,7 @@ Los commits no se ponen: la fábrica los añade al publicarlo, después de subir
 - Con `Humano` o `Cerrar`, **ningún commit**: si los hay, la fábrica los descarta y la respuesta no se aplica. Lo que quede sin commit se tira al acabar la sesión.
 - La sesión termina en la rama del issue, sin nada a medias y **sin push**.
 
-La salida estructurada, con el esquema `~/factory/esquemas/respuestas-cerrar.v1.json`:
+La salida estructurada, con el esquema `esquemas/respuestas-cerrar.v1.json` de la carpeta de la entrada:
 
 - `version`: `1`.
 - `resultado`: `Pendiente`, `Humano` o `Cerrar`.

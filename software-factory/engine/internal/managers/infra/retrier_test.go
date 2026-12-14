@@ -11,53 +11,17 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/gitmanager"
 )
 
 // infraWait es lo que apunta Do al esperar.
 const infraWait = "se espera por un fallo de infraestructura"
 
-// fakeDaemon es el daemon de sbx de las pruebas: apunta lo que se le pide en calls. restart son las
-// respuestas de RestartIfNeeded, una por llamada; sin más, false.
-type fakeDaemon struct {
-	held    bool
-	restart []bool
-	calls   []string
-}
-
-func (d *fakeDaemon) Held() bool { return d.held }
-
-func (d *fakeDaemon) Release() error {
-	if d.held {
-		d.calls = append(d.calls, "Release")
-	}
-	d.held = false
-	return nil
-}
-
-func (d *fakeDaemon) Take(context.Context) error {
-	d.calls = append(d.calls, "Take")
-	d.held = true
-	return nil
-}
-
-func (d *fakeDaemon) RestartIfNeeded(context.Context) (bool, error) {
-	d.calls = append(d.calls, "RestartIfNeeded")
-	if len(d.restart) == 0 {
-		return false, nil
-	}
-	restarted := d.restart[0]
-	d.restart = d.restart[1:]
-	return restarted, nil
-}
-
-// retrierWith es un Retrier con un log en logs y un daemon sin el cerrojo.
-func retrierWith(runOnce bool) (*Retrier, *fakeDaemon, *bytes.Buffer) {
+// retrierWith es un Retrier con un log en logs.
+func retrierWith(runOnce bool) (*Retrier, *bytes.Buffer) {
 	logs := &bytes.Buffer{}
-	d := &fakeDaemon{}
-	return NewRetrier(slog.New(slog.NewTextHandler(logs, nil)), runOnce, d), d, logs
+	return NewRetrier(slog.New(slog.NewTextHandler(logs, nil)), runOnce), logs
 }
 
 // failingOp es una operación que falla con errs, uno por llamada, y después sale; calls cuenta las
@@ -74,7 +38,7 @@ func failingOp(calls *int, errs ...error) func(context.Context) error {
 
 func TestDoRepeatsTheSameOperation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r, _, logs := retrierWith(false)
+		r, logs := retrierWith(false)
 		limit := &github.RateLimitError{Reset: time.Now().Add(17 * time.Minute)}
 		calls := 0
 		begin := time.Now()
@@ -94,7 +58,7 @@ func TestDoRepeatsTheSameOperation(t *testing.T) {
 
 func TestDoSaysTheTokenIsNotValid(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r, _, logs := retrierWith(false)
+		r, logs := retrierWith(false)
 		calls := 0
 		unauthorized := fmt.Errorf("x: %w, %w: 401", github.ErrUnavailable, github.ErrUnauthorized)
 		if err := r.Do(t.Context(), "leer el tablero", failingOp(&calls, unauthorized)); err != nil || calls != 2 {
@@ -112,12 +76,12 @@ func TestDoDoesNotRepeatWhatRepeatingDoesNotFix(t *testing.T) {
 		err          error
 	}{
 		{"*github.PermanentError", "GitHub 422: Validation Failed", fmt.Errorf("comentar: %w", &github.PermanentError{Status: 422, Msg: "Validation Failed"})},
-		{"*git.PushRefusedError", "push rechazado por GitHub: rama protegida", fmt.Errorf("x: %w", &git.PushRefusedError{Branch: "issue-3", Msg: "rama protegida"})},
+		{"*gitmanager.PushRefusedError", "push rechazado por GitHub: remote: protegida\nhook declined", fmt.Errorf("x: %w", &gitmanager.PushRefusedError{Lines: []string{"remote: protegida", "hook declined"}})},
 		{"sin clase", "ls-tree: exit status 128", errors.New("ls-tree: exit status 128")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r, _, _ := retrierWith(false)
+				r, _ := retrierWith(false)
 				calls := 0
 				begin := time.Now()
 				err := r.Do(t.Context(), "x", failingOp(&calls, tc.err))
@@ -134,7 +98,7 @@ func TestDoDoesNotRepeatWhatRepeatingDoesNotFix(t *testing.T) {
 
 func TestDoWithRunOnceDoesNotWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r, _, logs := retrierWith(true)
+		r, logs := retrierWith(true)
 		calls := 0
 		begin := time.Now()
 		err := r.Do(t.Context(), "leer el tablero", failingOp(&calls, unavailable("leer las tarjetas")))
@@ -149,7 +113,7 @@ func TestDoWithRunOnceDoesNotWait(t *testing.T) {
 
 func TestDoStopsWithTheContext(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r, _, _ := retrierWith(false)
+		r, _ := retrierWith(false)
 		ctx, cancel := context.WithCancel(t.Context())
 		calls := 0
 		done := make(chan error, 1)
@@ -158,60 +122,6 @@ func TestDoStopsWithTheContext(t *testing.T) {
 		cancel()
 		if err := <-done; !errors.Is(err, context.Canceled) || calls != 1 {
 			t.Errorf("Do = %v tras %d llamadas; se esperaba context.Canceled tras una", err, calls)
-		}
-	})
-}
-
-// Una orden de sbx falla porque el daemon pide reinicio: se reinicia y se repite sin esperar,
-// también con --run-once.
-func TestDoRestartsTheDaemon(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r, d, _ := retrierWith(true)
-		d.restart = []bool{true}
-		calls := 0
-		begin := time.Now()
-		err := r.Do(t.Context(), "preparar el sandbox", failingOp(&calls, fmt.Errorf("sbx exec: %w", sbx.ErrUnavailable)))
-		if err != nil || calls != 2 || time.Since(begin) != 0 {
-			t.Errorf("Do = %v tras %d llamadas y %s; se esperaba nil a la segunda, sin esperar", err, calls, time.Since(begin))
-		}
-		if got := fmt.Sprint(d.calls); got != "[RestartIfNeeded]" {
-			t.Errorf("daemon = %s, se esperaba un solo reinicio", got)
-		}
-	})
-}
-
-// Si el daemon sigue pidiendo reinicio tras reiniciarlo, no se reinicia otra vez: se espera.
-func TestDoRestartsTheDaemonOnlyOnce(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r, d, _ := retrierWith(false)
-		d.restart = []bool{true, true, true}
-		calls := 0
-		gone := fmt.Errorf("sbx exec: %w", sbx.ErrUnavailable)
-		begin := time.Now()
-		if err := r.Do(t.Context(), "preparar el sandbox", failingOp(&calls, gone, gone, gone)); err != nil || calls != 4 {
-			t.Fatalf("Do = %v tras %d llamadas; se esperaba nil a la cuarta", err, calls)
-		}
-		if got := fmt.Sprint(d.calls); got != "[RestartIfNeeded]" {
-			t.Errorf("daemon = %s, se esperaba un solo reinicio", got)
-		}
-		if waited := time.Since(begin); waited != 3*time.Minute {
-			t.Errorf("ha esperado %s, se esperaban 1 y 2 min tras el reinicio", waited)
-		}
-	})
-}
-
-// Con el cerrojo compartido del daemon, Do lo suelta antes de esperar y lo vuelve a coger después
-// (ADR-02 de agents_wiki/software-factory/managers/infra/ADR.md): tenerlo mientras espera bloquearía el reinicio del daemon.
-func TestDoReleasesTheSharedLockWhileWaiting(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r, d, _ := retrierWith(false)
-		d.held = true
-		calls := 0
-		if err := r.Do(t.Context(), "leer el tablero", failingOp(&calls, unavailable("x"))); err != nil || calls != 2 {
-			t.Fatalf("Do = %v tras %d llamadas; se esperaba nil a la segunda", err, calls)
-		}
-		if got := fmt.Sprint(d.calls); got != "[Release Take]" || !d.held {
-			t.Errorf("daemon = %s con el cerrojo %v; se esperaba soltarlo y volver a cogerlo", got, d.held)
 		}
 	})
 }

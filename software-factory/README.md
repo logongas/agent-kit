@@ -2,20 +2,31 @@
 
 La Software Factory lleva los issues de un repositorio de GitHub desde que la persona los aprueba
 hasta que se fusionan en la rama de desarrollo. Cada issue pasa por las fases de un **Brain**
-(planear, implementar, crear tests, depurar), con un agente de Claude Code dentro de un sandbox de
-`sbx` por issue. Cuando la fábrica no puede decidir algo, o cuando da el issue por terminado,
-pregunta a la persona en el propio issue y espera su respuesta.
+(planear, implementar, crear tests, depurar), con agentes de Claude Code que corren cada uno en una
+VM nueva de [agent-sandbox](../AGENT-SANDBOX.md), sobre el worktree del issue. Cuando la fábrica no
+puede decidir algo, o cuando da el issue por terminado, pregunta a la persona en el propio issue y
+espera su respuesta.
 
 Tiene tres partes:
 
 | Parte | Dónde | Qué hace |
 | --- | --- | --- |
-| **Engine** | [`engine/`](engine/), el binario `software-factory` | El bucle. Es lo único que toca GitHub (issues, comentarios, tablero, etiquetas), hace el git del host (clon propio, push, fusión) y maneja los sandboxes, la red de seguridad, la telemetría y el log. No ejecuta Claude Code en el host |
-| **Brain** | [`brain/<tipo>/`](brain/), embebido en el binario | El proceso para un tipo de proyecto: las fases, los skills de los agentes y la plantilla del sandbox. El primero es [`java-angular`](brain/java-angular/) |
+| **Engine** | [`engine/`](engine/), el binario `software-factory` | El bucle. Es lo único que toca GitHub (issues, comentarios, tablero, etiquetas), lleva el git del host (clon propio, worktrees, push, fusión) y lanza los agentes, la red de seguridad, la telemetría y el log. Para todo eso usa las órdenes del kit. No ejecuta Claude Code en el host |
+| **Brain** | [`brain/<tipo>/`](brain/), embebido en el binario | El proceso para un tipo de proyecto: las fases y los skills de los agentes. El primero es [`java-angular`](brain/java-angular/) |
 | **Proyecto** | El repositorio de GitHub | El código, su wiki, los planes que escribe la fábrica y el skill obligatorio `do-software-factory-build`. No sabe nada de la fábrica |
 
-Desde el sandbox solo se programa: no tiene acceso a GitHub ni token. Los agentes hacen commits en
-su clon y el Engine comprueba lo que tocan, los sube y comenta.
+Desde la VM solo se programa: tiene internet, GitHub incluido, pero no la red local, y no lleva
+token ni credenciales, así que desde ella no puede subir nada. Los agentes hacen commits en el
+worktree del issue y el Engine comprueba los ficheros que tocan, los sube y comenta.
+
+> **Riesgo de seguridad conocido y aceptado: los hooks de git no están protegidos.** El `.git` se
+> monta con escritura (`--git rw`), con los hooks y la configuración de solo lectura, pero eso solo
+> evita accidentes: el agente tiene `sudo` en la VM y puede saltárselo
+> ([detalle](../AGENT-SANDBOX.md#solo-lectura-dentro-de-una-carpeta-con-escritura)). Después,
+> `git-manager.sh` ejecuta los hooks locales **en tu ordenador**, con tus permisos y con el token de
+> la factoría en el entorno. Un agente engañado por contenido de terceros (el texto de un issue o de
+> un comentario, una página web) podría dejar un hook que ejecute código en tu máquina y robe el
+> token. No se ha probado en la fábrica. Si no puedes asumir ese riesgo, no lances una factoría.
 
 Un Engine en marcha es una **factoría**: un repositorio, su fichero de configuración y su carpeta
 de trabajo.
@@ -28,34 +39,37 @@ fallos, cómo se para, la carpeta de trabajo, las pruebas y cómo añadir un Bra
 
 En orden; cada paso enlaza con su sección.
 
-1. **Comprobar el equipo**: Linux con `/dev/kvm` accesible (`sudo usermod -aG kvm $USER` y volver a
-   iniciar sesión), `git` 2.38 o posterior y un usuario que no sea root. Ver
-   [Requisitos del host](#requisitos-del-host).
-2. **Instalar Docker Engine y `sbx`**, y entrar en sbx:
+1. **Comprobar el equipo** e instalar lo que falte: Linux x86_64 con `/dev/kvm` accesible
+   (`sudo usermod -aG kvm $USER` y volver a iniciar sesión), Docker Engine y `sbx` (después,
+   `sbx login`), `git` 2.38 o posterior, `gh`, python 3.10 o posterior y un usuario que no sea root.
+   Ver [Requisitos del host](#requisitos-del-host).
 
    ```bash
    curl -fsSL https://get.docker.com | sudo SBX=1 sh
-   sbx diagnose        # sin fallos
    sbx login
    ```
 
-3. **Hacer el login de Claude en sbx**, una vez por máquina, a mano
-   ([cómo](#el-login-de-claude-en-sbx)). `sbx secret ls -g` tiene que enseñar `anthropic` y no
-   `github` ([por qué](#sin-secreto-github-en-sbx)).
-4. **Instalar el agent-kit**, que trae la Software Factory: baja el Engine y deja el comando
-   `software-factory` ([Instalar](#instalar)):
+2. **Instalar el agent-kit** con la Software Factory: baja el Engine, deja el comando
+   `software-factory` y las órdenes del kit que usa, también `agent-sandbox.sh`
+   ([Instalar](#instalar)):
 
    ```bash
    git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
-   ~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh --solo-global
+   ~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh --solo-global --con-factory
    ```
 
-   Si avisa de algo que falta en el equipo (KVM, Docker, `sbx`, el login de Claude), se arregla con los pasos 1 a 3 y se
-   vuelve a lanzar.
-5. **Preparar el proyecto**: la rama de desarrollo en GitHub y el skill `do-software-factory-build` en ella
+   Si avisa de algo que falta en el equipo, se arregla y se vuelve a lanzar.
+3. **Preparar la máquina para los agentes**, en una terminal
+   ([Preparar la máquina para los agentes](#preparar-la-máquina-para-los-agentes)):
+
+   ```bash
+   agent-sandbox.sh setup
+   ```
+
+4. **Preparar el proyecto**: la rama de desarrollo en GitHub y el skill `do-software-factory-build` en ella
    ([Preparar el proyecto](#preparar-el-proyecto)).
-6. **Crear el token clásico de GitHub** ([El token de GitHub](#el-token-de-github)).
-7. **Lanzar una factoría**, sin argumentos: `software-factory` pregunta lo que necesita (repositorio,
+5. **Crear el token clásico de GitHub** ([El token de GitHub](#el-token-de-github)).
+6. **Lanzar una factoría**, sin argumentos: `software-factory` pregunta lo que necesita (repositorio,
    token…), guarda la configuración y la arranca. Dejarla en marcha en una terminal o en `tmux`
    ([Lanzar una factoría](#lanzar-una-factoría)):
 
@@ -63,42 +77,37 @@ En orden; cada paso enlaza con su sección.
    software-factory
    ```
 
-   La primera vez crea el tablero del proyecto y construye la plantilla del sandbox, y eso tarda unos
-   minutos. Mientras no pueda arrancar del todo, el log dice qué le falta. Opcional, una vez creado
-   el tablero: desactivar en su web la actualización automática del estado de los issues
-   ([explicación](#una-vez-en-la-web-del-tablero-opcional)).
-8. **Trabajar con ella**: abrir un issue, que entra en Backlog, y mover su tarjeta a **Pendiente**
+   La primera vez crea el tablero del proyecto. Mientras no pueda arrancar del todo, el log dice qué
+   le falta. Opcional, una vez creado el tablero: desactivar en su web la actualización automática
+   del estado de los issues ([explicación](#una-vez-en-la-web-del-tablero-opcional)).
+7. **Trabajar con ella**: abrir un issue, que entra en Backlog, y mover su tarjeta a **Pendiente**
    ([Trabajar con la fábrica](#trabajar-con-la-fábrica)).
 
 ## Requisitos del host
 
-- **Linux con KVM**: `/dev/kvm` existe y el usuario puede leerlo y escribirlo (normalmente, estando
-  en el grupo `kvm`: `sudo usermod -aG kvm $USER` y volver a iniciar sesión). Si la máquina es
-  virtual, necesita virtualización anidada.
-- **Docker Engine**, que el usuario pueda usar sin `sudo`: el Engine construye con él la plantilla
-  del sandbox. No hace falta Docker Desktop.
-- **`sbx`**. Docker Engine y `sbx` se instalan juntos con
-  `curl -fsSL https://get.docker.com | sudo SBX=1 sh`. Después:
-  - `sbx diagnose` sin fallos;
-  - `sbx login`;
-  - el login de Claude hecho en sbx ([abajo](#el-login-de-claude-en-sbx));
-  - sin secreto `github` en sbx ([abajo](#sin-secreto-github-en-sbx)).
-- **`git` 2.38 o posterior** (usa `git merge-tree --write-tree`).
+- **Lo que pide [agent-sandbox](../AGENT-SANDBOX.md#requisitos)**, que es quien lanza las VM de los
+  agentes: Linux x86_64 con `/dev/kvm` accesible (si la máquina es virtual, necesita
+  virtualización anidada), Docker Engine sin `sudo` (no hace falta Docker Desktop), `sbx`, `git` y
+  python 3.10 o posterior.
+- **`git` 2.38 o posterior** y bash 4 o posterior.
+- **`gh` 2.40 o posterior**, que usan `github-issue.sh` y `github-kanban.sh`. No hace falta
+  `gh auth login`: usan el token de la factoría.
+- **Las órdenes del kit** en el `PATH`: `agent-sandbox.sh`, `git-manager.sh`, `github-issue.sh` y
+  `github-kanban.sh`. Las deja el instalador. Si falta alguna, o `git` o `gh`, el Engine no arranca.
 - **`/run/lock` escribible** por el usuario: ahí van los cerrojos.
 - **Un usuario del sistema, que no es root**, para todas las factorías de la máquina: el login de
   Claude y los secretos de sbx son por usuario, y los cerrojos se crean solo para él.
 - **Un token clásico de GitHub** por factoría ([abajo](#el-token-de-github)).
 
-No hacen falta `gh`, `node`, `claude`, `jq`, `flock`, `timeout` ni `iconv` en el host: todo eso o lo hace
-el Engine o va dentro del sandbox.
+No hacen falta `node`, `claude` ni `jq` en el host: lo que necesitan los agentes va en la VM.
 
-Disco: la plantilla de `java-angular` ocupa unos 3,2 GB en Docker y otros 3,7 GB en sbx, y mientras
-se construye deja un tar temporal de más de 3 GB en la carpeta de trabajo.
+Disco: la plantilla de las VM, `agent-sandbox:latest`, ocupa unos 5 GB en Docker y otros tantos en
+sbx. Además, la carpeta de trabajo de cada factoría tiene el clon y un worktree por cada issue
+empezado y sin cerrar, con lo que se compile en él (`node_modules`, `target`…).
 
 ## Instalar
 
-El instalador del kit, `agent-kit-install.sh`, deja la Software Factory lista junto con los skills y
-agentes globales (con `--sin-factory` no la toca):
+El instalador del kit, `agent-kit-install.sh`, instala la Software Factory con `--con-factory`:
 
 - **El Engine**: un binario estático de Linux x86-64, sin dependencias (los Brains van dentro). Baja la
   última [release](https://github.com/logongas/agent-kit/releases) a
@@ -106,14 +115,19 @@ agentes globales (con `--sin-factory` no la toca):
 - **El comando `software-factory`**: un enlace en `~/.local/bin` al lanzador del kit
   ([`bin/software-factory`](bin/software-factory)), que es el que pregunta y guarda las
   configuraciones, y pasa al Engine lo demás. Es un script de bash: no hace falta compilar nada.
-- **Avisos** de lo que falta en el equipo (`/dev/kvm`, Docker, `sbx`, `git` 2.38, `/run/lock`, el
-  login de Claude en sbx). Solo avisa: no instala nada de eso.
+- **[agent-sandbox](../AGENT-SANDBOX.md)**: el comando `agent-sandbox.sh`. Las órdenes de GitHub y
+  `git-manager.sh` las deja el instalador siempre.
+- **Avisos** de lo que falta en el equipo (`git` 2.38, `gh`, `/run/lock`, ser root, `/dev/kvm`,
+  Docker, `sbx`, python 3.10) y de que hay que lanzar `agent-sandbox.sh setup`. Solo avisa: no
+  instala nada de eso.
 
 ```bash
 git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
-~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh --solo-global
+~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh --solo-global --con-factory
 ```
 
+- Una vez instalada, se actualiza cada vez que se lanza el instalador, sin volver a pasar
+  `--con-factory`.
 - Si `software-factory` dice que no encuentra la orden, `~/.local/bin` no está en el `PATH`: el
   instalador lo añade a `~/.bashrc` y `~/.zshrc`, así que basta con abrir una terminal nueva.
 - **Actualizar**: `git pull` en el kit. El hook que instala el kit vuelve a lanzar el instalador, que
@@ -122,42 +136,36 @@ git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agen
 - Si en `~/.local/bin` hay un `software-factory` que es un binario de una instalación antigua, el
   instalador no lo toca y lo avisa: se borra y se vuelve a lanzar.
 
-## Preparar sbx
-
-### El login de Claude en sbx
-
-Los agentes usan la cuenta de Claude de la persona, que se guarda en sbx (el secreto `anthropic`) y
-vale para todos los sandboxes del usuario. El Engine no lo hace: se hace una vez por máquina, a mano,
-en un sandbox de usar y tirar sobre una carpeta **vacía** (sin `--clone`, sbx monta la carpeta con
-escritura, así que no se hace sobre un repositorio):
+## Preparar la máquina para los agentes
 
 ```bash
-mkdir -p /tmp/sbx-login && cd /tmp/sbx-login
-sbx run claude --name sf-login --rm
+agent-sandbox.sh setup
 ```
 
-Dentro, `/login` en Claude y salir. `sbx secret ls -g` (los secretos globales, que son los que
-mira el Engine) tiene que enseñar `anthropic`. Vale la plantilla
-por defecto de sbx: la de la fábrica la construye el Engine cuando ya hay login.
+Se hace una vez por máquina, en una terminal. Comprueba los requisitos y el daemon de sbx, hace el
+login de Claude (los agentes usan la cuenta de Claude de la persona) y construye la plantilla de las
+VM. Qué hace en cada paso, en [AGENT-SANDBOX.md](../AGENT-SANDBOX.md#cómo-se-instala).
 
-Sin ese login el Engine no termina de arrancar: lo dice en el log («sbx no tiene el login de
-Claude») y lo vuelve a mirar cada `espera_min`. **`sbx reset` lo borra**: después hay que
-repetirlo.
+- sbx no puede tener el secreto global `github`: su proxy lo pondría en las peticiones de **todas**
+  las VM de la máquina, y el agente podría escribir en GitHub. Se quita con
+  `sbx secret rm github --force`.
+- **Claude Code** en las VM se actualiza al reconstruir la plantilla, volviendo a lanzar
+  `agent-sandbox.sh setup` y aceptando reconstruirla.
+- **`sbx reset` borra el login de Claude**: después hay que repetir el `setup`.
 
-### Sin secreto `github` en sbx
-
-Si sbx tiene un secreto global `github`, su proxy se lo pone a las peticiones de **todos** los
-sandboxes de la máquina, y el agente podría escribir en GitHub. El Engine avisa al arrancar
-(«sbx tiene el secreto github»). Se mira con `sbx secret ls -g` y se quita con
-`sbx secret rm github --force`.
+Al arrancar, el Engine lo comprueba con `agent-sandbox.sh setup --check`. Mientras falte algo, no
+termina de arrancar: lo dice en el log («la máquina no está lista para los agentes», con lo que
+falta) y lo vuelve a mirar cada `espera_min`.
 
 ## Preparar el proyecto
 
 - **La rama de desarrollo** (la del campo `rama`) tiene que existir en GitHub: de ella salen las
-  ramas `issue-N` y en ella se fusionan. No tiene que ser la rama principal del repositorio.
+  ramas de los issues, `issue_N_slug` (el número y el título en minúsculas, sin acentos y con
+  guiones bajos), y en ella se fusionan. No tiene que ser la rama principal del repositorio.
 - **El skill `do-software-factory-build`** en `.claude/skills/do-software-factory-build/` de la rama de desarrollo: sin él, la
   fábrica no coge issues. Qué es y cómo se escribe, con un ejemplo para Java + Angular, en
-  [`brain/java-angular/proyecto/README.md`](brain/java-angular/proyecto/README.md).
+  [`brain/java-angular/proyecto/README.md`](brain/java-angular/proyecto/README.md). Corre en la VM
+  de agent-sandbox, donde Java por defecto es el 21: el mismo README dice qué trae y cómo usar el 25.
 - **Opcional**: la plantilla de issue «Trabajo para la fábrica», en
   `.github/ISSUE_TEMPLATE/fabrica.yml` de la rama por defecto del repositorio (el mismo README lo
   explica).
@@ -181,8 +189,9 @@ La cuenta del token es la **cuenta de la fábrica**: con ella publica los coment
 tarjetas y sube los commits. Necesita permiso de escritura en el repositorio y en el tablero, y, si
 el tablero aún no existe, poder crear un proyecto en la cuenta dueña del repositorio (en un
 repositorio de usuario, es la propia cuenta dueña). El Engine solo comprueba los scopes: un permiso
-que falte se ve después, en el log, cuando GitHub rechaza la operación. El token no sale nunca en el log, en la telemetría ni en el clon (no se
-guarda en `.git/config` ni en la URL del remoto).
+que falte se ve después, en el log, cuando GitHub rechaza la operación. La fábrica no escribe el token en el log, en la telemetría ni en el clon (no se
+guarda en `.git/config` ni en la URL del remoto); los hooks de git del clon sí lo reciben (ver el
+aviso del principio).
 
 ## El fichero de configuración
 
@@ -202,16 +211,15 @@ no tiene permisos 600»).
 | `repositorio` | sí | `dueño/nombre` en GitHub |
 | `token` | sí | El token clásico de [arriba](#el-token-de-github) |
 | `brain` | sí | Qué Brain embebido usa: `java-angular` |
-| `rama` | sí | La rama de desarrollo: de ella salen las `issue-N` y en ella se fusionan |
+| `rama` | sí | La rama de desarrollo: de ella salen las `issue_N_slug` y en ella se fusionan |
 | `wiki` | sí | Carpeta de la wiki en el proyecto |
 | `planes` | sí | Carpeta de los planes en el proyecto. Los de un issue van en `<planes>/<N>-<título del issue en minúsculas, sin acentos y con guiones>/`, o en la `<planes>/<N>-*` que ya exista (si hay más de una, la vuelta falla) |
-| `red` | sí | Lista de a dónde pueden conectarse los sandboxes, además de lo que ya deja sbx: lo que acepta `sbx policy allow network` (`"ejemplo.com"`, `"*.ejemplo.com"`, `"**"` para todo). Puede ser `[]`, pero el campo tiene que estar. GitHub queda siempre fuera, aunque se pida (también con `"**"`) |
 | `carpeta_trabajo` | sí | Ruta **absoluta** de la [carpeta de trabajo](DETALLES.md#la-carpeta-de-trabajo) de esta factoría |
 | `espera_min` | no (5) | Minutos que duerme cuando no hay issues que coger y entre intentos de las comprobaciones que esperan al arrancar |
 | `tope_vueltas` | no (30) | Vueltas buenas en un issue, desde la última respuesta de la persona, antes de pararlo y preguntarle. Las fallidas y las cortadas no cuentan |
 | `fallos_max` | no (3) | Vueltas fallidas seguidas en un issue antes de pedirle ayuda a la persona |
 | `persona` | no (la cuenta del token) | La cuenta a la que se menciona (`@persona`) cuando la fábrica pregunta. Ver [abajo](#persona) |
-| `git_autor` | no (la cuenta del token) | `{ "nombre": "...", "correo": "..." }`, los dos obligatorios: autor de los commits que hace el Engine en el host (la fusión de la rama de desarrollo y el commit final del issue). Por defecto, el nombre de la cuenta del token (o su login) y su correo `noreply` de GitHub |
+| `git_autor` | no (la cuenta del token) | `{ "nombre": "...", "correo": "..." }`, los dos obligatorios: autor de los commits de la fábrica (los de los agentes, la fusión de la rama de desarrollo y el commit final del issue). Por defecto, el nombre de la cuenta del token (o su login) y su correo `noreply` de GitHub |
 
 Los números tienen que ser mayores que 0. Un campo que el Engine no conoce es un error (para que una
 errata en un campo opcional no pase desapercibida), igual que uno obligatorio que falta.
@@ -226,17 +234,13 @@ Ejemplo, con datos inventados:
   "rama": "develop",
   "wiki": "agents_wiki",
   "planes": "agents_plans",
-  "red": ["**"],
   "carpeta_trabajo": "/home/ana/factorias/tienda",
   "espera_min": 5,
   "persona": "ana-revisa"
 }
 ```
 
-`red` depende de lo que necesite el proyecto: el `do-software-factory-build` de ejemplo de `java-angular`, por
-ejemplo, descarga en el build del cliente una hoja de estilos de `fonts.googleapis.com`. Con
-`["**"]` no hay que pensarlo. El número del tablero no va en la configuración: el Engine lo
-busca por el nombre del repositorio.
+El número del tablero no va en la configuración: el Engine lo busca por el nombre del repositorio.
 
 ### `persona`
 
@@ -260,7 +264,7 @@ software-factory --config <fichero> [--brain <carpeta>] [--run-once] [-i|--issue
 - **Sin argumentos**: si ya hay configuraciones en `~/.config/software-factory/`, enseña una lista
   numerada con su repositorio y la opción «Una factoría nueva»; si no hay ninguna, va directo a la
   nueva. Para una nueva pregunta el repositorio, el nombre con el que se guarda, el token, el Brain, la
-  rama de desarrollo, las carpetas de la wiki y los planes, la red y la persona; enseña un resumen,
+  rama de desarrollo, las carpetas de la wiki y los planes y la persona; enseña un resumen,
   guarda el fichero con permisos 600 y pregunta si la lanza ya.
 - **Con un nombre** que no empiece por `-`: lanza esa factoría guardada, y el resto de opciones pasan
   al Engine (`software-factory tienda --run-once`).
@@ -285,7 +289,7 @@ configuración, el cerrojo) sale solo por la salida de errores.
 | Código | Cuándo |
 | --- | --- |
 | 0 | Se ha parado con Ctrl+C o SIGTERM, o con `--run-once` tras una vuelta |
-| 1 | No puede arrancar: configuración ilegible o incompleta, otra factoría del mismo repositorio en marcha, el cerrojo, la carpeta de trabajo o el log no se pueden abrir o crear, Brain inválido, token que no vale o sin los scopes, `/dev/kvm` inaccesible, falta `sbx`, `docker` o `git`, la carpeta de trabajo tiene el clon de otro repositorio o un clon roto que no se puede rehacer. O, con `--run-once`, la vuelta no termina: tendría que esperar, se ha acabado la cuota de Claude o ha fallado antes de elegir issue |
+| 1 | No puede arrancar: configuración ilegible o incompleta, otra factoría del mismo repositorio en marcha, el cerrojo, la carpeta de trabajo o el log no se pueden abrir o crear, Brain inválido, token que no vale o sin los scopes, falta `git`, `gh`, `github-issue.sh`, `github-kanban.sh`, `git-manager.sh` o `agent-sandbox.sh`, la carpeta de trabajo tiene el clon de otro repositorio o un clon roto que no se puede rehacer. O, con `--run-once`, la vuelta no termina: tendría que esperar, se ha acabado la cuota de Claude o ha fallado antes de elegir issue |
 | 2 | Las opciones están mal, o `--help`: enseña el uso |
 
 Lo que hace al arrancar, paso a paso, está en [DETALLES.md](DETALLES.md#qué-hace-al-arrancar).
@@ -319,7 +323,8 @@ Todo se hace desde GitHub, en el tablero y en los issues:
   idea de alguien sin permiso, la persona abre un issue propio. Coge primero los de Respondido y
   después los de Pendiente o una fase, del más antiguo al más nuevo, uno por vuelta.
 - **Cada vuelta** decide la fase del issue, mueve la tarjeta a esa columna y hace una unidad de
-  trabajo en la rama `issue-N`, con un comentario `### Fase` y un informe de vuelta con los commits.
+  trabajo en la rama `issue_N_slug` del issue, en su worktree de la carpeta de trabajo, con un
+  comentario `### Fase` y un informe de vuelta con los commits.
 - **Cuando pregunta**, publica un comentario que menciona a `persona` y pasa la tarjeta a **Humano**.
   Pregunta si tiene dudas, si da el issue por terminado («Terminado: falta tu revisión»), si no sabe
   resolver un conflicto con la rama de desarrollo, si llega a `tope_vueltas` o si falla `fallos_max`
@@ -328,13 +333,15 @@ Todo se hace desde GitHub, en el tablero y en los issues:
   tarjeta a **Respondido**. Cada comentario explica cómo responder.
 - **Al aceptar el cierre** («Acepto cerrar»), la fábrica trae la rama de desarrollo, hace
   `git merge --squash` con el commit `feat(#N): <título del issue>`, vuelve a pasar todas las pruebas
-  antes del push, lo sube, comenta «Cerrado» con la telemetría, borra la rama `issue-N` (si nadie la
-  ha cambiado después de comprobarla), mueve la tarjeta a **Hecho** y cierra el issue.
-- La persona puede subir sus propios commits a `issue-N` o a la rama de desarrollo: la fábrica los
-  ve en la vuelta siguiente. Con una ronda de **dudas** (o la del tope) abierta, no: esa ronda solo
-  vale si `issue-N` sigue en el commit en el que se abrió. En la de revisión y en la de fallos sí se puede subir antes
-  de responder (las pruebas del cierre los incluyen), y en la de conflicto es justo lo que se pide.
-  Lo que no se hace nunca es reescribir la historia de `issue-N`.
+  antes del push, lo sube, comenta «Cerrado» con la telemetría, borra el worktree y la rama
+  `issue_N_slug` (la de GitHub, si nadie la ha cambiado después de comprobarla), mueve la tarjeta a
+  **Hecho** y cierra el issue.
+- La persona puede subir sus propios commits a la rama del issue o a la de desarrollo: la fábrica
+  los ve en la vuelta siguiente. Con una ronda de **dudas** (o la del tope) abierta, no: esa ronda
+  solo vale si la rama del issue sigue en el commit en el que se abrió. En la de revisión y en la
+  de fallos sí se puede subir antes de responder (las pruebas del
+  cierre los incluyen), y en la de conflicto es justo lo que se pide.
+  Lo que no se hace nunca es reescribir la historia de la rama del issue.
 
 Mientras trabaja en un issue, este lleva la etiqueta `agente trabajando`.
 

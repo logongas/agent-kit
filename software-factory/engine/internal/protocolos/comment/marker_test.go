@@ -115,7 +115,7 @@ func TestKeepsRound(t *testing.T) {
 		{Publish("### Falta algo en tu respuesta\r\n@persona, desde la web."), true},
 		{Publish("### Falta algo en tu respuesta anterior\n@persona."), false},
 		{Publish("### Reintentar\n- **Desde**: url"), false},
-		{Publish("### Conflicto recogido\n- **Rama**: issue-1"), false},
+		{Publish("### Conflicto recogido\n- **Rama**: issue_1_titulo"), false},
 		{Publish("### Verificación\n- **Resultado**: mal"), false},
 		{Publish("### Dudas resueltas\nTexto."), false},
 		{Round(Marker{Kind: RoundDoubts, Issue: 1, SHA: sha}, "Dudas: falta tu respuesta", "persona", "texto"), false},
@@ -134,7 +134,7 @@ func TestClosing(t *testing.T) {
 	}{
 		{Publish("### Cerrado\n- **Fusionado en `develop`**: abc1234 feat(#1): x"), true, false},
 		{Publish("### Cerrado sin fusionar\n- **Motivo**: lo has pedido."), false, true},
-		{Publish("### Cerrado\r\n- **Rama**: `issue-1` borrada"), true, false},
+		{Publish("### Cerrado\r\n- **Rama**: `issue_1_titulo` borrada"), true, false},
 		{Publish("### Respuesta no recogida\n### Cerrado"), false, false},
 		{Publish("### Cerrado del todo"), false, false},
 		{"### Cerrado", true, false},

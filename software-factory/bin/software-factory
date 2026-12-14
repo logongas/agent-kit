@@ -36,8 +36,8 @@ fi
 
 # ---------- utilidades ----------
 
-# Valor de una entrada de texto de un JSON ("clave": "valor")
-valor_json() { sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$2" 2>/dev/null | head -n1; }
+# Valor de una entrada de texto de un JSON ("clave": "valor"); nada si no existe el fichero
+valor_json() { sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$2" 2>/dev/null | head -n1 || true; }
 
 # Texto como cadena JSON (sin las comillas de alrededor)
 escapar() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
@@ -117,19 +117,9 @@ while :; do
 done
 
 preguntar "Brain (el proceso: java-angular)" "java-angular"; brain="$REPLY_VALOR"
-preguntar "Rama de desarrollo (de ella salen las issue-N y en ella se fusionan)" "${rama_def:-develop}"; rama="$REPLY_VALOR"
+preguntar "Rama de desarrollo (de ella salen las issue_N_slug y en ella se fusionan)" "${rama_def:-develop}"; rama="$REPLY_VALOR"
 preguntar "Carpeta de la wiki en el proyecto" "${wiki_def:-agents_wiki}"; wiki="$REPLY_VALOR"
 preguntar "Carpeta de los planes en el proyecto" "${planes_def:-agents_plans}"; planes="$REPLY_VALOR"
-echo "A dónde pueden conectarse los sandboxes (además de lo que ya deja sbx): dominios separados"
-echo "por comas, \"**\" para todo. GitHub queda siempre fuera."
-preguntar "Red" "**"
-red=""
-IFS=',' read -r -a destinos <<<"$REPLY_VALOR"
-for d in "${destinos[@]}"; do
-    d="${d//[[:space:]]/}"
-    [ -n "$d" ] || continue
-    red+="${red:+, }\"$(escapar "$d")\""
-done
 echo "Cuenta de GitHub a la que mencionar cuando la fábrica pregunte. Si es la del token, GitHub no"
 echo "le avisa de sus propias menciones: mejor otra cuenta con permiso de escritura."
 preguntar "Persona (vacío = la cuenta del token)" ""; persona="$REPLY_VALOR"
@@ -143,7 +133,6 @@ echo "  token:           ${token:0:4}…(oculto)"
 echo "  brain:           $brain"
 echo "  rama:            $rama"
 echo "  wiki / planes:   $wiki / $planes"
-echo "  red:             [${red}]"
 echo "  persona:         ${persona:-(la cuenta del token)}"
 echo "  carpeta_trabajo: $carpeta"
 read -r -p "¿Guardarla? [S/n]: " r
@@ -160,7 +149,6 @@ mkdir -p "$CONFIGS" "$carpeta"
         printf '    "rama": "%s",\n' "$(escapar "$rama")"
         printf '    "wiki": "%s",\n' "$(escapar "$wiki")"
         printf '    "planes": "%s",\n' "$(escapar "$planes")"
-        printf '    "red": [%s],\n' "$red"
         [ -z "$persona" ] || printf '    "persona": "%s",\n' "$(escapar "$persona")"
         printf '    "carpeta_trabajo": "%s"\n' "$(escapar "$carpeta")"
         printf '}\n'

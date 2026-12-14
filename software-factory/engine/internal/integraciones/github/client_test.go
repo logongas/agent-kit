@@ -3,278 +3,193 @@ package github
 import (
 	"context"
 	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
+	"io"
+	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	gogithub "github.com/google/go-github/v93/github"
-
-	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/secret"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc"
 )
 
-const token = "ghp_secreto123"
+const fakeGH = "ghp_de_prueba"
 
-// newTestClient devuelve un cliente contra un httptest.Server con handler: REST en la raíz y
-// GraphQL en /graphql.
-func newTestClient(t *testing.T, handler http.HandlerFunc) *client {
+// reply es lo que contesta fakeRunner a una orden.
+type reply struct {
+	stdout, stderr string
+	exit           int
+	limit          bool  // vence el límite
+	err            error // la orden no se llega a lanzar
+}
+
+// call es una orden que ha recibido fakeRunner, con lo que ha leído de su entrada.
+type call struct {
+	cmd   proc.Cmd
+	stdin string
+}
+
+// fakeRunner contesta a cada orden con la siguiente de replies y no lanza nada.
+type fakeRunner struct {
+	t       *testing.T
+	replies []reply
+	calls   []call
+}
+
+var _ proc.Runner = (*fakeRunner)(nil)
+
+func (f *fakeRunner) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
+	f.t.Helper()
+	got := call{cmd: c}
+	if c.Stdin != nil {
+		data, err := io.ReadAll(c.Stdin)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		got.stdin = string(data)
+	}
+	f.calls = append(f.calls, got)
+	if err := ctx.Err(); err != nil {
+		return proc.Result{}, errors.Join(errors.New(c.Name+" cortado"), err)
+	}
+	if len(f.replies) == 0 {
+		f.t.Fatalf("orden no esperada: %s %q", c.Name, c.Args)
+	}
+	r := f.replies[0]
+	f.replies = f.replies[1:]
+	res := proc.Result{ExitCode: r.exit, Stdout: []byte(r.stdout), Stderr: []byte(r.stderr), LimitHit: r.limit}
+	switch {
+	case r.err != nil:
+		return proc.Result{}, r.err
+	case r.limit:
+		return res, errors.New(c.Name + " pasó el límite de 5m0s")
+	case r.exit != 0:
+		return res, &proc.ExitError{Cmd: c.Name, Code: r.exit, Stderr: r.stderr}
+	}
+	return res, nil
+}
+
+func (*fakeRunner) LookPath(name string) (string, error) { return name, nil }
+
+// newTestClient devuelve un cliente de o/r cuyas órdenes contesta un fakeRunner con replies.
+func newTestClient(t *testing.T, replies ...reply) (Client, *fakeRunner) {
 	t.Helper()
-	srv := httptest.NewServer(handler)
-	t.Cleanup(srv.Close)
-	return clientFor(srv.URL)
+	run := &fakeRunner{t: t, replies: replies}
+	return New(run, fakeGH, Repo{Owner: "o", Name: "r"}, Commands{}), run
 }
 
-func clientFor(url string) *client {
-	return clientWithTimeout(url, time.Minute)
+func ok(stdout string) reply { return reply{stdout: stdout} }
+
+// failed es la salida exit de una orden con el mensaje msg.
+func failed(exit int, msg string) reply {
+	return reply{exit: exit, stderr: "github-issue.sh: error: " + msg + "\n"}
 }
 
-func clientWithTimeout(url string, timeout time.Duration) *client {
-	return newWithURLs(secret.Secret(token), Repo{Owner: "dueño", Name: "repo"}, url+"/", url+"/graphql", timeout)
+// wantArgs comprueba la orden y los argumentos de cada llamada, sin --repo o/r --json, que van al
+// final de todas.
+func wantArgs(t *testing.T, run *fakeRunner, want ...[]string) {
+	t.Helper()
+	got := make([][]string, 0, len(run.calls))
+	for _, c := range run.calls {
+		got = append(got, append([]string{c.cmd.Name}, c.cmd.Args...))
+	}
+	full := make([][]string, 0, len(want))
+	for _, w := range want {
+		full = append(full, append(slices.Clone(w), "--repo", "o/r", "--json"))
+	}
+	if !slices.EqualFunc(got, full, slices.Equal) {
+		t.Errorf("órdenes = %q, quiere %q", got, full)
+	}
 }
 
-// queryViewer hace una consulta GraphQL de prueba por client.query.
-func queryViewer(ctx context.Context, c *client, board bool) error {
-	var q struct{ Viewer struct{ Login string } }
-	return c.query(ctx, board, &q, nil)
-}
+func issueArgs(args ...string) []string { return append([]string{IssueCommand}, args...) }
 
-func TestGraphQLUsesTransport(t *testing.T) {
-	var auth, path string
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		auth, path = r.Header.Get("Authorization"), r.URL.Path
-		_, _ = w.Write([]byte(`{"data": {"viewer": {"login": "fabrica"}}}`))
-	})
-	if err := queryViewer(t.Context(), c, false); err != nil {
+func kanbanArgs(args ...string) []string { return append([]string{KanbanCommand}, args...) }
+
+func TestCommandEnvAndLimits(t *testing.T) {
+	c, run := newTestClient(t, ok(`{"permission":"admin"}`), ok(`[]`))
+	if _, err := c.Permission(t.Context(), "a"); err != nil {
 		t.Fatal(err)
 	}
-	if path != "/graphql" || auth != "Bearer "+token {
-		t.Errorf("GraphQL llega a %q con Authorization %q, quiere /graphql con el token", path, auth)
+	if _, err := c.Cards(t.Context(), Board{Number: 3}); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestRateLimitReset(t *testing.T) {
-	const reset = 1_900_000_000
-	for _, api := range []string{"REST", "GraphQL"} {
-		t.Run(api+" 403 sin cupo", func(t *testing.T) {
-			c := newTestClient(t, respond(http.StatusForbidden, map[string]string{
-				"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": fmt.Sprint(reset),
-			}, `{"message": "API rate limit exceeded"}`))
-			rl := wantRateLimit(t, call(t.Context(), c, api, false))
-			if !rl.Reset.Equal(time.Unix(reset, 0)) {
-				t.Errorf("Reset = %v, quiere %v", rl.Reset, time.Unix(reset, 0))
-			}
-		})
-		t.Run(api+" 429 con Retry-After", func(t *testing.T) {
-			c := newTestClient(t, respond(http.StatusTooManyRequests, map[string]string{"Retry-After": "60"}, `{}`))
-			before := time.Now()
-			rl := wantRateLimit(t, call(t.Context(), c, api, false))
-			low, high := before.Add(60*time.Second), time.Now().Add(60*time.Second)
-			if rl.Reset.Before(low) || rl.Reset.After(high) {
-				t.Errorf("Reset = %v, quiere ahora + 60 s (entre %v y %v)", rl.Reset, low, high)
-			}
-		})
-	}
-}
-
-func wantRateLimit(t *testing.T, err error) *RateLimitError {
-	t.Helper()
-	rl, ok := errors.AsType[*RateLimitError](err)
-	if !ok {
-		t.Fatalf("error = %v, quiere *RateLimitError", err)
-	}
-	return rl
-}
-
-// respond es un handler que contesta con status, las cabeceras headers y body.
-func respond(status int, headers map[string]string, body string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		for k, v := range headers {
-			w.Header().Set(k, v)
+	for _, got := range run.calls {
+		env := []string{"GH_TOKEN=" + fakeGH, "GITHUB_TOKEN=", "GH_REPO="}
+		if !slices.Equal(got.cmd.Env, env) {
+			t.Errorf("Env = %q, quiere %q", got.cmd.Env, env)
 		}
-		w.WriteHeader(status)
-		_, _ = w.Write([]byte(body))
-	}
-}
-
-// call hace una petición REST (Account) o GraphQL (queryViewer) y devuelve su error.
-func call(ctx context.Context, c *client, api string, board bool) error {
-	if api == "REST" {
-		_, err := c.Account(ctx)
-		return err
-	}
-	return queryViewer(ctx, c, board)
-}
-
-// class es la clase de un error según Client, para las tablas.
-func class(err error) string {
-	if err == nil {
-		return "nil"
-	}
-	if _, ok := errors.AsType[*RateLimitError](err); ok {
-		return "cupo"
-	}
-	if e, ok := errors.AsType[*PermanentError](err); ok {
-		return fmt.Sprintf("permanente %d: %s", e.Status, e.Msg)
-	}
-	if e, ok := errors.AsType[*BoardGoneError](err); ok {
-		return "tablero: " + e.Msg
-	}
-	switch {
-	case errors.Is(err, ErrUnavailable) && errors.Is(err, ErrUnauthorized):
-		return "token"
-	case errors.Is(err, ErrUnavailable):
-		return "infraestructura"
-	}
-	return "sin clase"
-}
-
-type classCase struct {
-	name    string
-	api     string // REST o GraphQL
-	board   bool
-	handler http.HandlerFunc
-	want    string
-}
-
-func classCases() []classCase {
-	secondary := `{"message": "You have exceeded a secondary rate limit",` +
-		` "documentation_url": "https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits"}`
-	gqlErr := func(typ string) http.HandlerFunc {
-		return respond(http.StatusOK, nil, `{"data": null, "errors": [{"type": "`+typ+`", "message": "algo de `+typ+`"}]}`)
-	}
-	cases := []classCase{
-		{"422", "REST", false, respond(422, nil, `{"message": "Validation Failed", "errors": [{"resource": "Issue", "field": "body", "code": "custom", "message": "body is too long"}]}`), "permanente 422: Validation Failed: body is too long"},
-		{"404", "REST", false, respond(404, nil, `{"message": "Not Found"}`), "permanente 404: Not Found"},
-		{"429 sin cabeceras", "REST", false, respond(429, nil, `{"message": "Too Many Requests"}`), "infraestructura"},
-		{"403 sin permiso", "REST", false, respond(403, nil, `{"message": "Resource not accessible"}`), "permanente 403: Resource not accessible"},
-		{"403 cupo agotado sin Reset", "REST", false, respond(403, map[string]string{"X-RateLimit-Remaining": "0"}, `{"message": "API rate limit exceeded"}`), "infraestructura"},
-		{"GraphQL NOT_FOUND", "GraphQL", false, gqlErr("NOT_FOUND"), "permanente 404: algo de NOT_FOUND"},
-		{"GraphQL FORBIDDEN", "GraphQL", false, gqlErr("FORBIDDEN"), "permanente 403: algo de FORBIDDEN"},
-		{"GraphQL UNPROCESSABLE", "GraphQL", false, gqlErr("UNPROCESSABLE"), "permanente 422: algo de UNPROCESSABLE"},
-		{"GraphQL VALIDATION", "GraphQL", false, gqlErr("VALIDATION"), "permanente 422: algo de VALIDATION"},
-		{"GraphQL otro type", "GraphQL", false, gqlErr("INTERNAL"), "infraestructura"},
-		{"GraphQL sin type", "GraphQL", false, respond(http.StatusOK, nil, `{"errors": [{"message": "Something went wrong"}]}`), "infraestructura"},
-		{"GraphQL RATE_LIMITED", "GraphQL", false, respond(http.StatusOK, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1900000000"}, `{"errors": [{"type": "RATE_LIMITED", "message": "API rate limit exceeded"}]}`), "cupo"},
-		{"GraphQL RATE_LIMITED sin Reset", "GraphQL", false, gqlErr("RATE_LIMITED"), "infraestructura"},
-		{"GraphQL RATE_LIMITED segundo sin Reset", "GraphQL", false, respond(http.StatusOK, nil, `{"errors": [{"type": "NOT_FOUND", "message": "x"}, {"type": "RATE_LIMITED", "message": "y"}]}`), "infraestructura"},
-		{"GraphQL RATE_LIMITED segundo", "GraphQL", false, respond(http.StatusOK, map[string]string{"Retry-After": "60"}, `{"errors": [{"type": "NOT_FOUND", "message": "x"}, {"type": "RATE_LIMITED", "message": "y"}]}`), "cupo"},
-		{"tablero NOT_FOUND", "GraphQL", true, gqlErr("NOT_FOUND"), "tablero: algo de NOT_FOUND"},
-		{"tablero UNPROCESSABLE", "GraphQL", true, gqlErr("UNPROCESSABLE"), "tablero: algo de UNPROCESSABLE"},
-		{"tablero VALIDATION", "GraphQL", true, gqlErr("VALIDATION"), "tablero: algo de VALIDATION"},
-		{"tablero 422 HTTP", "GraphQL", true, respond(422, nil, `{"message": "opción desconocida"}`), "tablero: opción desconocida"},
-		{"tablero FORBIDDEN", "GraphQL", true, gqlErr("FORBIDDEN"), "permanente 403: algo de FORBIDDEN"},
-	}
-	for _, api := range []string{"REST", "GraphQL"} {
-		cases = append(cases,
-			classCase{"401 " + api, api, false, respond(401, nil, `{"message": "Bad credentials"}`), "token"},
-			classCase{"500 " + api, api, false, respond(500, nil, `{"message": "Server Error"}`), "infraestructura"},
-			classCase{"502 sin JSON " + api, api, false, respond(502, nil, `<html>Bad Gateway</html>`), "infraestructura"},
-			classCase{"403 límite secundario " + api, api, false, respond(403, nil, secondary), "infraestructura"},
-		)
-	}
-	return cases
-}
-
-func TestClassify(t *testing.T) {
-	for _, tc := range classCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			err := call(t.Context(), newTestClient(t, tc.handler), tc.api, tc.board)
-			if got := class(err); got != tc.want {
-				t.Errorf("clase = %q, quiere %q (error: %v)", got, tc.want, err)
-			}
-			wantNoToken(t, err)
-		})
-	}
-}
-
-func TestClassifyNetworkError(t *testing.T) {
-	srv := httptest.NewServer(http.NotFoundHandler())
-	srv.Close()
-	for _, api := range []string{"REST", "GraphQL"} {
-		err := call(t.Context(), clientFor(srv.URL), api, false)
-		if got := class(err); got != "infraestructura" {
-			t.Errorf("%s con el servidor caído: clase = %q, quiere infraestructura (error: %v)", api, got, err)
+		if got.cmd.Limit != 5*time.Minute || got.cmd.Grace != 10*time.Second {
+			t.Errorf("Limit, Grace = %v, %v; quiere 5m y 10s", got.cmd.Limit, got.cmd.Grace)
 		}
-		wantNoToken(t, err)
-	}
-}
-
-func TestCanceledContext(t *testing.T) {
-	c := newTestClient(t, respond(http.StatusOK, nil, `{}`))
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	for _, api := range []string{"REST", "GraphQL"} {
-		if err := call(ctx, c, api, false); !errors.Is(err, context.Canceled) || class(err) != "sin clase" {
-			t.Errorf("%s con el ctx cancelado: %v, quiere context.Canceled sin ErrUnavailable", api, err)
+		if strings.Contains(strings.Join(got.cmd.Args, " "), fakeGH) {
+			t.Errorf("el token va en argv: %q", got.cmd.Args)
+		}
+		if got.cmd.Stdin != nil || got.cmd.Stdout != nil || got.cmd.Stderr != nil {
+			t.Errorf("la orden %q lleva entrada o salidas propias", got.cmd.Args)
 		}
 	}
 }
 
-func TestRequestTimeout(t *testing.T) {
-	for name, handler := range map[string]http.HandlerFunc{
-		// Sin cabeceras: el plazo corta la espera de la respuesta.
-		"REST": func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() },
-		// Con las cabeceras mandadas: el plazo corta también la lectura del cuerpo, que en GraphQL
-		// hace el transporte (seenResponse.keep).
-		"GraphQL": func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusOK)
-			w.(http.Flusher).Flush()
-			<-r.Context().Done()
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			srv := httptest.NewServer(handler)
-			t.Cleanup(srv.Close)
-			err := call(t.Context(), clientWithTimeout(srv.URL, 50*time.Millisecond), name, false)
-			if got := class(err); got != "infraestructura" {
-				t.Errorf("clase = %q, quiere infraestructura (error: %v)", got, err)
-			}
-			// El plazo vencido del http.Client cumple también context.DeadlineExceeded: la parada se
-			// distingue por el ctx de quien llama, no por el error.
-			if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), srv.URL) {
-				t.Errorf("error = %v, quiere un plazo vencido con la URL", err)
-			}
-		})
-	}
-}
-
-func TestRedirectToOtherHostWithoutToken(t *testing.T) {
-	var auth string
-	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		auth = r.Header.Get("Authorization")
-		_, _ = w.Write([]byte(`{"login": "fabrica"}`))
-	}))
-	t.Cleanup(other.Close)
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, other.URL+"/user", http.StatusFound)
-	})
+func TestCommandsGiven(t *testing.T) {
+	run := &fakeRunner{t: t, replies: []reply{ok(`{}`), ok(`[]`)}}
+	c := New(run, fakeGH, Repo{Owner: "o", Name: "r"}, Commands{Issue: "/x/issue", Kanban: "/x/kanban"})
 	if _, err := c.Account(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if auth != "" {
-		t.Errorf("el otro host recibe Authorization %q, quiere ninguna", auth)
+	if _, err := c.Cards(t.Context(), Board{Number: 3}); err != nil {
+		t.Fatal(err)
+	}
+	wantArgs(t, run,
+		[]string{"/x/issue", "whoami"},
+		[]string{"/x/kanban", "items", "--state", "all", "--project", "3", "--owner", "o"})
+}
+
+func TestRunErrors(t *testing.T) {
+	for name, tc := range map[string]struct {
+		reply reply
+		want  []string
+	}{
+		"orden que no está": {
+			reply{err: &fs.PathError{Op: "fork/exec", Path: IssueCommand, Err: fs.ErrNotExist}},
+			[]string{IssueCommand, "agent-kit-install.sh"},
+		},
+		"límite vencido":     {reply{limit: true, exit: 143}, []string{"pasó el límite"}},
+		"falta un requisito": {failed(5, "gh (the GitHub CLI) is not installed"), []string{"gh (the GitHub CLI) is not installed"}},
+		"muerta por señal":   {reply{exit: 137}, []string{"137"}},
+		"JSON que no vale":   {ok("esto no es JSON"), []string{IssueCommand, "JSON"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _ := newTestClient(t, tc.reply)
+			_, err := c.Account(t.Context())
+			if !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("err = %v, quiere ErrUnavailable", err)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("el error no lleva %q: %v", w, err)
+				}
+			}
+		})
 	}
 }
 
-func wantNoToken(t *testing.T, err error) {
-	t.Helper()
-	for _, verb := range []string{"%v", "%+v", "%#v"} {
-		if out := fmt.Sprintf(verb, err); strings.Contains(out, token) {
-			t.Errorf("%s del error lleva el token: %s", verb, out)
+func TestCanceledIsNotUnavailable(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	c, _ := newTestClient(t)
+	_, err := c.Account(ctx)
+	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrUnavailable) {
+		t.Errorf("err = %v, quiere context.Canceled sin ErrUnavailable", err)
+	}
+}
+
+func TestErrorWithoutToken(t *testing.T) {
+	for _, exit := range []int{1, 2, 3, 4, 5, 6} {
+		c, _ := newTestClient(t, failed(exit, "algo con "+fakeGH+" dentro"))
+		_, err := c.Account(t.Context())
+		if err == nil || strings.Contains(err.Error(), fakeGH) || !strings.Contains(err.Error(), "algo con *** dentro") {
+			t.Errorf("salida %d: err = %v", exit, err)
 		}
-	}
-	// go-github guarda la respuesta en sus errores, y con ella la petición.
-	var resp *http.Response
-	if e, ok := errors.AsType[*gogithub.ErrorResponse](err); ok {
-		resp = e.Response
-	} else if e, ok := errors.AsType[*gogithub.RateLimitError](err); ok {
-		resp = e.Response
-	} else if e, ok := errors.AsType[*gogithub.AbuseRateLimitError](err); ok {
-		resp = e.Response
-	}
-	if resp != nil && resp.Request.Header.Get("Authorization") != "" {
-		t.Errorf("la petición guardada en el error lleva Authorization")
 	}
 }

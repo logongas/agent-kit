@@ -21,7 +21,7 @@ func TestInputJSONAllFields(t *testing.T) {
 		Reason:      "TAREA-01",
 		Folder:      "agents_plans/12-archivar-tareas",
 		DevBranch:   "develop",
-		IssueBranch: "issue-12",
+		IssueBranch: "issue_12_archivar_tareas",
 		Wiki:        "agents_wiki",
 		Plans:       "agents_plans",
 		Person:      "logongas",
@@ -37,7 +37,7 @@ func TestInputJSONAllFields(t *testing.T) {
 		"issue": {"repositorio": "logongas/prueba-bucle-ralph", "numero": 12, "titulo": "Archivar tareas", "cuerpo": "Cuerpo", "url": "https://github.com/logongas/prueba-bucle-ralph/issues/12"},
 		"comentarios": [{"fecha": "2026-12-04T10:30:00Z", "texto": "### Informe de vuelta · Planeando"}],
 		"estado": "Pendiente", "fases": ["Planeando"], "fase": "Planeando", "motivo": "TAREA-01",
-		"carpeta_issue": "agents_plans/12-archivar-tareas", "rama": "develop", "rama_issue": "issue-12",
+		"carpeta_issue": "agents_plans/12-archivar-tareas", "rama": "develop", "rama_issue": "issue_12_archivar_tareas",
 		"wiki": "agents_wiki", "planes": "agents_plans", "persona": "logongas",
 		"ronda": {"tipo": "dudas", "sha": "a1b2c3d", "url": "https://github.com/logongas/prueba-bucle-ralph/issues/12#issuecomment-1",
 			"texto": "### Dudas: falta tu respuesta",
@@ -55,7 +55,7 @@ func TestInputJSONOmitsWhatDoesNotApply(t *testing.T) {
 		Comments:    []Comment{},
 		Folder:      "agents_plans/12-archivar-tareas",
 		DevBranch:   "develop",
-		IssueBranch: "issue-12",
+		IssueBranch: "issue_12_archivar_tareas",
 		Wiki:        "agents_wiki",
 		Plans:       "agents_plans",
 		Turn:        1,
@@ -64,7 +64,7 @@ func TestInputJSONOmitsWhatDoesNotApply(t *testing.T) {
 		"version": 1, "tipo": "fase",
 		"issue": {"repositorio": "", "numero": 0, "titulo": "", "cuerpo": "", "url": ""},
 		"comentarios": [],
-		"carpeta_issue": "agents_plans/12-archivar-tareas", "rama": "develop", "rama_issue": "issue-12",
+		"carpeta_issue": "agents_plans/12-archivar-tareas", "rama": "develop", "rama_issue": "issue_12_archivar_tareas",
 		"wiki": "agents_wiki", "planes": "agents_plans", "vuelta": 1
 	}`
 	assertInputJSON(t, in, want)

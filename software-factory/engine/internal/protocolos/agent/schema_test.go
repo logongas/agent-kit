@@ -185,7 +185,7 @@ func invalidCases(t *testing.T) []invalidCase {
 			answer("Pendiente con un título que empieza por Falta algo", "Pendiente", "### Falta algo en tu respuesta."),
 			answer("Pendiente con Falta algo en tu conflicto", "Pendiente", "### Falta algo en tu conflicto"),
 			answer("Pendiente con Respuesta no recogida", "Pendiente", "### Respuesta no recogida\n@persona"),
-			answer("Pendiente con Cerrado", "Pendiente", "### Cerrado\n- **Rama**: `issue-1` borrada"),
+			answer("Pendiente con Cerrado", "Pendiente", "### Cerrado\n- **Rama**: `issue_1_titulo` borrada"),
 			answer("Pendiente con Cerrado sin fusionar", "Pendiente", "### Cerrado sin fusionar"),
 			answer("Cerrar con comentario", "Cerrar", "### Cerrado"),
 		)

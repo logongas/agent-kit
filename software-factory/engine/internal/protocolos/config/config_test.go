@@ -24,7 +24,6 @@ func example() map[string]any {
 		"rama":            "developer",
 		"wiki":            "agents_wiki",
 		"planes":          "agents_plans",
-		"red":             []string{"**"},
 		"carpeta_trabajo": "/home/logongas/factorias/prueba-bucle-ralph",
 		"espera_min":      5,
 	}
@@ -60,7 +59,6 @@ func TestLoadExample(t *testing.T) {
 		DevBranch:   "developer",
 		Wiki:        "agents_wiki",
 		Plans:       "agents_plans",
-		Network:     []string{"**"},
 		Dir:         "/home/logongas/factorias/prueba-bucle-ralph",
 		Wait:        5 * time.Minute,
 		MaxTurns:    30,
@@ -74,7 +72,6 @@ func TestLoadExample(t *testing.T) {
 func TestLoadOptional(t *testing.T) {
 	fields := example()
 	delete(fields, "espera_min")
-	fields["red"] = []string{}
 	fields["tope_vueltas"] = 12
 	fields["fallos_max"] = 1
 	fields["persona"] = "otra"
@@ -87,9 +84,6 @@ func TestLoadOptional(t *testing.T) {
 	if cfg.Wait != 5*time.Minute {
 		t.Errorf("Wait = %v, quiere el defecto 5m", cfg.Wait)
 	}
-	if cfg.Network == nil || len(cfg.Network) != 0 {
-		t.Errorf("Network = %#v, quiere una lista vacía", cfg.Network)
-	}
 	if cfg.MaxTurns != 12 || cfg.MaxFailures != 1 || cfg.Person != "otra" {
 		t.Errorf("MaxTurns, MaxFailures, Person = %d, %d, %q; quiere 12, 1, \"otra\"", cfg.MaxTurns, cfg.MaxFailures, cfg.Person)
 	}
@@ -99,7 +93,7 @@ func TestLoadOptional(t *testing.T) {
 }
 
 func TestLoadMissingRequired(t *testing.T) {
-	for _, field := range []string{"repositorio", "token", "brain", "rama", "wiki", "planes", "red", "carpeta_trabajo"} {
+	for _, field := range []string{"repositorio", "token", "brain", "rama", "wiki", "planes", "carpeta_trabajo"} {
 		t.Run(field, func(t *testing.T) {
 			fields := example()
 			delete(fields, field)
@@ -121,6 +115,7 @@ func TestLoadInvalid(t *testing.T) {
 		want  string
 	}{
 		{"campo desconocido", "tope_vuelta", 10, `unknown field "tope_vuelta"`},
+		{"red, que ya no existe", "red", []string{"**"}, `unknown field "red"`},
 		{"repositorio sin barra", "repositorio", "a", `repositorio "a" no tiene la forma dueño/nombre`},
 		{"repositorio sin nombre", "repositorio", "a/", `repositorio "a/" no tiene la forma dueño/nombre`},
 		{"repositorio sin dueño", "repositorio", "/b", `repositorio "/b" no tiene la forma dueño/nombre`},
@@ -157,7 +152,6 @@ func TestLoadUnreadable(t *testing.T) {
 func TestLoadErrorsHideToken(t *testing.T) {
 	tests := map[string]string{
 		"token en un entero":        `{"tope_vueltas": "` + token + `"}`,
-		"token en una lista":        `{"red": "` + token + `"}`,
 		"token en un campo extraño": `{"clave": "` + token + `"}`,
 		"token sin cerrar":          `{"token": "` + token,
 		"token con escape inválido": `{"token": "` + token + `\q"}`,

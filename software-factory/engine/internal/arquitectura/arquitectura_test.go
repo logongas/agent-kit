@@ -21,17 +21,16 @@ var layers = map[string]int{
 	"primitivas/logging": 1,
 	"primitivas/secret":  1,
 
-	"integraciones/git":    2,
-	"integraciones/github": 2,
-	"integraciones/sbx":    2,
+	"integraciones/agentsandbox": 2,
+	"integraciones/git":          2,
+	"integraciones/gitmanager":   2,
+	"integraciones/github":       2,
 
-	"protocolos/config":      3,
-	"protocolos/brain":       3,
-	"protocolos/comment":     3,
-	"protocolos/telemetry":   3,
-	"protocolos/agent":       3,
-	"protocolos/agentrunner": 3,
-	"protocolos/claude":      3,
+	"protocolos/config":    3,
+	"protocolos/brain":     3,
+	"protocolos/comment":   3,
+	"protocolos/telemetry": 3,
+	"protocolos/agent":     3,
 
 	"managers/infra":     4,
 	"managers/issues":    4,
@@ -216,17 +215,17 @@ func TestFactoryDoesNotTouchTheTools(t *testing.T) {
 
 func TestCheckFactoryDetectsTools(t *testing.T) {
 	got := checkFactory([]pkg{{path: factoryPath, imports: []string{
-		"internal/primitivas/proc", "internal/primitivas/lock", "internal/integraciones/github", "internal/integraciones/sbx",
-		"internal/managers/issues", "internal/protocolos/agentrunner",
+		"internal/primitivas/proc", "internal/primitivas/lock", "internal/integraciones/github", "internal/integraciones/agentsandbox",
+		"internal/managers/issues", "internal/protocolos/agent",
 	}}})
 	if len(got) != 4 {
-		t.Errorf("checkFactory = %q; quiere las importaciones de proc, lock, github y sbx", got)
+		t.Errorf("checkFactory = %q; quiere las importaciones de proc, lock, github y agentsandbox", got)
 	}
 	// Las pruebas de factory sí pueden importar integraciones: van en tests, no en imports.
-	if bad := checkFactory([]pkg{{path: factoryPath, imports: []string{"internal/managers/issues"}, tests: []string{"internal/integraciones/sbx"}}}); len(bad) != 0 {
+	if bad := checkFactory([]pkg{{path: factoryPath, imports: []string{"internal/managers/issues"}, tests: []string{"internal/integraciones/agentsandbox"}}}); len(bad) != 0 {
 		t.Errorf("las pruebas de factory sí pueden importar integraciones: %q", bad)
 	}
-	if bad := checkFactory([]pkg{{path: "internal/managers/sandboxes", imports: []string{"internal/primitivas/lock", "internal/integraciones/sbx"}}}); len(bad) != 0 {
+	if bad := checkFactory([]pkg{{path: "internal/managers/sandboxes", imports: []string{"internal/primitivas/lock", "internal/integraciones/agentsandbox"}}}); len(bad) != 0 {
 		t.Errorf("los managers sí pueden importar lock y integraciones: %q", bad)
 	}
 }

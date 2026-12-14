@@ -156,8 +156,8 @@ func byModel(sessions []Line) []modelSums {
 			if name == main {
 				d = sessionDuration(l)
 			}
-			c := tokenCounts{m.Input, m.Output, m.CacheRead, m.CacheWrite}
-			named[name].add(d, &c, &m.CostUSD)
+			c := countsOf(m.Tokens)
+			named[name].add(d, &c, m.CostUSD)
 		}
 	}
 	out := make([]modelSums, 0, len(named)+1)
@@ -185,10 +185,11 @@ func costOrZero(c *jqFloat) jqFloat {
 // último por nombre, que es el que elige jq con las claves en el orden en que las escribe Append.
 // ok es false si la sesión no trae modelos.
 func mainModel(l Line) (name string, ok bool) {
-	var best float64
+	var best jqFloat
 	for n, m := range l.Models {
-		if !ok || m.CostUSD > best || (m.CostUSD == best && n > name) {
-			name, best, ok = n, m.CostUSD, true
+		cost := costOrZero((*jqFloat)(m.CostUSD))
+		if !ok || cost > best || (cost == best && n > name) {
+			name, best, ok = n, cost, true
 		}
 	}
 	return name, ok
@@ -204,21 +205,25 @@ const (
 	tokenCacheWrite
 )
 
+func countsOf(t Tokens) tokenCounts {
+	return tokenCounts{t.Input, t.Output, t.CacheRead, t.CacheWrite}
+}
+
 // sessionTokens son los tokens de la sesión: la suma de los de sus modelos (subagentes incluidos),
 // como el coste, o, si no trae modelos, los de tokens. nil si no trae ninguno de los dos.
 func sessionTokens(l Line) *tokenCounts {
 	if len(l.Models) > 0 {
 		var c tokenCounts
 		for _, m := range l.Models {
-			c[tokenInput] += m.Input
-			c[tokenOutput] += m.Output
-			c[tokenCacheRead] += m.CacheRead
-			c[tokenCacheWrite] += m.CacheWrite
+			for i, n := range countsOf(m.Tokens) {
+				c[i] += n
+			}
 		}
 		return &c
 	}
 	if l.Tokens != nil {
-		return &tokenCounts{l.Tokens.Input, l.Tokens.Output, l.Tokens.CacheRead, l.Tokens.CacheWrite}
+		c := countsOf(*l.Tokens)
+		return &c
 	}
 	return nil
 }

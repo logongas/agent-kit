@@ -7,9 +7,10 @@ description: Qué hay que respetar al tocar los esquemas JSON de los agentes y s
 Qué recibe cada tipo de agente está en
 [`input.go`](/software-factory/engine/internal/protocolos/agent/input.go), y qué devuelve, en los esquemas de
 [`/software-factory/engine/internal/protocolos/agent/schemas/`](/software-factory/engine/internal/protocolos/agent/schemas/)
-(ver `doc.go`). Aquí va lo que no se ve ahí. Lo que `claude -p` devuelve por fuera del esquema (el
-objeto `result`, el uso, la cuota agotada) está en
-[claude](/agents_wiki/software-factory/protocolos/claude/claude.md).
+(ver `doc.go`). Aquí va lo que no se ve ahí. Lo que llega de una sesión por fuera del esquema (su
+`result.json`: la salida estructurada, el uso, la cuota agotada) lo lee
+[agentsandbox](../../integraciones/agentsandbox/agentsandbox.md) y lo describe el
+[contrato de agent-sandbox](/agents_wiki/agent-sandbox/contrato.md#resultjson).
 
 ## Reglas al tocar los esquemas y los structs
 
@@ -27,7 +28,7 @@ objeto `result`, el uso, la cuota agotada) está en
 - **La plantilla de `decidir-fase`** lleva `"enum": "__FASES__"` (entre comillas, para que el
   fichero siga siendo JSON válido) y `Schema` lo sustituye como texto por la lista de fases. El
   hueco tiene que aparecer una sola vez en el fichero, y el fichero se escribe pensando en que lo
-  lee el agente en el sandbox tal cual (ADR-02).
+  lee el agente en su VM tal cual (ADR-02).
 - **El título de `Humano` va anclado y el `not` de `Pendiente` no**: con `Humano` la primera línea
   es exactamente `### Falta algo en tu respuesta`; con `Pendiente` se rechaza todo lo que empiece
   por un título que el Engine lea como suyo (`### Respuesta no recogida`, `### Falta algo en tu
@@ -40,7 +41,7 @@ objeto `result`, el uso, la cuota agotada) está en
   comprobación porque el esquema «ya lo cubre», ni se meten en el esquema reglas sobre `<!--` o
   `\r`.
 - **Las `description` de los esquemas son instrucciones para el modelo**, que las ve con
-  `--json-schema` y en `~/factory/esquemas/`: dicen lo que el agente tiene que saber de un campo y no
+  `--json-schema` y en la carpeta `esquemas/`, junto a su `entrada.json`: dicen lo que el agente tiene que saber de un campo y no
   sale de su tipo. La de `opciones` en `decidir-fase` dice que van sin «Otra» y sin «(recomendada)»
   en el texto, porque los pone el Engine al componer la ronda (ADR-07). Si cambia lo que dice una,
   se cambia también lo que dicen el skill y `formatos.md`.
@@ -65,7 +66,9 @@ objeto `result`, el uso, la cuota agotada) está en
 
 ## Cómo se comporta `--json-schema` de Claude Code
 
-Comprobado con Claude Code 2.1.336 pasándole los esquemas reales. Reglas para quien toque un esquema:
+Es el Claude Code de la VM del agente: la SF da a `agent-sandbox.sh run` el fichero del esquema con
+`--json-schema`. Comprobado con Claude Code 2.1.336 pasándole los esquemas reales. Reglas para quien
+toque un esquema:
 
 - **Nada de `"$schema"`**: con `"$schema": "https://json-schema.org/draft/2020-12/schema"` claude
   sale con 1 antes de empezar: `--json-schema is not a valid JSON Schema: no schema with key or ref
@@ -91,9 +94,6 @@ Comprobado con Claude Code 2.1.336 pasándole los esquemas reales. Reglas para q
   [compilar y probar](../../comun/compilar-y-probar.md)) llevan ese esquema, pero ningún caso se ha hecho para
   ver que lo rechaza.
 
-Que `--json-schema` salga en `claude -p --help` de la versión que lleva la plantilla del Brain está en
-[claude](/agents_wiki/software-factory/protocolos/claude/claude.md#la-opción---json-schema-en-la-versión-de-claude).
-
 ## Cómo se prueba
 
 ```bash
@@ -104,5 +104,3 @@ Cada tipo tiene un ejemplo válido en `testdata/<tipo>.valid.json` que
 pasa el esquema, se decodifica al struct y, codificado otra vez, sale igual: es lo que comprueba que
 esquema y struct no se separan. Al cambiar un esquema o un struct se cambia también su ejemplo.
 
-Las `testdata/salida-*.json` son salidas de `claude -p`, no del contrato: cómo se sacan, en
-[claude](/agents_wiki/software-factory/protocolos/claude/claude.md#cómo-se-prueba).

@@ -13,7 +13,7 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 **Decisión:** dos ficheros, `respuestas-dudas.v1.json` y `respuestas-cerrar.v1.json`
 (`/software-factory/engine/internal/protocolos/agent/schemas/`), con el nombre `<tipo>.v1.json`.
 `Schema` lee el fichero por el nombre del tipo sin casos especiales, la versión
-va por fichero y cada uno se copia suelto al sandbox para `--json-schema`.
+va por fichero y cada uno se escribe suelto para pasarlo como esquema de la sesión.
 **Alternativas descartadas:** un fichero compartido con un alias en `Schema`: ahorra unas 30 líneas
 a cambio de un caso especial y de atar la versión de los dos tipos.
 **Consecuencias:** un cambio en uno se hace también en el otro, salvo que los tipos se separen de
@@ -22,8 +22,8 @@ verdad.
 ## ADR-02 · El `enum` de fases de `decidir-fase` se rellena sustituyendo texto en la plantilla
 
 **Contexto:** el esquema de `decidir-fase` es una plantilla: el `enum` de `fase` son las fases del
-Brain más `Humano`, `Terminado` y `Error`. Ese esquema lo lee el agente en el sandbox,
-donde se copia junto a `entrada.json`.
+Brain más `Humano`, `Terminado` y `Error`. Ese esquema lo lee el agente en su VM,
+que monta la carpeta donde está junto a `entrada.json`.
 **Decisión:** la plantilla lleva `"enum": "__FASES__"` (entre comillas, el fichero sigue siendo
 JSON válido) y `Schema` reemplaza ese texto con `bytes.Replace` por el `json.Marshal` de la lista
 (`/software-factory/engine/internal/protocolos/agent/schema.go`). Conserva el orden y el formato del fichero

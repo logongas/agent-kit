@@ -13,7 +13,7 @@ import (
 
 // publish reconoce su comentario aunque GitHub lo devuelva con \r\n y sin el salto del final.
 func TestPublishedComparesTheTextAsGitHubKeepsIt(t *testing.T) {
-	gh := fakes.NewGitHub(t.TempDir())
+	gh := fakes.NewGitHub()
 	n := gh.AddIssue(github.Issue{Author: "persona"})
 	m := New(gh, Config{}, slog.New(slog.DiscardHandler), direct)
 	m.SetAccount(github.Account{Login: "fabrica"})

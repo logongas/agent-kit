@@ -20,7 +20,7 @@ var schemas embed.FS
 const phasesMarker = `"__FASES__"`
 
 // Schema devuelve el esquema JSON del resultado de kind: el que se pasa a claude --json-schema y el
-// que se copia a ~/factory/esquemas/ del sandbox. En el de decidir-fase, el enum de fase son phases
+// que factory deja en esquemas/, junto a entrada.json. En el de decidir-fase, el enum de fase son phases
 // más Humano, Terminado y Error.
 func Schema(kind Kind, phases []string) ([]byte, error) {
 	raw, err := schemas.ReadFile("schemas/" + string(kind) + ".v1.json")

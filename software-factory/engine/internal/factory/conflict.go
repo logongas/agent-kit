@@ -3,6 +3,7 @@ package factory
 import (
 	"context"
 
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
 )
 
@@ -20,30 +21,43 @@ func (f *factory) applyConflict(ctx context.Context, t *turnCtx, r round) error 
 	return f.checkConflict(ctx, t, r)
 }
 
-// checkConflict comprueba sin agente el merge que la persona dice haber subido a issue-N, que en el
-// clon ya traído por respond está en r.head (ver CheckConflict de managers/workspace). No compila: lo
-// hará Depurando. Si está bien, «Conflicto recogido» y Pendiente; si no, «Falta algo en tu conflicto»
-// con lo que falta y Humano con la misma ronda. Las dos acaban bien: lo que falte no es un fallo de
-// la fábrica.
+// checkConflict comprueba sin agente el merge que la persona dice haber subido a la rama del issue,
+// que en el worktree ya puesto al día por respond está en r.head: que la rama parte del commit de la
+// marca (no se ha reescrito), que contiene el de la rama de desarrollo y que no quedan bloques de
+// conflicto completos en lo que ha cambiado desde la ronda (git-manager status). No compila: lo hará
+// Depurando. Si está bien, «Conflicto recogido» y Pendiente; si no, «Falta algo en tu conflicto» con
+// lo que falta y Humano con la misma ronda. Las dos acaban bien: lo que falte no es un fallo de la
+// fábrica.
 func (f *factory) checkConflict(ctx context.Context, t *turnCtx, r round) error {
-	m := r.Marker
-	check, err := f.ws.CheckConflict(ctx, m, r.head)
+	m, n := r.Marker, t.issue.Number
+	// Status mira el worktree: si no lo hay, Start lo crea desde la rama de origin.
+	branch, err := f.ws.Start(ctx, n, t.issue.Title)
 	if err != nil {
 		return err
 	}
-	if !check.Collected() {
-		t.log.Info("conflicto sin recoger", "reescrita", check.Rewritten, "sinmerge", check.MissingDev, "bloques", len(check.Conflicts))
-		missing := comment.ConflictMissingData{
-			Person: f.cfg.Person, RoundURL: r.Comment.URL, Round: m, SHA: r.head, DevBranch: f.cfg.DevBranch,
-			Rewritten: check.Rewritten, MissingDev: check.MissingDev, Conflicts: check.Conflicts,
+	status, err := f.ws.Status(ctx, n, m.SHA, m.DevSHA)
+	if err != nil {
+		return err
+	}
+	missing := comment.ConflictMissingData{
+		Person: f.cfg.Person, RoundURL: r.Comment.URL, Round: m, Branch: branch.Rama, SHA: r.head, DevBranch: f.cfg.DevBranch,
+		Rewritten: !status.DesciendeDe, MissingDev: !status.Contiene,
+	}
+	// Con la rama reescrita no hay desde dónde buscar los bloques: se buscan cuando la arregle.
+	if !missing.Rewritten {
+		if missing.Conflicts, err = workspace.ConflictFiles(status.Bloques); err != nil {
+			return err
 		}
+	}
+	if missing.Rewritten || missing.MissingDev || len(missing.Conflicts) > 0 {
+		t.log.Info("conflicto sin recoger", "reescrita", missing.Rewritten, "sinmerge", missing.MissingDev, "bloques", len(missing.Conflicts))
 		if err := f.publishAnswer(ctx, t, f.texts.ConflictMissing(missing)); err != nil {
 			return err
 		}
 		return f.move(ctx, t, colHuman)
 	}
 	t.log.Info("conflicto recogido", "commit", r.head)
-	collected := f.texts.ConflictCollected(comment.ConflictCollectedData{Round: m, SHA: r.head, DevBranch: f.cfg.DevBranch})
+	collected := f.texts.ConflictCollected(comment.ConflictCollectedData{Round: m, Branch: branch.Rama, SHA: r.head, DevBranch: f.cfg.DevBranch})
 	if err := f.publishAnswer(ctx, t, collected); err != nil {
 		return err
 	}

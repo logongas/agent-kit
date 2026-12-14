@@ -24,7 +24,6 @@ type Config struct {
 	DevBranch   string
 	Wiki        string
 	Plans       string
-	Network     []string
 	Dir         string
 	Wait        time.Duration // sin candidatos y entre reintentos de las comprobaciones que esperan
 	MaxTurns    int           // vueltas buenas desde la última respuesta antes de la ronda del tope
@@ -47,7 +46,6 @@ type file struct {
 	DevBranch   string        `json:"rama"`
 	Wiki        string        `json:"wiki"`
 	Plans       string        `json:"planes"`
-	Network     []string      `json:"red"`
 	Dir         string        `json:"carpeta_trabajo"`
 	WaitMin     *int          `json:"espera_min"`
 	MaxTurns    *int          `json:"tope_vueltas"`
@@ -103,7 +101,6 @@ func (f *file) config() (Config, error) {
 		DevBranch: f.DevBranch,
 		Wiki:      f.Wiki,
 		Plans:     f.Plans,
-		Network:   f.Network,
 		Dir:       f.Dir,
 		Person:    f.Person,
 		GitAuthor: f.GitAuthor,
@@ -139,8 +136,6 @@ func (f *file) checkRequired() error {
 		{"rama", f.DevBranch == ""},
 		{"wiki", f.Wiki == ""},
 		{"planes", f.Plans == ""},
-		// Una lista vacía vale (los sandboxes solo llegan a lo que deja sbx); lo que falta es el campo.
-		{"red", f.Network == nil},
 		{"carpeta_trabajo", f.Dir == ""},
 	}
 	for _, r := range required {

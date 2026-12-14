@@ -31,7 +31,7 @@ func TestStrip(t *testing.T) {
 	cases := []struct{ name, body, want string }{
 		{"ronda con telemetría", Round(Marker{Kind: RoundDoubts, Issue: 1, SHA: sha}, "Dudas: falta tu respuesta", "persona", "hay dudas.\n\n- [x] Sí (recomendada)") + telemetry, text},
 		{"ronda con \\r\\n", strings.ReplaceAll(Round(Marker{Kind: RoundDoubts, Issue: 1, SHA: sha}, "Dudas: falta tu respuesta", "persona", "hay dudas.\n\n- [x] Sí (recomendada)"), "\n", "\r\n"), text},
-		{"«Cerrado» con telemetría", Publish("### Cerrado\n- **Rama**: `issue-1` borrada") + telemetry, "### Cerrado\n- **Rama**: `issue-1` borrada"},
+		{"«Cerrado» con telemetría", Publish("### Cerrado\n- **Rama**: `issue_1_titulo` borrada") + telemetry, "### Cerrado\n- **Rama**: `issue_1_titulo` borrada"},
 		{"sin marcas", "### Fase: Planeando", "### Fase: Planeando"},
 		{"marca de telemetría dentro de una línea", Publish("### Fase\nla línea <!-- factory:telemetria --> sigue"), "### Fase\nla línea <!-- factory:telemetria --> sigue"},
 	}

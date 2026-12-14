@@ -26,10 +26,10 @@ type MergeReportData struct {
 
 // VerificationData es el comentario de la red de seguridad.
 type VerificationData struct {
-	// Branch es issue-N o, con Squash, la rama de desarrollo con el squash sin subir.
+	// Branch es la rama del issue o, con Squash, la rama de desarrollo con el squash sin subir.
 	Branch string
 	Squash bool
-	SHA    string // el commit de issue-N que se ha probado
+	SHA    string // el commit de la rama del issue que se ha probado
 	OK     bool
 	Output string // la salida de proyecto.sh
 }
@@ -66,6 +66,7 @@ func (x *texts) MergeReport(d MergeReportData) string {
 }
 
 func (x *texts) Verification(d VerificationData) string {
+	d.Branch = line(d.Branch)
 	d.Output = lastLines(d.Output, 40)
 	return Publish(x.render("verificacion", d))
 }

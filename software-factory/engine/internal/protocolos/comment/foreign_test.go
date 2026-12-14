@@ -25,7 +25,7 @@ func foreignCases(x Texts, h string) map[string]struct {
 	}
 	doubt := agent.Doubt{ID: h, Question: h, Context: h, Options: []agent.Option{{Text: h}, {Text: h, Recommended: true}}, Recommended: h, Discarded: h, Open: h}
 	failures := FailuresData{
-		Marker: marker(RoundFailures), Person: "logongas", Max: 3, AnswerURL: url,
+		Marker: marker(RoundFailures), Person: "logongas", Branch: h, Max: 3, AnswerURL: url,
 		Rows: []FailureRow{{Turn: 1, Date: time.Unix(0, 0), Session: "decidir-fase", Reason: h}, {Turn: 2, Date: time.Unix(0, 0), Reason: h}},
 		Last: LastOutput{Turn: 2, Session: "decidir-fase", Text: h},
 	}
@@ -46,11 +46,11 @@ func foreignCases(x Texts, h string) map[string]struct {
 		"informe-dudas":      {x.TurnReport("Implementando", surged, cs[:1]), false},
 		"fusion-resuelto":    {x.MergeReport(MergeReportData{Report: r, Resolved: true, Files: []string{h, h}, Reason: h, Commits: cs}), false},
 		"fusion-sin":         {x.MergeReport(MergeReportData{Report: r, Files: []string{h, h}, Reason: h, Commits: cs}), false},
-		"verificacion":       {x.Verification(VerificationData{Branch: "issue-7", SHA: issueSHA, Output: h}), false},
+		"verificacion":       {x.Verification(VerificationData{Branch: branch, SHA: issueSHA, Output: h}), false},
 		"verificacion-sq":    {x.Verification(VerificationData{Branch: "develop", Squash: true, Output: h}), false},
 		"dudas":              {x.DoubtsRound(DoubtsData{Marker: marker(RoundDoubts), Person: "logongas", Doubts: []agent.Doubt{doubt, doubt}}), true},
-		"tope":               {x.TopeRound(TopeData{Marker: marker(RoundDoubts), Person: "logongas", Turns: 30, Phase: h, Reason: h}), true},
-		"cerrar":             {x.CloseRound(CloseData{Marker: marker(RoundClose), Person: "logongas", Repo: "o/r", DevBranch: "develop", Title: h, Commits: cs, DiffStat: h}), true},
+		"tope":               {x.TopeRound(TopeData{Marker: marker(RoundDoubts), Person: "logongas", Branch: h, Turns: 30, Phase: h, Reason: h}), true},
+		"cerrar":             {x.CloseRound(CloseData{Marker: marker(RoundClose), Person: "logongas", Repo: "o/r", DevBranch: "develop", Branch: h, Title: h, Commits: cs, DiffStat: h}), true},
 		"conflictos":         {x.ConflictRound(conflict), true},
 		"conflictos-files":   {x.ConflictRound(conflictFiles), true},
 		"fallos":             {x.FailuresRound(failures), true},
@@ -60,13 +60,13 @@ func foreignCases(x Texts, h string) map[string]struct {
 		"reintentar":         {x.Retry(RetryData{RoundURL: url}), false},
 		"respuesta":          {x.AnswerApplied(h, cs), false},
 		"respuesta-sin":      {x.AnswerApplied(h, nil), false},
-		"conflicto-recogido": {x.ConflictCollected(ConflictCollectedData{Round: marker(RoundConflicts), SHA: issueSHA, DevBranch: "develop"}), false},
+		"conflicto-recogido": {x.ConflictCollected(ConflictCollectedData{Round: marker(RoundConflicts), Branch: h, SHA: issueSHA, DevBranch: "develop"}), false},
 		"conflicto-falta": {x.ConflictMissing(ConflictMissingData{
-			Person: "logongas", RoundURL: url, Round: marker(RoundConflicts), SHA: issueSHA, DevBranch: "develop",
+			Person: "logongas", RoundURL: url, Round: marker(RoundConflicts), Branch: h, SHA: issueSHA, DevBranch: "develop",
 			Rewritten: true, MissingDev: true, Conflicts: []ConflictFile{{Path: h, Lines: []int{1}}, {Path: h}},
 		}), false},
-		"cerrado":     {x.Closed(ClosedData{Issue: 7, DevBranch: "develop", SHA: squashSHA, Title: h, Telemetry: noTelem}), false},
-		"cerrado-sin": {x.ClosedUnmerged(ClosedData{Issue: 7, BranchSHA: issueSHA, RoundURL: url, Telemetry: noTelem}), false},
+		"cerrado":     {x.Closed(ClosedData{Issue: 7, Branch: h, DevBranch: "develop", SHA: squashSHA, Title: h, Telemetry: noTelem}), false},
+		"cerrado-sin": {x.ClosedUnmerged(ClosedData{Issue: 7, Branch: h, BranchSHA: issueSHA, RoundURL: url, Telemetry: noTelem}), false},
 	}
 }
 
@@ -151,7 +151,7 @@ func TestFencedOutputIsOneBlock(t *testing.T) {
 	x := newTexts(t)
 	out := "uno\n```\ndos\n````\ntres"
 	bodies := map[string]string{
-		"verificacion": x.Verification(VerificationData{Branch: "issue-7", SHA: issueSHA, Output: out}),
+		"verificacion": x.Verification(VerificationData{Branch: branch, SHA: issueSHA, Output: out}),
 		"fallos":       x.FailuresRound(FailuresData{Marker: marker(RoundFailures), Person: "logongas", Max: 3, Last: LastOutput{Turn: 1, Session: "fase", Text: out}}),
 		"cerrar":       x.CloseRound(CloseData{Marker: marker(RoundClose), Person: "logongas", DevBranch: "develop", DiffStat: out}),
 	}

@@ -2,15 +2,15 @@
 name: do-factory-fase-creando-tests
 model: opus
 description: Fase Creando tests de la fábrica. Escribe una clase de tests por vuelta a partir de los planes y de las firmas públicas, sin leer los cuerpos del código, la ejecuta y termina con su commit y los campos de su informe de vuelta como salida estructurada, sin push.
-argument-hint: "~/factory/entrada.json"
+argument-hint: "<ruta de entrada.json>"
 disable-model-invocation: true
 ---
 
-# /do-factory-fase-creando-tests ~/factory/entrada.json
+# /do-factory-fase-creando-tests $ARGUMENTS
 
 Es el agente `fase` del contrato de los skills de la fábrica (`~/.claude/skills/do-factory-comun/contrato.md`): qué leer al empezar, cómo se compila y se prueba, qué se puede tocar en git y qué se hace al terminar. Los formatos están en `formatos.md`, en la misma carpeta.
 
-Además de lo que lee todo agente (`contrato.md`, «Al empezar, leer»), de la entrada, `~/factory/entrada.json`, usas `fase`, `motivo` y `carpeta_issue` (`<carpeta>` en lo que sigue). El `motivo` es por qué ha elegido esta fase `decidir-fase`, tal cual, y pide una sola unidad de trabajo: se hace esa y se termina.
+Además de lo que lee todo agente (`contrato.md`, «Al empezar, leer»), de la entrada, el fichero `$ARGUMENTS`, usas `fase`, `motivo` y `carpeta_issue` (`<carpeta>` en lo que sigue). El `motivo` es por qué ha elegido esta fase `decidir-fase`, tal cual, y pide una sola unidad de trabajo: se hace esa y se termina.
 
 ## Cuándo toca
 
@@ -66,7 +66,7 @@ La vuelta no ha terminado hasta hacer estos pasos, en este orden (`contrato.md`,
    git commit -m "[Creando tests] <unidad de trabajo>: <resumen en una línea>"
    ```
    La sesión termina en la rama del issue, sin un rebase, un merge ni un cherry-pick a medias y sin haber reescrito la historia (`contrato.md`, «Git»): si no, la fábrica la descarta entera.
-3. **Los campos del informe, como salida estructurada**, con el esquema `~/factory/esquemas/fase.v1.json` (`formatos.md`, «Los campos del informe»):
+3. **Los campos del informe, como salida estructurada**, con el esquema `esquemas/fase.v1.json` de la carpeta de la entrada (`formatos.md`, «Los campos del informe»):
    - `version`: `1`; `unidad`, `hecho` y `queda`.
    - `compila`: `estado` (`si`, `no` o `no_probado`), la `orden` exacta de `do-software-factory-build` que se lanzó y su `resultado`.
    - `tests`: `estado` (`pasan`, `fallan` o `no_ejecutados`), la `orden` exacta de `do-software-factory-build` y su `resultado`.

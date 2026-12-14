@@ -12,32 +12,24 @@ import (
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 )
 
-// Start prepara la factoría antes del bucle: comprueba la máquina y el token, deja el clon al día,
-// espera a que cuadre lo que se arregla sin relanzar, deja listos la etiqueta, la plantilla y el
-// tablero, y recoge lo que dejó una caída.
+// Start prepara la factoría antes del bucle: comprueba las órdenes instaladas y el token, deja el
+// clon al día, espera a que cuadre lo que se arregla sin relanzar, deja listos la etiqueta, los
+// skills de los agentes y el tablero, y recoge lo que dejó una caída.
 func (f *factory) Start(ctx context.Context) error {
 	if err := f.dirs.create(); err != nil {
 		return err
 	}
-	f.boxes.RemoveTemplateTars(f.dirs.root)
 	if err := f.checkFatal(ctx); err != nil {
 		return err
 	}
 	if err := f.waitFor(ctx, f.waitReady); err != nil {
 		return err
 	}
-	// Va aquí, con el daemon ya comprobado: una parada en la etiqueta o en la plantilla, que
-	// pueden tardar, perdería que hubo arreglo.
-	if f.ws.FixCause() != nil {
-		if err := f.waitAtStart(ctx, "borrar los sandboxes de la factoría", f.boxes.RemoveAll); err != nil {
-			return err
-		}
-	}
-	f.warn(ctx)
+	f.warn()
 	if err := f.waitAtStart(ctx, "preparar la etiqueta «"+issues.WorkingLabel+"»", f.issues.EnsureWorkingLabel); err != nil {
 		return err
 	}
-	if err := f.waitAtStart(ctx, "preparar la plantilla", f.ensureTemplate); err != nil {
+	if err := f.waitAtStart(ctx, "escribir los skills del Brain", f.extractSkills); err != nil {
 		return err
 	}
 	if err := f.cleanAtStart(ctx); err != nil {
@@ -47,10 +39,10 @@ func (f *factory) Start(ctx context.Context) error {
 	return nil
 }
 
-// ensureTemplate pone en los sandboxes la plantilla del Brain (ver Manager.EnsureTemplate), con la
-// carpeta de trabajo como carpeta temporal de su construcción.
-func (f *factory) ensureTemplate(ctx context.Context) error {
-	return f.boxes.EnsureTemplate(ctx, f.brain, f.dirs.root)
+// extractSkills deja en la carpeta de trabajo los skills del Brain que se dan a los agentes,
+// borrando los de antes.
+func (f *factory) extractSkills(context.Context) error {
+	return f.boxes.ExtractSkills(f.brain, f.dirs.skills())
 }
 
 // waitAtStart es infra para los pasos de Start: lo que la vuelta tomaría por un error del issue
@@ -170,8 +162,9 @@ func (f *factory) waitReady(ctx context.Context) error {
 // *waitError.
 func (f *factory) checkReady(ctx context.Context) error {
 	var problems []string
-	if problem := f.sbxNotReady(ctx); problem != "" {
-		problems = append(problems, problem)
+	// Lo que necesita agent-sandbox para lanzar un agente: el error dice qué falta y qué hacer.
+	if err := f.boxes.CheckSetup(ctx); err != nil {
+		problems = append(problems, "la máquina no está lista para los agentes: "+err.Error())
 	}
 	dev := "origin/" + f.cfg.DevBranch
 	switch missing, err := f.missingDoProyecto(ctx); {
@@ -192,22 +185,6 @@ func (f *factory) checkReady(ctx context.Context) error {
 	return nil
 }
 
-// sbxNotReady dice qué falta en sbx: el daemon al día y el login de Claude.
-func (f *factory) sbxNotReady(ctx context.Context) string {
-	// Con el daemon pidiendo reinicio fallan todas las órdenes de sbx: va antes.
-	if _, err := f.boxes.RestartIfNeeded(ctx); err != nil {
-		return "el daemon de sbx: " + err.Error()
-	}
-	secrets, err := f.boxes.Secrets(ctx)
-	if err != nil {
-		return "leer los secretos de sbx: " + err.Error()
-	}
-	if !slices.Contains(secrets, "anthropic") {
-		return "sbx no tiene el login de Claude (el secreto anthropic): hay que hacer /login en un sandbox de usar y tirar"
-	}
-	return ""
-}
-
 // missingDoProyecto devuelve los ficheros del skill do-software-factory-build que no están en
 // origin/<rama>. Si origin/<rama> no está en el clon, error.
 func (f *factory) missingDoProyecto(ctx context.Context) ([]string, error) {
@@ -224,16 +201,8 @@ func (f *factory) missingDoProyecto(ctx context.Context) ([]string, error) {
 	return missing, nil
 }
 
-// warn apunta lo que conviene arreglar pero no impide trabajar. El aviso por red con GitHub no hace
-// falta: con sbx 0.55 la denegación de GitHub por sandbox funciona.
-func (f *factory) warn(ctx context.Context) {
-	secrets, err := f.boxes.Secrets(ctx)
-	switch {
-	case err != nil:
-		f.log.Warn("no se ha podido mirar si sbx tiene el secreto github", "err", err)
-	case slices.Contains(secrets, "github"):
-		f.log.Warn("sbx tiene el secreto github: su proxy se lo pone a todos los sandboxes de la máquina")
-	}
+// warn apunta lo que conviene arreglar pero no impide trabajar.
+func (f *factory) warn() {
 	if strings.EqualFold(f.cfg.Person, f.issues.Account().Login) {
 		f.log.Warn("persona es la cuenta del token: GitHub no le avisa de sus propias menciones", "persona", f.cfg.Person)
 	}

@@ -21,20 +21,22 @@ type RetryData struct {
 // ConflictCollectedData es «Conflicto recogido».
 type ConflictCollectedData struct {
 	Round     Marker // la marca de la ronda conflictos
-	SHA       string // issue-N, con el merge de la persona
+	Branch    string // la rama del issue
+	SHA       string // el de la rama, con el merge de la persona
 	DevBranch string
 }
 
-// ConflictMissingData es «Falta algo en tu conflicto»: lo que falta en issue-N.
+// ConflictMissingData es «Falta algo en tu conflicto»: lo que falta en la rama del issue.
 type ConflictMissingData struct {
 	Person    string
 	RoundURL  string
 	Round     Marker // la marca de la ronda conflictos
-	SHA       string // issue-N ahora
+	Branch    string // la rama del issue
+	SHA       string // el de la rama ahora
 	DevBranch string
-	// Rewritten: issue-N ya no parte del SHA de la ronda.
+	// Rewritten: la rama ya no parte del SHA de la ronda.
 	Rewritten bool
-	// MissingDev: issue-N no contiene el DevSHA de la ronda.
+	// MissingDev: la rama no contiene el DevSHA de la ronda.
 	MissingDev bool
 	Conflicts  []ConflictFile // ficheros con bloques de conflicto
 }

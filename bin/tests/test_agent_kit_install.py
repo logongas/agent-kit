@@ -890,8 +890,21 @@ class AplicacionesTest(Base):
         self.assertEqual((self.xdg / "software-factory" / "engine.version").read_text(), "v1.2.3\n")
         self.assertEnlace(self.bin / "software-factory", self.kit / "software-factory" / "bin" / "software-factory")
         descarga.assert_called_once()
+        self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "agent-sandbox.sh")
+        self.assertIn("agent-sandbox.sh setup", out)
+        # Los requisitos de sbx los avisa solo agent-sandbox (el PATH está vacío)
+        self.assertEqual(err.count("falta sbx"), 1, err)
+        self.assertEqual(err.count("falta Docker"), 1, err)
         self.assertNoExiste(self.bin / "human-markdown.sh")
         self.assertNoExiste(self.hook)
+
+    def test_factory_ya_instalada_instala_agent_sandbox_sin_con(self):
+        self.bin.mkdir(parents=True)
+        os.symlink(str(self.kit / "software-factory" / "bin" / "software-factory"), str(self.bin / "software-factory"))
+        (codigo, out, err), _ = self.factory(["--solo-global"], "v1.0.0")
+        self.assertEqual(codigo, 0, err)
+        self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "agent-sandbox.sh")
+        self.assertIn("agent-sandbox.sh setup", out)
 
     def test_factory_ya_instalada_se_actualiza_sola_y_solo_baja_si_hay_nueva(self):
         mod = self.cargar()
@@ -1170,7 +1183,9 @@ class ConfigKitTest(Base):
         self.assertEqual(codigo, 0, err)
         descarga.assert_called_once()
         self.assertEnlace(self.bin / "software-factory", self.kit / "software-factory" / "bin" / "software-factory")
+        self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "agent-sandbox.sh")
         self.assertEqual(self.clave()["aplicaciones"], ["software-factory"])
+        self.assertNotIn("agent-sandbox", self.config.read_text(encoding="utf-8"))
 
     # agent-sandbox es de la máquina: nunca se guarda en el config
 

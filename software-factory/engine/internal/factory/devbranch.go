@@ -3,10 +3,12 @@ package factory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
+	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/infra"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/managers/workspace"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/agent"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/protocolos/comment"
@@ -15,121 +17,252 @@ import (
 // mergeResolved es el resultado de fusionar que dice que ha terminado el merge.
 const mergeResolved = "resuelto"
 
-// bringDevBranch trae la rama de desarrollo a issue-N: nada si ya está dentro; si se fusiona sin
-// conflictos, el merge se hace en el host; si no, lo intenta fusionar en el sandbox de la vuelta.
-// before es entonces el HEAD que deja en el sandbox, ya subido, del que parte decidir-fase; "" si
-// no lo ha preparado. stop dice que la vuelta acaba: fusionar no ha resuelto el conflicto y el
-// issue ha pasado a Humano con la ronda conflictos.
-func (f *factory) bringDevBranch(ctx context.Context, t *turnCtx) (before string, stop bool, err error) {
-	inside, files, err := f.ws.DevConflicts(ctx, t.issue.Number)
-	switch {
-	case err != nil || inside:
-		return "", false, err
-	case len(files) == 0:
-		return "", false, f.ws.MergeOnHost(ctx, t.issue.Number)
+// bringDevBranch trae la rama de desarrollo a la del issue con git-manager y la sube. Con
+// conflictos, el merge se queda a medias en el worktree y lo intenta resolver fusionar (mergeDev).
+// stop dice que la vuelta acaba: el conflicto sigue sin resolver y el issue ha pasado a Humano con
+// la ronda conflictos.
+func (f *factory) bringDevBranch(ctx context.Context, t *turnCtx) (stop bool, err error) {
+	err = f.updateIssue(ctx, t)
+	if conflict, ok := errors.AsType[*workspace.ConflictError](err); ok {
+		return f.mergeDev(ctx, t, conflict.Files)
 	}
-	return f.mergeInBox(ctx, t, files)
+	return false, pushFailure(err)
 }
 
-// mergeInBox prepara el sandbox de la vuelta, empieza en él el merge de la rama de desarrollo, que
-// se queda a medias con los conflictos de files, y lanza fusionar. Lo que deje se recoge siempre
-// igual: un merge a medias se cancela, lo que quede sin commit va a un commit de restos y land trae
-// y sube sus commits. Si la sesión ha fallado o se ha quedado sin cuota, la vuelta acaba con ello,
-// sin informe. Si no, publica el informe de Fusionando y, si el conflicto sigue sin resolver según
-// git, abre la ronda conflictos y para la vuelta (stop); si está resuelto, devuelve el HEAD subido,
-// en el que queda el sandbox.
-func (f *factory) mergeInBox(ctx context.Context, t *turnCtx, files []string) (pushed string, stop bool, err error) {
-	dev := "origin/" + f.cfg.DevBranch
+// updateIssue trae la rama de desarrollo a la del issue (workspace.Update). Si falla sin conflictos,
+// como con un hook del clon que rehúsa el commit del merge, git-manager deja el merge a medias: se
+// cancela. Con conflictos (*workspace.ConflictError) se queda a medias para quien los resuelva.
+func (f *factory) updateIssue(ctx context.Context, t *turnCtx) error {
+	_, err := f.ws.Update(ctx, t.issue.Number)
+	if err != nil && !errors.As(err, new(*workspace.ConflictError)) {
+		f.abortLeftMerge(ctx, t)
+	}
+	return err
+}
+
+// pushFailure es err, con el motivo «push rechazado» si es que alguien ha subido antes a la rama del
+// issue.
+func pushFailure(err error) error {
+	if errors.Is(err, workspace.ErrOriginMoved) {
+		return fmt.Errorf("%w: %w", &infra.Failure{Reason: "push rechazado"}, err)
+	}
+	return err
+}
+
+// mergeDev lanza fusionar sobre el merge a medias, con conflictos en files, y lo cierra o lo cancela
+// (closeMerge). Salga como salga, el worktree no se queda con el merge a medias.
+func (f *factory) mergeDev(ctx context.Context, t *turnCtx, files []string) (stop bool, err error) {
+	defer f.abortLeftMerge(ctx, t)
+	dev := "refs/remotes/origin/" + f.cfg.DevBranch
 	if t.devSHA, err = f.ws.RevParse(ctx, dev); err != nil {
-		return "", false, fmt.Errorf("leer %s: %w", dev, err)
-	}
-	before, err := f.prepareBox(ctx, t)
-	if err != nil {
-		return "", false, err
-	}
-	if err := f.infra(ctx, "empezar el merge en el sandbox", func(ctx context.Context) error {
-		return f.boxes.BoxErr(ctx, t.box, f.boxes.StartMerge(ctx, t.box, t.devSHA))
-	}); err != nil {
-		return "", false, err
+		return false, fmt.Errorf("leer %s: %w", dev, err)
 	}
 	in, err := f.devInput(ctx, t)
 	if err != nil {
-		return "", false, err
+		return false, err
 	}
 	s, err := f.runAgent(ctx, t, agent.Merge, agent.Input{Dev: in})
 	if err != nil {
-		return "", false, err
+		return false, err
 	}
-	pending, err := f.cancelMerge(ctx, t)
+	return f.closeMerge(ctx, t, files, s)
+}
+
+// abortLeftMerge deshace el merge que siga a medias tras un error de mergeDev o de updateIssue. Con la parada
+// no hace nada: es cosa de abandon. Si no se puede, se apunta: la vuelta siguiente limpia el
+// worktree.
+func (f *factory) abortLeftMerge(ctx context.Context, t *turnCtx) {
+	if ctx.Err() != nil {
+		return
+	}
+	n := t.issue.Number
+	wt, err := f.ws.Worktree(ctx, n)
+	var merging bool
+	if err == nil {
+		merging, err = wt.MergeInProgress(ctx)
+	}
+	if err == nil && merging {
+		err = f.ws.Abort(ctx, n)
+	}
 	if err != nil {
-		return "", false, err
+		t.log.Warn("no se ha podido cancelar el merge a medias", "err", err)
 	}
-	if err := f.commitLeftovers(ctx, t, phaseMerging, before, false); err != nil {
-		return "", false, err
-	}
-	commits, err := f.land(ctx, t, agent.Merge, before, s)
+}
+
+// closeMerge mira lo que ha hecho la sesión s de fusionar, que solo podía editar ficheros, escribe
+// su línea y cierra o cancela el merge de files.
+//
+//   - Con commits o sin el merge a medias, la sesión se descarta entera: historia reescrita.
+//   - Si la sesión ha fallado o se ha quedado sin cuota, el merge se cancela, notas.md se sube y la
+//     vuelta acaba con ello, sin informe.
+//   - Si fusionar dice que está resuelto, solo ha cambiado lo que podía y git-manager no ve bloques
+//     de conflicto, el merge se cierra y se sube.
+//   - Si no, se cancela y, tras el informe de Fusionando, se abre la ronda conflictos (stop).
+func (f *factory) closeMerge(ctx context.Context, t *turnCtx, files []string, s sessionOutcome) (stop bool, err error) {
+	n := t.issue.Number
+	check, err := f.checkMerge(ctx, t, s.before)
 	if err != nil {
-		return "", false, err
+		if ctx.Err() == nil {
+			writeSessionLine(t, s, landCheck{})
+		}
+		return false, err
 	}
-	if err := s.err(); err != nil {
-		return "", false, err
+	writeSessionLine(t, s, check)
+	if fail := landFailure(check, nil); fail != nil {
+		if err := f.ws.Discard(ctx, n, s.before); err != nil {
+			return false, fmt.Errorf("descartar la sesión: %w", err)
+		}
+		return false, fail
+	}
+	if failed := s.err(); failed != nil {
+		if _, err := f.cancelMerge(ctx, t, s.before, files, true); err != nil {
+			return false, err
+		}
+		return false, failed
 	}
 	var r agent.MergeResult
 	if err := json.Unmarshal(s.result, &r); err != nil {
-		return "", false, fmt.Errorf("leer la salida de fusionar: %w", err)
+		return false, fmt.Errorf("leer la salida de fusionar: %w", err)
 	}
-	pushed = head(commits, before)
-	// Manda git: un merge con bloques lo ha descartado land, así que lo subido
-	// solo contiene devSHA si el merge se ha terminado sin ellos.
-	resolved := !pending
-	if resolved {
-		if resolved, err = f.ws.IsAncestor(ctx, t.devSHA, pushed); err != nil {
-			return "", false, fmt.Errorf("mirar si la rama de desarrollo está dentro de lo subido: %w", err)
-		}
-	}
-	if (r.Result == mergeResolved) != resolved {
-		t.log.Warn("fusionar dice otra cosa que git: vale lo que dice git", "fusionar", r.Result, "resuelto", resolved)
-	}
-	report := f.texts.MergeReport(comment.MergeReportData{
-		Report: r.Report, Resolved: resolved, Files: files, Reason: mergeReason(r.Reason, pending, t.blocks), Commits: commentCommits(commits),
-	})
-	if err := f.issues.Publish(ctx, t.issue.Number, report); err != nil {
-		return "", false, err
-	}
-	if resolved {
-		return pushed, false, nil
-	}
-	return "", true, f.askConflict(ctx, t, pushed)
-}
-
-// mergeReason es el motivo del informe de Fusionando: el de fusionar, reason, salvo que git diga
-// otra cosa; entonces el motivo es lo que ha visto git, porque el del agente es de un merge que cree
-// resuelto.
-func mergeReason(reason string, pending bool, blocks []string) string {
-	switch {
-	case pending:
-		return "el merge se ha quedado a medias"
-	case len(blocks) > 0:
-		return "quedan bloques de conflicto en " + strings.Join(blocks, ", ")
-	}
-	return reason
-}
-
-// cancelMerge cancela el merge que fusionar haya dejado a medias en el sandbox, para que nunca se
-// haga el commit de un merge sin resolver, y dice si lo había.
-func (f *factory) cancelMerge(ctx context.Context, t *turnCtx) (bool, error) {
-	var pending bool
-	if err := f.infra(ctx, "mirar si queda el merge a medias en el sandbox", func(ctx context.Context) error {
-		var err error
-		pending, err = f.boxes.MergeInProgress(ctx, t.box)
-		return f.boxes.BoxErr(ctx, t.box, err)
-	}); err != nil || !pending {
+	resolved, pushed, reason, err := f.concludeMerge(ctx, t, s.before, files, r)
+	if err != nil {
 		return false, err
 	}
-	t.log.Warn("fusionar ha dejado el merge a medias: se cancela")
-	return true, f.infra(ctx, "cancelar el merge del sandbox", func(ctx context.Context) error {
-		return f.boxes.BoxErr(ctx, t.box, f.boxes.AbortMerge(ctx, t.box))
+	commits, err := f.mergeCommits(ctx, t, s.before, pushed, resolved)
+	if err != nil {
+		return false, err
+	}
+	report := f.texts.MergeReport(comment.MergeReportData{
+		Report: r.Report, Resolved: resolved, Files: files, Reason: reason, Commits: commentCommits(commits),
 	})
+	if err := f.issues.Publish(ctx, n, report); err != nil {
+		return false, err
+	}
+	if resolved {
+		return false, nil
+	}
+	return true, f.askConflict(ctx, t, pushed)
+}
+
+// concludeMerge cierra el merge si r dice que está resuelto, fusionar solo ha cambiado lo que podía
+// y git-manager no ve bloques de conflicto. Si no, lo cancela. Devuelve si lo ha cerrado, el HEAD de
+// la rama del issue ya subido y, sin cerrarlo, por qué.
+func (f *factory) concludeMerge(ctx context.Context, t *turnCtx, before string, files []string, r agent.MergeResult) (resolved bool, pushed, reason string, err error) {
+	n := t.issue.Number
+	reason = r.Reason
+	keepNotes := true
+	if r.Result == mergeResolved {
+		changed, err := f.ws.MergeChanges(ctx, n, t.devSHA)
+		if err != nil {
+			return false, "", "", err
+		}
+		if bad := forbidden(agent.Merge, t.folder, changed); len(bad) > 0 {
+			// Se tira todo, también notas.md, que cuenta una solución que no vale.
+			keepNotes, t.blocks = false, files
+			reason = "ficheros prohibidos: " + strings.Join(bad, ", ")
+		} else {
+			updated, err := f.ws.Continue(ctx, n)
+			conflict, blocked := errors.AsType[*workspace.ConflictError](err)
+			switch {
+			case blocked:
+				t.blocks = conflict.Files
+				reason = "quedan bloques de conflicto en " + strings.Join(conflict.Files, ", ")
+			case err != nil:
+				return false, "", "", pushFailure(err)
+			default:
+				return true, updated.SHA, reason, nil
+			}
+		}
+		t.log.Warn("fusionar dice que lo ha resuelto y el merge no se puede cerrar", "motivo", reason)
+	}
+	pushed, err = f.cancelMerge(ctx, t, before, files, keepNotes)
+	return false, pushed, reason, err
+}
+
+// checkMerge mira que fusionar haya dejado el worktree como lo recibió: en la rama del issue, en
+// before y con el merge de t.devSHA a medias.
+func (f *factory) checkMerge(ctx context.Context, t *turnCtx, before string) (landCheck, error) {
+	var c landCheck
+	wt, onBranch, inProgress, err := f.worktreeState(ctx, t)
+	if err != nil {
+		return c, err
+	}
+	merging, err := wt.MergeInProgress(ctx)
+	if err != nil {
+		return c, fmt.Errorf("mirar si el merge sigue a medias: %w", err)
+	}
+	if !onBranch || inProgress != "" && !merging {
+		t.log.Warn("el worktree ha quedado con un estado de git inválido", "en la rama del issue", onBranch, "a medias", inProgress)
+		c.badGitState = true
+		return c, nil
+	}
+	sha, err := wt.RevParse(ctx, "HEAD")
+	if err != nil {
+		return c, fmt.Errorf("leer el HEAD del worktree: %w", err)
+	}
+	c.hasCommits = sha != before
+	if merging {
+		merged, err := wt.RevParse(ctx, "MERGE_HEAD")
+		if err != nil {
+			return c, fmt.Errorf("leer MERGE_HEAD: %w", err)
+		}
+		merging = merged == t.devSHA
+	}
+	if c.rewritten = c.hasCommits || !merging; c.rewritten {
+		t.log.Warn("fusionar ha hecho commits o ha cancelado el merge", "commits", c.hasCommits, "a medias", merging)
+	}
+	return c, nil
+}
+
+// cancelMerge deshace el merge a medias, con conflictos en files, y devuelve el HEAD subido de la
+// rama del issue, que era before. Con keepNotes guarda antes en un commit lo que fusionar haya dejado
+// en la carpeta del issue (notas.md) y lo sube. Lo demás que quede sin commit se tira.
+func (f *factory) cancelMerge(ctx context.Context, t *turnCtx, before string, files []string, keepNotes bool) (string, error) {
+	n := t.issue.Number
+	if err := f.ws.Abort(ctx, n); err != nil {
+		return "", fmt.Errorf("cancelar el merge: %w", err)
+	}
+	wt, err := f.ws.Worktree(ctx, n)
+	if err != nil {
+		return "", err
+	}
+	pushed := before
+	if keepNotes {
+		msg := "[" + phaseMerging + "] conflicto sin resolver: " + strings.Join(files, ", ")
+		sha, err := wt.CommitDir(ctx, msg, t.folder)
+		if err != nil {
+			return "", fmt.Errorf("guardar las notas de fusionar: %w", err)
+		}
+		if sha != "" {
+			if err := f.push(ctx, t, before); err != nil {
+				return "", err
+			}
+			pushed = sha
+		}
+	}
+	if err := wt.Clean(ctx); err != nil {
+		return "", fmt.Errorf("limpiar el worktree tras cancelar el merge: %w", err)
+	}
+	return pushed, nil
+}
+
+// mergeCommits son los commits que enseña el informe de Fusionando, subidos desde before hasta
+// pushed: el del merge si se ha cerrado (resolved), sin los que llegan con la rama de desarrollo, y
+// si no el de las notas.
+func (f *factory) mergeCommits(ctx context.Context, t *turnCtx, before, pushed string, resolved bool) ([]workspace.Commit, error) {
+	wt, err := f.ws.Worktree(ctx, t.issue.Number)
+	if err != nil {
+		return nil, err
+	}
+	rng := before + ".." + pushed
+	if resolved {
+		rng = pushed + "^!"
+	}
+	commits, err := wt.Log(ctx, rng)
+	if err != nil {
+		return nil, fmt.Errorf("leer los commits de Fusionando: %w", err)
+	}
+	return commits, nil
 }
 
 // devInput es el campo desarrollo de la entrada de fusionar: el commit de la rama de desarrollo que
@@ -138,7 +271,12 @@ func (f *factory) cancelMerge(ctx context.Context, t *turnCtx) (bool, error) {
 // GitHub no da (borrado, o un número que no es un issue) se salta: no es algo del issue de la
 // vuelta.
 func (f *factory) devInput(ctx context.Context, t *turnCtx) (*agent.DevInput, error) {
-	commits, err := f.ws.Log(ctx, "origin/"+workspace.IssueBranch(t.issue.Number)+".."+t.devSHA)
+	wt, err := f.ws.Worktree(ctx, t.issue.Number)
+	if err != nil {
+		return nil, err
+	}
+	// Con el merge a medias, HEAD es todavía la rama del issue.
+	commits, err := wt.Log(ctx, "HEAD.."+t.devSHA)
 	if err != nil {
 		return nil, fmt.Errorf("leer los commits que trae la rama de desarrollo: %w", err)
 	}
@@ -185,15 +323,19 @@ func featIssue(subject string) int {
 	return m
 }
 
-// askConflict abre la ronda conflictos con la marca del HEAD head de issue-N, ya subido, y el
-// commit de la rama de desarrollo que se quería traer; mueve el issue a Humano y borra su sandbox.
-// Si land ha descartado un merge con bloques de conflicto, la ronda lista esos ficheros; si no,
-// remite a notas.md.
+// askConflict abre la ronda conflictos con la marca del HEAD head de la rama del issue, ya subido, y
+// el commit de la rama de desarrollo que se quería traer, y mueve el issue a Humano. La ronda lista
+// los ficheros de t.blocks; sin ellos, remite a notas.md.
 func (f *factory) askConflict(ctx context.Context, t *turnCtx, head string) error {
+	branch, err := f.ws.Branch(ctx, t.issue.Number)
+	if err != nil {
+		return err
+	}
 	round := f.texts.ConflictRound(comment.ConflictData{
 		Marker:    comment.Marker{Kind: comment.RoundConflicts, Issue: t.issue.Number, SHA: head, DevSHA: t.devSHA},
 		Person:    f.cfg.Person,
 		DevBranch: f.cfg.DevBranch,
+		Branch:    branch,
 		Folder:    t.folder,
 		Files:     t.blocks,
 	})

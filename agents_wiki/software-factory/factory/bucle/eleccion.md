@@ -5,15 +5,16 @@ description: Qué hay que respetar al tocar la elección del issue (ParseFilter 
 # La elección del issue
 
 `pick` ([`pick.go`](/software-factory/engine/internal/factory/pick.go)) elige el issue de cada
-vuelta entre las tarjetas del tablero. Antes de elegir, cada vuelta sincroniza el tablero
-(`SyncBoard`), borra los sandboxes de los issues fuera del bucle (`RemoveOutOfLoop`) y cierra los
-issues en Hecho cuyo cierre se cortó (`CloseCut`); un error del issue antes de elegir espera como
-infraestructura. Las reglas de cada cosa están en el manager que la hace:
+vuelta entre las tarjetas del tablero. Antes de elegir, cada vuelta trae el clon y mira que el
+proyecto tenga el skill `do-software-factory-build` (`projectReady`: sin él no coge ningún issue),
+sincroniza el tablero (`SyncBoard`), borra los worktrees de los issues cerrados
+(`removeClosedWorktrees`) y cierra los issues en Hecho cuyo cierre se cortó (`CloseCut`); un error
+del issue antes de elegir espera como infraestructura. Las reglas de cada cosa están donde se hace:
 
 - El tablero (la tarjeta sin columna, que `pick` salta y apunta en `skip`, y `statusFor`) y `CloseCut`:
   [`issues`](/agents_wiki/software-factory/managers/issues/issues.md).
-- `RemoveOutOfLoop` e `inLoop`:
-  [`sandboxes`](/agents_wiki/software-factory/managers/sandboxes/sandboxes.md).
+- El borrado de los worktrees: [el arranque](arranque.md) y
+  [`workspace`](/agents_wiki/software-factory/managers/workspace/workspace.md).
 - Qué es infraestructura y qué es del issue:
   [`infra`](/agents_wiki/software-factory/managers/infra/infra.md).
 

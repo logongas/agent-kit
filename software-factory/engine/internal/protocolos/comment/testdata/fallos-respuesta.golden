@@ -1,7 +1,7 @@
 <!-- factory -->
 <!-- factory:humano:fallos:7:a1b2c3d4e5f60718293a4b5c6d7e8f9001122334 -->
 ### Fallos: falta tu ayuda
-@logongas, la fábrica ha fallado 3 vueltas seguidas en este issue y no lo vuelve a intentar sin ti. Si sabes arreglarlo, puedes subir antes tus commits a `issue-7`.
+@logongas, la fábrica ha fallado 3 vueltas seguidas en este issue y no lo vuelve a intentar sin ti. Si sabes arreglarlo, puedes subir antes tus commits a `issue_7_pagina_de_inicio`.
 Tus respuestas a https://github.com/logongas/prueba-bucle-ralph/issues/7#issuecomment-123 no se han aplicado; con «Reintentar», si siguen haciendo falta, la fábrica abrirá otra ronda.
 
 **Cómo responder** (desde GitHub):
@@ -39,4 +39,4 @@ línea número 24 .....
 ```
 
 - [ ] Reintentar
-- [ ] Cerrarlo sin fusionar (la rama `issue-7` se conserva en GitHub)
+- [ ] Cerrarlo sin fusionar (la rama `issue_7_pagina_de_inicio` se conserva en GitHub)

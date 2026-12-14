@@ -33,19 +33,9 @@ linters:
       min-complexity: 20
     gosec:
       excludes:
-        - G204 # el Engine lanza órdenes a propósito (git, sbx, docker)
+        - G204 # el Engine lanza órdenes a propósito (git y las órdenes del kit)
     depguard:
       rules:
-        github:
-          list-mode: lax
-          files:
-            - $all
-            - "!**/engine/internal/integraciones/github/**"
-          deny:
-            - pkg: github.com/google/go-github
-              desc: go-github solo en engine/internal/integraciones/github
-            - pkg: github.com/shurcooL/githubv4
-              desc: githubv4 solo en engine/internal/integraciones/github
         exec:
           list-mode: lax
           files:
@@ -59,8 +49,6 @@ linters:
           list-mode: lax
           files:
             - "**/engine/internal/protocolos/agent/**"
-            - "**/engine/internal/protocolos/agentrunner/**"
-            - "**/engine/internal/protocolos/claude/**"
             - "**/engine/internal/protocolos/comment/**"
             - "**/engine/internal/protocolos/telemetry/**"
             - "**/engine/internal/protocolos/brain/**"
@@ -71,7 +59,9 @@ linters:
               desc: los protocolos no hablan con herramientas externas
             - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github
               desc: los protocolos no hablan con herramientas externas
-            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx
+            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/gitmanager
+              desc: los protocolos no hablan con herramientas externas
+            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/agentsandbox
               desc: los protocolos no hablan con herramientas externas
             - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/managers
               desc: los protocolos no importan managers
@@ -83,7 +73,9 @@ linters:
           deny:
             - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/primitivas/proc
               desc: los protocolos no lanzan órdenes
-            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx
+            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/gitmanager
+              desc: los protocolos no hablan con herramientas externas
+            - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/agentsandbox
               desc: los protocolos no hablan con herramientas externas
             - pkg: github.com/logongas/agent-kit/software-factory/engine/internal/managers
               desc: los protocolos no importan managers
@@ -168,7 +160,7 @@ linters:
           - forbidigo
       # Interfaces de borde: tope 25. golangci-lint v2 no deja ajustar un linter
       # por ruta, así que el tope se emula excluyendo los avisos de 11 a 25 métodos en estos ficheros.
-      - path: ^engine/internal/(integraciones/(git/git|github/github|sbx/sbx)|managers/sandboxes/sandboxes|protocolos/comment/comment)\.go$
+      - path: ^engine/internal/(integraciones/github/github|protocolos/comment/comment)\.go$
         linters:
           - interfacebloat
         text: "methods: (1[1-9]|2[0-5])$"

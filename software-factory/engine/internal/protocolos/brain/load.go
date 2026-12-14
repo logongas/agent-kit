@@ -50,7 +50,7 @@ type agentEntry struct {
 }
 
 // Load lee brain.json de fsys y comprueba que el Brain se puede usar: sus fases, sus cinco tipos de
-// agente, que sus skills existen y que tiene plantilla/Dockerfile. El error dice qué falla.
+// agente y que sus skills existen. El error dice qué falla.
 func Load(fsys fs.FS) (Brain, error) {
 	b, err := load(fsys)
 	if err != nil {
@@ -95,9 +95,6 @@ func load(fsys fs.FS) (*brain, error) {
 	}
 	if err := b.checkSkills(); err != nil {
 		return nil, err
-	}
-	if _, err := fs.Stat(fsys, "plantilla/Dockerfile"); err != nil {
-		return nil, fmt.Errorf("falta plantilla/Dockerfile: %w", err)
 	}
 	return b, nil
 }
@@ -177,6 +174,8 @@ func (b *brain) checkSkills() error {
 }
 
 func (b *brain) Name() string { return b.name }
+
+func (b *brain) FS() fs.FS { return b.fsys }
 
 func (b *brain) Phases() []string { return slices.Clone(b.phases) }
 

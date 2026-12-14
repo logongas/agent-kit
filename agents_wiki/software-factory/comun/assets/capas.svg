@@ -4,77 +4,70 @@
 <text x="765" y="58" text-anchor="middle" font-size="14" fill="#555">Cada capa importa de cualquiera de las de debajo (no estricto) y nunca de las de encima. Las flechas son imports de producción: van del que importa al importado. Hacia las primitivas va una por capa, con las que usa.</text>
 <rect x="345" y="74" width="840" height="50" rx="8" fill="#eeeeee" stroke="#888" stroke-width="1.5"/>
 <text x="765" y="94" text-anchor="middle" font-size="14" fill="#333">cmd/software-factory · fuera de las capas: crea y conecta todo, nadie lo importa</text>
-<text x="765" y="113" text-anchor="middle" font-size="12" fill="#555">importa: factory, issues, workspace, sandboxes, infra, git, github, sbx, lock, logging, proc, brain, claude, comment, config</text>
+<text x="765" y="113" text-anchor="middle" font-size="12" fill="#555">importa: factory, issues, workspace, sandboxes, infra, agentsandbox, git, github, lock, logging, proc, brain, comment, config</text>
 <rect x="90" y="150" width="1040" height="142" rx="12" fill="#fde2cf" stroke="#d9772b" stroke-width="2"/>
 <rect x="90" y="362" width="1040" height="142" rx="12" fill="#f3e1f5" stroke="#9b4fa6" stroke-width="2"/>
 <rect x="90" y="574" width="1040" height="142" rx="12" fill="#dcebfa" stroke="#3a78c2" stroke-width="2"/>
 <rect x="90" y="786" width="1040" height="142" rx="12" fill="#fdf3c8" stroke="#c9a227" stroke-width="2"/>
-<path d="M774,282 C774,348 832,362 832,421" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
+<path d="M832,282 C832,348 832,362 832,421" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
 <polygon points="828,420 836,420 832,427" fill="#d9772b" opacity="0.9"/>
-<path d="M643,282 C643,348 684,362 684,421" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
+<path d="M684,282 C684,348 684,362 684,421" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
 <polygon points="680,420 688,420 684,427" fill="#d9772b" opacity="0.9"/>
-<path d="M380,282 C380,348 388,362 388,421" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
+<path d="M388,282 C388,348 388,362 388,421" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
 <polygon points="384,420 392,420 388,427" fill="#d9772b" opacity="0.9"/>
-<path d="M511,282 C511,348 536,362 536,421" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
+<path d="M536,282 C536,348 536,362 536,421" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
 <polygon points="532,420 540,420 536,427" fill="#d9772b" opacity="0.9"/>
+<path d="M758,282 C758,443 758,479 758,633" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
+<polygon points="754,632 762,632 758,639" fill="#d9772b" opacity="0.9"/>
+<path d="M610,282 C610,443 559,479 559,633" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
+<polygon points="555,632 563,632 559,639" fill="#d9772b" opacity="0.9"/>
+<path d="M906,282 C906,443 855,479 855,633" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
+<polygon points="851,632 859,632 855,639" fill="#d9772b" opacity="0.9"/>
+<path d="M462,282 C462,443 462,479 462,633" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
+<polygon points="458,632 466,632 462,639" fill="#d9772b" opacity="0.9"/>
 <path d="M314,282 C314,443 314,479 314,633" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
 <polygon points="310,632 318,632 314,639" fill="#d9772b" opacity="0.9"/>
-<path d="M840,282 C840,443 906,479 906,633" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
-<polygon points="902,632 910,632 906,639" fill="#d9772b" opacity="0.9"/>
-<path d="M709,282 C709,443 707,479 707,633" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
-<polygon points="703,632 711,632 707,639" fill="#d9772b" opacity="0.9"/>
-<path d="M906,282 C906,443 1003,479 1003,633" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
-<polygon points="999,632 1007,632 1003,639" fill="#d9772b" opacity="0.9"/>
-<path d="M577,282 C577,443 559,479 559,633" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
-<polygon points="555,632 563,632 559,639" fill="#d9772b" opacity="0.9"/>
-<path d="M446,282 C446,443 462,479 462,633" fill="none" stroke="#d9772b" stroke-width="1.3" opacity="0.7"/>
-<polygon points="458,632 466,632 462,639" fill="#d9772b" opacity="0.9"/>
-<path d="M781,494 C781,655 809,691 809,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
-<polygon points="805,844 813,844 809,851" fill="#9b4fa6" opacity="0.9"/>
-<path d="M832,494 C832,560 809,574 809,633" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
-<polygon points="805,632 813,632 809,639" fill="#9b4fa6" opacity="0.9"/>
-<path d="M883,494 C883,560 1105,574 1105,633" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
-<polygon points="1101,632 1109,632 1105,639" fill="#9b4fa6" opacity="0.9"/>
-<path d="M633,494 C633,655 661,691 661,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
-<polygon points="657,844 665,844 661,851" fill="#9b4fa6" opacity="0.9"/>
-<path d="M684,494 C684,560 758,574 758,633" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
-<polygon points="754,632 762,632 758,639" fill="#9b4fa6" opacity="0.9"/>
-<path d="M735,494 C735,560 1054,574 1054,633" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
-<polygon points="1050,632 1058,632 1054,639" fill="#9b4fa6" opacity="0.9"/>
-<path d="M337,494 C337,655 411,691 411,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
-<polygon points="407,844 415,844 411,851" fill="#9b4fa6" opacity="0.9"/>
-<path d="M439,494 C439,560 661,574 661,633" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<path d="M832,494 C832,655 883,691 883,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="879,844 887,844 883,851" fill="#9b4fa6" opacity="0.9"/>
+<path d="M781,494 C781,560 661,574 661,633" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
 <polygon points="657,632 665,632 661,639" fill="#9b4fa6" opacity="0.9"/>
-<path d="M536,494 C536,655 559,691 559,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
-<polygon points="555,844 563,844 559,851" fill="#9b4fa6" opacity="0.9"/>
-<path d="M587,494 C587,655 707,691 707,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
-<polygon points="703,844 711,844 707,851" fill="#9b4fa6" opacity="0.9"/>
-<path d="M485,494 C485,655 513,691 513,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
-<polygon points="509,844 517,844 513,851" fill="#9b4fa6" opacity="0.9"/>
-<path d="M559,706 C559,772 610,786 610,845" fill="none" stroke="#3a78c2" stroke-width="1.3" opacity="0.7"/>
-<polygon points="606,844 614,844 610,851" fill="#3a78c2" opacity="0.9"/>
-<path d="M661,706 C661,772 758,786 758,845" fill="none" stroke="#3a78c2" stroke-width="1.3" opacity="0.7"/>
-<polygon points="754,844 762,844 758,851" fill="#3a78c2" opacity="0.9"/>
-<line x1="767" y1="461" x2="757" y2="461" stroke="#9b4fa6" stroke-width="1.6"/>
-<polygon points="758,457 758,465 749,461" fill="#9b4fa6"/>
+<path d="M883,494 C883,560 957,574 957,633" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="953,632 961,632 957,639" fill="#9b4fa6" opacity="0.9"/>
+<path d="M701,494 C701,655 735,691 735,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="731,844 739,844 735,851" fill="#9b4fa6" opacity="0.9"/>
+<path d="M633,494 C633,655 587,691 587,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="583,844 591,844 587,851" fill="#9b4fa6" opacity="0.9"/>
+<path d="M667,494 C667,560 610,574 610,633" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="606,632 614,632 610,639" fill="#9b4fa6" opacity="0.9"/>
+<path d="M735,494 C735,560 906,574 906,633" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="902,632 910,632 906,639" fill="#9b4fa6" opacity="0.9"/>
+<path d="M337,494 C337,655 337,691 337,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="333,844 341,844 337,851" fill="#9b4fa6" opacity="0.9"/>
+<path d="M388,494 C388,655 485,691 485,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="481,844 489,844 485,851" fill="#9b4fa6" opacity="0.9"/>
+<path d="M439,494 C439,655 781,691 781,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="777,844 785,844 781,851" fill="#9b4fa6" opacity="0.9"/>
+<path d="M485,494 C485,655 439,691 439,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="435,844 443,844 439,851" fill="#9b4fa6" opacity="0.9"/>
+<path d="M553,494 C553,655 684,691 684,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="680,844 688,844 684,851" fill="#9b4fa6" opacity="0.9"/>
+<path d="M519,494 C519,655 536,691 536,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="532,844 540,844 536,851" fill="#9b4fa6" opacity="0.9"/>
+<path d="M587,494 C587,655 849,691 849,845" fill="none" stroke="#9b4fa6" stroke-width="1.3" opacity="0.7"/>
+<polygon points="845,844 853,844 849,851" fill="#9b4fa6" opacity="0.9"/>
+<path d="M411,706 C411,772 633,786 633,845" fill="none" stroke="#3a78c2" stroke-width="1.3" opacity="0.7"/>
+<polygon points="629,844 637,844 633,851" fill="#3a78c2" opacity="0.9"/>
+<path d="M513,706 C513,772 815,786 815,845" fill="none" stroke="#3a78c2" stroke-width="1.3" opacity="0.7"/>
+<polygon points="811,844 819,844 815,851" fill="#3a78c2" opacity="0.9"/>
 <path d="M832,428 C832,390 536,390 536,421" fill="none" stroke="#9b4fa6" stroke-width="1.6"/>
 <polygon points="532,420 540,420 536,427" fill="#9b4fa6"/>
 <line x1="619" y1="461" x2="609" y2="461" stroke="#9b4fa6" stroke-width="1.6"/>
 <polygon points="610,457 610,465 601,461" fill="#9b4fa6"/>
-<line x1="453" y1="461" x2="463" y2="461" stroke="#9b4fa6" stroke-width="1.6"/>
-<polygon points="462,457 462,465 471,461" fill="#9b4fa6"/>
-<line x1="823" y1="673" x2="833" y2="673" stroke="#3a78c2" stroke-width="1.6"/>
-<polygon points="832,669 832,677 841,673" fill="#3a78c2"/>
-<line x1="989" y1="673" x2="979" y2="673" stroke="#3a78c2" stroke-width="1.6"/>
-<polygon points="980,669 980,677 971,673" fill="#3a78c2"/>
-<line x1="397" y1="673" x2="387" y2="673" stroke="#3a78c2" stroke-width="1.6"/>
-<polygon points="388,669 388,677 379,673" fill="#3a78c2"/>
-<line x1="231" y1="673" x2="241" y2="673" stroke="#3a78c2" stroke-width="1.6"/>
-<polygon points="240,669 240,677 249,673" fill="#3a78c2"/>
+<line x1="675" y1="673" x2="685" y2="673" stroke="#3a78c2" stroke-width="1.6"/>
+<polygon points="684,669 684,677 693,673" fill="#3a78c2"/>
+<line x1="841" y1="673" x2="831" y2="673" stroke="#3a78c2" stroke-width="1.6"/>
+<polygon points="832,669 832,677 823,673" fill="#3a78c2"/>
 <rect x="1290" y="150" width="200" height="778" rx="12" fill="#dff3e0" stroke="#3f9a48" stroke-width="2"/>
-<line x1="1130" y1="433" x2="1281" y2="433" stroke="#9b4fa6" stroke-width="2.2"/>
-<polygon points="1280,428 1280,438 1289,433" fill="#9b4fa6"/>
-<text x="1210" y="425" text-anchor="middle" font-size="13" font-weight="bold" fill="#5b2266">lock</text>
 <line x1="1130" y1="645" x2="1281" y2="645" stroke="#3a78c2" stroke-width="2.2"/>
 <polygon points="1280,640 1280,650 1289,645" fill="#3a78c2"/>
 <text x="1210" y="637" text-anchor="middle" font-size="13" font-weight="bold" fill="#174a85">secret</text>
@@ -83,59 +76,57 @@
 <text x="1210" y="849" text-anchor="middle" font-size="13" font-weight="bold" fill="#6b5400">proc, secret</text>
 <rect x="300" y="216" width="620" height="66" rx="8" fill="#ffffff" stroke="#d9772b" stroke-width="1.5"/>
 <text x="610" y="234" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">factory</text>
-<text x="610" y="249" text-anchor="middle" font-size="10" fill="#555">importa: issues, workspace, sandboxes, infra, agentrunner, agent, brain, comment, config, telemetry</text>
+<text x="610" y="249" text-anchor="middle" font-size="10" fill="#555">importa: issues, workspace, sandboxes, infra, agent, brain, comment, config, telemetry</text>
 <rect x="323" y="428" width="130" height="66" rx="8" fill="#ffffff" stroke="#9b4fa6" stroke-width="1.5"/>
 <text x="388" y="446" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">sandboxes</text>
-<text x="388" y="461" text-anchor="middle" font-size="10" fill="#555">importa: infra, sbx,</text>
-<text x="388" y="473" text-anchor="middle" font-size="10" fill="#555">lock, config</text>
+<text x="388" y="461" text-anchor="middle" font-size="10" fill="#555">importa: agentsandbox,</text>
+<text x="388" y="473" text-anchor="middle" font-size="10" fill="#555">gitmanager, github</text>
 <rect x="471" y="428" width="130" height="66" rx="8" fill="#ffffff" stroke="#9b4fa6" stroke-width="1.5"/>
 <text x="536" y="446" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">infra</text>
-<text x="536" y="461" text-anchor="middle" font-size="10" fill="#555">importa: git, github,</text>
-<text x="536" y="473" text-anchor="middle" font-size="10" fill="#555">sbx</text>
+<text x="536" y="461" text-anchor="middle" font-size="10" fill="#555">importa: agentsandbox,</text>
+<text x="536" y="473" text-anchor="middle" font-size="10" fill="#555">git, gitmanager,</text>
+<text x="536" y="485" text-anchor="middle" font-size="10" fill="#555">github</text>
 <rect x="619" y="428" width="130" height="66" rx="8" fill="#ffffff" stroke="#9b4fa6" stroke-width="1.5"/>
 <text x="684" y="446" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">workspace</text>
 <text x="684" y="461" text-anchor="middle" font-size="10" fill="#555">importa: infra, git,</text>
-<text x="684" y="473" text-anchor="middle" font-size="10" fill="#555">brain, comment</text>
+<text x="684" y="473" text-anchor="middle" font-size="10" fill="#555">gitmanager, brain,</text>
+<text x="684" y="485" text-anchor="middle" font-size="10" fill="#555">comment</text>
 <rect x="767" y="428" width="130" height="66" rx="8" fill="#ffffff" stroke="#9b4fa6" stroke-width="1.5"/>
 <text x="832" y="446" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">issues</text>
-<text x="832" y="461" text-anchor="middle" font-size="10" fill="#555">importa: workspace,</text>
-<text x="832" y="473" text-anchor="middle" font-size="10" fill="#555">infra, github, brain,</text>
-<text x="832" y="485" text-anchor="middle" font-size="10" fill="#555">comment</text>
-<rect x="101" y="640" width="130" height="66" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
-<text x="166" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">claude</text>
-<text x="166" y="673" text-anchor="middle" font-size="10" fill="#555">importa: agentrunner</text>
+<text x="832" y="461" text-anchor="middle" font-size="10" fill="#555">importa: infra,</text>
+<text x="832" y="473" text-anchor="middle" font-size="10" fill="#555">github, brain, comment</text>
 <rect x="249" y="640" width="130" height="66" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
-<text x="314" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">agentrunner</text>
+<text x="314" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">telemetry</text>
 <text x="314" y="673" text-anchor="middle" font-size="10" fill="#555">no importa nada</text>
 <rect x="397" y="640" width="130" height="66" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
-<text x="462" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">telemetry</text>
-<text x="462" y="673" text-anchor="middle" font-size="10" fill="#555">importa: agentrunner</text>
+<text x="462" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">config</text>
+<text x="462" y="673" text-anchor="middle" font-size="10" fill="#555">importa: git, github,</text>
+<text x="462" y="685" text-anchor="middle" font-size="10" fill="#555">secret</text>
 <rect x="545" y="640" width="130" height="66" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
-<text x="610" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">config</text>
-<text x="610" y="673" text-anchor="middle" font-size="10" fill="#555">importa: git, github,</text>
-<text x="610" y="685" text-anchor="middle" font-size="10" fill="#555">secret</text>
+<text x="610" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">brain</text>
+<text x="610" y="673" text-anchor="middle" font-size="10" fill="#555">importa: agent</text>
 <rect x="693" y="640" width="130" height="66" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
-<text x="758" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">brain</text>
-<text x="758" y="673" text-anchor="middle" font-size="10" fill="#555">importa: agent</text>
+<text x="758" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">agent</text>
+<text x="758" y="673" text-anchor="middle" font-size="10" fill="#555">no importa nada</text>
 <rect x="841" y="640" width="130" height="66" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
-<text x="906" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">agent</text>
-<text x="906" y="673" text-anchor="middle" font-size="10" fill="#555">no importa nada</text>
-<rect x="989" y="640" width="130" height="66" rx="8" fill="#ffffff" stroke="#3a78c2" stroke-width="1.5"/>
-<text x="1054" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">comment</text>
-<text x="1054" y="673" text-anchor="middle" font-size="10" fill="#555">importa: agent</text>
-<rect x="397" y="852" width="130" height="66" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
-<text x="462" y="870" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">sbx</text>
-<text x="462" y="885" text-anchor="middle" font-size="10" fill="#555">importa: proc</text>
-<rect x="545" y="852" width="130" height="66" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
-<text x="610" y="870" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">git</text>
-<text x="610" y="885" text-anchor="middle" font-size="10" fill="#555">importa: proc, secret</text>
-<rect x="693" y="852" width="130" height="66" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
-<text x="758" y="870" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">github</text>
-<text x="758" y="885" text-anchor="middle" font-size="10" fill="#555">importa: secret</text>
+<text x="906" y="658" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">comment</text>
+<text x="906" y="673" text-anchor="middle" font-size="10" fill="#555">importa: agent</text>
+<rect x="323" y="852" width="130" height="66" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
+<text x="388" y="870" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">agentsandbox</text>
+<text x="388" y="885" text-anchor="middle" font-size="10" fill="#555">importa: proc</text>
+<rect x="471" y="852" width="130" height="66" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
+<text x="536" y="870" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">gitmanager</text>
+<text x="536" y="885" text-anchor="middle" font-size="10" fill="#555">importa: proc, secret</text>
+<rect x="619" y="852" width="130" height="66" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
+<text x="684" y="870" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">git</text>
+<text x="684" y="885" text-anchor="middle" font-size="10" fill="#555">importa: proc, secret</text>
+<rect x="767" y="852" width="130" height="66" rx="8" fill="#ffffff" stroke="#c9a227" stroke-width="1.5"/>
+<text x="832" y="870" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">github</text>
+<text x="832" y="885" text-anchor="middle" font-size="10" fill="#555">importa: proc, secret</text>
 <rect x="1306" y="300" width="168" height="66" rx="8" fill="#ffffff" stroke="#3f9a48" stroke-width="1.5"/>
 <text x="1390" y="318" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">lock</text>
 <text x="1390" y="333" text-anchor="middle" font-size="10" fill="#555">cerrojos de la máquina</text>
-<text x="1390" y="345" text-anchor="middle" font-size="10" fill="#555">la usa: Managers, cmd</text>
+<text x="1390" y="345" text-anchor="middle" font-size="10" fill="#555">la usa: cmd</text>
 <rect x="1306" y="440" width="168" height="66" rx="8" fill="#ffffff" stroke="#3f9a48" stroke-width="1.5"/>
 <text x="1390" y="458" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">proc</text>
 <text x="1390" y="473" text-anchor="middle" font-size="10" fill="#555">lanzar órdenes del host</text>
@@ -152,7 +143,7 @@
 <text x="106" y="174" font-size="16" font-weight="bold" fill="#8a3f0a" stroke="#fde2cf" stroke-width="4" paint-order="stroke">Capa 5 · SoftwareFactory</text>
 <text x="106" y="194" font-size="13" fill="#444" stroke="#fde2cf" stroke-width="4" paint-order="stroke">factory/ · la propia SF: bucle, vuelta, fases, respuesta, cierre, fallos y tope</text>
 <text x="106" y="386" font-size="16" font-weight="bold" fill="#5b2266" stroke="#f3e1f5" stroke-width="4" paint-order="stroke">Capa 4 · Managers</text>
-<text x="106" y="406" font-size="13" fill="#444" stroke="#f3e1f5" stroke-width="4" paint-order="stroke">managers/ · dan a la SF el issue, el clon y los sandboxes en términos de la fábrica</text>
+<text x="106" y="406" font-size="13" fill="#444" stroke="#f3e1f5" stroke-width="4" paint-order="stroke">managers/ · dan a la SF el issue, el clon y las VM de los agentes en términos de la fábrica</text>
 <text x="106" y="598" font-size="16" font-weight="bold" fill="#174a85" stroke="#dcebfa" stroke-width="4" paint-order="stroke">Capa 3 · Protocolos</text>
 <text x="106" y="618" font-size="13" fill="#444" stroke="#dcebfa" stroke-width="4" paint-order="stroke">protocolos/ · formatos y contratos de la SF, sin I/O externo</text>
 <text x="106" y="810" font-size="16" font-weight="bold" fill="#6b5400" stroke="#fdf3c8" stroke-width="4" paint-order="stroke">Capa 2 · Integraciones</text>
@@ -166,5 +157,5 @@
 <polygon points="42,908 54,908 48,918" fill="#444"/>
 <text transform="translate(34,539) rotate(-90)" text-anchor="middle" font-size="13" fill="#555">importa de las capas de debajo</text>
 <rect x="385" y="942" width="760" height="28" rx="8" fill="#eeeeee" stroke="#888" stroke-width="1.5"/>
-<text x="765" y="961" text-anchor="middle" font-size="13" fill="#333">fakes · fuera de las capas: solo los importan los *_test.go (importan github, sbx, proc, comment, config, sandboxes)</text>
+<text x="765" y="961" text-anchor="middle" font-size="13" fill="#333">fakes · fuera de las capas: solo los importan los *_test.go (importan agentsandbox, github, proc, comment, sandboxes)</text>
 </svg>

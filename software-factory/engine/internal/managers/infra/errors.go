@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/agentsandbox"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/git"
 	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
-	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/sbx"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/gitmanager"
 )
 
 // ErrWouldWait es lo que devuelve la factoría con --run-once cuando tendría que esperar, envuelto
@@ -15,8 +17,8 @@ import (
 var ErrWouldWait = errors.New("con --run-once no se espera")
 
 // ErrQuota es la cuota de Claude agotada: la vuelta acaba con su línea
-// final cuota y Run espera antes de la siguiente.
-var ErrQuota = errors.New("cuota de Claude agotada")
+// final cuota y Run espera antes de la siguiente. Es el mismo error que agentsandbox.ErrQuota.
+var ErrQuota = agentsandbox.ErrQuota
 
 // Failure es el fallo de una vuelta en un issue: lo que es culpa del issue
 // y no de la máquina. Cuenta para fallos_max y no se reintenta en la vuelta.
@@ -38,7 +40,7 @@ func AsFailure(err error) error {
 }
 
 // StartupError es un error de Start que no está en la lista de la infraestructura (un
-// *github.PermanentError de la etiqueta, la plantilla del Brain, el cerrojo de la plantilla...) pero
+// *github.PermanentError de la etiqueta, los skills del Brain que no se pueden escribir...) pero
 // espera como ella: al arrancar no hay issue al que culpar, y solo paran checkFatal y el git local
 // del clon.
 type StartupError struct{ Err error }
@@ -60,9 +62,9 @@ const (
 )
 
 // Classify dice de qué clase es err. La infraestructura es una lista cerrada: lo que no está en
-// ella es del issue. Un plazo vencido de una petición a GitHub también cumple
-// context.DeadlineExceeded, pero lleva github.ErrUnavailable y es infraestructura: si es la parada
-// lo decide quien tiene el ctx, mirando ctx.Err().
+// ella es del issue. Los errores de la parada no llevan ninguna marca de la lista: el adaptador de
+// GitHub da entonces el ctx.Err(), y el límite vencido de una orden es github.ErrUnavailable, sin
+// context.DeadlineExceeded.
 func Classify(err error) Class {
 	switch {
 	case errors.Is(err, ErrWouldWait), errors.Is(err, ErrQuota):
@@ -72,9 +74,10 @@ func Classify(err error) Class {
 		errors.As(err, new(*github.BoardGoneError)), // boardOp de managers/issues ya ha rehecho el tablero una vez
 		errors.As(err, new(*git.RemoteError)),
 		errors.Is(err, git.ErrLimit),
-		// Con el issue elegido, quien usa el sandbox ha preguntado antes a Exists (boxErr): si sbx
-		// responde, ya es un *Failure.
-		errors.Is(err, sbx.ErrUnavailable),
+		// Los demás errores de git-manager, también el push rechazado, son del issue.
+		errors.Is(err, gitmanager.ErrUnavailable),
+		// También el proyecto ocupado y la VM parada desde fuera.
+		errors.Is(err, agentsandbox.ErrUnavailable),
 		errors.As(err, new(*StartupError)):
 		return ClassInfra
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
@@ -83,14 +86,14 @@ func Classify(err error) Class {
 	return ClassIssue
 }
 
-// unrepeatable da el *Failure de un error de GitHub que repetir no arregla, envuelto con la
-// operación what para el log. Los demás errores salen tal cual.
+// unrepeatable da el *Failure de un error de GitHub o de git-manager que repetir no arregla, envuelto con
+// la operación what para el log. Los demás errores salen tal cual.
 func unrepeatable(what string, err error) error {
 	if e, ok := errors.AsType[*github.PermanentError](err); ok {
 		return fmt.Errorf("%s: %w", what, &Failure{Reason: e.Error()})
 	}
-	if e, ok := errors.AsType[*git.PushRefusedError](err); ok {
-		return fmt.Errorf("%s: %w", what, &Failure{Reason: "push rechazado por GitHub: " + e.Msg})
+	if e, ok := errors.AsType[*gitmanager.PushRefusedError](err); ok {
+		return fmt.Errorf("%s: %w", what, &Failure{Reason: "push rechazado por GitHub: " + strings.Join(e.Lines, "\n")})
 	}
 	return err
 }

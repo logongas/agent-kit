@@ -3,22 +3,21 @@ package sandboxes
 import (
 	"fmt"
 
-	"golang.org/x/sys/unix"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/agentsandbox"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/github"
+	"github.com/logongas/agent-kit/software-factory/engine/internal/integraciones/gitmanager"
 )
 
-// KVM es el dispositivo que sbx necesita poder leer y escribir.
-const KVM = "/dev/kvm"
-
-// CheckMachine comprueba que la máquina sirve para los sandboxes: que kvm (KVM) se puede leer y
-// escribir y que sbx, docker y git están instalados, que lo mira con lookPath (proc.Runner.LookPath).
-// Devuelve el primer error, que para el Engine: no es de ningún issue.
-func CheckMachine(kvm string, lookPath func(name string) (string, error)) error {
-	if err := unix.Access(kvm, unix.R_OK|unix.W_OK); err != nil {
-		return fmt.Errorf("sbx necesita leer y escribir %s: %w", kvm, err)
-	}
-	for _, name := range []string{"sbx", "docker", "git"} {
+// CheckMachine comprueba, con lookPath (proc.Runner.LookPath), que están instaladas las órdenes que
+// la factoría lanza: git, gh (de la que tiran las de GitHub) y las del kit. Devuelve el primer
+// error, que para el Engine: no es de ningún issue. Lo que además necesita agent-sandbox (sbx,
+// docker, KVM, el login...) lo comprueba CheckSetup.
+func CheckMachine(lookPath func(name string) (string, error)) error {
+	for _, name := range []string{
+		"git", "gh", github.IssueCommand, github.KanbanCommand, gitmanager.Command, agentsandbox.Command,
+	} {
 		if _, err := lookPath(name); err != nil {
-			return fmt.Errorf("%s no está instalado: %w", name, err)
+			return fmt.Errorf("%s no está instalado: lanza agent-kit-install.sh: %w", name, err)
 		}
 	}
 	return nil

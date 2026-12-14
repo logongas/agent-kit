@@ -1,4 +1,4 @@
-# Release del Engine: solo Linux x86-64, porque la fábrica depende de KVM, sbx y docker.
+# Release del Engine: solo Linux x86-64, porque la fábrica depende de agent-sandbox.
 # Se lanza desde .github/workflows/release.yml al subir una etiqueta vX.Y.Z.
 version: 2
 

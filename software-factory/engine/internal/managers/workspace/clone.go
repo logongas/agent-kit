@@ -16,8 +16,7 @@ import (
 // cloneFix es el arreglo del clon roto: se vacía la carpeta del clon y
 // se vuelve a clonar en ella. Dura todo Start: hay un solo arreglo por arranque.
 type cloneFix struct {
-	// cause es por qué no se podía usar el clon. Si no es nil tras Prepare, ha habido arreglo y
-	// Start borra los sandboxes de la factoría.
+	// cause es por qué no se podía usar el clon. Si no es nil tras Prepare, ha habido arreglo.
 	cause error
 	// pending dice que falta vaciar y clonar: sigue así mientras una espera corte el reclonado, para
 	// que el intento siguiente no se encuentre la carpeta a medio llenar.
@@ -53,17 +52,18 @@ func classifyClone(err error, stopping bool) cloneClass {
 	}
 }
 
-// Prepare prepara el clon como comprobación de waitFor, con author como autor de sus commits: se
+// Prepare deja el clon listo, con author como autor de los commits: lo clona en la rama de
+// desarrollo si no lo hay, comprueba su origin y lo trae. Es una comprobación de waitFor: se
 // espera mientras devOnGitHub, que dice si la rama de desarrollo está en GitHub, dé error, y con
 // Retry mientras git no llegue a GitHub. Un clon roto se vacía y se vuelve a clonar, una vez por
 // Start; lo que falle después es fatal. Los errores de devOnGitHub se devuelven tal cual.
 func (m *Manager) Prepare(ctx context.Context, author git.Author, devOnGitHub func(context.Context) error) error {
-	m.author = author
+	m.open(author)
 	if err := devOnGitHub(ctx); err != nil {
 		return err
 	}
 	for {
-		err := m.retry(ctx, "preparar el clon "+m.cfg.Dir, m.syncClone)
+		err := m.retry(ctx, "preparar el clon "+m.cloneDir(), m.syncClone)
 		switch classifyClone(err, ctx.Err() != nil) {
 		case cloneReady:
 			return nil
@@ -75,79 +75,98 @@ func (m *Manager) Prepare(ctx context.Context, author git.Author, devOnGitHub fu
 			return err
 		}
 		if m.fix.cause != nil {
-			return fmt.Errorf("el clon del Engine en %s no se puede usar ni tras volver a clonarlo: %w (antes: %w)", m.cfg.Dir, err, m.fix.cause)
+			return fmt.Errorf("el clon del Engine en %s no se puede usar ni tras volver a clonarlo: %w (antes: %w)", m.cloneDir(), err, m.fix.cause)
 		}
-		m.log.Warn("el clon del Engine no se puede usar: se vacía y se vuelve a clonar", "clon", m.cfg.Dir, "err", err)
+		m.log.Warn("el clon del Engine no se puede usar: se vacía y se vuelve a clonar", "clon", m.cloneDir(), "err", err)
 		m.fix = cloneFix{cause: err, pending: true}
 	}
 }
 
 // FixCause es por qué no se podía usar el clon si Prepare lo ha arreglado, o nil si no ha hecho
-// falta arreglo: entonces los sandboxes de la factoría no son del clon de antes.
+// falta arreglo.
 func (m *Manager) FixCause() error {
 	return m.fix.cause
 }
 
 // syncClone abre el clon de la carpeta de trabajo y lo trae de GitHub o, si no hay o está pendiente
-// el arreglo, clona con la rama de desarrollo como única rama local, y después deshace lo que dejó a
-// medias una caída.
+// el arreglo, clona con la rama de desarrollo como única rama local.
 func (m *Manager) syncClone(ctx context.Context) error {
 	if m.fix.pending {
 		if err := m.emptyClone(); err != nil {
 			return err
 		}
-		repo, err := m.clone(ctx)
-		if err != nil {
+		if err := m.cloneRepo(ctx); err != nil {
 			return err
 		}
-		m.setRepo(repo)
 		m.fix.pending = false
 	} else if err := m.openClone(ctx); err != nil {
 		return err
 	}
 	origin := "origin/" + m.cfg.DevBranch
-	if _, err := m.repo.RevParse(ctx, origin); err != nil {
+	if _, err := m.clone.RevParse(ctx, origin); err != nil {
 		return fmt.Errorf("%s no está en el clon ya traído: %w", origin, err)
 	}
-	return m.CleanClone(ctx)
+	return nil
 }
 
-// openClone abre el clon que hay y lo trae de GitHub o, si no hay, clona. Un enlace a un clon sano
-// se usa como el clon.
+// openClone trae de GitHub el clon que hay o, si no hay, clona. Un enlace a un clon sano se usa
+// como el clon.
 func (m *Manager) openClone(ctx context.Context) error {
-	dir := m.cfg.Dir
-	_, err := os.Stat(dir)
+	_, err := os.Stat(m.cloneDir())
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		m.log.Info("clonando el repositorio", "rama", m.cfg.DevBranch)
-		var repo git.Repo
-		repo, err = m.clone(ctx)
-		m.setRepo(repo)
-		return err
+		return m.cloneRepo(ctx)
 	case err != nil:
-		return fmt.Errorf("mirar el clon del Engine en %s: %w", dir, err)
+		return fmt.Errorf("mirar el clon del Engine en %s: %w", m.cloneDir(), err)
 	}
-	m.setRepo(git.Open(m.run, dir, m.cfg.DevBranch, m.cfg.Token, m.author))
 	if err := m.checkOrigin(ctx); err != nil {
 		return err
 	}
-	return m.repo.Fetch(ctx, "origin")
+	return m.clone.Fetch(ctx)
 }
 
-// clone clona en la carpeta del clon, que crea solo para la persona: git la crearía con la umask.
-// Si ya existe, es la que acaba de vaciar el arreglo y se queda como está, igual que la raíz, logs e
-// issues cuando ya existen.
-func (m *Manager) clone(ctx context.Context) (git.Repo, error) {
-	if err := os.Mkdir(m.cfg.Dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, fmt.Errorf("preparar la carpeta del clon: %w", err)
+// cloneRepo clona en la carpeta del clon, que crea solo para la persona: git la crearía con la
+// umask. Si ya existe, es la que acaba de vaciar el arreglo y se queda como está, igual que la raíz,
+// logs e issues cuando ya existen.
+func (m *Manager) cloneRepo(ctx context.Context) error {
+	if err := m.removeOrphanWorktrees(); err != nil {
+		return &fatalError{fmt.Errorf("borrar los worktrees de un clon que ya no está: %w", err)}
 	}
-	return git.Clone(ctx, m.run, m.cfg.URL, m.cfg.Dir, m.cfg.DevBranch, m.cfg.Token, m.author)
+	if err := os.Mkdir(m.cloneDir(), 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("preparar la carpeta del clon: %w", err)
+	}
+	return m.clone.Clone(ctx, m.cfg.URL, m.cfg.DevBranch)
+}
+
+// removeOrphanWorktrees borra las carpetas de los worktrees de un clon anterior: el nuevo no las
+// conoce, y start no crea un worktree en una carpeta que ya tiene algo.
+func (m *Manager) removeOrphanWorktrees() error {
+	entries, err := os.ReadDir(m.cfg.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		branch, ok := strings.CutPrefix(e.Name(), cloneName+worktreeMark)
+		if !ok || issueNumber(branch) == 0 || !e.IsDir() {
+			continue
+		}
+		dir := filepath.Join(m.cfg.Dir, e.Name())
+		m.log.Warn("se borra un worktree de un clon que ya no está", "worktree", dir)
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkOrigin comprueba que el clon es del repositorio de la factoría: una carpeta de trabajo de
 // otro repositorio no se arregla volviendo a clonar, porque sus issues/ también son de ese otro.
 func (m *Manager) checkOrigin(ctx context.Context) error {
-	u, err := m.repo.OriginURL(ctx)
+	u, err := m.clone.OriginURL(ctx)
 	if err != nil {
 		return err
 	}
@@ -168,7 +187,7 @@ func sameURL(a, b string) bool {
 // emptyClone vacía la carpeta del clon para el arreglo. Un enlace o un fichero en su sitio no se
 // toca: es fatal, como no poder vaciarla.
 func (m *Manager) emptyClone() error {
-	clone := m.cfg.Dir
+	clone := m.cloneDir()
 	info, err := os.Lstat(clone)
 	switch {
 	case err == nil && !info.IsDir():
@@ -195,46 +214,6 @@ func emptyDir(dir string) error {
 		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-// CleanClone deja el clon en la rama de desarrollo igual que origin/<rama>, sin cambios ni merges a
-// medias: con un solo Engine por repositorio, lo que haya es de una caída o de una vuelta que se ha
-// cortado (abandon). Un merge a medias es de HEAD separado y se deshace antes de volver a la rama;
-// un squash sin subir se deshace con el reset. Si no se puede volver a la rama, el reset falla y su
-// error lleva el de la vuelta.
-func (m *Manager) CleanClone(ctx context.Context) error {
-	if m.repo.MergeInProgress() {
-		m.log.Warn("se deshace un merge a medias en el clon")
-		if err := m.repo.MergeAbort(ctx); err != nil {
-			return err
-		}
-	}
-	onDev, err := m.repo.OnDev(ctx)
-	if err != nil {
-		return err
-	}
-	var switchErr error
-	if !onDev {
-		m.log.Warn("el clon no estaba en la rama de desarrollo: se vuelve a ella", "rama", m.cfg.DevBranch)
-		switchErr = m.repo.SwitchDev(ctx)
-	}
-	origin := "origin/" + m.cfg.DevBranch
-	if switchErr == nil {
-		pushed, err := m.repo.IsAncestor(ctx, "HEAD", origin)
-		if err != nil {
-			return err
-		}
-		if !pushed {
-			m.log.Warn("se tiran los commits de la rama de desarrollo del clon que no están en "+origin+" (un squash sin subir)", "rama", m.cfg.DevBranch)
-		}
-	}
-	if err := m.repo.ResetHard(ctx, origin); err != nil {
-		if switchErr != nil {
-			return fmt.Errorf("%w (antes no se pudo volver a la rama de desarrollo: %w)", err, switchErr)
-		}
-		return err
 	}
 	return nil
 }

@@ -1,17 +1,17 @@
 ---
 name: do-factory-siguiente-fase
 model: sonnet
-description: Decide en qué fase de la fábrica está un issue, leyendo sin ejecutar código. Lo lanza la fábrica como agente decidir-fase al principio de cada vuelta, con la entrada en ~/factory/entrada.json; termina con la fase, el motivo y las dudas abiertas como salida estructurada.
-argument-hint: "~/factory/entrada.json"
+description: Decide en qué fase de la fábrica está un issue, leyendo sin ejecutar código. Lo lanza la fábrica como agente decidir-fase al principio de cada vuelta, con la ruta de la entrada como argumento; termina con la fase, el motivo y las dudas abiertas como salida estructurada.
+argument-hint: "<ruta de entrada.json>"
 disable-model-invocation: true
 ---
 
-# /do-factory-siguiente-fase ~/factory/entrada.json
+# /do-factory-siguiente-fase $ARGUMENTS
 
 Decide en qué fase está el issue **ahora**. Es la pieza central de la fábrica: el skill de fase hace una unidad de trabajo y termina, y aquí se decide qué toca después. No hay orden fijo: el issue puede repetir fase, saltarse fases o volver a una anterior.
 
-- Es el agente `decidir-fase` del contrato de los skills de la fábrica (`~/.claude/skills/do-factory-comun/contrato.md`): se lanza en la raíz del clon del proyecto, en la rama del issue (`rama_issue` de la entrada), ya al día.
-- Todo lo que sabes del issue está en la entrada, `~/factory/entrada.json`. De ella usas:
+- Es el agente `decidir-fase` del contrato de los skills de la fábrica (`~/.claude/skills/do-factory-comun/contrato.md`): se lanza en la raíz del proyecto (el worktree del issue), en la rama del issue (`rama_issue` de la entrada), ya al día.
+- Todo lo que sabes del issue está en la entrada, el fichero `$ARGUMENTS`. De ella usas:
   - `issue`: su número, título y cuerpo;
   - `comentarios`: los de la fábrica, del más antiguo al más reciente;
   - `estado`: la columna en la que está ahora el issue (`Pendiente`, una fase, `Humano`);
@@ -23,7 +23,7 @@ Decide en qué fase está el issue **ahora**. Es la pieza central de la fábrica
 
 - **Solo lees.** No compilas, no pasas tests, no modificas código ni planes. Lo que se ha ejecutado lo sabes por los informes de vuelta, que dicen qué orden se lanzó y qué salió. La única excepción es el caso Humano (ver abajo).
 - **No preguntas nada**: corres sin nadie delante.
-- **Del issue, solo lo que trae la entrada**: `issue.titulo`, `issue.cuerpo` y `comentarios`. No intentes leerlo de otra forma: el sandbox no llega a GitHub. Los comentarios son solo los de la fábrica: los de la persona no llegan, y lo que ella cambie en la rama se ve en sus commits (ver abajo).
+- **Del issue, solo lo que trae la entrada**: `issue.titulo`, `issue.cuerpo` y `comentarios`. No intentes leerlo de otra forma, tampoco por la red: no tienes token ni credenciales de GitHub. Los comentarios son solo los de la fábrica: los de la persona no llegan, y lo que ella cambie en la rama se ve en sus commits (ver abajo).
 
 ## Qué leer
 
@@ -48,7 +48,7 @@ En este orden. La primera que se cumple decide:
 7. **Fases sin terminar.** La primera fase de `fases`, en su orden, cuya «Terminada cuando» no se cumpla, mirando su «Cuándo toca». Un test que no compila es de Depurando, no de Implementando.
 8. **Todo terminado** → **Terminado**, pero solo después de la comprobación de abajo.
 
-Los commits de la persona empiezan por `[Humano]`: `[Humano] Dudas resueltas: ...` (con ellos, una duda resuelta ya no cuenta) y `[Humano] Revisión: ...` (la persona revisó un issue terminado y pide que se siga: lo que pide está en `cambios-plan.md` o `notas.md`). Los commits sin prefijo de fase también pueden ser de la persona, hechos al revisar: cuentan como código que nadie ha compilado ni probado todavía. Lo mismo un **merge de la rama de desarrollo** (`Merge branch '<rama>' into issue-N`, que hace la fábrica, `[Fusionando] ...`, o un merge de la persona que trae `<rama>`) que trae código de otros issues: después de él toca **Depurando**, aunque todo lo demás esté terminado. Un comentario `### Verificación` que diga que la red de seguridad falla también es de Depurando, con la salida que trae.
+Los commits de la persona empiezan por `[Humano]`: `[Humano] Dudas resueltas: ...` (con ellos, una duda resuelta ya no cuenta) y `[Humano] Revisión: ...` (la persona revisó un issue terminado y pide que se siga: lo que pide está en `cambios-plan.md` o `notas.md`). Los commits sin prefijo de fase también pueden ser de la persona, hechos al revisar: cuentan como código que nadie ha compilado ni probado todavía. Lo mismo un **merge de la rama de desarrollo** (`Merge remote-tracking branch 'origin/<rama>' into issue_N_slug`, el que hace la fábrica, también cuando el conflicto lo ha resuelto `do-factory-fusionar`, o un merge de la persona que trae `<rama>`) que trae código de otros issues: después de él toca **Depurando**, aunque todo lo demás esté terminado. Un comentario `### Verificación` que diga que la red de seguridad falla también es de Depurando, con la salida que trae.
 
 ### Antes de devolver Terminado
 
@@ -57,7 +57,7 @@ Fusionar es lo único irreversible del bucle. Antes de devolver Terminado:
 1. Escribe una línea por fase de `fases` con «terminada» y la evidencia: qué informe (fecha y fase) o qué commit lo demuestra, y qué orden se lanzó con qué resultado. Si para alguna fase no hay evidencia, no está terminada.
 2. Lanza un subagente refutador (`Agent`, `model: "sonnet"`) que no haya visto tu razonamiento más que lo necesario: dale la carpeta, el número del issue, tus líneas de evidencia y este encargo:
 
-   > «Tu único trabajo es encontrar por qué este issue NO está terminado. Lee el cuerpo del issue y los comentarios de la fábrica en `~/factory/entrada.json` (`issue.cuerpo` y `comentarios`; no leas el issue de otra forma), sus planes, `progreso.md`, el `git log` y el código. Busca: tareas o criterios de aceptación sin hacer o sin test, informes que no cuadran con los commits, órdenes que no se ejecutaron después del último cambio de código, dudas o cambios de plan abiertos. No modifiques nada. Devuelve cada motivo con su prueba (fichero y línea, commit o comentario), o `NADA QUE OBJETAR` y por qué se sostiene.»
+   > «Tu único trabajo es encontrar por qué este issue NO está terminado. Lee el cuerpo del issue y los comentarios de la fábrica en `$ARGUMENTS` (`issue.cuerpo` y `comentarios`; no leas el issue de otra forma), sus planes, `progreso.md`, el `git log` y el código. Busca: tareas o criterios de aceptación sin hacer o sin test, informes que no cuadran con los commits, órdenes que no se ejecutaron después del último cambio de código, dudas o cambios de plan abiertos. No modifiques nada. Devuelve cada motivo con su prueba (fichero y línea, commit o comentario), o `NADA QUE OBJETAR` y por qué se sostiene.»
 3. Si encuentra algo que se sostiene, no es Terminado: decide con ese hecho como si fuera uno más.
 
 ## El caso Humano
@@ -81,7 +81,7 @@ Con **Humano**, por cualquiera de los tres puntos, la salida lleva en `dudas` to
 
 ## Qué devuelves
 
-La salida estructurada del esquema `~/factory/esquemas/decidir-fase.v1.json` (ver `contrato.md`, «Al terminar, siempre»):
+La salida estructurada del esquema `esquemas/decidir-fase.v1.json` de la carpeta de la entrada (ver `contrato.md`, «Al terminar, siempre»):
 
 - `version`: `1`.
 - `fase`: exactamente una de `fases`, `Humano`, `Terminado` o `Error`.

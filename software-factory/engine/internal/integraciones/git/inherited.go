@@ -10,10 +10,12 @@ import (
 // lanzado desde un gancho de git o un rebase -x las hereda, y con GIT_DIR puesta todas las
 // órdenes irían a ese repositorio y no al clon. Vaciarlas en el entorno de cada orden no sirve
 // (con GIT_DIR= vacía, git la toma como el repositorio y falla), así que hay que quitarlas, y una
-// vez para todo el proceso: también las heredan las órdenes que no lanza Repo (sbx, las pruebas).
+// vez para todo el proceso: también las heredan las órdenes que no lanza este paquete (git-manager,
+// agent-sandbox, las pruebas).
 //
 // Es solo para el arranque, antes de lanzar nada y de que haya goroutines: la llaman main y el
-// TestMain de los paquetes que prueban con git real. Repo se niega a lanzar git si siguen puestas.
+// TestMain de los paquetes que prueban con git real. Este paquete se niega a lanzar git si siguen
+// puestas.
 func ClearInheritedRepo() ([]string, error) {
 	var cleared []string
 	for _, name := range inheritedRepoVars() {

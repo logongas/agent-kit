@@ -8,8 +8,8 @@ la entrada, `<planes>/N-slug/`).
 
 ## La entrada
 
-`~/factory/entrada.json`. Qué es cada campo y para qué tipo de agente, en
-[contrato.md](contrato.md), «La entrada». Un ejemplo de `respuestas-dudas`:
+`entrada.json`, el fichero que llega como argumento del skill. Qué es cada campo y para qué tipo de
+agente, en [contrato.md](contrato.md), «La entrada». Un ejemplo de `respuestas-dudas`:
 
 ```json
 {
@@ -27,13 +27,13 @@ la entrada, `<planes>/N-slug/`).
   ],
   "carpeta_issue": "agents_plans/23-anade-un-titulo-a-la-pagina-principal-y-que-sea-en-rojo",
   "rama": "developer",
-  "rama_issue": "issue-23",
+  "rama_issue": "issue_23_anade_un_titulo_a_la_pagina_principal_y_que_sea_en_rojo",
   "wiki": "agents_wiki",
   "planes": "agents_plans",
   "persona": "dueña",
   "ronda": {
     "tipo": "dudas",
-    "sha": "<SHA completo de issue-23 al abrir la ronda>",
+    "sha": "<SHA completo de la rama del issue al abrir la ronda>",
     "url": "https://github.com/dueña/repo/issues/23#issuecomment-1",
     "texto": "### Dudas: falta tu respuesta\n@dueña, ...",
     "posteriores": [
@@ -113,7 +113,7 @@ revisado-contra: 3f2a9c1e...
 - `revisado-contra`: el SHA completo de `git log -1 --format=%H -- <carpeta>/<source>` cuando se
   escribió o se repasó el plan. Repasar un plan siempre lo actualiza, aunque no cambie nada más.
 - **Planes desfasados**: los que tienen un `revisado-contra` distinto del último commit de su
-  source. Los dice el script del skill `do-factory-planes-desfasados`, desde la raíz del clon:
+  source. Los dice el script del skill `do-factory-planes-desfasados`, desde la raíz del proyecto:
 
   ```
   bash ~/.claude/skills/do-factory-planes-desfasados/planes-desfasados.sh <carpeta>
@@ -235,7 +235,8 @@ Una sesión puede dejar **uno o varios commits**, todos en la rama del issue, co
 [<Fase>] <unidad de trabajo>: <resumen en una línea>
 ```
 
-Además de las fases, `[Fusionando]` (traer la rama de desarrollo, `do-factory-fusionar`) y
+Además de las fases, están `[Fusionando]` (lo que la fábrica guarda aparte de una sesión de
+`do-factory-fusionar`, que no hace commits: el merge resuelto lleva el mensaje de merge de git) y
 `[Humano]` (lo que viene de la persona: las dudas que abre `do-factory-siguiente-fase` y las
 respuestas que apuntan `do-factory-dudas` y `do-factory-cerrar`).
 
@@ -249,12 +250,13 @@ Ejemplos: `[Planeando] spec.md: criterios de aceptación del esqueleto`,
 - Los cambios que una fase deja sin commit acaban en un commit aparte, `[<Fase>] restos sin commit`,
   para que `do-factory-siguiente-fase` lo note. Si una sesión de fase acaba bien sin ningún commit,
   la fábrica hace uno vacío, `[<Fase>] sin commits`.
-- Un commit sin prefijo en la rama del issue es de la persona.
+- Un commit sin prefijo en la rama del issue es de la persona, salvo los merges de la rama de
+  desarrollo, que también los hace la fábrica.
 
 ## Los campos del informe
 
 Cada skill de fase termina con los campos de su **informe de vuelta** como salida estructurada
-(esquema en `~/factory/esquemas/fase.v1.json`; `fusionar` los lleva en su campo `informe`):
+(esquema en `esquemas/fase.v1.json`, junto a la entrada; `fusionar` los lleva en su campo `informe`):
 
 | Campo | Qué lleva |
 | --- | --- |
@@ -318,8 +320,8 @@ En `ronda`:
   que la persona escribe con la cuenta de la fábrica. Las respuestas «Otra» van aquí, una línea
   `D-nn: ...` por duda.
 
-La salida es `resultado` y `comentario` (esquema en `~/factory/esquemas/respuestas-dudas.v1.json` y
-`respuestas-cerrar.v1.json`):
+La salida es `resultado` y `comentario` (esquema en `esquemas/respuestas-dudas.v1.json` y
+`esquemas/respuestas-cerrar.v1.json`, junto a la entrada):
 
 - `Pendiente`: las respuestas están apuntadas (o la persona pide que la fábrica siga) y el issue
   vuelve al bucle. El `comentario` dice qué se ha apuntado.

@@ -79,7 +79,7 @@ func writeConfig(t *testing.T, brain string, mode os.FileMode) (file, dir string
 	dir = filepath.Join(root, "factoria")
 	file = filepath.Join(root, "factoria.json")
 	data := fmt.Sprintf(`{"repositorio": "duena/repo", "token": %q, "brain": %q, "rama": "develop",
-		"wiki": "agents_wiki", "planes": "agents_plans", "red": [], "carpeta_trabajo": %q}`, testToken, brain, dir)
+		"wiki": "agents_wiki", "planes": "agents_plans", "carpeta_trabajo": %q}`, testToken, brain, dir)
 	if err := os.WriteFile(file, []byte(data), mode); err != nil {
 		t.Fatal(err)
 	}
@@ -124,13 +124,13 @@ func readLog(t *testing.T, dir string) string {
 	return string(data)
 }
 
-// Hasta el Brain, el montaje no habla con fuera: un Brain inválido para el Engine antes de GitHub y
-// sbx.
+// Hasta el Brain, el montaje no habla con fuera: un Brain inválido para el Engine antes de lanzar
+// ninguna orden.
 func TestEngineStopsOnAnInvalidBrain(t *testing.T) {
 	for _, tc := range []struct {
 		name, brain, dir, want string
 	}{
-		{"local sin plantilla/Dockerfile", "java-angular", brainWithout(t, "plantilla/Dockerfile"), "falta plantilla/Dockerfile"},
+		{"local sin un skill", "java-angular", brainWithout(t, "skills/do-factory-fusionar/SKILL.md"), "do-factory-fusionar del agente fusionar"},
 		{"embebido que no existe", "no-existe", "", "brain.json"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

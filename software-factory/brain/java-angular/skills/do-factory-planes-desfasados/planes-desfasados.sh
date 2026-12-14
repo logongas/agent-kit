@@ -11,7 +11,7 @@
 #   desfasado   tareas.md (source spec.md: revisado-contra 3f2a9c1, último commit 8b11d04)
 # y al final "desfasados: N".
 #
-# Se lanza desde la raíz del clon, dentro del sandbox. Solo usa bash, git, awk y
+# Se lanza desde la raíz del proyecto, dentro del sandbox. Solo usa bash, git, awk y
 # grep.
 #
 # Códigos de salida: 0 bien (aunque haya desfasados), 2 uso incorrecto o falta la carpeta.
@@ -89,7 +89,7 @@ ayuda() {
     '' \
     'Dice qué planes de la carpeta de un issue están desfasados: los que tienen un' \
     'revisado-contra distinto del último commit de su source. Una línea por plan con' \
-    'source y, al final, "desfasados: N". Se lanza desde la raíz del clon.'
+    'source y, al final, "desfasados: N". Se lanza desde la raíz del proyecto.'
 }
 
 # Todo en una línea: bash lee el script mientras lo ejecuta; así ya ha leído
