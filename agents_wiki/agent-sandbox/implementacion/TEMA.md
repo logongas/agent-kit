@@ -70,7 +70,7 @@ Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo m
     └── template/Dockerfile  la plantilla de la VM
 ```
 
-Fuera de la carpeta, el instalador del kit (`/bin/lib/agent-kit-install.py`) enlaza `agent-sandbox.sh` en
+Fuera de la carpeta, el instalador del kit (`/lib/agent-kit-install.py`) enlaza `agent-sandbox.sh` en
 `~/.local/bin` ([el instalador](instalador.md)).
 
 `agent-sandbox.sh` busca `python3` o `python` con versión 3.10 o posterior (si no, sale con 5), pone

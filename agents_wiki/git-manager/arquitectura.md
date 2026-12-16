@@ -24,7 +24,7 @@ propio, en [glosario.md](glosario.md). Las opciones y los campos de cada salida 
 [README](/git-manager/README.md) y en `git-manager.sh SUBCOMANDO --help`.
 
 El instalador del kit la enlaza siempre en `~/.local/bin` (`instalar_git_manager` en
-`/bin/lib/agent-kit-install.py`), sin opción ni entrada en `agents.config.json`, y en Windows solo el enlace para
+`/lib/agent-kit-install.py`), sin opción ni entrada en `agents.config.json`, y en Windows solo el enlace para
 Git Bash ([ADR-06](ADR.md)). El instalador no comprueba los requisitos: la orden sale con 5 si falta bash 4 o git
 2.38 (por `git merge-tree --write-tree`).
 

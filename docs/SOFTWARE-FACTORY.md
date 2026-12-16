@@ -70,7 +70,7 @@ gh --version                    # 2.40 o posterior
 
 ```bash
 git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
-~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh --solo-global --con-factory
+~/Documentos/desarrollo/agent-kit/agent-kit-install.sh --solo-global --con-factory
 ```
 
 Baja el programa de la fábrica y deja en `~/.local/bin` las órdenes `software-factory`, `agent-sandbox.sh`, `git-manager.sh`, `github-issue.sh` y `github-kanban.sh`. Si avisa de algo que falta, se arregla y se vuelve a lanzar. **Abre una terminal nueva** para tenerlas en el `PATH`.

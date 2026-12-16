@@ -10,7 +10,7 @@ Una vez por máquina:
 
 ```bash
 git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
-ln -s ~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh ~/bin/agent-kit-install.sh
+ln -s ~/Documentos/desarrollo/agent-kit/agent-kit-install.sh ~/bin/agent-kit-install.sh
 agent-kit-install.sh --solo-global
 ```
 

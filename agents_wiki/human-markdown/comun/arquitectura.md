@@ -78,7 +78,7 @@ skill no salen de los comandos:
 - **Las peticiones.** Al recibir una petición cambia solo lo afectado de `spec.md` y ejecuta `build`;
   no marca nada como revisado, porque eso solo lo hace la persona.
 
-El skill vive en el kit, en `skills/global/`, y el instalador del kit (`bin/lib/agent-kit-install.py`) lo enlaza en
+El skill vive en el kit, en `skills/global/`, y el instalador del kit (`lib/agent-kit-install.py`) lo enlaza en
 `~/.claude/skills` como los demás globales. Llama al CLI con la orden `human-markdown.sh`, no por una
 ruta, así que funciona desde cualquier carpeta de trabajo y en cualquier ordenador (ver
 [Cómo se instala y se compila](#cómo-se-instala-y-se-compila)).
@@ -98,7 +98,7 @@ descarga nada (ADR-01 de [comun/ADR.md](ADR.md)).
   en el mismo commit. En las demás ramas no hace nada. No se lanza en un `git pull` ni en un
   `git rebase`: si después de uno `lib/app/` se queda atrás, se lanza `lib/compilar-app` a mano y se
   commitea.
-- **Instalación.** El instalador del kit (`bin/lib/agent-kit-install.py`) solo instala human-markdown si se
+- **Instalación.** El instalador del kit (`lib/agent-kit-install.py`) solo instala human-markdown si se
   lanza con `--con-human-markdown`: enlaza en `~/.local/bin` el lanzador
   [`human-markdown.sh`](/human-markdown/human-markdown.sh), pone el hook `pre-commit` en el kit y
   avisa si falta `node` 20 o `herdr`. Una vez instalado (su lanzador en `~/.local/bin` apunta al kit)
@@ -122,7 +122,7 @@ descarga nada (ADR-01 de [comun/ADR.md](ADR.md)).
   que es el que se usa desde PowerShell y `cmd`, y el enlace `human-markdown.sh` al lanzador del kit,
   para Git Bash. Ese `.cmd` solo llama al
   [`human-markdown.cmd`](/human-markdown/human-markdown.cmd) del kit, que comprueba que hay `node` y
-  lanza `lib\app\back\dist\cli.js`; lo escribe `bin/lib/agent-kit-install.py` y se rehace si cambia.
+  lanza `lib\app\back\dist\cli.js`; lo escribe `lib/agent-kit-install.py` y se rehace si cambia.
   En Windows `start` lanza el servidor sin
   ventana de consola y el back reintenta el renombrado de la
   [escritura atómica](../back/glosario.md) (ver [Comandos](../back/cli.md) y

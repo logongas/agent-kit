@@ -13,10 +13,10 @@ Descarga el kit y ejecuta el instalador:
 ```bash
 git clone https://github.com/logongas/agent-kit.git
 cd agent-kit
-./bin/agent-kit-install.sh
+./agent-kit-install.sh
 ```
 
-`agent-kit-install.sh` solo busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `bin/lib/agent-kit-install.py` con los mismos argumentos; en Windows lo hace `agent-kit-install.cmd`.
+`agent-kit-install.sh` solo busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `lib/agent-kit-install.py` con los mismos argumentos; en Windows lo hace `agent-kit-install.cmd`.
 
 La primera vez que se ejecuta, el instalador:
 
@@ -49,7 +49,7 @@ Todo el kit funciona en Windows menos la Software Factory y agent-sandbox (si la
 - **Instalar** (una vez por máquina):
 
   ```powershell
-  <kit>\bin\agent-kit-install.cmd --solo-global
+  <kit>\agent-kit-install.cmd --solo-global
   ```
 
   Antes de hacer nada, el instalador comprueba que se pueden crear enlaces simbólicos y que el kit tiene `core.symlinks=true` (y que sus enlaces son enlaces); si no, te explica cómo arreglarlo y para. Solo avisa si falta `core.longpaths`.
@@ -160,10 +160,10 @@ skills/
 └── nestjs/
 agents/
 └── global/     → enlazados en ~/.claude/agents (todos los proyectos)
+agent-kit-install.sh    → lanzador en Linux y Git Bash: busca python y lanza el instalador
+agent-kit-install.cmd   → lanzador en Windows (cmd y PowerShell)
+lib/agent-kit-install.py → el instalador (Python 3.8+, sin dependencias)
 bin/
-├── agent-kit-install.sh    → lanzador en Linux y Git Bash: busca python y lanza el instalador
-├── agent-kit-install.cmd   → lanzador en Windows (cmd y PowerShell)
-├── lib/agent-kit-install.py    → el instalador (Python 3.8+, sin dependencias)
 └── tests/test_agent_kit_install.py → tests del instalador (python3 -m unittest discover -s bin/tests)
 software-factory/   → la Software Factory (ver software-factory/README.md)
 human-markdown/     → la app del skill global k-human-markdown y su comando human-markdown.sh (ver human-markdown/README.md)

@@ -12,10 +12,10 @@ skills/
 └── nestjs/
 agents/
 └── global/     → enlazados en ~/.claude/agents (todos los proyectos)
+agent-kit-install.sh    → lanzador en Linux y Git Bash: busca python y lanza el instalador
+agent-kit-install.cmd   → lanzador en Windows (cmd y PowerShell)
+lib/agent-kit-install.py → el instalador (Python 3.8+, sin dependencias)
 bin/
-├── agent-kit-install.sh    → lanzador en Linux y Git Bash: busca python y lanza el instalador
-├── agent-kit-install.cmd   → lanzador en Windows (cmd y PowerShell)
-├── lib/agent-kit-install.py    → el instalador (Python 3.8+, sin dependencias)
 └── tests/test_agent_kit_install.py → tests del instalador (python3 -m unittest discover -s bin/tests)
 software-factory/   → la Software Factory (ver software-factory/README.md)
 human-markdown/     → la app del skill global k-human-markdown y su comando human-markdown.sh (ver human-markdown/README.md)
@@ -49,7 +49,7 @@ OpenCode lee `~/.claude/skills` y `.claude/skills`, así que no hay que configur
 
 ```bash
 git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
-ln -s ~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh ~/bin/agent-kit-install.sh
+ln -s ~/Documentos/desarrollo/agent-kit/agent-kit-install.sh ~/bin/agent-kit-install.sh
 agent-kit-install.sh --solo-global
 ```
 
@@ -71,7 +71,7 @@ Todo el kit funciona en Windows menos la Software Factory y agent-sandbox.
 - **Instalar** (una vez por máquina):
 
   ```powershell
-  <kit>\bin\agent-kit-install.cmd --solo-global
+  <kit>\agent-kit-install.cmd --solo-global
   ```
 
   Antes de hacer nada, el instalador comprueba que se pueden crear enlaces simbólicos y que el kit tiene `core.symlinks=true` (y que sus enlaces son enlaces); si no, explica cómo arreglarlo y para. Solo avisa si falta `core.longpaths`.
@@ -94,7 +94,7 @@ agent-kit-install.sh --con-human-markdown          # instala también human-mark
 agent-kit-install.sh --con-agent-sandbox           # instala también agent-sandbox (solo Linux x86_64)
 ```
 
-`agent-kit-install.sh` solo busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `bin/lib/agent-kit-install.py` con los mismos argumentos; en Windows lo hace `agent-kit-install.cmd`.
+`agent-kit-install.sh` solo busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `lib/agent-kit-install.py` con los mismos argumentos; en Windows lo hace `agent-kit-install.cmd`.
 
 Los grupos se eligen en un menú de texto, igual en todos los sistemas: una lista numerada con los grupos marcados (`N) [x] grupo — 3 skills, 1 agente`). Se escriben los números de los que se quieren, separados por espacios; Intro deja los marcados como están y `-` no deja ninguno. Los grupos salen marcados según el `agents.config.json` del proyecto (clave `"logongas/agent-kit"`, ver abajo); los enlaces ya hechos no cuentan, así que un proyecto sin la clave sale todo desmarcado. Sin terminal no pregunta: con `--grupos` instala esos; sin `--grupos` instala exactamente los del config. Si el proyecto no tiene `agents.config.json`, sin terminal y sin `--grupos` no toca lo enlazado y avisa. `--solo-global` no lee ni escribe el config.
 
@@ -154,8 +154,8 @@ La wiki es una carpeta normal de Markdown que empieza solo con un `index.md` con
 
 ## Decisiones
 
-- **El instalador es Python.** `bin/lib/agent-kit-install.py` es Python 3.8+ sin dependencias, lanzado por `bin/agent-kit-install.sh` (Linux y Git Bash) y `bin/agent-kit-install.cmd` (Windows, en cmd y en PowerShell), para tener un solo código en Linux y Windows. El `.sh` conserva su nombre y su sitio para que sigan valiendo los enlaces, el hook `post-merge` y la documentación. Se descartó un `.ps1` gemelo (dos instaladores que mantener iguales) y adaptar el bash a Git Bash (Python no depende de coreutils). También se descartó lanzarlo con un `.ps1`: PowerShell no ejecuta scripts por defecto sin `-ExecutionPolicy Bypass`, y desde cmd un `.ps1` no se lanza por su nombre, así que obligaba a tener además un `.cmd`.
-- **En cada herramienta, la raíz solo dice qué se lanza: la implementación va en `lib/`.** En la raíz de `bin/`, `agent-progress/`, `github/`, `git-manager/`, `agent-sandbox/` y `human-markdown/` solo están:
+- **El instalador es Python.** `lib/agent-kit-install.py` es Python 3.8+ sin dependencias, lanzado por `agent-kit-install.sh` (Linux y Git Bash) y `agent-kit-install.cmd` (Windows, en cmd y en PowerShell), para tener un solo código en Linux y Windows. Los lanzadores están en la raíz del kit, el código del instalador en `lib/` y sus tests en `bin/tests/` (el único `bin/` que queda: solo lleva los tests); el `.sh` conserva su nombre para que sigan valiendo los enlaces y la documentación. Al mover los lanzadores de `bin/` a la raíz, el instalador rehace los enlaces rotos y el hook `post-merge` que apuntaban a `bin/`: tras el `git pull` hay que lanzar una vez `<kit>/agent-kit-install.sh --solo-global` en cada máquina. Se descartó un `.ps1` gemelo (dos instaladores que mantener iguales) y adaptar el bash a Git Bash (Python no depende de coreutils). También se descartó lanzarlo con un `.ps1`: PowerShell no ejecuta scripts por defecto sin `-ExecutionPolicy Bypass`, y desde cmd un `.ps1` no se lanza por su nombre, así que obligaba a tener además un `.cmd`.
+- **En cada herramienta, la raíz solo dice qué se lanza: la implementación va en `lib/`.** En la raíz del kit (el instalador) y en las de `agent-progress/`, `github/`, `git-manager/`, `agent-sandbox/` y `human-markdown/` solo están:
   - el comando, uno por sistema: bash para Linux y Git Bash, y `.cmd` para Windows si la herramienta funciona en Windows;
   - `README.md` y `AGENTS.md`;
   - `tests/` y `example/`.

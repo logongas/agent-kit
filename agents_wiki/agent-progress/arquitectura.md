@@ -149,7 +149,7 @@ No hay un `.ps1`: el `.cmd` vale en cmd y en PowerShell y la lógica está en Py
 ### Rich y el venv
 
 Rich es la única dependencia que no trae Python ([ADR-03](ADR.md)). La prepara el instalador
-(`/bin/lib/agent-kit-install.py`, sección «agent-progress»), que **siempre**, en cada ejecución, también con
+(`/lib/agent-kit-install.py`, sección «agent-progress»), que **siempre**, en cada ejecución, también con
 `--solo-global`, sin terminal y desde el hook `post-merge` del kit ([ADR-04](ADR.md)), hace `instalar_agent_progress`:
 
 1. Enlaza `~/.local/bin/agent-progress.sh` a `agent-progress/agent-progress.sh` (`enlazar_lanzador`: un fichero

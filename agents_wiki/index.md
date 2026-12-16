@@ -1,8 +1,8 @@
 # Wiki de agent-kit
 
 Skills y herramientas para los agentes de IA (Claude Code y OpenCode): `skills/` con los skills por
-grupos (`global/`, `java/`, `angular/`…), `agents/` con los agentes, `bin/` con el instalador (sus lanzadores
-`agent-kit-install.sh` y `agent-kit-install.cmd`, el código en Python en `bin/lib/` y sus tests en `bin/tests/`, que se
+grupos (`global/`, `java/`, `angular/`…), `agents/` con los agentes, el instalador (sus lanzadores
+`agent-kit-install.sh` y `agent-kit-install.cmd` en la raíz, el código en Python en `lib/` y sus tests en `bin/tests/`, que se
 lanzan con `python3 -m unittest discover -s bin/tests`), `software-factory/` con la Software
 Factory en Go, `human-markdown/` con human-markdown, la app del skill global `k-human-markdown`,
 `agent-sandbox/` con agent-sandbox, que lanza un prompt a Claude Code o a OpenCode en una VM aislada de sbx (en Python),

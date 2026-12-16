@@ -24,9 +24,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-INSTALADOR = Path(__file__).resolve().parent.parent / "lib" / "agent-kit-install.py"
+INSTALADOR = Path(__file__).resolve().parent.parent.parent / "lib" / "agent-kit-install.py"
 REAL_HOME = Path(os.path.expanduser("~"))
-REAL_KIT = INSTALADOR.parents[2]
+REAL_KIT = INSTALADOR.parents[1]
 
 # Lo que hay en el HOME real y en el kit real antes de los tests, para comprobar al final
 # que no se ha tocado (setUpModule / tearDownModule).
@@ -97,8 +97,8 @@ class Base(unittest.TestCase):
 
     def crear_kit(self, kit):
         kit.mkdir()
-        (kit / "bin" / "lib").mkdir(parents=True)
-        shutil.copyfile(str(INSTALADOR), str(kit / "bin" / "lib" / "agent-kit-install.py"))
+        (kit / "lib").mkdir(parents=True)
+        shutil.copyfile(str(INSTALADOR), str(kit / "lib" / "agent-kit-install.py"))
         for grupo in ("global", "java", "angular"):
             for n in (1, 2):
                 escribir(kit / "skills" / grupo / ("s-%s-%d" % (grupo, n)) / "SKILL.md", "# skill\n")
@@ -129,7 +129,7 @@ class Base(unittest.TestCase):
         """Lanza el instalador del kit falso con subprocess, sin terminal."""
         kit = kit or self.kit
         return subprocess.run(
-            [sys.executable, str(kit / "bin" / "lib" / "agent-kit-install.py")] + list(args),
+            [sys.executable, str(kit / "lib" / "agent-kit-install.py")] + list(args),
             cwd=str(cwd or self.proj),
             env=self.entorno(**env),
             stdin=subprocess.DEVNULL,
@@ -142,7 +142,7 @@ class Base(unittest.TestCase):
         """Importa el instalador del kit falso como módulo."""
         kit = kit or self.kit
         spec = importlib.util.spec_from_file_location(
-            "agent_kit_install_%d" % id(self), str(kit / "bin" / "lib" / "agent-kit-install.py")
+            "agent_kit_install_%d" % id(self), str(kit / "lib" / "agent-kit-install.py")
         )
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -268,8 +268,8 @@ class GlobalesTest(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         hook = self.kit / ".git" / "hooks" / "post-merge"
         self.assertTrue(es_ejecutable(hook))
-        self.assertIn('"%s/bin/agent-kit-install.sh" --solo-global' % self.kit, hook.read_text())
-        self.assertEnlace(self.home / ".local" / "bin" / "agent-kit-install.sh", self.kit / "bin" / "agent-kit-install.sh")
+        self.assertIn('"%s/agent-kit-install.sh" --solo-global' % self.kit, hook.read_text())
+        self.assertEnlace(self.home / ".local" / "bin" / "agent-kit-install.sh", self.kit / "agent-kit-install.sh")
         bashrc = (self.home / ".bashrc").read_text()
         self.assertIn("# mi bashrc", bashrc)
         self.assertEqual(bashrc.count('export PATH="$HOME/.local/bin:$PATH"'), 1)
@@ -281,6 +281,23 @@ class GlobalesTest(Base):
         hook = escribir(self.kit / ".git" / "hooks" / "post-merge", "#!/bin/sh\necho mio\n", True)
         self.lanzar("--solo-global")
         self.assertEqual(hook.read_text(), "#!/bin/sh\necho mio\n")
+
+    def test_rehace_el_hook_post_merge_con_el_lanzador_en_bin(self):
+        hook = escribir(
+            self.kit / ".git" / "hooks" / "post-merge",
+            '#!/bin/sh\nexec "%s/bin/agent-kit-install.sh" --solo-global\n' % self.kit, True)
+        r = self.lanzar("--solo-global")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(hook.read_text(), '#!/bin/sh\nexec "%s/agent-kit-install.sh" --solo-global\n' % self.kit)
+        self.assertTrue(es_ejecutable(hook))
+
+    def test_rehace_el_enlace_colgante_al_lanzador_en_bin(self):
+        bin_dir = self.home / ".local" / "bin"
+        bin_dir.mkdir(parents=True)
+        os.symlink(str(self.kit / "bin" / "agent-kit-install.sh"), str(bin_dir / "agent-kit-install.sh"))  # ya no existe
+        r = self.lanzar("--solo-global")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEnlace(bin_dir / "agent-kit-install.sh", self.kit / "agent-kit-install.sh")
 
     def test_opcion_desconocida_da_error(self):
         r = self.lanzar("--no-existe")
@@ -1783,13 +1800,13 @@ class WindowsTest(ComandoAgentProgress, Base):
 
     def test_cmd_del_instalador_con_crlf_y_la_ruta_del_kit(self):
         self.ok(["--solo-global"])
-        esperado = '@echo off\r\n"%s" %%*\r\n' % self.ruta_cmd(self.kit, "bin", "agent-kit-install.cmd")
+        esperado = '@echo off\r\n"%s" %%*\r\n' % self.ruta_cmd(self.kit, "agent-kit-install.cmd")
         datos = self.leer_cmd("agent-kit-install.cmd")
         self.assertEqual(datos, esperado.encode("utf-8"))
         self.assertNotIn(b"\n", datos.replace(b"\r\n", b""))  # ningún LF suelto
-        self.assertIn(b"\\bin\\agent-kit-install.cmd", datos)
+        self.assertIn(b"\\agent-kit-install.cmd", datos)
         # Y el enlace para Git Bash, como en Linux
-        self.assertEqual(os.readlink(str(self.bin / "agent-kit-install.sh")), str(self.kit / "bin" / "agent-kit-install.sh"))
+        self.assertEqual(os.readlink(str(self.bin / "agent-kit-install.sh")), str(self.kit / "agent-kit-install.sh"))
 
     def test_cmd_de_human_markdown_con_crlf_llama_al_del_kit(self):
         self.ok(["--solo-global", "--con-human-markdown"])
@@ -1810,7 +1827,7 @@ class WindowsTest(ComandoAgentProgress, Base):
         self.preparar_kit(kit)
         self.ok(["--solo-global"], mod=self.cargar(kit))
         datos = self.leer_cmd("agent-kit-install.cmd").decode("utf-8")
-        self.assertIn(self.ruta_cmd(kit, "bin", "agent-kit-install.cmd").replace("%", "%%"), datos)
+        self.assertIn(self.ruta_cmd(kit, "agent-kit-install.cmd").replace("%", "%%"), datos)
         self.assertNotIn("kit%1", datos)
 
     def test_un_cmd_con_otro_contenido_se_rehace_y_el_igual_no_se_toca(self):
@@ -1832,7 +1849,7 @@ class WindowsTest(ComandoAgentProgress, Base):
             b'"C:\\viejo\\bin\\agent-kit-install.ps1" %*\r\n'
         )
         out, err = self.ok(["--solo-global"])
-        esperado = '@echo off\r\n"%s" %%*\r\n' % self.ruta_cmd(self.kit, "bin", "agent-kit-install.cmd")
+        esperado = '@echo off\r\n"%s" %%*\r\n' % self.ruta_cmd(self.kit, "agent-kit-install.cmd")
         self.assertEqual(cmd.read_bytes(), esperado.encode("utf-8"))
         self.assertIn("~ agent-kit-install.cmd", out)
         self.assertNotIn("agent-kit-install.cmd existe", err)
@@ -2187,7 +2204,7 @@ class WindowsTest(ComandoAgentProgress, Base):
     def test_los_hooks_se_escriben_con_lf_y_la_ruta_del_kit_con_barras(self):
         self.ok(["--solo-global", "--con-human-markdown"])
         post_merge = self.hook_pm.read_bytes()
-        self.assertEqual(post_merge, b'#!/bin/sh\nexec "%s/bin/agent-kit-install.sh" --solo-global\n' % str(self.kit).encode())
+        self.assertEqual(post_merge, b'#!/bin/sh\nexec "%s/agent-kit-install.sh" --solo-global\n' % str(self.kit).encode())
         pre_commit = self.hook_pc.read_bytes()
         self.assertIn(b"human-markdown/lib/pre-commit", pre_commit)
         for datos in (post_merge, pre_commit):

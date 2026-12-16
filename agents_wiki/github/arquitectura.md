@@ -23,7 +23,7 @@ Las palabras con un sentido propio (columna, issue status, kanban, tarjeta) est�
 
 En la raíz de la carpeta están solo lo que se lanza, el `README.md` y `tests/`; lo demás va en `lib/`. El
 instalador del kit enlaza siempre las dos órdenes en `~/.local/bin` (`instalar_github` y `ORDENES_GITHUB` en
-`/bin/lib/agent-kit-install.py`), sin opción ni entrada en `agents.config.json`, y en Windows sin `.cmd`, solo
+`/lib/agent-kit-install.py`), sin opción ni entrada en `agents.config.json`, y en Windows sin `.cmd`, solo
 los enlaces para Git Bash ([ADR-06](ADR.md)). Si falta `gh` en el `PATH`, avisa y las enlaza igual. Los skills
 `do-git-*` usan `gh issue` y `gh label` con la sesión de `gh auth login`, no estas órdenes. El `README.md` es el
 uso para quien las llama: no repite lo que dicen las ayudas de las órdenes y remite a esta wiki para saber cómo

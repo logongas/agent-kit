@@ -81,7 +81,7 @@ El instalador del kit, `agent-kit-install.sh`, instala la Software Factory con `
 
 ```bash
 git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
-~/Documentos/desarrollo/agent-kit/bin/agent-kit-install.sh --solo-global --con-factory
+~/Documentos/desarrollo/agent-kit/agent-kit-install.sh --solo-global --con-factory
 ```
 
 - Una vez instalada, se actualiza cada vez que se lanza el instalador, sin volver a pasar

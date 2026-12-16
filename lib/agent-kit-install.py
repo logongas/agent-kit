@@ -67,7 +67,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-KIT = Path(__file__).resolve().parents[2]  # <kit>/bin/lib/agent-kit-install.py
+KIT = Path(__file__).resolve().parents[1]  # <kit>/lib/agent-kit-install.py
 TIPOS = ("skills", "agents")  # carpeta del kit = carpeta dentro de .claude
 MARCA_INI = "# >>> agent-kit (lo gestiona agent-kit-install.sh, no editar) >>>"
 MARCA_FIN = "# <<< agent-kit <<<"
@@ -78,7 +78,8 @@ LANZADOR_AGENT_SANDBOX = "agent-sandbox.sh"  # nombre de su comando en ~/.local/
 LANZADOR_HUMAN_MARKDOWN = "human-markdown.sh"  # nombre de su comando en ~/.local/bin
 LANZADORES_ANTIGUOS_HUMAN_MARKDOWN = ("human-markdown",)  # los nombres que tuvo antes
 
-HOOK_POST_MERGE = '#!/bin/sh\nexec "%s/bin/agent-kit-install.sh" --solo-global\n'
+HOOK_POST_MERGE = '#!/bin/sh\nexec "%s/agent-kit-install.sh" --solo-global\n'
+RUTA_ANTIGUA_POST_MERGE = "/bin/agent-kit-install.sh"  # donde estaba el lanzador antes
 RUTA_PRE_COMMIT = "human-markdown/lib/pre-commit"  # el script que llama el hook pre-commit
 RUTA_ANTIGUA_PRE_COMMIT = "human-markdown/bin/pre-commit"  # donde estaba antes
 HOOK_PRE_COMMIT = (
@@ -813,7 +814,7 @@ def codificacion_cmd():
 def cmd_instalador():
     return [
         "@echo off",
-        '"%s" %%*' % ruta_cmd("bin", "agent-kit-install.cmd"),
+        '"%s" %%*' % ruta_cmd("agent-kit-install.cmd"),
     ]
 
 
@@ -941,9 +942,9 @@ def instalar_comando_propio_windows():
     """En %USERPROFILE%\\.local\\bin: el enlace agent-kit-install.sh (para Git Bash), agent-kit-install.cmd
     (para PowerShell y cmd), y esa carpeta en el Path del usuario."""
     bin_dir = home() / ".local" / "bin"
-    enlazar_lanzador("agent-kit-install.sh", KIT / "bin" / "agent-kit-install.sh", "")
-    # La primera marca es la del .cmd de instalaciones anteriores, para rehacerlo
-    marcas = ["agent-kit-install.ps1", "bin\\agent-kit-install.cmd"]
+    enlazar_lanzador("agent-kit-install.sh", KIT / "agent-kit-install.sh", "")
+    # Las marcas valen también para el .cmd de instalaciones anteriores (el .ps1 y el de bin\\), para rehacerlo
+    marcas = ["agent-kit-install.ps1", "agent-kit-install.cmd"]
     escribir_cmd(bin_dir / "agent-kit-install.cmd", cmd_instalador(), marcas)
     anadir_al_path_windows(bin_dir)
 
@@ -955,10 +956,24 @@ def instalar_hook_post_merge():
     """Tras cada git pull del kit se vuelven a sincronizar los globales."""
     hooks = KIT / ".git" / "hooks"
     hook = hooks / "post-merge"
-    if hooks.is_dir() and not os.path.lexists(str(hook)):
-        escribir_texto(hook, HOOK_POST_MERGE % KIT.as_posix())  # con /: es un script de sh, también en Windows
+    if not hooks.is_dir():
+        return
+    texto = HOOK_POST_MERGE % KIT.as_posix()  # con /: es un script de sh, también en Windows
+    if os.path.lexists(str(hook)):
+        try:
+            actual = hook.read_text()
+        except (OSError, UnicodeDecodeError):
+            return
+        # Solo se rehace el del kit con el lanzador en su sitio antiguo (bin/): si no, se respeta
+        if actual != HOOK_POST_MERGE.replace("/agent-kit-install.sh", RUTA_ANTIGUA_POST_MERGE) % KIT.as_posix():
+            return
+        escribir_texto(hook, texto)
         hacer_ejecutable(hook)
-        info("  (instalado el hook post-merge del kit: git pull resincroniza los globales)")
+        info("  ~ hook post-merge del kit (el instalador ya no está en bin/)")
+        return
+    escribir_texto(hook, texto)
+    hacer_ejecutable(hook)
+    info("  (instalado el hook post-merge del kit: git pull resincroniza los globales)")
 
 
 def instalar_comando_propio():
@@ -966,7 +981,7 @@ def instalar_comando_propio():
     if es_windows():
         instalar_comando_propio_windows()
         return
-    ruta_script = KIT / "bin" / "agent-kit-install.sh"
+    ruta_script = KIT / "agent-kit-install.sh"
     en_path = shutil.which("agent-kit-install.sh")
     if en_path and norm(en_path) == norm(ruta_script):
         return
