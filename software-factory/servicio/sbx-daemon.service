@@ -1,5 +1,5 @@
 # Daemon de Docker Sandboxes (sbx) como servicio del usuario de la factoría.
-# Se copia a ~/.config/systemd/user/ (ver /SOFTWARE-FACTORY.md).
+# Se copia a ~/.config/systemd/user/ (ver /docs/SOFTWARE-FACTORY.md).
 
 [Unit]
 Description=Daemon de Docker Sandboxes (sbx)

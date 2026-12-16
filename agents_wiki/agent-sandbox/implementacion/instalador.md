@@ -6,8 +6,8 @@ description: Cómo instala agent-kit-install.py agent-sandbox (--con-agent-sandb
 
 El instalador del kit (`/bin/lib/agent-kit-install.py`, lanzado por `agent-kit-install.sh`) instala agent-sandbox con
 `--con-agent-sandbox` y también con la Software Factory, que lanza con él sus agentes
-([ADR-23](../ADR.md#adr-23----con-factory-instala-también-agent-sandbox)). Cómo se usa, para quien usa el kit, está en [`/AGENT-SANDBOX.md`](/AGENT-SANDBOX.md) y en
-[`/INSTALACION.md`](/INSTALACION.md); esta página cuenta cómo está hecho. Por qué no se guarda en el config, en
+([ADR-23](../ADR.md#adr-23----con-factory-instala-también-agent-sandbox)). Cómo se usa, para quien usa el kit, está en [`/docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md) y en
+[`/docs/INSTALACION.md`](/docs/INSTALACION.md); esta página cuenta cómo está hecho. Por qué no se guarda en el config, en
 [ADR-15](../ADR.md#adr-15--agent-sandbox-es-una-aplicación-de-la-máquina-y-no-se-guarda-en-agentsconfigjson).
 
 ## Qué instala

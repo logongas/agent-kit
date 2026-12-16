@@ -57,7 +57,7 @@ Cómo abre la ventana (`lib/ventana.py`, el mismo código en los dos sistemas):
 
 ## Instalación
 
-La deja `agent-kit-install.sh` (ver [`INSTALACION.md`](../INSTALACION.md)), siempre, también con
+La deja `agent-kit-install.sh` (ver [`INSTALACION.md`](../docs/INSTALACION.md)), siempre, también con
 `--solo-global`:
 
 - **El comando:** un enlace `~/.local/bin/agent-progress.sh` a `agent-progress.sh`; si hay un enlace

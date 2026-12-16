@@ -16,7 +16,7 @@ Las órdenes son `run` (con Claude o con OpenCode, con `changes.patch`, `transcr
 registro de ejecuciones que da `busy`), `exec` (una orden sin agente), `answer` (contesta una pregunta pendiente), `status`, `stop` y `list` (miran y
 paran las ejecuciones desde otra terminal) y `setup` (deja la máquina lista en siete pasos: requisitos, daemon, secreto
 `github`, login de Claude, proveedores de OpenCode, restos y plantilla; con `--check` solo comprueba que lo está). El instalador del kit deja el comando con
-`--con-agent-sandbox` o con la Software Factory. La documentación de uso para quien usa el kit está en [`/AGENT-SANDBOX.md`](/AGENT-SANDBOX.md).
+`--con-agent-sandbox` o con la Software Factory. La documentación de uso para quien usa el kit está en [`/docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md).
 
 Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo medido de sbx y de los agentes, en
 [comportamiento](../comportamiento.md); por qué es así, en [las decisiones](../ADR.md).

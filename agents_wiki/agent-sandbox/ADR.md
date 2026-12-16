@@ -401,7 +401,7 @@ de toda carpeta con escritura lo impone el host. Hay además huecos que no neces
 puede proteger; con y sin él, los ficheros `.git` de los submódulos en el árbol de trabajo no se protegen
 ([comportamiento](comportamiento.md#montajes-de-solo-lectura)).
 **Decisión:** se documenta y no se refuerza. `run --help`, `exec --help`,
-[`AGENT-SANDBOX.md`](/AGENT-SANDBOX.md) y el README dicen que evita accidentes, no a quien quiera saltárselo.
+[`docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md) y el README dicen que evita accidentes, no a quien quiera saltárselo.
 **Alternativas descartadas:** comprobar al acabar que `hooks`, `config`, `commondir` y los ficheros `.git` no han
 cambiado y restaurarlos; que la VM trabaje en un clon desechable y los commits se traigan con `git fetch` (cambia
 cómo trabaja la VM con git).

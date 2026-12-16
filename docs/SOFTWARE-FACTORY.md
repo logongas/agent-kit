@@ -6,7 +6,7 @@ Se maneja desde GitHub: abres un issue, entra en el tablero del proyecto en Back
 
 Esta página es la guía para instalarla **desde cero en una máquina nueva** y dejarla como servicio de systemd. Solo funciona en Linux x86_64; **en Windows no**.
 
-> **Antes de seguir, un riesgo aceptado:** los agentes pueden dejar un hook de git en el clon, y ese hook se ejecutaría en tu máquina con el token de la factoría ([detalle](software-factory/README.md)). Usa una máquina y un token que puedas permitirte exponer.
+> **Antes de seguir, un riesgo aceptado:** los agentes pueden dejar un hook de git en el clon, y ese hook se ejecutaría en tu máquina con el token de la factoría ([detalle](../software-factory/README.md)). Usa una máquina y un token que puedas permitirte exponer.
 
 ## El ejemplo de esta guía
 
@@ -409,7 +409,7 @@ Queda en `~/.config/software-factory/tienda.json`. También puedes escribirlo a 
 chmod 600 ~/.config/software-factory/tienda.json
 ```
 
-Los demás campos, en [el fichero de configuración](software-factory/README.md#el-fichero-de-configuración).
+Los demás campos, en [el fichero de configuración](../software-factory/README.md#el-fichero-de-configuración).
 
 ## 10. Poner la factoría como servicio
 
@@ -457,7 +457,7 @@ Quiero ver en una página la lista de productos con su nombre y su precio.
 3. Cuando tenga una duda o termine, comenta en el issue y pasa la tarjeta a **Humano**. Contesta marcando las casillas del comentario (y escribiendo lo que pida) y arrastra la tarjeta a **Respondido**.
 4. Al aceptar el cierre, fusiona en `develop`, cierra el issue y pasa la tarjeta a **Hecho**.
 
-Más sobre cómo se trabaja, en [Trabajar con la fábrica](software-factory/README.md#trabajar-con-la-fábrica).
+Más sobre cómo se trabaja, en [Trabajar con la fábrica](../software-factory/README.md#trabajar-con-la-fábrica).
 
 ## El día a día
 
@@ -490,11 +490,11 @@ systemd-run --user --wait --pipe -p "Environment=PATH=$HOME/.local/bin:/usr/loca
 | sbx pide iniciar sesión | El login de Docker ha caducado o se ha perdido | Repetir el [paso 5](#5-entrar-en-docker-y-fijar-la-política-de-red) |
 | `sbx tiene un secreto global «github»` | Lo pusiste para otra cosa | `sbx secret rm github --force` |
 | No coge ningún issue | Falta el skill en `develop`, la tarjeta sigue en Backlog o el autor no tiene permiso de escritura | El log dice cuál |
-| La factoría se reinicia cada minuto | No puede arrancar (token, configuración, orden que falta) | El log dice cuál ([códigos de salida](software-factory/README.md#lanzar-una-factoría)) |
+| La factoría se reinicia cada minuto | No puede arrancar (token, configuración, orden que falta) | El log dice cuál ([códigos de salida](../software-factory/README.md#lanzar-una-factoría)) |
 | Solo arranca cuando inicias sesión | Falta `enable-linger` | [Paso 3](#3-que-los-servicios-arranquen-sin-iniciar-sesión) |
 
 ## Todo lo demás
 
-El detalle de los requisitos, la configuración, las opciones y cómo trabaja la fábrica está en [`software-factory/README.md`](software-factory/README.md).
+El detalle de los requisitos, la configuración, las opciones y cómo trabaja la fábrica está en [`software-factory/README.md`](../software-factory/README.md).
 
-Vuelve al [`README.md`](README.md).
+Vuelve al [`README.md`](../README.md).

@@ -34,7 +34,7 @@ sh .claude/skills/do-software-factory-build/proyecto.sh <accion> [args]
 | `test [filtro]` | Compila y pasa los tests unitarios y de API. Con `filtro`, solo los que casan (por ejemplo, una clase). Qué admite como filtro lo dice el `SKILL.md` del proyecto |
 | `verificar` | **Todas** las pruebas desde un clon limpio (unitarios, API y e2e cuando los haya). Es la red de seguridad |
 
-Corre en una VM de [agent-sandbox](../../../../AGENT-SANDBOX.md), con lo que trae su plantilla, que es
+Corre en una VM de [agent-sandbox](../../../../docs/AGENT-SANDBOX.md), con lo que trae su plantilla, que es
 la misma para cualquier Brain ([`Dockerfile`](../../../../agent-sandbox/lib/template/Dockerfile)):
 entre otras cosas, Java 21, Maven, Node LTS, Angular CLI, Google Chrome (`CHROME_BIN`), Python, Go y
 jq. El ejemplo usa el wrapper `./mvnw` y `npx`, que cogen las versiones del proyecto.

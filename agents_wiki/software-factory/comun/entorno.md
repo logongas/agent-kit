@@ -5,9 +5,9 @@ description: Cómo cargar Go y golangci-lint en la shell, las órdenes del kit y
 # Entorno de la máquina para la Software Factory
 
 Cómo se instala la factoría, paso a paso y como servicio, está en
-[`SOFTWARE-FACTORY.md`](/SOFTWARE-FACTORY.md), y lo que necesita la máquina, en el
+[`docs/SOFTWARE-FACTORY.md`](/docs/SOFTWARE-FACTORY.md), y lo que necesita la máquina, en el
 [README del Engine](/software-factory/README.md#requisitos-del-host); lo que necesitan las VM de los agentes (KVM, Docker, sbx, el login de Claude, la plantilla) lo
-prepara `agent-sandbox.sh setup` (ver [`AGENT-SANDBOX.md`](/AGENT-SANDBOX.md) y su
+prepara `agent-sandbox.sh setup` (ver [`docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md) y su
 [página de setup](/agents_wiki/agent-sandbox/implementacion/setup.md)): la SF no tiene requisitos ni
 preparación propios para las VM. golangci-lint es la v2 (ver
 [compilar y probar](compilar-y-probar.md)). Aquí va lo que no se ve ahí.
@@ -36,7 +36,7 @@ sbx no tenga el secreto global `github`, que su proxy pondría en las peticiones
 
 La factoría y el daemon de sbx se dejan como servicios del usuario con los ficheros de
 [`/software-factory/servicio/`](/software-factory/servicio/); los pasos están en la
-[guía de instalación](/SOFTWARE-FACTORY.md). Al tocarlos:
+[guía de instalación](/docs/SOFTWARE-FACTORY.md). Al tocarlos:
 
 - El paquete `docker-sbx` no trae ningún servicio: el daemon arranca solo con la primera orden `sbx`,
   dentro de la sesión que la lanza.

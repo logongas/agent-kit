@@ -5,7 +5,7 @@ permisos, en una VM de sbx que protege el ordenador, y deja en una carpeta de
 resultados las métricas, la conversación completa y lo que cambió. Python 3.10+,
 solo biblioteca estándar. También ejecuta una orden sin agente en una VM igual (`exec`).
 
-Cómo se usa, para quien usa el kit, está en [`AGENT-SANDBOX.md`](../AGENT-SANDBOX.md). Cómo está
+Cómo se usa, para quien usa el kit, está en [`AGENT-SANDBOX.md`](../docs/AGENT-SANDBOX.md). Cómo está
 hecho por dentro, lo medido de sbx, Claude y OpenCode y el porqué de cada decisión, en
 `agents_wiki/agent-sandbox/` (el formato de la carpeta de resultados, en `contrato.md`).
 
@@ -34,7 +34,7 @@ sin el 7: 0 si la orden acaba con 0 y 1 si acaba con otro código.
 ## Las opciones de `run` para quien lo llama desde un programa
 
 Sin ellas, `run` monta el `.git` de solo lectura y lo que la persona tiene en `~/.claude`. El detalle de cada una
-está en [`AGENT-SANDBOX.md`](../AGENT-SANDBOX.md) y en `run --help`.
+está en [`AGENT-SANDBOX.md`](../docs/AGENT-SANDBOX.md) y en `run --help`.
 
 | Opción | Qué hace |
 |---|---|

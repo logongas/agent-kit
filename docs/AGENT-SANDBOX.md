@@ -181,7 +181,7 @@ La de un `exec` solo tiene `request.json`, `status.json`, `exec.log` y `result.j
 - `changes.patch` se aplica con `git apply` sobre el proyecto tal como estaba al empezar, y también se genera en una carpeta sin git. Sin cambios, queda vacío. Respeta el `.gitignore`.
 - Todos los JSON llevan `schema_version`.
 
-El formato campo a campo, que no cambia sin avisar, está en [`agents_wiki/agent-sandbox/contrato.md`](agents_wiki/agent-sandbox/contrato.md).
+El formato campo a campo, que no cambia sin avisar, está en [`agents_wiki/agent-sandbox/contrato.md`](../agents_wiki/agent-sandbox/contrato.md).
 
 ## Las preguntas
 
@@ -190,7 +190,7 @@ A veces el agente necesita que alguien le decida algo. La pregunta se guarda en 
 - **En la terminal del `run`**: ves la pregunta con sus opciones numeradas, y escribes un número (o varios, si admite varias) o tu propia respuesta.
 - **Con `answer`**, desde otra terminal: `agent-sandbox.sh answer /tmp/r1` enseña la pregunta pendiente y lee tu respuesta. Sirve cuando el `run` no tiene terminal.
 - **Con `--answerer <orden>`**: una orden que se lanza en tu máquina (con `sh -c`, en la carpeta del proyecto) y recibe la pregunta (el JSON de `questions/NNN.question.json`) por la entrada estándar y escribe la respuesta (`{"answers": [...]}`) por la salida estándar. Tiene 5 minutos para contestar; si falla, la pregunta sigue pendiente para la terminal y los ficheros.
-- **Escribiendo el fichero** `questions/NNN.answer.json` (otro programa, o tú a mano). Hay que escribirlo en un temporal y publicarlo sin pisar (`mv -n`): el formato está en el [contrato](agents_wiki/agent-sandbox/contrato.md).
+- **Escribiendo el fichero** `questions/NNN.answer.json` (otro programa, o tú a mano). Hay que escribirlo en un temporal y publicarlo sin pisar (`mv -n`): el formato está en el [contrato](../agents_wiki/agent-sandbox/contrato.md).
 
 Con `--no-ask` no hay preguntas: se rechazan al momento y el agente decide. Con `--wait <segundos>`, si nadie contesta a tiempo, el agente recibe un «decide tú lo que te parezca mejor» y sigue. Sin `--wait`, se espera sin límite, hasta el `--timeout` o hasta pararlo. Si no hay terminal ni `--answerer`, la ejecución espera un fichero (o `--wait`).
 
@@ -236,6 +236,6 @@ Ninguna clave entra en la VM: las credenciales son **secretos de sbx**, que su p
 
 ## Todo lo demás
 
-Cómo está hecho por dentro, qué se ha medido de sbx, Claude y OpenCode, y por qué se ha decidido así cada cosa está en [`agents_wiki/agent-sandbox/`](agents_wiki/agent-sandbox/ADR.md); cómo se desarrolla y se prueba, en [`agent-sandbox/README.md`](agent-sandbox/README.md).
+Cómo está hecho por dentro, qué se ha medido de sbx, Claude y OpenCode, y por qué se ha decidido así cada cosa está en [`agents_wiki/agent-sandbox/`](../agents_wiki/agent-sandbox/ADR.md); cómo se desarrolla y se prueba, en [`agent-sandbox/README.md`](../agent-sandbox/README.md).
 
-Vuelve al [`README.md`](README.md).
+Vuelve al [`README.md`](../README.md).

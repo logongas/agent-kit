@@ -21,6 +21,6 @@ Deja el comando `human-markdown.sh` en `~/.local/bin`. La app ya viene compilada
 
 ## Todo lo demás
 
-Cómo se usa a mano, cómo se desarrolla la app y cómo se compila están en [`human-markdown/README.md`](human-markdown/README.md).
+Cómo se usa a mano, cómo se desarrolla la app y cómo se compila están en [`human-markdown/README.md`](../human-markdown/README.md).
 
-Vuelve al [`README.md`](README.md).
+Vuelve al [`README.md`](../README.md).

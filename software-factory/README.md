@@ -3,7 +3,7 @@
 La Software Factory lleva los issues de un repositorio de GitHub desde que la persona los aprueba
 hasta que se fusionan en la rama de desarrollo. Cada issue pasa por las fases de un **Brain**
 (planear, implementar, crear tests, depurar), con agentes de Claude Code que corren cada uno en una
-VM nueva de [agent-sandbox](../AGENT-SANDBOX.md), sobre el worktree del issue. Cuando la fábrica no
+VM nueva de [agent-sandbox](../docs/AGENT-SANDBOX.md), sobre el worktree del issue. Cuando la fábrica no
 puede decidir algo, o cuando da el issue por terminado, pregunta a la persona en el propio issue y
 espera su respuesta.
 
@@ -22,7 +22,7 @@ worktree del issue y el Engine comprueba los ficheros que tocan, los sube y come
 > **Riesgo de seguridad conocido y aceptado: los hooks de git no están protegidos.** El `.git` se
 > monta con escritura (`--git rw`), con los hooks y la configuración de solo lectura, pero eso solo
 > evita accidentes: el agente tiene `sudo` en la VM y puede saltárselo
-> ([detalle](../AGENT-SANDBOX.md#solo-lectura-dentro-de-una-carpeta-con-escritura)). Después,
+> ([detalle](../docs/AGENT-SANDBOX.md#solo-lectura-dentro-de-una-carpeta-con-escritura)). Después,
 > `git-manager.sh` ejecuta los hooks locales **en tu ordenador**, con tus permisos y con el token de
 > la factoría en el entorno. Un agente engañado por contenido de terceros (el texto de un issue o de
 > un comentario, una página web) podría dejar un hook que ejecute código en tu máquina y robe el
@@ -38,12 +38,12 @@ fallos, cómo se para, la carpeta de trabajo, las pruebas y cómo añadir un Bra
 ## Puesta en marcha en un ordenador limpio
 
 La guía completa, paso a paso, con un proyecto de ejemplo y los servicios de systemd, está en
-[`SOFTWARE-FACTORY.md`](../SOFTWARE-FACTORY.md). Lo que sigue es la referencia.
+[`SOFTWARE-FACTORY.md`](../docs/SOFTWARE-FACTORY.md). Lo que sigue es la referencia.
 
 ## Requisitos del host
 
 - **Ubuntu 24.04 o posterior**, que es lo que pide `sbx`.
-- **Lo que pide [agent-sandbox](../AGENT-SANDBOX.md#requisitos)**, que es quien lanza las VM de los
+- **Lo que pide [agent-sandbox](../docs/AGENT-SANDBOX.md#requisitos)**, que es quien lanza las VM de los
   agentes: Linux x86_64 con `/dev/kvm` accesible (si la máquina es virtual, necesita
   virtualización anidada), Docker Engine sin `sudo` (no hace falta Docker Desktop), `sbx`, `git` y
   python 3.10 o posterior.
@@ -73,7 +73,7 @@ El instalador del kit, `agent-kit-install.sh`, instala la Software Factory con `
 - **El comando `software-factory`**: un enlace en `~/.local/bin` al lanzador del kit
   ([`bin/software-factory`](bin/software-factory)), que es el que pregunta y guarda las
   configuraciones, y pasa al Engine lo demás. Es un script de bash: no hace falta compilar nada.
-- **[agent-sandbox](../AGENT-SANDBOX.md)**: el comando `agent-sandbox.sh`. Las órdenes de GitHub y
+- **[agent-sandbox](../docs/AGENT-SANDBOX.md)**: el comando `agent-sandbox.sh`. Las órdenes de GitHub y
   `git-manager.sh` las deja el instalador siempre.
 - **Avisos** de lo que falta en el equipo (`git` 2.38, `gh`, `/run/lock`, ser root, `/dev/kvm`,
   Docker, `sbx`, python 3.10) y de que hay que lanzar `agent-sandbox.sh setup`. Solo avisa: no
@@ -102,7 +102,7 @@ agent-sandbox.sh setup
 
 Se hace una vez por máquina, en una terminal. Comprueba los requisitos y el daemon de sbx, hace el
 login de Claude (los agentes usan la cuenta de Claude de la persona) y construye la plantilla de las
-VM. Qué hace en cada paso, en [AGENT-SANDBOX.md](../AGENT-SANDBOX.md#cómo-se-instala).
+VM. Qué hace en cada paso, en [AGENT-SANDBOX.md](../docs/AGENT-SANDBOX.md#cómo-se-instala).
 
 - sbx no puede tener el secreto global `github`: su proxy lo pondría en las peticiones de **todas**
   las VM de la máquina, y el agente podría escribir en GitHub. Se quita con
@@ -236,7 +236,7 @@ software-factory --config <fichero> [--brain <carpeta>] [--run-once] [-i|--issue
 | `-i`, `--issue-filter N\|LOGIN` | Solo el issue `N` o, si no es un número, los issues cuyo autor es esa cuenta (sin distinguir mayúsculas). Los demás requisitos para coger un issue siguen |
 
 El Engine no tiene subcomandos ni órdenes a mano: prepara todo lo que necesita y se recupera solo de
-los errores. Lo normal es dejarlo [como servicio](../SOFTWARE-FACTORY.md#10-poner-la-factoría-como-servicio), con los
+los errores. Lo normal es dejarlo [como servicio](../docs/SOFTWARE-FACTORY.md#10-poner-la-factoría-como-servicio), con los
 ficheros de [`servicio/`](servicio/); para probarlo vale una terminal o `tmux`.
 
 **Dónde mirar**: el log sale por la salida estándar y en `<carpeta_trabajo>/logs/engine.log`, una

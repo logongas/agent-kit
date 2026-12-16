@@ -2,7 +2,7 @@
 
 Skills para los agentes de IA ([Claude Code](https://claude.com/claude-code) y [OpenCode](https://opencode.ai)) que te dan un flujo de trabajo completo con issues, git, planes y wiki: creas un issue, planificas con el agente, aplicas el plan, corriges lo que haga falta y cierras el issue, con la wiki aprendiendo de tus correcciones.
 
-Este README cuenta cómo usar los skills. Cómo instalar el kit y qué hace el instalador está en [`INSTALACION.md`](INSTALACION.md).
+Este README cuenta cómo usar los skills. Cómo instalar el kit y qué hace el instalador está en [`INSTALACION.md`](docs/INSTALACION.md).
 
 ## Instalación
 
@@ -20,7 +20,7 @@ Y en la carpeta de cada proyecto donde quieras usar los skills:
 agent-kit-install.sh
 ```
 
-Windows, las opciones del instalador y el fichero `agents.config.json` están en [`INSTALACION.md`](INSTALACION.md).
+Windows, las opciones del instalador y el fichero `agents.config.json` están en [`INSTALACION.md`](docs/INSTALACION.md).
 
 ## El día a día
 
@@ -57,7 +57,7 @@ flowchart TD
 
 Skills: [`do-git-issue-create`](skills/global/do-git-issue-create/SKILL.md), [`do-git-update`](skills/global/do-git-update/SKILL.md), [`do-git-commit`](skills/global/do-git-commit/SKILL.md) y [`do-git-issue-close`](skills/global/do-git-issue-close/SKILL.md).
 
-Requisitos: `gh` (GitHub) o `glab` (GitLab) con la sesión iniciada (`gh auth login` o `glab auth login`; `do-git-update` no lo necesita) y la rama de desarrollo, que sale de `ramaPrincipalDesarrollo` en `agents.config.json` (por defecto `develop`; ver [`INSTALACION.md`](INSTALACION.md#agentsconfigjson)).
+Requisitos: `gh` (GitHub) o `glab` (GitLab) con la sesión iniciada (`gh auth login` o `glab auth login`; `do-git-update` no lo necesita) y la rama de desarrollo, que sale de `ramaPrincipalDesarrollo` en `agents.config.json` (por defecto `develop`; ver [`INSTALACION.md`](docs/INSTALACION.md#agentsconfigjson)).
 
 `do-git-issue-create`, `do-git-update` y `do-git-issue-close` hacen el git de las ramas de issue con [`git-manager.sh`](git-manager/README.md), que deja el instalador y necesita bash 4 y git 2.38 o posterior.
 
@@ -181,7 +181,7 @@ No tienes que hacer nada con él: lo usa el agente solo, cuando necesita leer la
 
 ## Herramientas por tecnología
 
-No son parte del flujo de trabajo, sino herramientas: skills de terceros para usar una tecnología concreta. Se instalan en un proyecto con `agent-kit-install.sh --grupos ...` (ver [`INSTALACION.md`](INSTALACION.md)). A medida que los agentes mejoran, dejan de hacer falta.
+No son parte del flujo de trabajo, sino herramientas: skills de terceros para usar una tecnología concreta. Se instalan en un proyecto con `agent-kit-install.sh --grupos ...` (ver [`INSTALACION.md`](docs/INSTALACION.md)). A medida que los agentes mejoran, dejan de hacer falta.
 
 | Grupo | Skills | Instalar |
 |---|---|---|
@@ -196,6 +196,6 @@ También hay herramientas de Playwright, que están en todos los proyectos sin p
 
 ## Aplicaciones
 
-- **Software Factory**: lleva los issues que apruebas hasta fusionarlos, con un worktree por issue y cada agente en una VM de agent-sandbox. Solo en Linux x86_64. Mira [`SOFTWARE-FACTORY.md`](SOFTWARE-FACTORY.md).
-- **human-markdown**: app en el navegador para revisar las especificaciones que escribe el agente y pedirle cambios. Mira [`HUMAN-MARKDOWN.md`](HUMAN-MARKDOWN.md).
-- **agent-sandbox**: ejecuta Claude Code u OpenCode dentro de una VM de usar y tirar, sobre un proyecto, y deja en una carpeta lo que cambió y la conversación. Solo en Linux x86_64. Mira [`AGENT-SANDBOX.md`](AGENT-SANDBOX.md).
+- **Software Factory**: lleva los issues que apruebas hasta fusionarlos, con un worktree por issue y cada agente en una VM de agent-sandbox. Solo en Linux x86_64. Mira [`SOFTWARE-FACTORY.md`](docs/SOFTWARE-FACTORY.md).
+- **human-markdown**: app en el navegador para revisar las especificaciones que escribe el agente y pedirle cambios. Mira [`HUMAN-MARKDOWN.md`](docs/HUMAN-MARKDOWN.md).
+- **agent-sandbox**: ejecuta Claude Code u OpenCode dentro de una VM de usar y tirar, sobre un proyecto, y deja en una carpeta lo que cambió y la conversación. Solo en Linux x86_64. Mira [`AGENT-SANDBOX.md`](docs/AGENT-SANDBOX.md).

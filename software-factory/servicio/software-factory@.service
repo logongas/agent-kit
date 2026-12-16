@@ -1,6 +1,6 @@
 # Una factoría como servicio. El nombre de la instancia es el de la factoría guardada:
 # software-factory@tienda lanza ~/.config/software-factory/tienda.json
-# Se copia a ~/.config/systemd/user/ (ver /SOFTWARE-FACTORY.md).
+# Se copia a ~/.config/systemd/user/ (ver /docs/SOFTWARE-FACTORY.md).
 
 [Unit]
 Description=Software Factory (%i)

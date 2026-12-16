@@ -144,7 +144,7 @@ terminal, y las que quedan huérfanas (se cierra la terminal) se limpian solas. 
 preguntas y registro), `exec`, `answer`, `status`, `stop`, `list` y `setup` (deja la máquina lista en siete pasos: requisitos, daemon
 de sbx, secreto `github`, login de Claude, OpenCode, restos y plantilla; `setup --check` solo lo comprueba, para un programa). Se instala con `agent-kit-install.sh
 --con-agent-sandbox` (o `--con-factory`, porque la Software Factory lo usa), que enlaza el comando `agent-sandbox.sh`:
-es una aplicación de la máquina y no se guarda en `agents.config.json`. Para quien lo usa, se cuenta en [`/AGENT-SANDBOX.md`](/AGENT-SANDBOX.md). Su código está en
+es una aplicación de la máquina y no se guarda en `agents.config.json`. Para quien lo usa, se cuenta en [`/docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md). Su código está en
 [`/agent-sandbox/`](/agent-sandbox/README.md) y estas páginas cuentan cómo está hecho, qué se midió de sbx y de los
 agentes, qué escribe y por qué es así.
 
