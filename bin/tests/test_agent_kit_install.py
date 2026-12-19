@@ -1689,6 +1689,106 @@ class GithubTest(Base):
             self.assertEnlace(self.bin / n, self.kit / "github" / n)
 
 
+class McpAntiguoTest(Base):
+    """El servidor MCP playwright-test de usuario lo dejaba una versión anterior del kit: el
+    instalador lo quita con `claude mcp remove -s user playwright-test`. El claude es falso."""
+
+    def setUp(self):
+        super().setUp()
+        self.registro = self.base / "claude-llamadas.txt"
+        self.claude_json = self.home / ".claude.json"
+
+    def path(self, claude=True, codigo=0):
+        """Un PATH con solo un claude falso, que apunta sus argumentos y sale con el código dado (o sin nada)."""
+        carpeta = self.base / "path"
+        carpeta.mkdir(exist_ok=True)
+        if claude:
+            escribir(
+                carpeta / "claude",
+                '#!/bin/sh\necho "$@" >> "%s"\nexit %d\n' % (self.registro, codigo),
+                True,
+            )
+        return str(carpeta)
+
+    def con_entrada(self, **servidores):
+        servidores = servidores or {"playwright-test": {"command": "npx", "args": ["playwright", "run-test-mcp-server"]}}
+        escribir(self.claude_json, json.dumps({"numStartups": 3, "mcpServers": servidores}))
+
+    def llamadas(self):
+        return self.registro.read_text().splitlines() if self.registro.exists() else []
+
+    def test_con_la_entrada_la_quita_con_claude(self):
+        self.con_entrada()
+        r = self.lanzar("--solo-global", PATH=self.path())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.llamadas(), ["mcp remove -s user playwright-test"])
+        self.assertIn("- servidor MCP playwright-test", r.stdout)
+        self.assertEqual(r.stderr, "")
+
+    def test_sin_la_entrada_no_hace_nada_ni_avisa(self):
+        for contenido in (None, {}, {"mcpServers": {}}, {"mcpServers": {"otro": {"command": "x"}}}):
+            with self.subTest(contenido=contenido):
+                if self.claude_json.exists():
+                    self.claude_json.unlink()
+                if contenido is not None:
+                    escribir(self.claude_json, json.dumps(contenido))
+                r = self.lanzar("--solo-global", PATH=self.path())
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(self.llamadas(), [])
+                self.assertNotIn("playwright-test", r.stdout)
+                self.assertEqual(r.stderr, "")
+
+    def test_un_claude_json_que_no_es_json_se_ignora(self):
+        escribir(self.claude_json, "esto no es json")
+        r = self.lanzar("--solo-global", PATH=self.path())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.llamadas(), [])
+        self.assertEqual(r.stderr, "")
+
+    def test_deja_las_demas_entradas_sin_tocar(self):
+        # El claude falso no escribe nada: el instalador no edita ~/.claude.json por su cuenta
+        self.con_entrada(**{"playwright-test": {"command": "npx"}, "otro": {"command": "x"}})
+        antes = self.claude_json.read_text()
+        r = self.lanzar("--solo-global", PATH=self.path())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.claude_json.read_text(), antes)
+
+    def test_sin_claude_avisa_y_sigue(self):
+        self.con_entrada()
+        r = self.lanzar("--solo-global", PATH=self.path(claude=False))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("playwright-test", r.stderr)
+        self.assertIn("claude mcp remove -s user playwright-test", r.stderr)
+        self.assertEqual(self.llamadas(), [])
+        self.assertEnlace(self.home / ".claude" / "skills" / "s-global-1", self.kit / "skills" / "global" / "s-global-1")
+
+    def test_si_claude_falla_avisa_y_sigue(self):
+        self.con_entrada()
+        r = self.lanzar("--solo-global", PATH=self.path(codigo=1))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.llamadas(), ["mcp remove -s user playwright-test"])
+        self.assertIn("No se pudo quitar el servidor MCP playwright-test", r.stderr)
+        self.assertNotIn("- servidor MCP", r.stdout)
+        self.assertEnlace(self.home / ".claude" / "skills" / "s-global-1", self.kit / "skills" / "global" / "s-global-1")
+
+    def test_tambien_lo_quita_al_lanzarlo_en_un_proyecto(self):
+        self.con_entrada()
+        r = self.lanzar("--grupos", "", "--no-config", PATH=self.path())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.llamadas(), ["mcp remove -s user playwright-test"])
+
+    def test_quita_los_enlaces_de_agentes_globales_que_ya_no_existen(self):
+        # Los agentes playwright-test-* que se borraron del kit: sus enlaces en ~/.claude/agents sobran
+        agents = self.home / ".claude" / "agents"
+        agents.mkdir(parents=True)
+        for n in ("playwright-test-planner.md", "playwright-test-generator.md", "playwright-test-healer.md"):
+            os.symlink(str(self.kit / "agents" / "global" / n), str(agents / n))
+        r = self.lanzar("--solo-global", PATH=self.path())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.nombres(agents), ["a-global.md"])
+        self.assertIn("- playwright-test-planner.md", r.stdout)
+
+
 class GitManagerTest(Base):
     def setUp(self):
         super().setUp()
@@ -1709,6 +1809,160 @@ class GitManagerTest(Base):
         self.assertFalse(propio.is_symlink())
         self.assertEqual(propio.read_text(), "#!/bin/sh\necho mio\n")
         self.assertIn("git-manager.sh existe y no es un enlace", r.stderr)
+
+
+class JustTest(Base):
+    """instalar_just con las órdenes simuladas: nunca se lanza apt, cargo ni se baja nada."""
+
+    def setUp(self):
+        super().setUp()
+        escribir(self.kit / "skills" / "global" / "k-just" / "SKILL.md", "# k-just\n")
+        self.mod = self.cargar()
+        self.ordenes = []
+        self.bin = self.home / ".local" / "bin"
+
+    def instalar(self, sistema="Linux", maquina="x86_64", programas=(), respuestas=None, euid=1000, tty=True,
+                 windows=False, descarga=None):
+        """Lanza instalar_just con `programas` en el PATH y `respuestas` {orden: (código, salida)}
+        (por defecto, 0 y sin salida). Devuelve (salida, avisos)."""
+        respuestas = respuestas or {}
+
+        def ejecutar(cmd, **kw):
+            self.ordenes.append([str(c) for c in cmd])
+            for clave, r in respuestas.items():
+                if clave in " ".join(str(c) for c in cmd):
+                    return r
+            return 0, ""
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.ExitStack() as p:
+            p.enter_context(mock.patch.dict(os.environ, {"HOME": str(self.home)}))
+            p.enter_context(mock.patch.object(self.mod.platform, "system", return_value=sistema))
+            p.enter_context(mock.patch.object(self.mod.platform, "machine", return_value=maquina))
+            p.enter_context(mock.patch.object(self.mod, "es_windows", return_value=windows))
+            p.enter_context(mock.patch.object(self.mod, "interactivo", return_value=tty))
+            p.enter_context(mock.patch.object(self.mod, "ejecutar", side_effect=ejecutar))
+            p.enter_context(mock.patch.object(self.mod.os, "geteuid", return_value=euid, create=True))
+            p.enter_context(mock.patch.object(
+                self.mod.shutil, "which", side_effect=lambda n: "/usr/bin/" + n if n in programas else None))
+            if descarga is not None:
+                p.enter_context(mock.patch.object(self.mod, "descargar_just_windows", side_effect=descarga))
+            p.enter_context(contextlib.redirect_stdout(out))
+            p.enter_context(contextlib.redirect_stderr(err))
+            self.mod.instalar_just()
+        return out.getvalue(), err.getvalue()
+
+    def cargo_install(self):
+        return [o for o in self.ordenes if o[1:3] == ["install", "just"]]
+
+    def test_sin_el_skill_k_just_no_hace_nada(self):
+        os.remove(str(self.kit / "skills" / "global" / "k-just" / "SKILL.md"))
+        out, err = self.instalar(programas=("cargo",))
+        self.assertEqual((self.ordenes, out, err), ([], "", ""))
+
+    def test_si_just_responde_no_hace_nada(self):
+        out, err = self.instalar(programas=("just", "cargo"))
+        self.assertEqual(self.ordenes, [["/usr/bin/just", "--version"]])
+        self.assertEqual((out, err), ("", ""))
+
+    def test_vale_el_just_de_local_bin_aunque_no_este_en_el_path(self):
+        escribir(self.bin / "just", "#!/bin/sh\n", True)
+        self.instalar(programas=("cargo",))
+        self.assertEqual(self.ordenes, [[str(self.bin / "just"), "--version"]])
+
+    def test_con_cargo_compila_just_en_local_bin(self):
+        out, err = self.instalar(programas=("cargo",), respuestas={"cargo --version": (0, "cargo 1.93.1 (x 2026)\n")})
+        self.assertEqual(self.cargo_install(), [["/usr/bin/cargo", "install", "just", "--version", "1.59.0", "--locked",
+                                                 "--root", str(self.home / ".local")]])
+        self.assertIn("+ just 1.59.0 instalado en %s" % self.bin, out)
+        self.assertEqual(err, "")
+        self.assertFalse(any(o[0] in ("sudo", "apt-get") for o in self.ordenes))
+
+    def test_con_un_cargo_viejo_avisa_y_no_compila(self):
+        out, err = self.instalar(programas=("cargo",), respuestas={"cargo --version": (0, "cargo 1.75.0\n")})
+        self.assertEqual(self.cargo_install(), [])
+        self.assertIn("necesita Rust 1.89 o posterior y el cargo de esta máquina es 1.75", err)
+
+    def test_sin_cargo_lo_instala_con_apt_y_sudo(self):
+        # Con terminal, sudo sin -n (puede pedir la contraseña). En este PATH simulado cargo no
+        # aparece tras apt: avisa y no compila.
+        out, err = self.instalar(programas=("apt-get",))
+        self.assertIn(["sudo", "apt-get", "update"], self.ordenes)
+        self.assertIn(["sudo", "apt-get", "install", "-y", "--no-install-recommends", "cargo"], self.ordenes)
+        self.assertEqual(self.cargo_install(), [])
+        self.assertIn("apt ha instalado cargo pero no está en el PATH", err)
+
+    def test_sin_cargo_y_tras_apt_compila(self):
+        instalados = {"apt-get"}
+
+        def ejecutar(cmd, **kw):
+            self.ordenes.append([str(c) for c in cmd])
+            if cmd[-1] == "cargo":
+                instalados.add("cargo")
+            if cmd[-1] == "--version":
+                return 0, "cargo 1.93.1\n"
+            return 0, ""
+
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                mock.patch.object(self.mod.platform, "system", return_value="Linux"), \
+                mock.patch.object(self.mod, "es_windows", return_value=False), \
+                mock.patch.object(self.mod, "interactivo", return_value=False), \
+                mock.patch.object(self.mod, "ejecutar", side_effect=ejecutar), \
+                mock.patch.object(self.mod.os, "geteuid", return_value=1000, create=True), \
+                mock.patch.object(self.mod.shutil, "which",
+                                  side_effect=lambda n: "/usr/bin/" + n if n in instalados else None), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.mod.instalar_just()
+        # Sin terminal, sudo -n: no puede pedir la contraseña
+        self.assertIn(["sudo", "-n", "apt-get", "install", "-y", "--no-install-recommends", "cargo"], self.ordenes)
+        self.assertEqual(len(self.cargo_install()), 1)
+        self.assertEqual(err.getvalue(), "")
+
+    def test_como_root_no_usa_sudo(self):
+        self.instalar(programas=("apt-get",), euid=0)
+        self.assertIn(["apt-get", "install", "-y", "--no-install-recommends", "cargo"], self.ordenes)
+        self.assertFalse(any(o[0] == "sudo" for o in self.ordenes))
+
+    def test_si_apt_falla_avisa_y_sigue(self):
+        out, err = self.instalar(programas=("apt-get",), respuestas={"apt-get update": (100, "")})
+        self.assertIn("no se pudo instalar cargo", err)
+        self.assertFalse(any("install" in o and "cargo" in o for o in self.ordenes))
+
+    def test_sin_cargo_ni_apt_avisa(self):
+        out, err = self.instalar()
+        self.assertIn("no hay cargo ni apt-get", err)
+        self.assertEqual(self.ordenes, [])
+
+    def test_si_cargo_install_falla_avisa(self):
+        out, err = self.instalar(programas=("cargo",), respuestas={
+            "cargo --version": (0, "cargo 1.93.1\n"), "install just": (101, "")})
+        self.assertIn("just: no se pudo compilar", err)
+        self.assertNotIn("+ just", out)
+
+    def test_en_macos_avisa(self):
+        out, err = self.instalar(sistema="Darwin", programas=("cargo",))
+        self.assertIn("solo lo instala en Linux y Windows", err)
+        self.assertEqual(self.cargo_install(), [])
+
+    def test_en_windows_baja_just_exe(self):
+        destinos = []
+        out, err = self.instalar(windows=True, maquina="AMD64", descarga=lambda d: destinos.append(Path(d)))
+        self.assertEqual(destinos, [self.bin / "just.exe"])
+        self.assertIn("+ just 1.59.0 instalado en %s" % self.bin, out)
+        self.assertEqual(err, "")
+
+    def test_en_windows_si_la_descarga_falla_avisa_y_no_deja_nada(self):
+        def falla(d):
+            escribir(d, "a medias")
+            raise OSError("sin red")
+
+        out, err = self.instalar(windows=True, maquina="AMD64", descarga=falla)
+        self.assertIn("just: no se pudo bajar", err)
+        self.assertNoExiste(self.bin / "just.exe")
+
+    def test_en_windows_arm_avisa(self):
+        out, err = self.instalar(windows=True, maquina="ARM64", descarga=lambda d: self.fail("no debería bajar"))
+        self.assertIn("en Windows solo se instala en x86-64", err)
 
 
 class RegistroFalso:

@@ -23,7 +23,7 @@
 #    inicial) y de los planes que digan si no existen.
 # Siempre, también con --solo-global y sin pedirlo, deja además los comandos agent-progress.sh
 # (ver instalar_agent_progress()), github-issue.sh y github-kanban.sh (ver instalar_github()) y
-# git-manager.sh (ver instalar_git_manager()).
+# git-manager.sh (ver instalar_git_manager()), y just, que usa el skill k-just (ver instalar_just()).
 # Además, solo si se piden con --con-factory / --con-human-markdown / --con-agent-sandbox, si
 # las lleva el proyecto en "logongas/agent-kit".aplicaciones de su agents.config.json, o si ya
 # están instaladas (su lanzador de ~/.local/bin apunta al kit): baja el Engine de la
@@ -386,6 +386,47 @@ def instalar(tipo, dest_dir, grupos):
             nombres.add(n)
             requisitos(e)
     limpiar(dest_dir, queridos, KIT / tipo)
+
+
+# ---------- servidor MCP antiguo ----------
+
+MCP_ANTIGUO = "playwright-test"
+
+
+def mcp_de_usuario_instalado(nombre):
+    """¿Está el servidor MCP de usuario en ~/.claude.json (mcpServers)? Si el fichero no existe
+    o no se entiende, no."""
+    try:
+        datos = json.loads((home() / ".claude.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    servidores = datos.get("mcpServers") if isinstance(datos, dict) else None
+    return isinstance(servidores, dict) and nombre in servidores
+
+
+def quitar_mcp_antiguo():
+    """Siempre: el kit ya no instala el servidor MCP playwright-test (ni sus agentes), así que lo
+    quita de la configuración de usuario de Claude Code si lo dejó una versión anterior:
+    `claude mcp remove -s user playwright-test`. Sin la entrada en ~/.claude.json no hace nada ni
+    avisa. Si no hay claude o falla, avisa y sigue."""
+    if not mcp_de_usuario_instalado(MCP_ANTIGUO):
+        return
+    cmd = ["claude", "mcp", "remove", "-s", "user", MCP_ANTIGUO]
+    claude = shutil.which("claude")
+    if not claude:
+        aviso(
+            "  El servidor MCP %s ya no lo usa el kit y sigue en ~/.claude.json: quítalo con `%s`"
+            % (MCP_ANTIGUO, " ".join(cmd))
+        )
+        return
+    codigo, _ = ejecutar([claude] + cmd[1:])
+    if codigo != 0:
+        aviso(
+            "  No se pudo quitar el servidor MCP %s (%s): quítalo a mano"
+            % (MCP_ANTIGUO, " ".join(cmd))
+        )
+        return
+    info("  - servidor MCP %s (ya no lo usa el kit)" % MCP_ANTIGUO)
 
 
 # ---------- procesos ----------
@@ -1115,6 +1156,139 @@ def instalar_git_manager():
         enlazar_lanzador("git-manager.sh", lanzador, "")
 
 
+# ---------- just ----------
+
+VERSION_JUST = "1.59.0"
+RUST_MINIMO_JUST = (1, 89)  # lo que necesita just 1.59.0 para compilarse
+URL_JUST_WINDOWS = "https://github.com/casey/just/releases/download/%s/just-%s-x86_64-pc-windows-msvc.zip" % (
+    VERSION_JUST,
+    VERSION_JUST,
+)
+
+
+def ejecutable_just():
+    """El just de ~/.local/bin (donde lo deja el instalador) o, si no está, el del PATH; None si no hay."""
+    propio = home() / ".local" / "bin" / ("just.exe" if es_windows() else "just")
+    if propio.is_file():
+        return str(propio)
+    return shutil.which("just")
+
+
+def just_instalado():
+    """¿Hay un just que responde a --version? (cualquier versión: no se actualiza)."""
+    just = ejecutable_just()
+    if not just:
+        return False
+    codigo, _ = ejecutar([just, "--version"])
+    return codigo == 0
+
+
+def version_cargo(cargo):
+    """(mayor, menor) de `cargo --version`, o None si no se sabe."""
+    codigo, salida = ejecutar([cargo, "--version"])
+    m = re.match(r"cargo (\d+)\.(\d+)", salida or "") if codigo == 0 else None
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def con_sudo(cmd):
+    """La orden como root: tal cual si ya lo es; si no, con sudo (sin terminal, sudo -n: no puede
+    pedir la contraseña, así que falla si la necesita)."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        return cmd
+    return ["sudo"] + ([] if interactivo() else ["-n"]) + cmd
+
+
+def instalar_cargo_con_apt():
+    """Instala cargo con apt. Devuelve la ruta de cargo, o None si no se ha podido."""
+    if not shutil.which("apt-get"):
+        aviso("  just: no hay cargo ni apt-get para instalarlo: instala just %s a mano" % VERSION_JUST)
+        return None
+    info("  just: instalando cargo con apt (sudo puede pedir la contraseña)")
+    for cmd in (["apt-get", "update"], ["apt-get", "install", "-y", "--no-install-recommends", "cargo"]):
+        codigo, _ = ejecutar(con_sudo(cmd))
+        if codigo != 0:
+            aviso(
+                "  just: no se pudo instalar cargo (sudo apt-get install cargo): instálalo y vuelve a lanzar esto"
+            )
+            return None
+    cargo = shutil.which("cargo")
+    if not cargo:
+        aviso("  just: apt ha instalado cargo pero no está en el PATH: abre una terminal nueva y vuelve a lanzar esto")
+    return cargo
+
+
+def instalar_just_linux():
+    """Compila just con cargo en ~/.local/bin; si no hay cargo, antes lo instala con apt."""
+    cargo = shutil.which("cargo") or instalar_cargo_con_apt()
+    if not cargo:
+        return
+    version = version_cargo(cargo)
+    if version is None or version < RUST_MINIMO_JUST:
+        aviso(
+            "  just: just %s necesita Rust %d.%d o posterior y el cargo de esta máquina es %s: instala just a mano"
+            % ((VERSION_JUST,) + RUST_MINIMO_JUST + ("%d.%d" % version if version else "de versión desconocida",))
+        )
+        return
+    destino = home() / ".local"
+    info("  just: compilando just %s con cargo (unos 2 minutos)" % VERSION_JUST)
+    codigo, _ = ejecutar(
+        [cargo, "install", "just", "--version", VERSION_JUST, "--locked", "--root", str(destino)]
+    )
+    if codigo != 0:
+        aviso(
+            "  just: no se pudo compilar (cargo install just --version %s --locked --root %s): vuelve a lanzar esto"
+            % (VERSION_JUST, destino)
+        )
+        return
+    info("  + just %s instalado en %s" % (VERSION_JUST, destino / "bin"))
+
+
+def descargar_just_windows(destino):
+    """Baja el zip de la release de just y deja just.exe en destino. Lanza una excepción si falla."""
+    import zipfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        zip_path = Path(tmp) / "just.zip"
+        with urllib.request.urlopen(URL_JUST_WINDOWS, timeout=120) as r, open(str(zip_path), "wb") as f:
+            shutil.copyfileobj(r, f)
+        with zipfile.ZipFile(str(zip_path)) as z:
+            with z.open("just.exe") as origen, open(str(destino), "wb") as f:
+                shutil.copyfileobj(origen, f)
+
+
+def instalar_just_windows():
+    """Deja en %USERPROFILE%\\.local\\bin el just.exe de la release de GitHub (solo x86-64)."""
+    if platform.machine().lower() not in ("amd64", "x86_64"):
+        aviso("  just: en Windows solo se instala en x86-64: instala just %s a mano" % VERSION_JUST)
+        return
+    bin_dir = home() / ".local" / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    destino = bin_dir / "just.exe"
+    info("  just: bajando just %s de GitHub" % VERSION_JUST)
+    try:
+        descargar_just_windows(destino)
+    except Exception as e:
+        if destino.exists():
+            destino.unlink()
+        aviso("  just: no se pudo bajar %s (%s): vuelve a lanzar esto" % (URL_JUST_WINDOWS, e))
+        return
+    info("  + just %s instalado en %s" % (VERSION_JUST, bin_dir))
+
+
+def instalar_just():
+    """Siempre (no es una aplicación opcional), si el kit tiene el skill k-just, que lo usa: deja just
+    instalado. Si ya hay uno que responde (el de ~/.local/bin o el del PATH), no hace nada. En Linux lo
+    compila con cargo (que instala con apt si falta) y en Windows baja el binario. Si falla, avisa y sigue."""
+    if not (KIT / "skills" / "global" / "k-just" / "SKILL.md").is_file() or just_instalado():
+        return
+    if es_windows():
+        instalar_just_windows()
+    elif platform.system() == "Linux":
+        instalar_just_linux()
+    else:
+        aviso("  just: el instalador solo lo instala en Linux y Windows: instala just %s a mano" % VERSION_JUST)
+
+
 # ---------- proyecto ----------
 
 
@@ -1526,11 +1700,13 @@ def ejecutar_instalacion(args):
         info("Globales en %s/.claude/%s" % (home(), t))
         instalar(t, home() / ".claude" / t, ["global"])
 
+    quitar_mcp_antiguo()
     instalar_hook_post_merge()
     instalar_comando_propio()
     instalar_agent_progress()
     instalar_github()
     instalar_git_manager()
+    instalar_just()
 
     # Sin proyecto (--solo-global, $HOME, el kit) no se lee ni se escribe ningún config: solo
     # cuentan --con-* y las aplicaciones ya instaladas.
