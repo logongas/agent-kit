@@ -1,5 +1,5 @@
 ---
-description: Por qué agent-sandbox es una pieza independiente de la Software Factory, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio, la foto de changes.patch en un repositorio aparte, las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json y que se instala también con la Software Factory, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, setup --check que comprueba sin cambiar nada, exec en su propio módulo, --skills con --no-user-config, --no-ask y el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad son como son, y qué se descartó.
+description: Por qué agent-sandbox es una pieza independiente de la Software Factory, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio, la foto de changes.patch en un repositorio aparte, las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json y que se instala también con la Software Factory, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, setup --check que comprueba sin cambiar nada, exec en su propio módulo, --skills con --no-user-config, --no-ask el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad y Claude sin tareas en segundo plano son como son, y qué se descartó.
 ---
 
 # Decisiones de agent-sandbox
@@ -433,3 +433,27 @@ agent-sandbox, y con la SF ya instalada se instala sin pedirlo. Como siempre, ag
 **Alternativas descartadas:**
 - *Que el instalador no lo instale y la SF solo avise*: la SF no funciona sin agent-sandbox.
 
+
+## ADR-24 · Claude se lanza sin tareas en segundo plano
+
+**Contexto:** en modo SDK, Claude lanza los subagentes en segundo plano si el modelo no pide lo contrario, y es el
+modelo quien lo decide en cada llamada. Con un subagente en segundo plano, el principal hace una de dos cosas, y
+ninguna sirve en agent-sandbox: espera con un `sleep` largo (`sleep 600; echo ok`), que no se interrumpe cuando
+acaba el subagente (en un plan real se perdían de 4 a 8 minutos por tarea), o acaba su turno, y el `result` de ese
+turno hace que el `Runner` cierre stdin y mate a Claude a los `EXIT_GRACE_S` (60 s), con el subagente a medias y la
+ejecución como `completed` ([comportamiento](comportamiento.md#subagentes-en-segundo-plano-en-modo-sdk)).
+**Decisión:** Claude se lanza con `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. La herramienta `Agent` deja de ofrecer
+`run_in_background` y los subagentes y Bash van siempre en primer plano. Varios `Agent` en un mismo mensaje siguen
+yendo en paralelo.
+**Alternativas descartadas:**
+- *Pedirlo en el prompt de sistema* (`--append-system-prompt`): funcionó en las pruebas, pero es una instrucción, y
+  el problema venía justo de una decisión del modelo con mucho contexto.
+- *Cambiarlo en cada skill* (`run_in_background: false` en `do-plan-aplicar`...): no cubre los demás skills ni lo que
+  lance la Software Factory.
+- *Que el `Runner` no dé por acabada la ejecución mientras haya tareas en segundo plano* (los eventos
+  `background_tasks_changed`): permitiría al principal recoger los subagentes según acaban, pero hay que decidir
+  cuándo ha acabado de verdad y cómo encaja con `--timeout` y las paradas. Se deja para cuando haga falta.
+
+**Consecuencias:** el principal no puede hacer otra cosa mientras trabajan sus subagentes ni recoger sus resultados
+según acaban: espera a todos los de un mismo mensaje. Una orden de Bash de más de 10 minutos (el máximo de la
+herramienta) falla en vez de pasar a segundo plano. OpenCode no cambia.

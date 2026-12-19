@@ -7,12 +7,15 @@ description: Cómo se lanza Claude en modo SDK por sbx exec -i (la orden de clau
 `claude.build_argv` da la orden que se lanza con `sbx exec -i -w <proyecto> <n>`:
 
 ```
-env -u GH_TOKEN [timeout <s>] claude -p --input-format stream-json --output-format stream-json --verbose
+env -u GH_TOKEN CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 [timeout <s>] claude -p --input-format stream-json --output-format stream-json --verbose
     --permission-prompt-tool stdio --dangerously-skip-permissions [--model M] [--json-schema ESQUEMA]
 ```
 
 `ESQUEMA` es el **texto** del fichero de `--json-schema`, que `validate_run` lee y comprueba que es JSON; a la VM no
 llega ningún fichero.
+
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` deja los subagentes y Bash siempre en primer plano
+([ADR-24](../ADR.md#adr-24--claude-se-lanza-sin-tareas-en-segundo-plano)).
 
 El porqué del modo SDK está en el [ADR-03](../ADR.md#adr-03--las-preguntas-de-claude-van-en-modo-sdk-desde-el-host), y lo
 que emite, en [comportamiento](../comportamiento.md#el-stream-json). `runner.Runner` lo vigila:

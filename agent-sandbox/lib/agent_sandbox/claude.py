@@ -27,6 +27,12 @@ import json
 
 from .vm import without_gh_token
 
+# Sin tareas en segundo plano: los subagentes y Bash van siempre en primer plano (varios `Agent` en un
+# mismo mensaje siguen yendo en paralelo). Con ellas, el principal o espera con `sleep` (y no se entera
+# de que el subagente ha acabado hasta que vence) o acaba su turno, y el `result` de ese turno hace que
+# `runner.py` cierre stdin y mate a claude a los `EXIT_GRACE_S` con los subagentes a medias.
+NO_BACKGROUND_ENV = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1"
+
 TOOL_ASK = "AskUserQuestion"
 # Las herramientas que lanzan un subagente (el nombre depende de la versión de Claude Code).
 SPAWN_TOOLS = ("Agent", "Task")
@@ -50,7 +56,8 @@ ARG_KEYS = (
 
 
 def build_argv(model=None, timeout_s=None, json_schema=None):
-    """La orden que se lanza dentro de la VM: `env -u GH_TOKEN [timeout <s>] claude -p ...`.
+    """La orden que se lanza dentro de la VM:
+    `env -u GH_TOKEN CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 [timeout <s>] claude -p ...`.
 
     `timeout_s` (entero > 0) es el tiempo que queda de `--timeout`; sin él, no hay límite dentro.
     `json_schema` es el texto del esquema de la salida estructurada (`--json-schema`), no un fichero.
@@ -65,7 +72,7 @@ def build_argv(model=None, timeout_s=None, json_schema=None):
         argv += ["--json-schema", json_schema]
     if timeout_s:
         argv = ["timeout", str(int(timeout_s))] + argv
-    return without_gh_token(argv)
+    return without_gh_token([NO_BACKGROUND_ENV] + argv)
 
 
 # --- lo que se escribe por stdin -----------------------------------------------------------------

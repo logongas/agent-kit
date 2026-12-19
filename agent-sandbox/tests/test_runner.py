@@ -139,13 +139,14 @@ class StatusTest(Base):
 class ClaudeTest(unittest.TestCase):
     def test_argv_basico(self):
         self.assertEqual(claude.build_argv(), [
-            "env", "-u", "GH_TOKEN", "claude", "-p", "--input-format", "stream-json", "--output-format",
+            "env", "-u", "GH_TOKEN", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "claude", "-p", "--input-format", "stream-json", "--output-format",
             "stream-json", "--verbose", "--permission-prompt-tool", "stdio", "--dangerously-skip-permissions",
         ])
 
     def test_argv_con_timeout_y_modelo(self):
         argv = claude.build_argv("haiku", 90)
-        self.assertEqual(argv[:6], ["env", "-u", "GH_TOKEN", "timeout", "90", "claude"])
+        self.assertEqual(argv[:7], ["env", "-u", "GH_TOKEN", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "timeout", "90",
+                                    "claude"])
         self.assertEqual(argv[-2:], ["--model", "haiku"])
 
     def test_argv_con_json_schema(self):
@@ -349,8 +350,8 @@ class ProgresoTest(Base):
         t0 = time.monotonic() - 10
         self.lanzar([], ctx=self.ctx(timeout_s=100), started_monotonic=t0, host_limit_s=160)
         argv = self.exec_call().exec["argv"]
-        self.assertEqual(argv[3], "timeout")
-        self.assertIn(int(argv[4]), (90, 89))  # 100 - 10 s, por arriba
+        self.assertEqual(argv[4], "timeout")
+        self.assertIn(int(argv[5]), (90, 89))  # 100 - 10 s, por arriba
 
     def test_status_pasa_a_running(self):
         self.lanzar([])
@@ -622,8 +623,8 @@ class CmdRunTest(Base):
         self.fake.claude(match=CLAUDE, steps=[], result={})
         self.lanzar("--timeout", "300")
         argv = self.fake.agent_call().exec["argv"]
-        self.assertEqual(argv[3], "timeout")
-        self.assertIn(int(argv[4]), (300, 299))
+        self.assertEqual(argv[4], "timeout")
+        self.assertIn(int(argv[5]), (300, 299))
 
     def test_sin_timeout_no_se_usa_timeout(self):
         self.fake.claude(match=CLAUDE, steps=[])

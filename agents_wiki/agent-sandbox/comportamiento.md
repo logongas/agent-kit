@@ -1,5 +1,5 @@
 ---
-description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - nombres y creación de sandboxes, códigos y salidas de exec, las plantillas, montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, exec y las opciones de run para quien lo lanza desde un programa (--git rw en un worktree, --no-user-config con --skills, --mount, --no-ask y --json-schema), y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
+description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - nombres y creación de sandboxes, códigos y salidas de exec, las plantillas, montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), los subagentes en segundo plano en modo SDK (el sleep del principal, un result por turno y CLAUDE_CODE_DISABLE_BACKGROUND_TASKS), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, exec y las opciones de run para quien lo lanza desde un programa (--git rw en un worktree, --no-user-config con --skills, --mount, --no-ask y --json-schema), y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
 ---
 
 # Lo medido sobre sbx, Claude y OpenCode
@@ -310,6 +310,31 @@ Medida con Claude Code 2.1.346 (Haiku), tal como la trae la recogida a `native/c
   true`, `error: "model_not_found"` y `apiErrorStatus: 404` (probado con un modelo que no existe). El `result` de
   `stream-json` la da como `subtype` `success` con `is_error` y `terminal_reason: "api_error"`. No se pudo
   provocar un error de cuota.
+
+### Subagentes en segundo plano en modo SDK
+
+Medido con Claude Code 2.1.353 y Sonnet, en una VM, lanzando `claude` como el `Runner` (stream-json por stdin, que
+se cierra con el primer `result`) con subagentes que tardan 60-90 s:
+
+- **Es el modelo quien decide.** Con prompts que piden las tareas una detrás de otra (también con el `do-plan-aplicar`
+  real y un plan de dos checks), pidió `run_in_background: false` las 6 veces, y todo fue seguido (≈200 s para dos
+  subagentes de 90 s). En un plan real de tres fases llamó a `Agent` sin el parámetro: el subagente fue en segundo
+  plano (`Async agent launched successfully…`) y el principal esperó con `sleep 600; echo ok`, `sleep 420`... El
+  `sleep` compuesto no lo bloquea el hook de los `sleep` sueltos, y el aviso del subagente no llega hasta que vence:
+  se perdían de 4 a 8 minutos por tarea.
+- **Si el principal acaba su turno** con subagentes en segundo plano (lo hizo al pedírselo en el prompt), emite un
+  `result` a los pocos segundos («siguen trabajando»). Claude sigue vivo aunque se cierre stdin: cada aviso de un
+  subagente lo despierta y emite otro `result` (con tres subagentes en paralelo, cuatro `result`). El `Runner` cierra
+  stdin con el primero y mata a Claude a los `EXIT_GRACE_S` (60 s): con subagentes más largos, la ejecución acaba como
+  `completed` con el trabajo a medias.
+- **Con `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`** la herramienta `Agent` no ofrece `run_in_background`: el modelo
+  nunca lo pasó, y cuando el prompt pedía `run_in_background: true`, el subagente fue igualmente en primer plano y hubo
+  un único `result` (68 s). Tres `Agent` en un mismo mensaje fueron en paralelo (69 s, igual que sin la variable), y
+  el principal recibió los tres resultados juntos al acabar el último.
+- **Con `--append-system-prompt`** pidiendo subagentes en primer plano y nunca `sleep`, el modelo pidió
+  `run_in_background: false` todas las veces, también contra un prompt que pedía segundo plano.
+
+Por eso se lanza con la variable ([ADR-24](ADR.md#adr-24--claude-se-lanza-sin-tareas-en-segundo-plano)).
 
 ### Tiempos
 
