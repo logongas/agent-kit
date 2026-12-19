@@ -61,7 +61,7 @@ export default defineConfig({
 });
 ```
 
-`testDir` es la carpeta de los e2e, relativa a donde está el config.
+`testDir` es la carpeta de los e2e, relativa a donde está el config. `getByTestId` busca por defecto el atributo `data-testid`: si el proyecto ya usa otro (por ejemplo `data-pw`), se declara en `use` con `testIdAttribute: 'data-pw'` y los agentes leen y usan ese; si no usa ninguno, no se pone nada.
 
 ## `seed.spec.ts`
 

@@ -413,7 +413,8 @@ ESC-07 · Transferencia mayor que el disponible
 ```
 ````
 
-- Cabecera: `ESC-nn · Nombre`. `caso` (`CU-nn`) es obligatorio.
+- Cabecera: `ESC-nn · Nombre`. `caso` (`CU-nn`) es obligatorio dentro de un `spec.md` (lo exige `build`); en un
+  fichero suelto que solo tenga escenarios puede faltar.
 - `tipo`: `feliz` (por defecto), `error`, `alternativa` o `pantalla`.
 - `prueba`: las reglas que demuestra (tienen que existir).
 - `partida`: los datos de los que se parte, concretos.
@@ -423,6 +424,8 @@ ESC-07 · Transferencia mayor que el disponible
   misma regla que en los casos de uso, sobre los pasos del escenario y empezando por la primera pantalla de
   `pantallas:` de su caso de uso (`caso:`). En el ejemplo, el paso 1 ocurre en P-02 y el 2, en P-04.
 - Los escenarios son la definición de «hecho»: entre todos prueban las reglas y la navegación de su caso de uso.
+- Si los escenarios se van a convertir en tests e2e, carga también el skill `k-test-e2e`: sus reglas de qué
+  probar están en `references/reglas-especificacion.md`.
 
 ### `breadboard` (en `## Breadboards`)
 

@@ -1,5 +1,5 @@
 ---
-description: Por qué los tests e2e se hacen con playwright-cli y no con el servidor MCP playwright-test ni sus agentes (que el kit no instala), cómo se lanza el seed y quiénes son los papeles, y qué se descartó; por qué los agentes compilan, arrancan y prueban un proyecto solo con su justfile (just) y no con una orden del kit por encima; cómo se crean los datos únicos de un test (timestamp, o un valor libre elegido al ejecutarse si el campo no lo admite, y no un código fijo); por qué se instala la última versión de @playwright/test (1.59.0 es el mínimo por --debug=cli, pero con ella playwright-cli attach falla); y por qué do-test-e2e-reparar-todos escribe un plan con un check por test que falla y lo aplica con do-plan-aplicar, en vez de llevar su propia lista de checks.
+description: Por qué los tests e2e se hacen con playwright-cli y no con el servidor MCP playwright-test ni sus agentes (que el kit no instala), cómo se lanza el seed y quiénes son los papeles, y qué se descartó; por qué los agentes compilan, arrancan y prueban un proyecto solo con su justfile (just) y no con una orden del kit por encima; cómo se crean los datos únicos de un test (timestamp, salvo que el escenario diga que el valor exacto importa, o un valor libre elegido al ejecutarse si el campo no lo admite, y no un código fijo); por qué se instala la última versión de @playwright/test (1.59.0 es el mínimo por --debug=cli, pero con ella playwright-cli attach falla); y por qué do-test-e2e-reparar-todos escribe un plan con un check por test que falla y lo aplica con do-plan-aplicar, en vez de llevar su propia lista de checks; por qué hay tres nombres, escenario (ESC-nn), guion (.guion.md) y test (.spec.ts), cada uno con una sola cosa; y por qué los escenarios son los ESC-nn de human-markdown (en un spec.md o en un fichero suelto) y la repetibilidad del test (estado inicial, login, timestamps, recargar, antes y después) la pone el observador al escribir el guion y no quien escribe el escenario.
 ---
 
 # Decisiones de los tests e2e
@@ -38,17 +38,18 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 **Consecuencias:** los agentes y la Software Factory comparten el mismo contrato y el skill `k-just` es lo primero que se carga para compilar, arrancar o probar. Un proyecto sin `justfile` no puede usar los tests e2e del kit hasta que se cree (lo hace la preparación del proyecto, desde la plantilla de `k-just`). Las recetas sin tests de su tipo existen igual y fallan (`sin_implementar`).
 
-## ADR-03 · Los datos que crea un test llevan timestamp; si el campo no lo admite, el test elige un valor libre al ejecutarse
+## ADR-03 · Los datos que crea un test llevan timestamp; si el campo no lo admite, se elige un valor libre al ejecutarse
 
-**Contexto:** un test e2e se tiene que poder repetir y no chocar con los datos de otros tests. Para eso, todo nombre o código que crea lleva un timestamp. Pero hay campos que no lo admiten, como un código de 2 dígitos.
+**Contexto:** un test e2e se tiene que poder repetir y no chocar con los datos de otros tests. Hay campos que no admiten un timestamp, como un código de 2 dígitos.
 
-**Decisión:** todo nombre o código que crea el test lleva un timestamp (`Date.now()`; `<timestamp>` en el `.plan.md` y en la especificación). Si el campo no lo admite, el test elige al ejecutarse un valor libre mirando por la interfaz lo que hay en la app (por ejemplo, un código del 20 al 99 que no esté en la tabla), y el resto de los datos lleva timestamp. La especificación y el `.plan.md` no fijan ese valor: el observador anota en `**Notes:**` lo que ha mirado en la app para elegirlo. Mirar la tabla para elegir el valor no es comprobar un listado global: lo que se comprueba después sigue siendo solo lo propio.
+**Decisión:** todo nombre o código que crea el test lleva un timestamp (`Date.now()`; `<timestamp>` en el guion), aunque el escenario dé un valor («Aragón» → «Aragón `<timestamp>`»), salvo que el escenario diga que el valor exacto importa. Lo pone el observador al escribir el guion (ADR-07). Lo que ya existe en la app (usuarios, contraseñas, datos iniciales) se usa exacto. Si el campo no admite timestamp, el test elige al ejecutarse un valor libre mirando por la interfaz lo que hay en la app (por ejemplo, un código del 20 al 99 que no esté en la tabla), y el resto de los datos lleva timestamp; ni el escenario ni el guion fijan ese valor, y el observador anota en `**Notes:**` lo que ha mirado. Mirar la tabla para elegir el valor no es comprobar un listado global.
 
 **Alternativas descartadas:**
 - Un código fijo por test: falla si una ejecución anterior se quedó a medias sin limpiar.
 - Exigir timestamp en todos los campos: no cabe en un código corto.
+- Respetar siempre el valor del escenario y borrar al final: si una ejecución se corta, la siguiente falla.
 
-**Consecuencias:** los tests con campos acotados dependen del estado de la app al ejecutarse (necesitan que quede algún valor libre) y llevan un paso para elegirlo. Las reglas están en `skills/global/k-test-e2e/references/` (especificación, observador y generador).
+**Consecuencias:** los tests con campos acotados dependen del estado de la app al ejecutarse y llevan un paso para elegir el valor. Las reglas están en `skills/global/k-test-e2e/references/` (observador y generador).
 
 ## ADR-04 · Se instala la última versión de `@playwright/test`
 
@@ -73,3 +74,32 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 - Que `reparar-todos` lleve su propia lista de checks fuera de un plan: habría que reimplementar el progreso, los ✅/❌, los tiempos y la reanudación que ya da aplicar un plan.
 
 **Consecuencias:** cada ejecución de `reparar-todos` deja un plan nuevo en la carpeta de planes del proyecto. La excepción de «Junto a los demás» está en `skills/global/k-test-e2e/references/reglas-skills.md`.
+
+## ADR-06 · Escenario, guion y test: un nombre para cada cosa
+
+**Contexto:** «plan», «spec» y «test» nombraban cada uno tres cosas. El fichero que recoge lo que la app hace de verdad no era un plan (se llamaba así porque Playwright llama «test plan» a su formato), y «el test falla» no decía si era el escenario, ese fichero o el `.spec.ts`.
+
+**Decisión:** el **escenario** (`ESC-nn`) es lo que el usuario hace y espera ver; el **guion** (`test-NNN-<slug>.guion.md`) es lo que la app hace de verdad al recorrerlo, con los nombres reales; el **test** (`test-NNN-<slug>.spec.ts`) es lo único que se llama «test». Un escenario se recorre (guion) y se convierte en un test. `NNN` es el número del `ESC` a tres cifras, y los guiones y tests de un fichero de escenarios van en una carpeta propia que elige quien escribe el plan de tareas, con un nombre que dé sentido a todos sus tests. El guion mantiene los encabezados del formato de Playwright (`Test Plan`, `Test Scenarios`).
+
+**Alternativas descartadas:**
+- «Caso» por el escenario: en human-markdown un caso de uso (`CU-nn`) tiene escenarios.
+- «Recorrido» por el guion: lo eligió la persona.
+- `esc-07-<slug>` como nombre de fichero: se prefirió mantener el prefijo `test-`.
+- Que el plan de tareas asigne un número propio a cada test: con una carpeta por fichero de escenarios, el `ESC-nn` ya es único en la carpeta.
+- Cambiar los encabezados de Playwright del guion: el generador conoce ese formato.
+
+**Consecuencias:** los checks de depurar dicen «Depurar `ESC-07` de `<fichero de escenarios>` → `<carpeta>/test-007-<slug>.guion.md`».
+
+## ADR-07 · Los escenarios son los `ESC-nn` de human-markdown, y la repetibilidad la pone el observador
+
+**Contexto:** el anexo e2e de la especificación (en inglés, con «Test NNN») y el bloque `escenario` de human-markdown describían lo mismo en dos formatos. El anexo llevaba además las reglas que hacen repetible un test (timestamp, recargar, antes y después, datos propios, login).
+
+**Decisión:** los escenarios de los tests e2e se escriben con el bloque `escenario` de human-markdown, en un `spec.md` o en un fichero suelto de escenarios (fuera de un `spec.md`, `caso:` puede faltar). Todos pasan a tests. Quien los escribe sigue las reglas de qué probar de `skills/global/k-test-e2e/references/reglas-especificacion.md`. El escenario es funcional y puede ser tan detallado como se quiera: lo que fija se respeta. Lo que falta para que el test se pueda repetir (crear la partida por la interfaz, el login, timestamps, recargar, antes y después) lo añade el observador al escribir el guion.
+
+**Alternativas descartadas:**
+- Mantener el anexo en inglés: dos formatos para lo mismo.
+- Que quien escribe el escenario ponga timestamps y recargas: el escenario deja de leerse bien.
+- Añadir campos al bloque `escenario` para el e2e o marcar cuáles se prueban: obliga a tocar el código de human-markdown.
+- Una sección aparte con lo que no se prueba: si un escenario no se puede probar, el corrector lo dice y su check acaba en ❌.
+
+**Consecuencias:** `/do-test-e2e-depurar` recibe el fichero de escenarios y el `ESC-nn`. Las reglas de repetibilidad están en `skills/global/k-test-e2e/references/reglas-observador.md`.

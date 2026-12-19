@@ -40,7 +40,7 @@ wiki (salvo al implementar las recetas del `justfile` al preparar el proyecto: v
 **La URL de la app es `services.front.url`; si no hay `front`, la de `services.back.url`.** (Con
 `jq`: `just info | jq -r '.services.front.url // .services.back.url'`.) Los puertos pueden cambiar
 de una máquina a otra (`.env`), así que la URL se pide a `just info` cada vez y nunca se escribe en
-un fichero, ni en un check, ni en un `.plan.md`. `info` lista solo los servicios que el proyecto
+un fichero, ni en un check, ni en un guion. `info` lista solo los servicios que el proyecto
 tiene.
 
 ## Antes de usar la app

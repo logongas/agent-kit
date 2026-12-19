@@ -100,7 +100,7 @@ Borra el fichero de la salida al acabar este paso, salga como salga.
    - **Un último check**, el de la suite: levanta la app si hace falta y lanza `just test-online-slow`. Si falla, ❌ y el plan se
      para, como cualquier check (por ejemplo, porque la reparación de un test ha roto otro: se repite `/do-test-e2e-reparar-todos`).
    - El número `<N>` y la fecha de la `description` son los reales. La `description` es una sola línea.
-   - No lleva más checks (ni «Actualizar la wiki»): reparar no toca la especificación ni el `.plan.md`.
+   - No lleva más checks (ni «Actualizar la wiki»): reparar no toca los escenarios ni el `.guion.md`.
 
 ## 5. Aplicar el plan
 

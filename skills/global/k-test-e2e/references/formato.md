@@ -1,86 +1,50 @@
-# Formato de los tests e2e (`<plan>.test-e2e.md`)
+# Los escenarios de los tests e2e
 
-Lo lee quien escribe una especificación con tests e2e, quien escribe un plan de tareas y, para
-entender el test que reciben, el skill `depurar`, el observador y el corrector. Para escribir los tests, lee también
-[`reglas-especificacion.md`](reglas-especificacion.md).
+Lo lee quien escribe los escenarios que van a ser tests e2e, quien escribe un plan de tareas y, para
+entender el escenario que reciben, el skill `depurar`, el observador y el corrector. Para escribirlos, lee
+también [`reglas-especificacion.md`](reglas-especificacion.md).
 
-## Dónde va
+Un **escenario** (`ESC-nn`) es lo que el usuario hace y espera ver. Es el contrato de lo que la app **debe**
+hacer y lo revisa la persona.
 
-- **En un plan que no se aplica** (especificación, PRD...) van **solo los tests**, en **un único
-  fichero** anexo al plan, con el nombre del plan seguido de `.test-e2e.md`, dentro de la carpeta
-  del anexo del plan:
+## Formato
 
-  ```
-  spec.md
-  spec/
-  └── spec.test-e2e.md     ← todos los tests de esta especificación
-  ```
+Los escenarios son el bloque ```` ```escenario ```` de human-markdown, tal cual: su formato (cabecera
+`ESC-nn · Nombre`, `caso`, `tipo`, `prueba`, `partida`, `pasos`, `espera`) está en
+[`k-human-markdown/references/formato.md`](../../k-human-markdown/references/formato.md), en el apartado
+`escenario`. Aquí no se copia: léelo allí. No hay un formato propio de los tests e2e.
 
-- **Nunca junto al plan, en la raíz de la carpeta del proyecto**: `planes.py` toma por un plan
-  cualquier `.md` de esa raíz y lo propondría como «último plan».
-- **Un solo fichero**, no uno por test. Lo revisa la persona: es el contrato de lo que la app
-  **debe** hacer.
+Los nombres reales de pantallas, botones y mensajes van entre «comillas», sin selectores ni código, y en el
+idioma de la app, como en cualquier escenario de human-markdown.
+
+## Dónde van
+
+- **En un `spec.md` de human-markdown**, en `## Casos de uso`, detrás de su caso de uso.
+- **En un fichero suelto** que solo tenga escenarios (bloques ```` ```escenario ````), donde la persona
+  quiera.
+- Puede haber **muchos ficheros** de escenarios. Al skill se le dice en qué fichero están los que tiene que
+  recorrer.
+- El `ESC-nn` es **único dentro de un fichero**: con el fichero y el `ESC-nn` basta para localizar un
+  escenario.
+- **`caso:`** es obligatorio dentro de un `spec.md` (lo exige `human-markdown.sh build`). En un fichero
+  suelto de escenarios puede faltar.
+- **Un fichero suelto nunca va en la raíz de la carpeta de un plan** de `agents_plans/`: `planes.py` toma por
+  un plan cualquier `.md` de esa raíz y lo propondría como «último plan». Dentro de una subcarpeta (por
+  ejemplo `spec/`) no hay problema.
 - Se commitea.
 - **Sin plan**, el fichero puede estar donde la persona quiera (ver [`plan-de-tareas.md`](plan-de-tareas.md),
   «Sin plan»).
 
-## Numeración
+## Cómo se tratan
 
-`Test 001`, `Test 002`... Empieza en 001 **en cada plan**. (En el proyecto el número de cada
-fichero es único por carpeta: lo asigna el plan de tareas, ver [`plan-de-tareas.md`](plan-de-tareas.md).)
-
-## Formato
-
-Sin cabecera YAML (es la excepción a la cabecera que `/do-plan` pone a los demás anexos: el fichero
-empieza por el primer `# Test 001`) ni sección de precondiciones: todos los tests empiezan desde el principio de la
-aplicación, que no tiene por qué tener login. Los nombres de las secciones y de los pasos van **en
-inglés**; lo que ve el usuario (pantallas, botones, mensajes), en el idioma de la app.
-
-```markdown
-# Test 001 — Alta de un alumno
-
-## Initial state
-- <datos de los que parte>
-
-| User | Password | Role |
-|---|---|---|
-| admin | admin | Administrador |
-
-## Steps
-1. **When** they log in as `admin`.
-2. **Then** they see «Inicio».
-3. **When** they open «Alumnos».
-4. **Then** the list does not show «Ana <timestamp>».
-5. **When** they press «Nuevo», type «Ana <timestamp>» in «Nombre» and press «Guardar».
-6. **Then** ...
-
-## Expected result
-- After reloading, the list shows «Ana <timestamp>».
-
-# Not covered
-- <entrada o caso que no se prueba>: <motivo>.
-```
-
-## Cómo se rellena
-
-- Un `# Test NNN — <nombre>` por test, uno detrás de otro en el mismo fichero. Al final, si hace
-  falta, un único `# Not covered` con lo que no se prueba y el motivo de cada cosa.
-- **«Initial state»** solo enumera lo que la app **ya trae al arrancar** (sus datos iniciales, como
-  los usuarios). Todo lo demás lo crea el test en sus pasos, por la interfaz.
-- **La tabla de usuarios** (`User`, `Password`, `Role`) solo si la app tiene login: el login y la
-  contraseña de cada usuario que interviene. Sin login, no hay tabla.
-- **El login**, si la app lo tiene, es un paso más, hecho por la interfaz (**When** they log in as
-  `admin` / **Then** they see «Inicio»).
-- Cada **When** o **And** de acción va seguido de su **Then** con un resultado observable.
-- Cada test se entiende solo, sin leer los demás.
-- Los **nombres reales** de pantallas, botones y mensajes van entre «comillas»; sin selectores ni
-  código.
-- Cada viñeta de «Expected result» acaba siendo un `expect` del `.spec.ts`: escríbela de forma que
-  se pueda comprobar.
-- **Datos únicos**: todo nombre o código que crea el test lleva `<timestamp>`, para que el test se
-  pueda repetir. Si el campo no admite un timestamp (por ejemplo, un código de 2 dígitos), el test
-  elige, al ejecutarse, un valor libre mirando lo que ya hay en la app (por ejemplo, un código del
-  20 al 99 que no esté en la tabla), y el resto de los datos lleva `<timestamp>`. No se fija un
-  valor en el test: un código fijo falla si una ejecución anterior se quedó a medias sin limpiar.
-- **No hay tests manuales**: todo test lo tiene que poder hacer un agente. Lo que no se puede
-  probar va en `# Not covered`, con el motivo.
+- **Todos pasan por el ciclo** completo (depurar → crear) y acaban siendo un test. No hay una sección de
+  escenarios «no cubiertos»: si uno no se puede probar por navegador, el corrector de `depurar` lo dice
+  («no se puede cumplir con código») y su check acaba en ❌ con el motivo.
+- **El detalle que fija el escenario se respeta.** Puede ser tan detallado como quiera quien lo escribe: un
+  usuario y su contraseña, entrar por el menú y no por la URL, un valor exacto... El observador lo cumple
+  tal cual al escribir el guion y nunca lo contradice.
+- Lo que el escenario no dice (crear la `partida` por la interfaz, el login, datos únicos, recargar, comprobar
+  antes y después) lo completa el observador al escribir el guion (ver
+  [`reglas-observador.md`](reglas-observador.md)), no quien escribe el escenario.
+- Cada escenario se entiende solo, sin leer los demás.
+- Cada línea de `espera` acaba siendo un `expect` del test: escríbela de forma que se pueda comprobar.

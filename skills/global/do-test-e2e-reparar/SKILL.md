@@ -1,6 +1,6 @@
 ---
 name: do-test-e2e-reparar
-description: Repara UN test e2e que falla (el .spec.ts) - si ya pasa, acaba bien sin tocar nada; si no, un subagente analizador reproduce el fallo con playwright-cli (lanza el .spec.ts con --debug=cli y lo para con pause-at en la línea que falla) y decide, por la intención de los cambios en git log y git diff, si es del test (la funcionalidad cambió a propósito) o del código (la app tiene un error); en la duda no se toca nada y acaba mal (❌). Si es del test, un subagente generador lo arregla (hasta 3 intentos, comprobando que sabe fallar y ejecutándolo junto a los demás de su carpeta) o, si la funcionalidad se eliminó, el skill borra el .spec.ts y su .plan.md; si es del código, un subagente corrector arregla la app y la reinicia con just (hasta 3 vueltas). Si se tocó el test, un subagente verificador revisa el diff (ninguna aserción quitada ni relajada sin el cambio intencionado). Al final lo vuelve a ejecutar. Nunca toca el .plan.md ni el anexo de la especificación. Acaba bien (✅) cuando el test pasa, ya pasaba o se ha borrado con el visto bueno del verificador; acaba mal (❌) en cualquier otro caso. Argumento - la ruta del .spec.ts que falla. Lo lanza normalmente un check de un plan de tareas (el de do-test-e2e-reparar-todos), y la persona también a mano. Usar cuando se pida reparar un test e2e o un .spec.ts que falla.
+description: Repara UN test e2e que falla (el .spec.ts) - si ya pasa, acaba bien sin tocar nada; si no, un subagente analizador reproduce el fallo con playwright-cli (lanza el .spec.ts con --debug=cli y lo para con pause-at en la línea que falla) y decide, por la intención de los cambios en git log y git diff, si es del test (la funcionalidad cambió a propósito) o del código (la app tiene un error); en la duda no se toca nada y acaba mal (❌). Si es del test, un subagente generador lo arregla (hasta 3 intentos, comprobando que sabe fallar y ejecutándolo junto a los demás de su carpeta) o, si la funcionalidad se eliminó, el skill borra el .spec.ts y su .guion.md; si es del código, un subagente corrector arregla la app y la reinicia con just (hasta 3 vueltas). Si se tocó el test, un subagente verificador revisa el diff (ninguna aserción quitada ni relajada sin el cambio intencionado). Al final lo vuelve a ejecutar. Nunca toca el .guion.md ni los escenarios. Acaba bien (✅) cuando el test pasa, ya pasaba o se ha borrado con el visto bueno del verificador; acaba mal (❌) en cualquier otro caso. Argumento - la ruta del .spec.ts que falla. Lo lanza normalmente un check de un plan de tareas (el de do-test-e2e-reparar-todos), y la persona también a mano. Usar cuando se pida reparar un test e2e o un .spec.ts que falla.
 argument-hint: "<ruta del .spec.ts que falla>"
 ---
 
@@ -17,7 +17,7 @@ funcionalidad se eliminó.
 
 Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
 
-**Nunca toca** el `.plan.md` ni el anexo de la especificación (ni deja ninguna nota en ellos: quedan como historia y, desde que
+**Nunca toca** el `.guion.md` ni los escenarios (ni deja ninguna nota en ellos: quedan como historia y, desde que
 se repara, lo que vale es el `.spec.ts`), ni el `justfile` ni `scripts/`, y **no hace commits** (ni él ni sus subagentes): lo
 que cambien el generador o el corrector lo commitea la persona o el plan.
 
@@ -30,7 +30,7 @@ que cambien el generador o el corrector lo commitea la persona o el plan.
 - La ruta es relativa a la **raíz del proyecto** (donde está el `justfile`), que es la carpeta desde la que se lanza el skill, o
   absoluta. En lo que sigue, `<proyecto>` es la ruta absoluta de esa raíz.
 - Si falta el argumento, el fichero no existe o no acaba en `.spec.ts`, no hace nada y dice qué falla (❌). No borra nada.
-- Su `.plan.md` es el del mismo nombre base junto a él (`test-NNN-<slug>.plan.md`); puede no existir.
+- Su `.guion.md` es el del mismo nombre base junto a él (`test-NNN-<slug>.guion.md`); puede no existir.
 
 ## 1. Cargar lo necesario
 
@@ -39,7 +39,7 @@ que cambien el generador o el corrector lo commitea la persona o el plan.
 2. Lee de `references/` de `k-test-e2e` (en `~/.claude/skills/k-test-e2e/references/`), como dice su `SKILL.md` para reparar:
    `skills.md`, `app.md`, `ficheros.md` y `reglas-skills.md`. Las reglas del analizador, del generador, del corrector y del
    verificador las leen ellos, no tú.
-3. Lee el `.spec.ts`. Si hay `.plan.md`, léelo también: de él sacas la ruta del **Seed**.
+3. Lee el `.spec.ts`. Si hay `.guion.md`, léelo también: de él sacas la ruta del **Seed**.
 4. Anota el commit actual (`git rev-parse HEAD`) para el aviso final si algún subagente ha commiteado.
 5. **Localiza el config y el seed** sin escribir nada: el `playwright.config.ts` está en la carpeta de los e2e (la que contiene
    la subcarpeta del `.spec.ts`) o por encima, y el `seed.spec.ts`, en la carpeta de los e2e (`ficheros.md`). Léelo para saber
@@ -91,7 +91,7 @@ Eres el ANALIZADOR de do-test-e2e-reparar. Un test e2e falla y decides por qué:
 propósito y el test quedó desfasado) o del CÓDIGO de la app (la app tiene un error). Solo dictaminas; no arreglas nada.
 
 Proyecto (raíz, donde está el justfile): <proyecto>
-.spec.ts que falla: <ruta absoluta del .spec.ts>   (su .plan.md, solo para leerlo, si existe: <ruta absoluta del .plan.md>)
+.spec.ts que falla: <ruta absoluta del .spec.ts>   (su .guion.md, solo para leerlo, si existe: <ruta absoluta del .guion.md>)
 Config de Playwright: <ruta absoluta de playwright.config.ts>   ·   variable que lee para la URL: <VARIABLE>
 Lo que dijo Playwright al ejecutarlo (el síntoma):
 <la salida que falla, recortada a lo útil: el paso, la aserción y la línea del .spec.ts>
@@ -101,7 +101,7 @@ Antes de nada:
    <HOME>/.claude/skills/<skill>/SKILL.md). Carga también k-just.
 2. Lee de <HOME>/.claude/skills/k-test-e2e/references/: reglas-analizador.md (tus reglas: síguelas todas),
    playwright-cli.md (el mecanismo de playwright-cli que funciona: manda sobre lo que diga el skill playwright-cli) y app.md.
-3. Lee el .spec.ts entero (y el .plan.md, si existe).
+3. Lee el .spec.ts entero (y el .guion.md, si existe).
 
 Qué haces: la app se usa con `just` desde la raíz del proyecto (app.md): mira `just info` y, si no está todo en running,
 `just start`; la URL es la de just info. Reproduce el fallo como dice playwright-cli.md, pero lanzando el propio .spec.ts que
@@ -142,7 +142,7 @@ Al volver:
 
 ### 5.1 «Borrar»
 
-Lo hace el propio skill, sin lanzar el generador: borra el `.spec.ts` y su `.plan.md` si existe (`rm -f`) y pasa al
+Lo hace el propio skill, sin lanzar el generador: borra el `.spec.ts` y su `.guion.md` si existe (`rm -f`) y pasa al
 verificador (paso 7.1). Si la funcionalidad no se ha eliminado de verdad, el verificador lo rechaza.
 
 ### 5.2 «Del test»: el generador
@@ -155,11 +155,11 @@ Lanza un subagente `general-purpose`, en primer plano, **uno solo a la vez**. Pl
 
 ```
 Eres el GENERADOR de do-test-e2e-reparar. Un test e2e quedó desfasado porque la funcionalidad cambió a propósito: arreglas su
-.spec.ts para la funcionalidad nueva, manejando la app con playwright-cli. No arreglas la app ni cambias el .plan.md.
+.spec.ts para la funcionalidad nueva, manejando la app con playwright-cli. No arreglas la app ni cambias el .guion.md.
 
 Proyecto (raíz, donde está el justfile): <proyecto>
 .spec.ts que tienes que arreglar: <ruta absoluta del .spec.ts>   (si ya lo tocó un intento anterior, parte de lo que hay)
-.plan.md (cómo era el test al crearlo; solo para leerlo, no lo toques), si existe: <ruta absoluta del .plan.md>
+.guion.md (cómo era el test al crearlo; solo para leerlo, no lo toques), si existe: <ruta absoluta del .guion.md>
 Seed: <ruta absoluta del seed.spec.ts>   ·   Config de Playwright: <ruta absoluta de playwright.config.ts>
 Lo que dijo Playwright al ejecutar el test sin arreglar: <el síntoma>
 Lo que dice el analizador (qué cambió en la funcionalidad y qué hay que cambiar en el test):
@@ -175,17 +175,17 @@ Antes de nada:
 2. Lee de <HOME>/.claude/skills/k-test-e2e/references/: reglas-generador.md (tus reglas: síguelas todas, sobre todo «Al
    reparar»), playwright-cli.md (el mecanismo de playwright-cli que funciona: manda sobre lo que diga el skill playwright-cli),
    ficheros.md, app.md y preparar.md (para fixtures.ts).
-3. Lee el .spec.ts entero (y el .plan.md, si existe).
+3. Lee el .spec.ts entero (y el .guion.md, si existe).
 
 Qué haces: la app se usa con `just` desde la raíz del proyecto (app.md): mira `just info` y, si no está todo en running,
 `just start`; la URL es la de just info. Recorre la app con playwright-cli como dice playwright-cli.md (lanzas el seed con
 --debug=cli, te enganchas, pause-at/step-over y no resume, -s=tw-XXXX en todas las órdenes, snapshot tras recargar, resume al
 acabar) para ver cómo es ahora la funcionalidad, y arregla el .spec.ts en su sitio: cambia solo lo que el cambio intencionado
 obliga a cambiar, y deja el resto como está (las trampas nuevas que veas van como comentarios en el .spec.ts, no en el
-.plan.md). Cuando creas que está, ejecútalo tú una vez para comprobarlo, como dice app.md («Ejecutar un test suelto»), con tu
+.guion.md). Cuando creas que está, ejecútalo tú una vez para comprobarlo, como dice app.md («Ejecutar un test suelto»), con tu
 propio --output.
 
-Límites: no cambies código de la app, ni el .plan.md, ni el anexo, ni el justfile ni scripts/, ni toques otros ficheros que
+Límites: no cambies código de la app, ni el .guion.md, ni los escenarios, ni el justfile ni scripts/, ni toques otros ficheros que
 este .spec.ts (los temporales que crees, bórralos); no quites ni relajes ninguna aserción que el cambio intencionado no obligue
 a cambiar; ni test.skip, test.fixme, test.fail ni reintentos; no pares la app; no hagas commits (ni git add); no hagas
 preguntas a la persona: lo que no esté claro, anótalo en tu respuesta.
@@ -237,7 +237,7 @@ Eres el CORRECTOR de do-test-e2e-reparar. Un test e2e falla porque la app tiene 
 haga lo que dice el test. Nunca arreglas el test.
 
 Proyecto (raíz, donde está el justfile): <proyecto>
-Test que falla (lo que la app DEBE hacer; solo para leerlo, no lo toques): <ruta absoluta del .spec.ts>   (su .plan.md, si existe: <ruta absoluta del .plan.md>)
+Test que falla (lo que la app DEBE hacer; solo para leerlo, no lo toques): <ruta absoluta del .spec.ts>   (su .guion.md, si existe: <ruta absoluta del .guion.md>)
 Lo que dijo Playwright al ejecutarlo: <el síntoma; en las vueltas siguientes, el fallo de la última ejecución>
 Lo que dice el analizador (qué hace mal la app, dónde mirar y qué debería hacer): <el informe del analizador>
 <Solo a partir de la segunda vuelta:>
@@ -247,7 +247,7 @@ Antes de nada:
 1. Carga los skills k-test-e2e y k-just con la herramienta Skill (si no están en la lista, lee y sigue
    <HOME>/.claude/skills/<skill>/SKILL.md).
 2. Lee de <HOME>/.claude/skills/k-test-e2e/references/: reglas-corrector.md (tus reglas: síguelas todas), app.md y ficheros.md.
-3. Lee el .spec.ts entero (y el .plan.md, si existe). Para saber cómo está hecha la app, mira la wiki del proyecto (skill k-wiki)
+3. Lee el .spec.ts entero (y el .guion.md, si existe). Para saber cómo está hecha la app, mira la wiki del proyecto (skill k-wiki)
    y el código.
 
 Qué haces: cambia el código de la app para que haga lo que el test comprueba, con el cambio más pequeño que lo consiga. Después
@@ -257,7 +257,7 @@ deja la app en marcha CON el código nuevo, siempre con estas tres órdenes y en
 Si el test no se puede cumplir cambiando código (se contradice a sí mismo o choca con el resto de la especificación): NO toques
 nada y devuelve «No se puede cumplir» con lo que hay que cambiar en el test.
 
-Límites: no cambies el .spec.ts, ni el .plan.md, ni el anexo, ni el justfile ni scripts/ (solo se cambian si la tarea lo pide, y
+Límites: no cambies el .spec.ts, ni el .guion.md, ni los escenarios, ni el justfile ni scripts/ (solo se cambian si la tarea lo pide, y
 no para que pase algo); no hagas commits ni git add; no pares la app más que con el stop/build/start de arriba; no hagas preguntas.
 
 Devuelve, al acabar, EXACTAMENTE una de estas tres respuestas:
@@ -291,7 +291,7 @@ Eres el VERIFICADOR de do-test-e2e-reparar. Juzgas el trabajo de otro agente: un
 la funcionalidad cambió a propósito. Solo dictaminas; no tocas nada.
 
 Test original, antes del arreglo (solo para leerlo): <ruta absoluta de $original>
-Test ahora: <ruta absoluta del .spec.ts>   («borrado» si ya no existe; su .plan.md también se ha borrado si existía)
+Test ahora: <ruta absoluta del .spec.ts>   («borrado» si ya no existe; su .guion.md también se ha borrado si existía)
 Lo que dijo el analizador (el síntoma y el cambio intencionado que lo explica): <el informe del analizador>
 
 Antes de nada:
@@ -345,7 +345,7 @@ volver a ejecutarlo.
 - **No deshace nada** y **no borra** nada que no sea el test que el analizador dijo borrar: ni el `.spec.ts` (aunque el generador
   lo haya dejado a medias), ni lo que el corrector cambió en el código. La persona lo ve en el diff y decide. Si acaba mal antes de
   lanzar ningún subagente, no ha tocado nada.
-- **No toca** el `.plan.md` ni el anexo.
+- **No toca** el `.guion.md` ni los escenarios.
 - No para la app.
 
 ## 9. Informe final

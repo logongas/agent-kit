@@ -9,7 +9,8 @@ están en su fichero de `reglas-*.md`.
 - En cada skill, **el orquestador es el propio skill** y **cada papel es un subagente
   `general-purpose`**. Todos cargan `k-test-e2e` (y leen solo las referencias de su papel, ver el
   `SKILL.md`) y `playwright-cli`.
-- `depurar`, `crear` y `reparar` trabajan siempre sobre **un solo test**. Normalmente los lanza un
+- `depurar`, `crear` y `reparar` trabajan siempre sobre **un solo escenario o test**: `depurar` sobre un
+  escenario, `crear` y `reparar` sobre su test (con su guion). Normalmente los lanza un
   check de un plan, pero la persona también puede lanzarlos a mano, con sus argumentos (ver
   [`plan-de-tareas.md`](plan-de-tareas.md), «Sin plan»). `reparar-todos` lo lanza siempre la persona.
 - **Acaban bien (✅) o mal (❌)**, y `/do-plan-aplicar` marca el check así. Un ❌ para el plan: no se
@@ -23,8 +24,8 @@ están en su fichero de `reglas-*.md`.
 
 | Papel | Qué hace | Reglas |
 |---|---|---|
-| **Observador** | Recorre la app siguiendo un test y escribe el `.plan.md` | [`reglas-observador.md`](reglas-observador.md) |
-| **Generador** | Escribe (o arregla) el `.spec.ts` a partir del `.plan.md` | [`reglas-generador.md`](reglas-generador.md) |
+| **Observador** | Recorre la app siguiendo un escenario y escribe el guion (`.guion.md`) | [`reglas-observador.md`](reglas-observador.md) |
+| **Generador** | Escribe (o arregla) el `.spec.ts` a partir del guion | [`reglas-generador.md`](reglas-generador.md) |
 | **Corrector** | Arregla el código de la app y la deja en marcha con el código nuevo | [`reglas-corrector.md`](reglas-corrector.md) |
 | **Analizador** | Decide si un fallo es del test o de la app | [`reglas-analizador.md`](reglas-analizador.md) |
 | **Verificador** | Juzga el trabajo del generador, sin tocarlo | [`reglas-verificador.md`](reglas-verificador.md) |
@@ -33,7 +34,7 @@ están en su fichero de `reglas-*.md`.
   «Generate» (con lo que manda `k-test-e2e`, ver [`playwright-cli.md`](playwright-cli.md)). **El
   apartado «Heal» no se usa.**
 - El **verificador** es un subagente **distinto del generador**: al crear, comprueba que el
-  `.spec.ts` es fiel a su `.plan.md`; al reparar, que el arreglo no debilita el test. Que el test
+  `.spec.ts` es fiel a su guion; al reparar, que el arreglo no debilita el test. Que el test
   pase no le prueba nada.
 - El observador y el generador manejan el navegador con el seed lanzado con `--debug=cli`. El
   analizador lanza igual el `.spec.ts` que falla, y lo para con `pause-at` en la línea que falla.
@@ -41,41 +42,43 @@ están en su fichero de `reglas-*.md`.
   ha salido bien, ya pasa, ver fallar el test, junto a los demás) están en
   [`reglas-skills.md`](reglas-skills.md).
 
-## `do-test-e2e-depurar` (un test; arregla el código)
+## `do-test-e2e-depurar` (un escenario; arregla el código)
 
-**Recibe**: el fichero de los tests (`spec/spec.test-e2e.md`), el `Test NNN` y la ruta del
-`.plan.md` de destino. La app, con `just info` y `just start`.
+**Recibe**: el fichero de escenarios, el `ESC-nn` y la ruta del `.guion.md` de destino (que
+tiene que acabar en `.guion.md`). El escenario es el bloque ```` ```escenario ```` cuya cabecera
+empieza por ese `ESC-nn`, esté donde esté dentro del fichero; si no hay ninguno, acaba mal (❌) sin
+gastar vueltas. La app, con `just info` y `just start`.
 
-1. Lanza el **observador** con ese test y el `seed.spec.ts`: recorre la app siguiendo solo los pasos
-   de ese test, sin escenarios nuevos, y escribe en el `.plan.md` lo que la app **hace** en cada
+1. Lanza el **observador** con ese escenario y el `seed.spec.ts`: recorre la app siguiendo solo los
+   pasos de ese escenario, sin escenarios nuevos, y escribe en el guion lo que la app **hace** en cada
    paso, aunque no sea lo esperado, y los `console.error` y las respuestas 4xx y 5xx que vea, marcando
-   cuáles provoca el test a propósito (los 4xx de validación); también cómo se borra lo que crea el
+   cuáles provoca el escenario a propósito (los 4xx de validación); también cómo se borra lo que crea el
    test, si lo ve en la app.
-2. Compara el `.plan.md` con lo que el test dice que la app **debe** hacer, junto con la lista «No
+2. Compara el guion con lo que el escenario dice que la app **debe** hacer, junto con la lista «No
    coincide» que devuelve el observador.
 3. Si no coincide, un subagente **corrector** arregla el código de la app, la reinicia (ver
    [`app.md`](app.md)) y se vuelve al paso 1. Cuenta como no coincidencia:
-   - un resultado distinto del que dice el test;
-   - un elemento que el test necesita y no tiene un nombre accesible estable (se arregla con un
+   - un resultado distinto del que dice el escenario;
+   - un elemento que el escenario necesita y no tiene un nombre accesible estable (se arregla con un
      `aria-label`, o un `data-testid`);
-   - un `console.error` o un 4xx o 5xx que el test no provoca a propósito (el fixture de errores
+   - un `console.error` o un 4xx o 5xx que el escenario no provoca a propósito (el fixture de errores
      haría fallar el `.spec.ts`, y `crear` no puede arreglar la app).
 4. Como máximo **5 vueltas**; si no lo consigue, acaba mal (❌).
-5. Si el corrector ve que el test no se puede cumplir arreglando el código (se contradice, o choca
-   con el resto de la especificación), **no toca nada** y el skill acaba mal (❌) ya, sin gastar las
-   vueltas, diciendo qué hay que cambiar en el test.
+5. Si el corrector ve que el escenario no se puede cumplir arreglando el código (se contradice, choca
+   con el resto de la especificación o no se puede probar por navegador), **no toca nada** y el skill
+   acaba mal (❌) ya, sin gastar las vueltas, diciendo qué hay que cambiar en el escenario.
 
-- **Nunca cambia el test del anexo.**
-- ✅ cuando existe el `.plan.md` final (el de la app ya arreglada), que se commitea. ❌ si no: y
-  entonces **borra el `.plan.md`**; solo existe el de un test depurado. Lo que el corrector haya
+- **Nunca cambia el escenario.**
+- ✅ cuando existe el `.guion.md` final (el de la app ya arreglada), que se commitea. ❌ si no: y
+  entonces **borra el `.guion.md`**; solo existe el de un escenario depurado. Lo que el corrector haya
   cambiado en el código no se deshace.
 
 ## `do-test-e2e-crear` (un test; escribe el test)
 
-**Recibe**: la ruta del `.plan.md`. La app, con `just info` y `just start`.
+**Recibe**: la ruta del `.guion.md` (tiene que acabar en `.guion.md`). La app, con `just info` y `just start`.
 
-1. Lanza el **generador** con el `.plan.md` y el `seed.spec.ts`: escribe el `.spec.ts` junto al
-   `.plan.md`.
+1. Lanza el **generador** con el guion y el `seed.spec.ts`: escribe el `.spec.ts` junto al
+   `.guion.md`.
 2. Lo ejecuta solo, con `npx playwright test <el .spec.ts>` (ver [`app.md`](app.md)).
 3. **Comprueba que el test sabe fallar** (ver fallar el test):
    - guarda una copia del `.spec.ts`;
@@ -85,7 +88,7 @@ están en su fichero de `reglas-*.md`.
 
    Si sigue en verde, el test no comprueba nada.
 4. Lanza el **verificador**, un subagente distinto del generador, que comprueba que el `.spec.ts` es
-   fiel a su `.plan.md`: cada paso tiene su acción y cada resultado esperado, su `expect`, sin nada
+   fiel a su guion: cada paso tiene su acción y cada resultado esperado, su `expect`, sin nada
    relajado. Solo dictamina; no toca el test.
 5. **Lo ejecuta junto a los demás de su carpeta** (`npx playwright test <carpeta>`). Así se ve si
    deja los datos de forma que otro test falla, o al revés: un test que pasa solo puede fallar
@@ -118,11 +121,11 @@ tocar nada. Pasa en `reparar-todos`, cuando la reparación de un test anterior y
    y los límites de `crear` (3 intentos, ver fallar el test y junto a los demás; en este último, si el
    test reparado pasa y los que fallan en su carpeta ya fallaban antes por ese mismo cambio intencionado,
    el intento acaba bien, porque cada uno tiene su propio check en `reparar-todos`). Si agota los
-   intentos, acaba mal (❌) sin borrar el `.spec.ts` ni deshacer nada. **Ni el `.plan.md` ni el
-   anexo de la especificación se tocan**, ni se deja ninguna nota en ellos (las trampas nuevas que
+   intentos, acaba mal (❌) sin borrar el `.spec.ts` ni deshacer nada. **Ni el guion ni los
+   escenarios se tocan**, ni se deja ninguna nota en ellos (las trampas nuevas que
    vea el generador al reparar van como comentarios en el `.spec.ts`): quedan como historia y,
    desde ese momento, lo que vale es el `.spec.ts`. Si el cambio intencionado **eliminó la
-   funcionalidad** que el test comprueba, el test se **borra** (el `.spec.ts` y su `.plan.md`) en
+   funcionalidad** que el test comprueba, el test se **borra** (el `.spec.ts` y su `.guion.md`) en
    vez de arreglarse: lo borra el propio skill, sin lanzar el generador.
 3. Si es **del código**: un **corrector** arregla la app, como en depurar, y se vuelve a ejecutar el
    test; si sigue en rojo, otra vuelta del corrector con el fallo nuevo. Como máximo **3 vueltas**.
@@ -159,7 +162,7 @@ check como `- [ ]` y volviendo a aplicarlo.
 
 | Skill | Límite | Agotado |
 |---|---|---|
-| `depurar` | 5 vueltas (observador y corrector) | ❌, borra el `.plan.md` |
+| `depurar` | 5 vueltas (observador y corrector) | ❌, borra el `.guion.md` |
 | `crear` | 3 intentos del generador | ❌, borra el `.spec.ts` |
 | `reparar` | 3 intentos del generador, o 3 vueltas del corrector | ❌, no deshace nada |
 

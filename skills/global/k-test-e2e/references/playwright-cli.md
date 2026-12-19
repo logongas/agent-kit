@@ -65,7 +65,7 @@ playwright-cli -s=tw-XXXX pause-at <seed>:<última línea con código>
 playwright-cli -s=tw-XXXX step-over
 ```
 
-(La «última línea con código» es la del último `await` del test, no la `});` que lo cierra: en un seed de cuatro líneas de test, la del `expect` con el que acaba, por ejemplo `pause-at e2e/seed.spec.ts:5`; cuenta las líneas del seed del proyecto.) Las rutas de `Seed` y `File` del `.plan.md` son relativas a la raíz del proyecto, y `<seed>` es relativa a la carpeta del config: hay que convertirlas. Desde ahí ya recorres la app: `snapshot`, `find`,
+(La «última línea con código» es la del último `await` del test, no la `});` que lo cierra: en un seed de cuatro líneas de test, la del `expect` con el que acaba, por ejemplo `pause-at e2e/seed.spec.ts:5`; cuenta las líneas del seed del proyecto.) Las rutas de `Seed` y `File` del guion son relativas a la raíz del proyecto, y `<seed>` es relativa a la carpeta del config: hay que convertirlas. Desde ahí ya recorres la app: `snapshot`, `find`,
 `click`, `fill`, `press`, `select`, `reload`, `eval`, `console`, `requests`... El analizador, en
 cambio, para el `.spec.ts` que falla con `pause-at <spec>:<línea que falla>`, y mira ahí el
 snapshot y la consola.
@@ -118,14 +118,14 @@ para lo que no choque con esto. Donde choca, manda `k-test-e2e`:
 - **No se pregunta a la persona** (ni `show --annotate` ni «stop and ask»): lo que no está claro lo
   decide el analizador, o el skill acaba mal (❌) diciendo el motivo.
 - **`test.step` en vez de comentarios**: un `test.step('acción → resultado', ...)` por cada paso del
-  `.plan.md`, no `// N. paso`.
+  guion, no `// N. paso`.
 - **El fixture de errores**: el `.spec.ts` importa `test` y `expect` de `fixtures.ts`, no de
   `@playwright/test` (ver [`preparar.md`](preparar.md)).
-- **El observador no añade escenarios ni casos límite**: solo los pasos de su test (el apartado de
+- **El observador no añade escenarios ni casos límite**: solo los pasos de su escenario (el apartado de
   planificación de `test-generation.md` pide mapear casos límite, y aquí no se hace).
-- **El observador anota en el `.plan.md` los errores que el test provoca a propósito** (un 4xx de
+- **El observador anota en el guion los errores que el escenario provoca a propósito** (un 4xx de
   validación y lo que escribe en la consola), y el generador los declara con `erroresEsperados`.
 - **El apartado «Heal» no se usa.** Si el fallo es del test o de la app lo decide el analizador, y
   el `.spec.ts` lo escribe o lo arregla siempre el generador con sus reglas.
-- **Un escenario por fichero y los nombres** de `**File:**` los fija el `.plan.md`: el generador no
-  elige el nombre.
+- **Un solo apartado `#### 1.1.` por guion y los nombres** de `**File:**` los fija el guion: el
+  generador no elige el nombre.

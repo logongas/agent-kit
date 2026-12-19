@@ -192,21 +192,27 @@ Skill: [`k-just`](skills/global/k-just/SKILL.md).
 
 Skills: [`k-test-e2e`](skills/global/k-test-e2e/SKILL.md), [`do-test-e2e-depurar`](skills/global/do-test-e2e-depurar/SKILL.md), [`do-test-e2e-crear`](skills/global/do-test-e2e-crear/SKILL.md), [`do-test-e2e-reparar`](skills/global/do-test-e2e-reparar/SKILL.md) y [`do-test-e2e-reparar-todos`](skills/global/do-test-e2e-reparar-todos/SKILL.md).
 
-Los tests e2e son de regresión, con Playwright, y los hacen los agentes: tú solo dices qué tiene que comprobar cada test. Cómo se hacen (formato, dónde va cada fichero, cómo se prepara un proyecto, las reglas de cada papel) lo cuenta [`k-test-e2e`](skills/global/k-test-e2e/SKILL.md), que el agente carga solo antes de tocar un test e2e; aquí solo está el flujo. El proyecto necesita su `justfile` (ver la sección anterior).
+Los tests e2e son de regresión, con Playwright, y los hacen los agentes: tú solo dices qué tiene que comprobar cada escenario. Cómo se hacen (formato, dónde va cada fichero, cómo se prepara un proyecto, las reglas de cada papel) lo cuenta [`k-test-e2e`](skills/global/k-test-e2e/SKILL.md), que el agente carga solo antes de tocar un test e2e; aquí solo está el flujo. El proyecto necesita su `justfile` (ver la sección anterior).
 
-1. **Los tests van en la especificación.** Al planificar con `/do-plan`, los tests e2e se escriben en el anexo de la especificación, `spec/spec.test-e2e.md`, con un `Test NNN` por cada uno (pasos y resultados esperados).
-2. **Las fases de e2e van en el plan de tareas.** El plan de tareas acaba con una fase para depurar la app (un check por test) y otra para crear los tests (otro check por test), más los checks que pasan la suite. `/do-plan-aplicar` los hace como cualquier otra tarea.
+Tres palabras, cada una con un solo significado: **escenario → guion → test**.
+
+- **Escenario** (`ESC-nn`): lo que el usuario hace y espera ver. Lo escribes tú y es el contrato.
+- **Guion** (`test-NNN-<slug>.guion.md`): lo que la app hace de verdad al recorrer un escenario, con los nombres reales de sus elementos. Lo escribe el agente.
+- **Test** (`test-NNN-<slug>.spec.ts`): el test ejecutable de Playwright. Es lo único que se llama «test».
+
+1. **Los escenarios son los `ESC-nn` de human-markdown.** Al planificar con `/do-plan`, los escenarios que van a ser tests e2e se escriben con el bloque `escenario` de human-markdown, en un `spec.md` o en un fichero de escenarios, y todos pasan a tests.
+2. **Las fases de e2e van en el plan de tareas.** El plan de tareas acaba con una fase para depurar la app (un check por escenario) y otra para crear los tests (otro check por escenario), más los checks que pasan la suite. Los guiones y los tests de cada fichero de escenarios van en su propia carpeta. `/do-plan-aplicar` los hace como cualquier otra tarea.
 3. **Cuando falla la suite**, lanza `/do-test-e2e-reparar-todos`: ejecuta `just test-online-slow`, escribe un plan nuevo con un check por cada test que falla y lo aplica.
 4. **A mano, sin plan**, puedes lanzar los skills de uno en uno (se pierden el progreso y el retomar donde se quedó).
 
-### `/do-test-e2e-depurar <tests> <Test NNN> <.plan.md>`
+### `/do-test-e2e-depurar <escenarios> <ESC-nn> <.guion.md>`
 
-- Recorre la app con `playwright-cli` siguiendo los pasos de un test y escribe su `.plan.md` con lo que la app hace de verdad.
-- Si la app no hace lo que el test dice, arregla el código de la app (hasta 5 vueltas). Nunca cambia el test.
+- Recorre la app con `playwright-cli` siguiendo los pasos de un escenario y escribe su guion (`.guion.md`) con lo que la app hace de verdad.
+- Si la app no hace lo que el escenario dice, arregla el código de la app (hasta 5 vueltas). Nunca cambia el escenario.
 
-### `/do-test-e2e-crear <.plan.md>`
+### `/do-test-e2e-crear <.guion.md>`
 
-- Escribe el `.spec.ts` de un test a partir de su `.plan.md`, comprueba que sabe fallar y que es fiel al plan, y lo ejecuta junto a los demás de su carpeta (hasta 3 intentos). Nunca toca la app.
+- Escribe el `.spec.ts` de un test a partir de su `.guion.md`, comprueba que sabe fallar y que es fiel al guion, y lo ejecuta junto a los demás de su carpeta (hasta 3 intentos). Nunca toca la app.
 
 ### `/do-test-e2e-reparar <.spec.ts>`
 
