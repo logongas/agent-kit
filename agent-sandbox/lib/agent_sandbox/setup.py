@@ -475,7 +475,7 @@ class Setup:
                         "terminal y reconstrúyela." % detalle)
                 return
             self.ok("Ya está en sbx (%s)." % detalle)
-            if not self.ask("¿Reconstruirla para tener las últimas versiones? Tarda unos 3 minutos y baja unos 5 GB.", False):
+            if not self.ask("¿Reconstruirla para tener las últimas versiones? Tarda unos 5 minutos y baja unos 5 GB.", False):
                 return
         try:
             medidas = template.build(log=self.out)

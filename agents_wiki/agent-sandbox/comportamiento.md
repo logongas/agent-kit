@@ -350,7 +350,8 @@ Comprobado de punta a punta, con sbx de verdad y Claude Haiku
 `agent-sandbox:latest`, medida con `setup` en una máquina real:
 
 - **Tamaño**: 5.191.721.925 bytes en sbx (4,8 GB) y 5,1 GB en Docker.
-- **Tiempo**: unos 3 minutos: construir ~2 min, guardar el tar ~50 s y cargarlo en sbx ~30 s.
+- **Tiempo**: unos 5 minutos (estimado, sin medir): construir ~2 min más ~1 min 45 s de compilar `just`,
+  guardar el tar ~50 s y cargarlo en sbx ~30 s.
 - **Qué pesa**: la caché de Maven (Spring Boot 4.2.0, con Hibernate 7) son 102 MB y los navegadores de
   Playwright, 719 MB.
 - La base (`docker/sandbox-templates:claude-code`, Ubuntu 26.04) ya trae uv y pip, OpenJDK 25, Node 22, npm,
@@ -360,6 +361,8 @@ Comprobado de punta a punta, con sbx de verdad y Claude Haiku
   `index.json` y se instala en `/usr/local`, que va antes que `/usr/bin` en el PATH.
 - Los navegadores de Playwright (chromium) van en `/opt/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`).
 - Java 25 sigue instalado y el 21 es el de por defecto.
+- **`just` 1.59.0** necesita Rust 1.89 o posterior; Ubuntu 26.04 trae `cargo` 1.93.1. Compilarlo con
+  `cargo install` tarda unos 1 min 45 s, que se suman a la construcción (ya contados en el tiempo de arriba).
 - **Versiones medidas**: Maven 3.9.12, Angular CLI 22.3.1, Nest CLI 12.0.15, OpenCode v2.5.1, Claude 2.1.346,
   cliente de PostgreSQL 18.7, mysql 8.4.13, uv 0.13.4 y Chrome 159.
 - `https://opencode.ai/install` solo instala OpenCode 1 (1.19.6): OpenCode 2 se instala con

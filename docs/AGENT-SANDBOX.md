@@ -6,6 +6,7 @@ Lo que tiene la VM:
 
 - El proyecto montado con escritura. Su `.git` va de **solo lectura**: el agente puede leer el historial, pero no hace commits ni cambia de rama. Eso lo decides tú después, salvo que lances con `--git rw` para que los haga él. Ese «solo lectura» evita accidentes, pero [un agente que quiera puede saltárselo](#solo-lectura-dentro-de-una-carpeta-con-escritura).
 - Sin tu `GH_TOKEN` ni ninguna credencial de tu máquina.
+- Lo necesario para programar sin pedir nada: Claude Code y OpenCode, Java 21 con Maven, Node LTS con las CLI de Angular y Nest, Chrome y Playwright, los clientes de PostgreSQL y MySQL, Python con pip, venv y uv, y `just` 1.59.0, para las recetas del `justfile` del proyecto.
 - Red a internet sí (instalar paquetes, buscar documentación), pero a tu red local y a los puertos de tu ordenador (`localhost`, `host.docker.internal`) no.
 
 Es una orden de terminal, `agent-sandbox.sh`. Se puede lanzar a mano, desde un script o desde otra herramienta, que lee la carpeta de resultados.
@@ -40,7 +41,7 @@ La primera orden deja el comando `agent-sandbox.sh` en `~/.local/bin`. No hay na
 4. El login de Claude: si falta y hay terminal, abre Claude en un sandbox de usar y tirar para que hagas `/login`.
 5. Los proveedores de OpenCode: te enseña los que tiene sbx y cómo añadir uno.
 6. Los restos de ejecuciones antiguas (sandboxes `agent-sandbox-*` sin ejecución): con terminal, pregunta y los borra.
-7. La plantilla de la VM, `agent-sandbox:latest`: la construye si falta (unos 3 minutos y unos 5 GB en Docker y otros tantos en sbx) y, con terminal, te pregunta si la reconstruyes para tener las últimas versiones.
+7. La plantilla de la VM, `agent-sandbox:latest`: la construye si falta (unos 5 minutos y unos 5 GB en Docker y otros tantos en sbx) y, con terminal, te pregunta si la reconstruyes para tener las últimas versiones.
 
 `setup` sale con 0 si al final todo está listo y con 1 si falta algo. Se puede repetir las veces que haga falta.
 

@@ -93,7 +93,7 @@ Si falta, `run` falla con `infra_error` y dice que se lance `setup`.
 va en la imagen de Claude); una plantilla mínima (se prefirió «cuanto más mejor», para que el agente no
 pierda tiempo instalando); construirla con caché (cada construcción tiene que traer las últimas versiones de
 Claude, OpenCode, Node, las CLI y Spring Boot).
-**Consecuencias:** `setup` tarda unos 3 minutos y la plantilla pesa unos 5 GB en sbx y otros 5 en
+**Consecuencias:** `setup` tarda unos 5 minutos y la plantilla pesa unos 5 GB en sbx y otros 5 en
 Docker (cifras en [comportamiento](comportamiento.md#la-plantilla)). Hay que lanzarlo una vez por máquina
 antes del primer `run` y de vez en cuando para actualizar.
 
@@ -317,7 +317,7 @@ comparten otros proyectos y la Software Factory.
 - **Los restos** (`agent-sandbox-*` sin ejecución) solo se borran con terminal y tras preguntar (por defecto sí), y solo
   los que siguen siendo restos después de la pregunta. Sin terminal se listan.
 - **La plantilla** se construye sin preguntar si falta (sin ella `run` no funciona); si ya está, se pregunta si se
-  reconstruye, y por defecto no (tarda unos 3 minutos y baja unos 5 GB).
+  reconstruye, y por defecto no (tarda unos 5 minutos y baja unos 5 GB).
 **Alternativas descartadas:** arreglarlo todo sin preguntar (reiniciar el daemon o borrar sandboxes por error afectaría a
 trabajo ajeno a agent-sandbox); solo diagnosticar (el login y la plantilla son lo que hay que hacer una vez por máquina
 y `setup` es donde se espera hacerlo).

@@ -191,7 +191,7 @@ En una terminal:
 agent-sandbox.sh setup
 ```
 
-Comprueba la máquina, hace el login de Claude y construye la plantilla de las VM (unos 3 minutos y unos 10 GB de disco). Para el login abre Claude: escribe `/login`, entra con tu cuenta y sal con `/exit`. En un servidor sin navegador, abre en otro ordenador la dirección que enseña. **Este login por `ssh` no está comprobado**; si no se completa, la alternativa es una clave de API, `sbx secret set anthropic`, que se paga por uso.
+Comprueba la máquina, hace el login de Claude y construye la plantilla de las VM (unos 5 minutos y unos 10 GB de disco). Para el login abre Claude: escribe `/login`, entra con tu cuenta y sal con `/exit`. En un servidor sin navegador, abre en otro ordenador la dirección que enseña. **Este login por `ssh` no está comprobado**; si no se completa, la alternativa es una clave de API, `sbx secret set anthropic`, que se paga por uso.
 
 Está listo cuando esto sale sin ningún ✗ y acaba con «Todo listo»:
 

@@ -1,5 +1,5 @@
 ---
-description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 21, Maven con su caché, Node LTS, las CLI de Angular y Nest, Chrome y Playwright, clientes de bases de datos, uv, Claude actualizado) y cómo la construye template.build (docker build sin caché, tar en la caché del usuario, sbx template load) cuando lo pide setup.
+description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 21, Maven con su caché, Node LTS, las CLI de Angular y Nest, Chrome y Playwright, clientes de bases de datos, uv, just 1.59.0, Claude actualizado) y cómo la construye template.build (docker build sin caché, tar en la caché del usuario, sbx template load) cuando lo pide setup.
 ---
 
 # La plantilla
@@ -17,6 +17,8 @@ description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 21, 
 - Google Chrome (`CHROME_BIN`; el chromium de apt es un envoltorio de snap que no funciona en el sandbox) y el
   chromium de Playwright en `/opt/ms-playwright`;
 - `psql` y `mysql`, `python3-pip`, `python3-venv` y uv;
+- `just` 1.59.0 en `/usr/local/bin`, para las recetas del `justfile` de los proyectos: se compila con `cargo install
+  --locked` (el `cargo` de apt), porque necesita Rust 1.89 o posterior;
 - Claude Code actualizado (`claude update`), sin las versiones viejas.
 
 `template.build()` hace `docker build --pull --no-cache -t agent-sandbox:latest` (contexto `lib/template/`), borra la

@@ -82,6 +82,7 @@ class DockerfileTest(unittest.TestCase):
             "python3-pip",
             "python3-venv",
             "uv",
+            "cargo install just --version 1.59.0 --locked --root /usr/local",
             "claude update",
         ):
             with self.subTest(trozo=trozo):

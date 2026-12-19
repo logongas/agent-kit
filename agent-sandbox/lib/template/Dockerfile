@@ -3,7 +3,7 @@
 # Node 22 y OpenJDK 25) y añade lo que un agente suele necesitar para programar sin pedir nada:
 # OpenCode, OpenJDK 21 (el por defecto), Maven con la caché de Spring Boot, Node LTS, Angular CLI,
 # NestJS CLI, Google Chrome, los navegadores de Playwright, los clientes de PostgreSQL y MySQL,
-# pip, venv y uv.
+# pip, venv, uv y just 1.59.0.
 #
 # La construye `agent-sandbox.sh setup` con `docker build --pull --no-cache -t agent-sandbox:latest`
 # (contexto: esta carpeta), la pasa a sbx con `docker image save` y `sbx template load`, y se vuelve
@@ -56,6 +56,11 @@ RUN npx --yes playwright install --with-deps chromium \
 RUN command -v uv >/dev/null 2>&1 \
     || (curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh) \
     && uv --version
+
+# just 1.59.0, para las recetas del justfile de los proyectos. Se compila con cargo (unos 2 minutos):
+# necesita Rust 1.89 o posterior, y el cargo de apt de Ubuntu 26.04 es el 1.93.
+RUN apt-get update && apt-get install -y --no-install-recommends cargo && rm -rf /var/lib/apt/lists/*
+RUN cargo install just --version 1.59.0 --locked --root /usr/local && just --version
 
 USER agent
 WORKDIR /home/agent
