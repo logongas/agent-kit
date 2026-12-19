@@ -2,7 +2,7 @@
 # Parte de la imagen de Claude Code de sbx (Ubuntu, usuario agent, Git, gh, Docker, Python, Go,
 # Node 22 y OpenJDK 25) y añade lo que un agente suele necesitar para programar sin pedir nada:
 # OpenCode, OpenJDK 21 (el por defecto), Maven con la caché de Spring Boot, Node LTS, Angular CLI,
-# NestJS CLI, Google Chrome, los navegadores de Playwright, los clientes de PostgreSQL y MySQL,
+# NestJS CLI, Google Chrome, los navegadores de Playwright, playwright-cli, los clientes de PostgreSQL y MySQL,
 # pip, venv, uv y just 1.59.0.
 #
 # La construye `agent-sandbox.sh setup` con `docker build --pull --no-cache -t agent-sandbox:latest`
@@ -65,10 +65,11 @@ RUN cargo install just --version 1.59.0 --locked --root /usr/local && just --ver
 USER agent
 WORKDIR /home/agent
 
-# Angular CLI y NestJS CLI, globales (NPM_CONFIG_PREFIX de la base los deja en el PATH).
+# Angular CLI, NestJS CLI y playwright-cli (el navegador de los skills de e2e del kit), globales
+# (NPM_CONFIG_PREFIX de la base los deja en el PATH).
 ENV NG_CLI_ANALYTICS=false
-RUN npm install -g @angular/cli @nestjs/cli \
-    && ng version && nest --version
+RUN npm install -g @angular/cli @nestjs/cli @playwright/cli@latest \
+    && ng version && nest --version && playwright-cli --version
 
 # OpenCode 2, con su instalador oficial, en ~/.opencode/bin. Ojo: https://opencode.ai/install solo
 # instala OpenCode 1; el 2 (el que usa agent-sandbox, con su API de «serve») va en /v2/install.

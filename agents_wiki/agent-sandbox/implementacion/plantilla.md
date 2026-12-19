@@ -1,5 +1,5 @@
 ---
-description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 21, Maven con su caché, Node LTS, las CLI de Angular y Nest, Chrome y Playwright, clientes de bases de datos, uv, just 1.59.0, Claude actualizado) y cómo la construye template.build (docker build sin caché, tar en la caché del usuario, sbx template load) cuando lo pide setup.
+description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 21, Maven con su caché, Node LTS, las CLI de Angular y Nest, Chrome, Playwright y playwright-cli, clientes de bases de datos, uv, just 1.59.0, Claude actualizado) y cómo la construye template.build (docker build sin caché, tar en la caché del usuario, sbx template load) cuando lo pide setup.
 ---
 
 # La plantilla
@@ -13,7 +13,8 @@ description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 21, 
 - Maven y la caché de `~/.m2` con un proyecto Spring Boot de la última versión (web, JPA, validación, H2 y
   PostgreSQL) compilado al construir y borrado después;
 - Node LTS vigente en `/usr/local`, en lugar del 22 de la base;
-- `@angular/cli` y `@nestjs/cli` globales;
+- `@angular/cli`, `@nestjs/cli` y `@playwright/cli` (la orden `playwright-cli`, con la que manejan el navegador los
+  skills de e2e del kit) globales;
 - Google Chrome (`CHROME_BIN`; el chromium de apt es un envoltorio de snap que no funciona en el sandbox) y el
   chromium de Playwright en `/opt/ms-playwright`;
 - `psql` y `mysql`, `python3-pip`, `python3-venv` y uv;
