@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tests e2e con el agent-kit: cómo se usan</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; color: #1f2328; line-height: 1.55; }
+  h1 { border-bottom: 2px solid #d0d7de; padding-bottom: .3rem; }
+  h2 { margin-top: 3rem; border-bottom: 1px solid #d0d7de; padding-bottom: .2rem; }
+  .mermaid { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: 1rem; margin: 1rem 0; }
+  .leyenda span { display: inline-block; padding: .15rem .6rem; border-radius: 4px; margin-right: .5rem; border: 1px solid; }
+  .tu { background: #dbeafe; border-color: #2563eb; }
+  .agente { background: #f3f4f6; border-color: #9ca3af; }
+  .resultado { background: #dcfce7; border-color: #16a34a; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #d0d7de; padding: .35rem .7rem; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  code { background: #eff1f3; padding: .1rem .3rem; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<h1>Tests e2e con el agent-kit: cómo se usan</h1>
+
+<p>Lo que haces tú para que tu proyecto tenga tests e2e de regresión y para mantenerlos en verde.
+Todo lo demás (levantar la app, recorrerla en el navegador, arreglar el código, escribir los <code>.spec.ts</code>)
+lo hacen los agentes solos.</p>
+
+<p class="leyenda"><span class="tu">Lo haces tú</span><span class="agente">Lo hace el agente</span><span class="resultado">Lo que obtienes</span></p>
+
+<h2>Lo que necesitas</h2>
+
+<ul>
+  <li>El kit instalado (<code>agent-kit-install.sh</code>) y <code>just</code> en la máquina.</li>
+  <li>Nada más en el proyecto: la primera vez, el propio plan lo prepara (Playwright, configuración y el <code>justfile</code> si no lo tiene).</li>
+  <li>Opcional: un <code>.env</code> en la raíz si los puertos por defecto (8080, 4200, 5432) chocan con algo tuyo.</li>
+</ul>
+
+<h2>Vista general</h2>
+
+<pre class="mermaid">
+flowchart LR
+  A["1. Especificar<br/>/do-plan"]:::tu --> B["2. Planificar las tareas<br/>/do-plan"]:::tu
+  B --> C["3. Aplicar<br/>/do-plan-aplicar"]:::tu
+  C --> D(["Funcionalidad hecha<br/>+ sus tests e2e"]):::resultado
+  D --> E["4. Pasar los tests<br/>just test-online-slow"]:::tu
+  E -- "rojo" --> F["5. Reparar<br/>/do-test-e2e-reparar-todos"]:::tu
+  F --> E
+  E -- "verde" --> G(["Sin regresiones"]):::resultado
+  classDef tu fill:#dbeafe,stroke:#2563eb
+  classDef agente fill:#f3f4f6,stroke:#9ca3af
+  classDef resultado fill:#dcfce7,stroke:#16a34a
+</pre>
+
+<p>También puedes hacerlo todo a mano, sin plan, lanzando tú cada paso: ver el apartado 6.</p>
+
+<h2>1. Especificar: decides qué tiene que probarse</h2>
+
+<p>Al pedir la especificación de una funcionalidad, pide también sus tests e2e. Tu trabajo es revisarlos:
+son el contrato de lo que la app <b>debe</b> hacer.</p>
+
+<pre class="mermaid">
+flowchart TD
+  A["/do-plan: especifica la funcionalidad<br/>con sus tests e2e"]:::tu --> B["Escribe spec.md<br/>y spec/spec.test-e2e.md"]:::agente
+  B --> C["Revisas los tests"]:::tu
+  C --> Q{"¿Están bien?"}
+  Q -- "no" --> D["Pides cambios"]:::tu --> B
+  Q -- "sí" --> E(["Tests aprobados"]):::resultado
+  classDef tu fill:#dbeafe,stroke:#2563eb
+  classDef agente fill:#f3f4f6,stroke:#9ca3af
+  classDef resultado fill:#dcfce7,stroke:#16a34a
+</pre>
+
+<p>Al revisar, fíjate en:</p>
+<ul>
+  <li>Que cada test cuente un caso de uso de principio a fin, con los nombres reales de pantallas y botones.</li>
+  <li>Que el resultado esperado sea lo que de verdad importa (por ejemplo, que el dato sigue ahí al recargar).</li>
+  <li>La sección <b>Not covered</b>: lo que no se va a probar y por qué. Si algo de ahí te importa, dilo.</li>
+</ul>
+
+<h2>2. Planificar las tareas</h2>
+
+<pre class="mermaid">
+flowchart TD
+  A["/do-plan: plan de tareas<br/>de la especificación"]:::tu --> B["Plan con las tareas de la funcionalidad<br/>y al final las fases de e2e:<br/>preparar (la primera vez), depurar y crear"]:::agente
+  B --> C["Lo revisas, como cualquier plan"]:::tu
+  C --> E(["Plan listo"]):::resultado
+  classDef tu fill:#dbeafe,stroke:#2563eb
+  classDef agente fill:#f3f4f6,stroke:#9ca3af
+  classDef resultado fill:#dcfce7,stroke:#16a34a
+</pre>
+
+<p>Lo único de e2e que puede interesarte revisar es la <b>carpeta</b> donde irán los tests en tu proyecto.</p>
+
+<h2>3. Aplicar: la funcionalidad y sus tests</h2>
+
+<pre class="mermaid">
+flowchart TD
+  A["/do-plan-aplicar"]:::tu --> B["Implementa la funcionalidad"]:::agente
+  B --> C["Prueba cada test en la app<br/>y arregla el código hasta que la app<br/>hace lo que dice el test"]:::agente
+  C --> D["Escribe el test automático de cada uno<br/>y comprueba que de verdad detecta fallos"]:::agente
+  D --> E["Pasa todos los tests"]:::agente
+  E --> Q{"¿Ha acabado bien?"}
+  Q -- "sí, todo ✅" --> R(["Código + tests e2e en tu proyecto"]):::resultado
+  R --> S["Revisas los cambios y haces commit"]:::tu
+  Q -- "no, una tarea ❌" --> F["Lees en el plan por qué ha fallado"]:::tu
+  F --> G["Lo arreglas o lo aclaras<br/>(o cambias el test si estaba mal pedido)"]:::tu
+  G --> A
+  classDef tu fill:#dbeafe,stroke:#2563eb
+  classDef agente fill:#f3f4f6,stroke:#9ca3af
+  classDef resultado fill:#dcfce7,stroke:#16a34a
+</pre>
+
+<ul>
+  <li>Mientras tanto puedes seguir el progreso con <code>agent-progress</code>: hay una tarea por test.</li>
+  <li>Si una tarea queda en ❌, el plan se para. Arreglas lo que falla, vuelves a dejar esa tarea como <code>- [ ]</code> y, al volver a lanzar <code>/do-plan-aplicar</code>, sigue donde se quedó.</li>
+  <li>No tienes que levantar la app: si no está en marcha, la levanta el agente.</li>
+</ul>
+
+<h2>4. Pasar los tests</h2>
+
+<p>Cuando quieras comprobar que nada se ha roto. Aquí sí tienes que tener la app en marcha.</p>
+
+<pre class="mermaid">
+flowchart TD
+  A["just start"]:::tu --> B["just test-online-slow"]:::tu
+  B --> Q{"Resultado"}
+  Q -- "verde" --> V(["Nada roto"]):::resultado
+  Q -- "rojo" --> R["Ve al paso 5"]:::tu
+  V --> S["just stop, si ya no la necesitas"]:::tu
+  classDef tu fill:#dbeafe,stroke:#2563eb
+  classDef agente fill:#f3f4f6,stroke:#9ca3af
+  classDef resultado fill:#dcfce7,stroke:#16a34a
+</pre>
+
+<p>Es la misma orden que usan la CI y la Software Factory.</p>
+
+<h2>5. Reparar los tests que fallan</h2>
+
+<pre class="mermaid">
+flowchart TD
+  A["/do-test-e2e-reparar-todos"]:::tu --> B["Pasa los tests y hace un plan<br/>con una tarea por test que falla"]:::agente
+  B --> C["En cada uno decide si la app tiene un error<br/>o si la funcionalidad cambió a propósito<br/>y el test se quedó viejo"]:::agente
+  C --> D["Arregla el código<br/>o actualiza el test"]:::agente
+  D --> Q{"¿Ha acabado bien?"}
+  Q -- "sí, todo ✅" --> R(["Tests en verde"]):::resultado
+  R --> S["Revisas qué se ha cambiado<br/>(código o test) y haces commit"]:::tu
+  Q -- "no, un test ❌" --> F["Lees en el plan por qué"]:::tu
+  F --> G["Lo arreglas o lo aclaras"]:::tu
+  G --> H["Dejas la tarea como - [ ]<br/>y /do-plan-aplicar sobre ese plan<br/>sigue donde se quedó"]:::tu
+  classDef tu fill:#dbeafe,stroke:#2563eb
+  classDef agente fill:#f3f4f6,stroke:#9ca3af
+  classDef resultado fill:#dcfce7,stroke:#16a34a
+</pre>
+
+<p>Lo importante al revisar: si el agente ha decidido que el test estaba viejo, comprueba que el cambio de
+funcionalidad era de verdad intencionado. Si no lo era, es un error de la app y el test tenía razón.</p>
+
+<h2>6. A mano: sin plan, paso a paso</h2>
+
+<p>Si no quieres pasar por <code>/do-plan</code> (por ejemplo, para añadir tests a algo que ya existe), puedes
+escribir los tests y lanzar tú cada paso. Es lo mismo que hace el plan, pero eres tú quien decide el orden
+y quien lanza cada orden.</p>
+
+<pre class="mermaid">
+flowchart TD
+  A["a. Escribes los tests<br/>en un fichero .test-e2e.md"]:::tu --> P{"¿El proyecto ya<br/>tiene tests e2e?"}
+  P -- "no" --> B["b. Pides: prepara el proyecto<br/>para tests e2e"]:::tu
+  B --> B2["Instala Playwright, lo configura<br/>y completa el justfile"]:::agente
+  B2 --> C
+  P -- "sí" --> C["c. /do-test-e2e-depurar<br/>por cada test"]:::tu
+  C --> C2["Prueba el test en la app<br/>y arregla el código"]:::agente
+  C2 --> C3(["test-NNN-nombre.plan.md"]):::resultado
+  C3 --> D["d. /do-test-e2e-crear<br/>por cada .plan.md"]:::tu
+  D --> D2["Escribe el test automático<br/>y comprueba que detecta fallos"]:::agente
+  D2 --> D3(["test-NNN-nombre.spec.ts"]):::resultado
+  D3 --> E["e. just start<br/>just test-online-slow"]:::tu
+  E -- "falla uno" --> F["f. /do-test-e2e-reparar<br/>con ese .spec.ts"]:::tu
+  E -- "fallan varios" --> G["/do-test-e2e-reparar-todos"]:::tu
+  E -- "verde" --> H["Revisas y haces commit"]:::tu
+  classDef tu fill:#dbeafe,stroke:#2563eb
+  classDef agente fill:#f3f4f6,stroke:#9ca3af
+  classDef resultado fill:#dcfce7,stroke:#16a34a
+</pre>
+
+<h3>a. Escribir los tests</h3>
+
+<p>Un fichero <code>.test-e2e.md</code> donde quieras (no forma parte del proyecto: es tu borrador o el anexo de un plan).
+Puedes escribirlo tú o pedírselo al agente. Un test por sección, numerados desde 001:</p>
+
+<pre><code># Test 001 — Alta de un alumno
+
+## Initial state
+- La app recién arrancada, con sus usuarios.
+
+| User | Password | Role |
+|---|---|---|
+| admin | admin | Administrador |
+
+## Steps
+1. **When** they log in as `admin`.
+2. **Then** they see «Inicio».
+3. **When** they open «Alumnos».
+4. **Then** the list does not show «Ana &lt;timestamp&gt;».
+5. **When** they press «Nuevo», type «Ana &lt;timestamp&gt;» in «Nombre» and press «Guardar».
+6. **Then** the list shows «Ana &lt;timestamp&gt;».
+
+## Expected result
+- After reloading, the list shows «Ana &lt;timestamp&gt;».
+
+# Not covered
+- Alumnos con nombre repetido: la app aún no lo controla.
+</code></pre>
+
+<p>Lo básico: cada acción con lo que se ve después, los nombres reales de pantallas y botones entre «comillas»,
+todo hecho por la interfaz (también el login) y cada test se entiende sin leer los demás.</p>
+
+<h3>b. Preparar el proyecto (solo la primera vez)</h3>
+
+<p>No hay una orden: pídeselo al agente con tus palabras («prepara el proyecto para tests e2e»).
+Te dirá dónde ha dejado la configuración y la carpeta de los tests.</p>
+
+<h3>c. a f. Las órdenes</h3>
+
+<table>
+  <tr><th>Paso</th><th>Orden</th><th>Qué le das</th></tr>
+  <tr><td>c. Depurar la app para un test</td>
+      <td><code>/do-test-e2e-depurar tests.test-e2e.md "Test 001" e2e/alumnos/test-001-alta.plan.md</code></td>
+      <td>El fichero de los tests, qué test y dónde dejar su <code>.plan.md</code> (en la carpeta de los tests, con el siguiente número libre)</td></tr>
+  <tr><td>d. Crear el test automático</td>
+      <td><code>/do-test-e2e-crear e2e/alumnos/test-001-alta.plan.md</code></td>
+      <td>El <code>.plan.md</code> que dejó el paso c. El <code>.spec.ts</code> sale a su lado</td></tr>
+  <tr><td>e. Pasar todos los tests</td>
+      <td><code>just start</code> y <code>just test-online-slow</code></td>
+      <td>Nada</td></tr>
+  <tr><td>f. Reparar uno</td>
+      <td><code>/do-test-e2e-reparar e2e/alumnos/test-001-alta.spec.ts</code></td>
+      <td>El <code>.spec.ts</code> que falla</td></tr>
+</table>
+
+<ul>
+  <li><b>Primero depurar y después crear</b>: el test automático se escribe sobre una app que ya hace lo que dice el test.</li>
+  <li>Cada orden trabaja con un solo test: con muchos, el plan te ahorra lanzarlas una a una y te da el progreso en
+      <code>agent-progress</code> y la posibilidad de seguir donde se quedó.</li>
+  <li>Si una orden acaba mal, te dice por qué. La arreglas y la vuelves a lanzar.</li>
+  <li>Tampoco aquí tienes que levantar la app para depurar, crear o reparar: lo hace el agente.</li>
+</ul>
+
+<h2>Qué aparece en tu proyecto</h2>
+
+<table>
+  <tr><th>Qué</th><th>Para qué te sirve</th></tr>
+  <tr><td><code>spec/spec.test-e2e.md</code> (en el plan)</td><td>Los tests tal como los aprobaste. Queda como historia.</td></tr>
+  <tr><td><code>test-NNN-nombre.plan.md</code></td><td>Cada test escrito en texto, tal como lo hacía la app al crearlo. Si después se repara el test, no se actualiza.</td></tr>
+  <tr><td><code>test-NNN-nombre.spec.ts</code></td><td>El test automático, junto a su <code>.plan.md</code>.</td></tr>
+  <tr><td><code>justfile</code></td><td>Las órdenes del proyecto: <code>just</code> a secas te las enseña.</td></tr>
+  <tr><td>La wiki</td><td>Dice dónde están los tests.</td></tr>
+</table>
+
+<h2>Las órdenes, de un vistazo</h2>
+
+<table>
+  <tr><th>Quiero...</th><th>Orden</th></tr>
+  <tr><td>Especificar una funcionalidad con sus tests</td><td><code>/do-plan</code></td></tr>
+  <tr><td>Hacer la funcionalidad y sus tests</td><td><code>/do-plan</code> (tareas) y <code>/do-plan-aplicar</code></td></tr>
+  <tr><td>Ver cómo va</td><td><code>agent-progress</code></td></tr>
+  <tr><td>Levantar o parar la app</td><td><code>just start</code> / <code>just stop</code></td></tr>
+  <tr><td>Saber dónde está la app</td><td><code>just info</code></td></tr>
+  <tr><td>Pasar los tests</td><td><code>just test-online-slow</code></td></tr>
+  <tr><td>Arreglar los que fallan</td><td><code>/do-test-e2e-reparar-todos</code></td></tr>
+  <tr><td>A mano: preparar el proyecto</td><td>Pedirlo con tus palabras</td></tr>
+  <tr><td>A mano: depurar la app para un test</td><td><code>/do-test-e2e-depurar &lt;fichero&gt; "Test NNN" &lt;destino .plan.md&gt;</code></td></tr>
+  <tr><td>A mano: crear un test automático</td><td><code>/do-test-e2e-crear &lt;.plan.md&gt;</code></td></tr>
+  <tr><td>A mano: reparar un test</td><td><code>/do-test-e2e-reparar &lt;.spec.ts&gt;</code></td></tr>
+</table>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'default', flowchart: { htmlLabels: true } });
+</script>
+</body>
+</html>

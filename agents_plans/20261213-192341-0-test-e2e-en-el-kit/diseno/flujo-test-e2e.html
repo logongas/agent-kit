@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tests e2e en el agent-kit: el flujo</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; color: #1f2328; line-height: 1.5; }
+  h1 { border-bottom: 2px solid #d0d7de; padding-bottom: .3rem; }
+  h2 { margin-top: 3rem; border-bottom: 1px solid #d0d7de; padding-bottom: .2rem; }
+  .nota { background: #fff8c5; border-left: 4px solid #d4a72c; padding: .6rem 1rem; margin: 1rem 0; }
+  .mermaid { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: 1rem; margin: 1rem 0; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #d0d7de; padding: .35rem .7rem; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  code { background: #eff1f3; padding: .1rem .3rem; border-radius: 4px; }
+  nav ol { columns: 2; }
+</style>
+</head>
+<body>
+
+<h1>Tests e2e en el agent-kit: el flujo</h1>
+
+<p>Cómo se hacen los tests e2e de regresión de un proyecto con el kit, visto por quien programa.
+Es la propuesta replanteada con <code>just</code>: el proyecto solo aporta su <code>justfile</code>
+(arrancar, parar, saber la URL y lanzar la suite) y todo lo demás lo hacen skills.</p>
+
+<div class="nota">Los diagramas se pintan con Mermaid, que se carga de jsdelivr: hace falta conexión a internet.</div>
+
+<nav>
+<ol>
+  <li><a href="#piezas">Las piezas</a></li>
+  <li><a href="#panorama">Panorama: la vida de los tests</a></li>
+  <li><a href="#cu1">Especificar los tests</a></li>
+  <li><a href="#cu2">Plan de tareas</a></li>
+  <li><a href="#cu3">Preparar un proyecto sin e2e</a></li>
+  <li><a href="#app">La app: arrancarla y su URL</a></li>
+  <li><a href="#cu4">Depurar la app para un test</a></li>
+  <li><a href="#cu5">Crear el .spec.ts de un test</a></li>
+  <li><a href="#cu6">Pasar la suite</a></li>
+  <li><a href="#cu7">Reparar un test</a></li>
+  <li><a href="#cu8">Reparar todos</a></li>
+  <li><a href="#sesion">La sesión de playwright-cli</a></li>
+  <li><a href="#ficheros">Qué fichero sale de cada paso</a></li>
+</ol>
+</nav>
+
+<h2 id="piezas">1. Las piezas</h2>
+
+<table>
+  <tr><th>Pieza</th><th>Dónde</th><th>Para qué</th></tr>
+  <tr><td><code>k-test-e2e</code></td><td>Skill global de conocimiento</td><td>Qué escribe cada tipo de plan, formato de los tests, reglas por papel, cómo se prepara un proyecto y cómo se usa <code>playwright-cli</code></td></tr>
+  <tr><td><code>k-just</code></td><td>Skill global de conocimiento</td><td>El contrato del <code>justfile</code> y cuándo puede un agente cambiarlo (solo si una tarea se lo pide)</td></tr>
+  <tr><td><code>do-test-e2e-depurar</code></td><td>Skill global de acción</td><td>Un test: arregla el <b>código</b> hasta que la app hace lo que dice el test</td></tr>
+  <tr><td><code>do-test-e2e-crear</code></td><td>Skill global de acción</td><td>Un test: escribe el <b>.spec.ts</b></td></tr>
+  <tr><td><code>do-test-e2e-reparar</code></td><td>Skill global de acción</td><td>Un test que falla: decide si es el test o la app y lo arregla</td></tr>
+  <tr><td><code>do-test-e2e-reparar-todos</code></td><td>Skill global de acción</td><td>La suite: escribe un plan con un check por test que falla y lo aplica</td></tr>
+  <tr><td><code>justfile</code></td><td>En cada proyecto</td><td><code>build</code>, <code>start</code>, <code>stop</code>, <code>info</code> (URL y si está levantada) y <code>test-online-slow</code> (la suite e2e)</td></tr>
+  <tr><td><code>playwright-cli</code></td><td>Comando y skill que ya instala el kit</td><td>Manejar el navegador sin servidor MCP</td></tr>
+</table>
+
+<h2 id="panorama">2. Panorama: la vida de los tests e2e</h2>
+
+<pre class="mermaid">
+flowchart TD
+  A(["Quiero una funcionalidad nueva"]) --> B["/do-plan<br/>spec.md + spec/spec.test-e2e.md<br/>(carga k-test-e2e)"]
+  B --> C{"Reviso los tests<br/>(el contrato de lo que<br/>la app debe hacer)"}
+  C -- "pido cambios" --> B
+  C -- "vale" --> D["/do-plan<br/>tareas: implementar + fases e2e"]
+  D --> E["/do-plan-aplicar"]
+  E --> F["Fases de implementar"]
+  F --> G{"¿El proyecto<br/>ya tiene e2e?"}
+  G -- "no" --> H["Fase preparar"]
+  H --> I
+  G -- "sí" --> I["Fase depurar<br/>un check por test"]
+  I --> J["Fase crear<br/>un check por test"]
+  J --> K["just test-online-slow"]
+  K --> L(["Commit: código + .plan.md + .spec.ts"])
+
+  L -.-> M(["Más adelante: cambio el código"])
+  M --> N["just test-online-slow<br/>(yo, la CI o la Software Factory)"]
+  N --> O{"¿Verde?"}
+  O -- "sí" --> P(["Nada que hacer"])
+  O -- "no" --> R["/do-test-e2e-reparar-todos<br/>(un check por test que falla,<br/>cada uno con do-test-e2e-reparar)"]
+</pre>
+
+<h2 id="cu1">3. Caso: especificar los tests</h2>
+
+<p>Lo hago al escribir la especificación. No se toca el proyecto: solo el plan.</p>
+
+<pre class="mermaid">
+sequenceDiagram
+  actor Yo
+  participant DP as /do-plan
+  participant K as k-test-e2e
+  participant F as spec/spec.test-e2e.md
+  Yo->>DP: Especifica la funcionalidad
+  DP->>K: Se carga por su descripción
+  K-->>DP: Formato (Test NNN, Initial state, Steps, Expected result, Not covered) y reglas de la especificación
+  DP->>F: Escribe todos los tests (Test 001, 002...)
+  DP-->>Yo: Revísalos
+  loop Hasta que estén bien
+    Yo->>DP: Cambios
+    DP->>F: Los aplica
+  end
+  Note over F: No se aplica: es el contrato.<br/>Lo que no se puede probar va en «Not covered».
+</pre>
+
+<h2 id="cu2">4. Caso: el plan de tareas</h2>
+
+<p>Las fases de e2e van al final del mismo plan que implementa la funcionalidad. Los checks no llevan URL:
+cada skill se la pide a <code>just info</code>.</p>
+
+<pre class="mermaid">
+flowchart LR
+  S["spec.md +<br/>spec.test-e2e.md"] --> DP["/do-plan<br/>(carga k-test-e2e)"]
+  W["wiki del proyecto<br/>(dónde van los e2e)"] --> DP
+  DP --> T
+
+  subgraph T["tareas (por fases)"]
+    direction TB
+    P1["Fase preparar (solo si no hay e2e)<br/>- [ ] Preparar el proyecto<br/>- [ ] Actualizar la wiki"]
+    P2["Fase depurar<br/>- [ ] Depurar Test 001 → carpeta/test-007-alta.plan.md<br/>- [ ] Depurar Test 002 → ...<br/>- [ ] Comprobar: build, test-offline-fast y test-online-slow<br/>- [ ] Actualizar la wiki"]
+    P3["Fase crear<br/>- [ ] Crear carpeta/test-007-alta.spec.ts<br/>- [ ] Crear ...<br/>- [ ] Suite: levantar la app si hace falta y just test-online-slow<br/>- [ ] Actualizar la wiki"]
+    P1 --> P2 --> P3
+  end
+</pre>
+
+<h2 id="cu3">5. Caso: preparar un proyecto que no tiene e2e</h2>
+
+<p>Lo hace el agente que aplica el plan, la primera vez (o, sin plan, el agente al que se lo pides), siguiendo <code>k-test-e2e</code> y <code>k-just</code>. Lo que necesita
+(dónde va el config, cómo se lanza el front) lo deduce del código.</p>
+
+<pre class="mermaid">
+flowchart TD
+  A["Check: Preparar el proyecto"] --> J{"¿Hay justfile con<br/>build, start, stop, info<br/>implementadas?"}
+  J -- "no" --> J2["Lo crea o lo completa desde la plantilla<br/>de use-just/ (la tarea se lo pide: k-just)"]
+  J -- "sí" --> PW
+  J2 --> PW["@playwright/test ≥ 1.59 + navegador"]
+  PW --> CF["playwright.config.ts<br/>baseURL de una variable de entorno,<br/>retries: 0, workers: 1"]
+  CF --> SD["seed.spec.ts<br/>(ir al principio de la app)"]
+  SD --> FX["fixtures.ts<br/>fixture de errores + erroresEsperados"]
+  FX --> TS["scripts/test-online-slow.sh<br/>lanza la suite con la URL de info"]
+  TS --> GI[".gitignore"]
+  GI --> OK{"just start + just info<br/>+ just test-online-slow"}
+  OK -- "funciona" --> V(["✅"])
+  OK -- "no" --> X(["❌ el plan se para"])
+</pre>
+
+<p>El agente solo cambia el <code>justfile</code> y <code>scripts/</code> porque esta tarea se lo pide; nunca para que pase un test (lo dice <code>k-just</code>).</p>
+
+<h2 id="app">6. La app: arrancarla y saber su URL</h2>
+
+<p>Lo hace cada skill al empezar y el corrector después de cambiar el código. <code>just info</code> es la fuente de la verdad:
+URL de cada servicio y si está levantado.</p>
+
+<pre class="mermaid">
+flowchart TD
+  A["Skill empieza"] --> I["just info"]
+  I --> R{"¿running en<br/>todos los servicios?"}
+  R -- "sí" --> U["Usa front.url"]
+  R -- "no" --> S["just start"]
+  S --> SOK{"¿Sale con 0?"}
+  SOK -- "sí" --> I2["just info"] --> U
+  SOK -- "no" --> X(["❌ (receta sin implementar<br/>o la app no arranca)"])
+
+  C["Corrector ha cambiado el código"] --> ST["just stop"] --> B["just build"] --> S
+  D2["Dos ejecuciones seguidas fallan<br/>(en crear o reparar, una vez,<br/>sin gastar intento)"] --> ST2["just stop"] --> S
+</pre>
+
+<h2 id="cu4">7. Caso: depurar la app para un test (<code>do-test-e2e-depurar</code>)</h2>
+
+<p>Arregla el <b>código</b>, nunca el test del anexo. El observador anota lo que la app <b>hace</b>; el skill lo compara con lo que <b>debe</b> hacer.</p>
+
+<pre class="mermaid">
+sequenceDiagram
+  participant PA as /do-plan-aplicar (check)
+  participant S as do-test-e2e-depurar
+  participant J as just
+  participant O as Observador (subagente)
+  participant C as Corrector (subagente)
+  PA->>S: Test NNN del anexo + ruta del .plan.md
+  S->>J: info (y start si no está levantada)
+  J-->>S: URL
+  loop Hasta 5 vueltas
+    S->>O: Test NNN + seed + URL
+    Note over O: Sesión de playwright-cli (§12)<br/>Solo los pasos del test
+    O-->>S: .plan.md con lo que la app hace
+    S->>S: Compara con el test del anexo
+    alt Coincide
+      S-->>PA: ✅ (.plan.md final)
+    else No coincide (o falta un nombre accesible, o hay un console.error o un 5xx no provocado)
+      S->>C: Discrepancias
+      C->>C: Arregla el código
+      C->>J: stop, build, start
+    end
+  end
+  S-->>PA: ❌ si tras 5 vueltas no coincide
+</pre>
+
+<h2 id="cu5">8. Caso: crear el .spec.ts de un test (<code>do-test-e2e-crear</code>)</h2>
+
+<p>Escribe el <b>test</b>, nunca toca el código: la app ya está depurada. Si falla, se vuelve a generar, no se sana.</p>
+
+<pre class="mermaid">
+flowchart TD
+  A["Check: Crear carpeta/test-007-alta.spec.ts"] --> I["just info (start si hace falta)"]
+  I --> G["Generador (subagente)<br/>.plan.md + seed → .spec.ts<br/>(sesión de playwright-cli)"]
+  G --> R1{"¿Pasa solo?<br/>npx playwright test"}
+  R1 -- "no" --> N
+  R1 -- "sí" --> M["Ver fallar el test:<br/>invierte la última aserción"]
+  M --> RS["Restaura el .spec.ts<br/>desde la copia"]
+  RS --> R2{"¿Ha fallado<br/>el invertido?"}
+  R2 -- "no (no comprueba nada)" --> N
+  R2 -- "sí" --> VF{"Verificador (subagente):<br/>¿es fiel al test?"}
+  VF -- "no" --> N
+  VF -- "sí" --> R3{"¿Pasa junto a los<br/>de su carpeta?"}
+  R3 -- "no (se pisan los datos)" --> N
+  R3 -- "sí" --> OK(["✅"])
+  N{"¿Quedan intentos?<br/>(máx. 3)"} -- "sí, con el motivo" --> G
+  N -- "no" --> X(["❌"])
+</pre>
+
+<h2 id="cu6">9. Caso: pasar la suite</h2>
+
+<pre class="mermaid">
+flowchart LR
+  Y["Yo"] --> T
+  CI["CI"] --> T
+  SF["Software Factory<br/>(red de seguridad)"] --> T
+  CK["Checks de comprobar del plan"] --> T
+  RT["do-test-e2e-reparar-todos"] --> T
+  T["just test-online-slow"] --> SH["scripts/test-online-slow.sh<br/>(sabe la URL: la misma de info)"]
+  SH --> PW["npx playwright test<br/>--output propio, retries 0"]
+  PW --> E{"Código de salida"}
+  E -- "0" --> V(["Verde"])
+  E -- "≠ 0" --> X(["Rojo + qué .spec.ts fallan"])
+</pre>
+
+<p>La app tiene que estar levantada: <code>test-online-slow</code> nunca la arranca.</p>
+
+<h2 id="cu7">10. Caso: reparar un test (<code>do-test-e2e-reparar</code>)</h2>
+
+<pre class="mermaid">
+flowchart TD
+  A["Un .spec.ts falla"] --> I["just info (start si hace falta)"]
+  I --> AN["Analizador (subagente)<br/>lanza el .spec.ts que falla con --debug=cli<br/>y lo para donde falla (playwright-cli)<br/>+ git log / git diff (intención)"]
+  AN --> D{"¿De quién es el fallo?"}
+  D -- "del test: la funcionalidad cambió" --> G["Generador: arregla el .spec.ts<br/>(con las comprobaciones de crear)"]
+  D -- "de la app: es un error" --> C["Corrector arregla el código<br/>stop, build, start"]
+  G --> VR{"Verificador (subagente):<br/>¿el arreglo debilita el test?"}
+  VR -- "sí" --> X
+  VR -- "no" --> R{"¿Pasa ahora?"}
+  C --> R
+  R -- "sí" --> OK(["✅"])
+  R -- "no" --> X(["❌"])
+  NB["Ni el anexo ni el .plan.md se tocan:<br/>desde ahora manda el .spec.ts"] -.- G
+</pre>
+
+<h2 id="cu8">11. Caso: reparar todos (<code>do-test-e2e-reparar-todos</code>)</h2>
+
+<p>Lo lanzo siempre yo (los otros tres los lanza normalmente un check, aunque también puedo lanzarlos a mano). No reinventa nada: escribe un plan normal y lo aplica.</p>
+
+<pre class="mermaid">
+sequenceDiagram
+  actor Yo
+  participant RT as do-test-e2e-reparar-todos
+  participant J as just
+  participant PL as planes.py
+  participant PA as /do-plan-aplicar
+  participant R as do-test-e2e-reparar
+  Yo->>RT: Repara la suite
+  RT->>J: info (start si hace falta)
+  RT->>J: test-online-slow
+  J-->>RT: Salida de Playwright (de ella saca los .spec.ts que fallan)
+  RT->>PL: nueva
+  PL-->>RT: carpeta del plan
+  RT->>RT: tareas.md: un check por .spec.ts + uno final con la suite
+  RT->>PA: Aplica tareas.md
+  loop Un check por test (subagente)
+    PA->>R: Reparar el .spec.ts
+    R-->>PA: ✅ o ❌ (❌ para el plan)
+  end
+  PA->>J: test-online-slow (último check)
+  PA-->>Yo: Progreso en el plan y en agent-progress
+</pre>
+
+<h2 id="sesion">12. La sesión de <code>playwright-cli</code> (observador, generador y analizador)</h2>
+
+<p>El mecanismo que funcionó en la prueba de concepto. Lo explica <code>k-test-e2e</code> y lo hace el propio subagente:
+no es una receta de <code>just</code>. «Parar» la sesión es dejar que el test del seed acabe (<code>resume</code>),
+y comprobar que sus procesos han muerto; no tiene nada que ver con parar la app.</p>
+
+<pre class="mermaid">
+sequenceDiagram
+  participant A as Subagente
+  participant SH as Shell
+  participant PT as npx playwright test (seed)
+  participant CLI as playwright-cli
+  participant APP as App (URL de just info)
+  A->>SH: Desde la carpeta del config, con la URL de just info:<br/>npx playwright test seed --debug=cli --output temp > log &
+  SH->>PT: Arranca en segundo plano (anota los PID)
+  PT-->>A: «tw-XXXX» en el log (2-3 s)
+  A->>CLI: attach tw-XXXX
+  A->>CLI: -s=tw-XXXX pause-at seed:última línea
+  A->>CLI: -s=tw-XXXX step-over
+  Note over PT: El test queda en pausa con la página viva
+  loop Pasos del test
+    A->>CLI: -s=tw-XXXX snapshot / click / fill
+    CLI->>APP: Acción en el navegador
+    CLI-->>A: Resultado + código Playwright de la acción
+  end
+  Note over A: Revisa el código: nada de CSS ni nth-child
+  A->>CLI: -s=tw-XXXX resume
+  PT-->>SH: El test acaba y cierra su navegador
+  A->>SH: ps de los PID y, si siguen, kill
+  Note over A: Nunca close, close-all ni kill-all
+</pre>
+
+<h2 id="ficheros">13. Qué fichero sale de cada paso</h2>
+
+<table>
+  <tr><th>Paso</th><th>Fichero</th><th>Dónde</th><th>Se commitea</th></tr>
+  <tr><td>Especificar</td><td><code>spec.test-e2e.md</code> (todos los tests)</td><td>Anexo del plan</td><td>Sí</td></tr>
+  <tr><td>Preparar</td><td><code>justfile</code>, <code>scripts/</code>, <code>playwright.config.ts</code>, <code>seed.spec.ts</code>, <code>fixtures.ts</code>, <code>.gitignore</code></td><td>Proyecto</td><td>Sí</td></tr>
+  <tr><td>Actualizar la wiki (cada fase)</td><td>Dónde están los tests y el config</td><td>Wiki del proyecto</td><td>Sí</td></tr>
+  <tr><td>Depurar</td><td><code>test-NNN-slug.plan.md</code> + el código arreglado</td><td>Carpeta de los e2e, en su subcarpeta</td><td>Sí</td></tr>
+  <tr><td>Crear</td><td><code>test-NNN-slug.spec.ts</code></td><td>Junto a su <code>.plan.md</code></td><td>Sí</td></tr>
+  <tr><td>Reparar</td><td><code>.spec.ts</code> arreglado, o el código</td><td>Los mismos</td><td>Sí</td></tr>
+  <tr><td>Reparar todos</td><td><code>tareas.md</code></td><td>Carpeta de planes</td><td>Sí</td></tr>
+  <tr><td>Cualquier ejecución</td><td><code>test-results/</code>, <code>.playwright-cli/</code>, <code>.run/</code></td><td>Proyecto</td><td>No</td></tr>
+</table>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'default', flowchart: { htmlLabels: true }, sequence: { mirrorActors: false } });
+</script>
+</body>
+</html>

@@ -21,7 +21,8 @@ aquí.
 - **Preparación** como dice el §6 del diseño:
   - `playwright.config.ts` con `baseURL` leído de `TEST_E2E_BASE_URL`;
   - `e2e/seed.spec.ts`;
-  - `e2e/fixtures.ts` (regla 26) con la opción `erroresEsperados`;
+  - `e2e/fixtures.ts` (regla «fixture de errores») con la opción
+    `erroresEsperados`;
   - `.gitignore`.
 - **Tests**: 3 tests en el formato del §3 (añadir una tarea; completar y
   borrar; tarea vacía, que da un 400). Para cada uno, un subagente observador
@@ -40,7 +41,7 @@ aquí.
   relanzando el seed.
 - **El 002 y el 003 se hicieron con las instrucciones del mecanismo** (abajo).
   No hubo ningún tropiezo, ni siquiera lanzándolos en paralelo de dos en dos.
-- **Regla 31**:
+- **Regla «ver fallar el test»**:
   - Cambiando una aserción por la contraria, el test falla.
   - Con un mutante de la app (añadir sin hacer el POST), fallan el 001 y el
     002.
@@ -68,7 +69,7 @@ aquí.
    propio.
 6. **Después de `reload`, los refs cambian** y hay que volver a hacer
    `snapshot`.
-7. **El código generado no siempre cumple la regla 19**: salieron
+7. **El código generado no siempre cumple la regla «localizadores»**: salieron
    `li:nth-child(7) > input` y `getByText` con el texto de los hijos. Los
    generadores lo cambiaron por `getByRole('listitem').filter({ hasText })`.
 8. **El navegador va headless.**
@@ -83,9 +84,10 @@ aquí.
   - Comprueban el antes, el después y después de recargar.
   - Ningún `skip` ni `fixme`.
 - **Defectos**:
-  - Ninguno limpia lo que crea (regla 23).
-  - El 003 depende de recuentos globales y está al límite de la regla 20
-    (`innerText()`, `expect.poll`).
+  - Ninguno limpia lo que crea (regla «limpia siempre lo creado»).
+  - El 003 depende de recuentos globales (regla «solo datos propios») y está
+    al límite de la regla «aserciones que esperan solas» (`innerText()`,
+    `expect.poll`).
   - Los generadores repiten el `page.goto('/')` del seed.
 
 Ejemplo, el `.spec.ts` del 001 (sin comentarios):
@@ -138,11 +140,13 @@ mecanismo correcto (está en el §8 del diseño). Cada papel cuesta unos
 Lo que cambia en el diseño:
 
 - un `--output` propio en cada ejecución;
-- `crear` ejecuta también los tests de su carpeta y hace la regla 31;
+- `crear` ejecuta también los tests de su carpeta (regla «junto a los
+  demás») y hace la regla «ver fallar el test»;
 - el fixture lleva `erroresEsperados`;
 - `@playwright/test` 1.59.0 o posterior;
-- y dos reglas nuevas: solo se comprueban los datos propios y siempre se
-  limpia lo creado.
+- y dos reglas nuevas: «solo datos propios» y «limpia siempre lo creado».
+
+Las reglas citadas son las de [`reglas-por-papel.md`](reglas-por-papel.md).
 
 Aparte: en la máquina había unos 76 procesos `run-test-mcp-server` vivos, de
 sesiones anteriores. Es otro argumento contra el MCP.

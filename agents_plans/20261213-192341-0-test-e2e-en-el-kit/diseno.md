@@ -1,15 +1,21 @@
 ---
-description: Cómo se hacen los tests e2e con el kit - k-test-e2e con todo el conocimiento, los tests en un anexo de la especificación, un plan de tareas que depura la app y crea los .spec.ts test a test, cuatro skills de acción que usan playwright-cli (sin el servidor MCP ni los agentes de Playwright) y dos scripts globales.
+description: Cómo se hacen los tests e2e con el kit - k-test-e2e con todo el conocimiento, los tests en un anexo de la especificación, un plan de tareas que depura la app y crea los .spec.ts test a test, cuatro skills de acción que usan playwright-cli (sin el servidor MCP ni los agentes de Playwright), y el justfile del proyecto (explicado en k-just) para arrancar la app, saber su URL y pasar la suite; sin scripts propios de e2e en el kit.
 sources:
   - resource: lluvia-de-ideas.md
+  - resource: use-just.md
 ---
 
 # Tests e2e en el agent-kit: diseño
 
 Cierra la forma de hacer tests e2e de regresión con el kit: qué lleva cada
-tipo de plan, qué piezas hay (un skill de conocimiento, cuatro skills de
-acción y dos scripts), cómo encajan con las piezas de Playwright y dónde se
-guarda cada fichero. Las tareas para construirlo irán en otro plan.
+tipo de plan, qué piezas hay (un skill de conocimiento y cuatro skills de
+acción, más el `justfile` de cada proyecto), cómo encajan con las piezas de
+Playwright y dónde se guarda cada fichero. Las tareas para construirlo irán en
+otro plan.
+
+El flujo, en diagramas: cómo funciona por dentro en
+[`diseno/flujo-test-e2e.html`](diseno/flujo-test-e2e.html), y cómo lo usa el
+programador en [`diseno/uso-test-e2e.html`](diseno/uso-test-e2e.html).
 
 ## Intención
 
@@ -62,11 +68,11 @@ Lo que ya está en la lluvia de ideas no se repite. Lo averiguado en esta fase:
     `.spec.ts`.
   - El plan que escribe tiene el mismo formato `.plan.md` que el planner.
 
-  Como el seed lo lanza el agente, lleva `TEST_E2E_BASE_URL` y se ejecuta
+  Como el seed lo lanza el agente, le pasa la URL de la app y se ejecuta
   desde la carpeta del config. Con el servidor MCP, en cambio, el seed se
   ejecuta dentro del servidor, que Claude Code arranca al abrir la sesión: no
-  tiene la variable y busca el config y `@playwright/test` en la raíz, porque
-  se lanza sin `--config`.
+  tiene la URL y busca el config y `@playwright/test` en la raíz, porque se
+  lanza sin `--config`.
 - **Probado con una prueba de concepto**, en
   [`diseno/poc-playwright-cli.md`](diseno/poc-playwright-cli.md). Se hizo con
   la app `prueba-bucle-ralph` y 3 tests, cada uno con un observador y un
@@ -76,10 +82,16 @@ Lo que ya está en la lluvia de ideas no se repite. Lo averiguado en esta fase:
   fallos del diseño (la carpeta `test-results/` compartida, tests que se pisan
   los datos, errores esperados). Las dos cosas están recogidas en §5, §6, §8 y
   §9. `--debug=cli` existe desde Playwright **1.59.0**.
+- **El `justfile` es el contrato de cada proyecto**
+  ([`use-just.md`](use-just.md), plantilla en [`use-just/`](use-just/)): con
+  él se compila, se arranca, se para, se sabe la URL y se pasan los tests,
+  igual en la máquina de la persona, en agent-sandbox y en la Software
+  Factory. Lo explica el skill global `k-just`. Antes, cómo se arrancaba la
+  app y en qué URL quedaba lo tenía que decir la wiki.
 - **`secretaria-virtual`** tiene las tres piezas de Playwright (el skill, los
-  tres agentes con su `.mcp.json` y `@playwright/test` en `package.json`) y un
-  `src/test/e2e/seed.spec.ts`, que se ejecuta antes de explorar o de generar
-  para dejar la página en su punto de partida:
+  tres agentes con su `.mcp.json` y `@playwright/test` en `package.json`), un
+  `justfile` y un `src/test/e2e/seed.spec.ts`, que se ejecuta antes de explorar
+  o de generar para dejar la página en su punto de partida:
 
   ```ts
   test('seed', async ({ page }) => {
@@ -93,9 +105,10 @@ Lo que ya está en la lluvia de ideas no se repite. Lo averiguado en esta fase:
   Dado/Cuando/Entonces con los nombres reales entre «comillas» y resultado
   esperado) es lo que se trae.
 - **`npx playwright test` no tiene opción para la URL base**: se pasa con una
-  variable de entorno que lee `playwright.config.ts`.
-- **Las 32 reglas del curso** (`cursos:sdd:14-test-e2e`, sección 6) están
-  copiadas literalmente en [`diseno/reglas.md`](diseno/reglas.md). Son una
+  variable de entorno que lee `playwright.config.ts`. Qué variable es cosa de
+  cada proyecto (la ponen su `scripts/test-online-slow.sh` y quien lanza el
+  seed).
+- **Las 32 reglas del curso** (`cursos:sdd:14-test-e2e`, sección 6) son una
   lista encontrada en internet que supone que un mismo agente describe, recorre
   y escribe el test, así que no encajan tal cual: se han rehecho y repartido
   por papel en [`diseno/reglas-por-papel.md`](diseno/reglas-por-papel.md) (ver
@@ -103,7 +116,7 @@ Lo que ya está en la lluvia de ideas no se repite. Lo averiguado en esta fase:
 - **Primer proyecto de prueba**: `/home/logongas/Documentos/ensenyament/proyecto/prueba2`,
   un CRUD de comunidades autónomas con back en Java (Maven) y front en
   Angular, con wiki (`agents_wiki/comun/arrancar.md` dice cómo se arranca) y
-  sin tests e2e.
+  sin tests e2e ni `justfile`.
 
 ## Diseño
 
@@ -111,13 +124,19 @@ Lo que ya está en la lluvia de ideas no se repite. Lo averiguado en esta fase:
 
 | Pieza | Tipo | Dónde | Qué hace |
 |---|---|---|---|
-| `k-test-e2e` | Skill de conocimiento, global | `skills/global/k-test-e2e/` | **Todo el conocimiento**: qué pone cada tipo de plan, formato de los tests, dónde va cada fichero, cómo se prepara un proyecto, las reglas para escribir tests y cómo se usan los scripts y los skills de acción. Se carga por su descripción cuando hay que hacer tests e2e, así `/do-plan` sabe qué escribir sin cambiar |
+| `k-test-e2e` | Skill de conocimiento, global | `skills/global/k-test-e2e/` | **Todo el conocimiento de e2e**: qué pone cada tipo de plan, formato de los tests, dónde va cada fichero, cómo se prepara un proyecto, las reglas para escribir tests, cómo se usa `playwright-cli` y los skills de acción. Se carga por su descripción cuando hay que hacer tests e2e, así `/do-plan` sabe qué escribir sin cambiar |
+| `k-just` | Skill de conocimiento, global | `skills/global/k-just/` | El contrato del `justfile` (ver [`use-just.md`](use-just.md)): sus recetas, la salida de `info` y cuándo puede un agente cambiar el `justfile` y `scripts/` y cuándo no. No es solo de e2e |
 | `do-test-e2e-depurar` | Skill de acción, global | `skills/global/` | Depura la app para **un** test: arregla el código |
 | `do-test-e2e-crear` | Skill de acción, global | `skills/global/` | Crea el `.spec.ts` de **un** test |
 | `do-test-e2e-reparar` | Skill de acción, global | `skills/global/` | Repara **un** test que falla: decide test o código |
 | `do-test-e2e-reparar-todos` | Skill de acción, global | `skills/global/` | Orquestador: ejecuta la suite, escribe un plan con un check por test que falla y lo aplica |
-| `test-e2e-check-install.sh` | Script bash | `test-e2e/` en la raíz del kit | Comprueba que la máquina y el proyecto pueden ejecutar tests e2e |
-| `test-e2e-run.sh` | Script bash | `test-e2e/` en la raíz del kit | Ejecuta un test o la suite |
+| `justfile` | Del proyecto | La raíz del proyecto | `build`, `start`, `stop`, `info` (URL y si está levantada) y `test-online-slow` (la suite e2e) |
+
+**El kit no tiene scripts propios de e2e.** La suite se pasa con
+`just test-online-slow`, la app se arranca con `just start` y su URL sale de
+`just info`; lo demás (dónde está el config, cómo se ejecuta un test suelto, si
+el proyecto tiene lo que necesita) lo deduce el agente leyendo el código,
+guiado por `k-test-e2e`.
 
 Para manejar el navegador se usa solo `playwright-cli` (comando y skill, que
 el kit ya instala). **El kit deja de instalar** el servidor MCP
@@ -132,9 +151,13 @@ el kit ya instala). **El kit deja de instalar** el servidor MCP
   usuario (`claude mcp remove -s user playwright-test`) si existe.
 - `agents/global/AGENTS.md` deja de hablar de los agentes y del servidor.
 
-Los skills de acción solo ejecutan; lo que hay que saber está en `k-test-e2e`.
-`depurar`, `crear` y `reparar` trabajan siempre sobre un solo test, y los
-lanza un check de un plan; `reparar-todos` es el único que lanza la persona.
+Los skills de acción solo ejecutan; lo que hay que saber está en `k-test-e2e`
+y en `k-just`. `depurar`, `crear` y `reparar` trabajan siempre sobre un solo
+test. Normalmente los lanza un check de un plan, pero la persona también puede
+lanzarlos a mano, con sus argumentos, para hacer los pasos sin plan (ver
+[`diseno/uso-test-e2e.html`](diseno/uso-test-e2e.html), apartado 6).
+`reparar-todos` lo lanza siempre la persona. Preparar un proyecto no es un
+skill: a mano se le pide al agente, que sigue `k-test-e2e` y `k-just`.
 
 ### 2. Qué lleva cada tipo de plan
 
@@ -164,42 +187,82 @@ checks). Orden: primero se depuran todos los tests y después se crean todos.
 
 ```
 Fase: preparar (solo si el proyecto aún no tiene e2e)
-- [ ] Preparar el proyecto para tests e2e (ver §6)
-- [ ] Comprobar: test-e2e-check-install.sh
-- [ ] Actualizar la wiki (carpeta de los tests, config, cómo se arranca la app y su URL)
+- [ ] Preparar el proyecto para tests e2e, en <carpeta de los e2e> (ver §6)
+- [ ] Actualizar la wiki (carpeta de los tests y config)
 
 Fase: depurar la app
-- [ ] Comprobar: test-e2e-check-install.sh
 - [ ] Depurar Test 001 de spec/spec.test-e2e.md → <carpeta>/test-001-alta.plan.md
 - [ ] Depurar Test 002 ...
 - [ ] ...
+- [ ] Comprobar: just build, just test-offline-fast y, levantando la app si hace falta (§7), just test-online-slow
 - [ ] Actualizar la wiki
 
 Fase: crear los tests
 - [ ] Crear <carpeta>/test-001-alta.spec.ts
 - [ ] Crear <carpeta>/test-002-....spec.ts
 - [ ] ...
-- [ ] Suite: test-e2e-run.sh --url <url> --all
+- [ ] Suite: levantar la app si hace falta (§7) y just test-online-slow
 - [ ] Actualizar la wiki
 ```
 
 - **Un check por test** al depurar y otro al crear: cada uno lanza el skill
   sobre ese test y `/do-plan-aplicar` lo marca, así el progreso se ve en el
   plan y en agent-progress.
+- **La fase de depurar acaba comprobando** que lo corregido no ha roto nada:
+  `just build`, `just test-offline-fast` y la suite e2e que ya había, con
+  `just test-online-slow`. Si `test-offline-fast` no está implementada (falla
+  con el mensaje «no está implementado»), se salta. Si falla `build` o
+  fallan los tests de `test-offline-fast`, ❌ y el plan se para, como
+  cualquier check.
+- **Los checks que pasan la suite levantan antes la app si hace falta** (§7),
+  porque `test-online-slow` nunca la arranca: así el plan se puede retomar en
+  ese check con la app parada.
+- **Los checks no llevan la URL**: cada skill la pide a `just info` (§7). Así
+  el mismo plan vale en otra máquina, en otro worktree o con otro `.env`.
 - **`<carpeta>` la decide quien escribe el plan de tareas**, y va escrita en
   los checks. La primera vez que el proyecto tiene e2e, la elige él, donde la
   arquitectura de la app diga que van los tests e2e; las siguientes, la que
   diga la wiki del proyecto (que se actualiza como siempre, en la última
   tarea). Los tests se organizan en subcarpetas (una nueva para el plan o una
-  que ya exista y trate de lo mismo), nunca todos juntos.
+  que ya exista y trate de lo mismo), nunca todos juntos. El check de
+  preparar lleva la carpeta de los e2e (la que contiene esas subcarpetas),
+  donde van `seed.spec.ts` y `fixtures.ts`.
 - **El número en el proyecto es único por carpeta**: si la carpeta ya tiene un
   `test-001-*`, el plan de tareas asigna los siguientes libres, y cada check
   de depurar dice qué `Test NNN` del anexo va a qué `test-MMM-<slug>`.
-- **La `<url>` de los checks sale de la wiki**, que dice cómo se arranca la
-  app y en qué URL queda; quien escribe el plan de tareas la copia en los
-  checks. La primera vez la deja en la wiki la fase «preparar».
 - **Si un test no se consigue depurar o crear, ❌ y el plan se para**, como
-  cualquier check de `/do-plan-aplicar`.
+  cualquier check de `/do-plan-aplicar`. La persona lee el motivo, lo arregla
+  (el código, o el test del anexo si estaba mal pedido), vuelve a dejar ese
+  check como `- [ ]` y vuelve a aplicar el plan, que sigue donde se quedó.
+  Con un check en ❌, `/do-plan-aplicar` no hace nada.
+- **El estado de cada test se lee en el plan y lo confirman los ficheros**,
+  con las marcas de `/do-plan-aplicar` (`[ ]`, `[✅]` y `[❌]`), sin ninguna
+  nueva:
+
+  | Check | `[✅]` | `[❌]` |
+  |---|---|---|
+  | Depurar | Existe su `.plan.md` | No hay `.plan.md` |
+  | Crear | Existe su `.spec.ts`, verde y verificado | No hay `.spec.ts` |
+  | Reparar | Reparado, o ya pasaba | No reparado |
+
+  Solo se deja lo que ha salido bien: si `depurar` acaba mal, borra el
+  `.plan.md`, y si `crear` acaba mal, borra el `.spec.ts`. Así ningún test a
+  medias rompe la suite y los ficheros nunca contradicen al plan. Lo que el
+  corrector haya cambiado en el código no se deshace: la persona lo ve en el
+  diff.
+- **Si un check de la suite falla por un test anterior** (la funcionalidad
+  nueva lo ha dejado desfasado o ha roto algo), también ❌. La persona lanza
+  `/do-test-e2e-reparar-todos`, revisa qué se ha dado por desfasado, vuelve a
+  dejar ese check como `- [ ]` y vuelve a aplicar el plan, que lo repite.
+
+#### Sin plan
+
+La persona puede hacer lo mismo a mano: escribe un `.test-e2e.md` (con el
+formato de §3, donde quiera: no tiene por qué ser el anexo de un plan), pide
+preparar el proyecto si hace falta y lanza ella `do-test-e2e-depurar` y
+`do-test-e2e-crear` test a test, en ese orden, eligiendo la carpeta y el
+número de cada `.plan.md`. Sin plan no hay progreso en agent-progress ni se
+retoma donde se quedó.
 
 ### 3. Formato de `<plan>.test-e2e.md`
 
@@ -257,11 +320,13 @@ pasos en inglés:
 | `playwright.config.ts` (con `retries: 0`) | Donde el agente considere su sitio (la raíz, `front/`...) | El agente, la primera vez | Sí |
 | `seed.spec.ts` | En la carpeta de los tests e2e | El agente, la primera vez | Sí |
 | `fixtures.ts` (el fixture de errores, con `erroresEsperados`) | En la carpeta de los tests e2e | El agente, la primera vez | Sí |
-| Dónde están los tests y el config, cómo se arranca la app y en qué URL queda | La wiki del proyecto | La tarea de actualizar la wiki | Sí |
-| `test-results/`, `playwright-report/`, `.playwright-cli/`... | `.gitignore` | El agente, la primera vez | No |
+| `justfile` y `scripts/` (`start`, `stop`, `build`, `info` y `test-online-slow` implementadas) | La raíz del proyecto | El agente, al preparar, si faltan (§6) | Sí |
+| Dónde están los tests y el config | La wiki del proyecto | La tarea de actualizar la wiki | Sí |
+| `test-results/`, `playwright-report/`, `.playwright-cli/`, `.run/`... | `.gitignore` | El agente, la primera vez | No |
 
 El `.plan.md` y el `.spec.ts` van siempre juntos, con el mismo nombre base:
-cada `.spec.ts` sale de su `.plan.md`.
+cada `.spec.ts` sale de su `.plan.md`. Si más adelante `reparar` arregla el
+`.spec.ts`, el `.plan.md` no se actualiza: cuenta cómo era el test al crearlo.
 
 El `.plan.md` tiene el formato del apartado «Write the spec file» de la
 referencia `test-generation.md` de `playwright-cli` (no uno propio), con **un
@@ -274,117 +339,93 @@ grupo y un escenario**:
 - «Application Overview»: de dónde sale el test (la ruta del anexo y su
   `Test NNN`), para poder ir del test del proyecto al de la especificación.
 
-### 5. Los scripts
+### 5. El `justfile` del proyecto
 
-En la carpeta `test-e2e/` de la raíz del kit (los `.sh` en su raíz y lo común
-en `lib/`, como `github/` y `git-manager/`). **El instalador los deja
-siempre** en `~/.local/bin`, también con `--solo-global` y desde el hook
-`post-merge`, sin `--con-*` ni entrada en `agents.config.json`; en Windows,
-solo los enlaces para Git Bash, sin `.cmd`. Se lanzan sin necesidad de ningún
-skill.
+Los e2e usan solo estas recetas del contrato de [`use-just.md`](use-just.md),
+que explica `k-just`:
 
-#### `test-e2e-check-install.sh`
+| Receta | Para qué la usan los e2e |
+|---|---|
+| `just info` | La URL de la app (`services.front.url`) y si está levantada (`running`). Es la fuente de la verdad |
+| `just start` | Arrancar la app si no lo está; vuelve cuando responde y la deja desacoplada |
+| `just stop` y `just build` | Reiniciar la app con el código nuevo, después de que el corrector lo cambie |
+| `just test-online-slow` | La suite e2e entera: los checks de comprobar del plan, `reparar-todos`, la persona, la CI y la red de la Software Factory |
 
-Comprueba, sin instalar nada, y dice qué falta:
-
-- De la máquina: el comando `playwright-cli` y su skill.
-- Del proyecto:
-  - `@playwright/test` **1.59.0 o posterior**, la primera versión con
-    `npx playwright test --debug=cli`.
-  - El navegador instalado.
-  - El `playwright.config.ts` (buscado como en `test-e2e-run.sh`) y que lea
-    `TEST_E2E_BASE_URL`.
-  - El `seed.spec.ts`.
-
-No comprueba ni el servidor MCP ni los agentes de Playwright, porque ya no se
-usan.
-
-#### `test-e2e-run.sh`
-
-```bash
-test-e2e-run.sh --url http://localhost:8081 --all
-test-e2e-run.sh --url http://localhost:8081 --test e2e/matriculas/test-001-alta.spec.ts
-test-e2e-run.sh --url ... --all --config front/playwright.config.ts
-```
-
-- Todos los argumentos con nombre.
-- `--url`, obligatorio: la URL de la app **ya levantada**. El script no
-  arranca la app. Así puede haber varias apps a la vez, una por worktree.
-- `--all` o `--test <fichero o carpeta>`: uno de los dos y solo uno, para no
-  lanzar la suite entera sin querer. Con una carpeta se ejecutan juntos todos
-  sus tests, como hace `crear` para ver si el test nuevo se pisa con los
-  demás.
-- `--config`, opcional. Si no se da, busca `playwright.config.*`:
-  1. en la raíz;
-  2. si no está, con `git ls-files --cached --others --exclude-standard`
-     (solo si es un repositorio de git; ve también los ficheros recién
-     creados y no entra en `node_modules`);
-  3. si no lo encuentra, o encuentra varios, falla y lo dice.
-- Ejecuta `npx playwright test` desde la carpeta del config con
-  `TEST_E2E_BASE_URL=<url>`. Por eso el `playwright.config.ts` de cada
-  proyecto tiene que tener `use: { baseURL: process.env.TEST_E2E_BASE_URL }`:
-  el nombre es fijo y lo dice `k-test-e2e`.
-- La ruta de `--test` es relativa a la carpeta desde la que se lanza el script
-  (o absoluta); el script la convierte en relativa a la carpeta del config
-  antes de pasársela a `npx playwright test`.
-- Cada ejecución lleva su propio `--output=<carpeta temporal nueva>` y
-  `PLAYWRIGHT_HTML_OPEN=never`. En la prueba de concepto, dos
+- **`test-online-slow` no recibe argumentos**, como todas las recetas del
+  contrato: siempre la suite entera. Su script sabe la URL (la misma de
+  `info`), lanza `npx playwright test` desde la carpeta del config con su
+  propio `--output` y `PLAYWRIGHT_HTML_OPEN=never`, y sale con 0 solo si todo
+  pasa. Nunca arranca la app.
+- **Un test suelto o una carpeta los ejecuta el agente directamente** con
+  `npx playwright test <ruta>`, desde la carpeta del config, con la URL de
+  `just info` en la variable que lea el config y con su propio
+  `--output=<carpeta temporal nueva>`. En la prueba de concepto, dos
   `playwright test` en la misma carpeta se pisaban `test-results/`: el segundo
-  la vaciaba y mataba al primero. El script dice al acabar dónde ha dejado esa
-  carpeta, para poder mirar las trazas de los fallos.
-- Al acabar, lista los ficheros `.spec.ts` que han fallado, uno por línea y con
-  la misma forma con la que se pasarían a `--test`, que es lo que usa
-  `do-test-e2e-reparar-todos`. Sale con 0 si todo pasa y con un código
-  distinto si falla algún test o el propio script.
+  la vaciaba y mataba al primero. Cómo hacerlo lo dice `k-test-e2e`; dónde
+  está el config y qué variable lee lo deduce el agente del código.
+- **No hay recetas propias de e2e** en el contrato: lo que necesitan los
+  skills de e2e (la sesión de `playwright-cli`, ejecutar un test suelto) es
+  trabajo de agente, no de un script del proyecto.
+- **El agente solo cambia el `justfile` y `scripts/` cuando una tarea se lo
+  pide expresamente**, como «Preparar el proyecto para tests e2e»; nunca para
+  que pase un test. Lo dice `k-just`.
 
 ### 6. Preparar un proyecto que no tiene e2e
 
-Lo hace el agente que aplica el plan, la primera vez, siguiendo `k-test-e2e`:
+Lo hace el agente que aplica el plan, la primera vez (o, sin plan, el agente
+al que la persona se lo pide), siguiendo `k-test-e2e` y `k-just`:
 
-- Añade `@playwright/test` (1.59.0 o posterior) al proyecto como dependencia
-  de desarrollo e instala el navegador.
+- Si el proyecto no tiene `justfile`, lo crea desde la plantilla de
+  [`use-just/`](use-just/); y deja implementadas `build`, `start`, `stop`,
+  `info` y `test-online-slow` (las demás pueden seguir con `sin_implementar`).
+- Añade `@playwright/test` (1.59.0 o posterior, la primera versión con
+  `npx playwright test --debug=cli`) al proyecto como dependencia de
+  desarrollo e instala el navegador.
 - Crea el `playwright.config.ts` donde considere que es su sitio, con `baseURL`
-  leído de `TEST_E2E_BASE_URL` y `retries: 0` (un reintento esconde un
-  fallo).
+  leído de una variable de entorno, `retries: 0` (un reintento esconde un
+  fallo) y `workers: 1`: los tests se ejecutan en secuencia, como en
+  `secretaria-virtual`, porque comparten una sola app y sus datos.
 - Crea el `seed.spec.ts`: basta con ir al principio de la app
   (`page.goto('/')` y comprobar que ha cargado, por ejemplo con su
   encabezado).
-- Crea `fixtures.ts`, con el fixture de errores, que hace fallar un test si hay un
-  `console.error` o una respuesta 5xx que no se espera. Todos los
+- Crea `fixtures.ts`, con el fixture de errores, que hace fallar un test si
+  hay un `console.error` o una respuesta 5xx que no se espera. Todos los
   `.spec.ts` importan `test` y `expect` de ahí. El fixture tiene una opción
   `erroresEsperados: RegExp[]`, que se usa con `test.use`, para los errores
   que el test provoca a propósito. Por ejemplo, un 400 de validación escribe
   «Failed to load resource… 400» en la consola.
 - Añade al `.gitignore` lo que no se commitea.
-- Averigua cómo se arranca la app y en qué URL queda, lo comprueba
-  arrancándola y lo deja escrito en la wiki (en la tarea de actualizar la wiki
-  de la fase), si la wiki aún no lo dice.
+- Lo comprueba: `just start`, `just info` (con `running`) y
+  `just test-online-slow` con el seed, que pasa.
+
+No hay un script que compruebe la instalación: lo que falte lo ve el agente
+al leer el proyecto y al ejecutar.
 
 Como no hay servidor MCP que arrancar, después de preparar no hace falta abrir
 una sesión nueva: las fases siguen seguidas.
 
 ### 7. La app
 
-- **La wiki del proyecto dice cómo se arranca la app y en qué URL queda.** De
-  ahí sale la URL de los checks (§2).
-- **Antes de usarla**, el skill mira si ya responde en la URL (la levantó la
-  persona a mano). Si no, la arranca como diga la wiki. Si la wiki no lo dice,
-  acaba mal (❌) diciendo que falta en la wiki, sin intentar adivinarlo.
-- Si la levanta un agente, la deja desacoplada (`nohup`, `setsid`): un
-  proceso lanzado en segundo plano por un subagente puede morir con él.
-- **Después de cambiar el código**, el corrector recompila y reinicia la app
-  como diga la wiki (salvo que diga que tiene recarga en caliente) y espera a
-  que responda en la URL. Si no puede, acaba mal (❌).
-- **Dos fallos seguidos**: si dentro de una misma ejecución de `depurar`,
-  `crear` o `reparar` fallan dos ejecuciones seguidas, se reinicia la app una
-  vez (solo si la arrancó un agente o la wiki dice cómo) y se sigue. El
-  reinicio no cuenta como intento. Entre checks no se aplica: cada check es un
+- **`just info` dice la URL y si la app está levantada.**
+- **Antes de usarla**, el skill mira `just info`: si todos los servicios
+  que lista (solo los que el proyecto tiene) tienen `running` verdadero (la
+  levantó la persona a mano u otro check), la usa; si no, lanza `just start`.
+  Si `start` falla (también si está `sin_implementar`), acaba mal (❌), sin
+  intentar arrancarla de otra forma.
+- **Después de cambiar el código**, el corrector lanza `just stop`,
+  `just build` y `just start` (`start` vuelve cuando la app responde). Si
+  alguna falla, acaba mal (❌).
+- **Dos fallos seguidos**: si dentro de una misma ejecución de `crear` o
+  `reparar` fallan dos ejecuciones seguidas del test, se reinicia la app una
+  vez (`just stop` y `just start`) y se sigue. El reinicio no cuenta como
+  intento. En `depurar` no se aplica: no ejecuta tests y el corrector ya
+  reinicia la app en cada vuelta. Entre checks tampoco: cada check es un
   subagente nuevo y el primer ❌ ya para el plan.
 
 ### 8. Los skills de acción
 
 En cada uno, el orquestador es el skill y cada papel es un subagente
-`general-purpose`. Todos cargan `k-test-e2e` y `playwright-cli`. Hay cuatro
+`general-purpose`. Todos cargan `k-test-e2e` y `playwright-cli`. Hay cinco
 papeles:
 
 - El **observador** recorre la app siguiendo un test y escribe el `.plan.md`.
@@ -394,23 +435,29 @@ papeles:
 - El **corrector** arregla el código de la app y la deja en marcha con el
   código nuevo (§7).
 - El **analizador** decide si un fallo es del test o de la app.
+- El **verificador** juzga el trabajo del generador, sin tocarlo: al crear,
+  que el `.spec.ts` es fiel a su `.plan.md`; al reparar, que el arreglo no
+  lo debilita. Que el test pase no le prueba nada.
 
 Cada papel sigue sus reglas (§9), que están en su propio fichero dentro de
 `k-test-e2e`.
 
 El apartado «Heal» de `test-generation.md` no se usa.
 
-El observador, el generador y el analizador manejan el navegador con el seed
-lanzado con `--debug=cli`.
+El observador y el generador manejan el navegador con el seed lanzado con
+`--debug=cli`. El analizador lanza igual el `.spec.ts` que falla, y lo para
+con `pause-at` en la línea que falla.
 
 #### Cómo se usa `playwright-cli` (lo dice `k-test-e2e`)
 
 El mecanismo de `test-generation.md` no funciona tal como está escrito; este
-es el que funcionó en la prueba de concepto:
+es el que funcionó en la prueba de concepto. Lo hace el propio subagente, no
+una receta de `just`:
 
 1. **Lanzar el seed** desde la carpeta del config, en segundo plano y con la
-   salida en un log propio:
-   `TEST_E2E_BASE_URL=<url> PLAYWRIGHT_HTML_OPEN=never npx playwright test <seed> --debug=cli --output=<carpeta temporal propia> > <log> 2>&1`
+   salida en un log propio, con la URL de `just info` en la variable que lea
+   el config:
+   `<VARIABLE>=<url> PLAYWRIGHT_HTML_OPEN=never npx playwright test <seed> --debug=cli --output=<carpeta temporal propia> > <log> 2>&1 &`
    - Esperar al nombre de la sesión con `until grep -q 'tw-' <log>`. Tarda
      2 o 3 segundos.
    - Anotar los PID de `npm exec` (el de `$!`) y de su `node` hijo.
@@ -425,8 +472,9 @@ es el que funcionó en la prueba de concepto:
    o un `getByText` con el texto de los hijos, se cambia por
    `getByRole(...).filter({ hasText })` y se valida con
    `run-code`.
-6. **Acabar con `-s=tw-XXXX resume`**: el test termina y el proceso sale solo,
-   con su navegador.
+6. **Acabar la sesión con `-s=tw-XXXX resume`**: el test del seed termina y el
+   proceso sale solo, con su navegador. No tiene nada que ver con parar la
+   app.
    - Después se comprueba con `ps` que los dos PID ya no existen y, si siguen,
      se matan por PID.
    - Nunca se para con `close` (deja el `playwright test` en pausa para
@@ -447,27 +495,36 @@ lo dice el propio skill:
 
 #### `do-test-e2e-depurar` (un test; arregla el **código**)
 
-Recibe el `Test NNN` del anexo, la ruta del `.plan.md` de destino y la URL.
+Recibe el fichero de los tests (`spec/spec.test-e2e.md`), el `Test NNN` y la
+ruta del `.plan.md` de destino. La app, con `just info` y `just start` (§7).
 
 1. Lanza el **observador** con ese test y el `seed.spec.ts`: recorre la app
    siguiendo solo los pasos de ese test, sin escenarios nuevos, y escribe en el
-   `.plan.md` lo que la app **hace** en cada paso, aunque no sea lo esperado.
+   `.plan.md` lo que la app **hace** en cada paso, aunque no sea lo esperado,
+   y los `console.error` y las respuestas 5xx que vea.
 2. Compara el `.plan.md` con lo que el test dice que la app **debe** hacer.
 3. Si no coincide (también si un elemento que el test necesita no tiene un
-   nombre accesible estable), un subagente **corrector** arregla el código de
-   la app, la reinicia si hace falta (§7) y se vuelve al paso 1.
+   nombre accesible estable, o si hay un `console.error` o un 5xx que el test
+   no provoca a propósito: el fixture de errores haría fallar el `.spec.ts`,
+   y `crear` no puede arreglar la app), un subagente **corrector** arregla el
+   código de la app, la reinicia (§7) y se vuelve al paso 1.
 4. Como máximo **5 vueltas**; si no lo consigue, acaba mal (❌).
+5. Si el corrector ve que el test no se puede cumplir arreglando el código
+   (se contradice, o choca con el resto de la especificación), no toca nada
+   y el skill acaba mal (❌) ya, sin gastar las vueltas, diciendo qué hay que
+   cambiar en el test.
 
 Nunca cambia el test del anexo. El `.plan.md` final, el de la app ya
-arreglada, se commitea.
+arreglada, se commitea. Si acaba mal, borra el `.plan.md`: solo existe el de
+un test depurado.
 
 #### `do-test-e2e-crear` (un test; escribe el **test**)
 
-Recibe la ruta del `.plan.md` y la URL.
+Recibe la ruta del `.plan.md`. La app, con `just info` y `just start` (§7).
 
 1. Lanza el **generador** con el `.plan.md` y el `seed.spec.ts`: escribe el
    `.spec.ts` junto al `.plan.md`.
-2. Lo ejecuta con `test-e2e-run.sh --test <el .spec.ts>`.
+2. Lo ejecuta solo, con `npx playwright test <el .spec.ts>` (§5).
 3. **Comprueba que el test sabe fallar** (ver fallar el test):
    - guarda una copia del `.spec.ts`;
    - cambia su última aserción por la contraria (`toBeVisible` por
@@ -476,12 +533,17 @@ Recibe la ruta del `.plan.md` y la URL.
    - y lo restaura desde la copia.
 
    Si sigue en verde, el test no comprueba nada.
-4. **Lo ejecuta junto a los demás de su carpeta**, en paralelo
-   (`test-e2e-run.sh --test <carpeta>`). Así se ve si se pisa los datos con
-   ellos: en la prueba de concepto, un test que pasaba solo fallaba al
-   ejecutarse a la vez que otro que borraba datos.
-5. Si falla cualquiera de los pasos 2 a 4, vuelve a lanzar el generador, con
-   el motivo. Como máximo **3 intentos**; si sigue fallando, acaba mal (❌).
+4. Lanza el **verificador**, un subagente distinto del generador, que
+   comprueba que el `.spec.ts` es fiel a su `.plan.md`: cada paso tiene su
+   acción y cada resultado esperado, su `expect`, sin nada relajado. Solo
+   dictamina; no toca el test.
+5. **Lo ejecuta junto a los demás de su carpeta**
+   (`npx playwright test <carpeta>`). Así se ve si deja los datos de forma
+   que otro test falla, o al revés: en la prueba de concepto, un test que
+   pasaba solo fallaba junto a otro que borraba datos.
+6. Si falla cualquiera de los pasos 2 a 5, vuelve a lanzar el generador, con
+   el motivo. Como máximo **3 intentos**; si sigue fallando, borra el
+   `.spec.ts` y acaba mal (❌).
 
 Nunca toca el código de la app: cuando se crea, la app ya está depurada, así
 que si el test falla el problema está en el test, y se vuelve a crear, no se
@@ -489,37 +551,63 @@ sana.
 
 #### `do-test-e2e-reparar` (un test que falla; arregla **test o código**)
 
-Recibe el `.spec.ts` que falla y la URL.
+Recibe el `.spec.ts` que falla. La app, con `just info` y `just start` (§7).
 
-1. El **analizador** reproduce el fallo con `--debug=cli` y `playwright-cli`
-   y decide, mirando la intención de los cambios en `git log` y
+Antes de nada lo ejecuta con `npx playwright test <el .spec.ts>` (§5): si
+pasa, acaba bien (✅) sin tocar nada. Pasa en `reparar-todos`, cuando la
+reparación de un test anterior ya ha arreglado este.
+
+1. El **analizador** reproduce el fallo lanzando el `.spec.ts` con
+   `--debug=cli` y parándolo con `playwright-cli` en la línea que falla, y
+   decide, mirando la intención de los cambios en `git log` y
    `git diff`, si ha cambiado la funcionalidad (el test está desfasado) o es
-   un error de la app.
-2. Si es **del test**: actualiza el `.plan.md` a la nueva funcionalidad y
-   vuelve a generar el `.spec.ts` con el **generador**, como en crear. El
-   anexo de la especificación (`spec/spec.test-e2e.md`) no se toca ni se deja
-   ninguna nota: es parte de un plan ya aplicado y queda como historia; desde
-   ese momento, lo que vale es el `.plan.md`.
-3. Si es **del código**: un corrector arregla la app, como en depurar.
-4. Lo vuelve a ejecutar con `test-e2e-run.sh --test`; si sigue en rojo, acaba
-   mal (❌).
+   un error de la app. Como en `secretaria-virtual`:
+   - El criterio es la **intención**: el test solo está desfasado si un
+     cambio intencionado de la app modificó o eliminó lo que comprueba. Sin
+     ese cambio, el fallo es de la app, aunque cambiar el test sea más fácil.
+   - **Si no puede decidir, no se toca nada**: acaba mal (❌) diciendo el
+     síntoma y lo que hay a favor de cada cosa, y decide la persona.
+2. Si es **del test**: el **generador** arregla directamente el `.spec.ts`
+   para la nueva funcionalidad, con lo que le dice el analizador y su sesión
+   de `playwright-cli`, y con los pasos y los límites de `crear` (3 intentos,
+   ver fallar el test y junto a los demás). Si agota los intentos, acaba mal
+   (❌) sin borrar el `.spec.ts` ni deshacer nada. Ni el `.plan.md` ni el
+   anexo de la especificación (`spec/spec.test-e2e.md`) se tocan, ni se deja
+   ninguna nota en ellos: quedan como historia y, desde ese momento, lo que
+   vale es el `.spec.ts`. Si el cambio intencionado eliminó la funcionalidad
+   que el test comprueba, el test se borra (el `.spec.ts` y su `.plan.md`)
+   en vez de arreglarse: lo borra el propio skill, sin lanzar el generador.
+3. Si es **del código**: un corrector arregla la app, como en depurar, y se
+   vuelve a ejecutar el test; si sigue en rojo, otra vuelta del corrector con
+   el fallo nuevo. Como máximo **3 vueltas**.
+4. Si se ha arreglado o borrado el test, el **verificador** revisa el diff:
+   cada cambio se explica por el cambio intencionado (ninguna aserción se ha
+   quitado ni relajado sin ese motivo), no hay `test.skip`, `test.fixme` ni
+   `test.fail`, solo cambia ese test y, si se ha borrado, la funcionalidad ya
+   no existe. Si lo rechaza, acaba mal (❌). No se deshace nada: el plan se para
+   y la persona ve el diff antes de commitear.
+5. Al acabar cualquiera de los dos caminos, lo vuelve a ejecutar con
+   `npx playwright test <el .spec.ts>`; si sigue en rojo, acaba mal (❌). Si
+   el test se ha borrado, no hay nada que ejecutar.
 
 #### `do-test-e2e-reparar-todos` (la suite; orquestador)
 
-1. Ejecuta `test-e2e-run.sh --all`, que lista los ficheros que fallan.
+1. Levanta la app si hace falta (§7) y ejecuta `just test-online-slow`. De su
+   salida (la de Playwright) saca los `.spec.ts` que fallan.
 2. Crea un plan nuevo en la carpeta de planes (la ruta la da
    `planes.py nueva`), directamente un `tareas.md` con un check por cada
-   fichero de esa lista («Reparar `<fichero>`», que lanza `do-test-e2e-reparar`) y uno final
-   con la suite.
+   `.spec.ts` que falla («Reparar `<fichero>`», que lanza
+   `do-test-e2e-reparar`) y uno final con `just test-online-slow`.
 3. Lanza `/do-plan-aplicar` sobre ese `tareas.md`.
 
 Así el progreso, los ✅/❌, los tiempos y agent-progress funcionan como en
 cualquier plan, y queda constancia de qué se reparó. Un test que no se
-consigue reparar para el plan; se retoma volviendo a aplicarlo.
+consigue reparar para el plan; se retoma dejando su check como `- [ ]` y
+volviendo a aplicarlo.
 
 ### 9. Las reglas
 
-Las 32 reglas del curso ([`diseno/reglas.md`](diseno/reglas.md)) son una
+Las 32 reglas del curso (`cursos:sdd:14-test-e2e`, sección 6) son una
 lista encontrada en internet que supone que un mismo agente describe, recorre
 y escribe el test. En el kit son papeles distintos, así que **las reglas son
 del kit**, rehechas a partir de las del curso y repartidas por papel en
@@ -528,20 +616,22 @@ papel que la aplica, y se mantiene, se modifica, se fusiona o se elimina
 (la 1, la 17 y la 32).
 
 - **Un fichero por papel** dentro de `k-test-e2e`: especificación,
-  observador, corrector, generador, analizador, skills de acción y
-  preparación. Cada subagente lee solo las suyas.
+  observador, corrector, generador, verificador, analizador, skills de
+  acción y preparación. Cada subagente lee solo las suyas.
 - **Renumeradas** en cada fichero, y se citan por nombre («el fixture de
   errores», «ver fallar el test»), nunca por número.
 - **Las reglas decididas en este diseño** se fusionan con las del curso:
   - **Los tests se pueden repetir**: todo código o nombre que cree un test
     lleva un timestamp.
   - **Solo se comprueban los datos propios**: nunca recuentos, contadores ni
-    listados globales, que otro test puede cambiar a la vez. En la prueba de
+    listados globales, que otro test puede cambiar. En la prueba de
     concepto, el observador razonó mal sobre los datos compartidos y el
     generador lo siguió al pie de la letra. Sustituye a «comprobar los efectos
     secundarios (contadores...)» del curso.
-  - **Se limpia siempre lo creado**: ningún test de la prueba de concepto lo
-    hizo sin que se le pidiera.
+  - **Se limpia siempre lo creado**, y solo por la interfaz: el generador
+    averigua cómo se borra en su sesión de `playwright-cli`. Si la app no
+    deja borrar, no se limpia y se dice en un comentario del `.spec.ts`.
+    Ningún test de la prueba de concepto limpió sin que se le pidiera.
   - **Dos fallos seguidos** → reiniciar la app (§7).
 - **Todo por la interfaz**: se elimina la regla del curso que permitía
   preparar datos por API, porque los tests empiezan desde el principio de la
@@ -550,10 +640,10 @@ papel que la aplica, y se mantiene, se modifica, se fusiona o se elimina
 
 ## Decisiones
 
-Todas las ha dicho o confirmado el usuario en esta sesión.
+Todas las ha dicho o confirmado el usuario.
 
 - **El skill de conocimiento se llama `k-test-e2e`** y contiene todo el
-  conocimiento; los skills de acción solo ejecutan.
+  conocimiento de e2e; los skills de acción solo ejecutan.
 - **Los skills son globales** (`skills/global/`).
 - **Cuatro skills de acción**: `do-test-e2e-depurar`, `do-test-e2e-crear` y
   `do-test-e2e-reparar` (un test cada uno) y `do-test-e2e-reparar-todos`
@@ -563,11 +653,14 @@ Todas las ha dicho o confirmado el usuario en esta sesión.
   de quien arregla el código.
 - **Un check por test** al depurar y al crear; **primero se depuran todos y
   después se crean todos**; el plan de tareas va **por fases**.
-- **Un test que no se consigue depurar, crear o reparar para el plan** (❌).
+- **Un test que no se consigue depurar, crear o reparar para el plan** (❌),
+  con las marcas que ya usa `/do-plan-aplicar`; no hay una marca nueva.
+- **Solo se deja lo que ha salido bien**: `depurar` borra el `.plan.md` y
+  `crear` borra el `.spec.ts` si acaban mal.
 - **Se usa `playwright-cli` y no el servidor MCP `playwright-test` ni sus
   agentes**, y el kit deja de instalarlos (borra los agentes y su
   `.instalar.py`, y quita el servidor de `~/.claude.json`). Hay dos motivos:
-  - Con `--debug=cli` el seed lo lanza el agente, con `TEST_E2E_BASE_URL` y
+  - Con `--debug=cli` el seed lo lanza el agente, con la URL de la app y
     desde la carpeta del config. El servidor, en cambio, se arranca al abrir
     la sesión, sin la URL y buscando el config y `@playwright/test` en la raíz.
   - Los papeles son subagentes `general-purpose`, que cargan `k-test-e2e`,
@@ -576,13 +669,15 @@ Todas las ha dicho o confirmado el usuario en esta sesión.
 
   Además, no hace falta abrir una sesión nueva después de preparar el
   proyecto. Candidata a ADR (`agents_wiki/test-e2e/ADR.md`).
-- **Papeles**: depurar usa el **observador** (y el corrector); crear, solo el
-  **generador**; reparar, el **analizador** y, según el caso, el generador o
-  el corrector. **El apartado «Heal» de `playwright-cli` no se usa**: el
-  `.plan.md` es la fuente y el `.spec.ts` siempre sale del generador, y así no
-  hay riesgo de que tape un error con un `fixme`.
-- **Reparar un test desfasado actualiza su `.plan.md`** y regenera el
-  `.spec.ts`; no se parchea el `.spec.ts`.
+- **Papeles**: depurar usa el **observador** (y el corrector); crear, el
+  **generador** y el **verificador**; reparar, el **analizador** y, según el
+  caso, el generador y el verificador, o el corrector. **El apartado «Heal»
+  de `playwright-cli` no se usa**: si el fallo es del test o de la app lo
+  decide el analizador, y el `.spec.ts` lo escribe o lo arregla siempre el
+  generador con sus reglas, y así no hay riesgo de que tape un error con un
+  `fixme`.
+- **Reparar un test desfasado arregla directamente su `.spec.ts`**; el
+  `.plan.md` no se actualiza y queda como historia, igual que el anexo.
 - **`do-test-e2e-reparar-todos` escribe un `tareas.md` y lo aplica con
   `/do-plan-aplicar`**, para que todo funcione como hasta ahora (progreso,
   estado, tiempos). Candidata a ADR (`agents_wiki/test-e2e/ADR.md`).
@@ -590,9 +685,10 @@ Todas las ha dicho o confirmado el usuario en esta sesión.
   anexo del plan (`spec/spec.test-e2e.md`), y no uno por test. Va en el anexo
   y no junto al plan porque `planes.py` tomaría por un plan cualquier `.md` de
   la raíz.
+- **El fichero de los tests es un argumento de los skills**, no de `just`.
 - **Numeración**: empieza en cada plan; en el proyecto, única por carpeta.
 - **Formato del test**: sin YAML, sin precondiciones, secciones y
-  Given/When/Then/And en inglés, tabla de usuarios solo si hay login.
+  When/Then/And en inglés, tabla de usuarios solo si hay login.
 - **No hay tests manuales.**
 - **Nombres de los ficheros del proyecto**: `test-NNN-<slug>.plan.md` (lo
   escribe el observador) y `test-NNN-<slug>.spec.ts`, juntos, donde la
@@ -603,32 +699,48 @@ Todas las ha dicho o confirmado el usuario en esta sesión.
 - **La carpeta de los tests la decide quien escribe el plan de tareas**; la
   primera vez la elige él y queda en la wiki.
 - **Preparar un proyecto sin e2e lo hace el agente que aplica el plan**
-  (`@playwright/test`, navegador, `playwright.config.ts` donde considere,
-  `seed.spec.ts`, `.gitignore`), no el instalador del kit.
-- **Scripts en bash**: `test-e2e-check-install.sh` y `test-e2e-run.sh`, en
-  `test-e2e/` en la raíz del kit, **instalados siempre** en `~/.local/bin`.
-  Candidata a ADR (`agents_wiki/test-e2e/ADR.md`): son órdenes que se lanzan
-  sin skill, como las de `github/` y `git-manager/`.
-- **`test-e2e-run.sh`**: argumentos con nombre; `--url` obligatorio; `--all`
-  o `--test`, uno y solo uno; `--config` opcional, buscado en la raíz, después
-  con `git ls-files` y, si no, falla.
-- **Los scripts no arrancan la app**: reciben su URL; la app la levanta la
-  persona o el agente.
-- **La URL llega a Playwright con la variable `TEST_E2E_BASE_URL`**, fija, que
-  lee el `playwright.config.ts`.
-- **`check-install`** comprueba `playwright-cli` y su skill y, en el proyecto,
-  `@playwright/test` (en una versión con `--debug=cli`), el navegador, el
-  config (y que lea `TEST_E2E_BASE_URL`) y el `seed.spec.ts`. No comprueba el
-  servidor MCP ni los agentes de Playwright.
-- **Límites**: 5 vueltas al depurar y 3 intentos al crear.
-- **Dos fallos seguidos**: solo dentro de una misma ejecución de un skill (un
-  solo test); se reinicia la app una vez y el reinicio no gasta intento.
+  (`justfile` si falta, `@playwright/test`, navegador, `playwright.config.ts`
+  donde considere, `seed.spec.ts`, `fixtures.ts`, `.gitignore`), no el
+  instalador del kit.
+- **El `justfile` del proyecto es la única forma de arrancar, parar y
+  compilar la app, saber su URL y pasar la suite**
+  ([`use-just.md`](use-just.md)). Sustituye a la wiki para todo eso.
+- **`just info` es la fuente de la verdad**: la URL de cada servicio y si está
+  levantado (`running`).
+- **La suite e2e es `just test-online-slow`**, sin argumentos.
+- **El kit no tiene scripts de e2e**: se quitan `test-e2e-check-install.sh` y
+  `test-e2e-run.sh`. La suite la pasa `just`, y el resto (dónde está el
+  config, qué falta, ejecutar un test suelto) lo hace el agente deduciéndolo
+  del código.
+- **Un test suelto o una carpeta los ejecuta el agente con
+  `npx playwright test`**, desde la carpeta del config, con la URL de
+  `just info` y su propio `--output`.
+- **No hay recetas de `just` propias de e2e**: ni para ejecutar un test, ni
+  para la sesión de `playwright-cli`, ni para crear tests a partir de su
+  fichero. Lo que lanza o necesita un agente no va en el `justfile`.
+- **`k-just`, skill global de conocimiento**, explica el contrato del
+  `justfile` y cuándo puede un agente cambiarlo: solo cuando una tarea se lo
+  pide expresamente (como preparar el proyecto), nunca para que pase un test.
+  Basta con decírselo: no hace falta impedirlo de otra forma.
+- **`just` lo instala el instalador del kit** (`agent-kit-install.sh` y
+  `.cmd`), no un `k-just.instalar.py` (ver [`use-just.md`](use-just.md)): en
+  Linux con `cargo`, que instala si falta; si la versión de `cargo` no vale,
+  avisa. En Windows, el binario de las releases de GitHub.
+- **Los checks del plan no llevan URL**: cada skill la pide a `just info`.
+- **La variable con la URL que lee el `playwright.config.ts` es cosa de cada
+  proyecto**: no hay un nombre fijo del kit.
+- **Límites**: 5 vueltas al depurar, 3 intentos al crear y 3 al reparar (del
+  generador o del corrector). Agotados, el test queda en ❌, el plan se para y
+  lo mira la persona; no se sigue con los demás tests.
+- **Dos fallos seguidos**: solo dentro de una misma ejecución de `crear` o
+  `reparar` (un solo test); se reinicia la app una vez y el reinicio no gasta
+  intento.
 - **Datos repetibles**: los nombres y códigos que crea un test llevan
   timestamp.
 - **Las reglas son del kit, no las del curso**: rehechas y repartidas por
   papel según [`diseno/reglas-por-papel.md`](diseno/reglas-por-papel.md), en
   un fichero por papel dentro de `k-test-e2e`, renumeradas y citadas por
-  nombre. `diseno/reglas.md` queda como fuente histórica.
+  nombre. Esas son las reglas definitivas.
 - **Se elimina preparar datos por API**: todo por la interfaz.
 - **El login es un paso por la interfaz**, escrito como acción con su
   resultado.
@@ -640,21 +752,31 @@ Todas las ha dicho o confirmado el usuario en esta sesión.
 - **Un elemento sin nombre accesible estable es una discrepancia** que anota
   el observador y arregla el corrector con un `aria-label` (o un
   `data-testid`).
-- **El `playwright.config.ts` lleva `retries: 0`.**
+- **Un `console.error` o un 5xx que el test no provoca es una discrepancia**
+  que anota el observador al depurar y arregla el corrector.
+- **El `playwright.config.ts` lleva `retries: 0`** y `workers: 1`: los tests
+  se ejecutan en secuencia, como en `secretaria-virtual`.
 - **Donde `test-generation.md` de `playwright-cli` choca con `k-test-e2e`,
   manda `k-test-e2e`**: sin `test.fixme`, sin preguntar a la persona, con
   `test.step` y con el fixture de errores.
-- **Arrancar la app**: si ya responde en la URL, se usa; si no, se arranca
-  como diga la wiki; si la wiki no lo dice, ❌. La fase «preparar» lo
-  averigua y lo deja en la wiki.
-- **La URL de los checks sale de la wiki**, junto a cómo se arranca la app.
-- **El corrector deja la app en marcha con el código nuevo**: recompila y
-  reinicia como diga la wiki (salvo recarga en caliente) y espera a que
-  responda; si no puede, ❌.
+- **Arrancar la app**: si `just info` dice que todos los servicios están
+  levantados, se usa; si no, `just start`; si falla, ❌.
+- **El corrector deja la app en marcha con el código nuevo**: `just stop`,
+  `just build` y `just start`; si alguna falla, ❌.
 - **Las fases de e2e van al final del mismo plan de tareas** que implementa
   la funcionalidad.
-- **`reparar` no toca la especificación** ni deja nota en el `.plan.md`: el
-  anexo queda como historia y desde entonces vale el `.plan.md`.
+- **`reparar` no toca la especificación ni el `.plan.md`**, ni deja ninguna
+  nota en ellos: quedan como historia y desde entonces vale el `.spec.ts`.
+- **`reparar` acaba bien sin hacer nada si el test que recibe ya pasa.**
+- **El analizador reproduce el fallo con el `.spec.ts` que falla**, no con el
+  seed.
+- **Test o app lo decide la intención** del cambio (`git log` y `git diff`);
+  sin un cambio intencionado, el fallo es de la app. **Si el analizador no
+  puede decidir, no se toca nada** y acaba en ❌ con las dos evidencias.
+- **Un test cuya funcionalidad se eliminó a propósito se borra**, con su
+  `.plan.md`.
+- **Un test que no se puede cumplir con código** para `depurar` con ❌ sin
+  gastar las vueltas.
 - **Primer proyecto de prueba**: `prueba2`
   (`/home/logongas/Documentos/ensenyament/proyecto/prueba2`); después, uno
   real.
@@ -664,32 +786,40 @@ Todas las ha dicho o confirmado el usuario en esta sesión.
   un grupo y un escenario: su `**Seed:**`, el `**File:**` del `.spec.ts` de
   destino y, en «Application Overview», el anexo y el `Test NNN` de los que
   sale.
-- **`test-e2e-run.sh` convierte la ruta de `--test`** en relativa a la
-  carpeta del config, **lista al acabar los `.spec.ts` que fallan** (es lo que
-  usa `do-test-e2e-reparar-todos`) y sale con 0 solo si todo pasa.
 - **La preparación crea el fixture de errores** en `fixtures.ts` (falla
   con un `console.error` o un 5xx no esperado), que usan todos los
   `.spec.ts`, con la opción `erroresEsperados` para los errores provocados a
   propósito.
 - **La decisión de usar `playwright-cli` está validada** por la prueba de
   concepto ([`diseno/poc-playwright-cli.md`](diseno/poc-playwright-cli.md)).
-- **`k-test-e2e` explica el mecanismo de `playwright-cli` que funciona**:
+- **`k-test-e2e` explica el mecanismo de `playwright-cli` que funciona**, que
+  hace el propio subagente:
   - lanzar el seed con un log propio y esperar al `tw-XXXX`;
   - `-s=tw-XXXX` en todas las órdenes;
   - arrancar con `pause-at` y `step-over`, no con `resume`;
   - repetir `snapshot` después de recargar;
   - revisar el código generado;
-  - parar con `resume` y comprobar los PID; nunca `close`.
-- **`@playwright/test` 1.59.0 o posterior**, que lo comprueba
-  `check-install`.
+  - acabar la sesión con `resume` y comprobar los PID; nunca `close`.
+- **`@playwright/test` 1.59.0 o posterior.**
 - **Cada ejecución de Playwright con su propio `--output`**, en
-  `test-e2e-run.sh` y en los seeds, para que puedan convivir varias.
-- **`--test` admite también una carpeta.**
+  `test-online-slow`, en los tests sueltos y en los seeds, para que puedan
+  convivir varias.
 - **`crear` comprueba que el test sabe fallar**, cambiando la
   última aserción por la contraria, **y lo ejecuta junto a los de su
   carpeta**. Un fallo en cualquiera de las dos cosas cuenta como intento.
+- **Hay un verificador, distinto del generador**: en `crear` comprueba que
+  el `.spec.ts` es fiel a su `.plan.md` (si no, cuenta como intento) y en
+  `reparar`, que el arreglo no debilita el test (si lo rechaza, ❌).
 - **Reglas añadidas**: solo se comprueban los datos propios (nada de
-  recuentos globales), y siempre se limpia lo creado.
+  recuentos globales), y siempre se limpia lo creado, solo por la interfaz;
+  si la app no deja borrar, no se limpia y se anota en el `.spec.ts`.
+- **La fase de depurar acaba con un check de comprobar**: `just build`,
+  `just test-offline-fast` y `just test-online-slow`.
+- **Si la suite del plan falla por un test anterior, ❌**: la repara la
+  persona con `/do-test-e2e-reparar-todos`, deja el check como `- [ ]` y
+  vuelve a aplicar el plan. El check de la suite no repara solo.
+- **`just info` solo lista los servicios que el proyecto tiene**: una app sin
+  base de datos no lleva `db`, y «todos con `running`» sigue valiendo.
 
 ## Dudas pendientes
 
@@ -704,37 +834,50 @@ Con [`lluvia-de-ideas.md`](lluvia-de-ideas.md):
 - **Un fichero por test `t-NNN-<slug>.desc.md` en `spec/e2e/` → un solo
   `spec/spec.test-e2e.md`**; en el proyecto no van las descripciones sino los
   `.plan.md` del observador.
-- **Un script Python `e2e.py` con subórdenes → dos scripts bash** instalados
-  globalmente.
+- **Un script Python `e2e.py` con subórdenes → ningún script del kit**: la
+  suite y la app van con el `justfile` del proyecto, y el resto lo hacen los
+  agentes. Es una excepción al criterio «todo lo que se pueda hacer con un
+  script, con un script»: dónde está el config, qué variable lee y cómo se
+  ejecuta un test suelto dependen de cada proyecto.
 - **Paso «llevar las descripciones» → desaparece**: el `.plan.md` lo escribe el
   observador al depurar.
 - **La planificación de Playwright, descartada allí como fuente de las
   descripciones**, se usa aquí para **observar** la app al depurar; la fuente
   sigue siendo la especificación, así que no choca con lo descartado.
-- **Generador, runner, verificador y sanador en crear → solo el generador** y
-  el runner.
+- **Generador, runner, verificador y sanador en crear → generador, runner y
+  verificador**, sin sanador.
 - **Las piezas de Playwright que ya instalaba el kit → solo `playwright-cli`**:
   el servidor MCP `playwright-test` y sus agentes se dejan de instalar.
 - **Campo `manual` y estado `[-]` → no hay tests manuales.**
-- **Contrato de la app (opciones A, B, C) → ninguno**: los scripts reciben la
-  URL y no arrancan nada.
-- **Las 32 reglas del curso tal cual → reglas propias del kit**, rehechas y
-  repartidas por papel (`diseno/reglas-por-papel.md`); se eliminan tres.
+- **Contrato de la app (opciones A, B, C) → la B, con `just`**: el `justfile`
+  del proyecto, no `webServer` ni `proyecto.sh`.
+
+Con la versión anterior de este diseño (antes de [`use-just.md`](use-just.md)):
+
+- **`test-e2e-check-install.sh` y `test-e2e-run.sh` → desaparecen.**
+- **La wiki dice cómo se arranca la app y su URL → `just start` y
+  `just info`**; la wiki solo dice dónde están los tests y el config.
+- **La URL va en los checks → la pide cada skill a `just info`.**
+- **`TEST_E2E_BASE_URL` fija → la variable la decide el proyecto.**
+- **Dejar la app desacoplada con `nohup`/`setsid` → lo hace `just start`.**
 
 ## Descartado
 
 - **El servidor MCP `playwright-test` y los agentes `playwright-test-planner`,
   `-generator` y `-healer`**: el servidor arranca al abrir la sesión, sin
-  `TEST_E2E_BASE_URL` y buscando el config y `@playwright/test` en la raíz. Un
+  la URL y buscando el config y `@playwright/test` en la raíz. Un
   `.mcp.json` en cada proyecto con `--config` arreglaría lo segundo, pero no
   lo primero. Además, los agentes no se pueden editar ni cargar skills, y
   obligaban a abrir una sesión nueva después de preparar el proyecto.
 - **Sanar** (el `playwright-test-healer` o el apartado «Heal» de
-  `playwright-cli`): arregla solo el `.spec.ts`, dejaría el `.plan.md`
-  desfasado y puede marcar el test como `skip` o `fixme` y tapar un error.
+  `playwright-cli`): no decide si el fallo es del test o de la app, pregunta
+  a la persona y puede marcar el test como `skip` o `fixme` y tapar un error.
 - **Sanar el test en `crear`**: la app ya está depurada; si falla, se vuelve a
   generar.
-- **Un verificador adversario en `crear`**: basta con el generador y el runner.
+- **Deshacer sola una reparación que falla o que el verificador rechaza**
+  (como en `secretaria-virtual`): el ❌ para el plan y la persona ve el diff.
+- **Ejecutar los tests en paralelo** (`fullyParallel`, varios workers): se
+  ejecutan en secuencia, como en `secretaria-virtual`.
 - **Que el observador sea la fuente de lo que la app debe hacer**: la fuente es
   la especificación; el observador solo observa.
 - **Un fichero de descripción por test en el anexo** y **una carpeta `e2e/` en
@@ -747,16 +890,27 @@ Con [`lluvia-de-ideas.md`](lluvia-de-ideas.md):
   `.spec.ts` y con la especificación.
 - **Un script que copie las descripciones al proyecto** (`llevar`): el destino
   depende de cada proyecto; como script sería un `cp`.
-- **Una sola orden con subórdenes (`e2e.py check`...)** y **un parámetro
-  `--check`**: son dos scripts con su nombre.
-- **`test-e2e-run.sh` con argumentos posicionales** (`<url> [config]`): todos
-  van con nombre.
-- **Buscar el config solo con `git ls-files`**: no ve un fichero recién creado
-  sin `--others` y el proyecto podría no ser de git; primero va la raíz.
-- **Que los scripts arranquen la app** (`webServer`, contrato del proyecto):
-  no es su responsabilidad, y la URL permite varias apps a la vez.
-- **`BASE_URL` como variable**: es tan genérica que la app puede usarla para
-  otra cosa.
+- **Scripts de e2e en el kit** (`test-e2e-check-install.sh`,
+  `test-e2e-run.sh`, `e2e.py`): la suite es `just test-online-slow`, y buscar
+  el config, comprobar la instalación o ejecutar un test suelto lo hace el
+  agente leyendo el código.
+- **Un grupo de recetas `e2e` en el `justfile`** (`e2e-info`, `e2e-check`,
+  `e2e-run`, `e2e-debug-start`, `e2e-debug-stop`): `e2e-run` es
+  `test-online-slow`, y las demás son trabajo de agente, no de un script del
+  proyecto.
+- **Una receta que cree los tests a partir de su fichero**
+  (`just e2e-create spec/spec.test-e2e.md`): tendría que lanzar un agente
+  desde el `justfile` y perdería el check por test.
+- **Que `test-online-slow` reciba una ruta** para ejecutar un test o una
+  carpeta: el agente lo hace directamente con `npx playwright test`.
+- **Impedir de otra forma que un agente cambie el `justfile`**: basta con
+  que `k-just` diga cuándo puede y cuándo no.
+- **Que los scripts o los skills arranquen la app por su cuenta** (`webServer`,
+  `nohup` en el skill, órdenes sacadas de la wiki): la arranca `just start`.
+- **La URL escrita en los checks del plan**, **que la diga la persona** o
+  **que salga de la wiki**: sale de `just info`.
+- **Una variable fija para la URL** (`TEST_E2E_BASE_URL`, y antes
+  `BASE_URL`): es un detalle interno del proyecto.
 - **Que el instalador del kit añada `@playwright/test` al proyecto**: tocaría
   el `package.json` de cada proyecto; el instalador solo pone enlaces y el
   config.
@@ -781,23 +935,26 @@ Con [`lluvia-de-ideas.md`](lluvia-de-ideas.md):
   el papel del observador; quien escribe la especificación no puede.
 - **Que el login sea un estado de partida (`storageState`)**: tests más
   rápidos, pero otro mecanismo y rompe «desde el principio de la app».
-- **❌ directo si la wiki no dice cómo arrancar la app, aunque ya responda en
-  la URL**: obliga a la wiki cuando la persona ya la ha levantado.
 - **«Dos fallos seguidos» de cualquier test, entre checks**: no puede pasar,
   porque cada check es un subagente nuevo y el primer ❌ para el plan.
-- **Que la URL la diga la persona o la busque cada skill**: la wiki ya dice
-  cómo se arranca la app y es donde se busca.
 - **Dar por hecho que la app tiene recarga en caliente** después de corregir:
-  falla en los backends que no la tienen.
+  falla en los backends que no la tienen; se reinicia siempre con `just`.
 - **Un plan de tareas aparte para e2e**: dos planes y dos hojas por
   especificación.
 - **Que `reparar` actualice la especificación**: tocaría el anexo de un plan
   ya aplicado.
+- **Que `reparar` actualice el `.plan.md`** y regenere el `.spec.ts` a partir
+  de él: el `.plan.md` es de cuando se creó el test, como el plan; después se
+  alinean el código y el `.spec.ts`.
 - **Lo ya descartado en la lluvia de ideas** sigue descartado.
 
 ## Fuera de alcance
 
 - Las tareas para construir todo esto: van en el siguiente plan.
-- La Software Factory (fases de verificación, red de seguridad con e2e).
+- La Software Factory (fases de verificación, red de seguridad con e2e): el
+  paso de `proyecto.sh` a `just` va en su propio plan ([`use-just.md`](use-just.md)).
 - Los demás tipos de test (ArchUnit, mutación, CRAP, CPD, seguridad, UX...).
 - Pasar `secretaria-virtual` a usar los skills del kit.
+- Que el plan siga con los demás tests cuando uno no sale (por ejemplo, con
+  una coletilla en la tarea que lea `/do-plan-aplicar`): por ahora se para
+  siempre en el primer ❌; se verá más adelante.

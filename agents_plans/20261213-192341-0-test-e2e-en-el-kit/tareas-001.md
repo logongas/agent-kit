@@ -1,0 +1,16 @@
+---
+description: Fase 1 - el kit deja de instalar el servidor MCP playwright-test y sus agentes planner, generator y healer, y lo quita de ~/.claude.json; queda solo playwright-cli.
+---
+
+# Fase 1 · Solo `playwright-cli`
+
+Deja el kit usando solo `playwright-cli` para el navegador: sin el servidor MCP
+`playwright-test` ni los agentes `playwright-test-planner`, `-generator` y
+`-healer` (ver `diseno.md` §1 y Decisiones). Rutas relativas a la raíz del kit
+(`/home/logongas/Documentos/desarrollo/agent-kit`).
+
+- [✅] Borrar de `agents/global/` todo lo de `playwright-test`: `playwright-test-planner.md`, `playwright-test-generator.md`, `playwright-test-healer.md`, `playwright-test.instalar.py` y los `playwright-test-*.instalar.py` (mirar antes con `ls -l` si son enlaces y a qué apuntan; se borran todos). Hecho cuando `ls agents/global` solo deja `AGENTS.md` (y lo que no sea de `playwright-test`).
+- [✅] En `lib/agent-kit-install.py`, al sincronizar los globales (también con `--solo-global` y desde el hook `post-merge`), quitar el servidor MCP de usuario `playwright-test` si existe: mirarlo en `~/.claude.json` (`mcpServers.playwright-test`) y, si está y hay `claude` en el `PATH`, lanzar `claude mcp remove -s user playwright-test`; si no hay `claude` o falla, avisar y seguir. Sin la entrada, no hace nada ni avisa. Seguir el estilo de las otras limpiezas del instalador (mensajes, funciones). Comprobar que el instalador ya quita de `~/.claude/agents` los enlaces a agentes que no existen (si no, añadirlo). Añadir sus tests en `bin/tests/test_agent_kit_install.py` (con la entrada, sin ella, sin `claude`, con `claude` que falla), con `claude` falso en el `PATH` y un `HOME` temporal, como los tests que ya hay. Hecho cuando `python3 -m unittest discover -s bin/tests` pasa.
+- [✅] Quitar las menciones a los agentes y al servidor MCP de Playwright: `agents/global/AGENTS.md` (dice de dónde salen; si queda vacío de contenido, dejar solo lo que siga valiendo y decir que Playwright entra por el skill global `playwright-cli`), el `AGENTS.md` de la raíz («De terceros: … Playwright en `agents/global/AGENTS.md`» pasa a apuntar a donde se documente `playwright-cli`), `README.md`, `docs/INSTALACION.md` y cualquier otro fichero fuera de `agents_plans/` que salga en `grep -rn "playwright-test" --exclude-dir=agents_plans --exclude-dir=node_modules .` (salvo `skills/global/playwright-cli/`, que es de terceros y no se toca). Hecho cuando ese `grep` solo da resultados dentro de `skills/global/playwright-cli/`.
+- [✅] Comprobar que todo funciona: `python3 -m unittest discover -s bin/tests` pasa; `./agent-kit-install.sh --solo-global` acaba sin errores, `ls -l ~/.claude/agents` no tiene ningún `playwright-test-*` y `claude mcp list` (o `~/.claude.json`) ya no tiene `playwright-test`; `ls -l ~/.claude/skills` tiene `playwright-cli` y `k-just`.
+- [✅] Actualizar la wiki del kit (ver `tareas.md`, «Documentación», punto 1): crear `agents_wiki/test-e2e/ADR.md` con el ADR de `playwright-cli` en el formato de la sección «Decisiones» del skill `k-wiki`, añadir su entrada en `agents_wiki/index.md` (una sección «Tests e2e») y quitar de la wiki cualquier mención al servidor MCP o a los agentes de Playwright.
