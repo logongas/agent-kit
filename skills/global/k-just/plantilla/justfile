@@ -1,0 +1,72 @@
+# Recetas para los skills: build, start, stop, info y las seis de test
+# test-<offline|online>-<fast|slow|long-running>. El contrato (nombres, salida y códigos de salida) no se puede cambiar.
+# El código de cada receta está en scripts/<receta>.sh (lo común en scripts/lib/comun.sh); aquí solo se llama.
+# Las recetas propias del proyecto o de la persona están en justfile.extension, que se incluye con `import`.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+set quiet
+set dotenv-load
+set export
+
+import 'justfile.extension'
+
+# Puertos: se pueden cambiar en un `.env` de la raíz (no se sube a git); sin él, estos.
+back_port  := env("BACK_PORT", "8080")
+front_port := env("FRONT_PORT", "4200")
+db_port    := env("DB_PORT", "5432")
+
+# Explica el proyecto y las recetas (es lo que sale con `just` a secas). Va aquí y la primera: una receta importada no puede ser la de por defecto.
+# No es del contrato, y `[private]` la quita de `just --list`.
+[private]
+default:
+    scripts/help.sh
+
+# Compila todos los servicios.
+[group('app')]
+build:
+    scripts/build.sh
+
+# Arranca todos los servicios en segundo plano (logs en .run/); vuelve cuando responden.
+[group('app')]
+start:
+    scripts/start.sh
+
+# Para todos los servicios.
+[group('app')]
+stop:
+    scripts/stop.sh
+
+# Los servicios, cómo conectarse a cada uno y si están arrancados (`running`), en JSON. Sale con 0 aunque estén parados.
+[group('app')]
+info:
+    scripts/info.sh
+
+# Tests del código por sí solo, rápidos. No necesita la app arrancada.
+[group('test')]
+test-offline-fast:
+    scripts/test-offline-fast.sh
+
+# Tests del código por sí solo, lentos (mutación...). No necesita la app arrancada.
+[group('test')]
+test-offline-slow:
+    scripts/test-offline-slow.sh
+
+# Tests del código por sí solo, que pueden durar horas (propiedades...). No necesita la app arrancada.
+[group('test')]
+test-offline-long-running:
+    scripts/test-offline-long-running.sh
+
+# Smoke test: unos pocos tests que comprueban que lo principal funciona. Necesita la app arrancada: no la arranca.
+[group('test')]
+test-online-fast:
+    scripts/test-online-fast.sh
+
+# Tests e2e y de integración, con guion. Necesita la app arrancada: no la arranca.
+[group('test')]
+test-online-slow:
+    scripts/test-online-slow.sh
+
+# Tests exploratorios, sin guion, que pueden durar horas. Necesita la app arrancada: no la arranca.
+[group('test')]
+test-online-long-running:
+    scripts/test-online-long-running.sh

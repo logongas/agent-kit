@@ -179,6 +179,43 @@ Skills: [`do-wiki-update`](skills/global/do-wiki-update/SKILL.md) y [`k-wiki`](s
 
 No tienes que hacer nada con él: lo usa el agente solo, cuando necesita leer la wiki del proyecto o escribir en ella.
 
+## Compilar, arrancar y probar: el `justfile`
+
+Skill: [`k-just`](skills/global/k-just/SKILL.md).
+
+- Cada proyecto tiene en su raíz un `justfile` con las recetas `build`, `start`, `stop`, `info` y `test-<offline|online>-<fast|slow|long-running>`, sin argumentos. Los agentes compilan, arrancan y prueban el proyecto solo con ellas (`just build`, `just start`...).
+- No tienes que hacer nada con el skill: lo usa el agente solo. Si el proyecto no tiene `justfile`, pídele que lo cree; parte de la plantilla de [`skills/global/k-just/plantilla/`](skills/global/k-just/plantilla/).
+- Tus recetas propias van en `justfile.extension`; los agentes no lo usan ni lo cambian.
+- Usa [`just`](https://github.com/casey/just) 1.59.0: lo instala `agent-kit-install.sh` (en Linux lo compila con `cargo`, que instala con `apt` si falta) y la VM de agent-sandbox ya lo trae.
+
+## Tests e2e
+
+Skills: [`k-test-e2e`](skills/global/k-test-e2e/SKILL.md), [`do-test-e2e-depurar`](skills/global/do-test-e2e-depurar/SKILL.md), [`do-test-e2e-crear`](skills/global/do-test-e2e-crear/SKILL.md), [`do-test-e2e-reparar`](skills/global/do-test-e2e-reparar/SKILL.md) y [`do-test-e2e-reparar-todos`](skills/global/do-test-e2e-reparar-todos/SKILL.md).
+
+Los tests e2e son de regresión, con Playwright, y los hacen los agentes: tú solo dices qué tiene que comprobar cada test. Cómo se hacen (formato, dónde va cada fichero, cómo se prepara un proyecto, las reglas de cada papel) lo cuenta [`k-test-e2e`](skills/global/k-test-e2e/SKILL.md), que el agente carga solo antes de tocar un test e2e; aquí solo está el flujo. El proyecto necesita su `justfile` (ver la sección anterior).
+
+1. **Los tests van en la especificación.** Al planificar con `/do-plan`, los tests e2e se escriben en el anexo de la especificación, `spec/spec.test-e2e.md`, con un `Test NNN` por cada uno (pasos y resultados esperados).
+2. **Las fases de e2e van en el plan de tareas.** El plan de tareas acaba con una fase para depurar la app (un check por test) y otra para crear los tests (otro check por test), más los checks que pasan la suite. `/do-plan-aplicar` los hace como cualquier otra tarea.
+3. **Cuando falla la suite**, lanza `/do-test-e2e-reparar-todos`: ejecuta `just test-online-slow`, escribe un plan nuevo con un check por cada test que falla y lo aplica.
+4. **A mano, sin plan**, puedes lanzar los skills de uno en uno (se pierden el progreso y el retomar donde se quedó).
+
+### `/do-test-e2e-depurar <tests> <Test NNN> <.plan.md>`
+
+- Recorre la app con `playwright-cli` siguiendo los pasos de un test y escribe su `.plan.md` con lo que la app hace de verdad.
+- Si la app no hace lo que el test dice, arregla el código de la app (hasta 5 vueltas). Nunca cambia el test.
+
+### `/do-test-e2e-crear <.plan.md>`
+
+- Escribe el `.spec.ts` de un test a partir de su `.plan.md`, comprueba que sabe fallar y que es fiel al plan, y lo ejecuta junto a los demás de su carpeta (hasta 3 intentos). Nunca toca la app.
+
+### `/do-test-e2e-reparar <.spec.ts>`
+
+- Repara un test que falla: decide, por la intención de los cambios en git, si el fallo es del test (la funcionalidad cambió a propósito) o de la app, y arregla lo que toque. En la duda no toca nada y te lo dice.
+
+### `/do-test-e2e-reparar-todos`
+
+- Sin argumentos. Repara todos los tests que fallan con un plan nuevo, de modo que el progreso y los `✅`/`❌` funcionan como en cualquier plan. Un test que no consigue reparar para el plan; se retoma volviendo a aplicarlo.
+
 ## Herramientas por tecnología
 
 No son parte del flujo de trabajo, sino herramientas: skills de terceros para usar una tecnología concreta. Se instalan en un proyecto con `agent-kit-install.sh --grupos ...` (ver [`INSTALACION.md`](docs/INSTALACION.md)). A medida que los agentes mejoran, dejan de hacer falta.
@@ -189,10 +226,9 @@ No son parte del flujo de trabajo, sino herramientas: skills de terceros para us
 | [`angular`](skills/angular) | `angular-developer`, `angular-material-developer` | `agent-kit-install.sh --grupos angular` |
 | [`nestjs`](skills/nestjs) | `nestjs`, `nestjs-auth`, `nestjs-data`, `nestjs-feature`, `nestjs-production`, `nestjs-testing` | `agent-kit-install.sh --grupos nestjs` |
 
-También hay herramientas de Playwright, que están en todos los proyectos sin pedirlas:
+También hay una herramienta de Playwright, que está en todos los proyectos sin pedirla:
 
 - [`playwright-cli`](skills/global/playwright-cli/SKILL.md): skill para que el agente maneje un navegador, pruebe páginas web y trabaje con tests de Playwright.
-- Tres agentes: [`playwright-test-planner`](agents/global/playwright-test-planner.md) (crea un plan de pruebas de una web), [`playwright-test-generator`](agents/global/playwright-test-generator.md) (genera los tests) y [`playwright-test-healer`](agents/global/playwright-test-healer.md) (depura y arregla los tests que fallan). Necesitan Playwright instalado en el proyecto.
 
 ## Aplicaciones
 
