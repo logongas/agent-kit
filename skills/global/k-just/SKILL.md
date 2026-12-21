@@ -37,7 +37,7 @@ probar la app, ni se arranca un servicio a mano.
 | `test-offline-long-running` | Tests sin la app arrancada, que pueden durar horas (propiedades...) |
 | `test-online-fast` | Smoke test contra la app arrancada |
 | `test-online-slow` | Tests e2e y de integración, con guion, contra la app arrancada |
-| `test-online-long-running` | Tests exploratorios, sin guion, contra la app arrancada; pueden durar horas |
+| `test-online-long-running` | Tests exploratorios, sin guion, contra la app arrancada; pueden durar horas. Se hacen con Bombadil: cargar `k-test-bombadil` |
 
 - **Sin argumentos**: siempre todos los servicios y todos los tests. Para ejecutar un test suelto
   se lanza directamente la herramienta del proyecto (en los e2e, `npx playwright test <ruta>`).

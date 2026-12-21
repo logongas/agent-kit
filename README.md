@@ -222,6 +222,15 @@ Tres palabras, cada una con un solo significado: **escenario → guion → test*
 
 - Sin argumentos. Repara todos los tests que fallan con un plan nuevo, de modo que el progreso y los `✅`/`❌` funcionan como en cualquier plan. Un test que no consigue reparar para el plan; se retoma volviendo a aplicarlo.
 
+## Tests exploratorios: Bombadil
+
+Skill: [`k-test-bombadil`](skills/global/k-test-bombadil/SKILL.md).
+
+- `just test-online-long-running` lanza [Bombadil](https://github.com/antithesishq/bombadil): recorre la app al azar y comprueba en cada estado unas propiedades que tiene que cumplir siempre (ningún 5xx, nada en la consola con nivel error...). No hay casos que escribir ni mantener.
+- No hay skills de acción: la especificación se escribe una vez por proyecto (`src/test/bombadil/spec.ts`, y una `spec-<rol>.ts` por cada flujo largo) y una violación se arregla como cualquier error. Pídele al agente que implemente la receta o que investigue una violación; él carga el skill.
+- Las variables `VUELTAS`, `MINUTOS` y `SPECS` cambian cuánto explora y con qué specs: `SPECS=src/test/bombadil/spec-alumno.ts VUELTAS=1 MINUTOS=1 just test-online-long-running`.
+- Para ver qué pasó en una violación: `npx bombadil browser inspect .run/bombadil/<vuelta>-trace.bin`.
+
 ## Herramientas por tecnología
 
 No son parte del flujo de trabajo, sino herramientas: skills de terceros para usar una tecnología concreta. Se instalan en un proyecto con `agent-kit-install.sh --grupos ...` (ver [`INSTALACION.md`](docs/INSTALACION.md)). A medida que los agentes mejoran, dejan de hacer falta.
