@@ -420,9 +420,9 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.desplegar.outputs.page_url }}
+      url: ${{ steps.desplegar.outputs.page_url || steps.reintentar.outputs.page_url }}
     outputs:
-      url: ${{ steps.desplegar.outputs.page_url }}
+      url: ${{ steps.desplegar.outputs.page_url || steps.reintentar.outputs.page_url }}
     steps:
       - name: Bajar los scripts de agent-kit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -455,8 +455,23 @@ jobs:
           name: agent-cloud-pages-${{ github.run_attempt }}
           path: ${{ runner.temp }}/sitio
 
+      # GitHub puede tardar en listar un artefacto recién subido, y entonces la action no lo encuentra
+      # (actions/deploy-pages#451). Se espera y se reintenta aquí, sin volver a subirlo: dos artefactos
+      # con el mismo nombre tampoco le valen.
       - name: Publicar en GitHub Pages
         id: desplegar
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: agent-cloud-pages-${{ github.run_attempt }}
+
+      - name: Esperar para volver a publicar
+        if: ${{ steps.desplegar.outcome == 'failure' }}
+        run: sleep 60
+
+      - name: Volver a publicar en GitHub Pages
+        id: reintentar
+        if: ${{ steps.desplegar.outcome == 'failure' }}
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: agent-cloud-pages-${{ github.run_attempt }}

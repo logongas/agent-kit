@@ -130,7 +130,7 @@ Una receta que falla, también porque está sin implementar, pone la ejecución 
 
 No hay rutas ni puertos de ningún proyecto. `artefacto-e2e.sh` borra antes de los e2e los informes y vídeos que haya, y después prepara el artefacto `e2e` como `informe/` (la carpeta `playwright-report` con `index.html` menos profunda, fuera de `node_modules`) y `videos/` (de `.run/videos/`), sin enlaces simbólicos.
 
-Si el artefacto `e2e` lleva informe, `pages` publica en GitHub Pages una portada (`portada.sh`), el informe y los vídeos, aunque los e2e hayan fallado. Cada publicación sustituye a la anterior, y la cola `pages` es de todo el repositorio. Sin informe queda publicado lo que hubiera.
+Si el artefacto `e2e` lleva informe, `pages` publica en GitHub Pages una portada (`portada.sh`), el informe y los vídeos, aunque los e2e hayan fallado. Cada publicación sustituye a la anterior, y la cola `pages` es de todo el repositorio. Sin informe queda publicado lo que hubiera. GitHub puede tardar en listar el artefacto recién subido y `deploy-pages` no encontrarlo ([actions/deploy-pages#451](https://github.com/actions/deploy-pages/issues/451)): el job espera un minuto y vuelve a publicar una vez, sin subirlo otra vez.
 
 ## El progreso, el gasto y el issue
 
