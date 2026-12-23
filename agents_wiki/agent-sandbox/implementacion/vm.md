@@ -1,5 +1,5 @@
 ---
-description: El cliente de sbx (toda orden con --no-input, stdin en /dev/null, sesión propia, SbxError, rm idempotente) y la VM de una ejecución - comprobaciones previas, creación, los montajes (proyecto, git de solo lectura o, con --git rw, con escritura y sus hooks y config protegidos, --output, enlaces a skills y agentes, --mount, y los skills de la persona o los de --skills), qué quita --no-user-config, la identidad de git, la red, el CLAUDE.md (o el AGENTS.md de OpenCode), GH_TOKEN, el borrado, qué cambia con OpenCode (sbx create con el agente opencode) y lo que la VM no protege.
+description: El cliente de sbx (toda orden con --no-input, stdin en /dev/null, sesión propia, SbxError, rm idempotente) y la VM de una ejecución - comprobaciones previas, creación, los montajes (proyecto, git de solo lectura o, con --git rw, con escritura y sus hooks y config protegidos, --output, enlaces a skills y agentes, --mount, y los skills de la persona o los de --skills), qué quita --no-user-config, la identidad de git, la red, el paso que quita los hooks de sbx, el CLAUDE.md (o el AGENTS.md de OpenCode), GH_TOKEN, el borrado, qué cambia con OpenCode (sbx create con el agente opencode) y lo que la VM no protege.
 ---
 
 # La VM y el cliente de sbx
@@ -12,7 +12,8 @@ description: El cliente de sbx (toda orden con --no-input, stdin en /dev/null, s
 `rm` en marcha): lo gestiona agent-sandbox. Cualquier fallo (no encontrar sbx, un código distinto de 0, pasar el
 límite, una salida que no se entiende) es una `SbxError`, que acaba en `infra_error` (5). `exec` devuelve el
 `Popen` para hablar por tuberías y `exec_capture`, la salida; el código 125 de `exec` (sbx no pudo lanzar la
-orden) es siempre una `SbxError`. `rm` es idempotente: un sandbox que no existe no es un error
+orden) es siempre una `SbxError`. `exec_terminal` es la excepción: lanza `sbx --no-input exec -it` heredando la terminal, sin
+sesión nueva ni tuberías, para `run --terminal` ([terminal](terminal.md#cómo-se-lanza-el-sbx-exec)). `rm` es idempotente: un sandbox que no existe no es un error
 ([comportamiento](../comportamiento.md#borrar-sandboxes)).
 
 ## La VM
@@ -26,8 +27,19 @@ la orden `sbx secret rm github --force`) y tiene que estar la plantilla (si no, 
 fallos son `infra_error`.
 
 **Creación**: `sbx create --name <n> --skills off --pull never --no-progress -t docker.io/library/agent-sandbox:latest
-claude <workspaces…>`, después las reglas de red, con `--git rw` la identidad de git y, si hace falta, el `CLAUDE.md`. Si algo falla a mitad (también
-con Ctrl+C), borra lo creado antes de propagar el error.
+claude <workspaces…>`, después las reglas de red, **quitar los hooks de sbx**, con `--git rw` la identidad de git y, si hace
+falta, el `CLAUDE.md`. Si algo falla a mitad (también con Ctrl+C), borra lo creado antes de propagar el error.
+
+**Los hooks de sbx** ([ADR-26](../ADR.md#adr-26--la-vm-se-crea-sin-los-hooks-de-sbx)). El kit de sbx deja en la VM un
+`~/.claude/settings.json` con `hooks` y `statusLine` que llaman a un `sbx-claude-hook` que no está en la plantilla
+([comportamiento](../comportamiento.md#los-hooks-de-sbx-de-la-vm)). El paso es el `sbx.exec_capture` de
+`vm.remove_sbx_hooks_argv()` con `check=True`, justo después de las reglas de red y antes de la identidad de git y del
+`CLAUDE.md`, dentro de lo que se deshace si falla la creación: `python3 -c <REMOVE_SBX_HOOKS_SCRIPT>
+/home/agent/.claude/settings.json hooks statusLine`, sin shell. El script lee el JSON, hace `pop` de esas dos claves y lo
+escribe; si el fichero no existe no hace nada. Un fallo es una `SbxError` como el de cualquier otro paso. Se hace en los dos
+modos de `run`, con Claude y con OpenCode (la plantilla es la misma), y también con `--no-user-config`. El resto del
+fichero y el `~/.claude.json` con el MCP `mcp-gateway` no se tocan, y los hooks del `.claude/settings.json` del
+proyecto siguen funcionando.
 
 **Con `--agent opencode`** la VM se crea igual con `sbx create … opencode <workspaces…>` (`Vm.agent`, que sale de `ctx.agent`):
 los mismos montajes, red y comprobaciones previas, con la misma plantilla (que lleva Claude y OpenCode). `sbx create opencode`

@@ -168,6 +168,7 @@ class PrepareRunTest(Base):
             "wait_s": 30,
             "no_ask": False,
             "git": "ro",
+            "terminal": False,
             "json_schema_file": None,
             "user_config": True,
             "skills": [],
@@ -462,6 +463,123 @@ class ErroresDeUsoTest(Base):
         self.assertSinTocar()
 
 
+@contextlib.contextmanager
+def con_terminal(stdin=True, stdout=True):
+    """`sys.stdin` y `sys.stdout` con `isatty()` verdadero o falso, para `--terminal`."""
+
+    class Falso(io.StringIO):
+        def __init__(self, tty):
+            super().__init__()
+            self._tty = tty
+
+        def isatty(self):
+            return self._tty
+
+    with unittest.mock.patch("sys.stdin", Falso(stdin)), unittest.mock.patch("sys.stdout", Falso(stdout)):
+        yield
+
+
+class TerminalTest(Base):
+    def prepare(self, **kw):
+        with con_terminal():
+            return super().prepare(**kw)
+
+    def assertUso(self, texto=None, **kw):
+        with con_terminal():
+            return super().assertUso(texto, **kw)
+
+    def test_sin_terminal_el_request_lleva_terminal_false(self):
+        ctx = self.prepare()
+        self.assertIs(ctx.terminal, False)
+        self.assertIs(ctx.request["terminal"], False)
+
+    def test_terminal_sin_prompt_es_valido_y_no_escribe_prompt_md(self):
+        ctx = self.prepare(prompt=None, terminal=True)
+        self.assertIs(ctx.terminal, True)
+        self.assertIsNone(ctx.prompt)
+        self.assertIsNone(ctx.prompt_text)
+        self.assertEqual(os.listdir(self.out), ["request.json"])
+        leido = output.read_json(os.path.join(self.out, "request.json"))
+        self.assertIs(leido["terminal"], True)
+        self.assertIsNone(leido["prompt_source"])
+        self.assertIsNone(leido["prompt_file"])
+        self.assertEqual(leido, ctx.request)
+
+    def test_terminal_con_prompt_o_con_prompt_file(self):
+        ctx = self.prepare(prompt="hola", terminal=True, model="haiku")
+        self.assertEqual(sorted(os.listdir(self.out)), ["prompt.md", "request.json"])
+        self.assertEqual((ctx.request["terminal"], ctx.request["prompt_source"]), (True, "argument"))
+        self.assertEqual(ctx.request["model"], "haiku")
+        shutil.rmtree(os.path.dirname(self.out))
+        fichero = self.escribir(os.path.join(self.root, "p.md"), b"desde fichero")
+        ctx = self.prepare(prompt=None, prompt_file=fichero, terminal=True)
+        self.assertEqual(sorted(os.listdir(self.out)), ["prompt.md", "request.json"])
+        self.assertEqual((ctx.request["prompt_source"], ctx.request["prompt_file"]), ("file", fichero))
+
+    def test_terminal_con_los_dos_prompts_o_uno_vacio_sigue_siendo_error(self):
+        fichero = self.escribir(os.path.join(self.root, "p.md"), b"hola")
+        vacio = self.escribir(os.path.join(self.root, "v.md"), b"\n")
+        self.assertUso("no con los dos", prompt="hola", prompt_file=fichero, terminal=True)
+        self.assertUso("vacío", prompt="", terminal=True)
+        self.assertUso("vacío", prompt="  \n", terminal=True)
+        self.assertUso("vacío", prompt=None, prompt_file=vacio, terminal=True)
+        self.assertFalse(os.path.exists(os.path.dirname(self.out)))
+
+    def test_sin_terminal_el_prompt_sigue_siendo_obligatorio(self):
+        self.assertUso("Falta el prompt", prompt=None)
+        self.assertUso("Falta el prompt", prompt=None, terminal=False)
+
+    def test_opciones_que_no_van_con_terminal(self):
+        casos = (
+            ("--agent", dict(agent="opencode")),
+            ("--answerer", dict(answerer="orden")),
+            ("--wait", dict(wait="30")),
+            ("--no-ask", dict(no_ask=True)),
+            ("--json-schema", dict(json_schema=self.escribir(os.path.join(self.root, "e.json"), b"{}"))),
+            ("--timeout", dict(timeout="60")),
+        )
+        for opcion, kw in casos:
+            with self.subTest(opcion=opcion):
+                self.assertUso(opcion, prompt=None, terminal=True, **kw)
+                self.assertFalse(os.path.exists(os.path.dirname(self.out)))
+
+    def test_las_mismas_opciones_sin_terminal_siguen_valiendo(self):
+        esquema = self.escribir(os.path.join(self.root, "e.json"), b"{}")
+        for kw in (dict(answerer="orden"), dict(wait="30"), dict(no_ask=True), dict(json_schema=esquema),
+                   dict(timeout="60"), dict(agent="opencode")):
+            with self.subTest(kw=kw):
+                shutil.rmtree(os.path.dirname(self.out), ignore_errors=True)
+                self.assertFalse(self.prepare(**kw).terminal)
+
+    def test_otras_opciones_si_van_con_terminal(self):
+        ctx = self.prepare(prompt=None, terminal=True, git="rw", mount=[self.mkdir("m")], no_user_config=True,
+                           skills=[self.mkdir("s")], model="opus")
+        self.assertEqual((ctx.git, ctx.model, ctx.user_config), ("rw", "opus", False))
+
+    def test_sin_tty_es_error_de_uso(self):
+        for stdin, stdout in ((False, True), (True, False), (False, False)):
+            with self.subTest(stdin=stdin, stdout=stdout):
+                with con_terminal(stdin, stdout):
+                    with self.assertRaises(UsageError) as ctx:
+                        prepare.prepare_run(args(output=self.out, project=self.proyecto, terminal=True),
+                                            cwd=self.proyecto, now=AHORA)
+                self.assertIn("--terminal necesita una terminal", str(ctx.exception))
+                self.assertFalse(os.path.exists(os.path.dirname(self.out)))
+
+    def test_sin_terminal_no_se_mira_el_tty(self):
+        with con_terminal(False, False):
+            ctx = prepare.prepare_run(args(output=self.out, project=self.proyecto, prompt="x"),
+                                      cwd=self.proyecto, now=AHORA)
+        self.assertFalse(ctx.terminal)
+
+    def test_create_run_sin_prompt_no_crea_prompt_md_aunque_haya_otros_ficheros_de_resultados(self):
+        with con_terminal():
+            ctx = prepare.validate_run(args(output=self.out, project=self.proyecto, terminal=True), cwd=self.proyecto)
+        self.assertFalse(os.path.exists(self.out))  # validar no toca nada
+        prepare.create_run(ctx, now=AHORA)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "prompt.md")))
+
+
 class ProyectoPorDefectoTest(Base):
     def git(self, carpeta, *a):
         subprocess.run(["git", *a], cwd=carpeta, check=True, capture_output=True,
@@ -516,6 +634,12 @@ class CmdRunTest(Base):
     def lanzar(self, *argv):
         err, out = io.StringIO(), io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            codigo = cli.main(list(argv))
+        return codigo, err.getvalue()
+
+    def lanzar_con_terminal(self, *argv):
+        err = io.StringIO()
+        with con_terminal(), contextlib.redirect_stderr(err):
             codigo = cli.main(list(argv))
         return codigo, err.getvalue()
 
@@ -580,6 +704,51 @@ class CmdRunTest(Base):
         codigo, err = self.lanzar("run", "--output", self.out, "--prompt", "x", "--project", self.proyecto)
         self.assertEqual(codigo, 2)
         self.assertEqual(os.listdir(self.out), ["x"])
+
+    def test_terminal_valido_llega_a_request_json_sin_prompt_md(self):
+        ejecucion = unittest.mock.MagicMock()
+        ejecucion.return_value.execute.return_value = 0
+        with unittest.mock.patch("agent_sandbox.execution.Execution", ejecucion):
+            for prompt in ((), ("--prompt", "hola")):
+                with self.subTest(prompt=prompt):
+                    shutil.rmtree(self.out, ignore_errors=True)
+                    codigo, err = self.lanzar_con_terminal(
+                        "run", "--output", self.out, "--project", self.proyecto, "--terminal", *prompt)
+                    self.assertEqual(codigo, 0, err)
+                    request = output.read_json(os.path.join(self.out, "request.json"))
+                    self.assertIs(request["terminal"], True)
+                    self.assertEqual(request["prompt_source"], "argument" if prompt else None)
+                    self.assertEqual(os.path.exists(os.path.join(self.out, "prompt.md")), bool(prompt))
+                    self.assertIs(ejecucion.call_args[0][0].terminal, True)
+
+    def test_terminal_con_opciones_incompatibles_sale_con_2_nombrando_la_opcion(self):
+        esquema = self.escribir(os.path.join(self.root, "esquema.json"), b"{}")
+        for opcion, extra in (
+            ("--agent", ["--agent", "opencode"]), ("--answerer", ["--answerer", "x"]), ("--wait", ["--wait", "5"]),
+            ("--no-ask", ["--no-ask"]), ("--json-schema", ["--json-schema", esquema]),
+            ("--timeout", ["--timeout", "60"]),
+        ):
+            with self.subTest(opcion=opcion):
+                codigo, err = self.lanzar_con_terminal(
+                    "run", "--output", self.out, "--project", self.proyecto, "--terminal", *extra)
+                self.assertEqual(codigo, 2)
+                self.assertIn("Error:", err)
+                self.assertIn(opcion, err)
+                self.assertFalse(os.path.exists(self.out))
+
+    def test_terminal_sin_tty_sale_con_2(self):
+        codigo, err = self.lanzar("run", "--output", self.out, "--project", self.proyecto, "--terminal")
+        self.assertEqual(codigo, 2)
+        self.assertIn("--terminal necesita una terminal", err)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_terminal_con_prompt_vacio_o_repetido_sale_con_2(self):
+        for extra in (["--prompt", ""], ["--prompt", "x", "--prompt-file", "y"]):
+            with self.subTest(extra=extra):
+                codigo, err = self.lanzar_con_terminal(
+                    "run", "--output", self.out, "--project", self.proyecto, "--terminal", *extra)
+                self.assertEqual(codigo, 2)
+                self.assertFalse(os.path.exists(self.out))
 
     def test_agent_invalido_lo_rechaza_argparse_con_2(self):
         with contextlib.redirect_stderr(io.StringIO()):

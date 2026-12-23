@@ -10,6 +10,7 @@ import base64
 import contextlib
 import io
 import os
+import pty
 import shutil
 import signal
 import subprocess
@@ -229,6 +230,138 @@ class AgenteATest(SubprocesoBase):
         if not os.path.isfile(self.res("native", "claude-projects", "-proyecto", "1e7d7157.jsonl")):
             self.assertIn("No se recogió la conversación", r["error"])
         self.sin_vm()
+
+
+TERMINAL = "claude --dangerously-skip-permissions"
+
+
+class TerminalTest(SubprocesoBase):
+    """`run --terminal`: la señal llega con el TUI de Claude abierto (el `sbx exec -it` falso se queda esperando).
+
+    El vigilante necesita una terminal de verdad (`--terminal` exige que stdin y stdout lo sean): va en un pty.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.fake.projects_tar(CONVERSACION)
+        self.fake.terminal_claude(sleep=120, writes={os.path.join(self.proyecto, "nuevo.txt"): "nuevo\n"})
+        self.addCleanup(self._cerrar_pty)
+        self.pty = None
+
+    def _cerrar_pty(self):
+        if self.pty is not None:
+            os.close(self.pty)
+            self.pty = None
+
+    def lanzar(self, *extra):
+        env = dict(os.environ)
+        env["PYTHONPATH"] = _path.LIB
+        self._logs = [open(os.path.join(self.root, n), "w+", encoding="utf-8") for n in ("stdout", "stderr")]
+        maestro, esclavo = pty.openpty()
+        self.pty = maestro
+        try:
+            self.proc = subprocess.Popen(
+                [sys.executable, "-m", "agent_sandbox", "run", "--output", self.out, "--terminal",
+                 "--project", self.proyecto, *extra],
+                env=env, stdin=esclavo, stdout=esclavo, stderr=self._logs[1],
+            )
+        finally:
+            os.close(esclavo)
+        return self.proc
+
+    def salida(self, i):
+        if i == 0:  # lo que salió por la terminal (el pty)
+            trozos = []
+            try:
+                os.set_blocking(self.pty, False)
+                while True:
+                    trozo = os.read(self.pty, 65536)
+                    if not trozo:
+                        break
+                    trozos.append(trozo)
+            except (BlockingIOError, OSError):
+                pass
+            self._salida_pty = getattr(self, "_salida_pty", b"") + b"".join(trozos)
+            return self._salida_pty.decode("utf-8", "replace")
+        return super().salida(i)
+
+    def tui_abierto(self):
+        return bool(self.fake.terminal_call())
+
+    def comprobar_parado(self, senal):
+        codigo = self.terminar()
+        self.assertEqual(codigo, 4, self.stderr)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["exit_code"]), ("stopped", 4))
+        self.assertEqual(r["error"], "Parado (%s)." % senal)
+        self.assertIsNone(r["agent_exit_code"])
+        self.assertEqual(output.read_json(self.res("status.json"))["state"], "stopped")
+        # Con la primera señal se recoge la conversación y se escriben el transcript y el patch, como siempre.
+        self.assertTrue(os.path.isfile(self.res("native", "claude-projects", "-proyecto", "1e7d7157.jsonl")))
+        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
+        self.assertTrue(os.path.isfile(self.res("changes.patch")))
+        self.assertEqual(r["files_changed"], 1)  # el `nuevo.txt` que escribió «Claude» antes de quedarse esperando
+        self.assertFalse(os.path.exists(self.res("prompt.md")))
+        with open(self.res("progress.log"), encoding="utf-8") as f:
+            self.assertIn("Claude parado (%s)" % senal, f.read())
+        ordenes = self.ordenes()
+        self.assertLess(ordenes.index("agente"), ordenes.index("tar"))
+        self.assertLess(ordenes.index("tar"), ordenes.index("rm"))
+        self.assertEqual(ordenes.count("rm"), 1)
+        # El `sbx exec` se terminó (no salió con un código) y el vigilante no se mató a sí mismo.
+        self.assertIsNone(self.fake.terminal_call().returncode)
+        self.assertIn("Estado: stopped", self.salida(0))
+        self.sin_vm()
+
+    def test_sigterm_equivale_a_stop(self):
+        self.lanzar()
+        self.esperar(self.tui_abierto, "se abre el TUI")
+        self.proc.send_signal(signal.SIGTERM)
+        self.comprobar_parado("SIGTERM")
+
+    def test_un_sigint_mandado_a_mano_tambien_para(self):
+        self.lanzar()
+        self.esperar(self.tui_abierto, "se abre el TUI")
+        self.proc.send_signal(signal.SIGINT)
+        self.comprobar_parado("SIGINT")
+
+    def test_la_parada_no_espera_a_lo_que_dura_el_sbx_exec(self):
+        # El `sbx exec` falso dormía 120 s.
+        self.lanzar()
+        self.esperar(self.tui_abierto, "se abre el TUI")
+        t0 = time.monotonic()
+        self.proc.send_signal(signal.SIGTERM)
+        self.terminar(limite=30)
+        self.assertLess(time.monotonic() - t0, 30)
+
+    def test_stop_desde_otra_terminal_para_el_run(self):
+        self.lanzar()
+        self.esperar(self.tui_abierto, "se abre el TUI")
+        env = dict(os.environ)
+        env["PYTHONPATH"] = _path.LIB
+        parar = subprocess.run(
+            [sys.executable, "-m", "agent_sandbox", "stop", self.out], env=env, capture_output=True, text=True,
+            timeout=90, stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(parar.returncode, 0, parar.stderr)
+        self.comprobar_parado("SIGTERM")
+
+    def test_sin_prompt_no_hay_prompt_md_y_la_orden_no_lleva_prompt(self):
+        self.lanzar()
+        self.esperar(self.tui_abierto, "se abre el TUI")
+        self.assertEqual(
+            self.fake.terminal_call().exec["argv"], ["env", "-u", "GH_TOKEN", "claude", "--dangerously-skip-permissions"])
+        self.assertFalse(os.path.exists(self.res("prompt.md")))
+        self.proc.send_signal(signal.SIGTERM)
+        self.terminar()
+
+    def test_con_prompt_y_modelo(self):
+        self.lanzar("--prompt", "haz algo", "--model", "haiku")
+        self.esperar(self.tui_abierto, "se abre el TUI")
+        self.assertEqual(
+            self.fake.terminal_call().exec["argv"][-3:], ["--model", "haiku", "haz algo"])
+        self.proc.send_signal(signal.SIGTERM)
+        self.assertEqual(self.terminar(), 4)
 
 
 class SegundaSenalEnLaRecogidaTest(SubprocesoBase):

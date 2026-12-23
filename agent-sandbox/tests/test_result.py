@@ -23,7 +23,7 @@ CLAUDE = "claude -p"
 CAMPOS = [
     "schema_version", "status", "exit_code", "agent_exit_code", "error", "started_at", "finished_at",
     "duration_ms", "duration_api_ms", "waiting_ms", "agent", "agent_version", "model_requested",
-    "models_used", "final_message", "structured_output",
+    "terminal", "models_used", "final_message", "structured_output",
     "result_subtype", "is_error", "agent_duration_ms", "permission_denials",
     "tokens", "cost_usd", "models", "turns", "subagents", "agent_subagents", "tool_calls",
     "questions", "questions_supported", "project", "git_branch", "git_commit", "git_commit_end",
@@ -207,6 +207,38 @@ class ClassifyTest(unittest.TestCase):
 
     def test_completed(self):
         self.assertEqual(result_mod.classify(outcome(result=res(), exit_code=0)), ("completed", None))
+
+    def test_terminal_sin_result_sale_del_codigo(self):
+        def clasificar(**kw):
+            return result_mod.classify(outcome(**kw), terminal=True)
+
+        self.assertEqual(clasificar(exit_code=0), ("completed", None))
+        estado, error = clasificar(exit_code=1)
+        self.assertEqual(estado, "failed")
+        self.assertIn("código 1", error)
+        # El 124 no es un timeout aquí (no hay `timeout` en la VM): es un código más de `claude`.
+        estado, error = clasificar(exit_code=124)
+        self.assertEqual(estado, "failed")
+        self.assertIn("124", error)
+        self.assertEqual(clasificar(exit_code=137)[0], "failed")
+        estado, error = clasificar(exit_code=125)
+        self.assertEqual(estado, "infra_error")
+        self.assertIn("125", error)
+        self.assertEqual(clasificar(exit_code=None)[0], "failed")
+
+    def test_terminal_stopped_y_excepciones_como_siempre(self):
+        self.assertEqual(
+            result_mod.classify(outcome(stop=runner.STOPPED, stop_detail="SIGTERM"), terminal=True),
+            ("stopped", "Parado (SIGTERM)."),
+        )
+        estado, error = result_mod.classify(None, exception=sbx.SbxError("boom"), terminal=True)
+        self.assertEqual(estado, "infra_error")
+        self.assertIn("boom", error)
+        self.assertEqual(result_mod.classify(None, interrupted=True, terminal=True)[0], "stopped")
+
+    def test_sin_terminal_un_codigo_0_sin_result_sigue_siendo_failed(self):
+        self.assertEqual(result_mod.classify(outcome(exit_code=0))[0], "failed")
+        self.assertEqual(result_mod.classify(outcome(exit_code=124), timeout_s=5)[0], "timeout")
 
     def test_failed_con_result_de_error(self):
         estado, error = result_mod.classify(outcome(result=res(subtype="error_max_turns", is_error=True, result="Se acabaron los turnos")))
@@ -586,6 +618,96 @@ class FallosDelAgenteTest(RunBase):
         self.assertEqual(self.resultado()["status"], "stopped")
         self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))
         self.sin_vm()
+
+
+class TerminalTest(RunBase):
+    """`run --terminal`: sin evento `result`, el estado sale del código de `claude` y lo del `result` va a `null`."""
+
+    CONVERSACION_TERMINAL = {
+        "-proyecto/5a1c0de0.jsonl": "".join(json.dumps(l) + "\n" for l in [
+            {"type": "user", "timestamp": "2026-12-20T10:00:00.000Z", "origin": {"kind": "human"},
+             "message": {"role": "user", "content": "Responde solo: HOLA"}},
+            {"type": "assistant", "timestamp": "2026-12-20T10:00:01.000Z",
+             "message": {"model": "claude-haiku-5-5", "role": "assistant", "content": [{"type": "text", "text": "HOLA"}]}},
+        ]),
+    }
+    SIN_RESULT = (
+        "final_message", "structured_output", "result_subtype", "is_error", "agent_duration_ms", "permission_denials",
+        "tokens", "cost_usd", "models", "turns", "agent_subagents", "duration_api_ms", "models_used",
+    )
+
+    def setUp(self):
+        super().setUp()
+        self.fake.projects_tar(self.CONVERSACION_TERMINAL)
+        self.fake.set_version("sbx version v0.55.0 abc (build 1)")
+
+    def ejecutar(self, **kw):
+        kw.setdefault("terminal", True)
+        kw.setdefault("prompt", None)
+        kw.setdefault("prompt_source", None)
+        ex = execution.Execution(self.ctx(**kw), terminal=io.StringIO())
+        return ex, self.correr(ex)
+
+    def test_codigo_0_es_completed(self):
+        self.fake.terminal_claude(code=0)
+        ex, codigo = self.ejecutar(prompt=b"Responde solo: HOLA", prompt_source="argument", model="haiku")
+        self.assertEqual(codigo, 0, self.stderr)
+        r = self.resultado()
+        self.assertEqual(list(r), CAMPOS)
+        self.assertEqual((r["status"], r["exit_code"], r["agent_exit_code"], r["error"]), ("completed", 0, 0, None))
+        self.assertIs(r["terminal"], True)
+        self.assertEqual(output.read_json(self.res("status.json"))["state"], "completed")
+        for campo in self.SIN_RESULT:
+            self.assertIsNone(r[campo], campo)
+        self.assertEqual((r["questions"], r["questions_supported"], r["waiting_ms"]), (0, True, 0))
+        self.assertEqual(r["model_requested"], "haiku")
+        self.assertEqual(r["session_id"], "5a1c0de0")  # el del transcript, no el de un evento
+        self.sin_vm()
+
+    def test_agent_version_sale_de_claude_version(self):
+        self.fake.terminal_claude(code=0)
+        self.fake.exec_script(match="claude --version", stdout="2.1.400 (Claude Code)\n")
+        self.ejecutar()
+        self.assertEqual(self.resultado()["agent_version"], "2.1.400")
+
+    def test_codigo_1_es_failed_con_el_codigo_en_error(self):
+        self.fake.terminal_claude(code=1)
+        ex, codigo = self.ejecutar()
+        self.assertEqual(codigo, 1, self.stderr)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["exit_code"], r["agent_exit_code"]), ("failed", 1, 1))
+        self.assertIn("código 1", r["error"])
+        self.assertIs(r["terminal"], True)
+        self.assertEqual(output.read_json(self.res("status.json"))["state"], "failed")
+        for campo in self.SIN_RESULT:
+            self.assertIsNone(r[campo], campo)
+        self.assertIn("Error:", self.stderr)
+        self.sin_vm()
+
+    def test_codigo_124_no_es_timeout(self):
+        self.fake.terminal_claude(code=124)
+        self.ejecutar()
+        r = self.resultado()
+        self.assertEqual((r["status"], r["agent_exit_code"]), ("failed", 124))
+
+    def test_codigo_125_es_infra_error(self):
+        self.fake.terminal_claude(code=125)
+        ex, codigo = self.ejecutar()
+        self.assertEqual(codigo, 5)
+        self.assertEqual(self.resultado()["status"], "infra_error")
+
+    def test_el_resumen_no_tiene_respuesta_y_lleva_el_coste_con_interrogante(self):
+        self.fake.terminal_claude(code=0)
+        self.ejecutar()
+        self.assertIn("Estado: completed", self.stdout)
+        self.assertIn("Coste: ?", self.stdout)
+        self.assertNotIn("Error:", self.stderr)
+        self.assertEqual(self.stdout.strip().splitlines()[0], "Estado: completed")  # sin final_message delante
+
+    def test_sin_terminal_result_json_lleva_terminal_false(self):
+        self.fake.claude(match=CLAUDE, steps=[], result={"result": "ok"})
+        self.assertEqual(self.lanzar(), 0, self.stderr)
+        self.assertIs(self.resultado()["terminal"], False)
 
 
 class InfraErrorTest(RunBase):

@@ -206,6 +206,13 @@ class FakeSbx:
         claude["steps"] = list(steps or [])
         self.exec_script(match=match, claude=claude)
 
+    def terminal_claude(self, writes=None, code=0, **campos):
+        """Añade un guion de `exec` para el `claude` sin `-p` de `run --terminal` (`claude --dangerously-skip-permissions ...`):
+        no habla stream-json ni lee stdin (`read_stdin` falso: el `sbx exec -it` hereda la terminal), solo escribe los
+        `writes` ({ruta: texto}) y sale con `code`. Con `sleep` (segundos) se queda esperando, para probar la parada."""
+        campos.setdefault("read_stdin", False)
+        self.exec_script(match="claude --dangerously-skip-permissions", writes=writes or {}, code=code, **campos)
+
     def opencode(self, steps=None, **opciones):
         """Activa el OpenCode falso (`tests/fakes/opencode_fake.py`): `opencode serve`, el `curl` a su API y `opencode
         --version` los atiende el falso. `steps` es lo que hace el agente al recibir el prompt y las `opciones`
@@ -420,6 +427,17 @@ class FakeSbx:
         for call in self.calls("exec"):
             argv = call.exec["argv"]
             if "claude" in argv and "-p" in argv:
+                return call
+        return None
+
+    def terminal_call(self):
+        """La llamada `exec` que abre el TUI de Claude (`run --terminal`: `claude --dangerously-skip-permissions ...` sin
+        `-p`), o `None`."""
+        for call in self.calls("exec"):
+            if call.exec is None:  # la llamada ya está en el log, pero el falso aún no ha apuntado su orden
+                continue
+            argv = call.exec["argv"]
+            if "claude" in argv and "--dangerously-skip-permissions" in argv and "-p" not in argv:
                 return call
         return None
 

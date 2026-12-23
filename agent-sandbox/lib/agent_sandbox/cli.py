@@ -68,6 +68,11 @@ def crear_parser():
         "--mount", action="append", metavar="<dir>",
         help="carpeta que el agente ve de solo lectura, en la misma ruta; se puede repetir",
     )
+    run.add_argument(
+        "--terminal", action="store_true",
+        help="abre el TUI de Claude en tu terminal, en la VM, con el prompt opcional (solo claude; no va con "
+             "--answerer, --wait, --no-ask, --json-schema ni --timeout; necesita una terminal)",
+    )
 
     exe = sub.add_parser(
         "exec", help="ejecuta una orden (sin agente) en una VM nueva", epilog=READONLY_NOTE,

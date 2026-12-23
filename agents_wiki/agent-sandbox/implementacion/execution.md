@@ -1,5 +1,5 @@
 ---
-description: La clase Execution (y su base SignalGuard, que comparte con exec) y el flujo de estados de un run con Claude o con OpenCode (foto inicial, VM, agente, recogida, borrado de la VM, transcript y patch, result.json), qué cambia con OpenCode (otro vigilante, el servidor vivo hasta shutdown() tras recoger por la API, la conversación y el error de la sesión para result.json), cómo se clasifica el estado final, la recogida de la conversación de Claude con la extracción segura del tar, la entrada del registro de la máquina (claim) que apunta el nombre de la VM y se quita al acabar, y qué hace cada fase (create, run, collect, destroy, artifacts, finish) ante la primera y la segunda señal (Ctrl+C o SIGTERM, que es lo que manda stop).
+description: La clase Execution (y su base SignalGuard, que comparte con exec) y el flujo de estados de un run con Claude o con OpenCode (foto inicial, VM, agente, recogida, borrado de la VM, transcript y patch, result.json), qué cambia con --terminal (el TerminalRunner elegido por _new_runner, sin result ni init, request_stop para SIGTERM y SIGINT a mano en fase run, el estado por el código de claude) y con OpenCode (otro vigilante, el servidor vivo hasta shutdown() tras recoger por la API, la conversación y el error de la sesión para result.json), cómo se clasifica el estado final, la recogida de la conversación de Claude con la extracción segura del tar, la entrada del registro de la máquina (claim) que apunta el nombre de la VM y se quita al acabar, y qué hace cada fase (create, run, collect, destroy, artifacts, finish) ante la primera y la segunda señal (Ctrl+C o SIGTERM, que es lo que manda stop).
 ---
 
 # La clase `Execution`
@@ -74,6 +74,24 @@ El flujo es el mismo con otro vigilante y la VM creada con `opencode` ([vm](vm.m
 - **El error de una sesión `failed`** que no llegó por los eventos (`session.execution.failed`) se toma del `idle` de la
   conversación recogida (`_complete_opencode_error`), para poder decir por qué y saber si fue de cuota.
 
+## Con `--terminal`
+
+Con `ctx.terminal` ([terminal](terminal.md)) el flujo es el mismo con otro vigilante: `_new_runner` elige `TerminalRunner`
+(antes que mirar `ctx.agent`, porque `--terminal` solo va con Claude), que abre el TUI de Claude en la terminal de la persona y
+espera a que salga. Cambia en cuatro sitios:
+
+- **No hay `result` ni `init`**: `RunOutcome.result` e `init` son `None` y `ctx.prompt` puede ser `None`. La versión del
+  agente sale de `claude --version` (`_read_agent_version`) y el `session_id`, de la conversación recogida.
+- **Las señales en fase `RUN` llegan igual**: `_on_signal` llama a `self.runner.request_stop(...)` tanto para SIGTERM (el de
+  `stop`) como para un SIGINT que llegue al vigilante (mandado a mano; el Ctrl+C de la persona va a Claude por el pty). El runner
+  sale con `stopped` al momento: termina el `sbx exec` con `terminate()` y, a los 5 s, `kill()`, sin `killpg`. A partir de ahí,
+  `collect`, `destroy`, `artifacts` y `finish` y sus segundas señales son los de la tabla de abajo. No hay `Asker`
+  (`self.asker` es `None`).
+- **La recogida es la de siempre**: `collect()` trae `~/.claude/projects/` entero, sin depender del `session_id`, y el
+  transcript usa la sesión más reciente (`find_session` con `session_id=None`); `changes.patch` se saca igual.
+- **El estado sale del código de `claude`** ([La clasificación del estado](#la-clasificación-del-estado)) y `show_summary` no
+  enseña `final_message`.
+
 ## La clasificación del estado
 
 `result.classify` mira, por este orden:
@@ -85,7 +103,9 @@ El flujo es el mismo con otro vigilante y la VM creada con `opencode` ([vm](vm.m
 4. el `result` de Claude, si llegó: `quota_exhausted`, `completed` o `failed`. Con OpenCode, el `outcome` de la sesión, si
    acabó: `succeeded` es `completed`; `failed` es `quota_exhausted` si su error es de cuota ([ADR-14](../ADR.md#adr-14--la-cuota-agotada-de-opencode-se-reconoce-por-reglas-sobre-su-error))
    y `failed` si no; `interrupted` sin que nadie lo pidiera es `failed` ([opencode-resultado](opencode-resultado.md#cómo-se-clasifica-el-estado));
-5. el código del proceso: 124 es `timeout`, 125 es `infra_error`, y cualquier otra cosa (incluido que se tuviera que
+5. con `--terminal`, sin `result`, el código del proceso por `classify_terminal`: 0 `completed`, 125 `infra_error`, otro
+   `failed` (también 124, que sin `timeout` no es un límite) ([terminal](terminal.md#el-runoutcome-y-el-estado));
+6. el código del proceso: 124 es `timeout`, 125 es `infra_error`, y cualquier otra cosa (incluido que se tuviera que
    matar) es `failed`: el agente acabó sin dar `result`. Con OpenCode es el del servidor, y solo vale si murió por su cuenta.
 
 `error` junta el texto de la clasificación con las notas de la foto, la recogida, el transcript, el patch y el

@@ -191,6 +191,81 @@ def exec(name, argv, *, workdir=None, env=None, user=None, interactive=False, st
         raise SbxError("No se puede lanzar sbx: %s" % e, command=args) from e
 
 
+class TerminalProcess:
+    """Un `sbx exec -it` en marcha con la terminal de quien lo lanzó (lo devuelve `exec_terminal`).
+
+    Envuelve el `Popen` (`.popen`) con lo que necesita quien lo gestiona: esperar, mirar si acabó, terminarlo y
+    leer el código. El código 125 (sbx no ha podido lanzar la orden, `EXEC_NOT_LAUNCHED`) solo se conoce al acabar:
+    `wait()` y `poll()` lo convierten en `SbxError` (con `returncode`, `command` y `stderr` vacío: el error de sbx
+    sale por la terminal heredada). `returncode` es el código en bruto, sin traducir (`None` si sigue en marcha,
+    negativo si lo mató una señal, p. ej. `-15` tras `terminate()`).
+    """
+
+    def __init__(self, popen, args):
+        self.popen = popen
+        self.args = list(args)
+
+    @property
+    def pid(self):
+        return self.popen.pid
+
+    @property
+    def returncode(self):
+        return self.popen.returncode
+
+    def _check(self, code):
+        if code == EXEC_NOT_LAUNCHED:
+            raise _fallo(self.args, code, "")
+        return code
+
+    def poll(self):
+        """`None` si sigue en marcha; si no, su código. `SbxError` si es el 125."""
+        code = self.popen.poll()
+        return None if code is None else self._check(code)
+
+    def wait(self, timeout=None):
+        """Espera a que acabe y devuelve su código (`subprocess.TimeoutExpired` si pasa `timeout`).
+        `SbxError` si es el 125."""
+        return self._check(self.popen.wait(timeout))
+
+    def terminate(self):
+        """Manda SIGTERM al `sbx exec` (solo a él: no está en una sesión propia, comparte grupo con quien lo lanzó)."""
+        self.popen.terminate()
+
+    def kill(self):
+        """Manda SIGKILL al `sbx exec` (solo a él)."""
+        self.popen.kill()
+
+
+def exec_terminal(name, argv, *, workdir=None):
+    """Lanza `sbx --no-input exec -it [-w <workdir>] <name> <argv...>` con la terminal de quien lo lanza y devuelve
+    un `TerminalProcess` (no espera). Es para trabajar con el TUI de Claude (`run --terminal`).
+
+    - Hereda stdin, stdout y stderr (el pty de la persona: el `-t` de sbx lo reenvía a la VM, con su tamaño y los
+      cambios de tamaño). Nada va por tuberías.
+    - **No** va en una sesión nueva (`start_new_session` sería perder la terminal de control): comparte grupo de
+      procesos con quien lo lanza, así que a este hijo hay que pararlo con `terminate()`/`kill()` del
+      `TerminalProcess`, no con `killpg`, que mataría también a quien lo lanzó.
+    - Sin límite de tiempo en el host. No toca SIGINT: con la terminal en modo raw el Ctrl+C va a Claude por el pty y
+      no genera SIGINT en el host. Quien llama (`TerminalRunner`) tampoco lo ignora: un SIGINT que llegue (mandado a
+      mano) lo para como una petición de parada, y ignorarlo antes de lanzar lo heredaría sbx.
+    - `SbxError` si no se puede lanzar sbx (no está en el PATH u otro `OSError`). Si sbx sale con 125, la `SbxError`
+      la lanzan `wait()` y `poll()`, porque solo se sabe al acabar.
+    """
+    args = ["exec", "-it"]
+    if workdir:
+        args += ["-w", workdir]
+    args.append(name)
+    args += list(argv)
+    try:
+        popen = subprocess.Popen(_full(args), stdin=None, stdout=None, stderr=None)
+    except FileNotFoundError as e:
+        raise SbxError("No se encuentra sbx en el PATH.", command=args) from e
+    except OSError as e:
+        raise SbxError("No se puede lanzar sbx: %s" % e, command=args) from e
+    return TerminalProcess(popen, args)
+
+
 def exec_capture(
     name, argv, *, workdir=None, env=None, user=None, stdin=None, timeout=CMD_LIMIT, text=True, check=False
 ):

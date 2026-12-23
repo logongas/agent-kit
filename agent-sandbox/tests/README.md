@@ -59,6 +59,11 @@ class MiTest(unittest.TestCase):
   SIGINT/SIGTERM de verdad (con el agente a medias, en la recogida, creando la VM y borrándola, y con
   la foto inicial o el patch final a medias: para eso pone en el PATH un `git` que se duerme en una
   subórden).
+- `test_terminal_runner.py` prueba el vigilante de `run --terminal` (`terminal_runner.py`) con el sbx falso: la orden de `claude`
+  sin `-p` que lanza (con y sin prompt y modelo), su `RunOutcome`, la parada (`terminate()` y `kill()`) y `Execution` de punta a
+  punta (recogida, transcript sin `session_id` y `changes.patch`). El guion es `FakeSbx.terminal_claude(writes=, code=, sleep=)` y
+  la llamada, `FakeSbx.terminal_call()`; el falso no tiene tty, así que los guiones llevan `read_stdin=False`. Las señales de verdad
+  a un `run --terminal` (en un pty, porque `--terminal` exige una terminal) están en `test_signals.py` (`TerminalTest`).
 - `test_exec.py` prueba `exec` (`exec_cmd.py`) con el sbx falso: cada código de salida, los errores de uso, los
   montajes (sin nada de la persona, `--git rw`, `--mount`), y `status`, `list`, `stop`, SIGINT y la huérfana sobre
   una ejecución de `exec`.

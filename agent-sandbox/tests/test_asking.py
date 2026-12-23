@@ -789,7 +789,7 @@ class EjecucionTest(test_artifacts.Base):
         self.assertEqual(codigo, 3, self.stderr)
         r = self.resultado()
         self.assertEqual((r["status"], r["exit_code"], r["questions"]), ("timeout", 3, 1))
-        self.assertGreaterEqual(r["waiting_ms"], 800)
+        self.assertGreaterEqual(r["waiting_ms"], 500)  # el límite de 1 s cuenta también la creación de la VM
         datos = datos_status(self.out)
         self.assertEqual((datos["state"], datos["pending_question"]), ("timeout", None))
         # La pregunta queda sin respuesta, también en el transcript.

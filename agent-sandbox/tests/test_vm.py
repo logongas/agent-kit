@@ -1,7 +1,9 @@
+import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import unittest.mock
@@ -46,6 +48,10 @@ class Base(unittest.TestCase):
         lines += ["\tname = %s" % name] if name else []
         lines += ["\temail = %s" % email] if email else []
         self.escribir(self.gitconfig, "\n".join(lines) + "\n")
+
+    def execs(self):
+        """Los `exec` de la creación sin el que quita los hooks de sbx (el de `RemoveSbxHooksTest`)."""
+        return [c for c in self.fake.calls("exec") if c.exec["argv"] != vm.remove_sbx_hooks_argv()]
 
     def mkdir(self, *partes):
         ruta = os.path.join(self.root, *partes)
@@ -131,7 +137,7 @@ class ProyectoNormalTest(Base):
         with self.vm() as v:
             self.assertEqual(
                 self.comandos(),
-                ["secret ls", "template ls", "create", "policy allow", "policy deny"],
+                ["secret ls", "template ls", "create", "policy allow", "policy deny", "exec"],
             )
             self.assertEqual(
                 self.fake.last_call("create").args,
@@ -147,7 +153,7 @@ class ProyectoNormalTest(Base):
             self.assertTrue(v.created)
         # Al salir: primero las reglas del sandbox, después el sandbox.
         self.assertEqual(
-            self.comandos()[5:],
+            self.comandos()[6:],
             ["policy ls"] + ["policy rm"] * 2 + ["rm"],
         )
         self.assertEqual(self.fake.last_call("rm").args, ["rm", "--force", v.name])
@@ -495,7 +501,7 @@ class NoUserConfigTest(Base):
             with self.subTest(agent=agent):
                 with self.vm_sin_config(agent=agent):
                     self.assertEqual(self.fake.last_call("create").rest[-2:], [agent, self.proyecto])
-                    self.assertEqual(self.fake.calls("exec"), [])
+                    self.assertEqual(self.execs(), [])
         self.assertEqual(os.listdir(self.temp), [])
 
     def test_skills_are_copied_into_one_read_only_mount_and_removed(self):
@@ -653,15 +659,88 @@ class ComprobacionesTest(Base):
         self.assertEqual(self.comandos(), ["secret ls"])
 
 
+class RemoveSbxHooksTest(Base):
+    """sbx deja en la VM un `~/.claude/settings.json` con hooks que no existen: se quitan al crearla."""
+
+    def hooks(self):
+        return [c for c in self.fake.calls("exec") if c.exec["argv"] == vm.remove_sbx_hooks_argv()]
+
+    def test_se_lanza_tras_la_red_con_python_sin_shell(self):
+        for agent in ("claude", "opencode"):
+            with self.subTest(agent=agent):
+                antes = len(self.fake.calls())
+                ctx = self.ctx()
+                ctx.agent = agent
+                with vm.Vm(ctx, home=self.home, kit=self.kit) as v:
+                    comandos = [c.command for c in self.fake.calls()[antes:]]
+                    self.assertEqual(comandos[-2:], ["policy deny", "exec"])
+                    e = self.fake.calls("exec")[-1]
+                    self.assertEqual(e.exec["sandbox"], v.name)
+                    self.assertFalse(e.exec["interactive"])
+                    self.assertIsNone(e.exec["user"])
+                    self.assertIsNone(e.exec["workdir"])
+                    argv = e.exec["argv"]
+                    self.assertEqual(argv[:2], ["python3", "-c"])
+                    self.assertEqual(argv[3:], ["/home/agent/.claude/settings.json", "hooks", "statusLine"])
+
+    def test_viene_antes_de_la_identidad_de_git_y_del_claude_md(self):
+        self.escribir(os.path.join(self.home, ".claude", "CLAUDE.md"), "hola\n")
+        with self.vm(git="rw"):
+            argvs = [c.exec["argv"] for c in self.fake.calls("exec")]
+            self.assertEqual(argvs[0], vm.remove_sbx_hooks_argv())
+            self.assertEqual([a[0] for a in argvs], ["python3", "git", "git", "sh"])
+
+    def test_con_no_user_config_tambien_se_quitan(self):
+        ctx = self.ctx()
+        ctx.user_config = False
+        with vm.Vm(ctx, home=self.home, kit=self.kit):
+            self.assertEqual(len(self.hooks()), 1)
+
+    def run_script(self, contenido):
+        """Ejecuta el `python3 -c` de verdad sobre un fichero de prueba y devuelve su texto (o `None`)."""
+        argv = vm.remove_sbx_hooks_argv()
+        ruta = os.path.join(self.root, "settings.json")
+        if contenido is not None:
+            self.escribir(ruta, contenido)
+        subprocess.run([sys.executable, "-c", argv[2], ruta, *argv[4:]], check=True)
+        if not os.path.exists(ruta):
+            return None
+        with open(ruta, encoding="utf-8") as f:
+            return f.read()
+
+    def test_el_script_quita_solo_hooks_y_status_line(self):
+        original = {
+            "hooks": {"Stop": []}, "statusLine": {"command": "x"}, "permissions": {"defaultMode": "bypassPermissions"},
+            "bypassPermissionsModeAccepted": True, "themeId": "dark",
+        }
+        resultado = json.loads(self.run_script(json.dumps(original)))
+        self.assertEqual(
+            resultado, {k: v for k, v in original.items() if k not in ("hooks", "statusLine")}
+        )
+
+    def test_el_script_sin_esas_claves_deja_los_datos(self):
+        self.assertEqual(json.loads(self.run_script('{"themeId": "dark"}')), {"themeId": "dark"})
+
+    def test_el_script_con_el_fichero_ausente_no_hace_nada(self):
+        self.assertIsNone(self.run_script(None))
+
+    def test_si_falla_se_borra_la_vm_y_es_una_sbx_error(self):
+        self.fake.exec_script(match="python3", code=1, stderr=["boom"])
+        with self.assertRaises(sbx.SbxError):
+            self.vm().create()
+        self.assertEqual(self.fake.sandbox_names(), [])
+        self.assertEqual(self.fake.rules(), [])
+
+
 class ClaudeMdTest(Base):
     def test_sin_claude_md_no_se_hace_exec(self):
         with self.vm():
-            self.assertEqual(self.fake.calls("exec"), [])
+            self.assertEqual(self.execs(), [])
 
     def test_se_anade_al_final_del_de_la_vm(self):
         self.escribir(os.path.join(self.home, ".claude", "CLAUDE.md"), "Habla siempre en español.\nSin emojis.\n")
         with self.vm() as v:
-            ejecuciones = self.fake.calls("exec")
+            ejecuciones = self.execs()
             self.assertEqual(len(ejecuciones), 1)
             e = ejecuciones[0]
             self.assertEqual(e.exec["sandbox"], v.name)
@@ -672,7 +751,8 @@ class ClaudeMdTest(Base):
             self.assertRegex(lineas[1], r"^<!--.*~/\.claude/CLAUDE\.md.*-->$")  # de dónde viene
             self.assertEqual(lineas[2:4], ["Habla siempre en español.", "Sin emojis."])
             # Se hace después de la red y antes de dar la VM por buena.
-            self.assertEqual(self.comandos()[-2:], ["policy deny", "exec"])
+            self.assertEqual(self.comandos()[-2:], ["exec", "exec"])
+            self.assertEqual(self.fake.calls("exec")[-1].exec["argv"][0], "sh")
 
     def test_sin_salto_de_linea_final_se_pone(self):
         self.escribir(os.path.join(self.home, ".claude", "CLAUDE.md"), "una línea")
@@ -684,7 +764,7 @@ class ClaudeMdTest(Base):
         self.escribir(os.path.join(self.home, ".claude", "CLAUDE.md"), "  \n")
         self.assertIsNone(vm.claude_md_addition(self.home))
         with self.vm():
-            self.assertEqual(self.fake.calls("exec"), [])
+            self.assertEqual(self.execs(), [])
 
     def test_si_falla_el_exec_se_borra_la_vm(self):
         self.escribir(os.path.join(self.home, ".claude", "CLAUDE.md"), "hola\n")
@@ -698,7 +778,7 @@ class ClaudeMdTest(Base):
 class GitIdentityTest(Base):
     def configured(self):
         """The argv of every `git config --global` run inside the VM."""
-        return [c.exec["argv"] for c in self.fake.calls("exec") if c.exec["argv"][:3] == ["git", "config", "--global"]]
+        return [c.exec["argv"] for c in self.execs() if c.exec["argv"][:3] == ["git", "config", "--global"]]
 
     def expected(self, name, email):
         pairs = (("user.name", name), ("user.email", email))
@@ -708,14 +788,14 @@ class GitIdentityTest(Base):
         self.escribir(os.path.join(self.home, ".claude", "CLAUDE.md"), "hola\n")
         with self.vm(git="rw") as v:
             self.assertEqual(self.configured(), self.expected("Ana", "ana@example.com"))
-            self.assertEqual(self.comandos()[-4:], ["policy deny", "exec", "exec", "exec"])
+            self.assertEqual(self.comandos()[-5:], ["policy deny", "exec", "exec", "exec", "exec"])
             self.assertEqual(self.fake.calls("exec")[-1].exec["argv"][0], "sh")
             self.assertEqual(v.warnings, [])
 
     def test_git_ro_configures_nothing(self):
         os.environ["GIT_AUTHOR_NAME"] = "Env"
         with self.vm() as v:
-            self.assertEqual(self.fake.calls("exec"), [])
+            self.assertEqual(self.execs(), [])
             self.assertEqual(v.warnings, [])
 
     def test_the_environment_wins_over_git_config(self):

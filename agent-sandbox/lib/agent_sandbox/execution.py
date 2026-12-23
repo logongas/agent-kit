@@ -68,6 +68,10 @@ sale de `transcript.write_opencode_transcript` y `result.json` de la sesión (`R
 de `native/` (`_opencode_conversation`): `final_message`, `turns`, `duration_api_ms`, `models` y la suma de `tokens` y
 `cost_usd` de la principal y las hijas.
 
+**`--terminal`** (`ctx.terminal`): el flujo es el mismo con otro vigilante (`TerminalRunner`, de `terminal_runner.py`), que abre el
+TUI de Claude en la terminal de la persona y espera a que salga. No hay `result` ni `init` (`RunOutcome.result` e `init` son `None`),
+y `ctx.prompt` puede ser `None`. Las señales en fase `RUN` llegan igual a `runner.request_stop`, que termina el `sbx exec`.
+
 Los atributos que quedan para quien amplíe esto (fase 4: `stop` por SIGTERM, preguntas):
 
 - `self.runner`: el `Runner` en marcha (`None` antes y después; también durante la recogida).
@@ -314,8 +318,13 @@ class Execution(SignalGuard):
             traceback.print_exc(file=sys.stderr)
 
     def _new_runner(self):
-        """El vigilante del agente de esta ejecución: `Runner` (Claude) u `OpenCodeRunner`."""
-        if self.ctx.agent == "opencode":
+        """El vigilante del agente de esta ejecución: `Runner` (Claude), `TerminalRunner` (Claude con `--terminal`) u
+        `OpenCodeRunner`."""
+        if self.ctx.terminal:
+            from . import terminal_runner
+
+            clase = terminal_runner.TerminalRunner
+        elif self.ctx.agent == "opencode":
             from . import opencode_runner
 
             clase = opencode_runner.OpenCodeRunner
@@ -556,6 +565,7 @@ class Execution(SignalGuard):
         estado, error = result_mod.classify(
             self.outcome, exception=self.exception, interrupted=self.interrupted,
             timeout_s=self.ctx.timeout_s, host_limit_s=self.host_limit_s,
+            terminal=self.ctx.terminal,
         )
         if self.notes:
             error = " ".join(([error] if error else []) + self.notes)
@@ -611,9 +621,10 @@ class Execution(SignalGuard):
         return end, snapshot_mod.git_commits(self.ctx.project, start, end)
 
     def show_summary(self):
-        """Enseña la respuesta final (stdout) y el resumen; el error, si lo hay, por stderr."""
+        """Enseña la respuesta final (stdout) y el resumen; el error, si lo hay, por stderr. Con `--terminal` no hay
+        respuesta final (la persona ya la vio en el TUI): solo el resumen, con `?` en el coste."""
         datos = self.result
-        if datos["final_message"]:
+        if datos["final_message"] and not self.ctx.terminal:
             print("\n" + datos["final_message"])
         if datos["error"] and datos["status"] != status_mod.COMPLETED:
             print("\nError: %s" % datos["error"], file=sys.stderr)

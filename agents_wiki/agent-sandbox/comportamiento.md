@@ -1,5 +1,5 @@
 ---
-description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - nombres y creación de sandboxes, códigos y salidas de exec, las plantillas, montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), los subagentes en segundo plano en modo SDK (el sleep del principal, un result por turno y CLAUDE_CODE_DISABLE_BACKGROUND_TASKS), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, exec y las opciones de run para quien lo lanza desde un programa (--git rw en un worktree, --no-user-config con --skills, --mount, --no-ask y --json-schema), y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
+description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - nombres y creación de sandboxes, códigos y salidas de exec, las plantillas, montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, `sbx exec -it` y su pty (tamaño, redimensionado, TERM y --no-input), el TUI de Claude en la VM (prompt por argumento, /exit, doble Ctrl+C y su intervalo, origin human de lo tecleado), los hooks sbx-claude-hook de sbx que fallan porque el binario no está en la plantilla y el aviso del MCP mcp-gateway, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), los subagentes en segundo plano en modo SDK (el sleep del principal, un result por turno y CLAUDE_CODE_DISABLE_BACKGROUND_TASKS), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, exec y las opciones de run para quien lo lanza desde un programa (--git rw en un worktree, --no-user-config con --skills, --mount, --no-ask y --json-schema), y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
 ---
 
 # Lo medido sobre sbx, Claude y OpenCode
@@ -19,6 +19,20 @@ está en [agent-sandbox por dentro](implementacion/TEMA.md), y por qué, en [las
   le pase `-t <imagen>`. El sandbox lleva la regla de red del kit, que desaparece sola con `sbx rm`.
 - `sbx ls --json` da un array de objetos con `name`, `id`, `agent`, `status` (`running` o `stopped`), `last_used_at`,
   `mounts`, `workspaces` y `created_at`.
+
+### `sbx exec -it` y el pty
+
+Medido con sbx 0.55 y la plantilla `agent-sandbox:latest`, en una VM creada como la de `run` y con un pty de Python
+(`pty.openpty`, `TIOCSWINSZ` sobre el maestro para redimensionar, `TIOCSCTTY` en el hijo, escribir en el maestro para
+teclear). Es lo que usa `run --terminal` ([ADR-25](ADR.md#adr-25--run---terminal-abre-el-tui-de-claude-en-la-terminal-y-renuncia-al-modo-sdk)):
+
+- `sbx exec -it` da un pty de verdad: dentro, `TERM=xterm-256color`, `COLORTERM=truecolor`, `tput colors` = 256 y
+  `stty size` = el tamaño del pty del host. **Redimensionar el pty del host llega a la VM** (SIGWINCH y el tamaño nuevo).
+- `sbx --no-input exec -it …` funciona igual que sin `--no-input`.
+- Con la terminal en modo raw, el Ctrl+C (`\x03`) de la persona es un byte que va a lo que corra dentro: no genera SIGINT
+  en el host.
+- Matar el `sbx exec` del host deja el `claude` vivo dentro de la VM (como con `SIGTERM`, arriba) y no restaura el
+  modo raw de la terminal. Da igual con la VM, que se borra, y el vigilante restaura la terminal con `termios`.
 
 ### Los códigos y las salidas de `exec`
 
@@ -160,7 +174,10 @@ Las formas de sbx 0.55 de las que depende [`setup`](implementacion/setup.md), ob
 - Sin `--skills off` (por defecto es `readonly`), sbx monta un almacén de skills compartido de solo lectura en
   `/home/agent/.claude/skills`, con los skills de la persona: `touch` da «Read-only file system» y `rm -rf`, «busy».
 - El kit de sbx deja en la VM su `~/.claude/CLAUDE.md` (unos 21 KB de instrucciones del sandbox: red, proxy,
-  paquetes, git) y su `~/.claude/settings.json` con hooks `sbx-claude-hook`.
+  paquetes, git) y su `~/.claude/settings.json` con `hooks` (`Stop`, `StopFailure`, `UserPromptSubmit`,
+  `Notification`) y `statusLine` que llaman a `/usr/local/bin/sbx-claude-hook`. **Ese binario no está en la
+  plantilla**, así que los hooks fallan siempre (en modo SDK sin que se vea; en el TUI, «hook failed» tras cada
+  mensaje): agent-sandbox quita esas dos claves al crear la VM ([los hooks de sbx](#los-hooks-de-sbx-de-la-vm)).
 
 ### Las plantillas
 
@@ -216,13 +233,43 @@ AskUserQuestion tool to ask me …» y dos opciones de nombre inventado:
 
 ### La terminal real (un pty)
 
-Comprobado a mano con un pty (no hay prueba automática, ver [pruebas](implementacion/pruebas.md)):
+Comprobado a mano con un pty (no hay prueba automática de la terminal de las preguntas, ver [pruebas](implementacion/pruebas.md)):
 
 - La terminal de `run` en un pty enseña la pregunta numerada (`Pregunta 001 (main) del agente:`, y las opciones
   `1) …`, `2) …`) y espera.
 - Si otra vía contesta antes (`answer` lanzado en otro pty, o un fichero escrito con un temporal y `mv -n`), la
   terminal de `run` dice que la pregunta ya está contestada y quién lo hizo, y no escribe nada. La respuesta que se
   queda es la primera.
+
+### El TUI de Claude en la VM
+
+Medido a mano con el pty de [arriba](#sbx-exec--it-y-el-pty) y Claude Haiku. Es lo que lanza `run --terminal`
+(`sbx exec -it -w <proyecto> <vm> env -u GH_TOKEN claude --dangerously-skip-permissions --model haiku "Responde solo: HOLA"`):
+
+- El TUI se pinta bien (color verdadero). El prompt del argumento entra como primer mensaje y se contesta; lo tecleado
+  después (texto y `\r`) también. Sin el argumento, el TUI arranca vacío esperando. En modo bypass no pide
+  confirmación: la VM ya trae `bypassPermissionsModeAccepted` y `skipDangerousModePermissionPrompt`. Arranca en unos 10 s.
+- `/exit` + Intro sale con 0. Ctrl+C **le llega a Claude**, no al host: dos seguidos con 0,3 s entre ellos salen con 0;
+  con 1 s entre ellos no sale («ctrl+c again to exit»).
+- La conversación queda en `~/.claude/projects/<proyecto>/<session_id>.jsonl` como en modo SDK. Los mensajes del
+  prompt inicial y los tecleados llevan `origin: {"kind": "human"}`, así que el transcript los recoge sin cambios
+  ([transcript](implementacion/transcript.md)).
+
+### Los hooks de sbx de la VM
+
+El kit de sbx escribe al crear la VM `~/.claude/settings.json` con `hooks` (`Stop`, `StopFailure`, `UserPromptSubmit`,
+`Notification`) y `statusLine` que llaman a `/usr/local/bin/sbx-claude-hook`, que **no existe** en la plantilla. En el TUI
+salen «UserPromptSubmit hook failed … sbx-claude-hook: not found» tras cada mensaje; en modo SDK fallan sin que se vea.
+Quitando esas dos claves del fichero desaparecen. El resto del fichero (`permissions.defaultMode: bypassPermissions`,
+`bypassPermissionsModeAccepted`, `skipDangerousModePermissionPrompt`, `themeId`, `alwaysThinkingEnabled`) se deja, y
+los hooks del `.claude/settings.json` del proyecto siguen funcionando. Es lo que hace agent-sandbox
+([ADR-26](ADR.md#adr-26--la-vm-se-crea-sin-los-hooks-de-sbx), [la VM](implementacion/vm.md)).
+
+### El MCP `mcp-gateway`
+
+sbx pone en `~/.claude.json` de la VM un MCP `mcp-gateway` (`http://mcp-gateway.docker.internal/mcp`), la pasarela de
+`sbx mcp`. En una primera prueba el TUI dijo «1 MCP server needs authentication · run /mcp» y en la segunda no: el aviso
+sale solo a veces y no impide trabajar. Se deja (ADR-26).
 
 ### El stream-json
 
@@ -384,7 +431,10 @@ Comprobado de punta a punta, con sbx de verdad y Claude Haiku
   `sbx create opencode`, no hay `opencode`.
 - **Node LTS** es el 26 («Lithium») a 12-12-2026: se baja el tar de nodejs.org con la versión que marca
   `index.json` y se instala en `/usr/local`, que va antes que `/usr/bin` en el PATH.
-- Los navegadores de Playwright (chromium) van en `/opt/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`).
+- Los navegadores de Playwright (chromium) van en `/opt/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`), que es
+  del usuario `agent`: si el `@playwright/test` de un proyecto pide otro chromium, `npx playwright install
+  chromium` lo baja allí. Con la carpeta solo de lectura fallaba, y los proyectos acababan cambiando
+  `PLAYWRIGHT_BROWSERS_PATH` en sus scripts.
 - Java 25 sigue instalado y el 21 es el de por defecto.
 - **`just` 1.59.0** necesita Rust 1.89 o posterior; Ubuntu 26.04 trae `cargo` 1.93.1. Compilarlo con
   `cargo install` tarda unos 1 min 45 s, que se suman a la construcción (ya contados en el tiempo de arriba).

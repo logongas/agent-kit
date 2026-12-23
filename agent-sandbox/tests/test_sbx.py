@@ -1,6 +1,8 @@
 import io
 import json
 import os
+import pty
+import signal
 import subprocess
 import tarfile
 import tempfile
@@ -376,6 +378,124 @@ class ExecPopenTest(Base):
         self.cerrar(p)
         # Sin registro de salida: lo mataron.
         self.assertIsNone(self.fake.last_call("exec").returncode)
+
+
+class ExecTerminalTest(Base):
+    """`exec_terminal`: hereda la terminal (sin tuberías ni sesión nueva) y traduce el 125."""
+
+    def setUp(self):
+        super().setUp()
+        self.fake.add_sandbox("n")
+        # El test puede no tener tty en stdin: se le pone un pty de verdad como fd 0 mientras dura.
+        maestro, esclavo = pty.openpty()
+        self.addCleanup(os.close, maestro)
+        self.addCleanup(os.close, esclavo)
+        self.stdin_guardado = os.dup(0)
+        os.dup2(esclavo, 0)
+        self.addCleanup(self.restaurar_stdin)
+
+    def restaurar_stdin(self):
+        os.dup2(self.stdin_guardado, 0)
+        os.close(self.stdin_guardado)
+
+    def esperar_llamada(self):
+        for _ in range(200):  # espera a que el falso arranque y apunte la llamada
+            c = self.fake.last_call("exec")
+            if c and c.exec:
+                return c
+            time.sleep(0.05)
+        self.fail("el sbx falso no ha apuntado la llamada")
+
+    def test_argumentos_y_hereda_la_terminal(self):
+        self.fake.exec_script(read_stdin=False, code=0)
+        p = sbx.exec_terminal("n", ["env", "-u", "GH_TOKEN", "claude", "hola mundo"], workdir="/proj")
+        self.assertIsInstance(p, sbx.TerminalProcess)
+        self.assertEqual(p.wait(10), 0)
+        self.assertEqual(p.returncode, 0)
+        c = self.fake.last_call("exec")
+        self.assertEqual(c.argv[:2], ["--no-input", "exec"])
+        self.assertEqual(c.rest, ["-it", "-w", "/proj", "n", "env", "-u", "GH_TOKEN", "claude", "hola mundo"])
+        self.assertEqual(
+            c.exec, {"sandbox": "n", "argv": ["env", "-u", "GH_TOKEN", "claude", "hola mundo"],
+                     "interactive": True, "workdir": "/proj", "env": [], "user": None})
+        self.assertTrue(c.no_input)
+        # Ni /dev/null ni tubería: la terminal del que lo lanza.
+        self.assertNotIn(c.stdin_kind, ("pipe", "devnull"))
+        self.assertEqual(c.stdin_kind, "tty")
+
+    def test_sin_workdir(self):
+        self.fake.exec_script(read_stdin=False)
+        self.assertEqual(sbx.exec_terminal("n", ["claude"]).wait(10), 0)
+        self.assertEqual(self.fake.last_call("exec").rest, ["-it", "n", "claude"])
+
+    def test_sin_tuberias_y_sin_sesion_nueva(self):
+        self.fake.exec_script(read_stdin=False, sleep=30)
+        p = sbx.exec_terminal("n", ["claude"], workdir="/p")
+        try:
+            self.esperar_llamada()
+            self.assertIsNone(p.popen.stdin)
+            self.assertIsNone(p.popen.stdout)
+            self.assertIsNone(p.popen.stderr)
+            # Misma sesión y mismo grupo que el test: el sbx exec conserva la terminal de control.
+            self.assertEqual(os.getsid(p.pid), os.getsid(0))
+            self.assertEqual(os.getpgid(p.pid), os.getpgid(0))
+            self.assertIsNone(p.poll())
+            self.assertIsNone(p.returncode)
+        finally:
+            p.kill()
+            p.popen.wait(10)
+
+    def test_el_codigo_de_dentro_se_devuelve(self):
+        self.fake.exec_script(read_stdin=False, code=3)
+        p = sbx.exec_terminal("n", ["claude"])
+        self.assertEqual(p.wait(10), 3)
+        self.assertEqual(p.poll(), 3)
+
+    def test_125_es_sbx_error_al_esperar(self):
+        self.fake.exec_script(read_stdin=False, code=125)
+        p = sbx.exec_terminal("n", ["claude"], workdir="/p")
+        with self.assertRaises(sbx.SbxError) as ctx:
+            p.wait(10)
+        self.assertEqual(ctx.exception.returncode, 125)
+        self.assertEqual(ctx.exception.command, ["exec", "-it", "-w", "/p", "n", "claude"])
+        self.assertEqual(p.returncode, 125)  # en bruto
+        with self.assertRaises(sbx.SbxError):
+            p.poll()
+
+    def test_terminate_y_kill(self):
+        self.fake.exec_script(read_stdin=False, sleep=30)
+        p = sbx.exec_terminal("n", ["claude"])
+        self.esperar_llamada()
+        p.terminate()
+        self.assertEqual(p.wait(10), -signal.SIGTERM)
+        self.fake.exec_script(read_stdin=False, sleep=30)
+        q = sbx.exec_terminal("n", ["claude"])
+        q.kill()
+        self.assertEqual(q.wait(10), -signal.SIGKILL)
+
+    def test_wait_con_limite(self):
+        self.fake.exec_script(read_stdin=False, sleep=30)
+        p = sbx.exec_terminal("n", ["claude"])
+        try:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                p.wait(0.2)
+        finally:
+            p.kill()
+            p.popen.wait(10)
+
+    def test_sin_sbx_en_el_path_es_sbx_error(self):
+        vacio = os.path.join(self.tmp.name, "vacio")
+        os.mkdir(vacio)
+        with unittest.mock.patch.dict(os.environ, {"PATH": vacio}):
+            with self.assertRaises(sbx.SbxError) as ctx:
+                sbx.exec_terminal("n", ["claude"])
+        self.assertIn("No se encuentra sbx", str(ctx.exception))
+
+    def test_otro_oserror_es_sbx_error(self):
+        with unittest.mock.patch("subprocess.Popen", side_effect=PermissionError("denegado")):
+            with self.assertRaises(sbx.SbxError) as ctx:
+                sbx.exec_terminal("n", ["claude"])
+        self.assertIn("denegado", str(ctx.exception))
 
 
 class PolicyTest(Base):

@@ -1,5 +1,5 @@
 ---
-description: Cómo se prueba agent-sandbox - unitarios con unittest, el sbx y el docker falsos (con su claude falso), test_signals con señales de verdad, test_exec, las pruebas de las opciones de run (--git rw, --no-user-config, --skills, --mount, --no-ask y --json-schema), test_snapshot con el git real del host, test_artifacts, las pruebas de las preguntas (test_questions, test_asking y test_answering, con un claude falso que pregunta, scripts de python como answerer y una terminal falsa), las del registro y la gestión de ejecuciones (test_registry con procesos run de verdad, test_reporting, test_stopping con vigilantes falsos que contestan al SIGTERM como se quiera y test_listing, con un XDG_STATE_HOME temporal y fakesbx.descendants y kill_pids para limpiar lo que deja un SIGKILL), el run y el secret set --help del sbx falso para el login de setup, el OpenCode falso (tests/fakes/opencode_fake.py, con su servidor, su curl y sus eventos) y las pruebas de OpenCode (test_opencode, test_opencode_asking y test_opencode_result), las de setup (test_setup, con el login, los restos y la plantilla con y sin terminal, y setup --check) y las del instalador con agent-sandbox (AplicacionesTest y ConfigKitTest de bin/tests/test_agent_kit_install.py, con Base.en_maquina), lo que tarda cada suite, los datos de ejemplo de tests/data (cuatro conversaciones nativas de Claude y seis de OpenCode, saneadas o hechas a mano con su forma) y las pruebas de integración con sbx de verdad (AGENT_SANDBOX_IT=1), también las de las preguntas con opciones inventadas, las de list, status, stop, busy y la ejecución huérfana con un registro propio, las de OpenCode con un modelo gratis y las de exec y las opciones de run para quien lo lanza desde un programa (qué cubren y qué no).
+description: Cómo se prueba agent-sandbox - unitarios con unittest, el sbx y el docker falsos (con su claude falso y su guion para el claude sin -p de run --terminal), test_signals con señales de verdad, las pruebas de run --terminal (test_terminal_runner, TerminalTest de test_signals y los de prepare, result, artifacts, registry, vm y sbx), la prueba de integración de --terminal con el TUI de Claude en un pty (test_integration_terminal.py), test_exec, las pruebas de las opciones de run (--git rw, --no-user-config, --skills, --mount, --no-ask y --json-schema), test_snapshot con el git real del host, test_artifacts, las pruebas de las preguntas (test_questions, test_asking y test_answering, con un claude falso que pregunta, scripts de python como answerer y una terminal falsa), las del registro y la gestión de ejecuciones (test_registry con procesos run de verdad, test_reporting, test_stopping con vigilantes falsos que contestan al SIGTERM como se quiera y test_listing, con un XDG_STATE_HOME temporal y fakesbx.descendants y kill_pids para limpiar lo que deja un SIGKILL), el run y el secret set --help del sbx falso para el login de setup, el OpenCode falso (tests/fakes/opencode_fake.py, con su servidor, su curl y sus eventos) y las pruebas de OpenCode (test_opencode, test_opencode_asking y test_opencode_result), las de setup (test_setup, con el login, los restos y la plantilla con y sin terminal, y setup --check) y las del instalador con agent-sandbox (AplicacionesTest y ConfigKitTest de bin/tests/test_agent_kit_install.py, con Base.en_maquina), lo que tarda cada suite, los datos de ejemplo de tests/data (cuatro conversaciones nativas de Claude y seis de OpenCode, saneadas o hechas a mano con su forma) y las pruebas de integración con sbx de verdad (AGENT_SANDBOX_IT=1), también las de las preguntas con opciones inventadas, las de list, status, stop, busy y la ejecución huérfana con un registro propio, las de OpenCode con un modelo gratis y las de exec y las opciones de run para quien lo lanza desde un programa (qué cubren y qué no).
 ---
 
 # Cómo se prueba
@@ -68,6 +68,31 @@ no usan el de verdad:
   `test_runner.py` (el argv con `--json-schema`), `test_asking.py` y `test_opencode_asking.py` (`--no-ask`),
   `test_result.py` (`structured_output` y los campos del `result` de Claude) y `test_artifacts.py` (`git_commit_end`,
   `commits` y que las firmas configuradas en el repositorio no ejecuten nada).
+- **`run --terminal`** ([terminal](terminal.md)) se prueba con el mismo sbx falso, que no imita el TUI. El guion del «claude falso»
+  para `claude` sin `-p` (`"match": "claude --dangerously-skip-permissions"`, `read_stdin: false`: el `sbx exec -it` hereda la
+  terminal, no hay stdin que leer) solo escribe `writes` en el proyecto, puede dormir con `sleep` y sale con un `code`; se
+  prepara con `FakeSbx.terminal_claude(writes, code, **campos)` y se lee la llamada con `FakeSbx.terminal_call()` (la
+  equivalente a `agent_call()` para esta orden; el falso registra además su `stdin_kind`, que no es `pipe` ni `devnull`). Los
+  ficheros:
+  - `test_terminal_runner.py`: `OrdenTest` (la orden con y sin prompt y con y sin `--model`, el prompt como un solo argumento,
+    `sbx exec -it` en el proyecto, sin `timeout` ni `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`, ninguna otra llamada),
+    `SalidaTest` (el `RunOutcome` con el código y nada del modo SDK, el 125 como `exit_code`, `status.json` y `progress.log` con
+    el inicio y el fin, el aviso antes de abrir Claude, sin terminal, la `SbxError` al lanzar y que se restaure la terminal),
+    `ParadaTest` (`request_stop` termina el `sbx exec` y `run()` da `stopped`, la primera petición es la que vale, una parada
+    anterior a `run()` no abre Claude, `terminate()` que no basta y se pasa a `kill()`, y que nunca se mata al grupo) y
+    `EjecucionTest` (con `Execution` entera: `_new_runner` elige el `TerminalRunner`, la recogida, el transcript y el patch,
+    un código de salida que llega a `result.json`, el 125 como `infra_error` y `_on_signal` en fase `RUN`).
+  - `TerminalTest` de `test_signals.py`: `run --terminal` en un subproceso con un pty de verdad (`pty.openpty`, porque
+    `--terminal` exige terminal) y señales de verdad: SIGTERM y SIGINT mandado a mano dan `stopped` y no esperan a lo que dura el `sbx exec`,
+    `stop` desde otra terminal lo para, y sin prompt no hay `prompt.md` ni prompt en la orden.
+  - `test_prepare.py` y `test_cli.py` (`TerminalTest`: el prompt opcional, cada opción incompatible nombrada en el error, sin
+    tty, `request.json` con `terminal` y sin `prompt.md`), `test_result.py` (`classify_terminal`: 0, 1, 124 y 125; los campos a
+    `null`; `terminal` en `result.json`; el resumen con `Coste: ?`), `test_artifacts.py` (`TerminalTest`: `completed` con
+    transcript, patch y campos a `null`, y `failed` con el código 1), `test_registry.py` (la huérfana lleva `terminal`) y
+    `test_sbx.py` (`ExecTerminalTest`: `sbx --no-input exec -it -w`, sin tuberías ni sesión nueva).
+  - `test_vm.py` (`RemoveSbxHooksTest`): el paso que quita los hooks de sbx ([vm](vm.md#la-vm)) se lanza tras las reglas de
+    red, con `python3 -c` y sin shell, antes de la identidad de git y del `CLAUDE.md`, también con `--no-user-config`, y su
+    script quita solo `hooks` y `statusLine`.
 - `test_snapshot.py` (la foto y `changes.patch`) no usa el sbx falso: usa el **git real del host** con
   repositorios de juguete en una carpeta temporal, con `HOME` y `XDG_STATE_HOME` propios (nunca toca el estado de
   la persona), y se salta si no hay git. Cubre los cambios sin commitear del principio, un fichero nuevo, uno
@@ -162,8 +187,9 @@ no usan el de verdad:
   tarda en morir (`test_wait_espera_al_hilo_del_answerer_que_tarda_en_morir`, con un answerer que ignora SIGTERM): sin esperar
   a todos los hilos, un `agent-sandbox-answerer-NNN` quedaba vivo y los tests que comprueban que no queda ninguno fallaban solo
   a veces ([quién contesta](contestar.md#parar-mientras-se-espera)).
-- No hay prueba automática de la terminal real (un pty): los tests usan una terminal falsa y el lector de una tubería.
-  Con un pty real se comprobó a mano ([comportamiento](../comportamiento.md#la-terminal-real-un-pty)).
+- No hay prueba automática de la terminal de las preguntas con un pty: los tests usan una terminal falsa y el lector de una
+  tubería. Con un pty real se comprobó a mano ([comportamiento](../comportamiento.md#la-terminal-real-un-pty)). El TUI de
+  `--terminal` sí tiene prueba con pty, pero de integración (más abajo).
 - Su detalle, en `/agent-sandbox/tests/README.md` y en el docstring de `tests/fakes/sbx`.
 
 ## El instalador
@@ -257,6 +283,17 @@ piden al agente un guion de bash que deja su resultado en `probe.txt` o en el re
   **Sin cubrir en integración con OpenCode:** los subagentes, una cuota real, `questions_supported: false`, un worktree y `--wait`
   (los subagentes, la cuota, `questions_supported: false` y `--wait` están en los unitarios, con el OpenCode falso; el worktree,
   solo con Claude). Con un pty se comprobó a mano una pregunta contestada en la terminal.
+- `test_integration_terminal.py`: [`run --terminal`](terminal.md) con el TUI de Claude de verdad, Haiku y una VM de verdad
+  (cada prueba, unos céntimos y 1-3 minutos; el TUI tarda unos 10 s en arrancar). `--terminal` exige una terminal, así que
+  el `agent-sandbox.sh run` se lanza en un pty de Python (`TuiSession`: `pty.openpty`, `TIOCSCTTY` en el hijo,
+  `TERM=xterm-256color`, `TIOCSWINSZ` para el tamaño y un redimensionado a mitad; teclear es escribir en el maestro). La
+  salida del TUI se repinta, así que se busca en el buffer acumulado y sin secuencias de escape, y una respuesta se reconoce
+  por su marca (`●`/`⏺`) más la palabra, para no confundirla con el eco. Dos casos:
+  - con `--prompt "Responde solo: HOLA"`: espera `HOLA`, teclea `Ahora responde solo: ADIOS` y Intro, espera `ADIOS`, teclea
+    `/exit` y Intro, y comprueba código 0, `result.json` con `completed` y `terminal: true`, `transcript.jsonl` con los dos
+    mensajes de la persona y las dos respuestas, que no sale `hook failed` y que no queda la VM (el `tearDown` de `ItCase`);
+  - sin `--prompt`: sale con doble Ctrl+C (`\x03` dos veces con 0,3 s entre ellas) y comprueba que no hay `prompt.md` y que el
+    estado es `completed`.
 - `test_integration_phase6.py`: [`exec`](exec.md) y las opciones de `run` para quien lo lanza desde un programa
   (unos 3 minutos). `exec` no usa Claude y no cuesta nada: una orden que acaba con 0, otra con 3 y otra que pasa
   `--timeout`, con su salida en `exec.log`. Con Haiku, `--git rw` sobre un worktree con la identidad de `GIT_AUTHOR_*`,

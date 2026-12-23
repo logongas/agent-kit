@@ -474,6 +474,20 @@ class CleanupOrphanTest(Base):
         r = self.result(ctx)
         self.assertEqual((r["agent"], r["project"], r["model_requested"]), ("claude", self.proyecto, None))
 
+    def test_el_result_de_una_huerfana_lleva_terminal_como_el_request(self):
+        for terminal in (True, False):
+            with self.subTest(terminal=terminal):
+                ctx, entry = self.huerfana()
+                request = output.read_json(ctx.path(output.REQUEST))
+                request["terminal"] = terminal
+                output.write_json_atomic(ctx.path(output.REQUEST), request)
+                self.limpiar(entry)
+                self.assertIs(self.result(ctx)["terminal"], terminal)
+        ctx, entry = self.huerfana()
+        os.unlink(ctx.path(output.REQUEST))  # sin request.json: no era `--terminal` que se sepa
+        self.limpiar(entry)
+        self.assertIs(self.result(ctx)["terminal"], False)
+
     def test_un_result_json_existente_no_se_pisa(self):
         ctx, entry = self.huerfana()
         # El vigilante murió justo al acabar: escribió el result pero no llegó al status ni a quitar la entrada.

@@ -2,7 +2,7 @@
 
 `prepare_run(args)` comprueba todas las opciones **antes de tocar `--output`** (cualquier problema es
 un `UsageError`, código 2), crea la carpeta de resultados y deja en ella `request.json` y
-`prompt.md`. Son dos pasos (`validate_run` y `create_run`) porque `run` se apunta en el registro entre
+`prompt.md` (este solo si hay prompt: con `--terminal` es opcional). Son dos pasos (`validate_run` y `create_run`) porque `run` se apunta en el registro entre
 los dos (`registry.claim`: si el proyecto está ocupado, sale con `busy` sin haber tocado `--output`).
 Devuelve un `RunContext` con todo lo resuelto (rutas absolutas con realpath), que es lo
 que usan las tareas siguientes para lanzar la VM y el agente.
@@ -11,6 +11,7 @@ que usan las tareas siguientes para lanzar la VM y el agente.
 import json
 import os
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -27,8 +28,8 @@ class RunContext:
 
     output: str
     project: str
-    prompt: bytes  # tal cual (UTF-8)
-    prompt_source: str  # "argument" | "file"
+    prompt: Optional[bytes]  # tal cual (UTF-8); None solo con --terminal y sin prompt
+    prompt_source: Optional[str]  # "argument" | "file" | None (sin prompt)
     prompt_file: Optional[str]
     agent: str
     model: Optional[str]
@@ -44,10 +45,12 @@ class RunContext:
     skills: list = field(default_factory=list)  # the --skills folders, only with user_config False
     mounts: list = field(default_factory=list)  # the --mount folders, mounted read only in the same path
     no_ask: bool = False  # --no-ask: every question of the agent is rejected at once and it decides itself
+    terminal: bool = False  # --terminal: the person works with Claude's TUI in their terminal (the prompt is optional)
 
     @property
     def prompt_text(self):
-        return self.prompt.decode("utf-8")
+        """El prompt como texto, o `None` si no se dio (solo con `--terminal`)."""
+        return None if self.prompt is None else self.prompt.decode("utf-8")
 
     def path(self, *parts):
         """Ruta de un fichero dentro de la carpeta de resultados."""
@@ -121,9 +124,12 @@ def positive_int(value, option):
     return number
 
 
-def _read_prompt(prompt, prompt_file):
-    """Devuelve `(bytes, prompt_source, prompt_file_absoluta_o_None)`."""
+def _read_prompt(prompt, prompt_file, optional=False):
+    """Devuelve `(bytes, prompt_source, prompt_file_absoluta_o_None)`. Con `optional` (`--terminal`), sin ninguno de
+    los dos devuelve `(None, None, None)`."""
     if (prompt is None) == (prompt_file is None):
+        if prompt is None and optional:
+            return None, None, None
         if prompt is None:
             raise UsageError("Falta el prompt: da --prompt «<texto>» o --prompt-file <fichero>.")
         raise UsageError("Da el prompt con --prompt o con --prompt-file, no con los dos.")
@@ -230,13 +236,31 @@ def _check_opencode_model(model):
         )
 
 
+# Opciones que no tienen sentido con una persona delante: error de uso con `--terminal`.
+def _check_terminal(args, agent, timeout, wait, answerer, no_ask):
+    """Con `--terminal`: solo Claude, sin las opciones de un agente que trabaja solo y con una terminal de verdad."""
+    if agent != "claude":
+        raise UsageError("--terminal es solo para Claude: no se puede usar con --agent %s." % agent)
+    for option, given in (
+        ("--answerer", answerer is not None), ("--wait", wait is not None), ("--no-ask", no_ask),
+        ("--json-schema", getattr(args, "json_schema", None) is not None), ("--timeout", timeout is not None),
+    ):
+        if given:
+            raise UsageError("--terminal no va con %s: hay una persona delante." % option)
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise UsageError("--terminal necesita una terminal: stdin y stdout tienen que ser una terminal.")
+
+
 def validate_run(args, *, cwd=None):
     """Valida las opciones de `run` sin crear nada. Devuelve un `RunContext` sin `request` ni
     `requested_at` rellenos, o lanza `UsageError`."""
     if not getattr(args, "output", None) or not str(args.output).strip():
         raise UsageError("Falta --output <carpeta>: es la carpeta de resultados y es obligatoria.")
 
-    content, source, prompt_file = _read_prompt(getattr(args, "prompt", None), getattr(args, "prompt_file", None))
+    terminal = bool(getattr(args, "terminal", False))
+    content, source, prompt_file = _read_prompt(
+        getattr(args, "prompt", None), getattr(args, "prompt_file", None), optional=terminal
+    )
 
     agent = getattr(args, "agent", None) or "claude"
     if agent not in AGENTS:
@@ -258,6 +282,8 @@ def validate_run(args, *, cwd=None):
         raise UsageError("--answerer está vacío: tiene que ser una orden.")
 
     no_ask = bool(getattr(args, "no_ask", False))
+    if terminal:
+        _check_terminal(args, agent, timeout, wait, answerer, no_ask)
     if no_ask and (answerer is not None or wait is not None):
         raise UsageError("--no-ask no va con --answerer ni con --wait: no habrá preguntas que contestar ni que esperar.")
 
@@ -291,7 +317,7 @@ def validate_run(args, *, cwd=None):
         output=output, project=project, prompt=content, prompt_source=source, prompt_file=prompt_file,
         agent=agent, model=model, timeout_s=timeout, answerer=answerer, wait_s=wait, requested_at="", git=git,
         json_schema=json_schema, json_schema_file=json_schema_file, user_config=user_config, skills=skills,
-        mounts=mounts, no_ask=no_ask,
+        mounts=mounts, no_ask=no_ask, terminal=terminal,
     )
 
 
@@ -311,6 +337,7 @@ def build_request(ctx):
         "wait_s": ctx.wait_s,
         "no_ask": ctx.no_ask,
         "git": ctx.git,
+        "terminal": ctx.terminal,
         "json_schema_file": ctx.json_schema_file,
         "user_config": ctx.user_config,
         "skills": ctx.skills,
@@ -328,7 +355,8 @@ def create_run(ctx, *, now=None):
     ctx.requested_at = now or out.utc_now()
     ctx.request = build_request(ctx)
     out.create_output(ctx.output)
-    out.write_prompt(ctx.output, ctx.prompt)
+    if ctx.prompt is not None:  # sin prompt (--terminal) no hay prompt.md: un fichero vacío sería un prompt vacío
+        out.write_prompt(ctx.output, ctx.prompt)
     out.write_request(ctx.output, ctx.request)
     return ctx
 
@@ -341,7 +369,7 @@ def prepare_run(args, *, cwd=None, now=None):
 
     - `args`: el `Namespace` de argparse de `run` (`output`, `prompt`, `prompt_file`, `agent`, `model`,
       `timeout`, `project`, `answerer`, `wait`, `no_ask`, `git`, `json_schema`, `no_user_config`, `skills`,
-      `mount`).
+      `mount`, `terminal`).
     - Cualquier error de uso es un `UsageError` y, hasta ese punto, no se ha tocado `--output`.
     - `cwd` (para el proyecto por defecto) y `now` (la fecha de la petición, en texto) son para los tests.
     """

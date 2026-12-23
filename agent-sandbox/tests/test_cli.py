@@ -42,6 +42,19 @@ class CliTest(unittest.TestCase):
         )
         self.assertEqual((args.agent, args.timeout, args.wait), ("opencode", "60", "10"))
 
+    def test_run_terminal_es_booleana_y_por_defecto_falsa(self):
+        parser = cli.crear_parser()
+        self.assertIs(parser.parse_args(["run", "--output", "o"]).terminal, False)
+        args = parser.parse_args(["run", "--output", "o", "--terminal"])
+        self.assertIs(args.terminal, True)
+        self.assertIsNone(args.prompt)
+
+    def test_run_terminal_no_cambia_los_valores_por_defecto_que_se_comprueban(self):
+        # --terminal prohíbe --agent opencode, --timeout, --wait y --answerer: sin darlos, quedan en su valor «no dado».
+        args = cli.crear_parser().parse_args(["run", "--output", "o", "--terminal"])
+        self.assertEqual((args.agent, args.timeout, args.wait, args.answerer, args.no_ask, args.json_schema),
+                         ("claude", None, None, None, False, None))
+
     def test_run_no_tiene_d_ni_json(self):
         for opcion in ("-d", "--json"):
             with self.subTest(opcion=opcion), contextlib.redirect_stderr(io.StringIO()):

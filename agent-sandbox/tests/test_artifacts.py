@@ -336,6 +336,48 @@ class EnCualquierEstadoTest(Base):
         self.comprobar("infra_error", 5)
 
 
+class TerminalTest(test_result.RunBase):
+    """`run --terminal`: el transcript trae los mensajes de la persona y `result.json` lo que no sale del `result`."""
+
+    sin_fotos = Base.sin_fotos
+    leer = Base.leer
+
+    def ejecutar(self, **kw):
+        nuevo = os.path.join(self.proyecto, "nuevo.txt")
+        self.fake.projects_tar(test_result.TerminalTest.CONVERSACION_TERMINAL)
+        self.fake.terminal_claude(writes={nuevo: "nuevo\n"}, **kw)
+        ctx = self.ctx(terminal=True, prompt=None, prompt_source=None)
+        ex = execution.Execution(ctx, terminal=io.StringIO())
+        return self.correr(ex)
+
+    def test_completed_con_transcript_patch_y_campos_a_null(self):
+        self.assertEqual(self.ejecutar(code=0), 0, self.stderr)
+        r = self.resultado()
+        self.assertEqual(list(r), CAMPOS)
+        self.assertEqual((r["status"], r["terminal"], r["session_id"]), ("completed", True, "5a1c0de0"))
+        for campo in ("final_message", "structured_output", "cost_usd", "tokens", "models", "turns", "result_subtype"):
+            self.assertIsNone(r[campo], campo)
+        eventos = [json.loads(l) for l in self.leer("transcript.jsonl").splitlines()]
+        self.assertEqual(
+            [(e["type"], e["content"]["text"]) for e in eventos],
+            [("user_message", "Responde solo: HOLA"), ("assistant_message", "HOLA")],
+        )
+        self.assertIn("nuevo.txt", self.leer("changes.patch"))
+        self.assertEqual(r["files_changed"], 1)
+        self.assertFalse(os.path.exists(self.res("prompt.md")))
+        self.sin_fotos()
+        self.sin_vm()
+
+    def test_failed_con_codigo_1_recoge_igual(self):
+        self.assertEqual(self.ejecutar(code=1), 1, self.stderr)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["agent_exit_code"], r["terminal"]), ("failed", 1, True))
+        self.assertIn("código 1", r["error"])
+        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
+        self.assertIn("nuevo.txt", self.leer("changes.patch"))
+        self.sin_vm()
+
+
 class SinSesionTest(Base):
     def test_sin_sesion_y_con_la_recogida_bien_el_transcript_queda_vacio(self):
         self.fake.projects_tar({})

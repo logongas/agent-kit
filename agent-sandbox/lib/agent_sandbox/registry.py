@@ -423,6 +423,7 @@ def _write_orphan_result(entry, old_status, state, error, ahora, cleanup):
     ctx = SimpleNamespace(
         output=output, agent=texto(request.get("agent"), entry.agent or None),
         model=texto(request.get("model")), project=texto(request.get("project"), entry.project),
+        terminal=request.get("terminal") is True,
     )
     try:
         sbx_version = sbx.version()

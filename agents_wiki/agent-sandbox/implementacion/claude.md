@@ -17,6 +17,8 @@ llega ningún fichero.
 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` deja los subagentes y Bash siempre en primer plano
 ([ADR-24](../ADR.md#adr-24--claude-se-lanza-sin-tareas-en-segundo-plano)).
 
+`run --terminal` no usa este modo ni este `Runner`: abre el TUI con otro vigilante ([terminal](terminal.md)).
+
 El porqué del modo SDK está en el [ADR-03](../ADR.md#adr-03--las-preguntas-de-claude-van-en-modo-sdk-desde-el-host), y lo
 que emite, en [comportamiento](../comportamiento.md#el-stream-json). `runner.Runner` lo vigila:
 

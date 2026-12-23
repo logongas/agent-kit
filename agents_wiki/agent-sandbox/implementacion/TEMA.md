@@ -1,5 +1,5 @@
 ---
-description: Qué es agent-sandbox y cómo está hecho hoy, con su estructura de módulos y el flujo de un run con Claude o con OpenCode (validación, registro, foto inicial, VM, agente, recogida, transcript y patch, result.json), y las páginas del tema - la VM y el cliente de sbx, la orden exec, la plantilla, la orden setup, el instalador, Claude en modo SDK, OpenCode (opencode serve y su API, sus preguntas, su conversación y su resultado), los ficheros de las preguntas, quién las contesta (el answerer, la terminal, answer y los ficheros), la clase Execution con sus estados y señales, la foto y changes.patch, el transcript normalizado, el registro de ejecuciones (busy y huérfanas), las órdenes status, stop y list, y las pruebas.
+description: Qué es agent-sandbox y cómo está hecho hoy, con su estructura de módulos y el flujo de un run con Claude, con OpenCode o con --terminal (validación, registro, foto inicial, VM, agente, recogida, transcript y patch, result.json), y las páginas del tema - la VM y el cliente de sbx, la orden exec, la plantilla, la orden setup, el instalador, Claude en modo SDK, run --terminal (el TUI de Claude en la terminal, con su TerminalRunner), OpenCode (opencode serve y su API, sus preguntas, su conversación y su resultado), los ficheros de las preguntas, quién las contesta (el answerer, la terminal, answer y los ficheros), la clase Execution con sus estados y señales, la foto y changes.patch, el transcript normalizado, el registro de ejecuciones (busy y huérfanas), las órdenes status, stop y list, y las pruebas.
 ---
 
 # agent-sandbox por dentro
@@ -12,7 +12,7 @@ También ejecuta una orden sin agente en una VM igual (`exec`).
 Está en [`/agent-sandbox/`](/agent-sandbox/README.md): Python 3.10+, solo biblioteca estándar, y un lanzador
 bash. Solo Linux x86_64, con `/dev/kvm`, Docker Engine sin `sudo` y sbx.
 
-Las órdenes son `run` (con Claude o con OpenCode, con `changes.patch`, `transcript.jsonl`, las preguntas del agente y el
+Las órdenes son `run` (con Claude o con OpenCode, o con `--terminal`, el TUI de Claude en la terminal de la persona; con `changes.patch`, `transcript.jsonl`, las preguntas del agente y el
 registro de ejecuciones que da `busy`), `exec` (una orden sin agente), `answer` (contesta una pregunta pendiente), `status`, `stop` y `list` (miran y
 paran las ejecuciones desde otra terminal) y `setup` (deja la máquina lista en siete pasos: requisitos, daemon, secreto
 `github`, login de Claude, proveedores de OpenCode, restos y plantilla; con `--check` solo comprueba que lo está). El instalador del kit deja el comando con
@@ -34,6 +34,8 @@ Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo m
   por qué nunca se guarda en `agents.config.json`.
 - [Claude en modo SDK](claude.md): la orden de Claude y el `Runner` que lo vigila, y lo que el `Runner` deja redefinir a otro
   agente.
+- [`run --terminal`](terminal.md): el TUI de Claude en la terminal de la persona, el `TerminalRunner`, la orden que lanza, las
+  señales, el `RunOutcome` y cómo se clasifica el estado.
 - [OpenCode: cómo se lanza y se vigila](opencode.md): `opencode serve` en primer plano, su API por `sbx exec curl`, los
   eventos, el arranque, cómo se sabe que acabó y `shutdown()`.
 - [Las preguntas de OpenCode](opencode-preguntas.md): los forms, su traducción, cómo se contestan (también `wait_expired`) y
@@ -85,10 +87,11 @@ Los módulos de `lib/agent_sandbox/`:
 | `exec_cmd.py` | La orden `exec`: `validate_exec`, `ExecContext`, `ExecRun` y `cmd_exec` ([exec](exec.md)) |
 | `prepare.py` | Valida `run` entero antes de tocar nada (`validate_run`) y crea la carpeta de resultados con `request.json` y `prompt.md` (`create_run`). Devuelve el `RunContext` |
 | `output.py` | Escritura atómica de ficheros y del JSON del contrato, `AppendLog`, nombres de los ficheros y comprobación de `--output` |
-| `sbx.py` | El cliente de sbx: toda orden como `sbx --no-input …`, y `SbxError` |
-| `vm.py` | La VM de una ejecución (`Vm`): nombre, montajes (también los de `--git rw`, `--mount` y `--skills`), red, identidad de git, `CLAUDE.md` (o el `AGENTS.md` de OpenCode), el agente de `sbx create` y borrado garantizado |
+| `sbx.py` | El cliente de sbx: toda orden como `sbx --no-input …`, y `SbxError`. `exec_terminal` y `TerminalProcess` lanzan un `sbx exec -it` con la terminal heredada |
+| `vm.py` | La VM de una ejecución (`Vm`): nombre, montajes (también los de `--git rw`, `--mount` y `--skills`), red, el paso que quita los hooks de sbx, identidad de git, `CLAUDE.md` (o el `AGENTS.md` de OpenCode), el agente de `sbx create` y borrado garantizado |
 | `template.py` | Construye la plantilla con docker y la carga en sbx |
 | `setup.py` | La orden `setup`: los siete pasos (requisitos, daemon, secreto `github`, login de Claude, OpenCode, restos y plantilla), también sin cambiar nada (`--check`) |
+| `terminal_runner.py` | El vigilante de `run --terminal` (`TerminalRunner`): abre el TUI de Claude con `sbx.exec_terminal`, espera a que salga o a que se pida parar y devuelve el `RunOutcome` ([terminal](terminal.md)) |
 | `claude.py` | Cómo se lanza Claude en modo SDK, los mensajes que se le mandan, cómo se lee su salida y la línea de progreso |
 | `runner.py` | El vigilante de Claude (`Runner`): lanza el agente, lee su salida, contesta a `control_request` (las preguntas se las pasa al `Asker`), vigila el límite y la parada. Es la base de `OpenCodeRunner` |
 | `opencode.py` | OpenCode: el cliente de su API (`Api`, un `sbx exec curl` por petición), las órdenes de `serve`, de `curl` y de los eventos, `parse_form` y `form_answer`, las reglas de cuota y el progreso. No lanza procesos |
@@ -114,7 +117,7 @@ Los módulos de `lib/agent_sandbox/`:
 
 1. **Validación** (`prepare.validate_run`). Se comprueba todo antes de crear nada y un problema es un `UsageError`
    (código 2, sin ejecución): `--output` obligatoria y vacía o inexistente; exactamente uno de `--prompt` y
-   `--prompt-file` (que exista, sea UTF-8 y no esté vacío); `--agent` `claude` u `opencode`;
+   `--prompt-file` (que exista, sea UTF-8 y no esté vacío; con `--terminal` el prompt es opcional); `--agent` `claude` u `opencode`;
    `--model`, `--answerer` no vacíos (con `opencode`, `--model` tiene que ser `proveedor/modelo`); `--timeout` y `--wait` enteros mayores que 0 (se validan a mano porque
    argparse los recibe como texto); `--project` que exista. Sin `--project`, el proyecto es la raíz git de la
    carpeta actual (`git rev-parse --show-toplevel`; en un worktree, la raíz del worktree) o, si no es git, la
@@ -122,16 +125,21 @@ Los módulos de `lib/agent_sandbox/`:
    no van con `--no-ask`. Además, `--git` es `ro` o `rw` y con `rw` el proyecto no puede ser una subcarpeta de un
    repositorio; el fichero de `--json-schema` tiene que ser JSON y es solo para `claude`; `--skills` exige
    `--no-user-config`, carpetas que existan, sin `:` y sin entradas repetidas entre ellas; y las de `--mount` tienen
-   que existir, sin `:`, y no pueden ser el proyecto ni contenerlo.
+   que existir, sin `:`, y no pueden ser el proyecto ni contenerlo. Con `--terminal` solo vale `--agent claude`, no van
+   `--answerer`, `--wait`, `--no-ask`, `--json-schema` ni `--timeout`, y stdin y stdout tienen que ser una terminal
+   ([terminal](terminal.md#validación)).
 2. **Registro** (`registry.claim`, [registro](registro.md)). Bajo el cerrojo de la máquina se limpian las huérfanas y,
    si otra ejecución ocupa el proyecto (la misma carpeta, una que la contiene o una dentro de ella), el `run` sale con
    6 (`busy`) sin haber tocado `--output`. Si no, se apunta y se quita al acabar en cualquier estado.
-3. **Carpeta de resultados** (`prepare.create_run`): se crea `--output` y se escriben `prompt.md` y `request.json`.
+3. **Carpeta de resultados** (`prepare.create_run`): se crea `--output` y se escriben `prompt.md` (solo si hay prompt) y `request.json`.
 4. **Ejecución** (`execution.Execution.execute`): saca la foto inicial del proyecto, crea la VM, lanza el agente (Claude u
-   OpenCode), lo vigila hasta que acaba (si el agente pregunta, se queda esperando la respuesta sin dejar de vigilar), trae la
+   OpenCode, o el TUI de Claude con `--terminal`), lo vigila hasta que acaba (si el agente pregunta, se queda esperando la respuesta sin dejar de vigilar), trae la
    conversación, borra la VM, escribe `transcript.jsonl` y `changes.patch`, y por último `result.json` y
    `status.json`, y enseña la respuesta final y el resumen. Sale con el código del estado final (tabla en
    [contrato](../contrato.md#resultjson)). El detalle, en [`Execution`](execution.md).
+
+Con `--terminal`, el vigilante es el `TerminalRunner` y la persona trabaja con el TUI de Claude, sin progreso ni preguntas de
+agent-sandbox ([terminal](terminal.md)).
 
 Por la terminal, el progreso va por stdout (y también a `progress.log`), con las preguntas que se enseñan a la
 persona, y los avisos y errores de agent-sandbox por stderr.

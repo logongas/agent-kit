@@ -62,6 +62,9 @@ Guion de `exec` (el primero de la lista que case y no esté gastado). Campos, to
                           salvo en modo claude)
     "claude": {...}       modo «claude falso» (ver abajo)
 
+`claude` sin `-p` (`run --terminal`, `claude --dangerously-skip-permissions ...`): no se imita su TUI. Es un guion normal
+(`"match": "claude --dangerously-skip-permissions"`, `"read_stdin": false`, `writes`, `code`, `sleep`; ver `FakeSbx.terminal_claude`).
+
 OpenCode falso: con la clave `"opencode"` en el config (ver el docstring de `opencode_fake.py`), los `exec` de
 `opencode serve`, de `curl` a su API y de `opencode --version` los atiende el módulo `opencode_fake`; el resto, los guiones.
 

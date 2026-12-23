@@ -107,7 +107,7 @@ class CodigosTest(Base):
         self.assertEqual(llamada.exec["argv"], [*PREFIJO, "sh", MARCA])
         self.assertEqual(llamada.exec["workdir"], self.proyecto)
         self.assertFalse(llamada.exec["interactive"])
-        self.assertEqual(len(self.fake.calls("exec")), 1)  # no agent, no collection, no CLAUDE.md
+        self.assertEqual(len(self.fake.calls("exec")), 2)  # los hooks de sbx quitados y la orden: sin agente, recogida ni CLAUDE.md
 
     def test_orden_que_acaba_mal_sale_con_1(self):
         self.fake.exec_script(match=MARCA, code=3)

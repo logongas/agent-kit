@@ -1,5 +1,5 @@
 ---
-description: Por qué agent-sandbox es una pieza independiente de la Software Factory, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio, la foto de changes.patch en un repositorio aparte, las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json y que se instala también con la Software Factory, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, setup --check que comprueba sin cambiar nada, exec en su propio módulo, --skills con --no-user-config, --no-ask el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad y Claude sin tareas en segundo plano son como son, y qué se descartó.
+description: Por qué agent-sandbox es una pieza independiente de la Software Factory, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio, la foto de changes.patch en un repositorio aparte, las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json y que se instala también con la Software Factory, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, setup --check que comprueba sin cambiar nada, exec en su propio módulo, --skills con --no-user-config, --no-ask el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad y Claude sin tareas en segundo plano, run --terminal que abre el TUI de Claude en la terminal y renuncia al modo SDK, y la VM sin los hooks de sbx son como son, y qué se descartó.
 ---
 
 # Decisiones de agent-sandbox
@@ -61,6 +61,7 @@ funciona).
 **Consecuencias:** no hace falta nada dentro de la VM salvo `claude`. El host tiene que leer stdout sin
 parar y mantener `sbx exec` vivo mientras el agente espera (probado con esperas de 12 minutos). Tras el
 `result` hay que cerrar stdin o `claude` no sale.
+Con `--terminal` no hay modo SDK ([ADR-25](#adr-25--run---terminal-abre-el-tui-de-claude-en-la-terminal-y-renuncia-al-modo-sdk)).
 
 ## ADR-04 · La red es todo internet menos la red local, con `deny` por sandbox
 
@@ -457,3 +458,41 @@ yendo en paralelo.
 **Consecuencias:** el principal no puede hacer otra cosa mientras trabajan sus subagentes ni recoger sus resultados
 según acaban: espera a todos los de un mismo mensaje. Una orden de Bash de más de 10 minutos (el máximo de la
 herramienta) falla en vez de pasar a segundo plano. OpenCode no cambia.
+Con `--terminal` no se aplica ([ADR-25](#adr-25--run---terminal-abre-el-tui-de-claude-en-la-terminal-y-renuncia-al-modo-sdk)): su motivo es del modo SDK.
+
+## ADR-25 · `run --terminal` abre el TUI de Claude en la terminal y renuncia al modo SDK
+
+**Contexto:** a veces una persona quiere trabajar con el agente de forma interactiva, con el aislamiento de la VM y lo
+que deja `run` al acabar (`changes.patch`, `transcript.jsonl`, `result.json`). El modo SDK
+([ADR-03](#adr-03--las-preguntas-de-claude-van-en-modo-sdk-desde-el-host)) va por tuberías y no tiene pantalla.
+**Decisión:** con `--terminal`, `run` lanza `sbx --no-input exec -it -w <proyecto> <vm> env -u GH_TOKEN claude
+--dangerously-skip-permissions [--model <m>] [<prompt>]` heredando la terminal de la persona, sin sesión nueva. El
+prompt es opcional (sin él no hay `prompt.md`). Solo con Claude, y exige que stdin y stdout sean una terminal. Son error
+de uso `--agent opencode`, `--answerer`, `--wait`, `--no-ask`, `--json-schema` y `--timeout`. Sin
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` ([ADR-24](#adr-24--claude-se-lanza-sin-tareas-en-segundo-plano) es del modo
+SDK). El estado sale del código de `claude` (0 → `completed`, otro → `failed`) y `stop` termina el `sbx exec` hijo
+(no el grupo, que es el del vigilante). La recogida, el transcript, `changes.patch`, el registro y el borrado de la VM
+son los de siempre.
+**Alternativas descartadas:** un timeout por defecto (cortaría a la persona a mitad); `prompt.md` vacío sin prompt (no
+se distingue de un prompt vacío); OpenCode en modo terminal (va por su API, ADR-12; se deja para cuando haga falta);
+lanzarlo sin terminal (sbx daría su propio error o el TUI se vería mal); llamarlo `--interactive` (se confunde con el
+`-i` del modo SDK); matar el `sbx exec` con `killpg` (sin sesión nueva comparte grupo con el vigilante).
+**Consecuencias:** sin evento `result` no hay coste, `final_message`, `structured_output`, turnos ni tokens del
+`result` en `result.json` (quedan a `null`), ni `native/claude-stream.jsonl`, ni preguntas en `questions/`, y
+`progress.log` solo tiene el inicio y el fin. El Ctrl+C de la persona va a Claude por el pty (la terminal está en modo
+raw), no al vigilante: se sale con `/exit` o doble Ctrl+C, y se para desde otra terminal con `stop`. La Software
+Factory no lo usa.
+
+## ADR-26 · La VM se crea sin los hooks de sbx
+
+**Contexto:** al crear la VM, el kit de sbx escribe `~/.claude/settings.json` con `hooks` y `statusLine` que llaman a
+`/usr/local/bin/sbx-claude-hook`, que no existe en la plantilla. En modo SDK fallan sin que se vea; en el TUI
+([ADR-25](#adr-25--run---terminal-abre-el-tui-de-claude-en-la-terminal-y-renuncia-al-modo-sdk)) sale «hook failed»
+tras cada mensaje.
+**Decisión:** tras crear la VM se quitan esas dos claves del fichero, en los dos modos. El resto del fichero y el MCP
+`mcp-gateway` de `~/.claude.json` se dejan.
+**Alternativas descartadas:** `--settings '{"disableAllHooks":true}'` (desactiva también los hooks del proyecto);
+`--strict-mcp-config` para quitar `mcp-gateway` (ningún MCP de `sbx mcp` llegaría al agente, y su aviso de
+autenticación sale solo a veces y no impide trabajar).
+**Consecuencias:** si una versión de sbx cambia esos hooks o el binario aparece en la imagen base, hay que revisar
+esta decisión.

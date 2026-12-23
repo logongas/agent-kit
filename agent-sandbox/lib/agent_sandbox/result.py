@@ -12,6 +12,8 @@ Los estados (`status.py` tiene sus códigos de salida):
   `result` empieza por «You've hit your».
 - `failed`: cualquier otro resultado del agente: un `result` de error, o el proceso acabó (con un código
   que no es 124 ni 125) sin llegar a dar `result`.
+- Con `--terminal` no hay `result` y el estado sale del código de `claude` (`classify_terminal`): 0 es `completed`, 125
+  `infra_error` y cualquier otro (el 124 también: no hay `timeout`) `failed`.
 - `timeout`: el código 124 (el `timeout` de dentro de la VM) o el límite del host.
 - `stopped`: alguien pidió parar (Ctrl+C, `stop`).
 - `infra_error`: el código 125 (sbx no pudo lanzar la orden), un fallo de sbx o cualquier excepción
@@ -74,10 +76,11 @@ def _stderr_note(outcome):
     return " Stderr: %s" % _short(" | ".join(cola[-3:])) if cola else ""
 
 
-def classify(outcome, *, exception=None, interrupted=False, timeout_s=None, host_limit_s=None):
+def classify(outcome, *, exception=None, interrupted=False, timeout_s=None, host_limit_s=None, terminal=False):
     """`(estado, error)` de una ejecución: el `RunOutcome` (o `None` si no llegó a haber), la excepción
     que la cortó (si la hubo), si se interrumpió con Ctrl+C sin que el runner lo viera y los límites
-    que se pusieron (para el texto de `error`). `error` es `None` si no hay nada que decir."""
+    que se pusieron (para el texto de `error`). `error` es `None` si no hay nada que decir. Con `terminal`
+    (`run --terminal`) no hay evento `result`: ver `classify_terminal`."""
     if exception is not None:
         return status_mod.INFRA_ERROR, _describe_exception(exception)
     if outcome is None:
@@ -105,6 +108,8 @@ def classify(outcome, *, exception=None, interrupted=False, timeout_s=None, host
             return status_mod.FAILED, "%s: %s" % (", ".join(partes), _short(texto))
         return status_mod.FAILED, ", ".join(partes) + "."
     codigo = outcome.exit_code
+    if terminal:
+        return classify_terminal(codigo)
     if codigo == CODE_TIMEOUT:
         limite = "%d s" % timeout_s if timeout_s else "el configurado"
         return status_mod.TIMEOUT, "El agente pasó --timeout (%s)." % limite
@@ -113,6 +118,19 @@ def classify(outcome, *, exception=None, interrupted=False, timeout_s=None, host
     if outcome.killed:
         return status_mod.FAILED, "El agente no acabó y se tuvo que matar, sin dar resultado.%s" % _stderr_note(outcome)
     return status_mod.FAILED, "El agente acabó (código %s) sin dar resultado.%s" % (codigo, _stderr_note(outcome))
+
+
+def classify_terminal(codigo):
+    """`(estado, error)` de un `run --terminal` que acabó sin parada ni excepción: no hay evento `result`, así que
+    sale del código de `sbx exec` (el de `claude`). 0 es `completed`; 125 (sbx no pudo lanzarlo) es `infra_error`; cualquier
+    otro, también el 124 (no hay `timeout` en este modo), es `failed` con el código en `error`."""
+    if codigo == 0:
+        return status_mod.COMPLETED, None
+    if codigo == CODE_NOT_LAUNCHED:
+        return status_mod.INFRA_ERROR, "sbx no pudo lanzar el agente (código 125)."
+    if codigo is None:
+        return status_mod.FAILED, "Claude acabó sin que se pudiera saber su código de salida."
+    return status_mod.FAILED, "Claude acabó con el código %s." % codigo
 
 
 def classify_opencode(info):
@@ -280,7 +298,8 @@ def build_result(
     `--json-schema`: eso lo hace quien llama) y vale `null` si no lo trae, aunque la ejecución acabe bien, y con OpenCode.
     `permission_denials`, `agent_duration_ms`, `result_subtype`, `is_error` y `agent_subagents` salen también del `result`
     de Claude (ver `claude_result_fields`): son lo que dice el propio Claude, distinto de `duration_ms` (toda la
-    ejecución) y de `subagents` (del transcript). Sin `result` y con OpenCode valen `null`.
+    ejecución) y de `subagents` (del transcript). Sin `result` y con OpenCode valen `null`. `terminal` es `ctx.terminal`
+    (`run --terminal`), como en `request.json`: en ese modo no hay evento `result`, así que lo que sale de él es `null`.
     `conversation` (solo OpenCode): la `opencode_native.Conversation` recogida, de donde salen
     `final_message`, `turns`, `duration_api_ms`, `models` y la suma de `tokens` y `cost_usd` (ver el docstring del módulo)."""
     resultado = outcome.result if outcome is not None else None
@@ -306,6 +325,7 @@ def build_result(
         "agent": ctx.agent,
         "agent_version": agent_version,
         "model_requested": ctx.model,
+        "terminal": ctx.terminal,
         "models_used": list(modelos) if modelos is not None else None,
         "final_message": texto_final if isinstance(texto_final, str) else None,
         "structured_output": resultado.get("structured_output"),

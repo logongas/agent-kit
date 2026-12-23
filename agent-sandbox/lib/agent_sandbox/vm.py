@@ -76,6 +76,24 @@ VM_HOME = "/home/agent"
 VM_CLAUDE_MD = VM_HOME + "/.claude/CLAUDE.md"
 VM_OPENCODE_MD = VM_HOME + "/.config/opencode/AGENTS.md"
 
+# El `settings.json` que sbx escribe al crear la VM con `hooks` y `statusLine` que llaman a
+# `/usr/local/bin/sbx-claude-hook`, que no existe en la plantilla: fallan en cada mensaje. Se quitan esas dos
+# claves (y solo esas) con `python3 -c`, sin shell. Si el fichero no existe, no se hace nada.
+VM_CLAUDE_SETTINGS = VM_HOME + "/.claude/settings.json"
+SBX_SETTINGS_KEYS = ("hooks", "statusLine")
+REMOVE_SBX_HOOKS_SCRIPT = (
+    "import json, os, sys\n"
+    "ruta = sys.argv[1]\n"
+    "if os.path.exists(ruta):\n"
+    "    with open(ruta, encoding='utf-8') as f:\n"
+    "        datos = json.load(f)\n"
+    "    for clave in sys.argv[2:]:\n"
+    "        datos.pop(clave, None)\n"
+    "    with open(ruta, 'w', encoding='utf-8') as f:\n"
+    "        json.dump(datos, f, indent=2)\n"
+    "        f.write('\\n')\n"
+)
+
 # Red: se permite todo y se deniega la red local y la máquina real (medido con sbx 0.55: `allow **`
 # solo llegaba a `host.docker.internal:3000`, que es el `localhost:3000` del host). Un `deny` del
 # mismo sandbox gana al `allow`. sbx acepta las tres formas de IPv6 tal cual.
@@ -494,6 +512,11 @@ def claude_md_addition(home=None):
     return cabecera + contenido
 
 
+def remove_sbx_hooks_argv():
+    """La orden (sin shell) que quita de `~/.claude/settings.json` de la VM los `hooks` y el `statusLine` de sbx."""
+    return ["python3", "-c", REMOVE_SBX_HOOKS_SCRIPT, VM_CLAUDE_SETTINGS, *SBX_SETTINGS_KEYS]
+
+
 def git_identity(project, environ=None):
     """The identity git would use on the host for `project`: `({"user.name": ..., "user.email": ...}, warnings)`.
 
@@ -560,7 +583,7 @@ class Vm:
 
     def create(self):
         """Hace las comprobaciones previas, crea la VM con sus montajes, su red, la identidad de git (con
-        `--git rw`) y el `CLAUDE.md`.
+        `--git rw`) y el `CLAUDE.md`, y quita los hooks de sbx del `settings.json` de la VM.
 
         Idempotente (si ya está creada, no hace nada). Si algo falla a mitad, la borra antes de
         propagar el error (también con Ctrl+C). Las comprobaciones previas, que no tocan nada, no
@@ -589,6 +612,7 @@ class Vm:
             sbx.create(self.name, self.agent, self.workspaces, template=template.REF)
             sbx.policy_allow(self.name, ALLOW_ALL)
             sbx.policy_deny(self.name, DENIED_NETWORKS)
+            sbx.exec_capture(self.name, remove_sbx_hooks_argv(), check=True)
             for key, value in identity.items():  # no shell: the value can hold any character
                 sbx.exec_capture(self.name, ["git", "config", "--global", key, value], check=True)
             if addition is not None:

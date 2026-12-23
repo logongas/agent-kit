@@ -3,7 +3,8 @@
 Lanza un prompt a Claude Code u OpenCode para que trabaje solo, con todos los
 permisos, en una VM de sbx que protege el ordenador, y deja en una carpeta de
 resultados las métricas, la conversación completa y lo que cambió. Python 3.10+,
-solo biblioteca estándar. También ejecuta una orden sin agente en una VM igual (`exec`).
+solo biblioteca estándar. También ejecuta una orden sin agente en una VM igual (`exec`) y, con
+`run --terminal`, abre el TUI de Claude en tu terminal para trabajar con él dentro de la VM.
 
 Cómo se usa, para quien usa el kit, está en [`AGENT-SANDBOX.md`](../docs/AGENT-SANDBOX.md). Cómo está
 hecho por dentro, lo medido de sbx, Claude y OpenCode y el porqué de cada decisión, en
