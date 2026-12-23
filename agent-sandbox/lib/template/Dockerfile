@@ -46,10 +46,12 @@ RUN v="$(curl -fsSL https://nodejs.org/dist/index.json \
     && node -v && npm -v
 
 # Navegadores de Playwright (chromium y las librerías del sistema que necesita). Van en una carpeta
-# común, no en el HOME de root, para que los vea el usuario agent.
+# común, no en el HOME de root, para que los vea el usuario agent. La carpeta es suya: así el
+# `npx playwright install chromium` de un proyecto puede bajar el chromium de su versión de
+# @playwright/test, que puede no ser la de la imagen.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 RUN npx --yes playwright install --with-deps chromium \
-    && chmod -R a+rX /opt/ms-playwright \
+    && chown -R agent:agent /opt/ms-playwright \
     && rm -rf /var/lib/apt/lists/* /root/.npm
 
 # uv: la base ya lo trae; si algún día no, se instala.

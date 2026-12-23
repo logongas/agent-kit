@@ -16,7 +16,8 @@ description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 21, 
 - `@angular/cli`, `@nestjs/cli` y `@playwright/cli` (la orden `playwright-cli`, con la que manejan el navegador los
   skills de e2e del kit) globales;
 - Google Chrome (`CHROME_BIN`; el chromium de apt es un envoltorio de snap que no funciona en el sandbox) y el
-  chromium de Playwright en `/opt/ms-playwright`;
+  chromium de Playwright en `/opt/ms-playwright`, carpeta del usuario `agent` para que cada proyecto pueda bajar
+  allí el chromium de su versión de `@playwright/test`;
 - `psql` y `mysql`, `python3-pip`, `python3-venv` y uv;
 - `just` 1.59.0 en `/usr/local/bin`, para las recetas del `justfile` de los proyectos: se compila con `cargo install
   --locked` (el `cargo` de apt), porque necesita Rust 1.89 o posterior;
