@@ -1,5 +1,5 @@
 ---
-description: Cómo se prueba agent-cloud - en local con python3 -B -m unittest discover -s agent-cloud/tests (órdenes falsas en lugar de las de fuera, sin red), los del instalador en bin/tests, shellcheck y actionlint, qué cubre cada fichero de tests y qué no tiene, y cómo se prueba de verdad en GitHub y con qué permiso
+description: Cómo se prueba agent-cloud - en local con python3 -B -m unittest discover -s agent-cloud/tests (órdenes falsas en lugar de las de fuera, sin red), los del instalador en bin/tests, shellcheck y actionlint, qué cubre cada fichero de tests y qué no tiene, y cómo se prueba de verdad en GitHub, qué está comprobado allí y con qué permiso
 ---
 
 # Pruebas de agent-cloud
@@ -26,6 +26,8 @@ Los tests usan carpetas temporales y órdenes falsas en lugar de `gh`, `just`, `
 | `test_progreso.py` | `progreso.py`: el texto del comentario, la ruta del plan en el prompt, cuándo no hay plan (también los ficheros que salen de la rama), las órdenes, sus salidas y los fallos de `gh` |
 | `test_arranque_y_e2e.py` | `comprobar-arranque.sh` y `artefacto-e2e.sh` |
 | `test_cierre.py` | `cerrar-issue.sh` y lo que dice `comentario-gasto.sh` cuando quedan tareas |
+| `test_cambios.py` | `guardar-cambios.sh` y `subir-cambios.sh`: el commit de lo pendiente, la subida, cuando no hay cambios, el conflicto y que sus mensajes hablan de «el agente», sin nombrar uno |
+| `test_workflow.py` | El reintento de la publicación en Pages de `agent-cloud-ejecutar.yml` |
 
 Los demás scripts de `/agent-cloud/lib/` no tienen tests.
 
@@ -37,9 +39,22 @@ Si no está `actionlint`, se baja de sus [releases](https://github.com/rhysd/act
 
 ## En GitHub
 
-Un workflow solo se comprueba de verdad en GitHub, y agent-cloud todavía no se ha probado allí.
+Un workflow solo se comprueba de verdad en GitHub. Está comprobado allí:
 
-Gasta de la suscripción y sube código, así que **se pide permiso al dueño antes**. Se hace en un proyecto de prueba, con una rama desechable y prompts pequeños; al acabar se borra la rama y se cierran los issues de prueba.
+| Caso | Qué pasa |
+|---|---|
+| Claude, con un cambio pequeño | La orden devuelve la URL del issue en unos segundos, el comentario pasa por todos sus estados, todos los jobs acaban en verde, el comentario dice el gasto y el modelo, se publica la web y se cierra el issue. Si el agente no commitea, los commits los hace el workflow |
+| OpenCode (modelo gratis) con un plan de dos tareas | Las dos en ✅, gasto de 0 $ e issue cerrado |
+| OpenCode sin modelo | Se rechaza en `permiso`, sin lanzar el agente |
+| Un plan con una tarea imposible | Ejecución en verde, issue abierto y un comentario que dice que quedan tareas |
+| Un encargo que rompe un test | Ejecución en rojo por `comprobar`, commits en la rama e issue abierto |
+
+No está comprobado en GitHub:
+
+- El reintento de la publicación en Pages ([La comprobación](arquitectura.md#la-comprobación)): solo tiene `test_workflow.py`.
+- El gasto de los subagentes de OpenCode: la salida del agente no se publica, así que allí no se ve si los ha habido. Que sus pasos no salen en `opencode run` y hay que sumarlos de las sesiones está medido en local (ADR-08 de [ADR.md](ADR.md)).
+
+Probarlo gasta de la suscripción y sube código, así que **se pide permiso al dueño antes**. Se hace en un proyecto de prueba, con una rama desechable y prompts pequeños; al acabar se borra la rama y se cierran los issues de prueba.
 
 Para probar una rama de `agent-kit` sin subirla a `master`, en el `.github/workflows/agent-cloud.yml` del proyecto (en su rama por defecto, que es la que usan los issues) se cambian las dos cosas:
 

@@ -164,7 +164,9 @@ Se impide que alguien sin escritura ponga al agente a trabajar; quienes la tiene
 
 ## Riesgos y comportamientos conocidos
 
-- **No se ha probado en GitHub.** Los scripts tienen tests en local y los workflows solo se han revisado sin ejecutarlos ([pruebas.md](pruebas.md)).
+- **Una tarea de un plan que no se puede hacer no pone la ejecución en rojo.** El issue queda abierto y el comentario dice que quedan tareas, pero no por qué ha fallado la tarea.
+- **Si falla la comprobación, el motivo solo está en la tabla.** La ejecución sale en rojo por `comprobar`, los commits se quedan en la rama y el issue abierto. El comentario no lo dice con una frase: hay que mirar el resultado de cada paso.
+- **La web de Pages enseña la última ejecución publicada**, sea de la rama que sea, también si esa rama ya se ha borrado.
 - **El agente no está aislado del token del progreso.** Comparte máquina y usuario con pasos que llevan `GH_TOKEN` (`issues: write` y `contents: read`). Se acepta porque el token no puede escribir en el repositorio y el prompt es de alguien con escritura.
 - **Las cachés las puede escribir la rama de trabajo.** `trabajar` y `comprobar` ejecutan su código y, como el evento `issues` corre sobre la rama por defecto, las cachés que guardan (las de Maven y npm de la plantilla) quedan en el ámbito de esa rama.
 - **El artefacto `agent-cloud-logs` sigue enlaces simbólicos.** Sube `proyecto/.run/*.log` tal cual: un enlace creado por el código de la rama mete en el artefacto el fichero al que apunta. Solo el artefacto `e2e` se limpia de enlaces.

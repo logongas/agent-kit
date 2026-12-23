@@ -2,8 +2,6 @@
 
 agent-cloud ejecuta un agente (Claude Code u OpenCode) en GitHub Actions sobre una rama de tu proyecto. Le pides un cambio con un issue; el agente lo programa en una máquina de GitHub, los commits se suben directamente a esa rama (sin pull request), se comprueba el resultado en otra máquina limpia, se comenta lo que ha costado y, si todo ha ido bien, se cierra el issue. Mientras tanto puedes seguir programando.
 
-> Todavía no se ha probado en GitHub: hasta ahora solo tiene las pruebas en local.
-
 > **En un repositorio público lo ve cualquiera:** el prompt, los comentarios del issue (con las tareas del plan), los logs, los artefactos y la web. No pongas nada secreto en el prompt, en el plan ni en lo que escriben los tests.
 
 ## En qué se diferencia de agent-sandbox
