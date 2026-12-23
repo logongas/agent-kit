@@ -18,6 +18,8 @@ CHECK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[([ xX✅❌])\]\s*(.*)")
 # La parte "](otro.md)" o "](otro.md#seccion)" de un enlace
 ENLACE = re.compile(r"\]\(([^)#\s]+\.md)(?:#[^)\s]*)?\)", re.IGNORECASE)
 VALLA = re.compile(r"^\s*(`{3,}|~{3,})")
+# Una fuente de la cabecera YAML de un plan: "  - resource: tareas.md"
+FUENTE = re.compile(r"^\s*-\s+resource:\s*[\"']?([^\"'#]+?)[\"']?\s*$")
 
 
 @dataclass
@@ -28,6 +30,7 @@ class Nodo:
     titulo: str
     checks: list = field(default_factory=list)  # [marca, texto]
     enlaces: list = field(default_factory=list)
+    fuentes: list = field(default_factory=list)  # los planes de los que parte (sources)
     hijos: list = field(default_factory=list)
 
 
@@ -36,7 +39,15 @@ def leer(ruta):
     nodo = Nodo(ruta, titulo=ruta.name)
     valla = None
     con_titulo = False
-    for linea in ruta.read_text(encoding="utf-8", errors="replace").splitlines():
+    lineas = ruta.read_text(encoding="utf-8", errors="replace").splitlines()
+    if lineas and lineas[0].strip() == "---":
+        # Cabecera YAML: solo interesan las fuentes, que no son tareas de este plan
+        fin = next((i for i, l in enumerate(lineas[1:], 1) if l.strip() == "---"), 0)
+        for linea in lineas[1:fin]:
+            if (fuente := FUENTE.match(linea)) and not fuente[1].startswith("/"):
+                nodo.fuentes.append((ruta.parent / fuente[1].strip()).resolve())
+        lineas = lineas[fin + 1:]
+    for linea in lineas:
         marca = VALLA.match(linea)
         if valla:
             if marca and marca[1].startswith(valla):
@@ -67,22 +78,28 @@ def cargar(raiz):
     enlace más cercano a la raíz. Así no hay ciclos ni barras repetidas.
     Solo se siguen los enlaces a la carpeta de la raíz y sus subcarpetas: los
     de fuera son referencias (a otro plan...) y sus checks no son de este.
+    Tampoco se siguen los planes de los que parte un fichero (su `sources`),
+    aunque estén en la misma carpeta: ya se aplicaron antes y no son tareas de
+    este plan.
     """
     carpeta = raiz.parent
     arbol = leer(raiz)
     vistos = {raiz}
+    fuentes = set(arbol.fuentes)
     pendientes = deque([arbol])
     while pendientes:
         nodo = pendientes.popleft()
         for enlace in nodo.enlaces:
             ruta = (nodo.ruta.parent / enlace).resolve()
-            if ruta in vistos or carpeta not in ruta.parents or not ruta.is_file():
+            if (ruta in vistos or ruta in fuentes or carpeta not in ruta.parents
+                    or not ruta.is_file()):
                 continue
             vistos.add(ruta)
             try:
                 hijo = leer(ruta)
             except OSError:
                 continue
+            fuentes.update(hijo.fuentes)
             nodo.hijos.append(hijo)
             pendientes.append(hijo)
     return arbol

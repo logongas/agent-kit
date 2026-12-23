@@ -100,6 +100,18 @@ class EnlacesTest(unittest.TestCase):
         self.assertEqual(datos["raiz"]["hijos"], [])
         self.assertEqual(datos["actual"]["tarea"], "Una")
 
+    def test_no_cuenta_el_plan_anterior_aunque_este_en_la_misma_carpeta(self):
+        self.escribir("plan/tareas.md", "# Anterior\n\n[f](tareas-001.md)\n")
+        self.escribir("plan/tareas-001.md", "# Fase 1\n\n- [✅] Vieja\n- [✅] Otra\n")
+        fichero = self.escribir(
+            "plan/siguiente.md",
+            "---\ndescription: Sigue al plan anterior.\nsources:\n  - resource: tareas.md\n---\n\n"
+            "# Siguiente\n\nParte de [tareas.md](tareas.md).\n\n- [✅] Una\n- [ ] Dos\n")
+        datos = extraer.extraer(fichero)
+        self.assertEqual((datos["raiz"]["hechos"], datos["raiz"]["total"]), (1, 2))
+        self.assertEqual(datos["raiz"]["hijos"], [])
+        self.assertEqual(datos["actual"]["tarea"], "Dos")
+
     def test_cuenta_las_subcarpetas_y_lo_que_enlazan_dentro_del_plan(self):
         self.escribir("plan/partes/api.md", "# API\n\n- [ ] A\n\n[w](../web.md)\n")
         self.escribir("plan/web.md", "# Web\n\n- [ ] B\n")
