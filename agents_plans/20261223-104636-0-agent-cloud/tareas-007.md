@@ -18,5 +18,5 @@ Al acabar, `prueba-bucle-ralph` usa `agent-cloud` sin copias propias y está com
   Un issue con OpenCode y sin modelo: rechazo con su motivo y sin lanzar ningún agente. Un plan que no se puede completar (una tarea imposible a propósito): el issue queda abierto y el comentario dice por qué. Un encargo que rompa un test: ejecución en rojo, commits en la rama e issue abierto.
 - [✅] Comprobar que todo funciona
   Pasar todos los tests del kit una última vez. Borrar la rama `prueba-agent-cloud` en local y en `origin`, cerrar los issues de prueba y volver a `master` en `P`. Comprobar que los dos repositorios están limpios y subidos, salvo lo que escriba `/do-plan-aplicar` en `agents_plans/`.
-- [ ] Actualizar la wiki
+- [✅] Actualizar la wiki
   Con el skill `k-wiki`, en `agent-kit`: lo aprendido en la prueba real en `agents_wiki/agent-cloud/`, y las dudas pendientes del plan que hayan quedado resueltas. Commitear y subir con `do-git-commit`.
