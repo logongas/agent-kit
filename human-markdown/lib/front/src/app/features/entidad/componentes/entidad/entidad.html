@@ -16,34 +16,38 @@
       <div [hidden]="pestana() !== 'datos'">
         <div class="c-ficha-entidad__datos l-flex l-flex--direction-column l-flex--gap-8">
           <mlt-texto class="c-ficha-entidad__intro" [destacado]="true"><mlt-texto-enlazado [texto]="artefacto().descripcion" /></mlt-texto>
-          @if (artefacto().campos.length || artefacto().relaciones.length) {
-            <mlt-ficha class="c-ficha-entidad__campos" titulo="Campos" [resumen]="resumenCampos()">
+          <mlt-ficha class="c-ficha-entidad__campos" titulo="Campos" [resumen]="resumenCampos()" [attr.data-ask]="askCampos()">
+            <mlt-ficha-fila titulo="Campos" nota="lo que se guarda" [attr.data-ask]="askCampos()">
               @if (artefacto().campos.length) {
-                <mlt-ficha-fila titulo="Campos" nota="lo que se guarda">
-                  <mlt-campos [artefactos]="artefacto().campos" [entidad]="artefacto()" [diagrama]="diagrama()" />
-                </mlt-ficha-fila>
+                <mlt-campos [artefactos]="artefacto().campos" [entidad]="artefacto()" [diagrama]="diagrama()" />
+              } @else {
+                <mlt-nota>Sin campos.</mlt-nota>
               }
+            </mlt-ficha-fila>
+            <mlt-ficha-fila titulo="Relaciones" nota="con qué se une" [attr.data-ask]="askRelaciones()">
               @if (artefacto().relaciones.length) {
-                <mlt-ficha-fila titulo="Relaciones" nota="con qué se une">
-                  <mlt-campos [artefactos]="artefacto().campos" [entidad]="artefacto()" [diagrama]="diagrama()" [relaciones]="true" />
-                </mlt-ficha-fila>
+                <mlt-campos [artefactos]="artefacto().campos" [entidad]="artefacto()" [diagrama]="diagrama()" [relaciones]="true" />
+              } @else {
+                <mlt-nota>Sin relaciones.</mlt-nota>
               }
-            </mlt-ficha>
-          }
-          @if (artefacto().restricciones.length || artefacto().calculados.length) {
-            <mlt-ficha class="c-ficha-entidad__reglas" titulo="Reglas" [resumen]="resumenReglas()">
+            </mlt-ficha-fila>
+          </mlt-ficha>
+          <mlt-ficha class="c-ficha-entidad__reglas" titulo="Reglas" [resumen]="resumenReglas()" [attr.data-ask]="askReglas()">
+            <mlt-ficha-fila [titulo]="cabeceras.res.titulo" [nota]="cabeceras.res.nota" [tono]="cabeceras.res.tono" [attr.data-ask]="askRestricciones()">
               @if (artefacto().restricciones.length) {
-                <mlt-ficha-fila [titulo]="cabeceras.res.titulo" [nota]="cabeceras.res.nota" [tono]="cabeceras.res.tono">
-                  <mlt-restricciones [artefactos]="artefacto().restricciones" [enFicha]="true" />
-                </mlt-ficha-fila>
+                <mlt-restricciones [artefactos]="artefacto().restricciones" [enFicha]="true" />
+              } @else {
+                <mlt-nota>Sin restricciones.</mlt-nota>
               }
+            </mlt-ficha-fila>
+            <mlt-ficha-fila [titulo]="cabeceras.cc.titulo" [nota]="cabeceras.cc.nota" [tono]="cabeceras.cc.tono" [attr.data-ask]="askCalculados()">
               @if (artefacto().calculados.length) {
-                <mlt-ficha-fila [titulo]="cabeceras.cc.titulo" [nota]="cabeceras.cc.nota" [tono]="cabeceras.cc.tono">
-                  <mlt-campos-calculados [artefactos]="artefacto().calculados" [enFicha]="true" />
-                </mlt-ficha-fila>
+                <mlt-campos-calculados [artefactos]="artefacto().calculados" [enFicha]="true" />
+              } @else {
+                <mlt-nota>Sin campos calculados.</mlt-nota>
               }
-            </mlt-ficha>
-          }
+            </mlt-ficha-fila>
+          </mlt-ficha>
         </div>
       </div>
       <div [hidden]="pestana() !== 'operaciones'">

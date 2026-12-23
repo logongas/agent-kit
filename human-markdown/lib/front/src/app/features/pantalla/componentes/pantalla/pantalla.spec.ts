@@ -284,10 +284,11 @@ describe('PantallaArtefacto', () => {
       expect(bloque.querySelector('mlt-regla-donde')).toBeNull();
     });
 
-    it('sin reglas de pantalla no pinta el bloque', async () => {
+    it('sin reglas de pantalla pinta el bloque con «Sin reglas.» y su data-ask', async () => {
       const fixture = await crear('P-01');
-      expect(raiz(fixture).textContent).not.toContain('Cómo se comporta');
-      expect(askDe(fixture, '[data-ask^="reglas de la pantalla"]')).toEqual([]);
+      expect(raiz(fixture).textContent).toContain('Cómo se comporta');
+      expect(askDe(fixture, '[data-ask^="reglas de la pantalla"]')).toEqual(['reglas de la pantalla P-01']);
+      expect(raiz(fixture).querySelector('[data-ask^="reglas de la pantalla"] mlt-nota')!.textContent).toContain('Sin reglas.');
       expect(raiz(fixture).querySelector('mlt-reglas-pantalla')).toBeNull();
     });
   });

@@ -59,7 +59,7 @@ export class PantallaArtefacto extends Artefacto<Pantalla, EstiloArtefacto> {
   protected readonly askPendiente = computed(() => `pendiente de ${this.artefacto().id}`);
   protected readonly askAcciones = computed(() => `acciones en ${this.artefacto().id}`);
   protected readonly askReglas = computed(() => `reglas de la pantalla ${this.artefacto().id}`);
-  protected readonly resumenReglas = computed(() => cuantos(this.artefacto().ui.length, 'regla'));
+  protected readonly resumenReglas = computed(() => (this.artefacto().ui.length ? cuantos(this.artefacto().ui.length, 'regla') : ''));
   protected readonly casos = computed(() => this.spec.m.casosDePantalla(this.artefacto().id));
   protected readonly vistas = computed(() => vistasDePestanas(this.artefacto()));
   protected readonly pendientes = computed(() => this.spec.m.pendienteDePantalla(this.artefacto().id));

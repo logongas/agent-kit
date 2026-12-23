@@ -45,13 +45,15 @@
           }
         </div>
       </div>
-      @if (artefacto().ui.length) {
-        <mlt-ficha class="c-ficha-pantalla__reglas" titulo="Cómo se comporta" [resumen]="resumenReglas()" [attr.data-ask]="askReglas()">
-          <div class="c-ficha-pantalla__elemento">
+      <mlt-ficha class="c-ficha-pantalla__reglas" titulo="Cómo se comporta" [resumen]="resumenReglas()" [attr.data-ask]="askReglas()">
+        <div class="c-ficha-pantalla__elemento">
+          @if (artefacto().ui.length) {
             <mlt-reglas-pantalla [artefactos]="artefacto().ui" [enFicha]="true" />
-          </div>
-        </mlt-ficha>
-      }
+          } @else {
+            <mlt-nota>Sin reglas.</mlt-nota>
+          }
+        </div>
+      </mlt-ficha>
       @if (pendientes().length) {
         <mlt-ficha class="c-ficha-pantalla__pendientes" titulo="Pendiente" [resumen]="'' + pendientes().length" [attr.data-ask]="askPendiente()">
           <div class="c-ficha-pantalla__elemento">

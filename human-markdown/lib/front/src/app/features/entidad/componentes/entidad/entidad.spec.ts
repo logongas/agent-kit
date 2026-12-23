@@ -109,7 +109,7 @@ describe('EntidadArtefacto', () => {
   it('desde una celda el contexto es la entidad y el campo', async () => {
     const fixture = await crear();
     const celda = filas(fixture)[2].querySelector('td')!;
-    expect(contextoDe(celda, 'Entidades')).toEqual(['vista «Entidades»', 'entidad Cuenta', 'campo saldo']);
+    expect(contextoDe(celda, 'Entidades')).toEqual(['vista «Entidades»', 'entidad Cuenta', 'campos de Cuenta', 'campo saldo']);
   });
 
   it('pinta el título con el nombre y el check de la entidad', async () => {
@@ -200,16 +200,29 @@ describe('EntidadArtefacto', () => {
     expect(raiz(fixture).querySelector('.c-ficha-entidad__datos mlt-regla-donde')).toBeNull();
   });
 
-  it('una entidad sin relaciones, restricciones ni cálculos no pinta esas filas ni el panel de reglas', async () => {
+  it('una entidad sin relaciones, restricciones ni cálculos pinta esas filas y el panel de reglas con «Sin …»', async () => {
     const fixture = await crear('Movimiento');
-    expect(textos(fixture, '.c-ficha-entidad__datos .c-ficha-fila__rotulo')).toEqual(['Campos']);
+    expect(textos(fixture, '.c-ficha-entidad__datos .c-ficha-fila__rotulo')).toEqual(['Campos', 'Relaciones', 'Siempre se cumple', 'Lo calcula el sistema']);
     expect(textos(fixture, '.c-ficha-entidad__datos .c-ficha__resumen')).toEqual(['1 campo']);
-    expect(raiz(fixture).querySelector('.c-ficha-entidad__reglas')).toBeNull();
+    expect(textos(fixture, '.c-ficha-entidad__datos mlt-nota')).toEqual(['Sin relaciones.', 'Sin restricciones.', 'Sin campos calculados.']);
     expect(filas(fixture).length).toBe(1);
   });
 
-  it('una entidad sin campos ni relaciones no pinta el panel de campos', async () => {
-    expect(raiz(await crear('Banco')).querySelector('.c-ficha-entidad__campos')).toBeNull();
+  it('una entidad sin campos ni relaciones pinta el panel de campos con «Sin campos.»', async () => {
+    const fixture = await crear('Banco');
+    expect(raiz(fixture).querySelector('.c-ficha-entidad__campos')).not.toBeNull();
+    expect(textos(fixture, '.c-ficha-entidad__campos mlt-nota')).toEqual(['Sin campos.', 'Sin relaciones.']);
+  });
+
+  it('los paneles y sus filas tienen data-ask, para poder pedir uno nuevo', async () => {
+    const r = raiz(await crear('Banco'));
+    const ask = (selector: string) => Array.from(r.querySelectorAll(selector)).map((e) => e.getAttribute('data-ask'));
+    expect(ask('.c-ficha-entidad__campos, .c-ficha-entidad__campos mlt-ficha-fila')).toEqual(['campos de Banco', 'campos de Banco', 'relaciones de Banco']);
+    expect(ask('.c-ficha-entidad__reglas, .c-ficha-entidad__reglas mlt-ficha-fila')).toEqual([
+      'reglas de Banco',
+      'restricciones de Banco',
+      'campos calculados de Banco',
+    ]);
   });
 
   it('el panel derecho tiene data-ask de las acciones', async () => {

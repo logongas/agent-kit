@@ -11,6 +11,7 @@ import { RevisionCheck } from '../../../../shared/common/revision-check/revision
 import { EtiquetaSeccion } from '../../../../shared/ui/componentes/etiqueta-seccion/etiqueta-seccion';
 import { Ficha } from '../../../../shared/ui/componentes/ficha/ficha';
 import { FichaFila } from '../../../../shared/ui/componentes/ficha-fila/ficha-fila';
+import { Nota } from '../../../../shared/ui/componentes/nota/nota';
 import { Pestanas } from '../../../../shared/ui/componentes/pestanas/pestanas';
 import { Texto } from '../../../../shared/ui/componentes/texto/texto';
 import { Titulo } from '../../../../shared/ui/componentes/titulo/titulo';
@@ -44,6 +45,7 @@ function contados(...partes: [numero: number, singular: string, plural?: string]
     EtiquetaSeccion,
     Ficha,
     FichaFila,
+    Nota,
     Operaciones,
     Pestanas,
     Restricciones,
@@ -119,6 +121,11 @@ export class EntidadArtefacto extends Artefacto<Entidad> {
     return contados([e.restricciones.length, 'restricción', 'restricciones'], [e.calculados.length, 'cálculo']);
   });
 
+  protected readonly askCampos = computed(() => `campos de ${this.artefacto().nombre}`);
+  protected readonly askRelaciones = computed(() => `relaciones de ${this.artefacto().nombre}`);
+  protected readonly askReglas = computed(() => `reglas de ${this.artefacto().nombre}`);
+  protected readonly askRestricciones = computed(() => `restricciones de ${this.artefacto().nombre}`);
+  protected readonly askCalculados = computed(() => `campos calculados de ${this.artefacto().nombre}`);
   protected readonly askAcciones = computed(() => `acciones de ${this.artefacto().nombre}`);
   protected readonly basicas = computed(() =>
     this.spec.m.operacionesDe(this.artefacto().nombre).filter((o) => CRUD.includes(o.nombre)),
