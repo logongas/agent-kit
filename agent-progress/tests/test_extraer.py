@@ -65,6 +65,13 @@ class PlanTemporalTest(unittest.TestCase):
         self.assertEqual(datos["actual"]["tarea"], "Rota")
         self.assertTrue(datos["actual"]["fallida"])
 
+    def test_el_texto_de_un_check_es_solo_su_linea(self):
+        fichero = self.plan("# Plan\n\n- [✅] Uno\n- [ ] Dos\n  Explicación de Dos,\n  en varias líneas.\n- [ ] Tres\n",
+                            "# Fase 1\n\n- [ ] A\n")
+        datos = extraer.extraer(fichero)
+        self.assertEqual(datos["raiz"]["total"], 3)
+        self.assertEqual(datos["actual"]["tarea"], "Dos")
+
     def test_plan_terminado_no_tiene_tarea_actual(self):
         fichero = self.plan("# Plan\n\n- [✅] Uno\n\n[f](tareas-001.md)\n",
                             "# Fase 1\n\n- [✅] A\n")

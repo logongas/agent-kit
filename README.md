@@ -123,7 +123,7 @@ Los planes quedan en la carpeta `agents_plans/` del proyecto, una subcarpeta por
 
 - Se lanza con **Opus** (si no lo usas, te lo dice y te pregunta). Investiga, te pregunta todo lo que no sabe y no toca el proyecto más que para escribir el plan; para probar cosas escribe en una carpeta temporal fuera del repositorio.
 - Al empezar te pregunta si continúa el último plan o es uno nuevo. Los planes se **encadenan**: especificación, análisis, diseño y tareas, cada uno parte del anterior. Para algo pequeño basta un `tareas.md`.
-- El plan acaba con tareas con check (`- [ ]`). Si son muchas, te propone repartirlas en **fases** (`tareas-001.md`, `tareas-002.md`...), cada una dejando el proyecto funcionando.
+- El plan acaba con tareas con check (`- [ ]`): cada una es una línea con una frase que dice qué se hace y, debajo, sin check, su explicación completa. Si son muchas, te propone repartirlas en **fases** (`tareas-001.md`, `tareas-002.md`...), cada una dejando el proyecto funcionando.
 - Solo guarda el plan cuando le dices que sí. También sirve para pensar un tema sin guardar nada.
 - **Después de planificar, abre una sesión nueva** para aplicarlo con `/do-plan-aplicar`.
 

@@ -164,7 +164,7 @@ mientras no ha terminado). Si están, `pintar.py` enseña el inicio, el fin y la
 duración.
 
 `actual` es el primer check fallido o, si no hay, el primero pendiente (`null`
-si está todo hecho). Su texto es el título en negrita del check, si lo tiene.
+si está todo hecho). Su texto es el título en negrita del check, si lo tiene; si no, la línea del check. Solo cuenta esa línea: las sangradas de debajo (la explicación de la tarea, sin check) no forman parte del texto.
 
 ## Qué se cuenta
 

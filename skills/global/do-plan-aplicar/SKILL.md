@@ -213,8 +213,14 @@ Si ya es Sonnet, no se pregunta nada.
 
 ### Tareas con check
 
-Si el plan o sus partes tienen líneas `- [ ] ...`, cada una es una tarea. Lo
-que hay entre los corchetes dice cómo está:
+Si el plan o sus partes tienen líneas `- [ ] ...`, cada una es una tarea. **La
+línea del check es solo el título de la tarea** (una frase), y **la explicación
+completa son las líneas sangradas que van debajo, sin check**: forman parte de
+esa misma tarea, no son otra. Se hace **una vez**, con el título y su
+explicación juntos; el check de la explicación no existe y no se marca nada
+más que el de la línea del título. (Los planes antiguos pueden llevar toda la
+tarea en la línea del check: se hacen igual.) Lo que hay entre los corchetes
+dice cómo está:
 
 | Check | Estado |
 |---|---|
@@ -226,8 +232,8 @@ Las tareas se hacen en el orden en que aparecen (primero las del plan y luego
 las de cada parte, de `001` en adelante), sin tocar las que están en ✅:
 
 - **Cada tarea, siempre en un subagente** (`general-purpose`), una detrás de
-  otra. Un subagente no ve esta conversación: su prompt lleva el texto de la
-  tarea (con lo que tenga debajo sangrado y los anexos que enlace), la ruta del
+  otra. Un subagente no ve esta conversación: su prompt lleva el título de la tarea
+  y toda su explicación (las líneas sangradas de debajo) y los anexos que enlace, la ruta del
   plan y la lista de la cadena (`planes.py cadena <plan>`) para que lea la
   intención, las decisiones, lo descartado y lo fuera de alcance, las
   instrucciones del proyecto que le afecten, lo que hicieron las tareas

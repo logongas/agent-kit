@@ -15,8 +15,6 @@ from urllib.parse import unquote
 
 # "- [ ]", "- [x]", "- [✅]", "- [❌]", también en listas numeradas
 CHECK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[([ xX✅❌])\]\s*(.*)")
-# Línea sangrada que continúa el texto de un check (no es una sublista)
-CONTINUA = re.compile(r"^\s+(?![-*+]\s|\d+[.)]\s)(\S.*)")
 # La parte "](otro.md)" o "](otro.md#seccion)" de un enlace
 ENLACE = re.compile(r"\]\(([^)#\s]+\.md)(?:#[^)\s]*)?\)", re.IGNORECASE)
 VALLA = re.compile(r"^\s*(`{3,}|~{3,})")
@@ -38,7 +36,6 @@ def leer(ruta):
     nodo = Nodo(ruta, titulo=ruta.name)
     valla = None
     con_titulo = False
-    abierto = None  # check cuyo texto puede seguir en la línea siguiente
     for linea in ruta.read_text(encoding="utf-8", errors="replace").splitlines():
         marca = VALLA.match(linea)
         if valla:
@@ -47,21 +44,16 @@ def leer(ruta):
             continue
         if marca:
             valla = marca[1]
-            abierto = None
             continue
 
         if not con_titulo and linea.startswith("# "):
             nodo.titulo = linea[2:].replace("`", "").replace("**", "").strip()
             con_titulo = True
 
+        # El texto de un check es solo su línea: las siguientes, sin check, son su explicación
         check = CHECK.match(linea)
         if check:
-            abierto = [check[1], check[2]]
-            nodo.checks.append(abierto)
-        elif abierto and (sigue := CONTINUA.match(linea)):
-            abierto[1] += " " + sigue[1]
-        else:
-            abierto = None
+            nodo.checks.append([check[1], check[2]])
 
         sin_codigo = re.sub(r"`[^`]*`", "", linea)
         nodo.enlaces += [unquote(e) for e in ENLACE.findall(sin_codigo) if "://" not in e]

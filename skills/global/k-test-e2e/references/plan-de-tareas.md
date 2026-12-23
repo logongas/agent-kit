@@ -35,6 +35,10 @@ Fase: crear los tests
 
 ### Cómo se escribe
 
+- **Cada check es una línea con un título y, debajo, su explicación sin check**, como en cualquier plan
+  de `/do-plan`: la plantilla de arriba muestra solo las líneas de los checks. Debajo de cada una va,
+  sangrada, la explicación de la tarea (la ruta del skill, los datos con que se lanza y cómo se sabe
+  que está hecha), sin `- [ ]`: `/do-plan-aplicar` hace una vez la tarea con el título y su explicación.
 - **Un check por escenario** al depurar y otro al crear su test. Cada uno lanza el skill sobre ese
   escenario (o su test), y `/do-plan-aplicar` lo marca, así el progreso se ve en el plan y en
   agent-progress:

@@ -89,12 +89,15 @@ Borra el fichero de la salida al acabar este paso, salga como salga.
    final que la suite pasa. Escrito por `do-test-e2e-reparar-todos`. Si un test no se consigue reparar, el plan se para: se
    mira el motivo en el resultado del check, se vuelve a dejar ese check como `- [ ]` y se vuelve a aplicar el plan.
 
-   - [ ] Reparar front/e2e/alumnos/test-001-alta.spec.ts: lanza el skill `do-test-e2e-reparar` con ese fichero (si no está en la lista de skills, lee y sigue `~/.claude/skills/do-test-e2e-reparar/SKILL.md`).
-   - [ ] Reparar front/e2e/alumnos/test-002-baja.spec.ts: lanza el skill `do-test-e2e-reparar` con ese fichero (si no está en la lista de skills, lee y sigue `~/.claude/skills/do-test-e2e-reparar/SKILL.md`).
-   - [ ] Suite: levantar la app si hace falta (`just info`, y `just start` si no está todo en `running`) y `just test-online-slow`, que tiene que pasar.
+   - [ ] Reparar front/e2e/alumnos/test-001-alta.spec.ts
+     Lanza el skill `do-test-e2e-reparar` con ese fichero (si no está en la lista de skills, lee y sigue `~/.claude/skills/do-test-e2e-reparar/SKILL.md`).
+   - [ ] Reparar front/e2e/alumnos/test-002-baja.spec.ts
+     Lanza el skill `do-test-e2e-reparar` con ese fichero (si no está en la lista de skills, lee y sigue `~/.claude/skills/do-test-e2e-reparar/SKILL.md`).
+   - [ ] Suite: levantar la app si hace falta y `just test-online-slow`
+     Levantar la app si hace falta (`just info`, y `just start` si no está todo en `running`) y lanzar `just test-online-slow`, que tiene que pasar.
    ```
 
-   - **Un check por cada `.spec.ts` que falla**, con el texto `Reparar <ruta del fichero>` y la nota de cómo se lanza el skill,
+   - **Un check por cada `.spec.ts` que falla**, con la línea `Reparar <ruta del fichero>` y, debajo, sangrada y sin check, la nota de cómo se lanza el skill,
      escrita igual en todos (es la misma de los demás planes de e2e: un subagente nuevo ejecuta cada check y puede no tener el
      skill en su lista).
    - **Un último check**, el de la suite: levanta la app si hace falta y lanza `just test-online-slow`. Si falla, ❌ y el plan se

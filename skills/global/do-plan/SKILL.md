@@ -288,12 +288,29 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   `/do-plan-aplicar` para marcar que el plan `X.md` se ha aplicado y el tiempo
   que costó. No son planes, ni partes, ni anexos, y `/do-plan` no los toca.
 - **Tareas con check**, opcionales: si el plan se va a aplicar por pasos, cada
-  paso puede ser una línea `- [ ] ...`. `/do-plan-aplicar` hace cada check en
-  un subagente, así que cada una tiene que poder hacerse leyendo solo su
-  texto, el plan y la cadena: qué hay que
-  hacer, sobre qué y cómo se sabe que está hecho. Si necesita más detalle que
-  una línea, se pone debajo, sangrado, o en un anexo enlazado. Los checks se
-  escriben siempre sin marcar.
+  paso es una tarea con esta forma, siempre:
+
+  ```markdown
+  - [ ] Crear el endpoint de exportación a CSV
+    Añadir `GET /alumnos/export` en `AlumnoController`, que devuelve el
+    listado en CSV con las columnas de `diseno.md`. Se sabe que está hecho
+    cuando `just test-offline-fast` pasa con el test nuevo de `AlumnoExportTest`.
+  - [ ] Añadir el botón de descarga en el listado
+    Explicación completa de esta tarea...
+  ```
+
+  - **La línea del check es solo una frase en una sola línea** que describe la
+    tarea (un título: «Crear el endpoint de exportación a CSV»). Es lo que
+    enseñan `/do-plan-aplicar` y agent-progress como la tarea actual.
+  - **Debajo va la explicación completa de la tarea, sangrada y sin check**: qué
+    hay que hacer, sobre qué y cómo se sabe que está hecho (y, si hace falta,
+    enlaces a un anexo). Cada tarea se hace en un subagente que solo ve su texto,
+    el plan y la cadena, así que la explicación tiene que bastarle. Una tarea
+    sencilla puede llevar una explicación de una o dos líneas, pero nunca va
+    en la línea del check.
+  - **Un check por tarea, y solo uno**: la explicación no lleva `- [ ]` (ni
+    sublistas con check), porque cada `- [ ]` es una tarea que se aplica y se
+    marca. Los checks se escriben siempre sin marcar.
 - **La wiki es una tarea más** (si el proyecto tiene `<wiki>/`): la última
   tarea con check del plan, o de cada fase, es siempre actualizar la wiki.
 - **Fases**, si las tareas son muchas: las partes de un plan con checks (ver
@@ -395,7 +412,8 @@ Una fase es una parte de un plan que tiene tareas con check: `tareas.md` →
   tareas se agrupan de otra forma. Una fase solo depende de las anteriores.
 - **El fichero de cada fase**: su cabecera YAML (solo `description`), el título
   `# Fase n · nombre`, una o dos frases con lo que deja hecho y sus tareas con
-  check, en orden. Su **penúltima tarea** es comprobar que todo funciona, diciendo
+  check, en orden (cada una con la forma de arriba: una línea con el check y,
+  debajo, su explicación sin check). Su **penúltima tarea** es comprobar que todo funciona, diciendo
   cómo (las órdenes de compilar y probar, lo que haya que mirar), y la
   última, actualizar la wiki.
 - **El plan original** se queda con el esqueleto y, en el cuerpo, la lista
