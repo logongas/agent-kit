@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Hace commit de lo que Claude haya dejado sin commitear y mete en un git bundle los commits nuevos,
-# en la referencia refs/claude/resultado. Se ejecuta dentro del repositorio en el que ha trabajado Claude,
+# Hace commit de lo que el agente haya dejado sin commitear y mete en un git bundle los commits nuevos,
+# en la referencia refs/claude/resultado. Se ejecuta dentro del repositorio en el que ha trabajado el agente,
 # que puede haber hecho commits, cambiado de rama o dejado HEAD suelto.
 #
 # Variables de entorno (todas obligatorias):
 #   RAMA            Rama de trabajo.
-#   SHA_BASE        Commit en el que estaba la rama antes de lanzar Claude.
-#   FICHERO_REFS    SHA de las ramas y etiquetas que había antes de lanzar Claude, uno por línea.
+#   SHA_BASE        Commit en el que estaba la rama antes de lanzar el agente.
+#   FICHERO_REFS    SHA de las ramas y etiquetas que había antes de lanzar el agente, uno por línea.
 #   FICHERO_BUNDLE  Bundle que se crea, si hay commits nuevos.
 #   GITHUB_OUTPUT   Fichero de salidas del paso: se le añaden
 #                     "hay-artefacto=true|false"  se ha creado el bundle.
@@ -29,7 +29,7 @@ git add --all
 # Con una fusión a medias hay que commitear aunque no cambie ningún fichero.
 if ! git diff --cached --quiet || git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then
   git -c core.hooksPath=/dev/null -c commit.gpgSign=false commit --quiet --no-verify \
-    --message 'chore: Cambios de Claude que quedaban sin commitear'
+    --message 'chore: Cambios del agente que quedaban sin commitear'
   echo "Se ha hecho commit de lo que quedaba sin commitear."
 fi
 
@@ -38,7 +38,7 @@ adelanta() {
   ! git merge-base --is-ancestor "$1" "$SHA_BASE"
 }
 
-# Cierto si el commit $1 tiene commits que no existían antes de lanzar Claude.
+# Cierto si el commit $1 tiene commits que no existían antes de lanzar el agente.
 tiene_commits_nuevos() {
   local nuevos
   nuevos=$({ printf '^%s\n' "$SHA_BASE"; sed 's/^/^/' "$FICHERO_REFS"; printf '%s\n' "$1"; } |
@@ -70,7 +70,7 @@ if [[ -n $de_head && -n $de_rama ]] && ! git merge-base --is-ancestor "$de_rama"
 fi
 
 if [[ -z $final ]]; then
-  echo "Claude no ha dejado commits nuevos: no hay nada que subir."
+  echo "El agente no ha dejado commits nuevos: no hay nada que subir."
   printf 'hay-artefacto=false\nhay-bundle=false\n' >>"$GITHUB_OUTPUT"
   exit 0
 fi
@@ -86,7 +86,7 @@ echo "hay-artefacto=true" >>"$GITHUB_OUTPUT"
 
 if [[ $divergen == true ]]; then
   echo "hay-bundle=false" >>"$GITHUB_OUTPUT"
-  echo "::error::Claude ha dejado commits distintos en la rama de trabajo y fuera de ella: no se sube nada. Están en el artefacto."
+  echo "::error::El agente ha dejado commits distintos en la rama de trabajo y fuera de ella: no se sube nada. Están en el artefacto."
   exit 1
 fi
 
