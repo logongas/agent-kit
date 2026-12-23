@@ -20,14 +20,14 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 ## ADR-02 · Los agentes compilan, arrancan y prueban un proyecto solo con su `justfile`
 
-**Contexto:** los tests e2e necesitan que un agente compile, arranque y pare la app y sepa su URL. Sin un contrato, el agente lo deducía de la wiki, el `package.json` o el `pom.xml`, y la Software Factory tenía su propio `proyecto.sh`, que no arrancaba nada. Hacía falta un único contrato por proyecto que valga igual en la máquina de la persona, en agent-sandbox y en la Software Factory.
+**Contexto:** los tests e2e necesitan que un agente compile, arranque y pare la app y sepa su URL. Sin un contrato, el agente lo deducía de la wiki, el `package.json` o el `pom.xml`. Hacía falta un único contrato por proyecto que valga igual en la máquina de la persona, en agent-sandbox y en la CI.
 
 **Decisión:** el `justfile` de la raíz del proyecto es el contrato, con las recetas `build`, `start`, `stop`, `info` y `test-<offline|online>-<fast|slow|long-running>`, sin argumentos y con nombre, salida y códigos de salida que no cambian. Los agentes solo lanzan esas recetas con `just` y nunca deducen órdenes. Las recetas propias de la persona van en `justfile.extension`. El proyecto no sabe nada del sandbox. El skill global `k-just` dice qué hace cada receta y cuándo puede un agente cambiar el `justfile` (solo si una tarea se lo pide expresamente, nunca para que pase un test). El kit instala `just` 1.59.0 en la máquina de la persona (el instalador, siempre) y en la VM de agent-sandbox (su Dockerfile).
 
 **Alternativas descartadas:**
 - Una orden del kit por encima de `just` (`app-manager.sh`): por ahora no aporta nada.
 - JSON en el repositorio o una entrada en `agents.config.json`: todo vive en el `justfile`.
-- Una receta `verify` del proyecto: la red de la Software Factory encadena las del contrato.
+- Una receta `verify` del proyecto: quien quiera comprobarlo todo encadena las del contrato.
 - Una receta `status`: sobra, `info` lleva el `running` de cada servicio.
 - Filtros en las recetas (una ruta en `test-online-slow`...): un test suelto lo ejecuta el agente con la herramienta del proyecto (`npx playwright test <ruta>`).
 - Recetas para lo que hace un agente (abrir la sesión de `playwright-cli`, crear tests...): el `justfile` es para órdenes fijas, no para lanzar agentes.
@@ -36,7 +36,7 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 - Que los agentes cambien el `justfile` sin que se les pida: la red perdería su garantía.
 - Admitir un tiempo `proyecto.sh` y `justfile`: dos caminos que mantener.
 
-**Consecuencias:** los agentes y la Software Factory comparten el mismo contrato y el skill `k-just` es lo primero que se carga para compilar, arrancar o probar. Un proyecto sin `justfile` no puede usar los tests e2e del kit hasta que se cree (lo hace la preparación del proyecto, desde la plantilla de `k-just`). Las recetas sin tests de su tipo existen igual y fallan (`sin_implementar`).
+**Consecuencias:** los agentes, la persona y la CI comparten el mismo contrato y el skill `k-just` es lo primero que se carga para compilar, arrancar o probar. Un proyecto sin `justfile` no puede usar los tests e2e del kit hasta que se cree (lo hace la preparación del proyecto, desde la plantilla de `k-just`). Las recetas sin tests de su tipo existen igual y fallan (`sin_implementar`).
 
 ## ADR-03 · Los datos que crea un test llevan timestamp; si el campo no lo admite, se elige un valor libre al ejecutarse
 

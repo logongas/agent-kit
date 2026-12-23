@@ -93,6 +93,5 @@ instalador usan un kit falso. El `.cmd` no se ha probado en un Windows real.
 Dos cosas que hay que respetar al probar el instalador:
 
 - **El venv y pip se simulan** (el mixin `ComandoAgentProgress` de los tests parchea `crear_venv_agent_progress` y
-  `ejecutar`), y los tests que corren `main()` en el mismo proceso hacen fallar `ultima_version` y
-  `descargar_engine` si se llaman: ninguna prueba sale a la red ni crea un venv de verdad.
+  `ejecutar`): ninguna prueba sale a la red ni crea un venv de verdad.
 - **El instalador se prueba con un `HOME` temporal**, nunca con el real, como el resto de sus tests.

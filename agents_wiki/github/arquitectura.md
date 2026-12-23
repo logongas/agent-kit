@@ -5,7 +5,7 @@ description: Qué es la carpeta github/ (órdenes de bash genéricas sobre gh ap
 # Arquitectura de github/
 
 `/github/` guarda órdenes de bash para trabajar con GitHub desde un script, un agente o a mano, sin escribir
-llamadas a la API. Son **genéricas**: no saben nada de la Software Factory, de los skills del kit ni de nombres
+llamadas a la API. Son **genéricas**: no saben nada de los skills del kit ni de nombres
 concretos de etiquetas o columnas; lo que es de un uso concreto lo decide quien las llama con los argumentos
 ([ADR-02](ADR.md)). Van sobre `gh api` con el token en `GH_TOKEN`, sin depender de `gh auth login`
 ([ADR-01](ADR.md)).

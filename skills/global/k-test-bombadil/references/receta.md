@@ -46,7 +46,7 @@ Todo va a `.run/bombadil/vuelta-NN-<spec>.log` y `-trace.bin`, que se sobrescrib
 ## Variables
 
 La receta no tiene argumentos. Las variables de entorno son para la persona (o para una receta suya
-de `justfile.extension`); los agentes y la Software Factory la lanzan sin ellas.
+de `justfile.extension`); los agentes la lanzan sin ellas.
 
 | Variable | Por defecto | Para qué |
 |---|---|---|

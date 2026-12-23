@@ -15,7 +15,7 @@ wiki (salvo al implementar las recetas del `justfile` al preparar el proyecto: v
 | `just info` | La URL de la app y si está levantada (`running`). Es la fuente de la verdad |
 | `just start` | Arrancar la app si no lo está; vuelve cuando responde y la deja desacoplada |
 | `just stop` y `just build` | Reiniciar la app con el código nuevo, después de que el corrector lo cambie |
-| `just test-online-slow` | La suite e2e entera: los checks de comprobar del plan, `reparar-todos`, la persona, la CI y la Software Factory |
+| `just test-online-slow` | La suite e2e entera: los checks de comprobar del plan, `reparar-todos`, la persona y la CI |
 
 - **`test-online-slow` no recibe argumentos** y nunca arranca la app: si no está arrancada, falla.
 - **El kit no tiene scripts de e2e**, ni hay recetas propias de e2e en el `justfile`: ejecutar un test suelto o llevar la sesión de

@@ -8,7 +8,7 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 ## ADR-01 · git-manager es una pieza genérica, solo de git y en bash
 
-**Contexto:** los skills `do-git-*` de issues y la Software Factory necesitan las mismas operaciones de git con las
+**Contexto:** los skills `do-git-*` de issues, y cualquier programa que trabaje con ramas de issue, necesitan las mismas operaciones de git con las
 ramas de issue (crearlas, traerles la rama base, el squash, el push sin forzar y el borrado). Escritas como pasos
 en el texto de un skill no se pueden probar, y escritas aparte en cada consumidor acaban siendo distintas.
 **Decisión:** `git-manager.sh` hace esas operaciones con git y nada más. No sabe de GitHub ni de GitLab (los
@@ -78,8 +78,8 @@ la cabecera: con token, solo se usa en repositorios en cuyos hooks se confíe. E
 **Decisión:** como las de `github/` ([ADR-06 de github](../github/ADR.md)): también con `--solo-global` y desde
 `post-merge`, sin `--con-*` ni entrada en `agents.config.json`. En Windows, solo el enlace para Git Bash.
 **Alternativas descartadas:**
-- *Pedirla con `--con-git-manager`*: la llaman skills globales, que valen en cualquier máquina, y la Software
-  Factory, y no hay nada que bajar ni compilar.
+- *Pedirla con `--con-git-manager`*: la llaman skills globales, que valen en cualquier máquina, y no hay
+  nada que bajar ni compilar.
 
 **Consecuencias:** quien la llame puede darla por instalada. Los skills solo comprueban que está y, si no, piden
 lanzar el instalador.

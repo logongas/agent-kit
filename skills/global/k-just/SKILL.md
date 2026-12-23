@@ -5,9 +5,9 @@ description: Cómo se compila, arranca, para y prueba un proyecto, y cómo se sa
 
 # k-just
 
-Cada proyecto tiene en su raíz un `justfile`: es el **contrato** con el que los agentes, la persona,
-la CI y la Software Factory compilan, arrancan, paran y prueban la app. Vale igual en la máquina de
-la persona, en la VM de agent-sandbox y en la fábrica.
+Cada proyecto tiene en su raíz un `justfile`: es el **contrato** con el que los agentes, la persona
+y la CI compilan, arrancan, paran y prueban la app. Vale igual en la máquina de
+la persona y en la VM de agent-sandbox.
 
 Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
 

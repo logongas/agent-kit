@@ -39,14 +39,14 @@ quien llama las distingue por el mensaje, así que esos mensajes también son pa
 ## ADR-02 · Las órdenes de github/ son genéricas: no saben nada de quien las llama
 
 **Contexto:** el kit está sacando piezas independientes y reutilizables (como
-[agent-sandbox](../agent-sandbox/ADR.md)). Estas son las de GitHub, y las usan o pueden usar la Software Factory, un
+[agent-sandbox](../agent-sandbox/ADR.md)). Estas son las de GitHub, y las usan o pueden usar un
 skill, un script o una persona, cada uno con sus nombres de etiquetas y de estados.
-**Decisión:** las órdenes no llevan nada de un uso concreto: ni la Software Factory ni los skills del kit, ni
+**Decisión:** las órdenes no llevan nada de un uso concreto: ni los skills del kit ni
 nombres, colores o estados por defecto propios (salvo los de serie de GitHub). Todo eso lo decide quien llama con
 los argumentos. Su contrato son las opciones, la salida JSON en una línea y los códigos de salida. Los skills
 `do-git-*` no las usan.
 **Alternativas descartadas:**
-- *Hacerlas a medida de la Software Factory o de los skills*: las ataría a un solo consumidor y a su forma de
+- *Hacerlas a medida de los skills del kit o de un programa*: las ataría a un solo consumidor y a su forma de
   trabajar; cada consumidor usa la interfaz como cualquier otro.
 - *Una sola orden `github.sh` con todo*: se prefirió una orden por cosa (issues, y aparte el tablero), cada una
   con su ayuda.

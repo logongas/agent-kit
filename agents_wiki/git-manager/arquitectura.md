@@ -7,8 +7,7 @@ description: Qué es git-manager/ (git-manager.sh, el git de las ramas de issue,
 `/git-manager/git-manager.sh` hace el git de las ramas de issue, cada una en su worktree: crearlas, traerles lo que
 otro haya subido a ellas, traerles la rama base, subirlas, juntarlas en la rama base con un squash y borrarlas. Es **solo git**: no sabe nada de
 GitHub ni de GitLab, ni de quien la llama, y no decide nada en un conflicto ([ADR-01 y ADR-02](ADR.md)). La usan
-los [skills de issues](#quién-la-usa) y la Software Factory, con su
-[adaptador](../software-factory/integraciones/gitmanager/gitmanager.md).
+los [skills de issues](#quién-la-usa).
 
 ```
 git-manager/
@@ -29,9 +28,6 @@ Git Bash ([ADR-06](ADR.md)). El instalador no comprueba los requisitos: la orden
 2.38 (por `git merge-tree --write-tree`).
 
 ## Quién la usa
-
-La Software Factory hace con ella todo lo que toca el remoto, la rama de desarrollo o hace merges en las ramas de sus
-issues (ADR-09 de [`software-factory/comun/ADR.md`](../software-factory/comun/ADR.md)).
 
 Los skills [`do-git-issue-create`](/skills/global/do-git-issue-create/SKILL.md),
 [`do-git-update`](/skills/global/do-git-update/SKILL.md) y

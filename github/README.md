@@ -10,7 +10,7 @@ llamadas a la API:
   de un campo de selección única (`Status` por defecto): proyectos, columnas y tarjetas (los issues
   del tablero).
 
-Son **genéricas**: no saben nada de quien las llama (ni de la Software Factory, ni de los skills del
+Son **genéricas**: no saben nada de quien las llama (ni de los skills del
 kit) ni usan nombres de columnas o etiquetas propios; todo lo decide quien llama, con los argumentos.
 Y no dependen de la sesión de `gh`: funcionan con un token dado por `--token` o por una variable, sin
 `gh auth login`.
