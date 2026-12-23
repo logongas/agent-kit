@@ -1,0 +1,79 @@
+# Deja un runner Ubuntu listo para compilar, probar y arrancar este proyecto. La usan los jobs
+# "trabajar" (donde programa el agente) y "comprobar" de agent-cloud, y la sacan de la rama por
+# defecto: un cambio aquí no vale hasta que está en ella.
+#
+# HAY QUE ADAPTARLA. Viene preparada para un proyecto con un back de Java con Maven en servidor/ y un
+# front de npm en cliente/; busca los comentarios "ADAPTAR". Lo que no use el proyecto se borra, pero
+# al acabar tienen que quedar just, jq, python3 y node (lo necesita playwright-cli), además de lo que
+# pidan las recetas build, test-offline-fast, start, info, test-online-slow y stop del justfile.
+# jq y python3 ya vienen en el runner de Ubuntu.
+name: Preparar Ubuntu para agent-cloud
+description: Instala lo que necesita el proyecto para compilarse, probarse y arrancarse en un runner Ubuntu.
+
+inputs:
+  proyecto:
+    description: Carpeta del proyecto, relativa al espacio de trabajo.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # ADAPTAR: la versión de Java y la carpeta del back (servidor/). Sin Java, se borra el paso.
+    # La caché falla si no encuentra los ficheros de cache-dependency-path.
+    - name: Instalar JDK 25
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "25"
+        cache: maven
+        cache-dependency-path: |
+          ${{ inputs.proyecto }}/servidor/pom.xml
+          ${{ inputs.proyecto }}/servidor/.mvn/wrapper/maven-wrapper.properties
+
+    # ADAPTAR: la versión de Node y la carpeta del front (cliente/). Sin front, se quitan "cache" y
+    # "cache-dependency-path", pero Node se queda.
+    - name: Instalar Node 24
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: ${{ inputs.proyecto }}/cliente/package-lock.json
+
+    - name: Instalar just
+      uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+
+    # ADAPTAR: solo si los tests del front usan Google Chrome (Karma, por ejemplo). Si no, se borra, y
+    # también la línea de "$CHROME_BIN" de "Mostrar las versiones".
+    - name: Comprobar Google Chrome
+      shell: bash
+      run: |
+        if ! chrome=$(command -v google-chrome); then
+          echo "::error::No está google-chrome, que hace falta para los tests del cliente"
+          exit 1
+        fi
+        echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
+
+    # ADAPTAR: la carpeta del front (cliente/). Sin front, se borra.
+    - name: Instalar las dependencias del cliente
+      shell: bash
+      working-directory: ${{ inputs.proyecto }}/cliente
+      run: npm ci
+
+    # ADAPTAR: la carpeta donde está Playwright (cliente/). Sin tests e2e, se borra, y también la línea
+    # de playwright de "Mostrar las versiones".
+    - name: Instalar el Chromium de Playwright
+      shell: bash
+      working-directory: ${{ inputs.proyecto }}/cliente
+      run: npx playwright install --with-deps chromium
+
+    # ADAPTAR: la carpeta (cliente/) y las órdenes, según lo que se haya instalado.
+    - name: Mostrar las versiones
+      shell: bash
+      working-directory: ${{ inputs.proyecto }}/cliente
+      run: |
+        java -version
+        node --version
+        npm --version
+        just --version
+        "$CHROME_BIN" --version
+        npx playwright --version

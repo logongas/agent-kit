@@ -247,6 +247,6 @@ También hay una herramienta de Playwright, que está en todos los proyectos sin
 
 ## Aplicaciones
 
-- **Software Factory**: lleva los issues que apruebas hasta fusionarlos, con un worktree por issue y cada agente en una VM de agent-sandbox. Solo en Linux x86_64. Mira [`SOFTWARE-FACTORY.md`](docs/SOFTWARE-FACTORY.md).
 - **human-markdown**: app en el navegador para revisar las especificaciones que escribe el agente y pedirle cambios. Mira [`HUMAN-MARKDOWN.md`](docs/HUMAN-MARKDOWN.md).
 - **agent-sandbox**: ejecuta Claude Code u OpenCode dentro de una VM de usar y tirar, sobre un proyecto, y deja en una carpeta lo que cambió y la conversación. Solo en Linux x86_64. Mira [`AGENT-SANDBOX.md`](docs/AGENT-SANDBOX.md).
+- **agent-cloud**: ejecuta Claude Code u OpenCode en GitHub Actions sobre una rama: se le pide con `agent-cloud.sh` o con un issue, sube los commits, los comprueba y lo cuenta en el issue. Solo en GitHub. Mira [`AGENT-CLOUD.md`](docs/AGENT-CLOUD.md).

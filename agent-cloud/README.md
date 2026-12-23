@@ -1,0 +1,98 @@
+# agent-cloud
+
+Ejecuta un agente (Claude Code u OpenCode) en GitHub Actions sobre una rama de un proyecto: se le pide
+con un issue, sube los commits a la rama, comprueba el resultado en otra máquina, publica el informe de
+los tests e2e en GitHub Pages, comenta lo que ha costado y, si todo ha ido bien, cierra el issue.
+
+Cómo se usa (instalación, secretos, planes, qué significa cada rojo y límites) está en
+[`docs/AGENT-CLOUD.md`](../docs/AGENT-CLOUD.md). Esto es para quien lo cambia.
+
+## Qué hay
+
+| Dónde | Qué es |
+|---|---|
+| `.github/workflows/agent-cloud.yml` (en la raíz del kit) | Entrada: permiso, lectura del issue y cola por rama |
+| `.github/workflows/agent-cloud-ejecutar.yml` (en la raíz del kit) | Jobs `trabajar`, `subir`, `comprobar`, `pages` y `resultado` |
+| `agent-cloud.sh` | La orden de terminal: crea el issue etiquetado |
+| `lib/` | Los scripts de los jobs (cada uno explica sus variables de entorno en la cabecera) y `orden.sh`, lo que hace `agent-cloud.sh` |
+| `plantilla/` | Los tres ficheros que lleva cada proyecto, con las mismas rutas |
+| `tests/` | Tests de los scripts y de la orden |
+
+Los workflows compartidos están fuera de esta carpeta porque GitHub lo obliga. La instalación
+(`--con-agent-cloud`) está en `lib/agent-kit-install.py`, con sus tests en `bin/tests/`.
+
+## La orden
+
+```
+agent-cloud.sh [--agent claude|opencode] [--model MODELO] [--] "PROMPT"
+```
+
+Crea el issue en la rama actual, escribe su URL (es lo único que va a la salida estándar) y termina.
+Sale con 0, con 1 si algo falla y con 2 si está mal escrita. El texto del issue que genera es el del
+formulario y lo lee `lib/leer-peticion.sh`: si cambia uno de los tres, hay que cambiar los otros.
+
+## Ponerlo en un proyecto
+
+Lo hace `agent-kit-install.sh --con-agent-cloud` (el paso 1 y la etiqueta del 5). A mano:
+
+1. Copiar el contenido de `plantilla/` a la raíz del proyecto, sin pisar lo que ya haya.
+2. Adaptar `.github/actions/agent-cloud-preparar/action.yml` (comentarios `ADAPTAR`).
+3. Tener en el `justfile` las recetas `build`, `test-offline-fast`, `start`, `info`, `test-online-slow`
+   y `stop`.
+4. Commitear los ficheros en la rama por defecto.
+5. En GitHub: crear la etiqueta `agent-cloud`, poner el secreto del agente que se vaya a usar y
+   activar Pages con origen «GitHub Actions». Los secretos:
+   - Claude: `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token` y `gh secret set CLAUDE_CODE_OAUTH_TOKEN`).
+   - OpenCode: `OPENCODE_API_KEY` (`gh secret set OPENCODE_API_KEY`). Los modelos gratis `opencode/*`
+     funcionan sin él. No se pasan claves de otros proveedores.
+
+Para usarlo: crear un issue con el formulario **agent-cloud** (`Rama`, `Agente`, `Modelo`
+y `Prompt`) y ponerle la etiqueta `agent-cloud`. El agente es `claude` (también si está vacío) u
+`opencode`. El modelo vacío es `sonnet` con Claude; con OpenCode hay que escribirlo, como
+`proveedor/modelo`.
+
+## Desarrollo
+
+- Los scripts salen de `agent-kit` (entrada `ref-kit`, por defecto `master`) y la preparación de la
+  máquina, de la rama por defecto del proyecto. Nunca de la rama de trabajo, que es la que escribe el
+  agente.
+- Los proyectos usan lo último de `master`: un cambio llega a todos al subirlo, y un fallo también.
+- Si un job necesita un permiso nuevo, hay que concederlo además en el job `ejecutar` de
+  `agent-cloud.yml`, en el workflow de `plantilla/` y en el de cada proyecto que ya lo tenga.
+- El texto de fuera (prompt, rama, agente, modelo) nunca va en un `${{ }}` dentro de un `run:`: se pasa por `env:`.
+- El agente no recibe el `GITHUB_TOKEN`, y `comprobar`, que ejecuta código de la rama, no lleva secretos
+  ni permisos de escritura.
+- Logs, artefactos, comentarios y web pueden ser públicos: nada de la conversación del agente.
+- Las actions van fijadas por SHA, con la versión en un comentario.
+- El formulario no lleva `labels:`, y `Prompt` es su último campo.
+
+## Pruebas
+
+En local, desde la raíz del kit, sin GitHub y sin gastar de la suscripción:
+
+```bash
+python3 -B -m unittest discover -s agent-cloud/tests
+shellcheck agent-cloud/agent-cloud.sh agent-cloud/lib/*.sh
+python3 -B -m unittest discover -s bin/tests    # el instalador
+actionlint .github/workflows/agent-cloud*.yml agent-cloud/plantilla/.github/workflows/agent-cloud.yml
+```
+
+Los tests usan carpetas temporales y órdenes falsas (`gh`, `just`, `curl`, `claude`, `opencode`). Si no está `actionlint`, se
+baja de sus [releases](https://github.com/rhysd/actionlint/releases) a una carpeta temporal y se
+comprueba su suma; puede no conocer `queue` en `concurrency`. `actionlint` no mira la action ni el
+formulario de la plantilla: de ellos solo se comprueba en local que son YAML válido.
+
+### En GitHub
+
+Un workflow solo se comprueba de verdad en GitHub. Gasta (de la suscripción o de la clave) y sube código, así que hay
+que **pedir permiso al dueño antes**. Se hace en un proyecto de prueba con una rama desechable y prompts
+pequeños; al acabar se borra la rama y se cierran los issues de prueba.
+
+Para probar una rama de `agent-kit` sin subirla a `master`, en el `.github/workflows/agent-cloud.yml`
+del proyecto (en su rama por defecto, que es la que usan los issues) se cambian las dos cosas:
+
+```yaml
+    uses: logongas/agent-kit/.github/workflows/agent-cloud.yml@<rama>
+    with:
+      ref-kit: <rama>
+```

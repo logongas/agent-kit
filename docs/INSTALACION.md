@@ -26,15 +26,16 @@ La primera vez que se ejecuta, el instalador:
 - Deja siempre las órdenes `github-issue.sh` y `github-kanban.sh` (enlaces en `~/.local/bin` a las de `github/`; en Windows, solo los enlaces para Git Bash, sin `.cmd`), para trabajar con los issues y los kanban de GitHub (ver [github/README.md](../github/README.md)), también con `--solo-global` y sin ninguna opción. Necesitan `gh`: si no está en el `PATH`, avisa y las enlaza igual.
 - Deja siempre la orden `git-manager.sh` (enlace en `~/.local/bin` a la de `git-manager/`; en Windows, solo el enlace para Git Bash, sin `.cmd`), para el git de las ramas de issue (ver [git-manager/README.md](../git-manager/README.md)), también con `--solo-global` y sin ninguna opción. Necesita bash 4 y git 2.38 o posterior.
 - Deja siempre `just` 1.59.0, que usa el skill global `k-just` para lanzar las recetas del `justfile` del proyecto, también con `--solo-global` y desde el hook `post-merge`, sin `--con-*` ni entrada en `agents.config.json`. Si ya hay un `just` que responde (el de `~/.local/bin` o el del `PATH`, de cualquier versión), no hace nada. En Linux lo compila con `cargo install just --version 1.59.0 --locked --root ~/.local` (unos 2 minutos), que lo deja en `~/.local/bin`; si no hay `cargo`, antes lo instala con `sudo apt-get install cargo` (sin terminal, con `sudo -n`), y si su versión es anterior a Rust 1.89 avisa y no instala `just`. En Windows baja `just-1.59.0-x86_64-pc-windows-msvc.zip` de las releases de GitHub y deja `just.exe` en `%USERPROFILE%\.local\bin`. En otro sistema, o si falla, avisa y sigue.
-- Solo si se lo pides, instala la [Software Factory](SOFTWARE-FACTORY.md) (`--con-factory`, comando `software-factory`; más detalle en [software-factory/README.md](../software-factory/README.md)) y [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown.sh`, en Windows además `human-markdown.cmd`, que usa el skill global `k-human-markdown`; más detalle en [human-markdown/README.md](../human-markdown/README.md)). La Software Factory trae además agent-sandbox, que usa para lanzar sus agentes. Una vez instaladas se siguen actualizando solas cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-factory` o `--con-human-markdown`.
-- Solo si se lo pides, `--con-agent-sandbox` instala [agent-sandbox](AGENT-SANDBOX.md) (comando `agent-sandbox.sh`, que ejecuta un agente en una VM de sbx; solo Linux x86_64); se instala también al pedir la Software Factory (`--con-factory` o en el config) o si ya está instalada. Hay que lanzar después `agent-sandbox.sh setup`. Una vez instalado se sigue actualizando solo, igual que las otras (también con `--solo-global` y desde el hook `post-merge`), pero es de la máquina: no se guarda en el `agents.config.json`.
+- Solo si se lo pides, instala [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown.sh`, en Windows además `human-markdown.cmd`, que usa el skill global `k-human-markdown`; más detalle en [human-markdown/README.md](../human-markdown/README.md)). Una vez instalado se sigue actualizando solo cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-human-markdown`.
+- Solo si se lo pides, `--con-agent-sandbox` instala [agent-sandbox](AGENT-SANDBOX.md) (comando `agent-sandbox.sh`, que ejecuta un agente en una VM de sbx; solo Linux x86_64); solo se instala al pedirlo o si ya está instalado. Hay que lanzar después `agent-sandbox.sh setup`. Una vez instalado se sigue actualizando solo, igual que las otras (también con `--solo-global` y desde el hook `post-merge`), pero es de la máquina: no se guarda en el `agents.config.json`.
+- Solo si se lo pides, `--con-agent-cloud` instala [agent-cloud](AGENT-CLOUD.md) (comando `agent-cloud.sh`, en Windows solo para Git Bash, sin `.cmd`), que pide a un agente en GitHub Actions un cambio en una rama. En un proyecto de GitHub, además, copia en él los ficheros que le falten (sin pisar ninguno) y crea la etiqueta `agent-cloud`; en uno de GitLab avisa, no instala y lo quita del config. Una vez instalado, el comando se sigue actualizando solo (también con `--solo-global` y desde el hook `post-merge`).
 - Instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los skills globales solos.
 
 En los proyectos no hace falta volver a lanzar nada cuando editas un skill. Solo tienes que volver a lanzar el instalador en un proyecto cuando se añade o se borra un skill o agente de alguno de sus grupos.
 
 ## Windows
 
-Todo el kit funciona en Windows menos la Software Factory y agent-sandbox (si la Software Factory está pedida, con `--con-factory` o en el config, se avisa de ella y de agent-sandbox, no se instala ninguno de los dos y la Software Factory se quita del config; con `--con-agent-sandbox` se avisa y no se instala).
+Todo el kit funciona en Windows menos agent-sandbox (con `--con-agent-sandbox` se avisa y no se instala).
 
 - **Requisitos:**
   - Git for Windows (da Git Bash).
@@ -54,7 +55,7 @@ Todo el kit funciona en Windows menos la Software Factory y agent-sandbox (si la
   ```
 
   Antes de hacer nada, el instalador comprueba que se pueden crear enlaces simbólicos y que el kit tiene `core.symlinks=true` (y que sus enlaces son enlaces); si no, te explica cómo arreglarlo y para. Solo avisa si falta `core.longpaths`.
-- **Comandos:** quedan en `%USERPROFILE%\.local\bin`: `agent-kit-install.cmd`, `agent-progress.cmd` y `human-markdown.cmd` (este solo si instalas human-markdown), para PowerShell y cmd, `just.exe`, más los enlaces `agent-kit-install.sh`, `agent-progress.sh`, `git-manager.sh`, `github-issue.sh`, `github-kanban.sh` y `human-markdown.sh` para Git Bash (las órdenes de github y `git-manager.sh` son de bash y no tienen `.cmd`). El venv de agent-progress queda en `%USERPROFILE%\.local\share\agent-progress\venv` y el `.cmd` usa su python. Esa carpeta se añade al `Path` del usuario (`HKCU\Environment`), así que abre una terminal nueva. No se toca `~/.bashrc`.
+- **Comandos:** quedan en `%USERPROFILE%\.local\bin`: `agent-kit-install.cmd`, `agent-progress.cmd` y `human-markdown.cmd` (este solo si instalas human-markdown), para PowerShell y cmd, `just.exe`, más los enlaces `agent-kit-install.sh`, `agent-progress.sh`, `agent-cloud.sh` (este solo si instalas agent-cloud), `git-manager.sh`, `github-issue.sh`, `github-kanban.sh` y `human-markdown.sh` para Git Bash (las órdenes de github, `git-manager.sh` y `agent-cloud.sh` son de bash y no tienen `.cmd`). El venv de agent-progress queda en `%USERPROFILE%\.local\share\agent-progress\venv` y el `.cmd` usa su python. Esa carpeta se añade al `Path` del usuario (`HKCU\Environment`), así que abre una terminal nueva. No se toca `~/.bashrc`.
 - **Skills:** sus órdenes son de bash y van con la herramienta Bash de Claude Code (Git Bash), no con PowerShell. Cada skill con órdenes bash lo dice al principio. Los hooks de git del kit (`post-merge`, `pre-commit`) los lanza Git for Windows con su `sh`.
 - **Python:** las órdenes de los skills buscan `python3`, `python` o `py`. `.gitattributes` fuerza LF en todo el repositorio (menos `human-markdown/lib/app`) para que los scripts de bash no lleguen con CRLF; los `.cmd` van con CRLF, porque con LF `cmd.exe` falla al saltar a las etiquetas.
 
@@ -67,15 +68,15 @@ agent-kit-install.sh                               # pregunta grupos y agents.co
 agent-kit-install.sh --grupos java                 # sin preguntar los grupos
 agent-kit-install.sh --grupos ""                   # quita los grupos del proyecto
 agent-kit-install.sh --no-config                   # no crea agents.config.json
-agent-kit-install.sh --con-factory                 # instala también la Software Factory y agent-sandbox
 agent-kit-install.sh --con-human-markdown          # instala también human-markdown
 agent-kit-install.sh --con-agent-sandbox           # instala también agent-sandbox (solo Linux x86_64)
+agent-kit-install.sh --con-agent-cloud             # instala también agent-cloud (solo GitHub)
 agent-kit-install.sh --solo-global                 # solo actualiza ~/.claude/skills y ~/.claude/agents
 ```
 
-- `--con-factory`: instala también la [Software Factory](SOFTWARE-FACTORY.md) y [agent-sandbox](AGENT-SANDBOX.md), que ella usa. Solo en Linux x86_64. Hay que lanzar después `agent-sandbox.sh setup`.
 - `--con-human-markdown`: instala también [human-markdown](HUMAN-MARKDOWN.md).
 - `--con-agent-sandbox`: instala también [agent-sandbox](AGENT-SANDBOX.md). Solo en Linux x86_64. No se guarda en el `agents.config.json`.
+- `--con-agent-cloud`: instala también [agent-cloud](AGENT-CLOUD.md). Solo en proyectos de GitHub. Se guarda en el `agents.config.json`; los ficheros que copia en el proyecto se commitean.
 - `--solo-global`: no toca ningún proyecto; ni lee ni escribe el `agents.config.json`.
 
 Cada vez que se lanza, el instalador:
@@ -83,7 +84,7 @@ Cada vez que se lanza, el instalador:
 1. Sincroniza `~/.claude/skills` con `skills/global/` y `~/.claude/agents` con `agents/global/`: añade los nuevos y quita los enlaces a los que ya no existen.
 2. En el proyecto (antes de nada pregunta «¿Instalar también los skills y agentes de proyecto en <carpeta>?», por defecto sí; si dices que no, solo quedan los globales. No pregunta con `--grupos`, sin terminal ni en `$HOME`):
    - Si no tiene `agents.config.json`, pregunta sus valores y lo crea (repositorio, rama principal, carpeta de la wiki y de los planes; ver [más abajo](#agentsconfigjson)). Si ya lo tiene, no lo toca. Va antes del menú para que un proyecto nuevo guarde sus grupos en la misma ejecución.
-   - Instala las aplicaciones del config, las de `--con-*` y las ya instaladas en la máquina.
+   - Instala las aplicaciones del config, las de `--con-*` y las ya instaladas en la máquina. Los ficheros y la etiqueta de agent-cloud solo van en los proyectos que lo llevan (en el config o con `--con-agent-cloud`).
    - Enlaza en `./.claude/skills` y `./.claude/agents` los grupos elegidos (los del config marcados en el menú) y quita los enlaces de los grupos no elegidos.
    - Añade los enlaces al `.gitignore` de la raíz del repositorio (en un bloque entre marcas), para que no entren en el git del proyecto; hay que commitear ese `.gitignore`. Si una versión anterior los dejó en `.git/info/exclude`, quita esa entrada.
    - Guarda los grupos elegidos y las aplicaciones en `agents.config.json`.
@@ -126,11 +127,11 @@ Los skills necesitan en la raíz del proyecto un `agents.config.json` con, al me
 - `planes`: carpeta de los planes.
 - `logongas/agent-kit`: lo que el proyecto lleva del kit, para el instalador (los skills no la leen). Es opcional.
   - `grupos`: los grupos del proyecto (`java`, `angular`, `nestjs`...).
-  - `aplicaciones`: `human-markdown` y/o `software-factory`. (agent-sandbox no va aquí.)
+  - `aplicaciones`: `human-markdown` y `agent-cloud`. (agent-sandbox no va aquí.)
 
 El instalador propone como valores por defecto la plataforma que dice la URL de `origin`, `develop`, `agents_wiki` y `agents_plans`, que son también los que usan los skills si falta una entrada. El fichero se commitea en el proyecto.
 
-Las claves de la raíz tienen que seguir en una línea cada una (`"clave": "valor"`), porque `human-markdown/lib/pre-commit`, `software-factory/bin/software-factory` y `git-manager/lib/common.sh` las leen con `sed`. El instalador reescribe el JSON con el módulo `json` (4 espacios, mismo orden de claves, la clave nueva al final) solo si algo cambia. Si el JSON no es válido, avisa y para sin tocar nada.
+Las claves de la raíz tienen que seguir en una línea cada una (`"clave": "valor"`), porque `human-markdown/lib/pre-commit` y `git-manager/lib/common.sh` las leen con `sed`. El instalador reescribe el JSON con el módulo `json` (4 espacios, mismo orden de claves, la clave nueva al final) solo si algo cambia. Si el JSON no es válido, avisa y para sin tocar nada.
 
 ### Wiki y planes
 
@@ -149,7 +150,7 @@ Los enlaces de los grupos no se suben a git (van en el `.gitignore` del proyecto
 
 Al clonar el proyecto en otra máquina, basta lanzar `agent-kit-install.sh`: propone esos grupos marcados e instala esas aplicaciones. Sin terminal (o desde un script) instala directamente lo del config, y sin `agents.config.json` y sin `--grupos` no toca lo enlazado y avisa.
 
-Se rellena sola: al acabar, el instalador guarda los grupos elegidos (en el menú o con `--grupos`) y las aplicaciones que ya tenía el config más las de `--con-factory` / `--con-human-markdown`. Las aplicaciones solo instaladas en la máquina no se añaden, y agent-sandbox (pedido con `--con-agent-sandbox` o traído por la Software Factory) nunca se guarda: si estaba en el config, se avisa y se quita. No hay opción para quitar una aplicación: se quita editando el JSON a mano. Con `--no-config` y sin fichero, no se guarda nada. Si la Software Factory está pedida (config o `--con-factory`) en una máquina que no la admite (Windows o Linux que no es x86_64), se avisa, no se instala y se quita del config. `--solo-global` no lee ni escribe el config.
+Se rellena sola: al acabar, el instalador guarda los grupos elegidos (en el menú o con `--grupos`) y las aplicaciones que ya tenía el config más las de `--con-human-markdown` y `--con-agent-cloud`. Las aplicaciones solo instaladas en la máquina no se añaden, y agent-sandbox (pedido con `--con-agent-sandbox`) nunca se guarda: si estaba en el config, se avisa y se quita. No hay opción para quitar una aplicación: se quita editando el JSON a mano. Con `--no-config` y sin fichero, no se guarda nada. `--solo-global` no lee ni escribe el config.
 
 ## Estructura del repositorio
 
@@ -166,9 +167,10 @@ agent-kit-install.cmd   → lanzador en Windows (cmd y PowerShell)
 lib/agent-kit-install.py → el instalador (Python 3.8+, sin dependencias)
 bin/
 └── tests/test_agent_kit_install.py → tests del instalador (python3 -m unittest discover -s bin/tests)
-software-factory/   → la Software Factory (ver software-factory/README.md)
 human-markdown/     → la app del skill global k-human-markdown y su comando human-markdown.sh (ver human-markdown/README.md)
 agent-sandbox/      → la orden agent-sandbox.sh (ver agent-sandbox/README.md)
+agent-cloud/        → la orden agent-cloud.sh, los scripts de sus jobs y la plantilla para los proyectos (ver agent-cloud/README.md)
+.github/workflows/  → los workflows compartidos de agent-cloud
 agent-progress/     → la app agent-progress y su comando agent-progress.sh, del skill global do-agent-progress (ver agent-progress/README.md)
 github/             → órdenes github-issue.sh y github-kanban.sh, que el instalador deja siempre (ver github/README.md)
 git-manager/        → orden git-manager.sh, el git de las ramas de issue, que el instalador deja siempre (ver git-manager/README.md)

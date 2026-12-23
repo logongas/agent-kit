@@ -1,0 +1,124 @@
+# La entrada de agent-cloud: al poner la etiqueta "agent-cloud" a un issue. La llama el workflow de cada
+# proyecto. Comprueba quién lo pide y, si tiene escritura, llama a agent-cloud-ejecutar.yml, con una cola
+# por rama. Quien lo llama tiene que conceder "contents: write", "issues: write", "pages: write" e
+# "id-token: write".
+name: agent-cloud
+
+on:
+  workflow_call:
+    inputs:
+      ref-kit:
+        description: Rama, etiqueta o commit de agent-kit de la que salen los scripts.
+        type: string
+        default: master
+    # Ninguno es obligatorio: solo hace falta el del agente que se lance.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      OPENCODE_API_KEY:
+        required: false
+
+permissions: {}
+
+jobs:
+  permiso:
+    name: permiso
+    # Con cualquier otro evento o etiqueta no se ejecuta, y entonces tampoco "ejecutar".
+    if: ${{ github.event_name == 'issues' && github.event.label.name == 'agent-cloud' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write # Solo para comentar el motivo de un rechazo.
+    outputs:
+      rama: ${{ steps.peticion.outputs.rama }}
+      agente: ${{ steps.peticion.outputs.agente }}
+      modelo: ${{ steps.peticion.outputs.modelo }}
+    steps:
+      - name: Bajar los scripts de agent-kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: logongas/agent-kit
+          ref: ${{ inputs.ref-kit }}
+          path: kit
+          persist-credentials: false
+
+      # Antes de leer nada de la petición. Tienen que tener escritura quien pone la etiqueta y el autor
+      # del issue. En un re-run, sender sigue siendo el de la primera vez y triggering_actor es quien
+      # relanza: también tiene que tenerla.
+      - name: Comprobar el permiso de quien lo pide
+        id: permiso
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          SENDER: ${{ github.event.sender.login }}
+          AUTOR: ${{ github.event.issue.user.login }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/comprobar-permiso.sh" "$SENDER" "$AUTOR" "$TRIGGERING_ACTOR"
+
+      - name: Leer la petición
+        id: peticion
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FICHERO_PROMPT: ${{ runner.temp }}/prompt.txt
+          FICHERO_MOTIVO: ${{ runner.temp }}/motivo.txt
+          # Solo "true" o "false": el secreto no llega a este job.
+          HAY_CLAVE_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/leer-peticion.sh"
+
+      - name: Dejar el prompt como artefacto
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-cloud-prompt
+          path: ${{ runner.temp }}/prompt.txt
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
+
+      # No usa los scripts de kit/, porque también tiene que comentar si falla el checkout.
+      # El comentario no repite nada del issue: el motivo es fijo o el que deja leer-peticion.sh.
+      - name: Explicar el rechazo en el issue
+        if: ${{ failure() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO_ISSUE: ${{ github.event.issue.number }}
+          RESULTADO_PERMISO: ${{ steps.permiso.outcome }}
+          FICHERO_MOTIVO: ${{ runner.temp }}/motivo.txt
+        run: |
+          if [[ $RESULTADO_PERMISO == failure ]]; then
+            motivo="no se ha podido confirmar que el autor del issue, quien ha puesto la etiqueta y, en un re-run, quien relanza tengan permiso de escritura en el repositorio."
+          elif [[ -s $FICHERO_MOTIVO ]]; then
+            motivo=$(<"$FICHERO_MOTIVO")
+          else
+            motivo="ha fallado la preparación de la petición."
+          fi
+          printf 'agent-cloud no se ha ejecutado: %s\n\n[Ver la ejecución](%s/%s/actions/runs/%s)\n' \
+            "$motivo" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" |
+            gh issue comment "$NUMERO_ISSUE" --repo "$GITHUB_REPOSITORY" --body-file -
+
+  # Sin "if:" propio: solo corre si "permiso" ha acabado bien.
+  ejecutar:
+    name: ejecutar
+    needs: permiso
+    # La cola cubre todo el workflow llamado: dos ejecuciones sobre la misma rama no se pisan.
+    concurrency:
+      group: agent-cloud-${{ needs.permiso.outputs.rama }}
+      queue: max
+    # La suma de lo que piden los jobs de agent-cloud-ejecutar.yml.
+    permissions:
+      contents: write
+      issues: write # Para el comentario del progreso, el del resultado y cerrar el issue.
+      pages: write # Para publicar en GitHub Pages.
+      id-token: write # Lo exige la publicación en Pages.
+    uses: ./.github/workflows/agent-cloud-ejecutar.yml
+    with:
+      rama: ${{ needs.permiso.outputs.rama }}
+      agente: ${{ needs.permiso.outputs.agente }}
+      modelo: ${{ needs.permiso.outputs.modelo }}
+      # format() lo pasa como texto.
+      numero-issue: ${{ format('{0}', github.event.issue.number) }}
+      ref-kit: ${{ inputs.ref-kit }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}

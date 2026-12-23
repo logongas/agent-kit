@@ -24,15 +24,16 @@
 # Siempre, también con --solo-global y sin pedirlo, deja además los comandos agent-progress.sh
 # (ver instalar_agent_progress()), github-issue.sh y github-kanban.sh (ver instalar_github()) y
 # git-manager.sh (ver instalar_git_manager()), y just, que usa el skill k-just (ver instalar_just()).
-# Además, solo si se piden con --con-factory / --con-human-markdown / --con-agent-sandbox, si
-# las lleva el proyecto en "logongas/agent-kit".aplicaciones de su agents.config.json, o si ya
-# están instaladas (su lanzador de ~/.local/bin apunta al kit): baja el Engine de la
-# Software Factory (la última release de GitHub, si no la tiene ya) y enlaza su lanzador
-# en ~/.local/bin (ver instalar_software_factory()); deja human-markdown, cuya app
+# Además, solo si se piden con --con-human-markdown / --con-agent-sandbox, si las lleva el
+# proyecto en "logongas/agent-kit".aplicaciones de su agents.config.json, o si ya están
+# instaladas (su lanzador de ~/.local/bin apunta al kit): deja human-markdown, cuya app
 # compilada está en el kit (ver instalar_human_markdown()); y enlaza agent-sandbox.sh, que
 # solo es de Linux x86-64 y nunca se guarda en el config porque es de la máquina (ver
-# instalar_agent_sandbox()). agent-sandbox se instala también siempre que se pida la Software
-# Factory o ya esté instalada, porque ella lo usa.
+# instalar_agent_sandbox()). Lo mismo con --con-agent-cloud (o el config): enlaza agent-cloud.sh
+# y, en el proyecto, copia los ficheros de agent-cloud/plantilla/ que falten y crea la etiqueta
+# (ver instalar_agent_cloud() e instalar_agent_cloud_en_proyecto()).
+# También siempre limpia lo que dejó la Software Factory, que ya no existe (ver
+# limpiar_software_factory()).
 #
 # Solo toca enlaces que apuntan al kit: una carpeta o fichero real o un enlace
 # a otro sitio con el mismo nombre se respeta y se avisa.
@@ -40,7 +41,7 @@
 # En Windows (es_windows()) hace lo mismo con enlaces simbólicos de verdad, así que exige el
 # Modo de desarrollador y core.symlinks=true en el kit (ver comprobar_windows()); sus comandos
 # van en %USERPROFILE%\.local\bin como .cmd (más el enlace para Git Bash) y esa carpeta se añade
-# al PATH del usuario en el registro. La Software Factory y agent-sandbox no están soportadas.
+# al PATH del usuario en el registro. agent-sandbox no está soportado.
 #
 # Solo biblioteca estándar, Python 3.8 o posterior.
 
@@ -62,7 +63,6 @@ import platform
 import re
 import shutil
 import subprocess
-import tarfile
 import tempfile
 import urllib.request
 from pathlib import Path
@@ -71,10 +71,11 @@ KIT = Path(__file__).resolve().parents[1]  # <kit>/lib/agent-kit-install.py
 TIPOS = ("skills", "agents")  # carpeta del kit = carpeta dentro de .claude
 MARCA_INI = "# >>> agent-kit (lo gestiona agent-kit-install.sh, no editar) >>>"
 MARCA_FIN = "# <<< agent-kit <<<"
-RELEASES = "https://github.com/logongas/agent-kit/releases"
 CLAVE_CONFIG = "logongas/agent-kit"  # clave de agents.config.json con los grupos y aplicaciones del proyecto
-APLICACIONES = ("software-factory", "human-markdown", "agent-sandbox")  # nombres de las aplicaciones, también en el config (agent-sandbox nunca se guarda)
+APLICACIONES = ("human-markdown", "agent-sandbox", "agent-cloud")  # nombres de las aplicaciones, también en el config (agent-sandbox nunca se guarda)
 LANZADOR_AGENT_SANDBOX = "agent-sandbox.sh"  # nombre de su comando en ~/.local/bin
+LANZADOR_AGENT_CLOUD = "agent-cloud.sh"  # nombre de su comando en ~/.local/bin
+ETIQUETA_AGENT_CLOUD = "agent-cloud"  # la etiqueta de GitHub que lanza su workflow
 LANZADOR_HUMAN_MARKDOWN = "human-markdown.sh"  # nombre de su comando en ~/.local/bin
 LANZADORES_ANTIGUOS_HUMAN_MARKDOWN = ("human-markdown",)  # los nombres que tuvo antes
 
@@ -487,108 +488,75 @@ def quitar_enlace_antiguo(nombre, nuevo):
         info("  - %s (ahora %s)" % (nombre, nuevo))
 
 
-# ---------- Software Factory ----------
+# ---------- Software Factory (ya no existe: solo se limpia lo que dejó) ----------
+
+IMAGEN_DOCKER_FACTORY = "software-factory-java-angular"
+SERVICIOS_FACTORY = ("software-factory@.service", "sbx-daemon.service")
 
 
-def ultima_version():
-    """La última versión publicada (vX.Y.Z), sacada de la redirección de releases/latest;
-    cadena vacía si no hay red o falla algo."""
-    try:
-        req = urllib.request.Request(RELEASES + "/latest", method="HEAD")
-        with urllib.request.urlopen(req, timeout=30) as r:
-            url = r.geturl()
-    except Exception:
-        return ""
-    v = url.rstrip("/").rsplit("/", 1)[-1]
-    return v if re.match(r"v[0-9]", v) else ""
+def config_usuario():
+    """Carpeta de configuración del usuario (XDG_CONFIG_HOME o ~/.config)."""
+    return Path(os.environ.get("XDG_CONFIG_HOME") or str(home() / ".config"))
 
 
-def descargar_engine(version, destino):
-    """Baja el tar.gz de la release y deja el fichero «software-factory» del Engine en destino.
-    Lanza una excepción si falla."""
-    url = "%s/download/%s/software-factory_linux_amd64.tar.gz" % (RELEASES, version)
-    with urllib.request.urlopen(url, timeout=120) as r:
-        with tarfile.open(fileobj=r, mode="r|gz") as tar:
-            for m in tar:
-                if m.isfile() and m.name in ("software-factory", "./software-factory"):
-                    with open(str(destino), "wb") as f:
-                        shutil.copyfileobj(tar.extractfile(m), f)
-                    return
-    raise RuntimeError("el tar.gz no trae software-factory")
+def limpiar_software_factory():
+    """Siempre: la Software Factory ya no está en el kit, así que quita lo seguro que dejó en el
+    ordenador y avisa del resto (con la orden para quitarlo, porque puede ser del usuario):
+      - quita ~/.local/bin/software-factory si es un enlace al kit (aunque esté roto), y el
+        engine y el engine.version de ~/.local/share/software-factory;
+      - avisa de las configuraciones ~/.config/software-factory/*.json (llevan un token), de
+        ~/.local/share/software-factory/factorias, de los servicios de systemd del usuario y de la
+        imagen de Docker.
+    Sin nada que limpiar no dice nada, y no lanza docker si no existe."""
+    comando = home() / ".local" / "bin" / "software-factory"
+    if comando.is_symlink() and en_kit(comando):
+        comando.unlink()
+        info("  - %s (la Software Factory ya no existe)" % comando)
 
-
-AVISO_FACTORY_NO_ADMITIDA = "Software Factory: solo hay Engine para Linux x86-64: no se instala"
-AVISO_FACTORY_EN_WINDOWS = "Software Factory: no está soportada en Windows: no se instala"
-
-
-def aviso_factory_no_admitida():
-    return AVISO_FACTORY_EN_WINDOWS if es_windows() else AVISO_FACTORY_NO_ADMITIDA
-
-
-def factory_admitida():
-    """¿Esta máquina admite la Software Factory? Solo hay Engine para Linux x86-64 (no Windows)."""
-    return not es_windows() and platform.system() == "Linux" and platform.machine() == "x86_64"
-
-
-def instalar_software_factory():
-    """Deja instalada la Software Factory:
-      - el Engine (binario) de la última release de GitHub, en ~/.local/share/software-factory/engine,
-        solo si no es ya la versión instalada (se mira con una petición, sin bajar nada);
-      - su lanzador (software-factory/bin/software-factory del kit) enlazado en ~/.local/bin.
-    Si no hay red o falla algo, avisa y sigue. Lo que necesita para sus sandboxes lo avisa
-    instalar_agent_sandbox(), que se lanza siempre con ella (ver resolver_aplicaciones())."""
     datos = datos_usuario() / "software-factory"
-    lanzador = KIT / "software-factory" / "bin" / "software-factory"
-    engine = datos / "engine"
-    version_f = datos / "engine.version"
+    for nombre in ("engine", "engine.version"):
+        f = datos / nombre
+        if f.is_file() or f.is_symlink():
+            try:
+                f.unlink()
+                info("  - %s (la Software Factory ya no existe)" % f)
+            except OSError as e:
+                aviso("  no se pudo borrar %s (%s): bórralo a mano" % (f, e))
+    try:
+        datos.rmdir()  # solo si ha quedado vacía
+    except OSError:
+        pass
 
-    if not factory_admitida():
-        aviso(aviso_factory_no_admitida())
-        return
-    info("Software Factory")
-
-    # El Engine
-    ultima = ultima_version()
-    instalada = ""
-    if version_f.is_file():
-        instalada = version_f.read_text(encoding="utf-8").strip()
-    engine_ok = engine.is_file() and os.access(str(engine), os.X_OK)
-    if not ultima:
-        if engine_ok:
-            aviso("  no se pudo mirar la última versión del Engine (sin red): sigue la %s" % instalada)
-        else:
-            aviso("  no se pudo bajar el Engine (sin red). Vuelve a lanzar agent-kit-install.sh --solo-global")
-    elif not engine_ok or instalada != ultima:
-        tmp = Path(tempfile.mkdtemp())
+    factorias = datos / "factorias"
+    if factorias.is_dir():
+        aviso("  La Software Factory ya no existe y sigue %s: bórralo con `rm -rf %s`" % (factorias, factorias))
+    configs = config_usuario() / "software-factory"
+    if configs.is_dir() and any(configs.glob("*.json")):
+        aviso(
+            "  La Software Factory ya no existe y sus configuraciones (llevan un token de GitHub) siguen en %s: "
+            "bórralas con `rm -rf %s`" % (configs, configs)
+        )
+    unidades = config_usuario() / "systemd" / "user"
+    for servicio in SERVICIOS_FACTORY:
+        if os.path.lexists(str(unidades / servicio)):
+            aviso(
+                "  La Software Factory ya no existe y sigue el servicio %s: quítalo con "
+                "`systemctl --user disable --now %s && rm %s`" % (servicio, servicio, unidades / servicio)
+            )
+    if shutil.which("docker"):
+        # La imagen se etiquetaba con un hash, nunca con latest: hay que listar sus etiquetas.
         try:
-            descargar_engine(ultima, tmp / "software-factory")
-            datos.mkdir(parents=True, exist_ok=True)
-            nuevo = datos / ".engine.nuevo"
-            shutil.copyfile(str(tmp / "software-factory"), str(nuevo))
-            hacer_ejecutable(nuevo)
-            os.replace(str(nuevo), str(engine))  # rename: vale aunque el Engine esté en marcha
-            escribir_texto(version_f, ultima + "\n")
-            info("  + Engine %s en %s" % (ultima, engine))
-        except Exception:
-            aviso("  no se pudo bajar el Engine %s de %s" % (ultima, RELEASES))
-        finally:
-            shutil.rmtree(str(tmp), ignore_errors=True)
-    else:
-        info("  Engine %s (ya es la última)" % instalada)
-
-    # El lanzador
-    enlazar_lanzador("software-factory", lanzador, " (¿el binario de una instalación antigua?)")
-
-    # Lo que tiene que tener el ordenador (solo avisa)
-    if shutil.which("git"):
-        _, salida = ejecutar(["git", "--version"])
-        m = re.search(r"(\d+)\.(\d+)", salida or "")
-        if m and (int(m.group(1)), int(m.group(2))) < (2, 38):
-            aviso("  git %s.%s: hace falta la 2.38 o posterior" % (m.group(1), m.group(2)))
-    if hasattr(os, "getuid") and os.getuid() == 0:
-        aviso("  eres root: la Software Factory tiene que usarla un usuario normal")
-    if not (os.path.isdir("/run/lock") and os.access("/run/lock", os.W_OK)):
-        aviso("  /run/lock no es escribible por tu usuario")
+            codigo, salida = ejecutar(
+                ["docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}", IMAGEN_DOCKER_FACTORY],
+                timeout=30,
+            )
+        except subprocess.SubprocessError:
+            codigo, salida = None, ""
+        if codigo == 0 and salida.split():
+            aviso(
+                "  La Software Factory ya no existe y sigue su imagen de Docker: quítala con "
+                "`docker image rm %s`" % " ".join(salida.split())
+            )
 
 
 # ---------- agent-sandbox ----------
@@ -638,6 +606,97 @@ def instalar_agent_sandbox():
     if not python_310_disponible():
         aviso("  agent-sandbox necesita python 3.10 o posterior (se ha probado python3 y python)")
     info("  lanza «%s setup» para comprobar la máquina y preparar la plantilla" % LANZADOR_AGENT_SANDBOX)
+
+
+# ---------- agent-cloud ----------
+
+
+def instalar_agent_cloud():
+    """La parte de la máquina de agent-cloud: su comando (agent-cloud/agent-cloud.sh del kit)
+    enlazado en ~/.local/bin (en Windows solo el enlace, para Git Bash)."""
+    info("agent-cloud")
+    enlazar_lanzador(LANZADOR_AGENT_CLOUD, KIT / "agent-cloud" / LANZADOR_AGENT_CLOUD, "")
+
+
+def es_de_gitlab(proj):
+    """¿Es un proyecto de GitLab? Lo dice "repositorio" de agents.config.json y, si no, la URL de
+    origin (sin origin no se sabe: no)."""
+    try:
+        repositorio = _cargar_config(proj / "agents.config.json").get("repositorio")
+    except ConfigInvalido:
+        repositorio = None
+    if repositorio in ("github", "gitlab"):
+        return repositorio == "gitlab"
+    codigo, origen = git(proj, "remote", "get-url", "origin")
+    return codigo == 0 and "github" not in origen
+
+
+def copiar_plantilla_agent_cloud(raiz):
+    """Copia en la raíz del repositorio los ficheros de agent-cloud/plantilla/ que falten, con sus
+    mismas rutas. Nunca pisa nada. Son del proyecto (se commitean): no van al .gitignore."""
+    plantilla = KIT / "agent-cloud" / "plantilla"
+    for origen in sorted(plantilla.rglob("*")):
+        if not origen.is_file():
+            continue
+        rel = origen.relative_to(plantilla)
+        destino = raiz / rel
+        if os.path.lexists(str(destino)):
+            continue
+        try:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(str(origen), str(destino))
+        except OSError as e:
+            aviso("  no se pudo copiar %s (%s): cópialo a mano desde %s" % (rel.as_posix(), e, origen))
+            continue
+        info("  + %s" % rel.as_posix())
+
+
+def crear_etiqueta_agent_cloud(raiz):
+    """Crea con gh la etiqueta agent-cloud en el repositorio de origin, si no existe. Sin gh, sin
+    sesión o si falla por otra cosa, avisa y sigue."""
+    orden = "gh label create %s" % ETIQUETA_AGENT_CLOUD
+    gh = shutil.which("gh")
+    if not gh:
+        aviso("  falta gh (https://cli.github.com): instálalo, lanza `gh auth login` y `%s`" % orden)
+        return
+    # El repositorio de origin, como agent-cloud.sh (en un fork gh podría elegir el upstream)
+    _, origen = git(raiz, "remote", "get-url", "origin")
+    repo = ["--repo", origen.strip()] if "github.com" in origen else []
+
+    def lanzar(*args):
+        try:
+            return ejecutar([gh, "label"] + list(args) + repo, cwd=str(raiz), stdin=subprocess.DEVNULL, timeout=60)
+        except subprocess.SubprocessError:
+            return None, ""
+
+    codigo, salida = lanzar("list", "--search", ETIQUETA_AGENT_CLOUD, "--json", "name", "--jq", ".[].name")
+    if codigo == 0:
+        if ETIQUETA_AGENT_CLOUD in salida.split():
+            return
+        codigo, _ = lanzar("create", ETIQUETA_AGENT_CLOUD, "--description", "Lanza un agente en GitHub Actions")
+    if codigo != 0:
+        aviso("  no se pudo crear la etiqueta (¿sin sesión? `gh auth login`): créala con `%s`" % orden)
+        return
+    info("  + etiqueta %s creada en GitHub" % ETIQUETA_AGENT_CLOUD)
+
+
+def instalar_agent_cloud_en_proyecto(proj):
+    """La parte del proyecto de agent-cloud: los ficheros de la plantilla, la etiqueta y lo que
+    queda por hacer a mano."""
+    codigo, top = git(proj, "rev-parse", "--show-toplevel")
+    raiz = Path(top.strip()) if codigo == 0 and top.strip() else proj  # .github va en la raíz
+    info("agent-cloud en %s" % raiz)
+    copiar_plantilla_agent_cloud(raiz)
+    crear_etiqueta_agent_cloud(raiz)
+    info(
+        "  Para que funcione, lo que falte:\n"
+        "    - Los secretos del agente que uses: con Claude, `claude setup-token` y "
+        "`gh secret set CLAUDE_CODE_OAUTH_TOKEN`; con OpenCode, `gh secret set OPENCODE_API_KEY`\n"
+        "    - GitHub Pages con origen «GitHub Actions» (Settings → Pages)\n"
+        "    - Un justfile con build, test-offline-fast, start, info, test-online-slow y stop\n"
+        "    - Adaptar .github/actions/agent-cloud-preparar/action.yml (comentarios ADAPTAR)\n"
+        "    - Commitear los ficheros y subirlos a la rama por defecto"
+    )
 
 
 # ---------- human-markdown ----------
@@ -715,37 +774,34 @@ def instalar_human_markdown():
 def resolver_aplicaciones(args, de_config):
     """Qué aplicaciones se instalan y cuáles se guardan en agents.config.json.
     Devuelve (a_instalar, a_guardar):
-      - a_guardar: las del config más las de --con-*, sin las desconocidas (se avisa), sin la
-        Software Factory si la máquina no la admite (se avisa) y sin agent-sandbox, que es de la
-        máquina y nunca se guarda (si venía en el config se avisa y se quita);
-      - a_instalar: a_guardar más agent-sandbox si se pide (--con-agent-sandbox o el config) o lo
-        necesita la Software Factory (--con-factory, el config o ya instalada) y la máquina lo
-        admite, más las que ya están instaladas en la máquina (su lanzador de ~/.local/bin apunta
-        al kit), que se siguen actualizando pero no se guardan."""
+      - a_guardar: las del config más las de --con-*, sin las desconocidas (se avisa; la
+        Software Factory, que ya no existe, se quita avisando de ello) y sin agent-sandbox, que es de
+        la máquina y nunca se guarda (si venía en el config se avisa y se quita);
+      - a_instalar: a_guardar más agent-sandbox si se pide (--con-agent-sandbox o el config) y la
+        máquina lo admite, más las que ya están instaladas en la máquina (su lanzador de
+        ~/.local/bin apunta al kit), que se siguen actualizando pero no se guardan."""
     pedidas = []
     for n in de_config:
-        if n not in APLICACIONES:
+        if n == "software-factory":
+            aviso('La aplicación "software-factory" de agents.config.json ya no existe: se quita')
+        elif n not in APLICACIONES:
             aviso(
                 'La aplicación "%s" de agents.config.json no existe (hay: %s): se quita'
                 % (n, " ".join(APLICACIONES))
             )
         elif n not in pedidas:
             pedidas.append(n)
-    for n, pedida in (("software-factory", args.con_factory), ("human-markdown", args.con_human_markdown)):
-        if pedida and n not in pedidas:
-            pedidas.append(n)
+    if args.con_human_markdown and "human-markdown" not in pedidas:
+        pedidas.append("human-markdown")
+    if args.con_agent_cloud and "agent-cloud" not in pedidas:
+        pedidas.append("agent-cloud")
     descartadas = []
-    if "software-factory" in pedidas and not factory_admitida():
-        aviso(aviso_factory_no_admitida() + (" y se quita de agents.config.json" if "software-factory" in de_config else ""))
-        pedidas.remove("software-factory")
-        descartadas.append("software-factory")
-    # agent-sandbox: se instala si se pide (él o la Software Factory), pero no se guarda en el config
+    # agent-sandbox: se instala si se pide, pero no se guarda en el config
     sandbox_en_config = "agent-sandbox" in pedidas
     if sandbox_en_config:
         pedidas.remove("agent-sandbox")
     a_instalar = list(pedidas)
-    pide_factory = args.con_factory or "software-factory" in de_config
-    if args.con_agent_sandbox or sandbox_en_config or pide_factory:
+    if args.con_agent_sandbox or sandbox_en_config:
         if not agent_sandbox_admitida():
             aviso(aviso_agent_sandbox_no_admitida() + (" y se quita de agents.config.json" if sandbox_en_config else ""))
             descartadas.append("agent-sandbox")
@@ -757,25 +813,24 @@ def resolver_aplicaciones(args, de_config):
         if n in a_instalar or n in descartadas:
             continue
         if n == "agent-sandbox":
-            if agent_sandbox_admitida() and (
-                app_instalada(LANZADOR_AGENT_SANDBOX) or app_instalada("software-factory")
-            ):
+            if agent_sandbox_admitida() and app_instalada(LANZADOR_AGENT_SANDBOX):
+                a_instalar.append(n)
+        elif n == "agent-cloud":
+            if app_instalada(LANZADOR_AGENT_CLOUD):
                 a_instalar.append(n)
         elif n == "human-markdown":
             if app_instalada(LANZADOR_HUMAN_MARKDOWN, LANZADORES_ANTIGUOS_HUMAN_MARKDOWN):
                 a_instalar.append(n)
-        elif app_instalada(n):
-            a_instalar.append(n)
     return a_instalar, pedidas
 
 
 def instalar_aplicaciones(a_instalar):
-    if "software-factory" in a_instalar:
-        instalar_software_factory()
     if "human-markdown" in a_instalar:
         instalar_human_markdown()
     if "agent-sandbox" in a_instalar:
         instalar_agent_sandbox()
+    if "agent-cloud" in a_instalar:
+        instalar_agent_cloud()
 
 
 # ---------- Windows ----------
@@ -1600,6 +1655,20 @@ def instalar_proyecto(proj, args, grupos_config, aplicaciones):
 
     actualizar_exclude(proj)
 
+    # agent-cloud va aquí y no en instalar_aplicaciones(): necesita el proyecto y su config
+    if "agent-cloud" in aplicaciones:
+        if es_de_gitlab(proj):
+            aviso(
+                "agent-cloud solo funciona con GitHub y el proyecto es de GitLab: no se instala"
+                + (" y se quita de agents.config.json" if "agent-cloud" in leer_config_kit(config_json)[1] else "")
+            )
+            aplicaciones = [a for a in aplicaciones if a != "agent-cloud"]
+            if app_instalada(LANZADOR_AGENT_CLOUD):
+                instalar_agent_cloud()  # el comando de la máquina se sigue actualizando
+        else:
+            instalar_agent_cloud()
+            instalar_agent_cloud_en_proyecto(proj)
+
     if hay_config:
         if elegidos is not None and guardar_config_kit(config_json, elegidos, aplicaciones):
             info('  ~ agents.config.json: grupos y aplicaciones guardados en "%s" (commitéalo)' % CLAVE_CONFIG)
@@ -1645,12 +1714,6 @@ def crear_parser():
         help="Solo actualizar ~/.claude/skills y ~/.claude/agents (y las aplicaciones que se pidan o ya estén instaladas)",
     )
     p.add_argument(
-        "--con-factory",
-        action="store_true",
-        help="Instalar la Software Factory (el Engine y su comando) y agent-sandbox, que ella usa. Una vez "
-        "instalada se sigue actualizando sola",
-    )
-    p.add_argument(
         "--con-human-markdown",
         action="store_true",
         help="Instalar human-markdown (su comando y el hook del kit). Una vez instalado se sigue actualizando solo",
@@ -1660,6 +1723,12 @@ def crear_parser():
         action="store_true",
         help="Instalar agent-sandbox (su comando agent-sandbox.sh; solo Linux x86-64). Una vez instalado se sigue "
         "actualizando solo. Es de la máquina: no se guarda en agents.config.json",
+    )
+    p.add_argument(
+        "--con-agent-cloud",
+        action="store_true",
+        help="Instalar agent-cloud (su comando agent-cloud.sh y, en un proyecto de GitHub, los ficheros que le "
+        "falten y la etiqueta). Una vez instalado el comando se sigue actualizando solo",
     )
     return p
 
@@ -1707,6 +1776,7 @@ def ejecutar_instalacion(args):
     instalar_github()
     instalar_git_manager()
     instalar_just()
+    limpiar_software_factory()
 
     # Sin proyecto (--solo-global, $HOME, el kit) no se lee ni se escribe ningún config: solo
     # cuentan --con-* y las aplicaciones ya instaladas.
@@ -1728,7 +1798,8 @@ def ejecutar_instalacion(args):
     # ConfigInvalido para todo antes de tocar nada del proyecto.
     grupos_config, aplicaciones_config = leer_config_kit(proj / "agents.config.json")
     a_instalar, a_guardar = resolver_aplicaciones(args, aplicaciones_config)
-    instalar_aplicaciones(a_instalar)
+    # agent-cloud, si el proyecto lo lleva, lo instala instalar_proyecto()
+    instalar_aplicaciones([a for a in a_instalar if a != "agent-cloud" or a not in a_guardar])
     return instalar_proyecto(proj, args, grupos_config, a_guardar)
 
 

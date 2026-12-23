@@ -77,6 +77,13 @@ SCRIPT_MARCA = (
 )
 
 
+PLANTILLA_AGENT_CLOUD = (
+    ".github/ISSUE_TEMPLATE/agent-cloud.yml",
+    ".github/actions/agent-cloud-preparar/action.yml",
+    ".github/workflows/agent-cloud.yml",
+)
+
+
 @unittest.skipIf(os.name == "nt", "los tests usan enlaces simbólicos y rutas de unix")
 class Base(unittest.TestCase):
     def setUp(self):
@@ -87,11 +94,21 @@ class Base(unittest.TestCase):
         self.home.mkdir()
         self.xdg = self.base / "xdg"
         self.xdg.mkdir()
+        self.xdg_config = self.base / "xdg-config"
+        self.xdg_config.mkdir()
         self.proj = self.base / "proyecto"
         self.proj.mkdir()
         subprocess.run(["git", "init", "-q"], cwd=str(self.proj), check=True)
         self.kit = self.crear_kit(self.base / "kit")
         self.marca = self.base / "marca-requisitos.txt"
+        # Un docker sin imágenes delante del PATH: el instalador las mira, y no debe ver las reales.
+        self.sin_docker = self.base / "sin-docker"
+        escribir(self.sin_docker / "docker", "#!/bin/sh\nexit 0\n", True)
+        # Y un gh sin sesión: ningún test debe llegar a GitHub con el gh real.
+        escribir(self.sin_docker / "gh", "#!/bin/sh\nexit 1\n", True)
+
+    def path_de_prueba(self):
+        return str(self.sin_docker) + os.pathsep + os.environ.get("PATH", "")
 
     # Kit falso
 
@@ -107,8 +124,10 @@ class Base(unittest.TestCase):
         escribir(kit / "agents" / "java" / "a-java.md", "# agente\n")
         escribir(kit / "human-markdown" / "human-markdown.sh", "#!/bin/sh\n", True)
         escribir(kit / "human-markdown" / "lib" / "pre-commit", "#!/bin/sh\n", True)
-        escribir(kit / "software-factory" / "bin" / "software-factory", "#!/bin/sh\n", True)
         escribir(kit / "agent-sandbox" / "agent-sandbox.sh", "#!/bin/sh\n", True)
+        escribir(kit / "agent-cloud" / "agent-cloud.sh", "#!/bin/sh\n", True)
+        for ruta in PLANTILLA_AGENT_CLOUD:
+            escribir(kit / "agent-cloud" / "plantilla" / ruta, "# plantilla %s\n" % ruta)
         subprocess.run(["git", "init", "-q"], cwd=str(kit), check=True)
         return kit
 
@@ -121,7 +140,9 @@ class Base(unittest.TestCase):
                 del env[k]
         env["HOME"] = str(self.home)
         env["XDG_DATA_HOME"] = str(self.xdg)
+        env["XDG_CONFIG_HOME"] = str(self.xdg_config)
         env["MARCA_REQ"] = str(self.marca)
+        env["PATH"] = self.path_de_prueba()
         env.update(extra)
         return env
 
@@ -149,13 +170,19 @@ class Base(unittest.TestCase):
         return mod
 
     def en_proceso(self, argv, entradas=(), tty=True, cwd=None, mod=None, **parches):
-        """Lanza main() importado, en la carpeta cwd (por defecto, el proyecto), con HOME y
-        XDG_DATA_HOME temporales y las respuestas dadas como entrada de terminal.
+        """Lanza main() importado, en la carpeta cwd (por defecto, el proyecto), con HOME,
+        XDG_DATA_HOME y XDG_CONFIG_HOME temporales y las respuestas dadas como entrada de terminal.
         Devuelve (código, salida, avisos)."""
         mod = mod or self.cargar()
         out, err = io.StringIO(), io.StringIO()
         antes = os.getcwd()
-        entorno = {"HOME": str(self.home), "XDG_DATA_HOME": str(self.xdg), "MARCA_REQ": str(self.marca)}
+        entorno = {
+            "HOME": str(self.home),
+            "XDG_DATA_HOME": str(self.xdg),
+            "XDG_CONFIG_HOME": str(self.xdg_config),
+            "MARCA_REQ": str(self.marca),
+            "PATH": self.path_de_prueba(),
+        }
         with contextlib.ExitStack() as pila:
             pila.enter_context(mock.patch.dict(os.environ, entorno))
             pila.enter_context(mock.patch("builtins.input", side_effect=list(entradas)))
@@ -702,13 +729,12 @@ class AplicacionesTest(Base):
         r = self.lanzar("--solo-global")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNoExiste(self.bin / "human-markdown.sh")
-        self.assertNoExiste(self.bin / "software-factory")
         self.assertNoExiste(self.bin / "agent-sandbox.sh")
         self.assertNoExiste(self.hook)
-        self.assertNoExiste(self.xdg / "software-factory")
         self.assertNotIn("human-markdown", r.stdout)
         self.assertNotIn("agent-sandbox", r.stdout)
-        self.assertNotIn("Software Factory", r.stdout)
+        self.assertNotIn("Software Factory", r.stdout)  # sin nada que limpiar, no dice nada
+        self.assertNotIn("Software Factory", r.stderr)
 
     def test_con_human_markdown_enlaza_el_lanzador_y_pone_el_hook(self):
         r = self.lanzar("--solo-global", "--con-human-markdown")
@@ -716,8 +742,6 @@ class AplicacionesTest(Base):
         self.assertEnlace(self.bin / "human-markdown.sh", self.kit / "human-markdown" / "human-markdown.sh")
         self.assertTrue(es_ejecutable(self.hook))
         self.assertIn("human-markdown/lib/pre-commit", self.hook.read_text())
-        self.assertNoExiste(self.bin / "software-factory")
-        self.assertNoExiste(self.xdg / "software-factory")
 
     def test_con_human_markdown_no_pisa_un_hook_existente(self):
         escribir(self.hook, "#!/bin/sh\necho mio\n", True)
@@ -835,7 +859,6 @@ class AplicacionesTest(Base):
         self.assertIn("falta Docker", err)
         self.assertIn("python 3.10", err)
         self.assertNoExiste(self.bin / "human-markdown.sh")
-        self.assertNoExiste(self.bin / "software-factory")
         self.assertNoExiste(self.hook)
 
     def test_agent_sandbox_ya_instalado_se_actualiza_sin_con(self):
@@ -886,99 +909,173 @@ class AplicacionesTest(Base):
         r = self.lanzar("--help")
         self.assertIn("--con-agent-sandbox", r.stdout)
 
-    # Software Factory: en el mismo proceso, con la red parcheada
+    def test_con_factory_ya_no_existe(self):
+        r = self.lanzar("--solo-global", "--con-factory")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Opción desconocida", r.stderr)
+        self.assertNotIn("--con-factory", self.lanzar("--help").stdout)
 
-    def factory(self, argv, ultima, descarga=None, **kw):
-        """Lanza main() con --con-factory (o lo que diga argv) y la red sustituida."""
-        mod = self.cargar() if "mod" not in kw else kw.pop("mod")
-        descarga = descarga or mock.Mock(side_effect=lambda v, destino: Path(destino).write_text("engine " + v))
-        with mock.patch.object(mod.platform, "system", return_value="Linux"), mock.patch.object(
-            mod.platform, "machine", return_value="x86_64"
-        ), mock.patch.object(mod.shutil, "which", return_value=None):
-            r = self.en_proceso(argv, tty=False, mod=mod, ultima_version={"return_value": ultima}, descargar_engine={"new": descarga})
-        return r, descarga
-
-    def test_factory_baja_el_engine_y_enlaza_el_lanzador(self):
-        (codigo, out, err), descarga = self.factory(["--solo-global", "--con-factory"], "v1.2.3")
-        self.assertEqual(codigo, 0, err)
-        engine = self.xdg / "software-factory" / "engine"
-        self.assertEqual(engine.read_text(), "engine v1.2.3")
-        self.assertTrue(es_ejecutable(engine))
-        self.assertEqual((self.xdg / "software-factory" / "engine.version").read_text(), "v1.2.3\n")
-        self.assertEnlace(self.bin / "software-factory", self.kit / "software-factory" / "bin" / "software-factory")
-        descarga.assert_called_once()
-        self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "agent-sandbox.sh")
-        self.assertIn("agent-sandbox.sh setup", out)
-        # Los requisitos de sbx los avisa solo agent-sandbox (el PATH está vacío)
-        self.assertEqual(err.count("falta sbx"), 1, err)
-        self.assertEqual(err.count("falta Docker"), 1, err)
-        self.assertNoExiste(self.bin / "human-markdown.sh")
-        self.assertNoExiste(self.hook)
-
-    def test_factory_ya_instalada_instala_agent_sandbox_sin_con(self):
+    def test_agent_sandbox_solo_se_instala_con_su_opcion_o_si_ya_esta_instalado(self):
+        # Una Software Factory que quedó instalada ya no arrastra agent-sandbox
         self.bin.mkdir(parents=True)
         os.symlink(str(self.kit / "software-factory" / "bin" / "software-factory"), str(self.bin / "software-factory"))
-        (codigo, out, err), _ = self.factory(["--solo-global"], "v1.0.0")
+        codigo, out, err = self.en_maquina(["--solo-global"])
         self.assertEqual(codigo, 0, err)
+        self.assertNoExiste(self.bin / "agent-sandbox.sh")
+        self.assertNotIn("agent-sandbox", out)
+        # Con --con-agent-sandbox sí, y entonces se sigue actualizando sin la opción
+        self.en_maquina(["--solo-global", "--con-agent-sandbox"])
         self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "agent-sandbox.sh")
-        self.assertIn("agent-sandbox.sh setup", out)
 
-    def test_factory_ya_instalada_se_actualiza_sola_y_solo_baja_si_hay_nueva(self):
+    def test_las_funciones_de_red_no_se_llaman_sin_la_fabrica(self):
         mod = self.cargar()
-        self.factory(["--solo-global", "--con-factory"], "v1.0.0", mod=mod)
-        # Sin --con-factory, pero ya instalada: mira la versión y, si es la misma, no baja nada
-        (codigo, out, err), descarga = self.factory(["--solo-global"], "v1.0.0", mod=mod)
-        self.assertEqual(codigo, 0, err)
-        descarga.assert_not_called()
-        self.assertIn("ya es la última", out)
-        # Con una nueva, la baja
-        (codigo, out, err), descarga = self.factory(["--solo-global"], "v1.1.0", mod=mod)
-        descarga.assert_called_once()
-        self.assertEqual((self.xdg / "software-factory" / "engine").read_text(), "engine v1.1.0")
-        self.assertEqual((self.xdg / "software-factory" / "engine.version").read_text(), "v1.1.0\n")
+        self.assertFalse(hasattr(mod, "ultima_version"))
+        self.assertFalse(hasattr(mod, "descargar_engine"))
+        self.assertFalse(hasattr(mod, "instalar_software_factory"))
+        self.assertNotIn("software-factory", mod.APLICACIONES)
 
-    def test_factory_sin_red_avisa_y_sigue(self):
-        (codigo, out, err), descarga = self.factory(["--solo-global", "--con-factory"], "")
-        self.assertEqual(codigo, 0, err)
-        descarga.assert_not_called()
-        self.assertIn("no se pudo bajar el Engine (sin red)", err)
-        self.assertNoExiste(self.xdg / "software-factory" / "engine")
-        self.assertEnlace(self.bin / "software-factory", self.kit / "software-factory" / "bin" / "software-factory")
 
-    def test_factory_con_engine_y_sin_red_conserva_el_instalado(self):
+class LimpiarSoftwareFactoryTest(Base):
+    """La Software Factory ya no existe: el instalador quita lo seguro que dejó y avisa del resto.
+    HOME, XDG_DATA_HOME y XDG_CONFIG_HOME son temporales: no se toca el ordenador real."""
+
+    def setUp(self):
+        super().setUp()
+        self.bin = self.home / ".local" / "bin"
+        self.datos = self.xdg / "software-factory"
+        self.configs = self.xdg_config / "software-factory"
+        self.systemd = self.xdg_config / "systemd" / "user"
+
+    def con_fabrica(self):
+        """Un ordenador donde estaba la fábrica: el enlace roto (el kit ya no la tiene), el
+        Engine, y lo que solo se avisa."""
+        self.bin.mkdir(parents=True)
+        os.symlink(str(self.kit / "software-factory" / "bin" / "software-factory"), str(self.bin / "software-factory"))
+        escribir(self.datos / "engine", "engine", True)
+        escribir(self.datos / "engine.version", "v0.2.0\n")
+        escribir(self.datos / "factorias" / "f1" / "x", "x")
+        escribir(self.configs / "mia.json", '{"token": "secreto"}')
+        escribir(self.systemd / "software-factory@.service", "[Unit]\n")
+        escribir(self.systemd / "sbx-daemon.service", "[Unit]\n")
+
+    def limpiar(self, argv=("--solo-global",), **kw):
+        codigo, out, err = self.en_maquina(list(argv), **kw)
+        self.assertEqual(codigo, 0, err)
+        return out, err
+
+    def test_sin_nada_que_limpiar_no_dice_nada(self):
+        out, err = self.limpiar()
+        self.assertNotIn("Software Factory", out + err)
+        self.assertNotIn("software-factory", out + err)
+        self.assertNoExiste(self.datos)
+
+    def test_quita_el_enlace_al_kit_aunque_este_roto(self):
+        self.con_fabrica()
+        self.assertFalse((self.bin / "software-factory").exists())  # roto
+        out, err = self.limpiar()
+        self.assertNoExiste(self.bin / "software-factory")
+        self.assertIn("software-factory", out)
+
+    def test_quita_el_enlace_al_kit_que_funciona(self):
+        self.bin.mkdir(parents=True)
+        escribir(self.kit / "software-factory" / "bin" / "software-factory", "#!/bin/sh\n", True)
+        os.symlink(str(self.kit / "software-factory" / "bin" / "software-factory"), str(self.bin / "software-factory"))
+        self.limpiar()
+        self.assertNoExiste(self.bin / "software-factory")
+        self.assertTrue((self.kit / "software-factory" / "bin" / "software-factory").is_file())  # el kit no se toca
+
+    def test_no_toca_un_software_factory_que_no_es_del_kit(self):
+        self.bin.mkdir(parents=True)
+        otro = escribir(self.base / "otro" / "software-factory", "#!/bin/sh\n", True)
+        os.symlink(str(otro), str(self.bin / "software-factory"))
+        out, err = self.limpiar()
+        self.assertEnlace(self.bin / "software-factory", otro)
+        self.assertNotIn("software-factory", out + err)
+        # Ni un fichero real con ese nombre
+        (self.bin / "software-factory").unlink()
+        real = escribir(self.bin / "software-factory", "binario")
+        self.limpiar()
+        self.assertEqual(real.read_text(), "binario")
+
+    def test_borra_el_engine_y_su_version_y_no_lo_demas(self):
+        self.con_fabrica()
+        self.limpiar()
+        self.assertNoExiste(self.datos / "engine")
+        self.assertNoExiste(self.datos / "engine.version")
+        self.assertTrue((self.datos / "factorias" / "f1" / "x").is_file())
+        self.assertEqual((self.configs / "mia.json").read_text(), '{"token": "secreto"}')
+        self.assertTrue((self.systemd / "software-factory@.service").is_file())
+        self.assertTrue((self.systemd / "sbx-daemon.service").is_file())
+
+    def test_borra_la_carpeta_de_datos_si_solo_tenia_el_engine(self):
+        escribir(self.datos / "engine", "engine", True)
+        escribir(self.datos / "engine.version", "v0.2.0\n")
+        self.limpiar()
+        self.assertNoExiste(self.datos)
+
+    def test_avisa_de_lo_que_no_borra_con_la_orden_para_quitarlo(self):
+        self.con_fabrica()
+        out, err = self.limpiar()
+        self.assertIn("rm -rf %s" % (self.datos / "factorias"), err)
+        self.assertIn("token de GitHub", err)
+        self.assertIn("rm -rf %s" % self.configs, err)
+        self.assertIn("systemctl --user disable --now software-factory@.service", err)
+        self.assertIn("systemctl --user disable --now sbx-daemon.service", err)
+
+    def test_una_segunda_vez_no_repite_lo_borrado(self):
+        self.con_fabrica()
+        self.limpiar()
+        out, err = self.limpiar()
+        self.assertNotIn("engine", out)
+        self.assertNotIn("software-factory (", out)
+        self.assertNotIn(str(self.bin / "software-factory"), out + err)
+
+    def test_funciona_tambien_sin_solo_global(self):
+        self.con_fabrica()
+        self.limpiar(["--no-config", "--grupos", ""])
+        self.assertNoExiste(self.bin / "software-factory")
+        self.assertNoExiste(self.datos / "engine")
+
+    def test_avisa_de_la_imagen_de_docker_solo_si_existe(self):
         mod = self.cargar()
-        self.factory(["--solo-global", "--con-factory"], "v1.0.0", mod=mod)
-        (codigo, out, err), _ = self.factory(["--solo-global"], "", mod=mod)
-        self.assertEqual(codigo, 0, err)
-        self.assertIn("sigue la v1.0.0", err)
-        self.assertEqual((self.xdg / "software-factory" / "engine").read_text(), "engine v1.0.0")
+        llamadas = []
 
-    def test_factory_con_descarga_que_falla_avisa_y_no_deja_el_engine(self):
-        falla = mock.Mock(side_effect=RuntimeError("roto"))
-        (codigo, out, err), _ = self.factory(["--solo-global", "--con-factory"], "v2.0.0", descarga=falla)
-        self.assertEqual(codigo, 0, err)
-        self.assertIn("no se pudo bajar el Engine v2.0.0", err)
-        self.assertNoExiste(self.xdg / "software-factory" / "engine")
-        self.assertNoExiste(self.xdg / "software-factory" / "engine.version")
+        def docker(cmd, **kw):
+            llamadas.append(cmd)
+            if cmd[:3] == ["docker", "image", "ls"]:
+                return (0, "software-factory-java-angular:390fd1967d62\n")
+            return (1, "")
 
-    def test_factory_fuera_de_linux_x86_64_no_hace_nada(self):
+        with mock.patch.object(mod.shutil, "which", side_effect=lambda n: "/usr/bin/docker" if n == "docker" else None), \
+                mock.patch.object(mod, "ejecutar", side_effect=docker):
+            codigo, out, err = self.en_proceso(["--solo-global"], tty=False, mod=mod)
+        self.assertEqual(codigo, 0, err)
+        self.assertIn(
+            ["docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}", "software-factory-java-angular"], llamadas
+        )
+        self.assertIn("docker image rm software-factory-java-angular:390fd1967d62", err)
+        # Sin la imagen (ls no da nada), no avisa
+        with mock.patch.object(mod.shutil, "which", side_effect=lambda n: "/usr/bin/docker" if n == "docker" else None), \
+                mock.patch.object(mod, "ejecutar", return_value=(0, "")):
+            codigo, out, err = self.en_proceso(["--solo-global"], tty=False, mod=mod)
+        self.assertNotIn("docker image rm", err)
+
+    def test_no_llama_a_docker_ni_a_systemctl_si_no_existen(self):
+        self.con_fabrica()
         mod = self.cargar()
-        with mock.patch.object(mod.platform, "system", return_value="Darwin"):
-            codigo, out, err = self.en_proceso(
-                ["--solo-global", "--con-factory"], tty=False, mod=mod,
-                ultima_version={"side_effect": AssertionError("no debe ir a la red")},
-            )
+        with mock.patch.object(mod.shutil, "which", return_value=None), mock.patch.object(
+            mod, "ejecutar", side_effect=AssertionError("no debe lanzar nada")
+        ) as ejecutar:
+            codigo, out, err = self.en_proceso(["--solo-global"], tty=False, mod=mod)
         self.assertEqual(codigo, 0, err)
-        self.assertIn("solo hay Engine para Linux x86-64", err)
+        ejecutar.assert_not_called()
         self.assertNoExiste(self.bin / "software-factory")
 
-    def test_las_funciones_de_red_no_se_llaman_sin_con_factory(self):
-        codigo, out, err = self.en_proceso(
-            ["--solo-global", "--con-human-markdown"], tty=False,
-            ultima_version={"side_effect": AssertionError("red")},
-            descargar_engine={"side_effect": AssertionError("red")},
-        )
-        self.assertEqual(codigo, 0, err)
+    def test_sin_xdg_config_home_usa_home_config(self):
+        mod = self.cargar()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            os.environ.pop("XDG_CONFIG_HOME", None)
+            self.assertEqual(mod.config_usuario(), self.home / ".config")
 
 
 class ConfigKitTest(Base):
@@ -1124,7 +1221,6 @@ class ConfigKitTest(Base):
         self.assertEqual(self.clave(), {"grupos": ["java"], "aplicaciones": ["human-markdown"]})
         self.assertEnlace(self.bin / "human-markdown.sh", self.kit / "human-markdown" / "human-markdown.sh")
         self.assertTrue(es_ejecutable(self.kit / ".git" / "hooks" / "pre-commit"))
-        self.assertNoExiste(self.bin / "software-factory")
 
     def test_una_aplicacion_del_config_se_instala_sin_con(self):
         self.escribir_config(grupos=[], aplicaciones=["human-markdown"])
@@ -1156,53 +1252,22 @@ class ConfigKitTest(Base):
         self.assertIn('La aplicación "otra" de agents.config.json no existe', r.stderr)
         self.assertEqual(self.clave()["aplicaciones"], ["human-markdown"])
 
-    def factory_no_admitida(self, argv, sistema="Windows", maquina="AMD64", **kw):
-        mod = self.cargar()
-        with mock.patch.object(mod.platform, "system", return_value=sistema), mock.patch.object(
-            mod.platform, "machine", return_value=maquina
-        ):
-            return self.en_proceso(
-                argv, tty=False, mod=mod,
-                ultima_version={"side_effect": AssertionError("no debe ir a la red")},
-                descargar_engine={"side_effect": AssertionError("no debe ir a la red")},
-                **kw
-            )
-
-    def test_software_factory_en_una_maquina_no_admitida_se_quita_del_config_y_no_se_instala(self):
-        for sistema, maquina in (("Windows", "AMD64"), ("Linux", "aarch64"), ("Darwin", "arm64")):
+    def test_software_factory_del_config_se_avisa_y_se_quita(self):
+        for argv in ([], ["--con-human-markdown"]):
             self.escribir_config(grupos=["java"], aplicaciones=["human-markdown", "software-factory"])
-            codigo, out, err = self.factory_no_admitida([], sistema, maquina)
+            codigo, out, err = self.en_maquina(argv)
             self.assertEqual(codigo, 0, err)
-            self.assertIn("solo hay Engine para Linux x86-64: no se instala y se quita de agents.config.json", err)
-            self.assertEqual(self.clave(), {"grupos": ["java"], "aplicaciones": ["human-markdown"]}, sistema)
+            self.assertIn('La aplicación "software-factory" de agents.config.json ya no existe: se quita', err)
+            self.assertEqual(self.clave(), {"grupos": ["java"], "aplicaciones": ["human-markdown"]})
             self.assertNoExiste(self.bin / "software-factory")
-            self.assertNoExiste(self.xdg / "software-factory")
+            self.assertNoExiste(self.bin / "agent-sandbox.sh")  # ya no arrastra agent-sandbox
             self.assertEnlace(self.bin / "human-markdown.sh", self.kit / "human-markdown" / "human-markdown.sh")
 
-    def test_con_factory_en_una_maquina_no_admitida_no_se_guarda(self):
-        self.escribir_config(grupos=["java"])
-        codigo, out, err = self.factory_no_admitida(["--con-factory"])
-        self.assertEqual(codigo, 0, err)
-        self.assertIn("no se instala", err)
-        self.assertEqual(self.clave(), {"grupos": ["java"], "aplicaciones": []})
-        self.assertNoExiste(self.bin / "software-factory")
-
-    def test_software_factory_en_una_maquina_admitida_se_instala_y_se_guarda(self):
+    def test_software_factory_sola_en_el_config_deja_las_aplicaciones_vacias(self):
         self.escribir_config(grupos=["java"], aplicaciones=["software-factory"])
-        mod = self.cargar()
-        descarga = mock.Mock(side_effect=lambda v, destino: Path(destino).write_text("engine " + v))
-        with mock.patch.object(mod.platform, "system", return_value="Linux"), mock.patch.object(
-            mod.platform, "machine", return_value="x86_64"
-        ), mock.patch.object(mod.shutil, "which", return_value=None):
-            codigo, out, err = self.en_proceso(
-                [], tty=False, mod=mod, ultima_version={"return_value": "v1.0.0"}, descargar_engine={"new": descarga}
-            )
+        codigo, out, err = self.en_maquina([])
         self.assertEqual(codigo, 0, err)
-        descarga.assert_called_once()
-        self.assertEnlace(self.bin / "software-factory", self.kit / "software-factory" / "bin" / "software-factory")
-        self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "agent-sandbox.sh")
-        self.assertEqual(self.clave()["aplicaciones"], ["software-factory"])
-        self.assertNotIn("agent-sandbox", self.config.read_text(encoding="utf-8"))
+        self.assertEqual(self.clave(), {"grupos": ["java"], "aplicaciones": []})
 
     # agent-sandbox es de la máquina: nunca se guarda en el config
 
@@ -1309,7 +1374,7 @@ class ConfigKitTest(Base):
         r = self.lanzar("--grupos", "java,angular", "--con-human-markdown")
         self.assertEqual(r.returncode, 0, r.stderr)
         lineas = self.config.read_text(encoding="utf-8").splitlines()
-        # Como las leen los sed de human-markdown/lib/pre-commit y software-factory/bin/software-factory
+        # Como las leen los sed de human-markdown/lib/pre-commit y git-manager/lib/common.sh
         for clave, valor in (
             ("repositorio", "github"),
             ("ramaPrincipalDesarrollo", "develop"),
@@ -1440,8 +1505,6 @@ class AgentProgressTest(ComandoAgentProgress, Base):
         """main() en el mismo proceso, sin terminal ni red y con el venv simulado."""
         mod = self.cargar()
         parches = self.simular_venv(mod, resultado)
-        parches["ultima_version"] = {"side_effect": AssertionError("no debe ir a la red")}
-        parches["descargar_engine"] = {"side_effect": AssertionError("no debe ir a la red")}
         codigo, out, err = self.en_proceso(list(argv), tty=False, mod=mod, **parches, **kw)
         self.assertEqual(codigo, 0, err)
         return out, err
@@ -1687,6 +1750,162 @@ class GithubTest(Base):
         self.assertIn("github-issue.sh y github-kanban.sh necesitan gh (https://cli.github.com)", r.stderr)
         for n in self.ORDENES:
             self.assertEnlace(self.bin / n, self.kit / "github" / n)
+
+
+class AgentCloudTest(Base):
+    """--con-agent-cloud. El gh es falso: apunta lo que le piden y guarda las etiquetas en un
+    fichero, así que nada llega a GitHub."""
+
+    ORIGEN = "https://github.com/ejemplo/proyecto.git"
+
+    def setUp(self):
+        super().setUp()
+        self.bin = self.home / ".local" / "bin"
+        self.enlace = self.bin / "agent-cloud.sh"
+        self.config = self.proj / "agents.config.json"
+        self.log = self.base / "gh.log"
+        self.etiquetas = self.base / "etiquetas"
+        self.origen(self.ORIGEN)
+        self.gh()
+
+    def origen(self, url):
+        subprocess.run(["git", "config", "remote.origin.url", url], cwd=str(self.proj), check=True)
+
+    def gh(self, falla=False):
+        escribir(
+            self.sin_docker / "gh",
+            "#!/bin/sh\n"
+            'echo "$*" >> "%s"\n' % self.log
+            + ("exit 1\n" if falla else
+               'case "$1 $2" in\n'
+               '"label list") [ ! -f "{0}" ] || cat "{0}" ;;\n'
+               '"label create") echo "$3" >> "{0}" ;;\n'
+               "esac\n".format(self.etiquetas)),
+            True,
+        )
+
+    def ordenes_gh(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def escribir_config(self, repositorio="github", aplicaciones=()):
+        datos = {"repositorio": repositorio,
+                 "logongas/agent-kit": {"grupos": [], "aplicaciones": list(aplicaciones)}}
+        escribir(self.config, json.dumps(datos, indent=4) + "\n")
+
+    def aplicaciones(self):
+        return json.loads(self.config.read_text(encoding="utf-8"))["logongas/agent-kit"]["aplicaciones"]
+
+    def instalar(self, *args, **kw):
+        r = self.lanzar("--grupos", "java", *args, **kw)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r
+
+    def assertSinProyecto(self):
+        self.assertNoExiste(self.proj / ".github")
+        self.assertEqual(self.ordenes_gh(), [])
+
+    def test_instala_el_comando_los_ficheros_y_la_etiqueta_sin_pisar(self):
+        self.escribir_config()
+        propio = escribir(self.proj / PLANTILLA_AGENT_CLOUD[1], "# el mío\n")
+        r = self.instalar("--con-agent-cloud")
+        self.assertEnlace(self.enlace, self.kit / "agent-cloud" / "agent-cloud.sh")
+        self.assertEqual(propio.read_text(), "# el mío\n")
+        for ruta in (PLANTILLA_AGENT_CLOUD[0], PLANTILLA_AGENT_CLOUD[2]):
+            self.assertFalse((self.proj / ruta).is_symlink())
+            self.assertEqual((self.proj / ruta).read_text(), "# plantilla %s\n" % ruta)
+            self.assertIn("+ " + ruta, r.stdout)
+        self.assertNotIn("+ " + PLANTILLA_AGENT_CLOUD[1], r.stdout)
+        self.assertNotIn("agent-cloud", self.exclude())  # las copias se commitean
+        self.assertEqual(self.etiquetas.read_text(), "agent-cloud\n")
+        for orden in self.ordenes_gh():
+            self.assertIn("--repo " + self.ORIGEN, orden)
+        self.assertEqual(self.aplicaciones(), ["agent-cloud"])
+        for texto in ("claude setup-token", "gh secret set CLAUDE_CODE_OAUTH_TOKEN", "OPENCODE_API_KEY",
+                      "«GitHub Actions»", "justfile", "agent-cloud-preparar", "Commitear"):
+            self.assertIn(texto, r.stdout)
+
+    def test_la_segunda_vez_con_el_config_no_pisa_ni_repite_la_etiqueta(self):
+        self.escribir_config()
+        self.instalar("--con-agent-cloud")
+        escribir(self.proj / PLANTILLA_AGENT_CLOUD[2], "# adaptado\n")
+        (self.proj / PLANTILLA_AGENT_CLOUD[0]).unlink()
+        self.log.unlink()
+        r = self.instalar()  # ya está en "aplicaciones"
+        self.assertEqual((self.proj / PLANTILLA_AGENT_CLOUD[2]).read_text(), "# adaptado\n")
+        self.assertTrue((self.proj / PLANTILLA_AGENT_CLOUD[0]).is_file())
+        self.assertNotIn("+ " + PLANTILLA_AGENT_CLOUD[2], r.stdout)
+        self.assertEqual([o.split()[:2] for o in self.ordenes_gh()], [["label", "list"]])
+        self.assertEqual(self.aplicaciones(), ["agent-cloud"])
+
+    def test_desde_una_subcarpeta_los_ficheros_van_a_la_raiz_del_repositorio(self):
+        sub = self.proj / "back"
+        sub.mkdir()
+        self.instalar("--con-agent-cloud", "--no-config", cwd=sub)
+        self.assertTrue((self.proj / PLANTILLA_AGENT_CLOUD[2]).is_file())
+        self.assertNoExiste(sub / ".github")
+
+    def test_en_gitlab_avisa_no_instala_y_lo_quita_del_config(self):
+        self.escribir_config("gitlab", ["agent-cloud"])
+        r = self.instalar("--con-agent-cloud")
+        self.assertIn("el proyecto es de GitLab: no se instala y se quita de agents.config.json", r.stderr)
+        self.assertEqual(self.aplicaciones(), [])
+        self.assertNoExiste(self.enlace)
+        self.assertSinProyecto()
+
+    def test_en_gitlab_sin_config_lo_dice_origin(self):
+        self.origen("git@gitlab.com:ejemplo/proyecto.git")
+        r = self.instalar("--con-agent-cloud", "--no-config")
+        self.assertIn("el proyecto es de GitLab: no se instala", r.stderr)
+        self.assertNoExiste(self.enlace)
+        self.assertSinProyecto()
+
+    def test_en_gitlab_el_comando_ya_instalado_se_sigue_manteniendo(self):
+        self.lanzar("--solo-global", "--con-agent-cloud")
+        self.escribir_config("gitlab", ["agent-cloud"])
+        self.instalar()
+        self.assertEnlace(self.enlace, self.kit / "agent-cloud" / "agent-cloud.sh")
+        self.assertEqual(self.aplicaciones(), [])
+        self.assertSinProyecto()
+
+    def test_solo_global_deja_el_comando_y_lo_mantiene_sin_con(self):
+        r = self.lanzar("--solo-global", "--con-agent-cloud")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEnlace(self.enlace, self.kit / "agent-cloud" / "agent-cloud.sh")
+        self.enlace.unlink()
+        os.symlink(str(self.kit / "agent-cloud" / "antiguo"), str(self.enlace))  # roto
+        r = self.lanzar("--solo-global")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEnlace(self.enlace, self.kit / "agent-cloud" / "agent-cloud.sh")
+        self.assertSinProyecto()
+
+    def test_instalado_en_la_maquina_no_toca_un_proyecto_que_no_lo_lleva(self):
+        self.lanzar("--solo-global", "--con-agent-cloud")
+        self.escribir_config()
+        self.instalar()
+        self.assertEqual(self.aplicaciones(), [])
+        self.assertSinProyecto()
+
+    def test_si_gh_falla_avisa_y_sigue(self):
+        self.gh(falla=True)
+        self.escribir_config()
+        r = self.instalar("--con-agent-cloud")
+        self.assertIn("no se pudo crear la etiqueta", r.stderr)
+        self.assertIn("gh label create agent-cloud", r.stderr)
+        self.assertTrue((self.proj / PLANTILLA_AGENT_CLOUD[2]).is_file())
+        self.assertEqual(self.aplicaciones(), ["agent-cloud"])
+        self.assertIn("claude setup-token", r.stdout)
+
+    def test_sin_gh_avisa_y_sigue(self):
+        self.escribir_config()
+        mod = self.cargar()
+        which = shutil.which
+        with mock.patch.object(mod.shutil, "which", side_effect=lambda n, *a, **k: None if n == "gh" else which(n, *a, **k)):
+            codigo, out, err = self.en_proceso(["--grupos", "java", "--con-agent-cloud"], mod=mod, tty=False)
+        self.assertEqual(codigo, 0, err)
+        self.assertIn("falta gh (https://cli.github.com)", err)
+        self.assertTrue((self.proj / PLANTILLA_AGENT_CLOUD[2]).is_file())
+        self.assertEqual(self.ordenes_gh(), [])
+        self.assertEqual(self.aplicaciones(), ["agent-cloud"])
 
 
 class McpAntiguoTest(Base):
@@ -2028,8 +2247,6 @@ class WindowsTest(ComandoAgentProgress, Base):
         """main() con Windows simulado; sin red. Devuelve (código, salida, avisos)."""
         registro = registro or self.registro
         parches.setdefault("es_windows", {"return_value": True})
-        parches.setdefault("ultima_version", {"side_effect": AssertionError("no debe ir a la red")})
-        parches.setdefault("descargar_engine", {"side_effect": AssertionError("no debe ir a la red")})
         with mock.patch.dict(sys.modules, {"winreg": registro}), mock.patch("ctypes.windll", self.windll, create=True):
             return self.en_proceso(argv, tty=False, mod=mod, **parches)
 
@@ -2069,6 +2286,11 @@ class WindowsTest(ComandoAgentProgress, Base):
         self.assertEqual(datos, esperado.encode("utf-8"))
         self.assertNotIn(b"\n", datos.replace(b"\r\n", b""))
         self.assertEnlace(self.bin / "human-markdown.sh", self.kit / "human-markdown" / "human-markdown.sh")
+
+    def test_agent_cloud_en_windows_solo_el_enlace_para_git_bash(self):
+        self.ok(["--solo-global", "--con-agent-cloud"])
+        self.assertEnlace(self.bin / "agent-cloud.sh", self.kit / "agent-cloud" / "agent-cloud.sh")
+        self.assertNoExiste(self.bin / "agent-cloud.cmd")
 
     def test_sin_con_human_markdown_no_hay_cmd_de_human_markdown(self):
         self.ok(["--solo-global"])
@@ -2408,18 +2630,6 @@ class WindowsTest(ComandoAgentProgress, Base):
 
     # Software Factory
 
-    def test_la_software_factory_no_se_instala_en_windows_ni_va_a_la_red(self):
-        mod = self.cargar()
-        with mock.patch.object(mod.platform, "system", return_value="Linux"), mock.patch.object(
-            mod.platform, "machine", return_value="x86_64"
-        ):  # la máquina sería válida: solo lo impide Windows
-            _, err = self.ok(["--solo-global", "--con-factory"], mod=mod)
-        self.assertIn("Software Factory: no está soportada en Windows: no se instala", err)
-        self.assertNotIn("solo hay Engine", err)
-        self.assertNoExiste(self.bin / "software-factory")
-        self.assertNoExiste(self.bin / "software-factory.cmd")
-        self.assertNoExiste(self.xdg / "software-factory")
-
     def test_la_software_factory_del_config_se_quita_en_windows(self):
         config = self.proj / "agents.config.json"
         escribir(
@@ -2434,12 +2644,8 @@ class WindowsTest(ComandoAgentProgress, Base):
                 }
             ),
         )
-        mod = self.cargar()
-        with mock.patch.object(mod.platform, "system", return_value="Linux"), mock.patch.object(
-            mod.platform, "machine", return_value="x86_64"
-        ):
-            _, err = self.ok([], mod=mod)
-        self.assertIn("no está soportada en Windows: no se instala y se quita de agents.config.json", err)
+        _, err = self.ok([])
+        self.assertIn('La aplicación "software-factory" de agents.config.json ya no existe: se quita', err)
         datos = json.loads(config.read_text(encoding="utf-8"))
         self.assertEqual(datos["logongas/agent-kit"], {"grupos": ["java"], "aplicaciones": ["human-markdown"]})
         self.assertNoExiste(self.bin / "software-factory")

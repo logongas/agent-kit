@@ -1,0 +1,29 @@
+# agent-cloud: un agente trabaja en una rama cuando se pone la etiqueta "agent-cloud" a un issue.
+# Todo el trabajo lo hace el workflow compartido de agent-kit, así que aquí no hay nada que adaptar:
+# lo propio del proyecto va en .github/actions/agent-cloud-preparar/. Tiene que estar en la rama por
+# defecto.
+name: agent-cloud
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  agent-cloud:
+    name: agent-cloud
+    if: ${{ github.event.label.name == 'agent-cloud' }}
+    # El workflow de agent-kit solo puede usar lo que se le concede aquí.
+    permissions:
+      contents: write # Para subir los cambios a la rama.
+      issues: write # Para comentar en el issue y cerrarlo.
+      pages: write # Para publicar en GitHub Pages.
+      id-token: write # Lo exige la publicación en Pages.
+    # Se usa siempre lo último de master. Para probar otra rama de agent-kit hay que cambiarla aquí
+    # y en "ref-kit" (con "with:"), que dice de dónde salen los scripts.
+    uses: logongas/agent-kit/.github/workflows/agent-cloud.yml@master
+    # Ninguno es obligatorio: solo hace falta el del agente que se lance.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}

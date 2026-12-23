@@ -1,0 +1,533 @@
+# El trabajo del agente sobre una rama. Lo llama agent-cloud.yml, que antes comprueba quién lo pide
+# y pone la cola por rama. Quien lo llama tiene que conceder "contents: write", "issues: write",
+# "pages: write" e "id-token: write".
+name: agent-cloud (ejecutar)
+
+on:
+  workflow_call:
+    inputs:
+      rama:
+        description: Rama sobre la que trabaja el agente. Tiene que existir.
+        type: string
+        required: true
+      agente:
+        description: Agente que trabaja, claude u opencode.
+        type: string
+        required: true
+      modelo:
+        description: Modelo del agente. Con OpenCode, como proveedor/modelo.
+        type: string
+        required: true
+      numero-issue:
+        description: Número del issue que lo ha pedido.
+        type: string
+        required: true
+      ref-kit:
+        description: Rama, etiqueta o commit de agent-kit de la que salen los scripts.
+        type: string
+        default: master
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      OPENCODE_API_KEY:
+        required: false
+
+permissions: {}
+
+# Las carpetas de cada job: kit/, agent-kit, de donde salen los scripts; config/, la rama por defecto
+# del proyecto, de donde sale la preparación de la máquina; y proyecto/, la rama de trabajo. Cada job
+# baja solo las que usa. El artefacto agent-cloud-prompt lo deja agent-cloud.yml.
+jobs:
+  trabajar:
+    name: trabajar
+    runs-on: ubuntu-24.04
+    # "issues: write" es para el comentario del progreso. El GITHUB_TOKEN solo va en el "env:" de los
+    # pasos del progreso: al agente no se le da.
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      sha-base: ${{ steps.base.outputs.sha }}
+      hay-bundle: ${{ steps.guardar.outputs.hay-bundle }}
+      id-comentario: ${{ steps.progreso.outputs.id-comentario }}
+      estado-plan: ${{ steps.progreso.outputs.estado-plan }}
+    steps:
+      - name: Bajar el prompt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-cloud-prompt
+          path: ${{ runner.temp }}/peticion
+
+      - name: Bajar los scripts de agent-kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: logongas/agent-kit
+          ref: ${{ inputs.ref-kit }}
+          path: kit
+          persist-credentials: false
+
+      - name: Bajar la preparación de la máquina
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: config
+          persist-credentials: false
+
+      - name: Bajar la rama de trabajo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/${{ inputs.rama }}
+          path: proyecto
+          fetch-depth: 0
+          persist-credentials: false
+
+      # El comentario del issue, "en marcha" y, si el prompt aplica un plan, con sus tareas.
+      - name: Empezar el progreso
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO_ISSUE: ${{ inputs.numero-issue }}
+          FICHERO_PROMPT: ${{ runner.temp }}/peticion/prompt.txt
+          CARPETA_PROYECTO: ${{ github.workspace }}/proyecto
+          AGENTE: ${{ inputs.agente }}
+          MODELO: ${{ inputs.modelo }}
+        run: python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" empezar
+
+      - name: Preparar Ubuntu
+        uses: ./config/.github/actions/agent-cloud-preparar
+        with:
+          proyecto: proyecto
+
+      - name: Instalar el agente
+        shell: bash
+        env:
+          AGENTE: ${{ inputs.agente }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/instalar-agente.sh"
+
+      - name: Instalar los skills de agent-kit
+        shell: bash
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/instalar-skills.sh"
+
+      - name: Apuntar el punto de partida
+        id: base
+        working-directory: proyecto
+        run: |
+          git for-each-ref --format='%(objectname)' refs/remotes refs/tags > "$RUNNER_TEMP/refs-de-partida"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # El vigilante queda en segundo plano hasta "Acabar el progreso"; su salida va a un fichero para
+      # que este paso no se quede esperándolo.
+      - name: Vigilar el progreso
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" vigilar \
+            </dev/null >"$RUNNER_TEMP/progreso-vigilante.log" 2>&1 &
+
+      - name: Lanzar el agente
+        id: agente
+        working-directory: proyecto
+        # De las dos claves, solo llega con valor la del agente pedido.
+        env:
+          AGENTE: ${{ inputs.agente }}
+          MODELO: ${{ inputs.modelo }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.agente == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          OPENCODE_API_KEY: ${{ inputs.agente == 'opencode' && secrets.OPENCODE_API_KEY || '' }}
+          FICHERO_PROMPT: ${{ runner.temp }}/peticion/prompt.txt
+          FICHERO_RESULTADO: ${{ runner.temp }}/agente-resultado.json
+          FICHERO_ERRORES: ${{ runner.temp }}/agente-errores.log
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/ejecutar-agente.sh"
+
+      # También si el agente falla o se cancela la ejecución.
+      - name: Acabar el progreso
+        id: progreso
+        if: ${{ always() }}
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" acabar
+          if [[ -f $RUNNER_TEMP/progreso-vigilante.log ]]; then
+            cat "$RUNNER_TEMP/progreso-vigilante.log"
+          fi
+
+      - name: Guardar los cambios
+        id: guardar
+        if: ${{ !cancelled() && steps.agente.outcome != 'skipped' }}
+        working-directory: proyecto
+        env:
+          RAMA: ${{ inputs.rama }}
+          SHA_BASE: ${{ steps.base.outputs.sha }}
+          FICHERO_REFS: ${{ runner.temp }}/refs-de-partida
+          FICHERO_BUNDLE: ${{ runner.temp }}/agent-cloud.bundle
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/guardar-cambios.sh"
+
+      - name: Subir el bundle como artefacto
+        if: ${{ !cancelled() && steps.guardar.outputs.hay-artefacto == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-cloud-bundle
+          path: ${{ runner.temp }}/agent-cloud.bundle
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
+
+      # Antes de comprobar el resultado: también se apunta si el agente ha fallado.
+      - name: Sacar el gasto
+        id: gasto
+        if: ${{ !cancelled() && steps.agente.outcome != 'skipped' }}
+        env:
+          AGENTE: ${{ inputs.agente }}
+          MODELO: ${{ inputs.modelo }}
+          FICHERO_RESULTADO: ${{ runner.temp }}/agente-resultado.json
+          FICHERO_GASTO: ${{ runner.temp }}/gasto.json
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/extraer-gasto.sh"
+
+      - name: Subir el gasto como artefacto
+        if: ${{ !cancelled() && steps.gasto.outputs.hay-gasto == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-cloud-gasto
+          path: ${{ runner.temp }}/gasto.json
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Comprobar el resultado del agente
+        if: ${{ !cancelled() && steps.agente.outcome == 'success' }}
+        env:
+          AGENTE: ${{ inputs.agente }}
+          FICHERO_RESULTADO: ${{ runner.temp }}/agente-resultado.json
+          FICHERO_ERRORES: ${{ runner.temp }}/agente-errores.log
+          CODIGO_AGENTE: ${{ steps.agente.outputs.codigo }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/resultado-agente.sh"
+
+  subir:
+    name: subir
+    needs: trabajar
+    # También con trabajar en rojo, si ha dejado commits. Si ha ido bien sin dejarlos,
+    # solo da el SHA de la rama.
+    if: ${{ !cancelled() && (needs.trabajar.result == 'success' || needs.trabajar.outputs.hay-bundle == 'true') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write # Para el estado del comentario del progreso.
+    outputs:
+      sha: ${{ steps.subir.outputs.sha }}
+    steps:
+      - name: Bajar los scripts de agent-kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: logongas/agent-kit
+          ref: ${{ inputs.ref-kit }}
+          path: kit
+          persist-credentials: false
+
+      - name: Anunciar que se está subiendo
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID_COMENTARIO: ${{ needs.trabajar.outputs.id-comentario }}
+        run: python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" estado subiendo
+
+      # Con las credenciales guardadas, para el push. Aquí no se ejecuta nada de la rama.
+      - name: Bajar la rama de trabajo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/${{ inputs.rama }}
+          path: proyecto
+          fetch-depth: 0
+
+      - name: Bajar el bundle
+        if: ${{ needs.trabajar.outputs.hay-bundle == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-cloud-bundle
+          path: ${{ runner.temp }}/cambios
+
+      - name: Subir los cambios a la rama
+        id: subir
+        working-directory: proyecto
+        env:
+          RAMA: ${{ inputs.rama }}
+          SHA_BASE: ${{ needs.trabajar.outputs.sha-base }}
+          FICHERO_BUNDLE: ${{ needs.trabajar.outputs.hay-bundle == 'true' && format('{0}/cambios/agent-cloud.bundle', runner.temp) || '' }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/subir-cambios.sh"
+
+      # Lo anuncia este job porque "comprobar" no puede escribir en los issues.
+      - name: Anunciar que se está comprobando
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID_COMENTARIO: ${{ needs.trabajar.outputs.id-comentario }}
+        run: python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" estado comprobando
+
+  # Comprueba en una máquina limpia lo que ha quedado en la rama. Los cambios ya están subidos:
+  # aquí solo se decide el color. Ejecuta código de la rama de trabajo, así que no lleva secretos
+  # ni permisos de escritura.
+  comprobar:
+    name: comprobar
+    needs: subir
+    # También con trabajar en rojo, si subir ha ido bien. Si subir falla no hay nada nuevo que
+    # comprobar, y la ejecución ya está en rojo.
+    if: ${{ !cancelled() && needs.subir.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    # Para el comentario del job resultado: bien, mal o no ejecutado. Están aunque el job acabe en rojo;
+    # vacías si el job no llega a ejecutarse.
+    outputs:
+      compilar: ${{ steps.resumen.outputs.compilar }}
+      tests: ${{ steps.resumen.outputs.tests }}
+      arrancar: ${{ steps.resumen.outputs.arrancar }}
+      responde: ${{ steps.resumen.outputs.responde }}
+      e2e: ${{ steps.resumen.outputs.e2e }}
+      # "true" si el artefacto e2e se ha subido con el informe de Playwright; si no, "false".
+      hay-informe: ${{ steps.artefacto-e2e.outcome == 'success' && steps.preparar-e2e.outputs.hay-informe || 'false' }}
+      url-artefacto-e2e: ${{ steps.artefacto-e2e.outputs.artifact-url }}
+    steps:
+      - name: Bajar los scripts de agent-kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: logongas/agent-kit
+          ref: ${{ inputs.ref-kit }}
+          path: kit
+          persist-credentials: false
+
+      - name: Bajar la preparación de la máquina
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: config
+          persist-credentials: false
+
+      - name: Bajar lo que ha quedado en la rama
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.subir.outputs.sha }}
+          path: proyecto
+          persist-credentials: false
+
+      - name: Preparar Ubuntu
+        uses: ./config/.github/actions/agent-cloud-preparar
+        with:
+          proyecto: proyecto
+
+      - name: Compilar
+        id: compilar
+        working-directory: proyecto
+        run: just build
+
+      - name: Pasar los tests
+        id: tests
+        working-directory: proyecto
+        run: just test-offline-fast
+
+      # También si fallan los tests, pero no si no compila.
+      - name: Arrancar
+        id: arrancar
+        if: ${{ !cancelled() && steps.compilar.outcome == 'success' }}
+        working-directory: proyecto
+        run: just start
+
+      - name: Comprobar que responde
+        id: responde
+        if: ${{ !cancelled() && steps.arrancar.outcome == 'success' }}
+        working-directory: proyecto
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/comprobar-arranque.sh"
+
+      # También si han fallado pasos anteriores, mientras "just start" haya acabado bien. No se exige
+      # el paso "responde", para que un fallo suyo no deje sin e2e.
+      - name: Pasar los tests e2e
+        id: e2e
+        if: ${{ !cancelled() && steps.arrancar.outcome == 'success' }}
+        working-directory: proyecto
+        run: |
+          bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/artefacto-e2e.sh" limpiar
+          just test-online-slow
+
+      - name: Parar
+        if: ${{ always() }}
+        working-directory: proyecto
+        run: just stop
+
+      - name: Resumir la comprobación
+        id: resumen
+        if: ${{ always() }}
+        env:
+          COMPILAR: ${{ steps.compilar.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+          ARRANCAR: ${{ steps.arrancar.outcome }}
+          RESPONDE: ${{ steps.responde.outcome }}
+          E2E: ${{ steps.e2e.outcome }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/resumen-comprobacion.sh"
+
+      # Después de parar, para que estén completos. No hay ninguno si no se llega a los tests.
+      - name: Subir los logs como artefacto
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-cloud-logs
+          path: proyecto/.run/*.log
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: warn
+          overwrite: true
+
+      # También si los e2e han fallado. Si no se han ejecutado, no se sube nada.
+      - name: Preparar el artefacto de los e2e
+        id: preparar-e2e
+        if: ${{ !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure') }}
+        working-directory: proyecto
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/artefacto-e2e.sh" preparar "$RUNNER_TEMP/e2e"
+
+      # Dentro quedan informe/ y videos/.
+      - name: Subir los vídeos y el informe como artefacto
+        id: artefacto-e2e
+        if: ${{ !cancelled() && steps.preparar-e2e.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e
+          path: ${{ runner.temp }}/e2e/
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: warn
+          overwrite: true
+
+  # Publica en GitHub Pages la portada, el informe y los vídeos, también si los e2e han fallado. Sin
+  # informe no se ejecuta, y queda publicado lo anterior. El environment github-pages solo admite
+  # ejecuciones lanzadas desde la rama por defecto.
+  pages:
+    name: pages
+    needs: [subir, comprobar]
+    if: ${{ !cancelled() && needs.comprobar.outputs.hay-informe == 'true' }}
+    runs-on: ubuntu-24.04
+    # Para todo el repositorio, no por rama: se publica de una en una y queda la última en llegar.
+    # Con "queue: max" no se cancela ninguna que esté esperando, que dejaría su ejecución a medias.
+    concurrency:
+      group: pages
+      queue: max
+    # "pages: write" crea el despliegue e "id-token: write" da el token OIDC con el que Pages verifica
+    # de qué ejecución viene. Nada más: el artefacto es de esta misma ejecución y agent-kit es público.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.desplegar.outputs.page_url }}
+    outputs:
+      url: ${{ steps.desplegar.outputs.page_url }}
+    steps:
+      - name: Bajar los scripts de agent-kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: logongas/agent-kit
+          ref: ${{ inputs.ref-kit }}
+          path: kit
+          persist-credentials: false
+
+      - name: Bajar los vídeos y el informe
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e
+          path: ${{ runner.temp }}/e2e
+
+      - name: Crear el sitio
+        shell: bash
+        env:
+          RAMA: ${{ inputs.rama }}
+          COMMIT: ${{ needs.subir.outputs.sha }}
+          E2E: ${{ needs.comprobar.outputs.e2e }}
+          URL_EJECUCION: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/portada.sh" "$RUNNER_TEMP/e2e" "$RUNNER_TEMP/sitio"
+
+      # El nombre lleva el intento: en un re-run sigue el artefacto del anterior y esta action no
+      # permite sobrescribirlo.
+      - name: Subir el sitio como artefacto de Pages
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: agent-cloud-pages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sitio
+
+      - name: Publicar en GitHub Pages
+        id: desplegar
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: agent-cloud-pages-${{ github.run_attempt }}
+
+  # El último, aunque fallen los demás: deja el progreso en "terminado", comenta lo que ha costado y
+  # cómo ha acabado (un comentario nuevo por ejecución) y cierra el issue si todo ha ido bien. No
+  # tiene "contents": agent-kit es público y del proyecto no baja nada.
+  resultado:
+    name: resultado
+    needs: [trabajar, subir, comprobar, pages]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Bajar los scripts de agent-kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: logongas/agent-kit
+          ref: ${{ inputs.ref-kit }}
+          path: kit
+          persist-credentials: false
+
+      - name: Dar por terminado el progreso
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID_COMENTARIO: ${{ needs.trabajar.outputs.id-comentario }}
+        run: python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" estado terminado
+
+      # No existe si el agente no ha llegado a dejar un resultado: el comentario dice que no se conoce.
+      - name: Bajar el gasto
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-cloud-gasto
+          path: ${{ runner.temp }}/gasto
+
+      - name: Escribir el resultado en el resumen y en el issue
+        shell: bash
+        env:
+          AGENTE: ${{ inputs.agente }}
+          MODELO: ${{ inputs.modelo }}
+          FICHERO_GASTO: ${{ runner.temp }}/gasto/gasto.json
+          RESULTADO_SUBIR: ${{ needs.subir.result }}
+          SHA: ${{ needs.subir.outputs.sha }}
+          RESULTADO_COMPROBAR: ${{ needs.comprobar.result }}
+          COMPILAR: ${{ needs.comprobar.outputs.compilar }}
+          TESTS: ${{ needs.comprobar.outputs.tests }}
+          ARRANCAR: ${{ needs.comprobar.outputs.arrancar }}
+          RESPONDE: ${{ needs.comprobar.outputs.responde }}
+          E2E: ${{ needs.comprobar.outputs.e2e }}
+          URL_E2E: ${{ needs.comprobar.outputs.url-artefacto-e2e }}
+          URL_PAGES: ${{ needs.pages.result == 'success' && needs.pages.outputs.url || '' }}
+          ESTADO_PLAN: ${{ needs.trabajar.outputs.estado-plan }}
+          NUMERO_ISSUE: ${{ inputs.numero-issue }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/comentario-gasto.sh" > "$RUNNER_TEMP/comentario.md"
+          cat "$RUNNER_TEMP/comentario.md" >> "$GITHUB_STEP_SUMMARY"
+          gh issue comment "$NUMERO_ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comentario.md"
+
+      - name: Cerrar el issue si todo ha ido bien
+        shell: bash
+        env:
+          RESULTADO_TRABAJAR: ${{ needs.trabajar.result }}
+          RESULTADO_SUBIR: ${{ needs.subir.result }}
+          RESULTADO_COMPROBAR: ${{ needs.comprobar.result }}
+          RESULTADO_PAGES: ${{ needs.pages.result }}
+          ESTADO_PLAN: ${{ needs.trabajar.outputs.estado-plan }}
+          NUMERO_ISSUE: ${{ inputs.numero-issue }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/cerrar-issue.sh"

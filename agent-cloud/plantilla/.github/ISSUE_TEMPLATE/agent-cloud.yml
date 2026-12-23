@@ -1,0 +1,42 @@
+# Formulario para pedirle un cambio a un agente desde un issue.
+# Las etiquetas "Rama", "Agente", "Modelo" y "Prompt" y su orden no se cambian: el workflow busca
+# "### <etiqueta>" en el texto del issue. "Prompt" es el último, porque puede contener otros títulos.
+# No lleva "labels:" a propósito: GitHub pondría la etiqueta también al issue de un desconocido.
+name: agent-cloud
+description: Pedirle a un agente un cambio en una rama (solo para quien tiene permiso de escritura).
+body:
+  - type: markdown
+    attributes:
+      value: |
+        El agente hace lo que pidas en la rama que indiques y sube los cambios a ella.
+
+        - **Solo funciona para quien tiene permiso de escritura** en el repositorio: lo necesitan el autor del issue y quien le pone la etiqueta.
+        - Crear el issue no lanza nada: **después de crearlo hay que ponerle la etiqueta `agent-cloud`**.
+  - type: input
+    id: rama
+    attributes:
+      label: Rama
+      description: Rama sobre la que trabaja el agente. Tiene que existir.
+    validations:
+      required: true
+  - type: dropdown
+    id: agente
+    attributes:
+      label: Agente
+      description: Qué agente hace el trabajo.
+      options:
+        - claude
+        - opencode
+      default: 0
+  - type: input
+    id: modelo
+    attributes:
+      label: Modelo
+      description: Con claude, vacío es sonnet. Con opencode es obligatorio, como proveedor/modelo.
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Prompt
+      description: Qué tiene que hacer el agente.
+    validations:
+      required: true
