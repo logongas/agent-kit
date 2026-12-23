@@ -359,7 +359,7 @@ class TerminalTest(SubprocesoBase):
         self.lanzar("--prompt", "haz algo", "--model", "haiku")
         self.esperar(self.tui_abierto, "se abre el TUI")
         self.assertEqual(
-            self.fake.terminal_call().exec["argv"][-3:], ["--model", "haiku", "haz algo"])
+            self.fake.terminal_call().exec["argv"][-4:], ["--model", "haiku", "--", "haz algo"])
         self.proc.send_signal(signal.SIGTERM)
         self.assertEqual(self.terminar(), 4)
 

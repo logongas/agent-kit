@@ -14,7 +14,7 @@
      (siguen en el registro, no cuentan como en marcha y se reintentarán en la próxima orden).
    - **Restos**: sandboxes `agent-sandbox-*` de `sbx ls --json` que no son de ninguna entrada del registro
      (ni de una de las «a reintentar»). Un sandbox que no empieza por `agent-sandbox-` (los `claude-*` de la
-     persona, los `sf-*` de la Software Factory...) nunca se considera resto. `setup` los borra.
+     persona...) nunca se considera resto. `setup` los borra.
    - Si `sbx ls` falla (sbx no instalado, daemon parado), se avisa de que no se han podido comprobar los
      restos.
 

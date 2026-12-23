@@ -101,6 +101,43 @@ def _kill_group(proc):
             continue
 
 
+def copy_server_log(proc, api, log, tail):
+    """La salida del servidor (`proc`), línea a línea, a `log` (`native/opencode-server.log`) sin la contraseña, y las
+    últimas líneas a la lista `tail`, para citarlas en los errores. Acaba cuando se cierra la tubería."""
+    try:
+        for linea in iter(proc.stdout.readline, ""):
+            linea = _SERVER_PASSWORD.sub(r"\1***", api.scrub(linea.rstrip("\r\n")))
+            log.write_line(linea)
+            tail.append(linea)
+            del tail[:-runner_mod.STDERR_TAIL_LINES]
+    except (OSError, ValueError):
+        pass
+
+
+def wait_server(api, expired, pause, start_timeout_s, tail):
+    """Espera a que `GET /api/info` responda 200. `expired()` da por qué hay que dejar de esperar (o `None`) y `pause(s)`
+    es la espera entre intentos. Devuelve `(motivo, versión)`: con `motivo`, el servidor no llegó a responder."""
+    limite = time.monotonic() + start_timeout_s
+    while True:
+        motivo = expired()
+        if motivo is not None:
+            return motivo, None
+        try:
+            resp = api.info(timeout_s=10)
+        except opencode.ConnectionRefused:
+            resp = None
+        if resp is not None and resp.status == 200:
+            datos = resp.data if isinstance(resp.data, dict) else {}
+            return None, datos.get("version") if isinstance(datos.get("version"), str) else None
+        if resp is not None and resp.status == 401:
+            raise opencode.OpenCodeError("El servidor de OpenCode no acepta la contraseña de agent-sandbox.")
+        if time.monotonic() >= limite:
+            cola = [l for l in tail if l.strip()]
+            nota = " Salida del servidor: %s" % claude.one_line(" | ".join(cola[-3:]), 200) if cola else ""
+            raise opencode.OpenCodeError("El servidor de OpenCode no ha respondido en %s s.%s" % (start_timeout_s, nota))
+        pause(HEALTH_RETRY_S)
+
+
 class OpenCodeRunner(runner_mod.Runner):
     """El vigilante de una ejecución de OpenCode (ver el docstring del módulo). Mismos argumentos que `Runner`, más:
 
@@ -243,26 +280,10 @@ class OpenCodeRunner(runner_mod.Runner):
     def _start(self):
         """Espera al servidor, conecta los eventos, crea la sesión y manda el prompt. `None` si todo va bien; si se
         pidió parar, se pasó el límite o el servidor murió antes, el valor de `stop` con el que acabar."""
-        limite = time.monotonic() + self.start_timeout_s
-        while True:
-            motivo = self._expired()
-            if motivo is not None:
-                return motivo
-            try:
-                resp = self.api.info(timeout_s=10)
-            except opencode.ConnectionRefused:
-                resp = None
-            if resp is not None and resp.status == 200:
-                datos = resp.data if isinstance(resp.data, dict) else {}
-                self.version = datos.get("version") if isinstance(datos.get("version"), str) else None
-                break
-            if resp is not None and resp.status == 401:
-                raise opencode.OpenCodeError("El servidor de OpenCode no acepta la contraseña de agent-sandbox.")
-            if time.monotonic() >= limite:
-                raise opencode.OpenCodeError(
-                    "El servidor de OpenCode no ha respondido en %s s.%s" % (self.start_timeout_s, self._server_note())
-                )
-            self._stop.wait(HEALTH_RETRY_S)
+        motivo, self.version = wait_server(
+            self.api, self._expired, self._stop.wait, self.start_timeout_s, self.stderr_tail)
+        if motivo is not None:
+            return motivo
         self._start_thread(self._read_events)
         fin = time.monotonic() + SSE_READY_S
         while not self._sse_ready.is_set() and time.monotonic() < fin and self._expired() is None:
@@ -278,10 +299,6 @@ class OpenCodeRunner(runner_mod.Runner):
         self.formatter.main_id = self.session_id
         self.api.send_prompt(self.session_id, self.ctx.prompt_text)
         return None
-
-    def _server_note(self):
-        cola = [l for l in self.stderr_tail if l.strip()]
-        return " Salida del servidor: %s" % claude.one_line(" | ".join(cola[-3:]), 200) if cola else ""
 
     # --- el bucle ---------------------------------------------------------------------------------------
 
@@ -528,14 +545,7 @@ class OpenCodeRunner(runner_mod.Runner):
 
     def _read_server(self, proc):
         """La salida del servidor, a `native/opencode-server.log` sin la contraseña (y a `stderr_tail`)."""
-        try:
-            for linea in iter(proc.stdout.readline, ""):
-                linea = _SERVER_PASSWORD.sub(r"\1***", self.api.scrub(linea.rstrip("\r\n")))
-                self._server_log.write_line(linea)
-                self.stderr_tail.append(linea)
-                del self.stderr_tail[:-runner_mod.STDERR_TAIL_LINES]
-        except (OSError, ValueError):
-            pass
+        copy_server_log(proc, self.api, self._server_log, self.stderr_tail)
 
     def _read_events(self):
         """`curl -N` a `/api/event`, línea a línea a la cola; si se corta, vuelve a conectar (no reenvía lo perdido)."""

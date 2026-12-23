@@ -14,7 +14,7 @@ import warnings
 import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 
-from agent_sandbox import VERSION, cli, collect, execution, output, prepare, result as result_mod, runner, sbx, status
+from agent_sandbox import VERSION, claude_metrics, cli, collect, execution, output, prepare, result as result_mod, runner, sbx, status, transcript
 
 PLANTILLA = "docker.io/library/agent-sandbox"
 CLAUDE = "claude -p"
@@ -397,6 +397,119 @@ class MetricasTest(unittest.TestCase):
 # --- run de punta a punta ------------------------------------------------------------------------
 
 
+def linea_cost(coste, ms, **modelos):
+    """Una línea `cost-state` (medida con Claude Code 2.1.357). Cada modelo: `(entrada, salida, thinking, leída, escrita,
+    coste)`."""
+    claves = ("inputTokens", "outputTokens", "thinkingTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "costUSD")
+    return {"type": "cost-state", "totalCostUSD": coste, "totalAPIDuration": ms, "totalDuration": 24679,
+            "modelUsage": {m.replace("_", "-"): dict(zip(claves, v), webSearchRequests=0) for m, v in modelos.items()},
+            "hasUnknownModelCost": False}
+
+
+def linea_asistente(identificador, entrada=10, salida=20, leida=30, escrita=40, thinking=5, modelo="claude-haiku-5-5"):
+    """Una línea `assistant` con su `usage` (varias líneas de un mensaje repiten el mismo)."""
+    return {"type": "assistant", "message": {
+        "id": identificador, "model": modelo, "role": "assistant", "content": [{"type": "text", "text": "x"}],
+        "usage": {"input_tokens": entrada, "output_tokens": salida, "cache_read_input_tokens": leida,
+                  "cache_creation_input_tokens": escrita, "output_tokens_details": {"thinking_tokens": thinking}},
+    }}
+
+
+HAIKU = (2318, 1052, 689, 200082, 60435, 0.01245117)
+
+
+def tokens(entrada, salida, leida, escrita, thinking):
+    return {"input": entrada, "output": salida, "cache_read": leida, "cache_write": escrita, "reasoning": thinking}
+
+
+class MetricasTerminalTest(unittest.TestCase):
+    """`claude_metrics.read_metrics`: las métricas de `run --terminal` desde la conversación recogida."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+
+    def conversacion(self, nombre, lineas, *subagentes):
+        def escribir(fichero, contenido):
+            ruta = os.path.join(self.dir, fichero)
+            with open(ruta, "w", encoding="utf-8") as f:
+                f.write("".join((l if isinstance(l, str) else json.dumps(l)) + "\n" for l in contenido))
+            return ruta
+
+        hijos = [escribir("%s-agent-%d.jsonl" % (nombre, n), l) for n, l in enumerate(subagentes)]
+        return transcript.Conversation(nombre, escribir(nombre + ".jsonl", lineas), hijos)
+
+    def test_vale_la_ultima_cost_state_e_incluye_a_los_subagentes(self):
+        conv = self.conversacion(
+            "a", [linea_asistente("m1"), linea_cost(0.001, 100, claude_haiku_5_5=(1, 2, 0, 3, 4, 0.001)),
+                  linea_asistente("m2"), linea_cost(0.01245117, 8525, claude_haiku_5_5=HAIKU),
+                  linea_cost(0.01245117, 8525, claude_haiku_5_5=HAIKU)],
+            [linea_asistente("s1")])
+        m = claude_metrics.read_metrics([conv])
+        self.assertEqual(m.tokens, tokens(2318, 1052, 200082, 60435, 689))
+        self.assertEqual(m.cost_usd, 0.01245117)
+        self.assertEqual(m.models, {"claude-haiku-5-5": {"tokens": m.tokens, "cost_usd": 0.01245117}})
+        self.assertEqual((m.turns, m.duration_api_ms, m.errors), (2, 8525, []))
+
+    def test_se_suman_las_conversaciones_y_una_sin_peticiones_no_estorba(self):
+        a = self.conversacion("a", [linea_asistente("m1"), linea_cost(0.5, 100, uno=(1, 2, 3, 4, 5, 0.5))])
+        b = self.conversacion("b", [linea_asistente("m2"), linea_cost(0.75, 200, uno=(10, 20, 30, 40, 50, 0.25),
+                                                                       otro=(1, 1, 1, 1, 1, 0.5))])
+        vacia = self.conversacion("c", [linea_cost(0, 0)])
+        sin_cerrar_y_vacia = self.conversacion("d", [{"type": "mode"}])
+        m = claude_metrics.read_metrics([sin_cerrar_y_vacia, vacia, a, b])
+        self.assertEqual(m.cost_usd, 1.25)
+        self.assertEqual(m.duration_api_ms, 300)
+        self.assertEqual(m.tokens, tokens(12, 23, 45, 56, 34))
+        self.assertEqual(m.models["uno"], {"tokens": tokens(11, 22, 44, 55, 33), "cost_usd": 0.75})
+        self.assertEqual(m.turns, 2)
+
+    def test_solo_sesiones_sin_peticiones_es_cero(self):
+        m = claude_metrics.read_metrics([self.conversacion("a", [linea_cost(0, 0)])])
+        self.assertEqual((m.tokens, m.cost_usd, m.models, m.turns), (tokens(0, 0, 0, 0, 0), 0, {}, 0))
+
+    def test_sin_cost_state_suma_los_mensajes_una_vez_y_no_hay_coste(self):
+        conv = self.conversacion(
+            "a", [linea_asistente("m1"), linea_asistente("m1"), linea_asistente("m2"),
+                  linea_asistente("m3", modelo="<synthetic>")],
+            [linea_asistente("s1", modelo="claude-sonnet-5-6")])
+        m = claude_metrics.read_metrics([conv])
+        self.assertEqual(m.tokens, tokens(30, 60, 90, 120, 15))
+        self.assertIsNone(m.cost_usd)
+        self.assertIsNone(m.duration_api_ms)
+        self.assertEqual(m.models["claude-haiku-5-5"], {"tokens": tokens(20, 40, 60, 80, 10), "cost_usd": None})
+        self.assertEqual(sorted(m.models), ["claude-haiku-5-5", "claude-sonnet-5-6"])
+        self.assertEqual(m.turns, 2)
+
+    def test_una_cerrada_y_otra_sin_cerrar_dejan_el_coste_a_null(self):
+        a = self.conversacion("a", [linea_asistente("m1"), linea_cost(0.5, 100, claude_haiku_5_5=(1, 2, 3, 4, 5, 0.5))])
+        b = self.conversacion("b", [linea_asistente("m2")])
+        m = claude_metrics.read_metrics([a, b])
+        self.assertIsNone(m.cost_usd)
+        self.assertEqual(m.tokens, tokens(11, 22, 34, 45, 8))
+        self.assertIsNone(m.models["claude-haiku-5-5"]["cost_usd"])
+
+    def test_una_cost_state_anterior_a_los_ultimos_mensajes_no_vale(self):
+        conv = self.conversacion("a", [linea_asistente("m1"), linea_cost(0.5, 100, claude_haiku_5_5=HAIKU),
+                                       linea_asistente("m2")])
+        m = claude_metrics.read_metrics([conv])
+        self.assertIsNone(m.cost_usd)
+        self.assertEqual(m.tokens, tokens(20, 40, 60, 80, 10))
+
+    def test_sin_nada_queda_a_null(self):
+        for conversaciones in ([], [self.conversacion("a", ["no es json", {"type": "user"}])]):
+            m = claude_metrics.read_metrics(conversaciones)
+            self.assertEqual((m.tokens, m.cost_usd, m.models, m.duration_api_ms, m.errors), (None, None, None, None, []))
+
+    def test_un_fichero_que_no_se_lee_deja_las_sumas_a_null_y_lo_dice(self):
+        a = self.conversacion("a", [linea_asistente("m1"), linea_cost(0.5, 100, claude_haiku_5_5=HAIKU)])
+        a.subagent_paths = [os.path.join(self.dir, "no-esta.jsonl")]
+        m = claude_metrics.read_metrics([a])
+        self.assertEqual((m.tokens, m.cost_usd, m.models, m.turns), (None, None, None, None))
+        self.assertIn("no-esta.jsonl", m.errors[0])
+
+
 class RunBase(Base):
     def lanzar(self, *extra, ejecucion=None):
         err, out = io.StringIO(), io.StringIO()
@@ -631,9 +744,10 @@ class TerminalTest(RunBase):
              "message": {"model": "claude-haiku-5-5", "role": "assistant", "content": [{"type": "text", "text": "HOLA"}]}},
         ]),
     }
+    # La conversación no trae `usage` ni `cost-state`: de sus métricas no se sabe nada.
     SIN_RESULT = (
-        "final_message", "structured_output", "result_subtype", "is_error", "agent_duration_ms", "permission_denials",
-        "tokens", "cost_usd", "models", "turns", "agent_subagents", "duration_api_ms", "models_used",
+        "structured_output", "result_subtype", "is_error", "agent_duration_ms", "permission_denials",
+        "tokens", "cost_usd", "models", "agent_subagents", "duration_api_ms", "models_used",
     )
 
     def setUp(self):
@@ -660,6 +774,7 @@ class TerminalTest(RunBase):
         for campo in self.SIN_RESULT:
             self.assertIsNone(r[campo], campo)
         self.assertEqual((r["questions"], r["questions_supported"], r["waiting_ms"]), (0, True, 0))
+        self.assertEqual((r["final_message"], r["turns"]), ("HOLA", 1))
         self.assertEqual(r["model_requested"], "haiku")
         self.assertEqual(r["session_id"], "5a1c0de0")  # el del transcript, no el de un evento
         self.sin_vm()

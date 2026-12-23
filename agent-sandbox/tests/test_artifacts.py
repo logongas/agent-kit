@@ -355,8 +355,9 @@ class TerminalTest(test_result.RunBase):
         r = self.resultado()
         self.assertEqual(list(r), CAMPOS)
         self.assertEqual((r["status"], r["terminal"], r["session_id"]), ("completed", True, "5a1c0de0"))
-        for campo in ("final_message", "structured_output", "cost_usd", "tokens", "models", "turns", "result_subtype"):
+        for campo in ("structured_output", "cost_usd", "tokens", "models", "result_subtype"):
             self.assertIsNone(r[campo], campo)
+        self.assertEqual((r["final_message"], r["turns"]), ("HOLA", 1))
         eventos = [json.loads(l) for l in self.leer("transcript.jsonl").splitlines()]
         self.assertEqual(
             [(e["type"], e["content"]["text"]) for e in eventos],

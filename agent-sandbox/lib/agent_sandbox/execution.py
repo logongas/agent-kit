@@ -66,7 +66,8 @@ recogida usa su API: `self.agent_runner.api`), y `collect()` llama a `_collect_o
 a `native/` el export y los mensajes de la sesión y de sus hijas (`opencode_native.collect_native`). Después, el transcript
 sale de `transcript.write_opencode_transcript` y `result.json` de la sesión (`RunOutcome.opencode`) y de la conversación leída
 de `native/` (`_opencode_conversation`): `final_message`, `turns`, `duration_api_ms`, `models` y la suma de `tokens` y
-`cost_usd` de la principal y las hijas.
+`cost_usd` de la principal y las hijas. Con `--terminal` se recogen todas las sesiones y los números van como los de Claude
+(`terminal_metrics`).
 
 **`--terminal`** (`ctx.terminal`): el flujo es el mismo con otro vigilante (`TerminalRunner`, de `terminal_runner.py`), que abre el
 TUI de Claude en la terminal de la persona y espera a que salga. No hay `result` ni `init` (`RunOutcome.result` e `init` son `None`),
@@ -93,7 +94,7 @@ import threading
 import time
 import traceback
 
-from . import collect as collect_mod, opencode, opencode_native, output as out, result as result_mod, runner as runner_mod, sbx
+from . import claude_metrics, collect as collect_mod, opencode, opencode_native, output as out, result as result_mod, runner as runner_mod, sbx
 from . import snapshot as snapshot_mod, status as status_mod, transcript as transcript_mod, vm as vm_mod
 
 # Margen del límite del host sobre `--timeout`: lo que se espera de más antes de matar al agente.
@@ -101,6 +102,14 @@ HOST_MARGIN_S = 60
 
 # Cuánto se espera a `claude --version` (o `opencode --version`) si hay que preguntarlo a la VM.
 VERSION_TIMEOUT_S = 60
+
+# Lo que cierra con `--terminal` el `claude` que siga vivo, antes de recoger: SIGTERM y hasta 10 s para que acabe.
+CLOSE_CLAUDE_ARGV = [
+    "sh", "-c",
+    "pkill -TERM -x claude; [ $? -le 1 ] || exit 2; "
+    "for i in $(seq 100); do pgrep -x claude >/dev/null || exit 0; sleep 0.1; done; exit 1",
+]
+CLOSE_CLAUDE_TIMEOUT_S = 30
 
 # Las señales que equivalen a `stop`: SIGINT (Ctrl+C) y SIGTERM (lo que usará `stop` en la fase 4).
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
@@ -250,6 +259,8 @@ class Execution(SignalGuard):
         self.tool_calls = None
         self.subagents = None
         self.session_id_found = None  # la sesión que se leyó de la conversación recogida
+        self.terminal_metrics = None  # con `--terminal`, las `claude_metrics.Metrics` de la conversación recogida
+        self.terminal_final_message = None
         self.conversation = None  # con OpenCode, la `opencode_native.Conversation` leída de `native/` (`_opencode_conversation`)
         self._conversation_read = False
         self.agent_version = None
@@ -318,12 +329,13 @@ class Execution(SignalGuard):
             traceback.print_exc(file=sys.stderr)
 
     def _new_runner(self):
-        """El vigilante del agente de esta ejecución: `Runner` (Claude), `TerminalRunner` (Claude con `--terminal`) u
-        `OpenCodeRunner`."""
+        """El vigilante del agente de esta ejecución: `Runner` (Claude), `OpenCodeRunner` o, con `--terminal`,
+        `TerminalRunner` (Claude) u `OpenCodeTerminalRunner`."""
         if self.ctx.terminal:
             from . import terminal_runner
 
-            clase = terminal_runner.TerminalRunner
+            clase = (terminal_runner.OpenCodeTerminalRunner if self.ctx.agent == "opencode"
+                     else terminal_runner.TerminalRunner)
         elif self.ctx.agent == "opencode":
             from . import opencode_runner
 
@@ -434,7 +446,7 @@ class Execution(SignalGuard):
 
     def _write_transcript(self):
         """`transcript.jsonl` desde `native/claude-projects/` (con OpenCode, desde su export y sus mensajes), y de ahí
-        `tool_calls` y `subagents`.
+        `tool_calls` y `subagents`. Con `--terminal` van todas las conversaciones de la recogida.
 
         Sin sesión en la conversación recogida el transcript queda vacío: si la recogida salió bien eso
         quiere decir que el agente no hizo nada (`tool_calls` `{}` y `subagents` 0); si la recogida falló,
@@ -445,7 +457,8 @@ class Execution(SignalGuard):
             if self.ctx.agent == "opencode":
                 res = transcript_mod.write_opencode_transcript(self.ctx.output, self._opencode_conversation(), extra_events=extra)
             else:
-                res = transcript_mod.write_transcript(self.ctx.output, sesion, extra_events=extra)
+                res = transcript_mod.write_transcript(
+                    self.ctx.output, sesion, extra_events=extra, every_session=self.ctx.terminal)
         except Exception as e:  # el `OSError` de no poder escribir y cualquier fallo no previsto
             detalle = (e.strerror or e) if isinstance(e, OSError) else "%s: %s" % (type(e).__name__, e)
             self._warn("No se pudo escribir transcript.jsonl: %s." % detalle)
@@ -461,6 +474,37 @@ class Execution(SignalGuard):
             return
         self.tool_calls = dict(res.tool_calls)
         self.subagents = res.subagents
+        if self.ctx.terminal:
+            if self.ctx.agent == "opencode":
+                self._read_opencode_terminal_metrics()
+            else:
+                self._read_terminal_metrics(res)
+
+    def _read_opencode_terminal_metrics(self):
+        """Lo mismo que `_read_terminal_metrics`, de las sesiones de OpenCode. Lo que no se pudo recoger ya está anotado
+        en el `error` de la recogida."""
+        conv = self._opencode_conversation()
+        if conv is None or conv.main is None:
+            return
+        try:
+            self.terminal_final_message = opencode_native.final_message(conv.main)
+            self.terminal_metrics = claude_metrics.Metrics(**result_mod.opencode_terminal_numbers(conv))
+        except Exception as e:
+            self._warn("No se pudieron leer las métricas de la conversación: %s: %s." % (type(e).__name__, e))
+
+    def _read_terminal_metrics(self, res):
+        """Lo que sin `--terminal` da el evento `result`, sacado de las conversaciones de `res`. Lo que no se pueda leer
+        se anota y queda a `null`."""
+        self.terminal_final_message = res.final_message
+        errores = ["No se pudo leer la conversación %s: faltan sus datos." % c.session_id
+                   for c in res.conversations if not c.readable]
+        try:
+            self.terminal_metrics = claude_metrics.read_metrics(res.conversations)
+            errores += self.terminal_metrics.errors
+        except Exception as e:
+            errores.append("No se pudieron leer las métricas de la conversación: %s: %s." % (type(e).__name__, e))
+        for error in errores:
+            self._warn(error)
 
     def _write_patch(self):
         """`changes.patch` (con `snap.finish()`) y `files_changed`. Un fallo (`SnapshotError`) deja la
@@ -493,6 +537,8 @@ class Execution(SignalGuard):
                 if self.ctx.agent == "opencode":
                     self._collect_opencode()
                 else:
+                    if self.ctx.terminal:
+                        self._close_claude()
                     self.collection = collect_mod.collect_native(self.vm, self.ctx)
                 self.agent_version = self._read_agent_version()
         except KeyboardInterrupt as e:  # la segunda señal (o un Ctrl+C sin manejador)
@@ -506,11 +552,24 @@ class Execution(SignalGuard):
                 self.notes.append(self.collection.error)
                 print("Aviso: %s" % self.collection.error, file=sys.stderr)
 
+    def _close_claude(self):
+        """Con `--terminal`, cierra con SIGTERM el `claude` que siga vivo en la VM (tras un `stop` solo murió el
+        `sbx exec`): solo al cerrar la sesión escribe su `cost-state`, con el coste. Un fallo se anota y no impide
+        la recogida."""
+        try:
+            proc = sbx.exec_capture(self.vm.name, CLOSE_CLAUDE_ARGV, timeout=CLOSE_CLAUDE_TIMEOUT_S)
+            fallo = None if proc.returncode == 0 else "código %s" % proc.returncode
+        except Exception as e:
+            fallo = str(e)
+        if fallo:
+            self._warn("No se pudo cerrar Claude en la VM antes de recoger (%s): puede faltar el coste." % fallo)
+
     def _agent_label(self):
         return "OpenCode" if self.ctx.agent == "opencode" else "Claude"
 
     def _collect_opencode(self):
-        """Trae a `native/` el export y los mensajes de la sesión de OpenCode y los de sus sesiones hijas (subagentes), por
+        """Trae a `native/` el export y los mensajes de la sesión de OpenCode y los de sus sesiones hijas (subagentes), o con
+        `--terminal` los de todas las sesiones, por
         la API del servidor, que sigue vivo (`self.agent_runner.api`; lo para `shutdown()` después). Es lo que `collect_native` hace
         con Claude: un fallo queda en `self.collection.error`. Sin sesión (el servidor no llegó a crearla) no hay nada que
         recoger y la recogida queda sin error, con el transcript vacío. `native/` ya tiene `opencode-events.jsonl` y
@@ -521,7 +580,7 @@ class Execution(SignalGuard):
             self.collection = collect_mod.CollectInfo(dest=opencode_native.native_dir(self.ctx.output))
             return
         self.collection = opencode_native.collect_native(
-            runner.api, self.ctx, sesion, hint_children=list(runner.formatter.children()),
+            runner.api, self.ctx, sesion, hint_children=list(runner.formatter.children()), every_session=self.ctx.terminal,
         )
 
     def _opencode_conversation(self):
@@ -530,7 +589,11 @@ class Execution(SignalGuard):
             self._conversation_read = True
             if self.collection is not None:
                 sesion = self.agent_runner.session_id if self.agent_runner is not None else None
-                self.conversation = opencode_native.load_conversation(opencode_native.native_dir(self.ctx.output), sesion)
+                native = opencode_native.native_dir(self.ctx.output)
+                if isinstance(self.collection, opencode_native.OpenCodeCollectInfo):
+                    self.conversation = opencode_native.load_every_session(native, sesion, self.collection)
+                else:
+                    self.conversation = opencode_native.load_conversation(native, sesion)
         return self.conversation
 
     def _read_agent_version(self):
@@ -565,7 +628,7 @@ class Execution(SignalGuard):
         estado, error = result_mod.classify(
             self.outcome, exception=self.exception, interrupted=self.interrupted,
             timeout_s=self.ctx.timeout_s, host_limit_s=self.host_limit_s,
-            terminal=self.ctx.terminal,
+            terminal=self.ctx.terminal, agent=self.ctx.agent,
         )
         if self.notes:
             error = " ".join(([error] if error else []) + self.notes)
@@ -584,6 +647,7 @@ class Execution(SignalGuard):
             waiting_ms=self.asker.waiting_ms if self.asker is not None else 0,
             questions_supported=self.asker.questions_supported if self.asker is not None else True,
             conversation=conversacion, git_commit_end=commit_end, commits=commits,
+            terminal_metrics=self.terminal_metrics, terminal_final_message=self.terminal_final_message,
         )
         codigo = self.result["exit_code"]
         try:
@@ -622,7 +686,7 @@ class Execution(SignalGuard):
 
     def show_summary(self):
         """Enseña la respuesta final (stdout) y el resumen; el error, si lo hay, por stderr. Con `--terminal` no hay
-        respuesta final (la persona ya la vio en el TUI): solo el resumen, con `?` en el coste."""
+        respuesta final (la persona ya la vio en el TUI): solo el resumen, con `?` en el coste si no se sabe."""
         datos = self.result
         if datos["final_message"] and not self.ctx.terminal:
             print("\n" + datos["final_message"])

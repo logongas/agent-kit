@@ -270,7 +270,7 @@ class Setup:
             self.fail(
                 "sbx pide reiniciar su daemon (se ha actualizado sbx).\n"
                 "No lo hago yo: el reinicio para todos los sandboxes en marcha de la máquina, también los de otros\n"
-                "proyectos o de la Software Factory. Cuando no haya nada importante en marcha, lanza:\n"
+                "proyectos. Cuando no haya nada importante en marcha, lanza:\n"
                 "  sbx daemon restart\n"
                 "y vuelve a lanzar «agent-sandbox.sh setup»."
             )

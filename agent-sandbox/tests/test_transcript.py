@@ -11,6 +11,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 
@@ -361,6 +362,108 @@ class EventosTest(Montaje):
         linea = assistant([tool_use("t1")], uuid="u1")
         res = self.build([linea, linea])
         self.assertEqual((kinds(res), res.tool_calls), (["tool_call"], {"Bash": 1}))
+
+
+class VariasSesionesTest(Montaje):
+    """`every_session` (`run --terminal`): todas las conversaciones de la ejecución."""
+
+    def build(self, **kw):
+        return transcript.build_transcript(self.native, every_session=True, **kw)
+
+    def at(self, minuto):
+        return "2026-12-12T10:%02d:00.000Z" % minuto
+
+    def turno(self, minuto, texto):
+        return [user(texto, ts=self.at(minuto)), assistant([{"type": "text", "text": texto.upper()}], ts=self.at(minuto + 1))]
+
+    def test_una_sola_sesion(self):
+        ruta = self.session(self.turno(0, "hola"), sid="s1")
+        res = self.build()
+        self.assertEqual([(e["type"], e["session_id"]) for e in res.events], [("user_message", "s1"), ("assistant_message", "s1")])
+        self.assertEqual((res.session_id, res.session_file), ("s1", ruta))
+        self.assertEqual([c.session_id for c in res.conversations], ["s1"])
+        self.assertEqual(res.warnings, [])
+
+    def test_la_respuesta_final_es_el_ultimo_texto_de_la_sesion_principal_de_la_ultima(self):
+        self.session(sid="a", lines=[user("uno", ts="2026-12-12T10:00:00.000Z"),
+                                     assistant([{"type": "text", "text": "de la primera"}], ts="2026-12-12T10:00:01.000Z")])
+        self.session(sid="b", lines=[
+            user("dos", ts="2026-12-12T11:00:00.000Z"),
+            assistant([{"type": "text", "text": "antes"}], ts="2026-12-12T11:00:01.000Z"),
+            assistant([{"type": "text", "text": "la buena"}], ts="2026-12-12T11:00:02.000Z"),
+            assistant([{"type": "text", "text": "No response requested."}], ts="2026-12-12T11:00:03.000Z",
+                      model="<synthetic>"),
+        ])
+        hijo = os.path.join(self.native, "-p", "b", "subagents", "agent-x.jsonl")
+        os.makedirs(os.path.dirname(hijo))
+        with open(hijo, "w", encoding="utf-8") as f:
+            f.write(json.dumps(assistant([{"type": "text", "text": "del subagente"}], ts="2026-12-12T11:00:09.000Z")) + "\n")
+        self.assertEqual(self.build().final_message, "la buena")
+
+    def test_sin_every_session_los_eventos_no_llevan_session_id(self):
+        self.session(self.turno(0, "hola"), sid="s1")
+        res = transcript.build_transcript(self.native, "s1")
+        self.assertTrue(all("session_id" not in e for e in res.events))
+
+    def test_varias_en_orden_cronologico_con_sus_subagentes(self):
+        # `a` se reanuda después de `b` (`/resume`): se intercalan y la última es `a`, aunque `b` empezó más tarde y
+        # su fichero es el de `mtime` más nuevo. `c` (`/clear` y `/exit`) no tiene respuesta.
+        a = self.session(self.turno(0, "uno") + self.turno(20, "tres"), sid="a")
+        b = self.session(self.turno(10, "dos") + [assistant([tool_use("t1", "Agent")], ts=self.at(12))], sid="b")
+        self.subagent(b, "x1", [assistant([tool_use("t2", "Read")], ts=self.at(13))])
+        self.subagent(a, "x2", [assistant([tool_use("t3", "Read")], ts=self.at(22))])
+        self.session([user("<command-name>/clear</command-name>", ts=self.at(30))], sid="c")
+        os.utime(a, (1, 1))
+        res = self.build()
+        textos = [(e["content"]["text"], e["session_id"]) for e in res.events
+                  if e["source"] == "main" and e["type"] == "user_message"]
+        self.assertEqual(textos, [("uno", "a"), ("dos", "b"), ("tres", "a"), ("<command-name>/clear</command-name>", "c")])
+        self.assertEqual([e["seq"] for e in res.events], list(range(1, len(res.events) + 1)))
+        self.assertEqual([e["ts"] for e in res.events], sorted(e["ts"] for e in res.events))
+        self.assertEqual({(e["source"], e["session_id"]) for e in res.events if e["source"] != "main"},
+                         {("subagent:x1", "b"), ("subagent:x2", "a")})
+        self.assertEqual(res.tool_calls, {"Agent": 1, "Read": 2})
+        self.assertEqual(res.subagents, 2)
+        self.assertEqual(res.session_id, "a")
+        self.assertEqual([c.session_id for c in res.conversations], ["c", "b", "a"])
+        self.assertEqual([len(c.subagent_paths) for c in res.conversations], [0, 1, 1])
+        self.assertEqual(res.warnings, [])
+
+    def test_un_meta_sin_su_jsonl_no_es_un_subagente(self):
+        ruta = self.session(self.turno(0, "hola"), sid="s1")
+        meta = os.path.join(os.path.splitext(ruta)[0], "subagents", "agent-x.meta.json")
+        self.write(meta, [{"agentType": "Explore"}])
+        self.assertEqual(self.build().subagents, 0)
+
+    def test_una_ilegible_se_avisa_y_se_sigue_con_las_demas(self):
+        self.session(self.turno(0, "uno"), sid="a")
+        mala = self.session(self.turno(10, "dos"), sid="b")
+        abrir = open
+
+        def falla(ruta, *args, **kw):
+            if ruta == mala:
+                raise PermissionError(13, "Permiso denegado")
+            return abrir(ruta, *args, **kw)
+
+        with mock.patch.object(transcript, "open", falla, create=True):
+            res = self.build()
+        self.assertEqual({e["session_id"] for e in res.events}, {"a"})
+        self.assertEqual(res.session_id, "a")
+        self.assertEqual(res.warnings, ["No se pudo leer b.jsonl: Permiso denegado."])
+        self.assertEqual({c.session_id: c.readable for c in res.conversations}, {"a": True, "b": False})
+
+    def test_una_que_no_se_entiende_se_cuenta_y_se_sigue_con_las_demas(self):
+        self.session(self.turno(0, "uno"), sid="a")
+        self.session(["esto no es JSON", "{roto"], sid="b", raw=True)
+        res = self.build()
+        self.assertEqual(res.events_written, 2)
+        self.assertEqual(res.session_id, "a")
+        self.assertEqual(res.skipped_lines, 2)
+        self.assertEqual(len(res.warnings), 1)
+
+    def test_sin_conversaciones_queda_vacio(self):
+        res = self.build()
+        self.assertEqual((res.events, res.session_id, res.conversations), ([], None, []))
 
 
 class OrdenTest(Montaje):

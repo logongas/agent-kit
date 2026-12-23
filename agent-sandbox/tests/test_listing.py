@@ -244,7 +244,7 @@ class Restos(ListBase):
         self.assertEqual((codigo, err), (0, ""))
 
     def test_solo_los_agent_sandbox_cuentan(self):
-        for nombre in ("claude-proyecto", "sf-factoria-1", "agent-sandbox", "agent-sandboxx-1", "Agent-Sandbox-x-1"):
+        for nombre in ("claude-proyecto", "otro-sandbox-1", "agent-sandbox", "agent-sandboxx-1", "Agent-Sandbox-x-1"):
             self.sbx.add_sandbox(nombre)
         codigo, out, err = self.list()
         self.assertEqual((codigo, err), (0, ""))

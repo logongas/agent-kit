@@ -1,6 +1,6 @@
 # agent-sandbox
 
-agent-sandbox ejecuta un agente (Claude Code u OpenCode) dentro de una microVM de usar y tirar, con [sbx](https://docs.docker.com/ai/sandboxes/), sobre una carpeta de tu proyecto. Le das un prompt, el agente trabaja solo, con todos los permisos, y al acabar la VM se borra y te queda una carpeta con los resultados: lo que cambió (`changes.patch`), la conversación completa (`transcript.jsonl`), las métricas y el estado (`result.json`)...
+agent-sandbox ejecuta un agente (Claude Code u OpenCode) dentro de una microVM de usar y tirar, con [sbx](https://docs.docker.com/ai/sandboxes/), sobre una carpeta de tu proyecto. Le das un prompt, el agente trabaja solo, con todos los permisos, y al acabar la VM se borra y te queda una carpeta con los resultados: lo que cambió (`changes.patch`), la conversación completa (`transcript.jsonl`), las métricas y el estado (`result.json`)... También puedes [trabajar tú con él](#--terminal-trabajas-con-el-agente-dentro-de-la-vm) en tu terminal, dentro de la misma VM.
 
 Lo que tiene la VM:
 
@@ -31,7 +31,7 @@ sbx login
 agent-sandbox.sh setup
 ```
 
-La primera orden deja el comando `agent-sandbox.sh` en `~/.local/bin`. No hay nada que bajar. También lo deja la [Software Factory](SOFTWARE-FACTORY.md), que lo usa: al pedirla (`--con-factory` o `software-factory` en el `agents.config.json`) o si ya está instalada. Una vez instalado, se actualiza solo cada vez que se lanza el instalador (también después de un `git pull` del kit y con `--solo-global`), sin volver a pasar `--con-agent-sandbox`. Es una herramienta de la máquina, no del proyecto: **nunca se guarda en el `agents.config.json`**.
+La primera orden deja el comando `agent-sandbox.sh` en `~/.local/bin`. No hay nada que bajar. Una vez instalado, se actualiza solo cada vez que se lanza el instalador (también después de un `git pull` del kit y con `--solo-global`), sin volver a pasar `--con-agent-sandbox`. Es una herramienta de la máquina, no del proyecto: **nunca se guarda en el `agents.config.json`**.
 
 `setup` deja la máquina lista, en siete pasos, cada uno con su línea ✓ o ✗ y lo que hay que hacer si falla:
 
@@ -51,7 +51,7 @@ La primera orden deja el comando `agent-sandbox.sh` en `~/.local/bin`. No hay na
 
 ```bash
 agent-sandbox.sh run --output <dir> --prompt "..."   # lanza un prompt en una VM nueva
-agent-sandbox.sh run --output <dir> --terminal       # abre Claude en tu terminal, dentro de una VM nueva
+agent-sandbox.sh run --output <dir> --terminal       # abre el agente en tu terminal, dentro de una VM nueva
 agent-sandbox.sh exec --output <dir> -- <orden>      # ejecuta una orden, sin agente, en una VM nueva
 agent-sandbox.sh answer <dir>                        # contesta la pregunta pendiente de una ejecución
 agent-sandbox.sh status <dir>                        # enseña el estado de una ejecución
@@ -75,22 +75,23 @@ agent-sandbox.sh run --output /tmp/r5 --prompt "Arregla el fallo y haz un commit
 agent-sandbox.sh run --output /tmp/r6 --prompt-file prompt.md --no-ask --json-schema esquema.json \
     --no-user-config --skills ~/mi-programa/skills --mount /tmp/entradas
 agent-sandbox.sh run --output /tmp/r7 --terminal
+agent-sandbox.sh run --output /tmp/r8 --terminal --agent opencode --model opencode/big-pickle
 ```
 
-`run` va siempre en primer plano: ves el progreso (una línea por herramienta que usa el agente, que también queda en `progress.log`) y, al acabar, su respuesta final y un resumen con el estado, el coste y el tiempo. Cuando acaba, la VM ya está borrada.
+`run` va siempre en primer plano: ves el progreso (una línea por herramienta que usa el agente, que también queda en `progress.log`) y, al acabar, su respuesta final y un resumen con el estado, el coste y el tiempo. Cuando acaba, la VM ya está borrada. (Con `--terminal` ves el TUI del agente en lugar del progreso y, al acabar, solo el resumen.)
 
 | Opción | Qué hace |
 |---|---|
 | `--output <dir>` | La carpeta de resultados. Es obligatoria y tiene que no existir o estar vacía. |
 | `--prompt <texto>` / `--prompt-file <fichero>` | El prompt. Hay que dar uno y solo uno, salvo con `--terminal`, donde es opcional (si no das ninguno, no hay `prompt.md`). Dar los dos sigue siendo un error. |
 | `--agent claude\|opencode` | El agente. Por defecto, `claude`. |
-| `--model <modelo>` | El modelo, tal cual lo entiende el agente (`sonnet`, `haiku`...). Con OpenCode tiene que ser `proveedor/modelo`. |
+| `--model <modelo>` | El modelo, tal cual lo entiende el agente (`sonnet`, `haiku`...). Con OpenCode tiene que ser `proveedor/modelo`; con OpenCode conviene darlo siempre, con prompt o con `--terminal`: sin él puede elegir un modelo [para el que la VM no tiene clave](#--terminal-trabajas-con-el-agente-dentro-de-la-vm). |
 | `--timeout <segundos>` | Límite de tiempo. Sin él, no hay límite. |
 | `--project <dir>` | La carpeta que se monta. Por defecto, la raíz git de la carpeta donde estás. |
 | `--answerer <orden>` | Una orden que contesta las preguntas del agente (ver [Las preguntas](#las-preguntas)). |
 | `--wait <segundos>` | Cuánto se espera una respuesta antes de que decida el agente. |
 | `--no-ask` | El agente no puede preguntar: toda pregunta se rechaza al momento y decide él. No va con `--answerer` ni con `--wait`. |
-| `--terminal` | Abre el TUI de Claude Code en tu terminal, dentro de la VM, para trabajar con él tú mismo (ver [`--terminal`](#--terminal-trabajas-con-claude-dentro-de-la-vm)). El prompt es opcional. Solo con Claude y necesita una terminal: no va con `--agent opencode`, `--answerer`, `--wait`, `--no-ask`, `--json-schema` ni `--timeout`. |
+| `--terminal` | Abre el TUI del agente (Claude Code u OpenCode) en tu terminal, dentro de la VM, para trabajar con él tú mismo (ver [`--terminal`](#--terminal-trabajas-con-el-agente-dentro-de-la-vm)). El prompt es opcional. Necesita una terminal y no va con `--answerer`, `--wait`, `--no-ask`, `--json-schema` ni `--timeout`. |
 | `--git ro\|rw` | El `.git` del proyecto, de solo lectura (`ro`, por defecto) o con escritura, para que el agente haga commits. Ver [`--git rw`](#--git-rw-el-agente-hace-commits). |
 | `--json-schema <fichero>` | Un esquema JSON de lo que tiene que devolver el agente; la salida queda en `structured_output` de `result.json`. Solo con Claude. agent-sandbox no la valida y puede ser `null` aunque la ejecución acabe bien: compruébalo. |
 | `--no-user-config` | La VM sin nada tuyo: ni tus skills y agentes de `~/.claude`, ni tu `CLAUDE.md`, ni los destinos de los enlaces de `.claude/skills` y `.claude/agents` del proyecto que apunten fuera de él. |
@@ -99,21 +100,50 @@ agent-sandbox.sh run --output /tmp/r7 --terminal
 
 Solo puede haber un `run` o un `exec` a la vez en el mismo proyecto (o en una carpeta que lo contenga o esté dentro; los worktrees hermanos sí pueden ir a la vez). Si hay otro, sale con 6 diciendo cuál lo ocupa y sin tocar `--output`. Con **Ctrl+C** (o un `SIGTERM`) la ejecución se para limpiamente: recoge la conversación y los cambios, deja `result.json` con `stopped` y borra la VM. Un segundo Ctrl+C borra la VM sin recoger nada.
 
-Si el agente se queda sin cuota, acaba con `quota_exhausted` (7).
+Si el agente se queda sin cuota, acaba con `quota_exhausted` (7); con `--terminal` no, porque el estado sale del código con el que acaba el agente.
 
-### `--terminal`: trabajas con Claude dentro de la VM
+### `--terminal`: trabajas con el agente dentro de la VM
 
 ```bash
 agent-sandbox.sh run --output /tmp/r7 --terminal
 agent-sandbox.sh run --output /tmp/r8 --terminal --prompt "Léete el proyecto y dime cómo se arranca"
+agent-sandbox.sh run --output /tmp/r9 --terminal --agent opencode --model opencode/big-pickle
 ```
 
-En vez de dejar trabajar solo al agente, abre el TUI de Claude Code en tu terminal, con teclado y pantalla, dentro de la VM: tiene el mismo aislamiento de siempre (sin tu `GH_TOKEN`, sin tu red local, git de solo lectura salvo `--git rw`) y al acabar deja la misma carpeta de resultados (`changes.patch`, `transcript.jsonl`, `result.json`). Con prompt, es el primer mensaje; sin él, empiezas a escribir tú.
+En vez de dejar trabajar solo al agente, abre el TUI de Claude Code o de OpenCode en tu terminal, con teclado y pantalla, dentro de la VM: tiene el mismo aislamiento de siempre (sin tu `GH_TOKEN`, sin tu red local, git de solo lectura salvo `--git rw`) y al acabar deja la misma carpeta de resultados (`changes.patch`, `transcript.jsonl`, `result.json`). Con prompt, es el primer mensaje; sin él, empiezas a escribir tú.
 
-- **Se sale** con `/exit` o con **doble Ctrl+C** (el Ctrl+C llega a Claude, no a `agent-sandbox.sh`). Al salir se recoge todo y se borra la VM. Desde otra terminal, `agent-sandbox.sh stop /tmp/r7` también la para.
-- El estado sale del código con el que acaba Claude: 0 es `completed` y otro código es `failed` (con el código en `error`). `stop` y las señales dan `stopped`.
-- Solo con Claude y con una terminal de verdad (entrada y salida estándar): sin ella, o con `--agent opencode`, `--answerer`, `--wait`, `--no-ask`, `--json-schema` o `--timeout`, sale con 2 sin hacer nada.
-- No hay modo SDK, así que faltan `native/claude-stream.jsonl`, `questions/` y casi todo el `progress.log` (solo tiene el inicio y el fin), y en `result.json` quedan a `null` el coste, la respuesta final, los turnos y los tokens. La conversación sí está en `transcript.jsonl`.
+> **Con OpenCode, pasa `--model`.** Sin él, el modelo lo elige OpenCode, y puede elegir uno de OpenRouter para el que la VM no tiene clave: se abre el TUI, pero el primer mensaje falla con un error 401. Los modelos gratis `opencode/*` no necesitan clave (ver [Credenciales](#credenciales)).
+
+- **Cómo se sale.** Al salir se recoge todo y se borra la VM. Las teclas llegan al agente, no a `agent-sandbox.sh`:
+  - Claude: `/exit` o **doble Ctrl+C**.
+  - OpenCode: `/exit`, Ctrl+D o **Ctrl+C con la entrada vacía** (si hay texto escrito, el primero solo lo borra). Si el agente seguía trabajando, se para antes de recoger.
+- Desde otra terminal, `agent-sandbox.sh stop /tmp/r7` también la para.
+- El estado sale del código con el que acaba el agente: 0 es `completed` y otro código es `failed` (con el código en `error`); si sbx no llega a lanzarlo, `infra_error`. `stop` y las señales dan `stopped`.
+- Necesita una terminal de verdad (entrada y salida estándar): sin ella, o con `--answerer`, `--wait`, `--no-ask`, `--json-schema` o `--timeout`, sale con 2 sin hacer nada.
+- Faltan `questions/` (las preguntas las contestas tú en el TUI) y casi todo el `progress.log` (no lleva las herramientas que usa el agente). Al acabar no se repite la respuesta final, que ya la has visto: solo sale el resumen.
+
+#### Qué hay en los resultados con `--terminal`
+
+`transcript.jsonl` lleva **todas las conversaciones** de la ejecución, ordenadas por fecha, y cada evento dice de cuál es en `session_id`. No se pierde nada al empezar otra: con `/clear` o `/resume` en Claude, y con `/new`, `/clear` o `/fork` en OpenCode, las anteriores siguen ahí y sus métricas se suman.
+
+En `result.json` están:
+
+| Campo | Qué es |
+|---|---|
+| `tokens`, `models`, `models_used` | El consumo total y por modelo, con los subagentes. |
+| `cost_usd`, `duration_api_ms` | El coste y el tiempo de API, según el agente (con los modelos gratis de OpenCode, el coste es 0). |
+| `turns` | Los mensajes del agente en las conversaciones, sin contar los de los subagentes. |
+| `final_message` | El último texto del agente en la última conversación en la que contestó. |
+| `tool_calls`, `subagents` | Las herramientas usadas y los subagentes, de todas las conversaciones. |
+| `session_id` | El de esa última conversación. |
+
+Siempre quedan a `null` `structured_output`, `result_subtype`, `is_error`, `agent_duration_ms`, `permission_denials` y `agent_subagents`.
+
+Cuándo pueden faltar métricas:
+
+- **Coste y tiempo de API, con Claude.** Claude solo los apunta al cerrar una conversación (al salir, con `/clear` o con `/resume`; con `stop`, agent-sandbox lo cierra antes de recoger). Si alguna no se llegó a cerrar, o se reanudó y no se volvió a cerrar, `cost_usd` y `duration_api_ms` quedan a `null`: no se calculan a partir de precios. Los tokens de esa conversación se suman de sus mensajes, así que salen por debajo del consumo real (faltan las peticiones que Claude hace por su cuenta), y en `models` sus modelos quedan sin coste. El resumen muestra `Coste: ?`.
+- **Una conversación no se puede leer o traer.** `error` dice qué ha fallado, sin cambiar el estado, y las sumas que no serían el total quedan a `null`. Con Claude, `tokens`, `cost_usd`, `models`, `turns` y `duration_api_ms`. Con OpenCode, `turns`, `models`, `models_used` y `duration_api_ms`; `tokens` y `cost_usd` se mantienen, salvo que no se haya podido ni listar las conversaciones.
+- **No se recogió la conversación** (por ejemplo, con un segundo Ctrl+C en `agent-sandbox.sh`, o si falla la VM): no hay métricas.
 
 ### `--git rw`: el agente hace commits
 
@@ -185,17 +215,17 @@ agent-sandbox.sh stop /tmp/r1      # lo mismo que Ctrl+C en su terminal
 ├── request.json       lo pedido
 ├── prompt.md          el prompt tal cual (solo si se dio prompt: con `--terminal` es opcional)
 ├── status.json        el estado en vivo
-├── progress.log       el progreso legible (lo mismo que sale por la terminal; con `--terminal`, solo el inicio y el fin)
-├── native/            lo que dejó el agente, sin tocar (su salida, su conversación, sus logs; con `--terminal`, sin `claude-stream.jsonl`)
+├── progress.log       el progreso legible (lo mismo que sale por la terminal; con `--terminal`, sin las herramientas)
+├── native/            lo que dejó el agente, sin tocar (su salida, su conversación, sus logs; con `--terminal`, la conversación y los logs que haya)
 ├── questions/         las preguntas del agente y sus respuestas (solo si preguntó)
-├── transcript.jsonl   la conversación normalizada, igual para Claude y para OpenCode
+├── transcript.jsonl   la conversación normalizada, igual para Claude y para OpenCode (con `--terminal`, todas las conversaciones)
 ├── changes.patch      lo que cambió el agente en el proyecto
 └── result.json        el estado final, la respuesta final y las métricas
 ```
 
 La de un `exec` solo tiene `request.json`, `status.json`, `exec.log` y `result.json`, este con el estado, los dos códigos de salida, los tiempos, el proyecto, la rama y el commit, y las versiones.
 
-- `result.json` se escribe siempre, y el último: cuando existe, ya está todo lo demás. Lleva el estado y su código de salida, la respuesta final, la duración, los tokens y el coste (por modelo), los turnos, las herramientas usadas, la rama y el commit de git del proyecto, los ficheros cambiados y las versiones. De Claude, además, la salida estructurada de `--json-schema` y lo que él mismo dice de cómo acabó; con `--git rw`, el commit final y los commits.
+- `result.json` se escribe siempre, y el último: cuando existe, ya está todo lo demás. Lleva el estado y su código de salida, la respuesta final, la duración, los tokens y el coste (por modelo), los turnos, las herramientas usadas, la rama y el commit de git del proyecto, los ficheros cambiados y las versiones (con `--terminal`, [con algunas diferencias](#qué-hay-en-los-resultados-con---terminal)). De Claude, además, la salida estructurada de `--json-schema` y lo que él mismo dice de cómo acabó; con `--git rw`, el commit final y los commits.
 - `changes.patch` se aplica con `git apply` sobre el proyecto tal como estaba al empezar, y también se genera en una carpeta sin git. Sin cambios, queda vacío. Respeta el `.gitignore`.
 - Todos los JSON llevan `schema_version`.
 

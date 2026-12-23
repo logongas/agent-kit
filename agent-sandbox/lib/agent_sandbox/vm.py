@@ -61,7 +61,7 @@ import tempfile
 
 from . import sbx, snapshot, template
 
-# Prefijo de todos los sandboxes de agent-sandbox (los de la Software Factory no lo llevan).
+# Prefijo de todos los sandboxes de agent-sandbox (los de otras herramientas no lo llevan).
 NAME_PREFIX = "agent-sandbox-"
 SLUG_MAX = 30
 SLUG_EMPTY = "p"

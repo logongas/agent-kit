@@ -1,22 +1,22 @@
 ---
-description: Qué es agent-sandbox y cómo está hecho hoy, con su estructura de módulos y el flujo de un run con Claude, con OpenCode o con --terminal (validación, registro, foto inicial, VM, agente, recogida, transcript y patch, result.json), y las páginas del tema - la VM y el cliente de sbx, la orden exec, la plantilla, la orden setup, el instalador, Claude en modo SDK, run --terminal (el TUI de Claude en la terminal, con su TerminalRunner), OpenCode (opencode serve y su API, sus preguntas, su conversación y su resultado), los ficheros de las preguntas, quién las contesta (el answerer, la terminal, answer y los ficheros), la clase Execution con sus estados y señales, la foto y changes.patch, el transcript normalizado, el registro de ejecuciones (busy y huérfanas), las órdenes status, stop y list, y las pruebas.
+description: Qué es agent-sandbox y cómo está hecho hoy, con su estructura de módulos y el flujo de un run con Claude, con OpenCode o con --terminal (validación, registro, foto inicial, VM, agente, recogida, transcript y patch, result.json), y las páginas del tema - la VM y el cliente de sbx, la orden exec, la plantilla, la orden setup, el instalador, Claude en modo SDK, run --terminal (el TUI de Claude o de OpenCode en la terminal, con sus vigilantes), OpenCode (opencode serve y su API, sus preguntas, su conversación y su resultado), los ficheros de las preguntas, quién las contesta (el answerer, la terminal, answer y los ficheros), la clase Execution con sus estados y señales, la foto y changes.patch, el transcript normalizado, el registro de ejecuciones (busy y huérfanas), las órdenes status, stop y list, y las pruebas.
 ---
 
 # agent-sandbox por dentro
 
 agent-sandbox lanza un prompt a Claude Code o a OpenCode para que trabaje solo, con todos los permisos, dentro de una VM
 de sbx (Docker Sandboxes) que protege el ordenador, y deja en una carpeta de resultados el estado, el progreso, la
-conversación original y normalizada, lo que cambió en el proyecto y las métricas. Es una pieza independiente de la
-Software Factory ([ADR-01](../ADR.md#adr-01--agent-sandbox-es-una-pieza-independiente-de-la-software-factory)).
+conversación original y normalizada, lo que cambió en el proyecto y las métricas. Es una pieza independiente
+([ADR-01](../ADR.md#adr-01--agent-sandbox-es-una-pieza-independiente)).
 También ejecuta una orden sin agente en una VM igual (`exec`).
 Está en [`/agent-sandbox/`](/agent-sandbox/README.md): Python 3.10+, solo biblioteca estándar, y un lanzador
 bash. Solo Linux x86_64, con `/dev/kvm`, Docker Engine sin `sudo` y sbx.
 
-Las órdenes son `run` (con Claude o con OpenCode, o con `--terminal`, el TUI de Claude en la terminal de la persona; con `changes.patch`, `transcript.jsonl`, las preguntas del agente y el
+Las órdenes son `run` (con Claude o con OpenCode, o con `--terminal`, el TUI del agente en la terminal de la persona; con `changes.patch`, `transcript.jsonl`, las preguntas del agente y el
 registro de ejecuciones que da `busy`), `exec` (una orden sin agente), `answer` (contesta una pregunta pendiente), `status`, `stop` y `list` (miran y
 paran las ejecuciones desde otra terminal) y `setup` (deja la máquina lista en siete pasos: requisitos, daemon, secreto
 `github`, login de Claude, proveedores de OpenCode, restos y plantilla; con `--check` solo comprueba que lo está). El instalador del kit deja el comando con
-`--con-agent-sandbox` o con la Software Factory. La documentación de uso para quien usa el kit está en [`/docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md).
+`--con-agent-sandbox`. La documentación de uso para quien usa el kit está en [`/docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md).
 
 Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo medido de sbx y de los agentes, en
 [comportamiento](../comportamiento.md); por qué es así, en [las decisiones](../ADR.md).
@@ -30,12 +30,12 @@ Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo m
 - [La plantilla](plantilla.md): qué lleva la imagen `agent-sandbox:latest` y cómo se construye.
 - [La orden `setup`](setup.md): los siete pasos (requisitos, daemon, secreto `github`, login de Claude, OpenCode, restos y
   plantilla), qué cuenta para el código de salida, qué cambia con y sin terminal, `--check` y qué se ha comprobado en real.
-- [El instalador y agent-sandbox](instalador.md): `--con-agent-sandbox` y la Software Factory, el enlace de `agent-sandbox.sh`, cuándo se instala y
+- [El instalador y agent-sandbox](instalador.md): `--con-agent-sandbox`, el enlace de `agent-sandbox.sh`, cuándo se instala y
   por qué nunca se guarda en `agents.config.json`.
 - [Claude en modo SDK](claude.md): la orden de Claude y el `Runner` que lo vigila, y lo que el `Runner` deja redefinir a otro
   agente.
-- [`run --terminal`](terminal.md): el TUI de Claude en la terminal de la persona, el `TerminalRunner`, la orden que lanza, las
-  señales, el `RunOutcome` y cómo se clasifica el estado.
+- [`run --terminal`](terminal.md): el TUI de Claude o de OpenCode en la terminal de la persona, el `TerminalRunner` y el
+  `OpenCodeTerminalRunner`, la orden que lanzan, las señales, el `RunOutcome` y cómo se clasifica el estado.
 - [OpenCode: cómo se lanza y se vigila](opencode.md): `opencode serve` en primer plano, su API por `sbx exec curl`, los
   eventos, el arranque, cómo se sabe que acabó y `shutdown()`.
 - [Las preguntas de OpenCode](opencode-preguntas.md): los forms, su traducción, cómo se contestan (también `wait_expired`) y
@@ -91,7 +91,7 @@ Los módulos de `lib/agent_sandbox/`:
 | `vm.py` | La VM de una ejecución (`Vm`): nombre, montajes (también los de `--git rw`, `--mount` y `--skills`), red, el paso que quita los hooks de sbx, identidad de git, `CLAUDE.md` (o el `AGENTS.md` de OpenCode), el agente de `sbx create` y borrado garantizado |
 | `template.py` | Construye la plantilla con docker y la carga en sbx |
 | `setup.py` | La orden `setup`: los siete pasos (requisitos, daemon, secreto `github`, login de Claude, OpenCode, restos y plantilla), también sin cambiar nada (`--check`) |
-| `terminal_runner.py` | El vigilante de `run --terminal` (`TerminalRunner`): abre el TUI de Claude con `sbx.exec_terminal`, espera a que salga o a que se pida parar y devuelve el `RunOutcome` ([terminal](terminal.md)) |
+| `terminal_runner.py` | El vigilante de `run --terminal` (`TerminalRunner` y `OpenCodeTerminalRunner`): abre el TUI del agente con `sbx.exec_terminal`, espera a que salga o a que se pida parar y devuelve el `RunOutcome` ([terminal](terminal.md)) |
 | `claude.py` | Cómo se lanza Claude en modo SDK, los mensajes que se le mandan, cómo se lee su salida y la línea de progreso |
 | `runner.py` | El vigilante de Claude (`Runner`): lanza el agente, lee su salida, contesta a `control_request` (las preguntas se las pasa al `Asker`), vigila el límite y la parada. Es la base de `OpenCodeRunner` |
 | `opencode.py` | OpenCode: el cliente de su API (`Api`, un `sbx exec curl` por petición), las órdenes de `serve`, de `curl` y de los eventos, `parse_form` y `form_answer`, las reglas de cuota y el progreso. No lanza procesos |
@@ -106,6 +106,7 @@ Los módulos de `lib/agent_sandbox/`:
 | `reporting.py` | La orden `status <dir>` |
 | `stopping.py` | La orden `stop <dir>` |
 | `listing.py` | La orden `list` y los restos de sandboxes |
+| `claude_metrics.py` | Las métricas de `run --terminal` desde la conversación de Claude (`cost-state` o `message.usage`) |
 | `collect.py` | Trae la conversación de Claude de la VM con extracción segura del tar (y el `CollectInfo` que usa también OpenCode) |
 | `snapshot.py` | La foto inicial del proyecto en un repositorio aparte, `changes.patch` y `git_info` (rama y commit) |
 | `transcript.py` | Pasa la conversación nativa de Claude (sesión y subagentes) o la de OpenCode (export y sesiones hijas) a `transcript.jsonl` y cuenta herramientas y subagentes |
@@ -125,7 +126,7 @@ Los módulos de `lib/agent_sandbox/`:
    no van con `--no-ask`. Además, `--git` es `ro` o `rw` y con `rw` el proyecto no puede ser una subcarpeta de un
    repositorio; el fichero de `--json-schema` tiene que ser JSON y es solo para `claude`; `--skills` exige
    `--no-user-config`, carpetas que existan, sin `:` y sin entradas repetidas entre ellas; y las de `--mount` tienen
-   que existir, sin `:`, y no pueden ser el proyecto ni contenerlo. Con `--terminal` solo vale `--agent claude`, no van
+   que existir, sin `:`, y no pueden ser el proyecto ni contenerlo. Con `--terminal` no van
    `--answerer`, `--wait`, `--no-ask`, `--json-schema` ni `--timeout`, y stdin y stdout tienen que ser una terminal
    ([terminal](terminal.md#validación)).
 2. **Registro** (`registry.claim`, [registro](registro.md)). Bajo el cerrojo de la máquina se limpian las huérfanas y,
@@ -133,13 +134,14 @@ Los módulos de `lib/agent_sandbox/`:
    6 (`busy`) sin haber tocado `--output`. Si no, se apunta y se quita al acabar en cualquier estado.
 3. **Carpeta de resultados** (`prepare.create_run`): se crea `--output` y se escriben `prompt.md` (solo si hay prompt) y `request.json`.
 4. **Ejecución** (`execution.Execution.execute`): saca la foto inicial del proyecto, crea la VM, lanza el agente (Claude u
-   OpenCode, o el TUI de Claude con `--terminal`), lo vigila hasta que acaba (si el agente pregunta, se queda esperando la respuesta sin dejar de vigilar), trae la
+   OpenCode, o su TUI con `--terminal`), lo vigila hasta que acaba (si el agente pregunta, se queda esperando la respuesta sin dejar de vigilar), trae la
    conversación, borra la VM, escribe `transcript.jsonl` y `changes.patch`, y por último `result.json` y
    `status.json`, y enseña la respuesta final y el resumen. Sale con el código del estado final (tabla en
    [contrato](../contrato.md#resultjson)). El detalle, en [`Execution`](execution.md).
 
-Con `--terminal`, el vigilante es el `TerminalRunner` y la persona trabaja con el TUI de Claude, sin progreso ni preguntas de
-agent-sandbox ([terminal](terminal.md)).
+Con `--terminal`, el vigilante es el `TerminalRunner` (u `OpenCodeTerminalRunner`) y la persona trabaja con el TUI del agente, sin progreso ni preguntas de
+agent-sandbox, y las métricas y la respuesta final salen de las conversaciones recogidas, no de un `result`
+([terminal](terminal.md)).
 
 Por la terminal, el progreso va por stdout (y también a `progress.log`), con las preguntas que se enseñan a la
 persona, y los avisos y errores de agent-sandbox por stderr.

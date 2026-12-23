@@ -35,6 +35,20 @@ vigilante vio crear en los eventos (`session.created` con `parentID`), por si la
   fallo de la recogida **no cambia el estado** de la ejecución.
 - Sin sesión (el servidor no llegó a crearla) no hay nada que recoger y la recogida queda sin error, con el transcript vacío.
 
+## Con `--terminal`: todas las sesiones
+
+La persona puede abrir más sesiones en el TUI, así que `collect_native(…, every_session=True)` recoge **todas las de
+`GET /api/session`** (la VM es de una sola ejecución) y devuelve un `OpenCodeCollectInfo` con lo que los ficheros no
+dicen: la entrada de cada sesión en la lista, si la lista llegó entera (`listed`) y de cuáles faltan mensajes
+(`incomplete`). La creada antes de abrir el TUI va en `opencode-export.json` y las demás, en `opencode-export-<id>.json`.
+
+`load_every_session(native, initial_id, info)` las lee. Principales son las que no tienen `parentID`; `main` es la del
+mensaje del asistente más reciente y `others`, las demás. De una copia (`fork`) se descartan los mensajes anteriores a
+su `time.created`, que repiten los del original; `native/` los conserva. Los números salen de
+`result.opencode_terminal_numbers`, y `Execution` los pasa como los de Claude (`terminal_metrics`), no por
+`RunOutcome.opencode`, que es `None` para que el estado salga del código de salida
+([contrato](../contrato.md#run---terminal)).
+
 ## Cómo se lee
 
 `load_conversation(native, session_id)` devuelve una `Conversation` con la sesión principal (`main`) y las hijas

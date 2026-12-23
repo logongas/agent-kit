@@ -7,6 +7,9 @@ Solo se activa si el `config.json` del falso tiene la clave `"opencode"` (lo hac
   (o hasta el `timeout`, con código 124, o `serve_exit_after`);
 - lanza `curl ...` hace de cliente de la API: interpreta la petición (método, URL, `-u`, cuerpo por stdin) y la contesta
   con el estado de `state.json`, como `curl -w "\\n%{http_code}"` (o, con `-N` a `/api/event`, el flujo de eventos);
+- lanza `opencode --server ...` (el TUI de `run --terminal`, con la contraseña en `OPENCODE_PASSWORD`) hace de TUI: según
+  `"tui"`, sale solo o al llegarle el `pkill`; sin la contraseña del servidor sale con 1;
+- lanza `pkill ... ^opencode --server` hace que ese TUI salga con 143;
 - lanza `opencode --version` responde `opencode v<version>`.
 
 No hay ningún proceso del servidor entre llamadas: todo vive en `state.json` (clave `opencode`) y el «trabajo del
@@ -21,6 +24,9 @@ Opciones de `config["opencode"]` (todas opcionales):
     "steps": [...]            lo que hace el agente al recibir el prompt (ver abajo)
     "outcome": "succeeded" | "failed"   cómo acaba (por defecto succeeded); con "failed", "error": {...}
     "title_delay": s          cuánto después del fin llegan `session.usage.updated` y `session.renamed` (0.2)
+    "tui": {"code": 0, "sleep": s, "writes": {ruta: texto}, "busy": bool, "ignore_pkill": bool}
+          lo que hace el TUI: escribe `writes`, espera `sleep` segundos y sale con `code`; con `busy` deja su sesión
+          trabajando (hasta que se interrumpa) y con `ignore_pkill` no hace caso del `pkill`
     "cost": n, "tokens": {...}   lo que da la sesión al acabar (por defecto 0.0123 y unos tokens)
     "reject": {"POST /api/session": [codigo, cuerpo]}   respuesta fija a una petición (código HTTP y objeto JSON)
     "never_idle": true        la sesión no acaba nunca si nadie la interrumpe (para probar el límite y stop)
@@ -115,6 +121,12 @@ def try_exec(ctx, sandbox, cmd):
     i = _cmd_index(cmd, "opencode", "serve")
     if i >= 0:
         return serve(ctx, opts, cmd, i)
+    if _cmd_index(cmd, "opencode", "--server") >= 0:
+        return tui(ctx, opts, cmd)
+    if cmd[:1] == ["pkill"] and cmd[-1] == "^opencode --server":
+        with ctx.store() as st:
+            _state(st)["pkill"] = True
+        return 0
     if "curl" in cmd:
         return curl(ctx, opts, cmd, cmd.index("curl"))
     if cmd[-2:] == ["opencode", "--version"]:
@@ -154,6 +166,33 @@ def serve(ctx, opts, cmd, i):
         if opts.get("serve_exit_after") is not None and elapsed >= float(opts["serve_exit_after"]):
             err("opencode: el servidor murió\n")
             return int(opts.get("serve_code", 1))
+
+
+# --- el TUI ------------------------------------------------------------------------------------
+
+
+def tui(ctx, opts, cmd):
+    conf = opts.get("tui") or {}
+    password = next((a.split("=", 1)[1] for a in cmd if a.startswith("OPENCODE_PASSWORD=")), None)
+    with ctx.store() as st:
+        oc = _state(st)
+        if password is None or password != oc["password"]:
+            err("Server requires a password; set OPENCODE_PASSWORD\n")
+            return 1
+        if conf.get("busy"):
+            sess = oc["sessions"].get(cmd[cmd.index("--session") + 1])
+            if sess is not None:
+                sess["prompt"] = {"at": time.time(), "body": None}
+    for ruta, texto in (conf.get("writes") or {}).items():
+        with open(ruta, "w", encoding="utf-8") as f:
+            f.write(texto)
+    fin = time.monotonic() + float(conf.get("sleep", 0))
+    while time.monotonic() < fin:
+        with ctx.store() as st:
+            if _state(st).get("pkill") and not conf.get("ignore_pkill"):
+                return 143
+        time.sleep(0.05)
+    return int(conf.get("code", 0))
 
 
 # --- curl ---------------------------------------------------------------------------------------
@@ -335,6 +374,7 @@ def session_json(opts, s, now):
         "time": {"created": int(s["created"] * 1000), "updated": int(now * 1000)},
         "location": {"directory": (s.get("create_body") or {}).get("location", {}).get("directory")},
     }
+    data.update(s.get("extra") or {})  # `fork`, `cost`, `tokens`... de una sesión que pone un test
     if s["parent"]:
         data["parentID"] = s["parent"]
         data["title"] = "tarea"

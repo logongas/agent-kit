@@ -1,5 +1,5 @@
 ---
-description: La clase Execution (y su base SignalGuard, que comparte con exec) y el flujo de estados de un run con Claude o con OpenCode (foto inicial, VM, agente, recogida, borrado de la VM, transcript y patch, result.json), qué cambia con --terminal (el TerminalRunner elegido por _new_runner, sin result ni init, request_stop para SIGTERM y SIGINT a mano en fase run, el estado por el código de claude) y con OpenCode (otro vigilante, el servidor vivo hasta shutdown() tras recoger por la API, la conversación y el error de la sesión para result.json), cómo se clasifica el estado final, la recogida de la conversación de Claude con la extracción segura del tar, la entrada del registro de la máquina (claim) que apunta el nombre de la VM y se quita al acabar, y qué hace cada fase (create, run, collect, destroy, artifacts, finish) ante la primera y la segunda señal (Ctrl+C o SIGTERM, que es lo que manda stop).
+description: La clase Execution (y su base SignalGuard, que comparte con exec) y el flujo de estados de un run con Claude o con OpenCode (foto inicial, VM, agente, recogida, borrado de la VM, transcript y patch, result.json), qué cambia con --terminal (el TerminalRunner u OpenCodeTerminalRunner elegido por _new_runner, sin result ni init, request_stop para SIGTERM y SIGINT a mano en fase run, cerrar claude antes de recoger, las métricas desde las conversaciones, el estado por el código de salida del agente) y con OpenCode (otro vigilante, el servidor vivo hasta shutdown() tras recoger por la API, la conversación y el error de la sesión para result.json), cómo se clasifica el estado final, la recogida de la conversación de Claude con la extracción segura del tar, la entrada del registro de la máquina (claim) que apunta el nombre de la VM y se quita al acabar, y qué hace cada fase (create, run, collect, destroy, artifacts, finish) ante la primera y la segunda señal (Ctrl+C o SIGTERM, que es lo que manda stop).
 ---
 
 # La clase `Execution`
@@ -70,15 +70,17 @@ El flujo es el mismo con otro vigilante y la VM creada con `opencode` ([vm](vm.m
   ([opencode-resultado](opencode-resultado.md)). Sin sesión creada no hay nada que recoger y la recogida queda sin error.
 - **La conversación se lee una vez** de `native/` (`_opencode_conversation`, `load_conversation`) y de ahí salen el
   transcript y los números de `result.json` (`build_result(conversation=…)`: `final_message`, `turns`, `duration_api_ms`,
-  `models` y la suma de `tokens` y `cost_usd` de la principal y las hijas). Con Claude esos números salen del `result` del agente.
+  `models` y la suma de `tokens` y `cost_usd` de la principal y las hijas). Con Claude esos números salen del `result` del agente (con `--terminal`, de la conversación).
 - **El error de una sesión `failed`** que no llegó por los eventos (`session.execution.failed`) se toma del `idle` de la
   conversación recogida (`_complete_opencode_error`), para poder decir por qué y saber si fue de cuota.
 
 ## Con `--terminal`
 
 Con `ctx.terminal` ([terminal](terminal.md)) el flujo es el mismo con otro vigilante: `_new_runner` elige `TerminalRunner`
-(antes que mirar `ctx.agent`, porque `--terminal` solo va con Claude), que abre el TUI de Claude en la terminal de la persona y
-espera a que salga. Cambia en cuatro sitios:
+(Claude) u `OpenCodeTerminalRunner` ([OpenCode](terminal.md#opencode)), que abre el TUI del agente en la terminal de la
+persona y espera a que salga. Con OpenCode, además, se recogen todas las sesiones y `_read_opencode_terminal_metrics`
+llena `terminal_metrics` con `result.opencode_terminal_numbers`
+([opencode-resultado](opencode-resultado.md#con---terminal-todas-las-sesiones)). Con Claude cambia en cinco sitios:
 
 - **No hay `result` ni `init`**: `RunOutcome.result` e `init` son `None` y `ctx.prompt` puede ser `None`. La versión del
   agente sale de `claude --version` (`_read_agent_version`) y el `session_id`, de la conversación recogida.
@@ -87,10 +89,15 @@ espera a que salga. Cambia en cuatro sitios:
   sale con `stopped` al momento: termina el `sbx exec` con `terminate()` y, a los 5 s, `kill()`, sin `killpg`. A partir de ahí,
   `collect`, `destroy`, `artifacts` y `finish` y sus segundas señales son los de la tabla de abajo. No hay `Asker`
   (`self.asker` es `None`).
-- **La recogida es la de siempre**: `collect()` trae `~/.claude/projects/` entero, sin depender del `session_id`, y el
-  transcript usa la sesión más reciente (`find_session` con `session_id=None`); `changes.patch` se saca igual.
-- **El estado sale del código de `claude`** ([La clasificación del estado](#la-clasificación-del-estado)) y `show_summary` no
-  enseña `final_message`.
+- **La recogida es la de siempre**, cerrando antes con SIGTERM el `claude` que siga vivo (`_close_claude`): `collect()` trae `~/.claude/projects/` entero, sin depender del `session_id`, y el
+  transcript lleva todas las conversaciones (`write_transcript(every_session=True)`,
+  [transcript](transcript.md#qué-sesión-se-lee)); `changes.patch` se saca igual.
+- **Las métricas salen del transcript**: tras escribirlo, `_read_terminal_metrics` pasa sus conversaciones a
+  `claude_metrics.read_metrics` y guarda `terminal_metrics` y `terminal_final_message`, que `finish()` da a
+  `build_result`. Un fallo al leerlas se anota en `error`, las deja a `null` y no cambia el estado
+  ([terminal](terminal.md#las-métricas)).
+- **El estado sale del código del agente** ([La clasificación del estado](#la-clasificación-del-estado)) y `show_summary` no
+  enseña `final_message` (el resumen lleva el coste, o `?` si no se sabe).
 
 ## La clasificación del estado
 

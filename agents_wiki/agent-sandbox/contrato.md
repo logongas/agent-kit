@@ -1,5 +1,5 @@
 ---
-description: Formato campo a campo de la carpeta de resultados de agent-sandbox tal como la dejan hoy run (con Claude, con OpenCode y con --terminal, que no deja prompt.md sin prompt ni native/claude-stream.jsonl ni questions/, deja a null lo que sale del result y clasifica el estado por el código de claude) y exec (request.json con terminal, prompt.md, status.json con waiting_answer, progress.log, native/ de cada agente, questions/ con las preguntas y respuestas, su validación y cómo se escribe una respuesta a mano sin pisar, transcript.jsonl con sus tipos de evento (también question_not_supported), changes.patch y result.json con cuándo va a null cada campo y en qué se diferencia con OpenCode), el orden en que se escriben, la línea de progreso, el resumen final, el nombre de los sandboxes, el registro de ejecuciones de la máquina (formato de su entrada), el result.json de una ejecución huérfana o parada sin vigilante, el mensaje de busy, la carpeta de exec (request.json, exec.log y su result.json) y los códigos de salida de todas las órdenes (run, exec, answer, status, stop, list y setup).
+description: Formato campo a campo de la carpeta de resultados de agent-sandbox tal como la dejan hoy run (con Claude, con OpenCode y con --terminal, que no deja prompt.md sin prompt ni native/claude-stream.jsonl ni questions/, saca las métricas y la respuesta final de todas las conversaciones recogidas, deja a null lo demás que sale del result y clasifica el estado por el código de salida del agente) y exec (request.json con terminal, prompt.md, status.json con waiting_answer, progress.log, native/ de cada agente, questions/ con las preguntas y respuestas, su validación y cómo se escribe una respuesta a mano sin pisar, transcript.jsonl con sus tipos de evento (también question_not_supported), changes.patch y result.json con cuándo va a null cada campo y en qué se diferencia con OpenCode), el orden en que se escriben, la línea de progreso, el resumen final, el nombre de los sandboxes, el registro de ejecuciones de la máquina (formato de su entrada), el result.json de una ejecución huérfana o parada sin vigilante, el mensaje de busy, la carpeta de exec (request.json, exec.log y su result.json) y los códigos de salida de todas las órdenes (run, exec, answer, status, stop, list y setup).
 ---
 
 # Contrato de la carpeta de resultados
@@ -367,6 +367,8 @@ cómo es la nativa de Claude, en [comportamiento](comportamiento.md#la-conversac
 - `ts`: la fecha del evento en la conversación nativa (UTC, en segundos); si no la trae, la de la línea anterior o,
   si tampoco, la del momento de la lectura.
 - `source`: `"main"` o `"subagent:<agentId>"` (el del fichero `subagents/agent-<agentId>.jsonl`).
+- `session_id`: solo con `--terminal`, la conversación del agente del evento (la de un subagente es la que lo lanzó). Van
+  todas las de la ejecución (`/clear` abre otra), en orden cronológico; con `/resume` se intercalan.
 - `type` y su `content`:
 
 | `type` | `content` |
@@ -481,8 +483,8 @@ Se escribe siempre, también en `infra_error`, con lo que se sepa.
 
 | `status` | `exit_code` | Cuándo |
 |---|---|---|
-| `completed` | 0 | el `result` de Claude tiene `subtype` `success` y no `is_error`; con OpenCode, la sesión acaba con `outcome` `succeeded`; con `--terminal`, `claude` sale con 0 |
-| `failed` | 1 | el `result` es otro error, o el agente acabó sin dar `result` (salvo códigos 124 y 125); con OpenCode, `outcome` `failed` que no es de cuota, o `interrupted` sin que nadie lo pidiera; con `--terminal`, cualquier código de `claude` que no sea 0 ni 125 |
+| `completed` | 0 | el `result` de Claude tiene `subtype` `success` y no `is_error`; con OpenCode, la sesión acaba con `outcome` `succeeded`; con `--terminal`, el agente sale con 0 |
+| `failed` | 1 | el `result` es otro error, o el agente acabó sin dar `result` (salvo códigos 124 y 125); con OpenCode, `outcome` `failed` que no es de cuota, o `interrupted` sin que nadie lo pidiera; con `--terminal`, cualquier código del agente que no sea 0 ni 125 |
 | `timeout` | 3 | el `timeout` de dentro de la VM salió con 124, o se pasó el límite del host |
 | `stopped` | 4 | Ctrl+C o SIGTERM |
 | `infra_error` | 5 | sbx no pudo lanzar el agente (125), falló sbx o la VM, o un error no previsto de agent-sandbox |
@@ -504,20 +506,22 @@ salida](#códigos-de-salida).
   (SIGINT).`), seguido de las notas de la foto, la recogida, el transcript, el patch o el borrado de la VM, que **no cambian el
   estado**.
 - `started_at`: cuando empieza la ejecución, antes de crear la VM. `finished_at` y `duration_ms`: cuando acaba
-  el agente, antes de recoger la conversación y de borrar la VM. `duration_api_ms`: el del `result` de Claude.
+  el agente, antes de recoger la conversación y de borrar la VM. `duration_api_ms`: el del `result` de Claude (con `--terminal`, [el de la conversación](#run---terminal)).
   `waiting_ms`: los milisegundos con al menos una pregunta sin contestar, es decir, la unión de los intervalos: dos
   preguntas pendientes a la vez no se cuentan dos veces. 0 si no preguntó. Con `--wait 5` y nadie que conteste
   sale en torno a 5000.
 - `agent_version`: la de `system/init` y, si no llegó, la de `claude --version` en la VM (con OpenCode, la de `GET /api/info` o la
   de `opencode --version`). `model_requested`: lo de `--model`. `models_used`: las claves de `models`.
-- `final_message`: el texto de `result` de Claude (con OpenCode, el último texto del agente en su sesión principal).
+- `final_message`: el texto de `result` de Claude (con OpenCode, el último texto del agente en su sesión principal; con
+  `--terminal`, [el de la última conversación](#run---terminal)).
 - `tokens`, del `usage` del `result`: `input` (`input_tokens`), `output`, `cache_read`
   (`cache_read_input_tokens`), `cache_write` (`cache_creation_input_tokens`) y `reasoning`
   (`output_tokens_details.thinking_tokens`). `models`, de `modelUsage`: por modelo, sus `tokens`
   (`inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens`, `thinkingTokens`) y su
   `cost_usd` (`costUSD`). `cost_usd`: `total_cost_usd`. `turns`: `num_turns`. Si no llegó `result` (un
   `timeout`, un `stopped`), `tokens`, `models`, `models_used`, `cost_usd`, `turns`, `duration_api_ms` y
-  `final_message` son `null`.
+  `final_message` son `null`. Con `--terminal` nunca llega `result` y salen de la conversación
+  ([`run --terminal`](#run---terminal)).
 - `structured_output`: el `structured_output` del `result` de Claude tal cual, lo que pide `--json-schema`.
   agent-sandbox no lo valida contra el esquema. Es `null` si el `result` no lo trae, **aunque la ejecución acabe en
   `completed`** ([comportamiento](comportamiento.md#la-salida-estructurada---json-schema-en-modo-sdk)), y con OpenCode.
@@ -532,7 +536,7 @@ salida](#códigos-de-salida).
   `question_not_supported`.
 - `tool_calls` y `subagents`, del `transcript.jsonl`: `tool_calls` cuenta las llamadas por nombre de herramienta,
   también las de los subagentes y la propia llamada `Agent` que los lanza; `subagents` es el número de ficheros
-  `agent-*.jsonl` de la sesión. Cuando no hubo sesión y la recogida salió bien, valen `{}` y `0`. Valen `null` si no
+  `agent-*.jsonl` de la sesión (con `--terminal`, las dos cuentan todas las conversaciones). Cuando no hubo sesión y la recogida salió bien, valen `{}` y `0`. Valen `null` si no
   se sabe: la VM no llegó a crearse, la recogida se saltó, la recogida falló sin dejar sesión, o no se pudo escribir
   el transcript.
 - `git_branch` y `git_commit`: la rama y el commit de `HEAD` **al empezar** (de la foto inicial o, si no hubo,
@@ -546,7 +550,8 @@ salida](#códigos-de-salida).
   movido cuenta 2, un borrado y un alta). `null` si no hay patch.
 - `project`: el proyecto montado. `host`: el nombre de la máquina. `executor_version` y `sbx_version`: la de
   agent-sandbox y la de `sbx version`. `session_id`: el del `result` o, si no, el de `system/init` y,
-  si el agente no llegó a darlo (un `timeout` antes del `init`), el de la conversación recogida.
+  si el agente no llegó a darlo (un `timeout` antes del `init`), el de la conversación recogida (con `--terminal`, el de
+  la última).
 
 **Con OpenCode** `result.json` tiene los mismos campos con la misma forma, y cambia de dónde salen los números (no hay un `result`
 como el de Claude; [el detalle](implementacion/opencode-resultado.md)): `tokens` y `cost_usd` son la sesión principal **más sus
@@ -558,9 +563,27 @@ que `tokens`, que incluyen el título que OpenCode genera; `turns` son los mensa
 
 ## `run --terminal`
 
-Con `--terminal` ([ADR-25](ADR.md#adr-25--run---terminal-abre-el-tui-de-claude-en-la-terminal-y-renuncia-al-modo-sdk))
-la persona trabaja con el TUI de Claude y el vigilante no lee nada de él, así que la carpeta es la de siempre con estas
-diferencias:
+Con `--terminal` ([ADR-25](ADR.md#adr-25--run---terminal-abre-el-tui-del-agente-y-deja-los-mismos-resultados))
+la persona trabaja con el TUI de Claude o de OpenCode y el vigilante no lee nada de él, así que la carpeta es la de siempre
+con algunas diferencias. Primero van las de OpenCode y después la lista, escrita con Claude: de ella valen también para
+OpenCode `"terminal"`, el prompt, `questions/`, los campos del `result`, el estado y la salida por stdout.
+
+Con `--agent opencode` se abre el TUI de OpenCode: `progress.log` nombra a OpenCode (y, si al salir seguía trabajando,
+lleva una línea que dice que se para), el estado sale también del código de salida, `native/` tiene
+`opencode-server.log` pero no `opencode-events.jsonl`, y se recogen **todas las sesiones** de la ejecución:
+
+- En `native/`, la sesión con la que se abre el TUI va en `opencode-export.json` y `opencode-messages.json`, y todas las
+  demás (las que abre la persona con `/new` o `/clear`, las copias de `/fork` y los subagentes), en
+  `opencode-export-<id>.json` y `opencode-messages-<id>.json`.
+- `transcript.jsonl` las lleva todas en orden, cada evento con su `session_id`. De una copia no se repiten los mensajes
+  del original.
+- **Métricas.** `tokens` y `cost_usd` suman todas las sesiones; `models` y `models_used`, los mensajes del asistente y
+  las compactaciones; `duration_api_ms`, los mensajes del asistente; `turns` son los mensajes del asistente de las
+  sesiones principales (sin subagentes), como con Claude. `session_id` y `final_message` son de la sesión principal con
+  el mensaje del asistente más reciente. Sin ningún mensaje, los contadores son 0 y `models` es `{}`.
+- Si una sesión no se puede traer, se dice en `error` sin cambiar el estado, y `turns`, `models`, `models_used` y
+  `duration_api_ms` son `null` (`tokens` y `cost_usd` salen de la lista de sesiones). Sin la lista de sesiones son
+  `null` las cinco y `tokens` y `cost_usd`. Sin conversación recogida son todos `null`, también `session_id`.
 
 - `request.json` y `result.json` llevan `"terminal": true`. Sin prompt, `prompt_source` y `prompt_file` son `null` y no
   hay `prompt.md`.
@@ -568,19 +591,35 @@ diferencias:
   hubo) al empezar y, al acabar, `Claude ha acabado (código N).` o `Claude parado (<motivo>).`. No hay `init` ni líneas
   de herramientas. Esas dos líneas salen también por la terminal, con el aviso de cómo salir antes de abrir el TUI.
 - No hay `native/claude-stream.jsonl` ni `native/claude-stderr.log` (no hay tuberías: el stdout y el stderr son la
-  terminal) ni `questions/` (las preguntas del TUI las contesta la persona en el TUI). `native/claude-projects/`, el
-  `transcript.jsonl` y `changes.patch` son los de siempre: los mensajes del prompt y los tecleados llevan
-  `origin.kind: human`.
-- `result.json`: no hay evento `result`, así que valen `null` `final_message`, `structured_output`, `tokens`,
-  `cost_usd`, `models`, `models_used`, `turns`, `duration_api_ms`, `result_subtype`, `is_error`, `agent_duration_ms`,
-  `permission_denials` y `agent_subagents`. `agent_version` sale de `claude --version` en la VM (no hay `init`) y
-  `session_id` de la conversación recogida. `questions` es 0 y `questions_supported` `true`. `agent_exit_code` es el de
-  `sbx exec`, es decir el de `claude` (`null` si lo mató agent-sandbox por un `stop`).
+  terminal) ni `questions/` (las preguntas del TUI las contesta la persona en el TUI). `native/claude-projects/` y
+  `changes.patch` son los de siempre. El `transcript.jsonl` lleva todas las conversaciones, cada evento con su
+  `session_id` ([arriba](#transcriptjsonl)), y `tool_calls` y `subagents` cuentan las de todas. Los mensajes del prompt
+  y los tecleados llevan `origin.kind: human`.
+- `result.json`: no hay evento `result`, así que valen `null` `structured_output`, `result_subtype`, `is_error`,
+  `agent_duration_ms`, `permission_denials` y `agent_subagents`. `agent_version` sale de `claude --version` en la VM (no
+  hay `init`; con OpenCode, de `GET /api/info`), `questions` es 0, `questions_supported` `true` y `agent_exit_code` es el de `sbx exec`, es decir el de
+  `claude` (`null` si lo mató agent-sandbox por un `stop`).
+- **Métricas** (las de OpenCode, arriba). `tokens`, `cost_usd`, `models`, `models_used`, `duration_api_ms`, `turns` y `final_message` salen de la
+  conversación recogida (`claude_metrics.py`), sumando **todas las conversaciones** de la ejecución:
+
+  | Campo | De dónde sale | Cuándo es `null` |
+  |---|---|---|
+  | `tokens`, `models` | la última línea `cost-state` de cada conversación (subagentes incluidos). Una sin ella, o con mensajes posteriores a la última, suma los `message.usage` de su fichero y los de sus subagentes, una vez por `message.id` | ninguna conversación tiene `cost-state` ni `usage` |
+  | `cost_usd`, `duration_api_ms` | `totalCostUSD` y `totalAPIDuration` de esas líneas | hay alguna petición en una conversación sin `cost-state` al día: no se calcula con precios. En `models`, el `cost_usd` de los modelos de esa conversación |
+  | `turns` | los mensajes del asistente de las sesiones principales (por `message.id`) | no hay conversaciones |
+  | `final_message` | el último texto del agente en la sesión principal de la última conversación | esa conversación no tiene ninguno |
+
+  La última conversación, que da también `session_id`, es la del mensaje del agente más reciente. Las que no tienen
+  ninguna petición (`/clear` y salir) suman cero. Si algún fichero no se puede leer, `tokens`, `cost_usd`, `models`,
+  `turns` y `duration_api_ms` son `null` (una parte no es el total) y se dice en `error`, sin cambiar el estado. Sin
+  conversación recogida son todos `null`.
+- Antes de recoger se manda SIGTERM al `claude` que siga vivo en la VM, para que escriba su `cost-state`; si no se puede
+  cerrar, se anota en `error` («puede faltar el coste») y se recoge igual.
 - **Estado** (`result.classify_terminal`): `claude` sale con 0, `completed`; con 125 (sbx no pudo lanzarlo),
   `infra_error`; con cualquier otro código (también 124: no hay `timeout` en este modo), `failed` con «Claude acabó
-  con el código N.» en `error`. Una parada (`stop`, SIGTERM, SIGINT al vigilante) da `stopped` y una excepción,
+  con el código N.» (u «OpenCode acabó…») en `error`. Una parada (`stop`, SIGTERM, SIGINT al vigilante) da `stopped` y una excepción,
   `infra_error`, como siempre.
-- Por stdout no sale la respuesta final (no la hay, la persona ya la vio) sino solo el resumen, con `Coste: ?`.
+- Por stdout no sale la respuesta final (la persona ya la vio) sino solo el resumen, con `Coste: ?` si no se sabe.
 
 ## Nombre de los sandboxes
 

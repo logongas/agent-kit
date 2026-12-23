@@ -880,8 +880,8 @@ class RecogidaQueFallaTest(Ejecucion):
     def test_una_hija_que_no_se_pudo_recoger_no_tumba_la_principal(self):
         original = opencode_native.collect_native
 
-        def sin_hijas(api, ctx, session_id, *, hint_children=()):
-            info = original(api, ctx, session_id, hint_children=hint_children)
+        def sin_hijas(api, ctx, session_id, **kw):
+            info = original(api, ctx, session_id, **kw)
             for n in os.listdir(os.path.join(ctx.output, "native")):
                 if n.startswith(("opencode-export-ses", "opencode-messages-ses")):
                     os.unlink(os.path.join(ctx.output, "native", n))

@@ -5,10 +5,18 @@
 
     res = build_transcript(native_dir, session_id)   # lo mismo sin escribir: `res.events` son los eventos
 
+    res = write_transcript(ctx.output, every_session=True)   # `--terminal`: todas las conversaciones
+    res.conversations                                        # sus ficheros, para sumar lo de cada una
+
 `session_id` es el de `result`/`init` de Claude; sin él (`None`) se usa el `.jsonl` más reciente de
 `claude-projects`. No lanza por una conversación rara: lo que no se entiende se salta y se cuenta
 (`skipped_lines`, y un aviso en `warnings` para el progreso); sin sesión (el agente no llegó a arrancar,
 no se recogió nada) el transcript queda vacío y no es un error.
+
+Con `every_session` (`run --terminal`, donde la persona puede abrir varias con `/clear` o `/resume`) no se elige una: van
+todos los `.jsonl` de primer nivel, cada uno con sus subagentes, mezclados por fecha, y cada evento lleva además
+`session_id`, el de su conversación. `res.session_id` es el de la última: la del `assistant` más reciente (no vale el
+`mtime` ni cuál empezó más tarde: `/resume` sigue en el fichero reanudado).
 
 Qué se lee (medido con Claude Code 2.1.346, ver `agents_wiki/agent-sandbox/comportamiento.md`):
 
@@ -73,13 +81,26 @@ class TranscriptResult:
     events_written: int = 0  # eventos del transcript (en `build_transcript`, los de `events`)
     skipped_lines: int = 0  # líneas de la conversación nativa que no se entendieron (y se saltaron)
     tool_calls: dict = field(default_factory=dict)  # nombre de herramienta -> llamadas (subagentes incluidos)
-    subagents: int = 0  # subagentes de la sesión
-    session_id: Optional[str] = None  # la sesión que se leyó, o `None` si no había
+    subagents: int = 0  # subagentes de la sesión (con `every_session`, de todas)
+    session_id: Optional[str] = None  # la sesión que se leyó (con `every_session`, la última), o `None` si no había
     session_file: Optional[str] = None  # su .jsonl
     path: Optional[str] = None  # el transcript.jsonl escrito (solo `write_transcript`)
     warnings: list = field(default_factory=list)  # avisos para el progreso (textos en español)
     ignored_types: dict = field(default_factory=dict)  # `type` -> líneas ignoradas por ser contabilidad de Claude
     events: list = field(default_factory=list, repr=False)  # los eventos (`write_transcript` los suelta al escribir)
+    conversations: list = field(default_factory=list)  # las `Conversation` leídas; con `every_session`, la última al final
+    final_message: Optional[str] = None  # con `every_session`, el último texto del agente en la última conversación
+
+
+@dataclass
+class Conversation:
+    """Una conversación de Claude leída: su fichero y los de sus subagentes."""
+
+    session_id: str
+    path: str  # su .jsonl
+    subagent_paths: list = field(default_factory=list)  # sus `agent-*.jsonl`
+    readable: bool = True  # `False` si no se pudo abrir su .jsonl (hay un aviso): lo suyo falta
+    last_assistant: Optional[datetime] = None  # la fecha de su `assistant` más reciente (sin contar subagentes)
 
 
 # --- fechas -----------------------------------------------------------------------------------------
@@ -115,10 +136,7 @@ def find_session(native_dir, session_id=None):
     Con `session_id`, `<proyecto>/<session_id>.jsonl`. Sin él, el `.jsonl` (de primer nivel) más reciente.
     """
     avisos = []
-    if not native_dir or not os.path.isdir(native_dir):
-        return None, avisos
-    candidatos = sorted(glob.glob(os.path.join(glob.escape(native_dir), "*", "*.jsonl")))
-    candidatos = [c for c in candidatos if os.path.isfile(c)]
+    candidatos = _session_files(native_dir)
     if session_id:
         # el id va dentro de un nombre de fichero: nada de rutas
         if os.sep in session_id or (os.altsep and os.altsep in session_id) or session_id in (".", ".."):
@@ -135,6 +153,14 @@ def find_session(native_dir, session_id=None):
         avisos.append("La recogida de Claude tiene %d conversaciones y no se sabe cuál es la sesión: se usa la más reciente."
                       % len(candidatos))
     return max(candidatos, key=lambda c: (_mtime(c), c)), avisos
+
+
+def _session_files(native_dir):
+    """Los `.jsonl` de primer nivel de `native_dir` (una conversación cada uno), por ruta."""
+    if not native_dir or not os.path.isdir(native_dir):
+        return []
+    candidatos = sorted(glob.glob(os.path.join(glob.escape(native_dir), "*", "*.jsonl")))
+    return [c for c in candidatos if os.path.isfile(c)]
 
 
 def _mtime(path):
@@ -301,10 +327,12 @@ class _Item:
     source: str
     type: str
     content: dict
+    session: Optional[str] = None  # la conversación del evento; solo con `every_session`
 
 
-def _read_file(path, source, rank, res, fallback_moment):
-    """Lee un `.jsonl` y devuelve su lista de `_Item`. Cuenta lo que salta y lo que ignora en `res`."""
+def _read_file(path, source, rank, res, fallback_moment, conversation=None):
+    """Lee un `.jsonl` y devuelve su lista de `_Item`. Cuenta lo que salta y lo que ignora en `res`. Si es el principal
+    de una `conversation`, le apunta `last_assistant` y, si no se puede abrir, `readable`."""
     items = []
     visto = set()
     ultimo = None  # la última fecha real del fichero
@@ -314,6 +342,8 @@ def _read_file(path, source, rank, res, fallback_moment):
             lineas = f.read().splitlines()
     except OSError as e:
         res.warnings.append("No se pudo leer %s: %s." % (os.path.basename(path), e.strerror or e))
+        if conversation is not None:
+            conversation.readable = False
         return items
     for numero, texto in enumerate(lineas):
         if not texto.strip():
@@ -331,6 +361,10 @@ def _read_file(path, source, rank, res, fallback_moment):
                 if uuid in visto:  # la misma línea escrita dos veces
                     continue
                 visto.add(uuid)
+            if conversation is not None and linea.get("type") == "assistant":
+                fecha = parse_ts(linea.get("timestamp"))
+                if fecha is not None and (conversation.last_assistant is None or fecha > conversation.last_assistant):
+                    conversation.last_assistant = fecha
             eventos = _events_of_line(linea)
         except _Skip:
             res.skipped_lines += 1
@@ -354,12 +388,13 @@ def _read_file(path, source, rank, res, fallback_moment):
 # --- construir ----------------------------------------------------------------------------------------
 
 
-def build_transcript(native_dir, session_id=None, *, now=None, extra_events=None):
+def build_transcript(native_dir, session_id=None, *, now=None, extra_events=None, every_session=False):
     """Lee la conversación de `native_dir` (`native/claude-projects`) y devuelve un `TranscriptResult`
     con los eventos (`events`, ya con `seq`) y los contadores. No escribe nada ni lanza por una
     conversación rara (ver el docstring del módulo).
 
     - `session_id`: la sesión principal, o `None` para la más reciente.
+    - `every_session`: todas las conversaciones, con `session_id` en cada evento (no se mira el `session_id` dado).
     - `now`: la fecha (`datetime`) para lo que no trae la suya; por defecto la actual.
     - `extra_events`: eventos que no están en la conversación nativa (preguntas y respuestas), una lista
       de dicts `{"ts": "2026-12-12T14:41:02Z", "source": "main", "type": "question", "content": {...}}`
@@ -367,16 +402,37 @@ def build_transcript(native_dir, session_id=None, *, now=None, extra_events=None
     """
     res = TranscriptResult()
     ahora = now if now is not None else datetime.now(timezone.utc)
-    principal, avisos = find_session(native_dir, session_id)
-    res.warnings.extend(avisos)
-    items = []
-    if principal is not None:
-        res.session_file = principal
-        res.session_id = os.path.splitext(os.path.basename(principal))[0]
-        items.extend(_read_file(principal, SOURCE_MAIN, 0, res, ahora))
-        items.extend(_subagent_items(principal, items, res, ahora))
+    if every_session:
+        principales = _session_files(native_dir)
+    else:
+        principal, avisos = find_session(native_dir, session_id)
+        res.warnings.extend(avisos)
+        principales = [principal] if principal is not None else []
+    items, rango, ultimas = [], 0, []
+    for principal in principales:
+        conversacion = Conversation(os.path.splitext(os.path.basename(principal))[0], principal)
+        propios = _read_file(principal, SOURCE_MAIN, rango, res, ahora, conversacion)
+        hijos = _subagent_items(conversacion, propios, res, ahora, rango + 1)
+        rango += 1 + len(conversacion.subagent_paths)
+        if every_session:
+            for item in propios + hijos:
+                item.session = conversacion.session_id
+        items.extend(propios + hijos)
+        # Para saber cuál es la última: la del `assistant` más reciente; sin ninguno, la del último evento.
+        antes = datetime.min.replace(tzinfo=timezone.utc)
+        ultimas.append(((conversacion.readable, conversacion.last_assistant or antes,
+                         max((i.moment for i in propios), default=antes), _mtime(principal), principal), conversacion))
+    res.conversations = [conversacion for _, conversacion in sorted(ultimas, key=lambda t: t[0])]
+    if res.conversations:
+        res.session_id = res.conversations[-1].session_id
+        res.session_file = res.conversations[-1].path
     _add_extra_events(items, extra_events, ahora)
     _number_events(res, items, "Claude")
+    if every_session:
+        res.final_message = next((
+            e["content"]["text"] for e in reversed(res.events)
+            if e["type"] == "assistant_message" and e["source"] == SOURCE_MAIN
+            and e.get("session_id") == res.session_id and e["content"].get("model") != "<synthetic>"), None)
     return res
 
 
@@ -395,29 +451,34 @@ def _number_events(res, items, agent):
         if item.type == "tool_call":
             nombre = item.content["name"]
             res.tool_calls[nombre] = res.tool_calls.get(nombre, 0) + 1
-        res.events.append({
+        evento = {
             "schema_version": out.SCHEMA_VERSION, "seq": n, "ts": item.ts, "source": item.source,
             "type": item.type, "content": item.content,
-        })
+        }
+        if item.session is not None:
+            evento["session_id"] = item.session
+        res.events.append(evento)
     res.events_written = len(res.events)
     if res.skipped_lines:
         res.warnings.append("Conversación de %s: se saltaron %d %s que no se entienden." % (
             agent, res.skipped_lines, "líneas" if agent == "Claude" else "mensajes o partes"))
 
 
-def _subagent_items(principal, main_items, res, ahora):
-    """Los `_Item` de todos los subagentes de la sesión, con su `subagent_start` y su `subagent_end`."""
+def _subagent_items(conversation, main_items, res, ahora, first_rank):
+    """Los `_Item` de todos los subagentes de la `conversation`, con su `subagent_start` y su `subagent_end`. Sus rangos
+    van desde `first_rank`."""
     items = []
     lanzadas = {i.content["id"]: i for i in main_items if i.type == "tool_call"}  # para fechar los subagentes sin eventos
-    ficheros = _subagent_files(principal)
-    res.subagents = len(ficheros)
+    ficheros = _subagent_files(conversation.path)
+    conversation.subagent_paths = [ruta for _, ruta in ficheros]
+    res.subagents += len(ficheros)
     lectura = []
     for identificador, ruta in ficheros:
         fuente = "subagent:%s" % identificador
         propios = _read_file(ruta, fuente, 0, res, ahora)
         lectura.append((identificador, ruta, fuente, propios))
     lectura.sort(key=lambda t: (t[3][0].moment if t[3] else ahora, t[0]))
-    for rango, (identificador, ruta, fuente, propios) in enumerate(lectura, start=1):
+    for rango, (identificador, ruta, fuente, propios) in enumerate(lectura, start=first_rank):
         meta = _read_meta(ruta)
         tipo = meta.get("agentType") if isinstance(meta.get("agentType"), str) else None
         descripcion = meta.get("description") if isinstance(meta.get("description"), str) else None
@@ -655,6 +716,17 @@ class _OpenCodeReader:
         return [(momento, "error", {"message": texto})]
 
 
+def _root_session(session, by_id):
+    """El id de la sesión principal de la que cuelga `session` (una hija)."""
+    vistas = set()
+    while session.parent and session.id not in vistas:
+        vistas.add(session.id)
+        if session.parent not in by_id:
+            return session.parent
+        session = by_id[session.parent]
+    return session.id
+
+
 def build_opencode_transcript(conv, *, now=None, extra_events=None):
     """Como `build_transcript`, pero con la conversación de OpenCode: `conv` es una `opencode_native.Conversation` (o `None`).
 
@@ -674,6 +746,9 @@ def build_opencode_transcript(conv, *, now=None, extra_events=None):
     - Se salta y se cuenta (`skipped_lines`, con un aviso): un mensaje que no es un objeto o no tiene `type`, un `assistant`
       cuyo `content` no es una lista, una parte que no es un objeto y una herramienta sin `id` o sin nombre.
 
+    Con `conv.every_session` (`--terminal`) van todas las sesiones principales, mezcladas por fecha, cada evento lleva
+    `session_id` (el de su conversación; en un subagente, el de la que lo lanzó) y `res.session_id` es el de la última.
+
     `tool_calls` y `subagents` cuentan también lo de los subagentes. Los eventos se ordenan por fecha y se numeran como los
     de Claude.
     """
@@ -685,23 +760,34 @@ def build_opencode_transcript(conv, *, now=None, extra_events=None):
     if conv is not None and conv.main is not None:
         res.session_id = conv.main.id
         launched = {}
-        propios = _OpenCodeReader(res, ahora, launched).items(conv.main, SOURCE_MAIN, 0)
-        items.extend(propios)
+        principales = conv.mains()
+        for rango, principal in enumerate(principales):
+            propios = _OpenCodeReader(res, ahora, launched).items(principal, SOURCE_MAIN, rango)
+            if conv.every_session:
+                for item in propios:
+                    item.session = principal.id
+            items.extend(propios)
         res.subagents = len(conv.children)
+        por_id = {s.id: s for s in conv.sessions()}
         hijas = []
         for hija in conv.children:
             lector = _OpenCodeReader(res, ahora, launched)
             fuente = "subagent:%s" % hija.id
             hijas.append((hija, fuente, lector, lector.items(hija, fuente, 0)))
         hijas.sort(key=lambda t: (t[3][0].moment if t[3] else ahora, t[0].id))
-        for rango, (hija, fuente, lector, hijos) in enumerate(hijas, start=1):
+        for rango, (hija, fuente, lector, hijos) in enumerate(hijas, start=len(principales)):
             datos = launched.get(hija.id, {})
             titulo = hija.info.get("title") if hija.info and isinstance(hija.info.get("title"), str) else None
             tipo = datos.get("type") or datos.get("synthetic_type")
             descripcion = datos.get("description") or datos.get("synthetic_description") or titulo
-            items.extend(_subagent_group(
+            grupo = _subagent_group(
                 rango, hija.id, fuente, hijos, tipo, descripcion, datos.get("moment") or ahora, lector.last_moment,
-            ))
+            )
+            if conv.every_session:  # la de la sesión principal que lo lanzó (o lanzó a quien lo lanzó)
+                raiz = _root_session(hija, por_id)
+                for item in grupo:
+                    item.session = raiz
+            items.extend(grupo)
     _add_extra_events(items, extra_events, ahora)
     _number_events(res, items, "OpenCode")
     return res
@@ -729,13 +815,13 @@ def native_path(output):
     return os.path.join(output, out.NATIVE_DIR, collect.DEST_DIR)
 
 
-def write_transcript(output, session_id=None, *, now=None, extra_events=None):
+def write_transcript(output, session_id=None, *, now=None, extra_events=None, every_session=False):
     """Lee `<output>/native/claude-projects/`, escribe `<output>/transcript.jsonl` (de forma atómica, vacío si
     no hay sesión) y devuelve el `TranscriptResult` (con `path`, y sin `events`: ya están en el fichero).
 
     Si no se puede escribir el fichero lanza `OSError`; lo demás, no.
     """
-    res = build_transcript(native_path(output), session_id, now=now, extra_events=extra_events)
+    res = build_transcript(native_path(output), session_id, now=now, extra_events=extra_events, every_session=every_session)
     path = os.path.join(output, out.TRANSCRIPT)
     out.write_text_atomic(path, dump_events(res.events))
     res.path = path

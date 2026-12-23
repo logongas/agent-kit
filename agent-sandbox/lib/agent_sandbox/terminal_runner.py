@@ -1,4 +1,6 @@
-"""El vigilante de `run --terminal`: abre el TUI de Claude en la terminal de la persona y espera a que salga.
+"""El vigilante de `run --terminal`: abre el TUI del agente en la terminal de la persona y espera a que salga.
+
+`TerminalRunner` es el de Claude y `OpenCodeTerminalRunner`, el de OpenCode (al final de este docstring).
 
 Uso (lo que hace `execution.Execution` con `ctx.terminal`, con la VM ya creada; la misma interfaz que `Runner`):
 
@@ -8,7 +10,7 @@ Uso (lo que hace `execution.Execution` con `ctx.terminal`, con la VM ya creada; 
 
 `run()` lanza con `sbx.exec_terminal` (`sbx exec -it`, sin tuberías ni sesión nueva: hereda la terminal)
 
-    env -u GH_TOKEN claude --dangerously-skip-permissions [--model <m>] [<prompt>]
+    env -u GH_TOKEN claude --dangerously-skip-permissions [--model <m>] [-- <prompt>]
 
 dentro de la VM, en la carpeta del proyecto. No lleva `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` (ADR-24 es del modo SDK:
 en el TUI la persona ve las tareas y espera) ni `timeout` (`--timeout` no va con `--terminal`). El prompt, si lo hay,
@@ -26,14 +28,32 @@ el Ctrl+C de los instantes en que la terminal aún no está en raw) llaman a `re
 de procesos con el vigilante (no hay sesión nueva, perdería la terminal) y lo mataría también. Dentro de la VM el
 `claude` puede seguir vivo; da igual, porque la VM se borra. Al acabar se restaura el modo de la terminal que había antes
 (un `sbx exec` muerto a la fuerza no lo deja como estaba).
+
+**OpenCode** (`OpenCodeTerminalRunner`). El TUI se conecta a un `opencode serve` de la VM, el mismo que sin `--terminal`
+(`opencode.py`):
+
+1. el servidor en un `sbx exec` largo (su salida, a `native/opencode-server.log` sin la contraseña) y la espera a que
+   responda;
+2. `POST /api/session` con el modelo, la carpeta y los permisos;
+3. `sbx exec -it ... env -u GH_TOKEN OPENCODE_PASSWORD=<pw> opencode --server <url> --session <id> [--prompt=<texto>]`
+   (`build_opencode_argv`; el prompt va pegado: en dos argumentos, uno que empiece por `-` no abre el TUI);
+4. al salir, `interrupt` a las sesiones que sigan activas (salir del TUI no para al agente).
+
+Parar el TUI es `pkill` dentro de la VM, porque matar su `sbx exec` lo deja vivo y la terminal de la persona, en la
+pantalla alternativa; si aun así hay que matarlo, se escriben las secuencias que la devuelven a su sitio.
+
+**El servidor sigue vivo al volver `run()`**, para la recogida: lo para `shutdown()`. Quien recoge tiene `api`,
+`session_id` (la sesión creada antes de abrir el TUI, no las que abra la persona dentro), `formatter` y `version`.
 """
 
+import os
+import secrets
 import subprocess
 import sys
 import threading
 import time
 
-from . import output as out, sbx, status as status_mod, vm as vm_mod
+from . import opencode, opencode_runner, output as out, sbx, status as status_mod, vm as vm_mod
 from .runner import FINISHED, POLL_S, STDOUT, STOPPED, RunOutcome
 
 # Cuánto se espera a que `sbx exec` acabe tras `terminate()` antes de `kill()`.
@@ -43,15 +63,42 @@ NOTICE = (
     "Se abre Claude en la VM. Para salir: /exit o Ctrl+C dos veces seguidas "
     "(desde otra terminal: agent-sandbox.sh stop %s)."
 )
+OPENCODE_NOTICE = (
+    "Se abre OpenCode en la VM. Para salir: /exit, Ctrl+D o Ctrl+C con la entrada vacía "
+    "(desde otra terminal: agent-sandbox.sh stop %s)."
+)
+
+# Lo que cierra el TUI de OpenCode dentro de la VM (el patrón no coincide con `opencode serve`) y su límite.
+STOP_OPENCODE_TUI_ARGV = ["pkill", "-TERM", "-f", "^opencode --server"]
+STOP_OPENCODE_TUI_TIMEOUT_S = 30
+# Lo que saca a la terminal de la pantalla alternativa y apaga el ratón y el pegado que deja un TUI de OpenCode cuyo
+# `sbx exec` se ha tenido que matar.
+RESET_TERMINAL = "".join(
+    "\x1b" + codigo for codigo in (
+        "[?1049l", "[?1000l", "[?1002l", "[?1003l", "[?1006l", "[?2004l", "[?1004l", "[?2031l", "[?2027l", "[>4;0m",
+        "[?25h",
+    )
+)
 
 
 def build_argv(model=None, prompt=None):
-    """La orden de dentro de la VM: `env -u GH_TOKEN claude --dangerously-skip-permissions [--model <m>] [<prompt>]`."""
+    """La orden de dentro de la VM: `env -u GH_TOKEN claude --dangerously-skip-permissions [--model <m>] [-- <prompt>]`.
+
+    El `--` hace que un prompt que empieza por `-` no se tome por una opción."""
     argv = ["claude", "--dangerously-skip-permissions"]
     if model:
         argv += ["--model", model]
     if prompt is not None:
-        argv.append(prompt)
+        argv += ["--", prompt]
+    return vm_mod.without_gh_token(argv)
+
+
+def build_opencode_argv(password, session_id, prompt=None):
+    """La orden de dentro de la VM: `env -u GH_TOKEN OPENCODE_PASSWORD=<pw> opencode --server <url> --session <id>
+    [--prompt=<texto>]`. El TUI no tiene `--model`: usa el de la sesión."""
+    argv = ["OPENCODE_PASSWORD=" + password, "opencode", "--server", opencode.BASE_URL, "--session", session_id]
+    if prompt is not None:
+        argv.append("--prompt=" + prompt)
     return vm_mod.without_gh_token(argv)
 
 
@@ -68,7 +115,9 @@ class TerminalRunner:
       `--timeout` ni preguntas no hay nada que vigilar aparte de la parada.
     """
 
-    asker = None  # no hay preguntas: lo que se teclea va directo a Claude
+    asker = None  # no hay preguntas: lo que se teclea va directo al agente
+    label = "Claude"
+    notice = NOTICE
 
     def __init__(
         self, ctx, vm, status, *, started_monotonic=None, terminal=STDOUT, on_tick=None, poll_s=POLL_S,
@@ -86,6 +135,7 @@ class TerminalRunner:
         self.proc = None  # el `sbx.TerminalProcess`
         self.result = None
         self.init = None
+        self.version = None  # la del agente, si se sabe sin preguntar a la VM
         self._stop = threading.Event()
         self._stop_detail = None
         self._killed = False
@@ -136,7 +186,7 @@ class TerminalRunner:
     # --- el bucle -------------------------------------------------------------------------------
 
     def run(self):
-        """Abre Claude en la terminal, espera a que acabe (o a que se pida parar) y devuelve el `RunOutcome`.
+        """Abre el agente en la terminal, espera a que acabe (o a que se pida parar) y devuelve el `RunOutcome`.
 
         No borra la VM. Termina siempre el `sbx exec` y cierra `progress.log` antes de volver, también si falla algo
         (una `SbxError` al lanzar sale tal cual).
@@ -147,16 +197,23 @@ class TerminalRunner:
         exit_code = None
         try:
             self.set_state(status_mod.RUNNING)
-            self.say("main", "Abriendo Claude en la terminal%s." % (" con el prompt" if self.ctx.prompt is not None else ""))
-            self.write_terminal(NOTICE % self.ctx.output + "\n")
+            self.say("main", "Abriendo %s en la terminal%s." % (
+                self.label, " con el prompt" if self.ctx.prompt is not None else ""))
+            self.write_terminal(self.notice % self.ctx.output + "\n")
             if self._stop.is_set():  # ya se pidió parar (una señal llegó antes): no vale la pena abrir el TUI
                 stop = STOPPED
             else:
-                self.proc = sbx.exec_terminal(
-                    self.vm.name, build_argv(self.ctx.model, self.ctx.prompt_text), workdir=self.ctx.project)
-                stop = self._wait()
-                exit_code = self._finish(stop)
+                stop = self._prepare()
+                if stop is None:
+                    self.proc = sbx.exec_terminal(self.vm.name, self._argv(), workdir=self.ctx.project)
+                    stop = self._wait()
+                    exit_code = self._finish(stop)
             self.say("main", self._end_text(stop, exit_code))
+            self._after_tui()
+        except BaseException:
+            self._kill()  # antes de `shutdown()`: el TUI se cierra con el servidor todavía vivo
+            self.shutdown()
+            raise
         finally:
             self._kill()
             _restore_tty(tty)
@@ -169,7 +226,18 @@ class TerminalRunner:
             killed=self._killed,
             init=None,
             elapsed_s=time.monotonic() - self.started_monotonic,
+            agent_version_found=self.version,
         )
+
+    def _prepare(self):
+        """Lo que hace falta antes de abrir el TUI: `None` si ya se puede abrir, o el `stop` con el que acabar."""
+        return None
+
+    def _argv(self):
+        return build_argv(self.ctx.model, self.ctx.prompt_text)
+
+    def _after_tui(self):
+        """Lo que hay que hacer cuando el TUI ya no está."""
 
     def _wait(self):
         """Espera a que `sbx exec` acabe o a que se pida parar. Devuelve `FINISHED` o `STOPPED`."""
@@ -190,8 +258,8 @@ class TerminalRunner:
 
     def _end_text(self, stop, exit_code):
         if stop == STOPPED:
-            return "Claude parado (%s)." % (self._stop_detail or "stop")
-        return "Claude ha acabado (código %s)." % exit_code
+            return "%s parado (%s)." % (self.label, self._stop_detail or "stop")
+        return "%s ha acabado (código %s)." % (self.label, exit_code)
 
     # --- limpiar --------------------------------------------------------------------------------
 
@@ -212,6 +280,124 @@ class TerminalRunner:
                 return
             except subprocess.TimeoutExpired:
                 continue
+
+
+class OpenCodeTerminalRunner(TerminalRunner):
+    """El de OpenCode (ver el docstring del módulo). Mismos argumentos que `TerminalRunner`, más `password` (por
+    defecto, una generada), `start_timeout_s` e `interrupt_wait_s`, para los tests."""
+
+    label = "OpenCode"
+    notice = OPENCODE_NOTICE
+
+    def __init__(
+        self, ctx, vm, status, *, password=None, start_timeout_s=opencode_runner.START_TIMEOUT_S,
+        interrupt_wait_s=opencode_runner.INTERRUPT_WAIT_S, **kw
+    ):
+        super().__init__(ctx, vm, status, **kw)
+        self.password = password or secrets.token_urlsafe(24)
+        self.api = opencode.Api(vm.name, self.password)
+        self.formatter = opencode.ProgressFormatter()  # sin eventos: la recogida busca las hijas por la API
+        self.session_id = None
+        self.server = None  # el `sbx exec` de `opencode serve`
+        self.start_timeout_s = start_timeout_s
+        self.interrupt_wait_s = interrupt_wait_s
+        self.server_tail = []
+        self._server_log = None
+        self._server_thread = None
+
+    def shutdown(self):
+        """Para el servidor (con la recogida ya hecha). No lanza; se puede llamar varias veces."""
+        opencode_runner._kill_group(self.server)
+        if self._server_thread is not None:
+            self._server_thread.join(timeout=5)
+        if self.server is not None:
+            try:
+                self.server.stdout.close()
+            except (OSError, ValueError):
+                pass
+        if self._server_log is not None:
+            self._server_log.close()
+
+    # --- antes de abrir el TUI -------------------------------------------------------------------
+
+    def _prepare(self):
+        native = os.path.join(self.ctx.output, out.NATIVE_DIR)
+        os.makedirs(native, exist_ok=True)
+        self._server_log = out.AppendLog(os.path.join(native, out.OPENCODE_SERVER_LOG))
+        self.server = sbx.exec(
+            self.vm.name, opencode.build_serve_argv(self.password), workdir=self.ctx.project, stderr=subprocess.STDOUT)
+        self._server_thread = threading.Thread(
+            target=opencode_runner.copy_server_log,
+            args=(self.server, self.api, self._server_log, self.server_tail), daemon=True)
+        self._server_thread.start()
+        motivo, self.version = opencode_runner.wait_server(
+            self.api, self._expired, self._stop.wait, self.start_timeout_s, self.server_tail)
+        if motivo is not None:
+            return motivo
+        sesion = self.api.create_session(self.ctx.project, self.ctx.model).data
+        if not isinstance(sesion, dict) or not sesion.get("id"):
+            raise opencode.OpenCodeError("OpenCode no ha dado el id de la sesión.")
+        self.session_id = self.formatter.main_id = sesion["id"]
+        return STOPPED if self._stop.is_set() else None
+
+    def _expired(self):
+        """Por qué dejar de esperar al servidor: `STOPPED` o `None`. Si ha muerto, es un fallo."""
+        if self._stop.is_set():
+            return STOPPED
+        if self.server.poll() is not None:
+            self._server_thread.join(timeout=5)
+            cola = [linea for linea in self.server_tail if linea.strip()]
+            raise opencode.OpenCodeError("El servidor de OpenCode ha acabado (código %s) sin llegar a responder.%s" % (
+                self.server.returncode, " Salida del servidor: %s" % " | ".join(cola[-3:])[:200] if cola else ""))
+        return None
+
+    def _argv(self):
+        return build_opencode_argv(self.password, self.session_id, self.ctx.prompt_text)
+
+    # --- parar y acabar --------------------------------------------------------------------------
+
+    def _kill(self):
+        """Cierra el TUI dentro de la VM y espera a que su `sbx exec` salga solo. Si no sale, lo mata como el de Claude
+        y arregla la terminal."""
+        proc = self.proc
+        if proc is None or proc.popen.poll() is not None:
+            return
+        limite = time.monotonic() + self.kill_grace_s
+        while True:  # se repite: recién lanzado, el TUI puede no estar todavía en la VM
+            try:
+                sbx.exec_capture(self.vm.name, STOP_OPENCODE_TUI_ARGV, timeout=STOP_OPENCODE_TUI_TIMEOUT_S)
+            except Exception:  # sbx no responde: queda matarlo
+                break
+            try:
+                proc.popen.wait(timeout=min(1.0, self.kill_grace_s))
+                return
+            except subprocess.TimeoutExpired:
+                if time.monotonic() >= limite:
+                    break
+        if proc.popen.poll() is None:
+            super()._kill()
+            self.write_terminal(RESET_TERMINAL)
+
+    def _after_tui(self):
+        """`interrupt` a las sesiones que sigan activas, para que nada siga cambiando el proyecto ni gastando mientras
+        se recoge. No lanza por un fallo de la API: se dice en el progreso."""
+        if self.session_id is None or self.server.poll() is not None:
+            return
+        try:
+            activas = self.api.active()
+            if not activas:
+                return
+            self.say("main", "El agente seguía trabajando: se para.")
+            for sesion in activas:
+                self.api.interrupt(sesion)
+            limite = time.monotonic() + self.interrupt_wait_s
+            while self.api.active():
+                if time.monotonic() >= limite:
+                    self.say("main", "! El agente no ha parado en %s s." % self.interrupt_wait_s)
+                    return
+                time.sleep(0.2)
+        except opencode.OpenCodeError as e:
+            self.say("main", "! No se ha podido parar lo que seguía haciendo el agente: %s" % e)
 
 
 # --- el modo de la terminal ------------------------------------------------------------------------

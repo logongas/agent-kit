@@ -4,7 +4,7 @@ Lanza un prompt a Claude Code u OpenCode para que trabaje solo, con todos los
 permisos, en una VM de sbx que protege el ordenador, y deja en una carpeta de
 resultados las métricas, la conversación completa y lo que cambió. Python 3.10+,
 solo biblioteca estándar. También ejecuta una orden sin agente en una VM igual (`exec`) y, con
-`run --terminal`, abre el TUI de Claude en tu terminal para trabajar con él dentro de la VM.
+`run --terminal`, abre el TUI de Claude o de OpenCode en tu terminal para trabajar con él dentro de la VM.
 
 Cómo se usa, para quien usa el kit, está en [`AGENT-SANDBOX.md`](../docs/AGENT-SANDBOX.md). Cómo está
 hecho por dentro, lo medido de sbx, Claude y OpenCode y el porqué de cada decisión, en
@@ -112,10 +112,15 @@ lib/agent_sandbox/     paquete Python (cli.py: subórdenes y opciones; sbx.py: c
                        output.py: JSON atómico del contrato y carpeta de resultados;
                        vm.py: la VM de una ejecución; claude.py: Claude en modo SDK (orden, mensajes,
                        línea de progreso); runner.py: el vigilante que lanza y lee al agente;
+                       opencode.py: el servidor de OpenCode, su API y su línea de progreso;
+                       opencode_runner.py: el vigilante de OpenCode; opencode_native.py: recoge y lee
+                       sus conversaciones;
+                       terminal_runner.py: el de run --terminal, que abre el TUI de Claude o de OpenCode;
+                       claude_metrics.py: tokens, coste y turnos de run --terminal con Claude, desde la conversación;
                        status.py: status.json y los estados con sus códigos de salida;
                        collect.py: trae la conversación de la VM con extracción segura del tar;
                        snapshot.py: la foto inicial y changes.patch; transcript.py: transcript.jsonl
-                       desde la conversación de Claude; questions.py: ficheros de preguntas y respuestas;
+                       desde la conversación del agente; questions.py: ficheros de preguntas y respuestas;
                        asking.py: la espera de la respuesta (answerer, terminal, ficheros, --wait);
                        human.py: contestar una pregunta en la terminal; answering.py: la orden answer;
                        reporting.py: la orden status; stopping.py: la orden stop;

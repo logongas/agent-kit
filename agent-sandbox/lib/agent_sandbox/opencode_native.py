@@ -4,6 +4,10 @@
     conv = load_conversation(native_dir, session_id)                # de los ficheros de native/; nunca lanza
     conv.main, conv.children, conv.warnings
 
+    info = collect_native(api, ctx, session_id, every_session=True)  # `--terminal`: todas las sesiones de la VM
+    conv = load_every_session(native_dir, session_id, info)
+    conv.main, conv.others, conv.children, conv.complete             # `main` es la última conversación
+
 Es lo que `collect.py` hace con Claude (`tar` de `~/.claude/projects`), pero con la API de `opencode serve`. Se guarda en
 `<output>/native/` (el JSON tal como lo da la API, con sangría):
 
@@ -19,6 +23,12 @@ Un fallo de la API (un código de error, un JSON raro) se anota en `CollectInfo.
 responde (curl no conecta, sbx falla) se deja de intentar todo (cada intento puede tardar), con un solo aviso. La recogida
 **no puede tapar el estado real** de la ejecución: `Execution` anota el error junto al estado, sin cambiarlo.
 
+Con `every_session` (`run --terminal`, donde la persona puede abrir varias con `/new` o `/fork`) no hay una sola principal:
+la VM es de una sola ejecución, así que se recogen **todas** las sesiones de `GET /api/session` (principales, las que no tienen
+`parentID`, e hijas). La sesión creada antes de abrir el TUI va en `opencode-export.json` y todas las demás, en
+`opencode-export-<id>.json`. `load_every_session` las lee: de una copia (`/fork`) descarta los mensajes anteriores a ella,
+que repiten los del original, y pone como `main` la del mensaje del asistente más reciente.
+
 `load_conversation` lee esos ficheros: `Conversation.main` es la sesión principal (`Session` con `id`, `info`, `messages`),
 `children` las hijas. Si no hay export ni mensajes de la principal, `main` es `None`. Lo que no se lee se cuenta en `warnings`.
 Los id de las sesiones hijas salen de la VM, así que se comprueban (`valid_session_id`) antes de usarlos en un nombre de
@@ -33,6 +43,7 @@ import json
 import os
 import re
 import urllib.parse
+from dataclasses import dataclass, field
 
 from . import collect as collect_mod, opencode, output as out
 
@@ -42,6 +53,16 @@ _SESSION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 MAX_PAGES = 500
 
 TYPE_USER, TYPE_ASSISTANT, TYPE_IDLE, TYPE_SYNTHETIC = "user", "assistant", "idle", "synthetic"
+TYPE_COMPACTION = "compaction"
+
+
+@dataclass
+class OpenCodeCollectInfo(collect_mod.CollectInfo):
+    """El `CollectInfo` de una recogida con `every_session`: lo que la API dijo de las sesiones, que los ficheros no dicen."""
+
+    sessions: dict = field(default_factory=dict)  # id -> la sesión tal como la da `GET /api/session`
+    listed: bool = False  # la lista de sesiones llegó entera: se sabe cuántas hay
+    incomplete: set = field(default_factory=set)  # ids cuyos mensajes no se han podido traer enteros
 
 
 def valid_session_id(value):
@@ -127,15 +148,18 @@ def _dedupe_by_id(items):
     return resultado
 
 
-def _collect_session(api, dest, session_id, suffix_id, problemas, info):
-    """Recoge el export y los mensajes de una sesión a `dest`. `suffix_id` es `None` para la principal. Lanza `_ApiDown`."""
-    nombre = "la sesión principal" if suffix_id is None else "la sesión hija %s" % session_id
+def _collect_session(api, dest, session_id, suffix_id, problemas, info, nombre=None):
+    """Recoge el export y los mensajes de una sesión a `dest`. `suffix_id` es `None` para la principal. Devuelve si
+    tiene todos sus mensajes (por el export o por los mensajes). Lanza `_ApiDown`."""
+    nombre = nombre or ("la sesión principal" if suffix_id is None else "la sesión hija %s" % session_id)
+    entera = False
     resp = _get(lambda: api.export(session_id), "No se recogió el export de %s" % nombre, problemas)
     if resp is not None:
         datos = resp.data
         if isinstance(datos, dict) and isinstance(datos.get("messages"), list):
             out.write_text_atomic(os.path.join(dest, export_name(suffix_id)), _dump(resp.json))
             info.files += 1
+            entera = True
         else:
             problemas.append("El export de %s no tiene mensajes" % nombre)
     mensajes, ok = _paged(
@@ -145,6 +169,7 @@ def _collect_session(api, dest, session_id, suffix_id, problemas, info):
     if mensajes or ok:
         out.write_text_atomic(os.path.join(dest, messages_name(suffix_id)), _dump({"data": _dedupe_by_id(mensajes)}))
         info.files += 1
+    return entera or ok
 
 
 def find_children(api, session_id, hint_children, problemas):
@@ -171,19 +196,42 @@ def find_children(api, session_id, hint_children, problemas):
     return sorted(hijas)
 
 
-def collect_native(api, ctx, session_id, *, hint_children=()):
+def _collect_every_session(api, dest, session_id, problemas, info):
+    """Recoge todas las sesiones de `GET /api/session` y la `session_id` (la creada antes de abrir el TUI), que va en
+    `opencode-export.json`. Lanza `_ApiDown`."""
+    info.incomplete.add(session_id)
+    sesiones, info.listed = _paged(api.sessions, api.sessions, "No se pudo listar las sesiones de OpenCode", problemas)
+    for s in sesiones:
+        if isinstance(s, dict) and valid_session_id(s.get("id")):
+            info.sessions[s["id"]] = s
+        else:
+            info.listed = False
+            problemas.append("Una sesión de OpenCode no tiene un id que valga")
+    info.incomplete.update(info.sessions)
+    for identificador in [session_id] + sorted(i for i in info.sessions if i != session_id):
+        padre = info.sessions.get(identificador, {}).get("parentID")
+        nombre = "la sesión %s%s" % ("hija " if padre else "", identificador)
+        sufijo = None if identificador == session_id else identificador
+        if _collect_session(api, dest, identificador, sufijo, problemas, info, nombre):
+            info.incomplete.discard(identificador)
+
+
+def collect_native(api, ctx, session_id, *, hint_children=(), every_session=False):
     """Trae a `native/` el export y los mensajes de la sesión principal y de sus hijas. **Nunca lanza**: devuelve un
     `collect.CollectInfo` con `error` (texto para `result.json`) si algo falla. Hay que llamarlo con el servidor vivo.
 
     `api`: el `opencode.Api` del runner; `session_id`: la sesión principal; `hint_children`: los id de hijas que se vieron
-    crear en los eventos (por si `GET /api/session` no las listara)."""
+    crear en los eventos (por si `GET /api/session` no las listara). Con `every_session` se recogen todas las sesiones
+    del servidor (ver el docstring del módulo) y devuelve un `OpenCodeCollectInfo`."""
     dest = native_dir(ctx.output)
-    info = collect_mod.CollectInfo(dest=dest)
+    info = (OpenCodeCollectInfo if every_session else collect_mod.CollectInfo)(dest=dest)
     problemas = []
     try:
         os.makedirs(dest, exist_ok=True)
         if not valid_session_id(session_id):
             problemas.append("La sesión principal tiene un id que no vale: %r" % (session_id,))
+        elif every_session:
+            _collect_every_session(api, dest, session_id, problemas, info)
         else:
             _collect_session(api, dest, session_id, None, problemas, info)
             for hija in find_children(api, session_id, hint_children, problemas):
@@ -218,15 +266,27 @@ class Session:
 
 class Conversation:
     """Lo que hay en `native/`: la sesión principal (`main`, o `None` si no se pudo leer), sus hijas (`children`, por id) y
-    los avisos de lo que no se pudo leer (`warnings`)."""
+    los avisos de lo que no se pudo leer (`warnings`).
+
+    Con `every_session` (`load_every_session`) `main` es la última conversación y `others`, las demás principales;
+    `complete` dice si están todas las sesiones de la ejecución con todos sus mensajes, y `listed`, si al menos se sabe
+    cuántas hay (y lo que la API dice que ha gastado cada una)."""
 
     def __init__(self, main=None, children=None, warnings=None):
         self.main = main
+        self.others = []
         self.children = children if children is not None else []
         self.warnings = warnings if warnings is not None else []
+        self.every_session = False
+        self.listed = True
+        self.complete = True
+
+    def mains(self):
+        """Las sesiones principales; la última, al final."""
+        return list(self.others) + ([self.main] if self.main is not None else [])
 
     def sessions(self):
-        return ([self.main] if self.main is not None else []) + list(self.children)
+        return self.mains() + list(self.children)
 
 
 def _read_json(path, warnings):
@@ -278,6 +338,72 @@ def load_conversation(native, session_id=None):
                 hija.parent = hija.parent or conv.main.id
                 conv.children.append(hija)
     except Exception as e:  # una conversación rara no tumba la ejecución
+        warnings.append("No se pudo leer la conversación de OpenCode: %s: %s." % (type(e).__name__, e))
+    return conv
+
+
+def created_ms(item):
+    """El `time.created` (milisegundos) de una sesión o de un mensaje, o `None`."""
+    tiempos = item.get("time") if isinstance(item, dict) else None
+    creado = tiempos.get("created") if isinstance(tiempos, dict) else None
+    return creado if isinstance(creado, (int, float)) and not isinstance(creado, bool) else None
+
+
+def _without_copied(session, listed):
+    """Los mensajes propios de `session`: los de una copia (`/fork`) repiten los del original, con su fecha, sus `tokens`
+    y su `cost`, y se reconocen porque son anteriores a la copia."""
+    if not (listed.get("fork") or (session.info or {}).get("fork")):
+        return session.messages
+    desde = created_ms(listed) or created_ms(session.info)
+    if desde is None:
+        return session.messages
+    return [m for m in session.messages if created_ms(m) is None or created_ms(m) >= desde]
+
+
+def _recency(session, initial_id):
+    """La clave para saber cuál es la última conversación: la del mensaje del asistente más reciente; sin ninguno, la del
+    último mensaje y, sin mensajes, la creada antes de abrir el TUI."""
+    return (
+        max((created_ms(m) or 0 for m in session.assistants()), default=0),
+        max((created_ms(m) or 0 for m in session.messages if isinstance(m, dict)), default=0),
+        session.id == initial_id,
+        created_ms(session.info) or 0,
+    )
+
+
+def load_every_session(native, initial_id, info):
+    """La `Conversation` con todas las sesiones de una recogida con `every_session` (`info`, su `OpenCodeCollectInfo`).
+    `initial_id` es la creada antes de abrir el TUI. Sin ninguna sesión leída de `native/`, `main` es `None`. No lanza."""
+    warnings = []
+    conv = Conversation(warnings=warnings)
+    conv.every_session = True
+    conv.listed = info.listed
+    conv.complete = info.listed and not info.incomplete
+    try:
+        sesiones, leidas = [], False
+        for identificador in sorted(set(info.sessions) | ({initial_id} if valid_session_id(initial_id) else set())):
+            sufijo = None if identificador == initial_id else identificador
+            sesion = _read_session(native, identificador, sufijo, warnings)
+            listada = info.sessions.get(identificador, {})
+            if sesion is None:
+                conv.complete = False
+                if not listada:
+                    continue
+                sesion = Session(identificador, None, [])  # lo que gastó se sabe por la lista
+            else:
+                leidas = True
+            sesion.info = sesion.info or listada or None
+            sesion.parent = sesion.parent or listada.get("parentID")
+            sesion.messages = _without_copied(sesion, listada)
+            sesiones.append(sesion)
+        if not leidas:
+            return conv
+        principales = sorted((s for s in sesiones if not s.parent), key=lambda s: _recency(s, initial_id))
+        if principales:
+            conv.main, conv.others = principales[-1], principales[:-1]
+            conv.children = [s for s in sesiones if s.parent]
+    except Exception as e:  # una conversación rara no tumba la ejecución
+        conv.complete = conv.listed = False
         warnings.append("No se pudo leer la conversación de OpenCode: %s: %s." % (type(e).__name__, e))
     return conv
 

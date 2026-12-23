@@ -1,10 +1,10 @@
 ---
-description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - nombres y creación de sandboxes, códigos y salidas de exec, las plantillas, montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, `sbx exec -it` y su pty (tamaño, redimensionado, TERM y --no-input), el TUI de Claude en la VM (prompt por argumento, /exit, doble Ctrl+C y su intervalo, origin human de lo tecleado), los hooks sbx-claude-hook de sbx que fallan porque el binario no está en la plantilla y el aviso del MCP mcp-gateway, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), los subagentes en segundo plano en modo SDK (el sleep del principal, un result por turno y CLAUDE_CODE_DISABLE_BACKGROUND_TASKS), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, exec y las opciones de run para quien lo lanza desde un programa (--git rw en un worktree, --no-user-config con --skills, --mount, --no-ask y --json-schema), y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste).
+description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - nombres y creación de sandboxes, códigos y salidas de exec, las plantillas, montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, `sbx exec -it` y su pty (tamaño, redimensionado, TERM y --no-input), el TUI de Claude en la VM (prompt por argumento, /exit, doble Ctrl+C y su intervalo, origin human de lo tecleado), los hooks sbx-claude-hook de sbx que fallan porque el binario no está en la plantilla y el aviso del MCP mcp-gateway, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), lo que deja al salir del TUI (cuándo hay cost-state y sus campos, /clear, /resume y el orden de las sesiones, message.usage por message.id y un prompt que empieza por guion), los subagentes en segundo plano en modo SDK (el sleep del principal, un result por turno y CLAUDE_CODE_DISABLE_BACKGROUND_TASKS), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, exec y las opciones de run para quien lo lanza desde un programa (--git rw en un worktree, --no-user-config con --skills, --mount, --no-ask y --json-schema), y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste) y el TUI de OpenCode 2.6.4 conectado a opencode serve (la orden, --prompt, cómo se sale y para, las sesiones principales, copias e hijas y de dónde salen tokens y coste).
 ---
 
 # Lo medido sobre sbx, Claude y OpenCode
 
-Lo comprobado con sbx v0.55.0, Claude Code 2.1.346 y OpenCode 2.5.1 (los de dentro de la VM), con sandboxes de
+Lo comprobado con sbx v0.55.0, Claude Code 2.1.346 y OpenCode 2.5.1 (los de dentro de la VM; donde se dice, otros), con sandboxes de
 usar y tirar sobre repositorios de juguete en `/tmp` y con las pruebas de integración. Lo que se hace con ello
 está en [agent-sandbox por dentro](implementacion/TEMA.md), y por qué, en [las decisiones](ADR.md).
 
@@ -24,7 +24,7 @@ está en [agent-sandbox por dentro](implementacion/TEMA.md), y por qué, en [las
 
 Medido con sbx 0.55 y la plantilla `agent-sandbox:latest`, en una VM creada como la de `run` y con un pty de Python
 (`pty.openpty`, `TIOCSWINSZ` sobre el maestro para redimensionar, `TIOCSCTTY` en el hijo, escribir en el maestro para
-teclear). Es lo que usa `run --terminal` ([ADR-25](ADR.md#adr-25--run---terminal-abre-el-tui-de-claude-en-la-terminal-y-renuncia-al-modo-sdk)):
+teclear). Es lo que usa `run --terminal` ([ADR-25](ADR.md#adr-25--run---terminal-abre-el-tui-del-agente-y-deja-los-mismos-resultados)):
 
 - `sbx exec -it` da un pty de verdad: dentro, `TERM=xterm-256color`, `COLORTERM=truecolor`, `tput colors` = 256 y
   `stty size` = el tamaño del pty del host. **Redimensionar el pty del host llega a la VM** (SIGWINCH y el tamaño nuevo).
@@ -358,6 +358,78 @@ Medida con Claude Code 2.1.346 (Haiku), tal como la trae la recogida a `native/c
   `stream-json` la da como `subtype` `success` con `is_error` y `terminal_reason: "api_error"`. No se pudo
   provocar un error de cuota.
 
+### Lo que queda al salir del TUI (`cost-state` y ficheros de sesión)
+
+Medido con Claude Code 2.1.357 y Haiku, con `run --terminal --no-user-config` sobre un proyecto mínimo y, para las
+señales y `/resume`, con una VM creada a mano.
+
+**Cuándo hay `cost-state`.** Claude escribe la línea al **cerrar una sesión** dentro del proceso, no durante la
+conversación ni al acabar un turno:
+
+| Cómo se cierra | `cost-state` |
+|---|---|
+| `/exit` (código 0) | Sí |
+| Ctrl+C dos veces (código 0) | Sí |
+| `/clear` y `/resume <id>` | Sí, en el fichero de la sesión que se deja, en el momento |
+| `kill` de `claude` dentro de la VM con `SIGTERM` (143), `SIGHUP` (129) o `SIGINT` (0) | Sí |
+| `agent-sandbox.sh stop` (`stopped`, código 4) | Sí: matar el `sbx exec` del host no lo cierra, pero agent-sandbox manda SIGTERM a `claude` antes de recoger |
+
+Tampoco la tiene la sesión abierta mientras se trabaja. No se ha probado qué deja un `SIGKILL` ni `/compact`.
+
+**La línea** no lleva `timestamp` ni `uuid`:
+
+```json
+{"type": "cost-state", "sessionId": "<uuid>", "totalCostUSD": 0.01141429, "totalAPIDuration": 7862,
+ "totalAPIDurationWithoutRetries": 7851, "totalToolDuration": 5, "totalLinesAdded": 0, "totalLinesRemoved": 0,
+ "totalDuration": 24679, "startTime": 1798048778312,
+ "modelUsage": {"claude-haiku-5-5": {"inputTokens": 2880, "outputTokens": 416, "thinkingTokens": 256,
+   "cacheReadInputTokens": 267954, "cacheCreationInputTokens": 51744, "cacheCreationEphemeral5mInputTokens": 28134,
+   "cacheCreationEphemeral1hInputTokens": 23610, "webSearchRequests": 0, "costUSD": 0.01141429}},
+ "hasUnknownModelCost": false}
+```
+
+Las duraciones van en milisegundos y `startTime`, en milisegundos desde 1970.
+
+- **Es el total de la sesión, no un incremento.** En un fichero puede haber varias: al salir salen dos seguidas
+  (solo cambia `totalDuration`) y una sesión reanudada tiene la de cada cierre, la última con lo anterior sumado.
+  **Vale la última de cada fichero, y se suman las de los ficheros.**
+- **Incluye a los subagentes** (`cacheCreationEphemeral5mInputTokens` coincidía con la escritura de caché del
+  subagente). No tienen `cost-state` propio.
+- **Incluye peticiones que no quedan como mensajes** (el título y otras que Claude hace por su cuenta), así que da
+  bastante más que la suma de `message.usage`. En la ejecución del ejemplo, con las líneas de los mensajes salían 12
+  de entrada, 274 de salida y 140910 de caché leída, frente a 2880, 416 y 267954.
+- Una sesión sin ninguna petición (`/clear` y `/exit` seguidos) la tiene con `totalCostUSD` 0 y `modelUsage` `{}`.
+- **Al reanudar una sesión cuyo último cierre no dejó `cost-state`** (un `SIGKILL`), la última línea del fichero es la
+  del cierre anterior y se queda corta (deducido de lo de arriba, no probado).
+
+**`/clear` abre otro fichero** `<sesión nueva>.jsonl`, y su `cost-state` **empieza de cero**: no arrastra lo anterior.
+`/resume <id>` sigue escribiendo en el fichero de esa sesión y su `cost-state` parte del que tenía (no suma el de la
+sesión desde la que se reanuda). Así que sumar la última de cada fichero no cuenta nada dos veces. Lo demás del
+fichero nuevo:
+
+- Una línea `{"type": "derived-from", "v": 1, "sessionId": "<esta>", "sessions": [{"type": "claude_code_session",
+  "id": "<la anterior>", "via": "clear"}]}`, con `via: "resume"` en la reanudada.
+- El `/clear` queda como dos líneas `user` sin `origin`: un `<local-command-caveat>` con `isMeta` y
+  `<command-name>/clear</command-name>…` sin él, que hoy sale en el transcript como `user_message`.
+- Puede tener `<sesión nueva>/subagents/agent-<id>.meta.json` copiado de la anterior **sin su `.jsonl`**: los
+  subagentes se cuentan por los `agent-*.jsonl`.
+
+**Nombres y orden.** El fichero es `<session_id>.jsonl`, un UUID al azar: el nombre no ordena. Se ordena por el
+`timestamp` de sus líneas (las primeras, como `mode`, no lo llevan), pero con `/resume` las sesiones se intercalan:
+la última conversación es la del mensaje `assistant` más reciente, no la del fichero que empezó más tarde ni la del
+`mtime` más nuevo (tras `/clear` y `/exit` es una sesión sin respuesta).
+
+**Sin `cost-state`** solo queda `message.usage` de cada línea `assistant`: `input_tokens`, `output_tokens`,
+`cache_read_input_tokens`, `cache_creation_input_tokens`, `output_tokens_details.thinking_tokens`,
+`cache_creation.ephemeral_5m_input_tokens` y `ephemeral_1h_input_tokens`, entre otros; el modelo, en `message.model`.
+Un mensaje va en una línea por bloque y **todas repiten el mismo `usage` entero**: se cuenta una vez por
+`message.id`. Hay que sumar también los ficheros de los subagentes. No hay coste, y las líneas `api-request` no
+llevan tokens.
+
+**Un prompt que empiece por `-`** lo toma `claude` por una opción (`error: unknown option '-hola'`, código 1),
+también si después del guion hay un espacio. Con `--` delante (`claude … -- "-hola"`) entra como prompt, en el TUI y
+con `-p`.
+
 ### Subagentes en segundo plano en modo SDK
 
 Medido con Claude Code 2.1.353 y Sonnet, en una VM, lanzando `claude` como el `Runner` (stream-json por stdin, que
@@ -525,8 +597,9 @@ Cómo lo usa agent-sandbox, en [OpenCode por dentro](implementacion/opencode.md)
 - **`POST /api/session`** con `{"model":{"id":"big-pickle","providerID":"opencode"},"location":{"directory":"<proyecto>"},
   "permissions":[…]}` (opcionales: `id`, `parentID`, `title`, `agent`, `metadata`). Da 200 con la sesión: `id` (`ses_…`),
   `model`, `cost`, `tokens` y `time`.
-  - **El modelo no se valida al crear**: uno que no existe da 200 y falla al mandar el prompt. Sin `model`, `GET /api/model/
-    default` da `data: null`, pero al mandar el prompt se resuelve a `opencode/big-pickle`.
+  - **El modelo no se valida al crear**: uno que no existe da 200 y falla al mandar el prompt. Sin `model`, en 2.5.1 `GET /api/model/
+    default` daba `data: null` y el prompt se resolvía a `opencode/big-pickle`; lo que pasa en 2.6.4, en
+    [el TUI](#el-tui-de-opencode-en-la-vm).
   - `proveedor/modelo` se parte en el **primer** `/` (`openrouter/openai/gpt-6.3-astra` es `providerID` `openrouter` e `id`
     `openai/gpt-6.3-astra`). `GET /api/model` (481 modelos) trae `id`, `modelID`, `providerID`, `enabled`, `cost[]` y
     `limit`; hay modelos `-fast` cuyo `id` difiere de `modelID` (va el `id`).
@@ -656,6 +729,85 @@ Cómo lo usa agent-sandbox, en [OpenCode por dentro](implementacion/opencode.md)
 - Cada mensaje del asistente trae `tokens` y `cost`, con `time.created`, `firstToken`, `streamed` y `completed`. `streamed −
   created` por mensaje suma 3,6 s donde `idle − busy` de la sesión dio 3,7 s.
 - Con modelos gratis `opencode/*` el coste es 0.
+
+### El TUI de OpenCode en la VM
+
+Medido con OpenCode 2.6.4 (el de la plantilla reconstruida), modelos gratis `opencode/big-pickle` y
+`opencode/mimo-v2.6-flash-free`, con un pty de Python (120x40) sobre `sbx exec -it`.
+
+**La vía elegida** es el TUI conectado al mismo `opencode serve` que ya levanta [`opencode_runner.py`](implementacion/opencode.md#el-servidor)
+(con su `OPENCODE_CONFIG_CONTENT` y su contraseña). `--standalone` no se ha probado porque no hace falta. El servidor va en
+su `sbx exec` largo, la sesión se crea con `POST /api/session` (modelo, carpeta y permisos) y el TUI se lanza en otro:
+
+```
+sbx --no-input exec -it -w <proyecto> <vm> env -u GH_TOKEN OPENCODE_PASSWORD=<pw>
+    opencode --server http://127.0.0.1:4096 --session <ses_…> [--prompt=<texto>]
+```
+
+- **La contraseña del cliente es `OPENCODE_PASSWORD`**, no `OPENCODE_SERVER_PASSWORD` (la del servidor). Sin ella sale con 1
+  y «Server at http://127.0.0.1:4096 requires a password; set OPENCODE_PASSWORD».
+- **`--model` no existe** en el TUI. Respeta el de la sesión creada por la API, y las sesiones que la persona abre después
+  (`/new`, `/clear`) siguen con ese modelo.
+- **Sin modelo en la sesión**, 2.6.4 elige `openrouter/anthropic/claude-opus-5.6` (también en `GET /api/model/default`) y falla
+  con `provider.auth` 401, porque la VM solo tiene una clave de relleno de OpenRouter. Pasa con `run --agent opencode` sin
+  `--model`, con prompt o con `--terminal`, al menos en la máquina donde se midió. Con `--model` no pasa.
+- **Permisos**: **no hace falta `--auto`**. El `allow` de `OPENCODE_CONFIG_CONTENT` del servidor vale también para las
+  sesiones abiertas dentro del TUI, que no llevan `permissions`: leyeron un `.env` sin preguntar.
+- **`--prompt`** se envía solo al abrir, como primer mensaje. **Tiene que ir pegado, `--prompt=<texto>`**: con
+  `--prompt "-hola …"` en dos argumentos, el TUI escribe su ayuda y sale con 0, sin abrirse. Con `=` entra tal cual.
+- **Preguntas** (`question`): el TUI las pinta y las contesta la persona (flechas, Intro, texto libre o Esc). Mientras, salen
+  en `GET /api/form`, y al contestar desaparecen. No hay que vigilarlas.
+
+**Cómo se sale y qué deja:**
+
+| Cómo | Código | La terminal |
+|---|---|---|
+| `/exit`, Ctrl+D o Ctrl+C con la entrada vacía (una vez) | 0 | Bien |
+| Ctrl+C con texto escrito | No sale: el primero vacía la entrada | |
+| `SIGTERM` o `SIGHUP` al TUI dentro de la VM | 143 | Bien |
+| `SIGINT` al TUI dentro de la VM | 130 | Bien |
+| `terminate()` del `sbx exec` del host | 1 | **Mal**: se queda en la pantalla alternativa, con el ratón y el pegado activados |
+
+- Al salir escribe «Session <título>» y «Continue opencode -s <id>».
+- Matar el `sbx exec` del host deja el TUI vivo dentro de la VM (los atributos `termios` sí se restauran). **Para parar**,
+  primero `sbx exec <vm> pkill -TERM -f '^opencode --server'`, y el `sbx exec -it` sale solo. Si hubiera que matarlo, hay que
+  escribir después `\x1b[?1049l \x1b[?1000l \x1b[?1002l \x1b[?1003l \x1b[?1006l \x1b[?2004l \x1b[?1004l \x1b[?2031l
+  \x1b[?2027l \x1b[>4;0m \x1b[?25h` (sin los espacios).
+- **El servidor sigue vivo** al salir o matar el TUI, y la API de sesiones y el export responden.
+- **Salir no para al agente**: con un `sleep 90` en marcha, Ctrl+C salió con 0 y la sesión siguió `running`. Antes de
+  recoger hay que mirar `GET /api/session/active` y mandar `POST /api/session/<id>/interrupt` a cada una, que además mata sus
+  órdenes.
+
+**Las sesiones.** `GET /api/session` da las de todas las carpetas y proyectos de la VM, de la más nueva a la más vieja, paginadas
+(`?limit=`, y la página siguiente con `?cursor=<cursor.next>`). La VM es nueva en cada ejecución, así que **todas las que
+hay son de esta ejecución**.
+
+| Sesión | Cómo se reconoce | `permissions` |
+|---|---|---|
+| La creada por la API | sin `parentID` ni `fork` | sí |
+| Abierta por la persona (`/new`, `/clear`) | sin `parentID` ni `fork` | no |
+| Copia (`/fork`) | `fork: {sessionID, boundary: {type, messageID}}`, sin `parentID` | |
+| De un subagente | `parentID` (y `agent`, por ejemplo `explore`) | |
+
+- **Principales** son las que no tienen `parentID` (las copias también) e **hijas**, las que lo tienen.
+- Una sesión puede no tener ningún mensaje (la creada por la API, si la persona hace `/new` antes de escribir). Sin mensajes
+  tampoco tiene `title`, y puede no tener `model`, `agent` ni `outcome`.
+- La última conversación se reconoce por el `time.created` del mensaje `assistant` más reciente, no por la lista.
+
+**Tokens y coste** (el coste es 0 con estos modelos):
+
+- **El total sale de `tokens` y `cost` de cada sesión** (`GET /api/session` o `info` del export), sumando principales,
+  copias e hijas. Incluye el título, `/btw` y `/compact`.
+- `/btw` no deja mensajes: solo sube los de la sesión.
+- `/compact` deja un mensaje `{type: "compaction", model, cost, tokens}`, que no es `assistant`: para el reparto por modelo
+  hay que contarlo aparte.
+- **El export y los mensajes de una copia repiten los del original**, con sus `tokens`, su `cost` y su `time.created`, y con
+  otros ids. Los `tokens` de la sesión copia solo cuentan lo suyo. Para no contarlos dos veces (ni repetirlos en el
+  transcript), se descartan los mensajes de una copia con `time.created` anterior al `time.created` de su sesión; lo propio
+  empieza por un `synthetic` `<fork-notice>`.
+
+Sin medir en el TUI: `/undo`, cambiar de modelo o de carpeta desde dentro, el redimensionado, un prompt de varias líneas o que
+empiece por `/`, y salir con un subagente en marcha.
 
 ### Lo que no se ha comprobado
 

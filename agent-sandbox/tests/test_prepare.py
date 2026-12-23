@@ -531,7 +531,6 @@ class TerminalTest(Base):
 
     def test_opciones_que_no_van_con_terminal(self):
         casos = (
-            ("--agent", dict(agent="opencode")),
             ("--answerer", dict(answerer="orden")),
             ("--wait", dict(wait="30")),
             ("--no-ask", dict(no_ask=True)),
@@ -539,9 +538,24 @@ class TerminalTest(Base):
             ("--timeout", dict(timeout="60")),
         )
         for opcion, kw in casos:
-            with self.subTest(opcion=opcion):
-                self.assertUso(opcion, prompt=None, terminal=True, **kw)
-                self.assertFalse(os.path.exists(os.path.dirname(self.out)))
+            for agente in ("claude", "opencode"):
+                if agente == "opencode" and opcion == "--json-schema":
+                    continue  # con OpenCode ya es un error sin --terminal, pero también nombra la opción (abajo)
+                with self.subTest(opcion=opcion, agente=agente):
+                    self.assertUso(opcion, prompt=None, terminal=True, agent=agente, **kw)
+                    self.assertFalse(os.path.exists(os.path.dirname(self.out)))
+        self.assertUso("--json-schema", prompt=None, terminal=True, agent="opencode", **dict(casos[3][1]))
+
+    def test_terminal_vale_con_opencode_con_y_sin_modelo_y_prompt(self):
+        for kw in (dict(prompt=None), dict(prompt="hola", model="opencode/big-pickle")):
+            with self.subTest(kw=kw):
+                shutil.rmtree(os.path.dirname(self.out), ignore_errors=True)
+                ctx = self.prepare(terminal=True, agent="opencode", **kw)
+                self.assertEqual((ctx.agent, ctx.terminal, ctx.model), ("opencode", True, kw.get("model")))
+                self.assertEqual((ctx.request["agent"], ctx.request["terminal"]), ("opencode", True))
+
+    def test_terminal_con_opencode_pide_el_modelo_como_proveedor_modelo(self):
+        self.assertUso("proveedor/modelo", prompt=None, terminal=True, agent="opencode", model="big-pickle")
 
     def test_las_mismas_opciones_sin_terminal_siguen_valiendo(self):
         esquema = self.escribir(os.path.join(self.root, "e.json"), b"{}")
@@ -724,7 +738,7 @@ class CmdRunTest(Base):
     def test_terminal_con_opciones_incompatibles_sale_con_2_nombrando_la_opcion(self):
         esquema = self.escribir(os.path.join(self.root, "esquema.json"), b"{}")
         for opcion, extra in (
-            ("--agent", ["--agent", "opencode"]), ("--answerer", ["--answerer", "x"]), ("--wait", ["--wait", "5"]),
+            ("--answerer", ["--answerer", "x"]), ("--wait", ["--wait", "5"]),
             ("--no-ask", ["--no-ask"]), ("--json-schema", ["--json-schema", esquema]),
             ("--timeout", ["--timeout", "60"]),
         ):

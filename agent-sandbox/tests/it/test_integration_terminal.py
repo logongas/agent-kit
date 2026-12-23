@@ -1,4 +1,4 @@
-"""Tests de integración de `run --terminal`: el TUI de Claude de verdad, en una VM de verdad, por un pty.
+"""Tests de integración de `run --terminal`: el TUI de Claude y el de OpenCode de verdad, en una VM de verdad, por un pty.
 
 Solo con `AGENT_SANDBOX_IT=1` (cada prueba cuesta unos céntimos y 1-3 minutos; el TUI tarda unos 10 s en arrancar):
 
@@ -12,9 +12,13 @@ busca en el buffer acumulado, sin las secuencias de escape.
 Cómo distinguir la respuesta del eco: Claude Code pinta cada mensaje de la persona con `>` (o `❯`) delante y cada respuesta
 con `●` (o `⏺`) delante, así que se espera a ver `●`/`⏺` y la palabra, no solo la palabra (que ya está en el prompt y en el
 eco de lo tecleado). La comprobación fuerte está después, en `transcript.jsonl`.
+
+Con OpenCode (modelo gratis `OPENCODE_MODEL`, sin credenciales) se espera a que aparezca en el proyecto el fichero que se
+le pide y a una palabra que se pide en mayúsculas y se escribe en el mensaje en minúsculas (así no la casa el eco).
 """
 
 import fcntl
+import glob
 import json
 import os
 import re
@@ -44,6 +48,7 @@ ESC_RE = re.compile(
 )
 # Una respuesta de Claude en el TUI: su marca y la palabra (los espacios pueden llegar como cursor movido, ya quitado).
 MARK = "[●⏺]"
+OPENCODE_MODEL = "opencode/big-pickle"
 
 
 def strip_escapes(texto):
@@ -121,6 +126,14 @@ class TuiSession:
                 raise AssertionError("no se vio %s en %s s\n%s" % (what or patron, timeout, self.tail()))
             vivo = self.pump(0.5)
 
+    def wait_file(self, ruta, timeout):
+        """Espera a que exista `ruta` (lo que crea el agente), sin dejar de leer el pty."""
+        limite = time.monotonic() + timeout
+        while not os.path.exists(ruta):
+            if self.proc.poll() is not None or time.monotonic() > limite:
+                raise AssertionError("no apareció %s (proceso: %s)\n%s" % (ruta, self.proc.poll(), self.tail()))
+            self.pump(0.5)
+
     def wait_exit(self, timeout):
         """Espera a que el proceso salga leyendo el pty (para que no se bloquee escribiendo). Devuelve el código."""
         limite = time.monotonic() + timeout
@@ -161,9 +174,20 @@ def read_jsonl(path):
         return [json.loads(linea) for linea in f if linea.strip()]
 
 
+def last_cost_states(output):
+    """La última línea `cost-state` de cada conversación principal recogida en `native/claude-projects/`."""
+    ultimas = []
+    for ruta in glob.glob(os.path.join(output, "native", "claude-projects", "*", "*.jsonl")):
+        lineas = [linea for linea in read_jsonl(ruta) if linea.get("type") == "cost-state"]
+        if lineas:
+            ultimas.append(lineas[-1])
+    return ultimas
+
+
 class TerminalBase(it.ItCase):
-    def launch(self, project, output, *args):
-        orden = [it.LAUNCHER, "run", "--terminal", "--model", it.MODEL, "--output", output, "--project", project,
+    def launch(self, project, output, *args, agent="claude", model=it.MODEL):
+        orden = [it.LAUNCHER, "run", "--terminal", "--agent", agent, "--model", model, "--output", output,
+                 "--project", project,
                  *args]
         env = dict(os.environ, TERM="xterm-256color", COLORTERM="truecolor", LINES=str(ROWS), COLUMNS=str(COLS))
         tui = TuiSession(orden, cwd=self.tmp, env=env)
@@ -222,6 +246,24 @@ class TerminalTest(TerminalBase):
         # Ninguna de las dos es el /exit ni los avisos del TUI.
         self.assertFalse(any("/exit" in p for p in personas), personas)
 
+        # Las métricas, que sin evento `result` salen de la conversación recogida.
+        sesiones = {e["session_id"] for e in eventos}
+        self.assertEqual({result["session_id"]}, sesiones)
+        self.assertIsNone(result["error"])
+        self.assertIn("ADIOS", result["final_message"])
+        self.assertGreaterEqual(result["turns"], 2)
+        self.assertGreater(result["duration_api_ms"], 0)
+        self.assertGreater(result["cost_usd"], 0)
+        self.assertGreater(result["tokens"]["output"], 0)
+        self.assertEqual(result["models_used"], list(result["models"]))
+        self.assertTrue(any("haiku" in m for m in result["models_used"]), result["models_used"])
+        self.assertEqual({}, result["tool_calls"])
+        self.assertEqual(0, result["subagents"])
+        # El coste es el que Claude dejó escrito al cerrar cada conversación.
+        estados = last_cost_states(output)
+        self.assertEqual(1, len(estados))
+        self.assertAlmostEqual(estados[0]["totalCostUSD"], result["cost_usd"])
+
         # `tearDown` comprueba además que no queda ningún `agent-sandbox-*` en `sbx ls`.
         self.assertEqual([], it.leftover_sandboxes())
 
@@ -248,6 +290,81 @@ class TerminalTest(TerminalBase):
         self.assertEqual("completed", it.read_json(os.path.join(output, "status.json"))["state"])
         self.assertFalse(os.path.exists(os.path.join(output, "prompt.md")))
         self.assertIsNone(it.read_json(os.path.join(output, "request.json"))["prompt_source"])
+        # Sin ningún mensaje no hay respuesta ni gasto: a `null` o a cero, según lo que Claude deje escrito.
+        self.assertIsNone(result["final_message"])
+        self.assertIn(result["turns"], (None, 0))
+        self.assertIn(result["cost_usd"], (None, 0))
+        self.assertEqual([], it.leftover_sandboxes())
+
+
+@enabled
+class OpenCodeTerminalTest(TerminalBase):
+    PROMPT = "Crea el fichero uno.txt con el texto 1. Después responde solo la palabra 'hecho' en mayúsculas."
+
+    def open_with_prompt(self, project, output):
+        tui = self.launch(project, output, "--prompt", self.PROMPT, agent="opencode", model=OPENCODE_MODEL)
+        tui.wait_file(os.path.join(project, "uno.txt"), START_TIMEOUT_S)
+        pos = tui.wait_for(r"HECHO", ANSWER_TIMEOUT_S, what="la respuesta HECHO")
+        time.sleep(3)
+        return tui, pos
+
+    def test_prompt_then_typed_message_then_exit(self):
+        project = it.make_repo(os.path.join(self.tmp, "proj"))
+        output = self.new_output()
+        tui, pos = self.open_with_prompt(project, output)
+
+        tui.type("Cambia el contenido de a.txt a la palabra two y responde solo 'listo' en mayúsculas.")
+        time.sleep(1)
+        tui.type("\r")
+        tui.wait_for(r"LISTO", ANSWER_TIMEOUT_S, since=pos, what="la respuesta LISTO")
+        time.sleep(3)
+
+        tui.type("/exit")
+        time.sleep(1)
+        tui.type("\r")
+        code = tui.wait_exit(EXIT_TIMEOUT_S)
+
+        self.assertEqual(0, code, tui.tail())
+        result = it.read_json(os.path.join(output, "result.json"))
+        self.assertEqual("completed", result["status"], tui.tail())
+        self.assertIs(True, result["terminal"])
+        self.assertEqual("opencode", result["agent"])
+        self.assertIsNone(result["error"])
+        patch = it.read_text(os.path.join(output, "changes.patch"))
+        self.assertIn("+two", patch)
+        self.assertIn("uno.txt", patch)
+
+        eventos = read_jsonl(os.path.join(output, "transcript.jsonl"))
+        personas = [e["content"]["text"] for e in eventos if e["type"] == "user_message"]
+        self.assertEqual(2, len(personas), personas)
+        self.assertIn("uno.txt", personas[0])
+        self.assertIn("a.txt", personas[1])
+        self.assertEqual({result["session_id"]}, {e["session_id"] for e in eventos})
+        self.assertIn("LISTO", result["final_message"])
+        self.assertGreaterEqual(result["turns"], 2)
+        self.assertGreater(result["tokens"]["output"], 0)
+        self.assertEqual(0, result["cost_usd"])
+        self.assertEqual([OPENCODE_MODEL], result["models_used"])
+        self.assertEqual([], it.leftover_sandboxes())
+
+    def test_stop_from_another_process_collects_the_conversation(self):
+        project = it.make_repo(os.path.join(self.tmp, "proj"))
+        output = self.new_output()
+        tui, _ = self.open_with_prompt(project, output)
+
+        stop = subprocess.run([it.LAUNCHER, "stop", output], cwd=self.tmp, stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=EXIT_TIMEOUT_S)
+        code = tui.wait_exit(EXIT_TIMEOUT_S)
+
+        self.assertEqual(0, stop.returncode, stop.stderr)
+        self.assertEqual(4, code, tui.tail())
+        result = it.read_json(os.path.join(output, "result.json"))
+        self.assertEqual("stopped", result["status"], tui.tail())
+        self.assertIn("uno.txt", it.read_text(os.path.join(output, "changes.patch")))
+        eventos = read_jsonl(os.path.join(output, "transcript.jsonl"))
+        self.assertEqual(1, len([e for e in eventos if e["type"] == "user_message"]))
+        self.assertIn("HECHO", result["final_message"])
+        self.assertGreater(result["tokens"]["output"], 0)
         self.assertEqual([], it.leftover_sandboxes())
 
 

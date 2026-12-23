@@ -25,7 +25,10 @@ de cuota, un 402 o un 429 que habla de cuota) y `failed` si no; `interrupted` si
 que pidió parar (`stop`, Ctrl+C) o pasó el límite del host es `stopped` o `timeout` antes de mirar la sesión, como con
 Claude. Sin sesión acabada, igual que Claude sin `result`: por el código del servidor.
 
-Con OpenCode, `build_result` saca de la conversación recogida (`opencode_native.Conversation`, de `native/`) lo que Claude
+Con `run --terminal` y OpenCode, las métricas salen de todas las sesiones (`opencode_terminal_numbers`) y llegan a
+`build_result` como las de Claude (`terminal_metrics` y `terminal_final_message`).
+
+Con OpenCode sin `--terminal`, `build_result` saca de la conversación recogida (`opencode_native.Conversation`, de `native/`) lo que Claude
 da en su `result`: `final_message`, `turns` (los mensajes del asistente, subagentes incluidos), `duration_api_ms` y los
 `models` (`opencode_metrics`); `tokens` y `cost_usd` suman la sesión principal y las hijas (`GET /api/session/<id>` no
 incluye a los subagentes, pero sí el título que se genera al final). Sin conversación (no se pudo recoger), los de la sesión
@@ -76,7 +79,8 @@ def _stderr_note(outcome):
     return " Stderr: %s" % _short(" | ".join(cola[-3:])) if cola else ""
 
 
-def classify(outcome, *, exception=None, interrupted=False, timeout_s=None, host_limit_s=None, terminal=False):
+def classify(outcome, *, exception=None, interrupted=False, timeout_s=None, host_limit_s=None, terminal=False,
+             agent="claude"):
     """`(estado, error)` de una ejecución: el `RunOutcome` (o `None` si no llegó a haber), la excepción
     que la cortó (si la hubo), si se interrumpió con Ctrl+C sin que el runner lo viera y los límites
     que se pusieron (para el texto de `error`). `error` es `None` si no hay nada que decir. Con `terminal`
@@ -109,7 +113,7 @@ def classify(outcome, *, exception=None, interrupted=False, timeout_s=None, host
         return status_mod.FAILED, ", ".join(partes) + "."
     codigo = outcome.exit_code
     if terminal:
-        return classify_terminal(codigo)
+        return classify_terminal(codigo, agent)
     if codigo == CODE_TIMEOUT:
         limite = "%d s" % timeout_s if timeout_s else "el configurado"
         return status_mod.TIMEOUT, "El agente pasó --timeout (%s)." % limite
@@ -120,17 +124,18 @@ def classify(outcome, *, exception=None, interrupted=False, timeout_s=None, host
     return status_mod.FAILED, "El agente acabó (código %s) sin dar resultado.%s" % (codigo, _stderr_note(outcome))
 
 
-def classify_terminal(codigo):
+def classify_terminal(codigo, agent="claude"):
     """`(estado, error)` de un `run --terminal` que acabó sin parada ni excepción: no hay evento `result`, así que
-    sale del código de `sbx exec` (el de `claude`). 0 es `completed`; 125 (sbx no pudo lanzarlo) es `infra_error`; cualquier
+    sale del código de `sbx exec` (el del TUI de `agent`, `claude` u `opencode`). 0 es `completed`; 125 (sbx no pudo lanzarlo) es `infra_error`; cualquier
     otro, también el 124 (no hay `timeout` en este modo), es `failed` con el código en `error`."""
     if codigo == 0:
         return status_mod.COMPLETED, None
     if codigo == CODE_NOT_LAUNCHED:
         return status_mod.INFRA_ERROR, "sbx no pudo lanzar el agente (código 125)."
+    nombre = "OpenCode" if agent == "opencode" else "Claude"
     if codigo is None:
-        return status_mod.FAILED, "Claude acabó sin que se pudiera saber su código de salida."
-    return status_mod.FAILED, "Claude acabó con el código %s." % codigo
+        return status_mod.FAILED, "%s acabó sin que se pudiera saber su código de salida." % nombre
+    return status_mod.FAILED, "%s acabó con el código %s." % (nombre, codigo)
 
 
 def classify_opencode(info):
@@ -265,6 +270,45 @@ def opencode_metrics(session, conv=None):
     return tokens, coste, modelos
 
 
+def opencode_terminal_numbers(conv):
+    """Las métricas de un `run --terminal` con OpenCode, de todas sus sesiones (`opencode_native.load_every_session`), como
+    un dict con los campos de `claude_metrics.Metrics`, con su mismo criterio:
+
+    - `tokens` y `cost_usd`: la suma de los de cada sesión (principales, copias e hijas).
+    - `models`: la de los mensajes del asistente y las compactaciones, por modelo.
+    - `turns`: los mensajes del asistente de las sesiones principales. `duration_api_ms`: la de todos.
+    - Sin la lista de sesiones no se sabe nada de las sumas; si faltan los mensajes de alguna (`complete`), lo que sale de
+      ellos queda a `None` y queda lo que la API dice de cada sesión (`tokens` y `cost_usd`)."""
+    numeros = dict.fromkeys(("tokens", "cost_usd", "models", "turns", "duration_api_ms"))
+    if conv is None or conv.main is None or not conv.listed:
+        return numeros
+    tokens, coste, duracion, modelos = None, None, None, {}
+    for sesion in conv.sessions():
+        t, c = opencode_native.session_totals(sesion)
+        tokens, coste = opencode_native.add_tokens(tokens, t), opencode_native.add_number(coste, c)
+        for m in sesion.messages:
+            if not isinstance(m, dict) or m.get("type") not in (
+                    opencode_native.TYPE_ASSISTANT, opencode_native.TYPE_COMPACTION):
+                continue
+            if m.get("type") == opencode_native.TYPE_ASSISTANT:
+                duracion = opencode_native.add_number(duracion, opencode_native.message_api_ms(m))
+            nombre = opencode.model_name(m.get("model"))
+            if nombre:
+                uso = modelos.setdefault(nombre, {"tokens": _tokens(None, None, None, None, None), "cost_usd": None})
+                uso["tokens"] = opencode_native.add_tokens(uso["tokens"], opencode_native.message_tokens(m))
+                uso["cost_usd"] = opencode_native.add_number(uso["cost_usd"], opencode_native.message_cost(m))
+    numeros.update(tokens=tokens, cost_usd=coste)
+    if not conv.complete:
+        return numeros
+    if not modelos and tokens and any(tokens.values()):  # gasto sin ningún mensaje: el modelo de la sesión
+        nombre = opencode.model_name((conv.main.info or {}).get("model"))
+        if nombre:
+            modelos = {nombre: {"tokens": tokens, "cost_usd": coste}}
+    numeros.update(
+        models=modelos, turns=sum(len(s.assistants()) for s in conv.mains()), duration_api_ms=duracion)
+    return numeros
+
+
 def opencode_conversation_numbers(conv):
     """`(final_message, turns, duration_api_ms)` de la conversación de OpenCode (`None` donde no se sabe): el último texto del
     agente en la sesión principal, los mensajes del asistente de todas las sesiones y la suma de lo que tardó cada uno."""
@@ -285,7 +329,7 @@ def build_result(
     ctx, *, estado, error, outcome=None, started_at, finished_at, duration_ms,
     agent_version=None, sbx_version=None, host=None, subagents=None, tool_calls=None, git_branch=None,
     git_commit=None, files_changed=None, session_id=None, questions=0, waiting_ms=0, questions_supported=True,
-    conversation=None, git_commit_end=None, commits=None,
+    conversation=None, git_commit_end=None, commits=None, terminal_metrics=None, terminal_final_message=None,
 ):
     """El `result.json` como dict, con los campos en el orden del contrato (`schema_version` primero lo
     pone `output.dump_json`). Lo que no se sabe va a `null`. Los campos de la conversación y de la foto
@@ -299,7 +343,9 @@ def build_result(
     `permission_denials`, `agent_duration_ms`, `result_subtype`, `is_error` y `agent_subagents` salen también del `result`
     de Claude (ver `claude_result_fields`): son lo que dice el propio Claude, distinto de `duration_ms` (toda la
     ejecución) y de `subagents` (del transcript). Sin `result` y con OpenCode valen `null`. `terminal` es `ctx.terminal`
-    (`run --terminal`), como en `request.json`: en ese modo no hay evento `result`, así que lo que sale de él es `null`.
+    (`run --terminal`), como en `request.json`: en ese modo no hay evento `result` (tampoco `outcome.opencode`), así que `tokens`, `cost_usd`, `models`,
+    `turns`, `duration_api_ms` y `final_message` los da quien llama en `terminal_metrics` (`claude_metrics.Metrics`) y
+    `terminal_final_message`, y lo demás que sale de él es `null`.
     `conversation` (solo OpenCode): la `opencode_native.Conversation` recogida, de donde salen
     `final_message`, `turns`, `duration_api_ms`, `models` y la suma de `tokens` y `cost_usd` (ver el docstring del módulo)."""
     resultado = outcome.result if outcome is not None else None
@@ -309,6 +355,10 @@ def build_result(
     tokens, coste = tokens_from_usage(resultado.get("usage")), _number(resultado.get("total_cost_usd"))
     texto_final, turnos, duracion = texto, _int(resultado.get("num_turns")), _int(resultado.get("duration_api_ms"))
     denegaciones, duracion_agente, subtipo, es_error, subagentes_agente = claude_result_fields(resultado)
+    if terminal_metrics is not None:  # `--terminal`: sin evento `result`, lo de la conversación recogida
+        tokens, coste, modelos = terminal_metrics.tokens, terminal_metrics.cost_usd, terminal_metrics.models
+        turnos, duracion = terminal_metrics.turns, terminal_metrics.duration_api_ms
+        texto_final = terminal_final_message
     if outcome is not None and outcome.opencode is not None:
         tokens, coste, modelos = opencode_metrics(outcome.opencode.get("session"), conversation)
         texto_final, turnos, duracion = opencode_conversation_numbers(conversation)

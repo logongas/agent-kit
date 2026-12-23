@@ -27,7 +27,7 @@ RUN apt-get update \
 ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 
 # Google Chrome: el chromium de apt de Ubuntu es solo un envoltorio de snap, que no funciona en el
-# sandbox (como en la plantilla de la Software Factory).
+# sandbox.
 RUN curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb \
     && apt-get update \
     && apt-get install -y --no-install-recommends /tmp/chrome.deb \

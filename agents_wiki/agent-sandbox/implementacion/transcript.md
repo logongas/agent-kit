@@ -1,5 +1,5 @@
 ---
-description: Cómo transcript.py pasa la conversación nativa de Claude (sesión principal y subagentes) y la de OpenCode (su export y las sesiones hijas) a transcript.jsonl - qué sesión se lee, qué líneas o mensajes cuentan, se ignoran sin aviso o se saltan con aviso, cómo salen los eventos de cada tipo (en OpenCode, los estados de cada herramienta, los errores sin repetir y el orden de las herramientas en paralelo), el orden por fecha con subagent_start y subagent_end, cómo se mezclan los eventos question, answer y question_not_supported de las preguntas (extra_events) con la herramienta de preguntar del agente y de dónde salen tool_calls y subagents de result.json.
+description: Cómo transcript.py pasa la conversación nativa de Claude (sesión principal y subagentes) y la de OpenCode (su export y las sesiones hijas) a transcript.jsonl - qué sesión se lee (con --terminal, todas, con session_id en cada evento, y la respuesta final de la última), qué líneas o mensajes cuentan, se ignoran sin aviso o se saltan con aviso, cómo salen los eventos de cada tipo (en OpenCode, los estados de cada herramienta, los errores sin repetir y el orden de las herramientas en paralelo), el orden por fecha con subagent_start y subagent_end, cómo se mezclan los eventos question, answer y question_not_supported de las preguntas (extra_events) con la herramienta de preguntar del agente y de dónde salen tool_calls y subagents de result.json.
 ---
 
 # El transcript normalizado
@@ -21,6 +21,16 @@ que dio el agente (`system/init` o `result`); si no llegó (un `timeout` sin `in
 nivel más reciente (con un aviso si hay más de uno). Con un `session_id` que no está entre los ficheros recogidos,
 se avisa y no hay sesión; uno con una ruta dentro no se sigue. Sin sesión (el agente no llegó a arrancar, o no hay
 nada recogido) el transcript queda **vacío** y no es un error.
+
+Con `every_session` (`run --terminal`, [ADR-25](../ADR.md#adr-25--run---terminal-abre-el-tui-del-agente-y-deja-los-mismos-resultados)) no
+se elige una: van todos los `.jsonl` de primer nivel, mezclados por fecha, y cada evento lleva `session_id`. La última,
+que da el `session_id` de `result.json`, es la del `assistant` más reciente de su fichero principal; no vale el `mtime`
+ni cuál empezó más tarde, porque `/resume` sigue en el fichero reanudado. Un fichero que no se puede abrir se avisa y
+no tumba a los demás (su `Conversation` queda con `readable=False` y `Execution` lo anota en `error`). `TranscriptResult.conversations` da cada conversación (su fichero y los de sus subagentes), con
+la última al final, que es lo que lee `claude_metrics.py` para las métricas ([terminal](terminal.md#las-métricas)).
+`final_message` es el último `assistant_message` de la sesión principal de esa última conversación (sin contar los
+`<synthetic>`). El `/clear` deja una línea `user` sin `origin` (`<command-name>/clear</command-name>…`) que sale como
+`user_message`.
 
 Los subagentes de la sesión están en `<session_id>/subagents/agent-<id>.jsonl`, con un `agent-<id>.meta.json`
 (`agentType`, `description`, `toolUseId`). Cada fichero `agent-*.jsonl` es un subagente.
@@ -126,3 +136,7 @@ la sesión principal y sus hijas. Los mensajes, sus partes y los estados de las 
   `assistant` cuyo `content` no es una lista, una parte que no es un objeto y una herramienta sin `id` o sin nombre.
 - `tool_calls` cuenta las llamadas por nombre (`shell`, `write`, `question`, `subagent`…), también las de los subagentes y la
   propia llamada `subagent` que los lanza.
+
+Con `--terminal` (`conv.every_session`, de `load_every_session`) van todas las sesiones principales mezcladas por fecha, cada
+evento con su `session_id` (en un subagente, el de la principal de la que cuelga), y `session_id` del resultado es el de la
+última.

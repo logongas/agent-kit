@@ -1,6 +1,6 @@
 """La plantilla propia de la VM: se construye con docker y se carga en sbx.
 
-`build()` hace lo mismo que la Software Factory: `docker build --pull --no-cache` de
+`build()` hace `docker build --pull --no-cache` de
 `template/Dockerfile`, `docker image save` a un tar temporal y `sbx template load` (sbx no ve las
 imágenes del Docker del host). Después comprueba con `sbx template ls --json` que la plantilla
 está. Se vuelve a lanzar para actualizarla: sin caché, cada construcción trae las últimas versiones.

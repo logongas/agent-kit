@@ -45,7 +45,7 @@ class RunContext:
     skills: list = field(default_factory=list)  # the --skills folders, only with user_config False
     mounts: list = field(default_factory=list)  # the --mount folders, mounted read only in the same path
     no_ask: bool = False  # --no-ask: every question of the agent is rejected at once and it decides itself
-    terminal: bool = False  # --terminal: the person works with Claude's TUI in their terminal (the prompt is optional)
+    terminal: bool = False  # --terminal: the person works with the agent's TUI in their terminal (the prompt is optional)
 
     @property
     def prompt_text(self):
@@ -237,10 +237,9 @@ def _check_opencode_model(model):
 
 
 # Opciones que no tienen sentido con una persona delante: error de uso con `--terminal`.
-def _check_terminal(args, agent, timeout, wait, answerer, no_ask):
-    """Con `--terminal`: solo Claude, sin las opciones de un agente que trabaja solo y con una terminal de verdad."""
-    if agent != "claude":
-        raise UsageError("--terminal es solo para Claude: no se puede usar con --agent %s." % agent)
+def _check_terminal(args, timeout, wait, answerer, no_ask):
+    """Con `--terminal` (vale para los dos agentes): sin las opciones de un agente que trabaja solo y con una terminal
+    de verdad."""
     for option, given in (
         ("--answerer", answerer is not None), ("--wait", wait is not None), ("--no-ask", no_ask),
         ("--json-schema", getattr(args, "json_schema", None) is not None), ("--timeout", timeout is not None),
@@ -283,7 +282,7 @@ def validate_run(args, *, cwd=None):
 
     no_ask = bool(getattr(args, "no_ask", False))
     if terminal:
-        _check_terminal(args, agent, timeout, wait, answerer, no_ask)
+        _check_terminal(args, timeout, wait, answerer, no_ask)
     if no_ask and (answerer is not None or wait is not None):
         raise UsageError("--no-ask no va con --answerer ni con --wait: no habrá preguntas que contestar ni que esperar.")
 

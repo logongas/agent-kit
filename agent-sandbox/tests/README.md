@@ -113,7 +113,8 @@ class MiTest(unittest.TestCase):
 
 ## Tests de integración (`tests/it/`)
 
-Con sbx de verdad y Claude Haiku (cada prueba cuesta unos céntimos y 15-60 s). Solo corren con
+Con sbx de verdad y Claude Haiku (cada prueba cuesta unos céntimos y 15-60 s; las del TUI de OpenCode usan un modelo
+gratis `opencode/*`). Solo corren con
 `AGENT_SANDBOX_IT=1`; sin ella se saltan:
 
 ```bash

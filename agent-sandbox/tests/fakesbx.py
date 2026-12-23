@@ -441,6 +441,13 @@ class FakeSbx:
                 return call
         return None
 
+    def opencode_tui_call(self):
+        """La llamada `exec` que abre el TUI de OpenCode (`run --terminal`: `opencode --server ...`), o `None`."""
+        for call in self.calls("exec"):
+            if call.exec is not None and "opencode" in call.exec["argv"] and "--server" in call.exec["argv"]:
+                return call
+        return None
+
     def last_call(self, command=None):
         """La última llamada (de esa orden, si se da), o `None`."""
         llamadas = self.calls(command)

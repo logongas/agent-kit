@@ -1,5 +1,5 @@
 ---
-description: Cómo se lanza OpenCode (opencode.py y opencode_runner.py) - la VM con sbx create opencode, opencode serve en primer plano en un sbx exec largo con OPENCODE_CONFIG_CONTENT y una contraseña generada, cada petición de la API como un sbx exec curl (Api, curl_argv y sus límites), el flujo de eventos SSE con reconexión, el arranque paso a paso, cómo se decide que la sesión ha acabado (con subagentes y el título), la parada y el límite del host con interrupt, y el servidor que sigue vivo hasta shutdown().
+description: Cómo se lanza OpenCode (opencode.py y opencode_runner.py) - la VM con sbx create opencode, opencode serve en primer plano en un sbx exec largo con OPENCODE_CONFIG_CONTENT y una contraseña generada, cada petición de la API como un sbx exec curl (Api, curl_argv y sus límites), el flujo de eventos SSE con reconexión, el arranque paso a paso, cómo se decide que la sesión ha acabado (con subagentes y el título), la parada y el límite del host con interrupt, el servidor que sigue vivo hasta shutdown() y qué de esto comparte run --terminal.
 ---
 
 # OpenCode: cómo se lanza y se vigila
@@ -20,6 +20,10 @@ Todo lo demás de una ejecución es igual que con Claude ([`Execution`](executio
   `RunOutcome`.
 - La recogida de la conversación y el resultado, en [opencode-resultado](opencode-resultado.md); las preguntas, en
   [opencode-preguntas](opencode-preguntas.md).
+
+Con `--terminal` no hay `OpenCodeRunner`: el TUI de OpenCode se conecta al mismo servidor
+([terminal](terminal.md#opencode)). Comparte con él `build_serve_argv`, `Api` y, de `opencode_runner.py`, `copy_server_log`
+y `wait_server`; no escucha los eventos ni manda el prompt por la API, y el servidor va sin `timeout`.
 
 ## La VM
 
@@ -94,7 +98,8 @@ en el progreso). Los demás eventos (pasos, deltas, uso) no dan línea.
 3. Prueba la API de preguntas ([opencode-preguntas](opencode-preguntas.md#si-la-api-de-forms-no-existe)).
 4. Dice `OpenCode <versión>, modelo <modelo>` (o «el de OpenCode» sin `--model`).
 5. `POST /api/session` con la carpeta del proyecto, los permisos y, si hay `--model`, el modelo partido en `providerID` e `id`
-   por el **primer** `/` (`openrouter/openai/gpt-6` es `openrouter` y `openai/gpt-6`). Sin `--model`, OpenCode usa el suyo.
+   por el **primer** `/` (`openrouter/openai/gpt-6` es `openrouter` y `openai/gpt-6`). Sin `--model`, lo elige OpenCode, y con 2.6.4 puede elegir uno de
+   OpenRouter para el que la VM no tiene clave (401, [lo medido](../comportamiento.md#el-tui-de-opencode-en-la-vm)).
 6. `POST /api/session/<id>/prompt`.
 
 Si mientras espera al servidor o a los eventos se pide parar o vence el límite del host, se sale con ese motivo sin seguir.

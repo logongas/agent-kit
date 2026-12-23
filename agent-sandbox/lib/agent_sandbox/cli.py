@@ -37,7 +37,10 @@ def crear_parser():
     run.add_argument("--prompt", metavar="<text>", help="el prompt")
     run.add_argument("--prompt-file", metavar="<file>", help="fichero con el prompt")
     run.add_argument("--agent", choices=["claude", "opencode"], default="claude", help="agente (por defecto claude)")
-    run.add_argument("--model", metavar="<model>", help="modelo, tal cual lo entiende el agente")
+    run.add_argument(
+        "--model", metavar="<model>",
+        help="modelo, tal cual lo entiende el agente (opencode: proveedor/modelo; con --terminal conviene darlo)",
+    )
     run.add_argument("--timeout", metavar="<seconds>", help="límite de tiempo, en segundos")
     run.add_argument("--project", metavar="<dir>", help="carpeta que se monta (por defecto, la raíz git actual)")
     run.add_argument("--answerer", metavar="<command>", help="orden que contesta las preguntas del agente")
@@ -70,8 +73,8 @@ def crear_parser():
     )
     run.add_argument(
         "--terminal", action="store_true",
-        help="abre el TUI de Claude en tu terminal, en la VM, con el prompt opcional (solo claude; no va con "
-             "--answerer, --wait, --no-ask, --json-schema ni --timeout; necesita una terminal)",
+        help="abre el TUI del agente (claude u opencode) en tu terminal, en la VM, con el prompt opcional (no va "
+             "con --answerer, --wait, --no-ask, --json-schema ni --timeout; necesita una terminal)",
     )
 
     exe = sub.add_parser(

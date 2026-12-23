@@ -16,7 +16,7 @@ Este módulo solo toca ficheros de `questions/`: no lanza procesos ni habla con 
   cifras (o más, si hay más de 999), seguidas desde `001`.
 - `NNN.answer.json`: la puede escribir cualquiera, y gana la primera.
 
-**Protocolo para quien escriba una respuesta (el vigilante, `answer <dir>`, la Software Factory, una persona)**
+**Protocolo para quien escriba una respuesta (el vigilante, `answer <dir>`, una persona)**
 
 1. Escribir el JSON completo en un temporal de `questions/` **cuyo nombre no acabe en `.answer.json`**
    (`.001.answer.json.tmp-<pid>-<azar>`). Los ficheros que no son exactamente `NNN.answer.json` nunca cuentan

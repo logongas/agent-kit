@@ -527,7 +527,7 @@ class RestosTest(SetupBase):
         self.assertEqual(self.llamadas("rm"), [])
 
     def test_nunca_toca_sandboxes_que_no_son_suyos(self):
-        for nombre in ("claude-educaflow", "sf-factoria-1", "agent-sandbox", "agent-sandboxx-1"):
+        for nombre in ("claude-educaflow", "otro-sandbox-1", "agent-sandbox", "agent-sandboxx-1"):
             self.sbx.add_sandbox(nombre)
         self.lanzar(interactive=True, ask=Preguntas(True))
         self.assertEqual(len(self.sbx.sandbox_names()), 4)
