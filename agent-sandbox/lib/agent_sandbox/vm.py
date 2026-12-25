@@ -63,7 +63,10 @@ from . import sbx, snapshot, template
 
 # Prefijo de todos los sandboxes de agent-sandbox (los de otras herramientas no lo llevan).
 NAME_PREFIX = "agent-sandbox-"
-SLUG_MAX = 30
+# Lo que cabe entre el prefijo y el `-<6 hex>` final: sbx no admite nombres de más de 63 caracteres.
+SLUG_MAX = 63 - len(NAME_PREFIX) - 7
+# Si el repositorio y la carpeta no caben enteros, los caracteres que el repositorio tiene asegurados.
+REPO_MIN = 20
 SLUG_EMPTY = "p"
 
 # El agente de sbx con el que se crea la VM por defecto (la plantilla propia parte de la imagen de Claude).
@@ -130,17 +133,38 @@ def without_gh_token(argv):
 # --- nombre -----------------------------------------------------------------------------------
 
 
-def slug(project):
-    """El nombre de la carpeta del proyecto en minúsculas, sin lo que no sea `[a-z0-9]` (cada racha
-    es un `-`), sin guiones en los extremos, de 30 caracteres como mucho; `p` si queda vacío."""
-    nombre = os.path.basename(os.path.normpath(project)).lower()
-    nombre = re.sub(r"[^a-z0-9]+", "-", nombre).strip("-")
-    return nombre[:SLUG_MAX].strip("-") or SLUG_EMPTY
+def slug(text):
+    """`text` en minúsculas, sin lo que no sea `[a-z0-9]` (cada racha es un `-`) y sin guiones en los extremos."""
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def repo_from_url(url):
+    """La última parte de la URL de un repositorio, sin `.git`; vacío si no la tiene. De una URL solo se mira la
+    ruta: lo de antes (`https://usuario:token@host`) y lo de después (`?...`) puede llevar credenciales."""
+    if "://" in url:
+        url = re.split(r"[?#]", url.split("://", 1)[1])[0].partition("/")[2]
+    nombre = re.split(r"[/:]", url.rstrip("/"))[-1]
+    return nombre[:-len(".git")] if nombre.endswith(".git") else nombre
+
+
+def project_slug(project):
+    """`<repositorio>-<carpeta>`, con el repositorio de `origin`, o solo la carpeta (`p` si queda vacía) si no se
+    puede leer `origin` o los dos se llaman igual. Solo se recorta, por el final, si no cabe en `SLUG_MAX`."""
+    carpeta = slug(os.path.basename(os.path.normpath(project))) or SLUG_EMPTY
+    repo = slug(repo_from_url(_git(project, "remote", "get-url", "origin") or ""))
+    if not repo or repo == carpeta:
+        return carpeta[:SLUG_MAX].strip("-")
+    caben = SLUG_MAX - 1  # el guion entre los dos
+    if len(repo) + len(carpeta) > caben:
+        repo = repo[:max(REPO_MIN, caben - len(carpeta))].strip("-")
+        carpeta = carpeta[:caben - len(repo)].strip("-")
+    return "%s-%s" % (repo, carpeta)
 
 
 def make_name(project):
-    """`agent-sandbox-<slug>-<6 hex aleatorios>` (nunca pasa de 63 caracteres ni acaba en `-`)."""
-    return "%s%s-%s" % (NAME_PREFIX, slug(project), _secrets.token_hex(3))
+    """`agent-sandbox-<repositorio>-<carpeta>-<6 hex aleatorios>`, o sin el repositorio (ver `project_slug`).
+    Nunca pasa de 63 caracteres ni acaba en `-`."""
+    return "%s%s-%s" % (NAME_PREFIX, project_slug(project), _secrets.token_hex(3))
 
 
 # --- comprobaciones previas -------------------------------------------------------------------

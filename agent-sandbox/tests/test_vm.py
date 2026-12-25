@@ -99,19 +99,96 @@ def git(cwd, *args):
 
 
 class NombreTest(Base):
+    def repo(self, carpeta, origin=None):
+        """Un repositorio en `<root>/<carpeta>`, con ese `origin` si se da."""
+        ruta = self.mkdir(carpeta)
+        git(ruta, "init", "-q")
+        if origin:
+            git(ruta, "remote", "add", "origin", origin)
+        return ruta
+
     def test_slug(self):
         casos = {
-            "/x/Mi Proyecto": "mi-proyecto",
-            "/x/--a__b..c--": "a-b-c",
-            "/x/Ñandú": "and",
-            "/x/ñññ": "p",
-            "/x/proyecto-con-un-nombre-muy-muy-largo-de-verdad": "proyecto-con-un-nombre-muy-muy",
-            "/x/aaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbb": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa",  # recorte sin «-» final
-            "/x/web2.0": "web2-0",
+            "Mi Proyecto": "mi-proyecto",
+            "--a__b..c--": "a-b-c",
+            "Ñandú": "and",
+            "ñññ": "",
+            "web2.0": "web2-0",
         }
-        for ruta, esperado in casos.items():
-            with self.subTest(ruta=ruta):
-                self.assertEqual(vm.slug(ruta), esperado)
+        for texto, esperado in casos.items():
+            with self.subTest(texto=texto):
+                self.assertEqual(vm.slug(texto), esperado)
+
+    def test_repositorio_de_la_url(self):
+        casos = {
+            "https://github.com/ana/reservas-api.git": "reservas-api",
+            "https://github.com/ana/reservas-api": "reservas-api",
+            "https://github.com/ana/reservas-api.git/": "reservas-api",
+            "https://ana:s3cret@github.com/ana/reservas-api.git": "reservas-api",
+            "https://github.com/ana/reservas-api.git?token=s3cret": "reservas-api",
+            "https://ana:s3cret@github.com": "",
+            "https://ana:s3cret@github.com/": "",
+            "ssh://git@host:2222/ana/reservas-api.git": "reservas-api",
+            "git@github.com:ana/reservas-api.git": "reservas-api",
+            "host:reservas-api.git": "reservas-api",
+            "/srv/git/reservas-api.git": "reservas-api",
+            "file:///srv/git/reservas-api.git": "reservas-api",
+            "/srv/reservas-api/.git": "",
+            "": "",
+        }
+        for url, esperado in casos.items():
+            with self.subTest(url=url):
+                self.assertEqual(vm.repo_from_url(url), esperado)
+
+    def test_con_origin_lleva_el_repositorio_y_la_carpeta(self):
+        for i, url in enumerate(("https://ana:s3cret@github.com/ana/Reservas_API.git", "git@github.com:ana/Reservas_API.git")):
+            with self.subTest(url=url):
+                ruta = self.repo("%d/develop" % i, url)
+                self.assertRegex(vm.make_name(ruta), r"^agent-sandbox-reservas-api-develop-[0-9a-f]{6}$")
+
+    def test_en_un_worktree(self):
+        principal = self.repo("develop", "https://github.com/ana/reservas-api.git")
+        git(principal, "commit", "-q", "--allow-empty", "-m", "uno")
+        ruta = os.path.join(self.root, "issue_34_login")
+        git(principal, "worktree", "add", "-q", "-b", "issue_34_login", ruta)
+        self.assertEqual(vm.project_slug(ruta), "reservas-api-issue-34-login")
+
+    def test_solo_la_carpeta(self):
+        self.assertEqual(vm.project_slug(self.repo("sin origin")), "sin-origin")
+        self.assertEqual(vm.project_slug(self.repo("Reservas API", "host:reservas-api.git")), "reservas-api")
+        self.assertEqual(vm.project_slug(self.repo("vacio", "host:ñññ.git")), "vacio")
+        self.assertEqual(vm.project_slug(self.mkdir("no es git")), "no-es-git")
+        self.assertEqual(vm.project_slug(self.mkdir("ñññ")), "p")
+        self.assertEqual(vm.project_slug(os.path.join(self.root, "no-existe")), "no-existe")
+
+    def test_sin_git_en_el_path_solo_la_carpeta(self):
+        ruta = self.repo("develop", "host:reservas-api.git")
+        with unittest.mock.patch.dict(os.environ, {"PATH": self.mkdir("vacia")}):
+            self.assertEqual(vm.project_slug(ruta), "develop")
+
+    def test_solo_se_recorta_si_no_caben(self):
+        casos = (
+            # repositorio, carpeta, esperado
+            ("r" * 30, "c" * 11, "r" * 30 + "-" + "c" * 11),  # 41 justos: enteros
+            ("r" * 11, "c" * 30, "r" * 11 + "-" + "c" * 30),
+            ("r" * 31, "c" * 11, "r" * 30 + "-" + "c" * 11),  # 42: se recorta uno
+            ("r" * 50, "c" * 50, "r" * 20 + "-" + "c" * 21),  # los dos largos
+            ("r" * 50, "main", "r" * 37 + "-main"),
+            ("api", "c" * 50, "api-" + "c" * 38),
+            # El corte cae en un guion: no queda al final, y lo que sobra es para la carpeta.
+            ("r" * 19 + "-" + "r" * 20, "c" * 50, "r" * 19 + "-" + "c" * 22),
+            ("r" * 20, "c" * 20 + "-" + "c" * 20, "r" * 20 + "-" + "c" * 20),
+            (None, "c" * 42, "c" * 42),
+            (None, "c" * 50, "c" * 42),
+            (None, "c" * 41 + "-cc", "c" * 41),
+        )
+        for i, (repo, carpeta, esperado) in enumerate(casos):
+            with self.subTest(repo=repo, carpeta=carpeta):
+                ruta = self.repo("%d/%s" % (i, carpeta), repo and "https://github.com/ana/%s.git" % repo)
+                self.assertEqual(vm.project_slug(ruta), esperado)
+                n = vm.make_name(ruta)
+                self.assertLessEqual(len(n), 63)
+                self.assertNotIn("--", n)
 
     def test_nombre_con_seis_hex_aleatorios(self):
         a, b = vm.make_name("/x/Mi Proyecto"), vm.make_name("/x/Mi Proyecto")

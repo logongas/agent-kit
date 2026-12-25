@@ -623,10 +623,23 @@ lleva una línea que dice que se para), el estado sale también del código de s
 
 ## Nombre de los sandboxes
 
-`agent-sandbox-<slug>-<6 hex aleatorios>`. `<slug>` es el nombre de la carpeta del proyecto en minúsculas, con
-cada racha de caracteres que no sean `[a-z0-9]` cambiada por un `-`, sin guiones en los extremos y recortado a
-30 caracteres (`p` si queda vacío). Así nunca pasa de 63 caracteres (el máximo de sbx) ni acaba en `-`. El
-prefijo `agent-sandbox-` distingue estos sandboxes de los demás de la máquina.
+`agent-sandbox-<repositorio>-<carpeta>-<6 hex aleatorios>`, por ejemplo
+`agent-sandbox-reservas-api-issue-34-login-3fa9c1`. El prefijo `agent-sandbox-` distingue estos sandboxes de los demás
+de la máquina; el resto, los proyectos entre sí aunque su carpeta se llame como una rama (`develop`).
+
+- `<repositorio>` es la última parte de la URL de `origin`, sin `.git`. De la URL solo se mira la ruta, para que unas
+  credenciales no acaben en el nombre.
+- `<carpeta>` es el nombre de la carpeta del proyecto (`p` si queda vacío).
+- Los dos van en minúsculas, con cada racha de caracteres que no sean `[a-z0-9]` cambiada por un `-` y sin guiones en
+  los extremos.
+- Va solo la carpeta (`agent-sandbox-<carpeta>-<6 hex>`) si no se puede leer `origin`, si el repositorio queda vacío o
+  si los dos se llaman igual.
+
+**Solo se recorta si no cabe** en los 63 caracteres de sbx, que dejan 42 para esa parte: cuando el repositorio y la
+carpeta suman más de 41 (el otro es el guion que los separa). El repositorio se queda entonces con
+`max(20, 41 - largo de la carpeta)` caracteres y la carpeta con lo que falte hasta 41. La carpeta sola se recorta a
+42. Se corta por el final, para que se siga viendo `issue-34-…`, y sin dejar un `-` en el corte.
+
 El del login de Claude que lanza [`setup`](implementacion/setup.md#los-siete-pasos) se llama `agent-sandbox-login`, sin sufijo.
 
 ## El registro de la máquina

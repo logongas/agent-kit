@@ -19,7 +19,8 @@ sesión nueva ni tuberías, para `run --terminal` ([terminal](terminal.md#cómo-
 ## La VM
 
 `vm.Vm(ctx)` es un gestor de contexto: `with Vm(ctx) as v:` la crea al entrar y la borra al salir pase lo que
-pase. Su nombre se genera en el constructor (`agent-sandbox-<slug>-<6 hex>`, ver
+pase. Su nombre se genera en el constructor (`make_name`: `agent-sandbox-<repositorio>-<carpeta>-<6 hex>`,
+con el repositorio de `origin` y recortado solo si no cabe en 63 caracteres, ver
 [contrato](../contrato.md#nombre-de-los-sandboxes)); nada se toca en sbx hasta `create()`.
 
 **Comprobaciones previas** (no tocan nada): sbx no puede tener el secreto global `github` (si lo tiene, error con
