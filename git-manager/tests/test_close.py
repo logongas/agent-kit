@@ -19,7 +19,7 @@ class CloseBase(gitrepo.RepoTest):
         self.scratch = os.path.join(self.tmp, "scratch")
         os.mkdir(self.scratch)
         self.env["TMPDIR"] = self.scratch
-        self.path = os.path.join(self.tmp, "app-wt-" + BRANCH)
+        self.path = os.path.join(self.tmp, BRANCH)
 
     # -- helpers ------------------------------------------------------------
 
@@ -586,7 +586,7 @@ class OtherSquashTest(CloseBase):
     def test_commit_of_another_issue(self):
         self.start()
         self.assertEqual(self.gm("start", "5", "other").code, 0)
-        other = os.path.join(self.tmp, "app-wt-issue_5_other")
+        other = os.path.join(self.tmp, "issue_5_other")
         self.commit("theirs", "theirs\n", "theirs", cwd=other)
         self.assertEqual(self.gm("close", "5", "-m", MESSAGE).code, 0)
         first = self.base()

@@ -14,7 +14,7 @@ SOLVED = "base and issue\n"
 class UpdateTest(gitrepo.RepoTest):
     def setUp(self):
         super().setUp()
-        self.path = os.path.join(self.tmp, "app-wt-" + BRANCH)
+        self.path = os.path.join(self.tmp, BRANCH)
         r = self.gm("start", "12", "login")
         self.assertEqual(r.code, 0, r)
 
@@ -57,7 +57,7 @@ class UpdateTest(gitrepo.RepoTest):
         return self.git("rev-parse", BRANCH, cwd=self.origin)
 
     def merging(self):
-        return os.path.exists(os.path.join(self.repo, ".git", "worktrees", "app-wt-" + BRANCH, "MERGE_HEAD"))
+        return os.path.exists(os.path.join(self.repo, ".git", "worktrees", BRANCH, "MERGE_HEAD"))
 
     def status(self):
         return self.git("status", "--porcelain", cwd=self.path)
@@ -533,7 +533,7 @@ class LimitedCloneTest(gitrepo.RepoTest):
         self.git("push", "-q", "origin", self.BASE + ":main")
         clone = os.path.join(self.tmp, "narrow")
         self.git("clone", "-q", "--single-branch", "-b", "main", self.origin, clone, cwd=self.tmp)
-        path = os.path.join(self.tmp, "narrow-wt-" + BRANCH)
+        path = os.path.join(self.tmp, BRANCH)
 
         def gm(*args):
             r = self.gm(*args, "--json", cwd=clone)

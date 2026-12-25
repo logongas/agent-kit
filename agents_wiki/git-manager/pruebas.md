@@ -21,7 +21,7 @@ Solo `unittest`, sin dependencias ni red.
 - `tests/driver.sh` carga `lib/common.sh` y ejecuta una sola función por ejecución, para lo que no se ve desde un
   subcomando (búsqueda del worktree, bloques de conflicto, tachado, clasificación de errores, entorno de los
   hijos).
-- Hay un fichero por subcomando (`test_start.py`, `test_status.py`...), `test_skeleton.py` para lo común y
+- Hay un fichero por subcomando (`test_start.py`, `test_status.py`...), `test_clone.py` para `git-clone.sh`, `test_skeleton.py` para lo común y
   `test_token.py`.
 
 ## Cómo se provoca lo difícil
@@ -42,7 +42,7 @@ Solo `unittest`, sin dependencias ni red.
 
 ## El instalador
 
-Que se enlace no se prueba aquí, sino en `/bin/tests/test_agent_kit_install.py`: `GitManagerTest` (el enlace con
+Que se enlace no se prueba aquí, sino en `/bin/tests/test_agent_kit_install.py`: `GitManagerTest` (los enlaces con
 `--solo-global`, y un fichero real en su sitio se respeta) y, en `WindowsTest`, que no hay `.cmd`.
 
 ## Contra GitHub de verdad: `e2e.sh`

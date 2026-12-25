@@ -449,17 +449,32 @@ gmc_resolve_repo() {
     GMC_REPO=${GMC_WT_PATHS[0]}
 }
 
+# gmc_config_base FOLDER -- prints ramaPrincipalDesarrollo of the agents.config.json of
+# FOLDER, or nothing if there is no file or it does not have it. The value is not checked.
+gmc_config_base() {
+    local base config="$1/agents.config.json"
+    if [[ ! -f $config ]]; then
+        return 0
+    fi
+    base=$(sed -n 's/.*"ramaPrincipalDesarrollo"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$config") ||
+        gmc_die "$GMC_E_ERROR" "cannot read $config"
+    printf '%s' "${base%%$'\n'*}"
+}
+
+# gmc_is_branch_name NAME -- true if NAME is valid as the name of a branch.
+gmc_is_branch_name() {
+    [[ $1 != -* ]] && gmc_git check-ref-format "refs/heads/$1"
+}
+
 # gmc_resolve_base -- sets GMC_BASE: --base, else ramaPrincipalDesarrollo of the
 # agents.config.json of the main folder, else develop.
 gmc_resolve_base() {
-    local base=$GMC_BASE_OPT config="$GMC_REPO/agents.config.json"
-    if [[ -z $base && -f $config ]]; then
-        base=$(sed -n 's/.*"ramaPrincipalDesarrollo"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$config") ||
-            gmc_die "$GMC_E_ERROR" "cannot read $config"
-        base=${base%%$'\n'*}
+    local base=$GMC_BASE_OPT
+    if [[ -z $base ]]; then
+        base=$(gmc_config_base "$GMC_REPO") || exit
     fi
     base=${base:-$GMC_DEFAULT_BASE}
-    if [[ $base == -* ]] || ! gmc_git check-ref-format "refs/heads/$base"; then
+    if ! gmc_is_branch_name "$base"; then
         gmc_usage_error "invalid base branch: $base"
     fi
     GMC_BASE=$base

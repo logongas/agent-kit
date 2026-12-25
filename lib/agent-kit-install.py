@@ -23,7 +23,7 @@
 #    inicial) y de los planes que digan si no existen.
 # Siempre, también con --solo-global y sin pedirlo, deja además los comandos agent-progress.sh
 # (ver instalar_agent_progress()), github-issue.sh y github-kanban.sh (ver instalar_github()) y
-# git-manager.sh (ver instalar_git_manager()), y just, que usa el skill k-just (ver instalar_just()).
+# git-manager.sh y git-clone.sh (ver instalar_git_manager()), y just, que usa el skill k-just (ver instalar_just()).
 # Además, solo si se piden con --con-human-markdown / --con-agent-sandbox, si las lleva el
 # proyecto en "logongas/agent-kit".aplicaciones de su agents.config.json, o si ya están
 # instaladas (su lanzador de ~/.local/bin apunta al kit): deja human-markdown, cuya app
@@ -1203,12 +1203,16 @@ def instalar_github():
 # ---------- git-manager ----------
 
 
+ORDENES_GIT_MANAGER = ("git-manager.sh", "git-clone.sh")
+
+
 def instalar_git_manager():
-    """Siempre (no es una aplicación opcional): la orden git-manager.sh (enlace en ~/.local/bin a la
-    de la carpeta git-manager/; en Windows solo el enlace, para Git Bash)."""
-    lanzador = KIT / "git-manager" / "git-manager.sh"
-    if lanzador.is_file():
-        enlazar_lanzador("git-manager.sh", lanzador, "")
+    """Siempre (no es una aplicación opcional): las órdenes git-manager.sh y git-clone.sh (enlaces en
+    ~/.local/bin a las de la carpeta git-manager/; en Windows solo los enlaces, para Git Bash)."""
+    for n in ORDENES_GIT_MANAGER:
+        lanzador = KIT / "git-manager" / n
+        if lanzador.is_file():
+            enlazar_lanzador(n, lanzador, "")
 
 
 # ---------- just ----------
@@ -1561,6 +1565,26 @@ def guardar_config_kit(config_json, grupos, aplicaciones):
     return True
 
 
+def repo_de_url(url):
+    """La última parte de la URL (o ruta) de un repositorio, sin .git; vacío si no la tiene. De una URL
+    solo se mira la ruta: lo de antes (https://usuario:token@host) y lo de después (?...) puede llevar
+    credenciales."""
+    url = url.strip().replace("\\", "/")
+    if "://" in url:
+        url = re.split(r"[?#]", url.split("://", 1)[1])[0].partition("/")[2]
+    nombre = re.split(r"[/:]", url.rstrip("/"))[-1]
+    if nombre.endswith(".git"):
+        nombre = nombre[: -len(".git")]
+    return "" if nombre in (".", "..") else nombre
+
+
+def nombre_proyecto(proj):
+    """El nombre del repositorio de origin y, si no se puede saber, el de la carpeta (que puede
+    llamarse como una rama)."""
+    codigo, origen = git(proj, "remote", "get-url", "origin")
+    return (repo_de_url(origen) if codigo == 0 else "") or proj.name
+
+
 def crear_carpetas(proj, config_json):
     """Carpetas de la wiki (con un index.md inicial) y de los planes."""
     try:
@@ -1578,7 +1602,7 @@ def crear_carpetas(proj, config_json):
         escribir_texto(
             d_wiki / "index.md",
             "# Wiki de %s\n\n<!-- Resumen del proyecto y lista de páginas: los escribe el skill k-wiki con la primera página. -->\n"
-            % proj.name,
+            % nombre_proyecto(proj),
         )
         info("  + %s/index.md" % wiki)
     if not d_planes.is_dir():

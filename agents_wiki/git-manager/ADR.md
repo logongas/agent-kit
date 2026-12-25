@@ -1,5 +1,5 @@
 ---
-description: Por qué git-manager es una pieza genérica solo de git en bash, nunca fuerza y deja los conflictos a medias, close exige la base dentro y hace el squash en un worktree temporal, el token va por GIT_CONFIG_* sin otras credenciales, el slug lo da quien llama, se instala siempre, una rama issue_M es solo del issue M, update --continue no commitea lo que no estaba en conflicto, close reconoce un squash ya publicado como lo hace, remove no borra commits que no ha visto, los push salen del worktree, los skills no guardan ni ponen al día la carpeta principal y pull trae la rama del issue sin fusionar la base, y qué se descartó.
+description: Por qué git-manager es una pieza genérica solo de git en bash, nunca fuerza y deja los conflictos a medias, close exige la base dentro y hace el squash en un worktree temporal, el token va por GIT_CONFIG_* sin otras credenciales, el slug lo da quien llama, se instala siempre, una rama issue_M es solo del issue M, update --continue no commitea lo que no estaba en conflicto, close reconoce un squash ya publicado como lo hace, remove no borra commits que no ha visto, los push salen del worktree, los skills no guardan ni ponen al día la carpeta principal y pull trae la rama del issue sin fusionar la base, por qué clonar es otra orden (git-clone.sh), el worktree de un issue se llama como su rama y git-clone.sh hace un clon normal en la rama de desarrollo, y qué se descartó.
 ---
 
 # Decisiones de git-manager
@@ -72,11 +72,11 @@ la cabecera: con token, solo se usa en repositorios en cuyos hooks se confíe. E
 - *Sacarlo del título*: acortarlo quitando artículos y preposiciones necesita una lista de palabras que no se
   puede fijar bien en bash, y quien llama lo puede hacer con criterio.
 
-## ADR-06 · El instalador enlaza siempre git-manager.sh
+## ADR-06 · El instalador enlaza siempre git-manager.sh y git-clone.sh
 
-**Contexto:** para llamarla por su nombre tiene que estar en `~/.local/bin`.
+**Contexto:** para llamarlas por su nombre tienen que estar en `~/.local/bin`.
 **Decisión:** como las de `github/` ([ADR-06 de github](../github/ADR.md)): también con `--solo-global` y desde
-`post-merge`, sin `--con-*` ni entrada en `agents.config.json`. En Windows, solo el enlace para Git Bash.
+`post-merge`, sin `--con-*` ni entrada en `agents.config.json`. En Windows, solo los enlaces para Git Bash.
 **Alternativas descartadas:**
 - *Pedirla con `--con-git-manager`*: la llaman skills globales, que valen en cualquier máquina, y no hay
   nada que bajar ni compilar.
@@ -169,3 +169,45 @@ el worktree está sucio o el avance pisaría ficheros ignorados y con 0 si no ha
 
 **Consecuencias:** `pull` no sube nada ni necesita la rama base. La comprobación de los ficheros ignorados es la
 misma que la de `update` (`gmc_require_no_overwrite`).
+
+## ADR-14 · Clonar es otra orden, `git-clone.sh`, y no un subcomando
+
+**Contexto:** clonar con una carpeta por rama es git genérico y comparte código con `git-manager.sh`, pero aún no
+hay repositorio.
+**Decisión:** una orden aparte en la misma carpeta, que reutiliza `lib/common.sh`.
+**Alternativas descartadas:**
+- *`git-manager.sh clone`*: todos sus subcomandos son de un issue y sus opciones globales (`--repo`, `--base`,
+  `--token`) necesitan un repositorio ya clonado.
+
+## ADR-15 · El worktree de un issue se llama como su rama
+
+**Contexto:** `start` lo llamaba `<carpeta principal>-wt-<rama>`. Con `git-clone.sh` la carpeta principal se llama
+como su rama, y salía `develop-wt-issue_34_login` dentro de una carpeta que ya es solo de ese repositorio.
+**Decisión:** la carpeta se llama exactamente como la rama y va al lado de la principal, también en un clon que no
+haya hecho `git-clone.sh`.
+**Alternativas descartadas:**
+- *Mantener `-wt-` en los clones antiguos*: dos reglas que mantener.
+- *Exigir la estructura de `git-clone.sh`*: obligaba a volver a clonar todos los proyectos.
+
+**Consecuencias:** en un clon antiguo el worktree queda junto a otros proyectos; si ya hay una carpeta con ese
+nombre y no está vacía, `start` sale con 1. Los worktrees con el nombre anterior siguen valiendo, porque se buscan por
+el número ([ADR-07](#adr-07--una-rama-issue_m_-es-solo-del-issue-m)).
+
+## ADR-16 · git-clone.sh hace un clon normal en la rama de desarrollo
+
+**Contexto:** `git-manager.sh` y los skills de issues necesitan una carpeta principal con ficheros y en la rama de
+desarrollo, y la carpeta principal es siempre el clon.
+**Decisión:** un clon normal en `<repositorio>/<rama>`, con `ramaPrincipalDesarrollo` si está en `origin` y, si no,
+con la rama por defecto. Las demás ramas son worktrees a su lado. Una rama con `/` se rechaza.
+**Alternativas descartadas:**
+- *Repositorio bare en `.bare` y todas las ramas en worktrees*: `git-manager.sh` no funciona sin carpeta principal,
+  hay herramientas que no lo entienden y necesita configurar a mano el fichero `.git`, `remote.origin.fetch` y el
+  upstream. A cambio solo se ganaba poder borrar la carpeta de la rama principal.
+- *El clon en `main` y `develop` como worktree*: `do-git-issue-create` y `do-git-issue-close` se paran,
+  `do-git-commit` toma `develop` por la rama de un issue y `close` no la avanza.
+- *Clonar siempre la rama por defecto*: con `main` y `develop`, los skills no funcionarían nada más clonar.
+- *Cambiar la `/` por `_` en la carpeta*: dejaría de llamarse como la rama.
+- *Anidar las carpetas de una rama con `/`*: los worktrees acabarían dentro de `release/`.
+
+**Consecuencias:** la carpeta del clon no se puede borrar sin perder el repositorio. Si `agents.config.json` no está
+en la rama por defecto, se clona esa.

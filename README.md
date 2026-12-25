@@ -22,6 +22,30 @@ agent-kit-install.sh
 
 Windows, las opciones del instalador y el fichero `agents.config.json` están en [`INSTALACION.md`](docs/INSTALACION.md).
 
+## Clona tus proyectos con `git-clone.sh`
+
+Es la forma recomendada de clonar los proyectos en los que vas a usar los skills. La orden la deja el instalador del kit:
+
+```bash
+git-clone.sh git@github.com:mi-usuario/reservas-api.git
+```
+
+Crea una carpeta con el nombre del repositorio y, dentro, una carpeta por rama, que se llama exactamente como su rama:
+
+```
+reservas-api/
+├── develop          <- clon: aquí se crean y se cierran los issues
+├── issue_34_login   <- worktree que crea git-manager.sh start
+└── main             <- worktree opcional, solo si hace falta
+```
+
+- El clon es la **carpeta principal** y queda en la rama de desarrollo (`ramaPrincipalDesarrollo` de `agents.config.json`). Si el proyecto solo tiene `main`, el clon es `reservas-api/main`.
+- Los worktrees de los issues los crea `/do-git-issue-create`, que usa `git-manager.sh start`.
+
+Con un `git clone` normal los skills también funcionan, pero los worktrees quedan sueltos junto a tus demás proyectos. Además, dos proyectos de la misma carpeta pueden chocar si tienen una rama de issue que se llama igual.
+
+Más detalles, en [`git-manager/README.md`](git-manager/README.md#git-clonesh). Para pasar un clon que ya tienes a esta estructura, mira [`INSTALACION.md`](docs/INSTALACION.md#pasar-un-clon-antiguo-a-la-estructura-nueva).
+
 ## El día a día
 
 Cada tarea sigue este ciclo. Un issue puede dar varias vueltas (plan, aplicar, corregir) antes de cerrarse, y al cerrarlo empiezas otro.
@@ -42,7 +66,7 @@ flowchart TD
     H -->|"No"| I["9. /do-git-issue-close nnn (carpeta principal)"]
 ```
 
-1. **Empieza una tarea.** En la carpeta principal del proyecto, en la rama `develop`: `/do-git-issue-create "Crear la pantalla de login"`. Crea el issue, la rama `issue_nnn_...` y un worktree en `../<repo>-wt-issue_nnn_...`.
+1. **Empieza una tarea.** En la carpeta principal del proyecto, en la rama `develop`: `/do-git-issue-create "Crear la pantalla de login"`. Crea el issue, la rama `issue_nnn_...` y un worktree en `../issue_nnn_...`.
 2. **Abre Claude en el worktree.** Todo lo que sigue, hasta cerrar el issue, se hace allí.
 3. **Planifica con Opus.** `/do-plan ...` te va preguntando lo que no sabe y deja un `tareas.md` con checks. Si la tarea es grande, encadena planes: especificación, análisis, diseño y tareas.
 4. **Aplica en una sesión nueva y con Sonnet.** `/do-plan-aplicar` hace las tareas, te ofrece abrir agent-progress y, al acabar, actualiza la wiki.
@@ -71,7 +95,7 @@ Requisitos: `gh` (GitHub) o `glab` (GitLab) con la sesión iniciada (`gh auth lo
 
 - Se lanza en la **carpeta principal**, en la rama de desarrollo. Desde otra rama o desde un worktree se para.
 - Te enseña el issue (título, problema y solución, y tipo) y la rama y el worktree que creará, y espera tu OK.
-- Crea el issue, la rama `issue_<nnn>_<título_acortado>` y el worktree `../<repo>-wt-issue_<nnn>_<título_acortado>`, hace `npm ci` en él y sube la rama a `origin`.
+- Crea el issue, la rama `issue_<nnn>_<título_acortado>` y el worktree `../issue_<nnn>_<título_acortado>`, hace `npm ci` en él y sube la rama a `origin`.
 - No toca la carpeta principal: la rama sale de lo último de `develop` en `origin`, así que tus cambios sin commitear y tus commits sin subir se quedan allí.
 - El título del issue acabará siendo el mensaje del commit final, así que redacta bien la descripción.
 

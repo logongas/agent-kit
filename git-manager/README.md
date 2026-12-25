@@ -7,6 +7,8 @@ Es **genérica** y **solo de git**: no sabe nada de GitHub ni de GitLab (los iss
 la llama) ni de quien la llama. **Nunca fuerza** (ni `--force`, ni `+refspec`, ni rebase de lo publicado) y
 no decide nada en un conflicto: lo deja a medias para quien llama.
 
+En la misma carpeta está [`git-clone.sh`](#git-clonesh), que clona un repositorio con una carpeta por rama.
+
 ## Requisitos
 
 - bash 4 o posterior.
@@ -17,9 +19,9 @@ Si falta bash o git, o son antiguos, sale con el código 5.
 
 ## Instalación
 
-No hay que hacer nada aparte: `agent-kit-install.sh` la enlaza siempre en `~/.local/bin`, también con
+No hay que hacer nada aparte: `agent-kit-install.sh` enlaza siempre las dos órdenes en `~/.local/bin`, también con
 `--solo-global` y desde el hook `post-merge` del kit, sin ninguna opción ni entrada en
-`agents.config.json`. En Windows no tiene `.cmd`: es de bash y se usa desde Git Bash.
+`agents.config.json`. En Windows no tienen `.cmd`: son de bash y se usan desde Git Bash.
 
 ## Cómo se lanza
 
@@ -68,8 +70,8 @@ que solo sigue una (`--single-branch`): si no, `origin/<base>` o la rama del iss
 
 ## Ramas y worktrees
 
-La rama de un issue es `issue_<N>_<slug>` y su worktree, `<carpeta del repo>-wt-<rama>`. El slug lo da
-quien llama.
+La rama de un issue es `issue_<N>_<slug>` y su worktree, una carpeta que se llama exactamente como la rama, al
+lado de la carpeta principal (o en la de `--carpeta`). El slug lo da quien llama.
 
 Para encontrar el worktree de un issue vale cualquiera, menos la carpeta principal, que tenga el número `N`
 suelto (sin más dígitos pegados) en el nombre de la carpeta **y** en el de la rama: para el 12 valen
@@ -81,7 +83,7 @@ slug lleve otros números: `issue_5_java_21` no es del 21. Si no hay ninguno, c�
 
 | Subcomando | Qué hace |
 |---|---|
-| `start N SLUG [--carpeta DIR]` | Crea la rama `issue_N_SLUG` desde `origin/<base>` (o usa la que ya existe), su worktree (en `DIR` o junto al repositorio) y la sube. Si el issue ya tiene worktree no hace nada. Ver «start». |
+| `start N SLUG [--carpeta DIR]` | Crea la rama `issue_N_SLUG` desde `origin/<base>` (o usa la que ya existe), su worktree (en `DIR` o junto a la carpeta principal) y la sube. Si el issue ya tiene worktree no hace nada. Ver «start». |
 | `status N [--desde SHA] [--contiene SHA]` | Cómo está la rama: limpia, merge a medias, commits por delante y por detrás, si tiene dentro la base y qué conflictos habría. Con `--desde` o `--contiene`, además comprueba la historia y los bloques de conflicto que quedan. Ver «status». |
 | `pull N` | Trae a la rama los commits de `origin/issue_N_SLUG`, solo si es un avance rápido. No fusiona la base ni sube nada. Ver «pull». |
 | `update N` | Fusiona `origin/<base>` en la rama y la sube. Con conflictos, deja el merge a medias y sale con 10. Ver «update». |
@@ -314,6 +316,64 @@ git-manager.sh remove 12 --conservar-remota
 ```
 
 Si `close` sale con 12 es que alguien ha subido antes a la rama base: se lanza `update` y se repite `close`.
+
+## git-clone.sh
+
+```bash
+git-clone.sh git@github.com:mi-usuario/reservas-api.git
+```
+
+Es la forma recomendada de clonar un proyecto que usa el kit. Clona el repositorio en la carpeta actual con una
+carpeta por rama: un clon normal en una carpeta que se llama como la rama de desarrollo, dentro de otra que se
+llama como el repositorio. Los worktrees de las demás ramas van al lado:
+
+```
+reservas-api/
+├── develop          <- clon: aquí se crean y se cierran los issues
+├── issue_34_login   <- worktree que crea git-manager.sh start
+└── main             <- worktree opcional, solo si hace falta
+```
+
+- El único argumento es el repositorio, como en `git clone`: una URL o una ruta. La carpeta de fuera se llama como
+  él, sin `.git`.
+- Si esa carpeta ya existe, no la toca y sale con 1. Si algo falla a medias, borra lo que ha creado.
+- Escribe la ruta del clon. El progreso, los avisos y los errores van a stderr.
+- Usa las credenciales de git de la persona: no tiene `--token` ni usa `GIT_MANAGER_TOKEN`.
+
+### Qué rama se clona
+
+- La de `ramaPrincipalDesarrollo` del `agents.config.json` que hay en la rama por defecto del repositorio. Queda
+  siguiendo a la de `origin`.
+- Si no hay `agents.config.json` o no tiene esa clave, la rama por defecto. En un proyecto que solo tiene `main`, el
+  clon es `reservas-api/main`.
+- Si la rama que dice no es válida o no está en `origin`, avisa y clona también la rama por defecto.
+- Si `agents.config.json` está solo en la rama de desarrollo y no en la rama por defecto, no se ve: se clona la rama
+  por defecto, sin aviso. Para que se clone la de desarrollo, lleva el fichero a la rama por defecto.
+- La carpeta se llama exactamente como la rama, así que no se puede clonar una rama con barras (`release/1`): sale con
+  1 y no deja nada creado.
+
+### Las demás ramas
+
+Los worktrees de los issues los crea `git-manager.sh start`. Si hace falta tener también `main`, se añade desde la
+carpeta del clon:
+
+```bash
+cd reservas-api/develop
+git worktree add ../main main
+```
+
+La carpeta del clon tiene dentro el repositorio (`.git`) de todos los worktrees: no se puede borrar sin perderlo.
+
+### Códigos de salida de git-clone.sh
+
+| Código | Qué pasa |
+|---|---|
+| 0 | Bien. |
+| 1 | Error de git, la carpeta ya existe o la rama lleva barras. |
+| 2 | Uso incorrecto. |
+| 3 | El repositorio no tiene rama por defecto (por ejemplo, está vacío). |
+| 4 | Autenticación, permisos o red. |
+| 5 | Falta un requisito (bash 4, git 2.38). |
 
 ## Cómo se prueba
 

@@ -27,6 +27,9 @@ Hace `fetch` y, si el issue ya tiene worktree, no crea nada: como mucho termina 
 falló (rama `issue_N_...` que no está en `origin` y nunca se ha subido). Si la carpeta de ese worktree se borró a
 mano, lo quita y lo crea otra vez.
 
+El worktree va en `<carpeta que contiene a la principal>/<rama>`, o en `<DIR>/<rama>` con `--carpeta DIR`: se llama
+exactamente como la rama ([ADR-15](ADR.md)). Si ya existe algo con ese nombre que no sea una carpeta vacía, sale con 1.
+
 La rama sale, por este orden, de la local (avanzada si va por detrás de `origin`; si han divergido, 12), de la de
 `origin` o de `origin/<base>`. Todo lo que puede impedirlo (la rama en uso en otra carpeta, la carpeta del
 worktree ocupada) se mira antes de crear nada. Se crea con `--no-track`: diga lo que diga

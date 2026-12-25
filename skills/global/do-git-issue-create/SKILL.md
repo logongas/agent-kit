@@ -1,6 +1,6 @@
 ---
 name: do-git-issue-create
-description: Crea un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, a partir de la descripción que da el usuario, y para trabajar en él crea con git-manager.sh, desde la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop), una rama issue_nnn_titulo_acortado, subida a origin, y su git worktree en ../<repositorio>-wt-issue_nnn_titulo_acortado, y lo prepara (npm ci). No toca los ficheros de la carpeta principal. Usar siempre que se pida crear o abrir un issue nuevo, empezar a trabajar en un issue, o crear una rama o un worktree para un issue.
+description: Crea un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, a partir de la descripción que da el usuario, y para trabajar en él crea con git-manager.sh, desde la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop), una rama issue_nnn_titulo_acortado, subida a origin, y su git worktree en ../issue_nnn_titulo_acortado, y lo prepara (npm ci). No toca los ficheros de la carpeta principal. Usar siempre que se pida crear o abrir un issue nuevo, empezar a trabajar en un issue, o crear una rama o un worktree para un issue.
 argument-hint: '<descripción del issue>'
 ---
 
@@ -140,9 +140,9 @@ git-manager.sh start <nnn> <título acortado> --json
 ```
 
 Crea la rama `issue_<nnn>_<título acortado>` (por ejemplo `issue_34_crear_nueva_pantalla_login`) desde
-lo último de `origin/<ramaPrincipalDesarrollo>`, crea su worktree al mismo nivel que la carpeta del
-repositorio, con su nombre seguido de `-wt-` y el de la rama (por ejemplo
-`../cfp-marketing-wt-issue_34_crear_nueva_pantalla_login`), y sube la rama a `origin`. No toca los ficheros de la carpeta
+lo último de `origin/<ramaPrincipalDesarrollo>`, crea su worktree al lado de la carpeta principal, en
+una carpeta que se llama exactamente como la rama (por ejemplo
+`../issue_34_crear_nueva_pantalla_login`), y sube la rama a `origin`. No toca los ficheros de la carpeta
 principal, así que sus cambios sin commitear y sus commits sin subir se quedan en ella y no entran en
 la rama.
 

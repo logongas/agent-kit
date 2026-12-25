@@ -86,7 +86,7 @@ class RepoTest(unittest.TestCase):
 
     def add_worktree(self, branch, folder=None):
         """A worktree next to the clone, on a new branch from the base; returns its path."""
-        path = os.path.join(self.tmp, folder or "app-wt-" + branch)
+        path = os.path.join(self.tmp, folder or branch)
         self.git("worktree", "add", "-q", "-b", branch, path, self.BASE)
         return path
 

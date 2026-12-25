@@ -50,7 +50,7 @@ Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
      de su tipo;
    - con `git-manager.sh start`, crea desde lo último de `origin/develop` la rama
      `issue_<nnn>_<titulo_acortado>` y su worktree en
-     `../<repositorio>-wt-issue_<nnn>_<titulo_acortado>`, y sube la rama;
+     `../issue_<nnn>_<titulo_acortado>`, y sube la rama;
    - prepara el worktree (`npm ci`).
 
    No toca los ficheros de la carpeta principal: sus cambios sin commitear y sus commits sin subir

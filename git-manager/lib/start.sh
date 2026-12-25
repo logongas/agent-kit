@@ -15,8 +15,8 @@ N already has a worktree nothing is done, except pushing its branch if a push of
 failed: after such a failure, run `start` again.
 
 Options:
-  --carpeta DIR       Folder where the worktree goes, as <repository>-wt-<branch> (default:
-                      the parent of the main folder).
+  --carpeta DIR       Folder that contains the worktree, which is named exactly as its branch
+                      (default: the parent of the main folder).
 
 Text output: the path of the worktree.
 JSON: rama, worktree, sha (HEAD of the worktree), creada (true if the branch is new, made from
@@ -104,7 +104,7 @@ cmd_start() {
     elif [[ $parent != /* && $parent != [A-Za-z]:* ]]; then
         parent=$PWD/$parent
     fi
-    path="${parent%/}/${GMC_REPO##*/}-wt-$branch"
+    path="${parent%/}/$branch"
 
     # Everything that can stop us is checked before creating anything.
     local i

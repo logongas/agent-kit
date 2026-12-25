@@ -12,7 +12,7 @@ BRANCH = "issue_12_login"
 class StartTest(gitrepo.RepoTest):
     def setUp(self):
         super().setUp()
-        self.path = os.path.join(self.tmp, "app-wt-" + BRANCH)
+        self.path = os.path.join(self.tmp, BRANCH)
 
     def start(self, *args, **kwargs):
         return self.gm("start", "12", "login", *args, **kwargs)
@@ -208,7 +208,7 @@ class StartTest(gitrepo.RepoTest):
         for args, parent in ((("--carpeta", "trees/a"), "trees/a"), (("--carpeta=.",), ".")):
             cwd = os.path.join(self.repo, "..")
             r = self.start(*args, "--repo", self.repo, cwd=cwd)
-            path = os.path.normpath(os.path.join(self.tmp, parent, "app-wt-" + BRANCH))
+            path = os.path.normpath(os.path.join(self.tmp, parent, BRANCH))
             self.assertEqual((r.code, r.out), (0, path + "\n"), r)
             self.git("worktree", "remove", path)
 

@@ -1,5 +1,5 @@
 ---
-description: Qué es git-manager/ (git-manager.sh, el git de las ramas de issue, solo git y sin forzar nada) y cómo está hecho lo común - un fichero por subcomando en lib/, opciones globales, rama base y códigos de salida, cómo se lanza git (entorno, token por GIT_CONFIG_*, fetch con refspec explícito), cómo se encuentra el worktree de un issue, cómo se sube una rama y se clasifican los errores de push, qué skills do-git-* la usan y qué dependen de ella, qué hay que respetar al tocarlo, cómo lo enlaza el instalador y qué no se ha comprobado.
+description: Qué es git-manager/ (git-manager.sh, el git de las ramas de issue, solo git y sin forzar nada), qué es git-clone.sh (clona en la rama de desarrollo, con una carpeta por rama) y cómo está hecho lo común - un fichero por subcomando en lib/, opciones globales, rama base y códigos de salida, cómo se lanza git (entorno, token por GIT_CONFIG_*, fetch con refspec explícito), cómo se encuentra el worktree de un issue, cómo se sube una rama y se clasifican los errores de push, qué skills do-git-* la usan y qué dependen de ella, qué hay que respetar al tocarlo, cómo lo enlaza el instalador y qué no se ha comprobado.
 ---
 
 # Arquitectura de git-manager/
@@ -12,8 +12,10 @@ los [skills de issues](#quién-la-usa).
 ```
 git-manager/
 ├── git-manager.sh   la orden: carga lib/, la ayuda general y el case de subcomandos
-├── lib/common.sh    lo que comparten los subcomandos: opciones, git, token, worktrees, push, conflictos, JSON
+├── git-clone.sh     otra orden: clona un repositorio con una carpeta por rama
+├── lib/common.sh    lo que comparten los subcomandos y git-clone.sh: opciones, git, token, worktrees, push, conflictos, JSON
 ├── lib/<sub>.sh     un fichero por subcomando (start, status, pull, update, push, close, remove), con su ayuda
+├── lib/clone.sh     el trabajo de git-clone.sh
 ├── tests/           repositorios git de verdad, sin red (ver pruebas.md)
 └── README.md        el uso, para quien la lanza
 ```
@@ -22,10 +24,41 @@ Qué hace cada subcomando por dentro está en [git-manager.md](git-manager.md), 
 propio, en [glosario.md](glosario.md). Las opciones y los campos de cada salida están en el
 [README](/git-manager/README.md) y en `git-manager.sh SUBCOMANDO --help`.
 
-El instalador del kit la enlaza siempre en `~/.local/bin` (`instalar_git_manager` en
-`/lib/agent-kit-install.py`), sin opción ni entrada en `agents.config.json`, y en Windows solo el enlace para
-Git Bash ([ADR-06](ADR.md)). El instalador no comprueba los requisitos: la orden sale con 5 si falta bash 4 o git
+El instalador del kit enlaza siempre las dos órdenes en `~/.local/bin` (`instalar_git_manager` en
+`/lib/agent-kit-install.py`), sin opción ni entrada en `agents.config.json`, y en Windows solo los enlaces para
+Git Bash ([ADR-06](ADR.md)). El instalador no comprueba los requisitos: las órdenes salen con 5 si falta bash 4 o git
 2.38 (por `git merge-tree --write-tree`).
+
+## git-clone.sh
+
+`/git-manager/git-clone.sh REPOSITORIO` deja un clon normal en `<nombre>/<rama>`, y los worktrees de las demás
+ramas van al lado, en `<nombre>/`. No es un subcomando de `git-manager.sh`, que siempre trabaja sobre un repositorio
+ya clonado ([ADR-14](ADR.md)). El clon es la carpeta principal de `git-manager.sh` y de los skills de issues, así que
+se deja en la rama de desarrollo ([ADR-16](ADR.md)):
+
+```
+reservas-api/
+├── develop          el clon: la carpeta principal
+├── issue_34_login   worktree que crea git-manager.sh start
+└── main             worktree opcional (git worktree add ../main main)
+```
+
+**Qué rama elige** (`clone_switch_to_development`): la `ramaPrincipalDesarrollo` del `agents.config.json` que haya en
+la rama por defecto, creada con upstream en `origin/<rama>`. Sin fichero o sin la clave, la rama por defecto; también,
+con un aviso, si el valor no es un nombre de rama válido o no está en `origin`. Si `agents.config.json` solo está en
+la rama de desarrollo, no se ve, y se clona la de por defecto.
+
+**Una rama con `/` sale con 1** y no deja nada: la carpeta se llama exactamente como la rama.
+
+- La rama no se sabe hasta haber clonado: se clona en `<nombre>/.clone` (ninguna rama puede llamarse así) y se
+  renombra.
+- La salida de `git clone` se enseña mientras ocurre, así que no pasa por `gmc_call` y no va tachada.
+- Un `trap` de salida borra la carpeta si no se ha terminado; solo la que ha creado él.
+- No usa las opciones globales ni el token de `common.sh`: `gmc_resolve_token` los saca del `origin` de un
+  repositorio que aquí aún no existe.
+- Por stdout solo sale la ruta del clon: lo que escribe git va a stderr o no se enseña.
+- La clave se lee con `gmc_config_base` y el nombre se valida con `gmc_is_branch_name`, de `common.sh`, las mismas
+  que usa `gmc_resolve_base`. La diferencia es que un nombre no válido es allí un error de uso, y aquí un aviso.
 
 ## Quién la usa
 
@@ -60,7 +93,8 @@ skills `do-git-*` y se cambian a la vez.
   mensajes en inglés, y los errores a stderr como `git-manager.sh: error: ...`. La ayuda no necesita
   repositorio.
 - **Carpeta principal**: la primera entrada de `git worktree list` del repositorio de `--repo` o de la carpeta
-  actual, así que se puede lanzar desde un worktree. Un repositorio desnudo es código 3.
+  actual, así que se puede lanzar desde un worktree. Su nombre da igual: puede ser el del repositorio o, con
+  `git-clone.sh`, el de su rama. Un repositorio desnudo es código 3.
 - **Rama base**: `--base`; si no, `ramaPrincipalDesarrollo` del `agents.config.json` de la carpeta principal; si
   no, `develop`. Se lee con `sed`, así que la clave tiene que estar en una línea.
 - **Códigos de salida** (constantes `GMC_E_*`):
@@ -142,6 +176,8 @@ que llegue mientras tanto hace fallar el borrado en vez de perderse.
 
 ## El worktree de un issue
 
+`start` lo crea al lado de la carpeta principal (o en `--carpeta`) y lo llama exactamente como su rama,
+`issue_<N>_<slug>` ([ADR-15](ADR.md)). Para encontrarlo no se cuenta con ese nombre:
 `gmc_find_worktree N` mira todos los worktrees menos la carpeta principal: vale el que tiene `N` como número
 suelto (sin dígitos pegados) en el nombre de la carpeta **y** en el de la rama, salvo que la rama sea
 `issue_M_...` con otro `M` ([ADR-07](ADR.md)). Con varios, código 2 y los lista.

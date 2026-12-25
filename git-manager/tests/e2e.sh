@@ -167,8 +167,8 @@ trap 'exit 143' TERM
 tmp=$(cd "$tmp" && pwd -P)
 repo="$tmp/repo"
 other="$tmp/other"
-wt="$tmp/repo-wt-$branch"
-other_wt="$tmp/repo-wt-$other_branch"
+wt="$tmp/$branch"
+other_wt="$tmp/$other_branch"
 mkdir "$tmp/home" "$tmp/bin" "$tmp/sandbox"
 
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/home/.gitconfig" GIT_CONFIG_NOSYSTEM=1

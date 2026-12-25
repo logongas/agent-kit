@@ -548,6 +548,47 @@ class ConfigTest(Base):
         self.assertEqual(codigo, 0, err)
         self.assertEqual(json.loads((self.proj / "agents.config.json").read_text())["repositorio"], "github")
 
+    def test_el_titulo_de_la_wiki_sale_de_origin_sin_credenciales(self):
+        subprocess.run(
+            ["git", "remote", "add", "origin", "https://ana:s3cr3t0@github.com/x/reservas-api.git"],
+            cwd=str(self.proj), check=True,
+        )
+        escribir(self.proj / "agents.config.json", "{}\n")
+        r = self.lanzar("--grupos", "")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texto = (self.proj / "agents_wiki" / "index.md").read_text(encoding="utf-8")
+        self.assertEqual(texto.splitlines()[0], "# Wiki de reservas-api")
+        self.assertNotIn("s3cr3t0", texto)
+
+    def test_el_titulo_de_la_wiki_es_la_carpeta_si_origin_no_da_un_nombre(self):
+        subprocess.run(["git", "remote", "add", "origin", "https://ana:s3cr3t0@host/"], cwd=str(self.proj), check=True)
+        escribir(self.proj / "agents.config.json", "{}\n")
+        r = self.lanzar("--grupos", "")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texto = (self.proj / "agents_wiki" / "index.md").read_text(encoding="utf-8")
+        self.assertEqual(texto.splitlines()[0], "# Wiki de proyecto")
+
+    def test_repo_de_url(self):
+        repo_de_url = self.cargar().repo_de_url
+        for url, nombre in (
+            ("https://github.com/x/app.git\n", "app"),
+            ("https://github.com/x/app/", "app"),
+            ("https://ana:s3cr3t0@host/x/app.git/", "app"),
+            ("https://host/x/app.git?token=a/s3cr3t0", "app"),
+            ("https://ana:s3cr3t0@host", ""),
+            ("https://ana:s3cr3t0@host/", ""),
+            ("ssh://git@host:2222/x/app.git", "app"),
+            ("git@github.com:x/app.git", "app"),
+            ("host:app.git", "app"),
+            ("/srv/git/app.git", "app"),
+            ("C:\\repos\\app.git", "app"),
+            ("C:\\repos\\app\\", "app"),
+            ("..", ""),
+            ("", ""),
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(repo_de_url(url), nombre)
+
     def test_repositorio_incorrecto_vuelve_a_preguntar(self):
         codigo, out, err = self.en_proceso([], self.preguntas_config("bitbucket", "gitlab", "", "", ""))
         self.assertEqual(codigo, 0, err)
@@ -2021,6 +2062,13 @@ class GitManagerTest(Base):
         self.assertIn("+ git-manager.sh enlazado en %s" % self.bin, r.stdout)
         self.assertEqual(r.stderr, "")
 
+    def test_solo_global_deja_tambien_git_clone(self):
+        orden = escribir(self.kit / "git-manager" / "git-clone.sh", "#!/bin/sh\n", True)
+        r = self.lanzar("--solo-global")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEnlace(self.bin / "git-clone.sh", orden)
+        self.assertEnlace(self.bin / "git-manager.sh", self.orden)
+
     def test_un_fichero_real_en_su_sitio_se_deja_y_se_avisa(self):
         propio = escribir(self.bin / "git-manager.sh", "#!/bin/sh\necho mio\n", True)
         r = self.lanzar("--solo-global")
@@ -2412,10 +2460,13 @@ class WindowsTest(ComandoAgentProgress, Base):
         self.assertEqual(sorted(p.name for p in self.bin.glob("github*")), list(GithubTest.ORDENES))
 
     def test_git_manager_solo_se_enlaza_para_git_bash_sin_cmd(self):
-        orden = escribir(self.kit / "git-manager" / "git-manager.sh", "#!/bin/sh\n", True)
+        ordenes = ["git-clone.sh", "git-manager.sh"]
+        for n in ordenes:
+            escribir(self.kit / "git-manager" / n, "#!/bin/sh\n", True)
         self.ok(["--solo-global"])
-        self.assertEnlace(self.bin / "git-manager.sh", orden)
-        self.assertEqual([p.name for p in self.bin.glob("git-manager*")], ["git-manager.sh"])
+        for n in ordenes:
+            self.assertEnlace(self.bin / n, self.kit / "git-manager" / n)
+        self.assertEqual(sorted(p.name for p in self.bin.glob("git-*")), ordenes)
 
     def test_el_venv_de_windows_esta_en_scripts_python_exe(self):
         self.kit_con_agent_progress()

@@ -12,7 +12,7 @@ BRANCH = "issue_12_login"
 class RemoveBase(gitrepo.RepoTest):
     def setUp(self):
         super().setUp()
-        self.path = os.path.join(self.tmp, "app-wt-" + BRANCH)
+        self.path = os.path.join(self.tmp, BRANCH)
 
     # -- helpers ------------------------------------------------------------
 
@@ -191,7 +191,7 @@ class RemoveProtectedTest(RemoveBase):
 
     def test_base_branch_in_a_worktree(self):
         self.git("switch", "-q", "-c", "other")
-        self.git("worktree", "add", "-q", os.path.join(self.tmp, "app-wt-12"), self.BASE)
+        self.git("worktree", "add", "-q", os.path.join(self.tmp, "issue_12"), self.BASE)
         self.git("branch", "-q", "-m", self.BASE, "release-12")
         self.assertIn("base branch", self.assert_refused(2, "--base", "release-12").err)
 

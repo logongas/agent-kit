@@ -16,7 +16,7 @@ FIELDS = ["rama", "worktree", "limpio", "merge_en_curso", "por_delante", "por_de
 class StatusTest(gitrepo.RepoTest):
     def setUp(self):
         super().setUp()
-        self.path = os.path.join(self.tmp, "app-wt-" + BRANCH)
+        self.path = os.path.join(self.tmp, BRANCH)
         r = self.gm("start", "12", "login")
         self.assertEqual(r.code, 0, r)
 
@@ -76,6 +76,14 @@ class StatusTest(gitrepo.RepoTest):
                 "conflictos": [],
             },
         )
+
+    def test_worktree_with_the_old_name(self):
+        """`start` used to name the folder <main folder>-wt-<branch>: those are still found."""
+        path = self.add_worktree("issue_34_login", "app-wt-issue_34_login")
+        r = self.gm("status", "34", "--json")
+        self.assertEqual((r.code, r.err), (0, ""), r)
+        data = r.json()
+        self.assertEqual((data["rama"], data["worktree"]), ("issue_34_login", path))
 
     def test_text_is_one_line_per_field(self):
         sha = self.head()

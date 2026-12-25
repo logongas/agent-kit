@@ -24,7 +24,7 @@ La primera vez que se ejecuta, el instalador:
 - Se añade a sí mismo al `PATH` (enlace en `~/.local/bin`), así que a partir de ahí lo puedes lanzar desde cualquier carpeta con `agent-kit-install.sh`. Si hace falta, abre una terminal nueva.
 - Deja siempre el comando `agent-progress.sh` (enlace en `~/.local/bin` a `agent-progress/agent-progress.sh`; en Windows, además `agent-progress.cmd`; si había un enlace `~/.local/bin/agent-progress` al kit, lo quita; lo usa el skill `do-agent-progress` y se puede lanzar a mano, ver [agent-progress/README.md](../agent-progress/README.md)), también con `--solo-global` y sin ninguna opción. Para que tenga Rich crea el venv `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` (con `pip install -r agent-progress/lib/requirements.txt`), pero solo si falta o su python no importa Rich: si ya está bien no hace nada ni necesita red. Si falla (sin red, o en Debian y Ubuntu falta `python3-venv`: `sudo apt install python3-venv`), avisa y sigue; el comando no instala nada, así que hay que arreglarlo y volver a lanzar el instalador. Rich no se actualiza solo: para ponerlo al día, borra ese venv y lanza el instalador.
 - Deja siempre las órdenes `github-issue.sh` y `github-kanban.sh` (enlaces en `~/.local/bin` a las de `github/`; en Windows, solo los enlaces para Git Bash, sin `.cmd`), para trabajar con los issues y los kanban de GitHub (ver [github/README.md](../github/README.md)), también con `--solo-global` y sin ninguna opción. Necesitan `gh`: si no está en el `PATH`, avisa y las enlaza igual.
-- Deja siempre la orden `git-manager.sh` (enlace en `~/.local/bin` a la de `git-manager/`; en Windows, solo el enlace para Git Bash, sin `.cmd`), para el git de las ramas de issue (ver [git-manager/README.md](../git-manager/README.md)), también con `--solo-global` y sin ninguna opción. Necesita bash 4 y git 2.38 o posterior.
+- Deja siempre las órdenes `git-manager.sh`, para el git de las ramas de issue, y `git-clone.sh`, para clonar un repositorio con una carpeta por rama (enlaces en `~/.local/bin` a las de `git-manager/`; en Windows, solo los enlaces para Git Bash, sin `.cmd`) (ver [git-manager/README.md](../git-manager/README.md)), también con `--solo-global` y sin ninguna opción. Necesitan bash 4 y git 2.38 o posterior.
 - Deja siempre `just` 1.59.0, que usa el skill global `k-just` para lanzar las recetas del `justfile` del proyecto, también con `--solo-global` y desde el hook `post-merge`, sin `--con-*` ni entrada en `agents.config.json`. Si ya hay un `just` que responde (el de `~/.local/bin` o el del `PATH`, de cualquier versión), no hace nada. En Linux lo compila con `cargo install just --version 1.59.0 --locked --root ~/.local` (unos 2 minutos), que lo deja en `~/.local/bin`; si no hay `cargo`, antes lo instala con `sudo apt-get install cargo` (sin terminal, con `sudo -n`), y si su versión es anterior a Rust 1.89 avisa y no instala `just`. En Windows baja `just-1.59.0-x86_64-pc-windows-msvc.zip` de las releases de GitHub y deja `just.exe` en `%USERPROFILE%\.local\bin`. En otro sistema, o si falla, avisa y sigue.
 - Solo si se lo pides, instala [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown.sh`, en Windows además `human-markdown.cmd`, que usa el skill global `k-human-markdown`; más detalle en [human-markdown/README.md](../human-markdown/README.md)). Una vez instalado se sigue actualizando solo cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-human-markdown`.
 - Solo si se lo pides, `--con-agent-sandbox` instala [agent-sandbox](AGENT-SANDBOX.md) (comando `agent-sandbox.sh`, que ejecuta un agente en una VM de sbx; solo Linux x86_64); solo se instala al pedirlo o si ya está instalado. Hay que lanzar después `agent-sandbox.sh setup`. Una vez instalado se sigue actualizando solo, igual que las otras (también con `--solo-global` y desde el hook `post-merge`), pero es de la máquina: no se guarda en el `agents.config.json`.
@@ -55,13 +55,15 @@ Todo el kit funciona en Windows menos agent-sandbox (con `--con-agent-sandbox` s
   ```
 
   Antes de hacer nada, el instalador comprueba que se pueden crear enlaces simbólicos y que el kit tiene `core.symlinks=true` (y que sus enlaces son enlaces); si no, te explica cómo arreglarlo y para. Solo avisa si falta `core.longpaths`.
-- **Comandos:** quedan en `%USERPROFILE%\.local\bin`: `agent-kit-install.cmd`, `agent-progress.cmd` y `human-markdown.cmd` (este solo si instalas human-markdown), para PowerShell y cmd, `just.exe`, más los enlaces `agent-kit-install.sh`, `agent-progress.sh`, `agent-cloud.sh` (este solo si instalas agent-cloud), `git-manager.sh`, `github-issue.sh`, `github-kanban.sh` y `human-markdown.sh` para Git Bash (las órdenes de github, `git-manager.sh` y `agent-cloud.sh` son de bash y no tienen `.cmd`). El venv de agent-progress queda en `%USERPROFILE%\.local\share\agent-progress\venv` y el `.cmd` usa su python. Esa carpeta se añade al `Path` del usuario (`HKCU\Environment`), así que abre una terminal nueva. No se toca `~/.bashrc`.
+- **Comandos:** quedan en `%USERPROFILE%\.local\bin`: `agent-kit-install.cmd`, `agent-progress.cmd` y `human-markdown.cmd` (este solo si instalas human-markdown), para PowerShell y cmd, `just.exe`, más los enlaces `agent-kit-install.sh`, `agent-progress.sh`, `agent-cloud.sh` (este solo si instalas agent-cloud), `git-clone.sh`, `git-manager.sh`, `github-issue.sh`, `github-kanban.sh` y `human-markdown.sh` para Git Bash (las órdenes de github, `git-clone.sh`, `git-manager.sh` y `agent-cloud.sh` son de bash y no tienen `.cmd`). El venv de agent-progress queda en `%USERPROFILE%\.local\share\agent-progress\venv` y el `.cmd` usa su python. Esa carpeta se añade al `Path` del usuario (`HKCU\Environment`), así que abre una terminal nueva. No se toca `~/.bashrc`.
 - **Skills:** sus órdenes son de bash y van con la herramienta Bash de Claude Code (Git Bash), no con PowerShell. Cada skill con órdenes bash lo dice al principio. Los hooks de git del kit (`post-merge`, `pre-commit`) los lanza Git for Windows con su `sh`.
 - **Python:** las órdenes de los skills buscan `python3`, `python` o `py`. `.gitattributes` fuerza LF en todo el repositorio (menos `human-markdown/lib/app`) para que los scripts de bash no lleguen con CRLF; los `.cmd` van con CRLF, porque con LF `cmd.exe` falla al saltar a las etiquetas.
 
 ## Uso en un proyecto
 
-Desde la carpeta del proyecto:
+Si aún no tienes el proyecto en tu máquina, clónalo con `git-clone.sh <url>` (en Windows, desde Git Bash). Deja el clon en `<repositorio>/<rama de desarrollo>` y los worktrees de los issues van a su lado, sin mezclarse con tus demás proyectos (ver [git-manager/README.md](../git-manager/README.md#git-clonesh)). Si ya lo tienes clonado con `git clone`, sigue funcionando; para cambiarlo, mira [Pasar un clon antiguo a la estructura nueva](#pasar-un-clon-antiguo-a-la-estructura-nueva).
+
+Desde la carpeta del proyecto (con `git-clone.sh`, la del clon: por ejemplo `reservas-api/develop`):
 
 ```bash
 agent-kit-install.sh                               # pregunta grupos y agents.config.json
@@ -103,6 +105,64 @@ Sin terminal no pregunta: con `--grupos` instala esos; sin `--grupos` instala ex
 ### Qué enlaces toca
 
 Solo toca enlaces que apuntan al kit: una carpeta o fichero real, o un enlace a otro sitio, con el mismo nombre se deja como está y se avisa.
+
+### Pasar un clon antiguo a la estructura nueva
+
+Se hace volviendo a clonar. La carpeta antigua no se borra hasta el final. En el ejemplo el proyecto está en `~/dev/reservas-api`.
+
+1. **Mira qué hay solo en tu máquina.** En la carpeta antigua:
+
+   ```bash
+   cd ~/dev/reservas-api
+   git fetch --prune origin
+   git worktree list       # los worktrees abiertos
+   git status              # los cambios sin commitear; repítelo en cada worktree
+   git stash list          # los stashes
+   git branch -vv          # las ramas locales
+   ```
+
+2. **Guarda los cambios y los stashes.** Commitea lo que quieras conservar. Un stash no se sube: aplícalo en su rama con `git stash pop` y commitéalo, o bórralo con `git stash drop` si ya no lo quieres.
+3. **Sube todas las ramas.** Borra antes las ramas locales que ya no quieras, porque se suben todas:
+
+   ```bash
+   git push origin --all
+   git log --all --not --remotes=origin --oneline --decorate
+   ```
+
+   Si el push rechaza una rama, trae antes lo que tiene en `origin` y repítelo; no lo fuerces. La segunda orden enseña los commits que no están en ninguna rama de `origin`, también los de los stashes y las etiquetas. No sigas si sale algo que quieras conservar. Las etiquetas que solo tengas en local se suben con `git push origin <etiqueta>`.
+4. **Cierra los worktrees abiertos.** Si el issue está acabado, con `/do-git-issue-close nnn`. Si no lo está, con su rama ya subida, quita solo el worktree:
+
+   ```bash
+   git worktree remove <ruta del worktree>
+   ```
+
+   Si tiene cambios o ficheros sin seguir, git no lo quita: vuelve al paso 2 y no uses `--force`. Los ficheros ignorados (`.env`) sí se borran con él, así que copia antes los que necesites. Al acabar, `git worktree list` solo tiene que enseñar la carpeta principal.
+5. **Renombra la carpeta antigua y clona.** Hay que renombrarla porque `git-clone.sh` crea una carpeta con el nombre del repositorio y falla si ya existe. Cierra antes el editor y las sesiones de Claude que la usen.
+
+   ```bash
+   git remote get-url origin       # la URL para clonar
+   cd ~/dev
+   mv reservas-api reservas-api.antiguo
+   git-clone.sh <url>              # escribe la ruta del clon, por ejemplo ~/dev/reservas-api/develop
+   ```
+
+6. **Copia los ficheros ignorados que hagan falta**, como `.env`. No copies lo que se vuelve a generar (`node_modules`, lo compilado) ni los enlaces de `.claude`, que los rehace el instalador.
+
+   ```bash
+   git -C reservas-api.antiguo status --short --ignored    # los ignorados salen con !!
+   cp -i reservas-api.antiguo/.env reservas-api/develop/
+   ```
+
+   Tampoco se clona lo que hayas puesto a mano en `.git`: tu configuración (`git config --local --list`) y tus hooks (`.git/hooks`).
+7. **Lanza el instalador en la carpeta nueva:**
+
+   ```bash
+   cd ~/dev/reservas-api/develop
+   agent-kit-install.sh
+   ```
+
+8. **Recupera los issues que dejaste a medias.** `git-manager.sh start 34 login` vuelve a crear el worktree de la rama `issue_34_login` a partir de la que subiste. Instala en él las dependencias y copia sus ficheros ignorados.
+9. **Borra la carpeta antigua cuando todo funcione**, y no antes: `rm -rf ~/dev/reservas-api.antiguo`.
 
 ## `agents.config.json`
 
@@ -173,7 +233,7 @@ agent-cloud/        → la orden agent-cloud.sh, los scripts de sus jobs y la pl
 .github/workflows/  → los workflows compartidos de agent-cloud
 agent-progress/     → la app agent-progress y su comando agent-progress.sh, del skill global do-agent-progress (ver agent-progress/README.md)
 github/             → órdenes github-issue.sh y github-kanban.sh, que el instalador deja siempre (ver github/README.md)
-git-manager/        → orden git-manager.sh, el git de las ramas de issue, que el instalador deja siempre (ver git-manager/README.md)
+git-manager/        → órdenes git-manager.sh, el git de las ramas de issue, y git-clone.sh, clonar con una carpeta por rama, que el instalador deja siempre (ver git-manager/README.md)
 ```
 
 ### Añadir un grupo, un skill o un agente

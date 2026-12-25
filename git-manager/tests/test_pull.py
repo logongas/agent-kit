@@ -11,7 +11,7 @@ BRANCH = "issue_12_login"
 class PullTest(gitrepo.RepoTest):
     def setUp(self):
         super().setUp()
-        self.path = os.path.join(self.tmp, "app-wt-" + BRANCH)
+        self.path = os.path.join(self.tmp, BRANCH)
         r = self.gm("start", "12", "login")
         self.assertEqual(r.code, 0, r)
 
