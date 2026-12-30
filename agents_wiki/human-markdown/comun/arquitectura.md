@@ -99,9 +99,9 @@ descarga nada (ADR-01 de [comun/ADR.md](ADR.md)).
   `git rebase`: si después de uno `lib/app/` se queda atrás, se lanza `lib/compilar-app` a mano y se
   commitea.
 - **Instalación.** El instalador del kit (`lib/agent-kit-install.py`) solo instala human-markdown si se
-  lanza con `--human-markdown`: enlaza en `~/.local/bin` el lanzador
-  [`human-markdown.sh`](/human-markdown/human-markdown.sh), pone el hook `pre-commit` en el kit y
-  avisa si falta `node` 20 o `herdr`. Una vez instalado (su lanzador en `~/.local/bin` apunta al kit)
+  pide (con `--human-markdown`, con `--all` o al preguntarlo) o si lo lleva el config del proyecto: instala
+  `node` y `herdr` si faltan (en Windows, `herdr` va a mano), enlaza en `~/.local/bin` el lanzador
+  [`human-markdown.sh`](/human-markdown/human-markdown.sh) y pone el hook `pre-commit` en el kit. Una vez instalado (su lanzador en `~/.local/bin` apunta al kit)
   se sigue actualizando solo cada vez que se lanza el instalador, también con `--update` y desde
   el hook `post-merge` tras un `git pull`, sin repetir `--human-markdown`. Un proyecto que usa
   human-markdown lo lleva en `"logongas/agent-kit".aplicaciones` de su `agents.config.json`:

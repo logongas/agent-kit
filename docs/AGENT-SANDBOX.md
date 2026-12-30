@@ -13,7 +13,7 @@ La forma más cómoda de usarlo es [aplicar un plan](#aplicar-un-plan) con `/do-
 
 ## Requisitos
 
-Solo en Linux x86_64. **No funciona en Windows** ni en otras arquitecturas: allí el instalador lo avisa y no lo instala.
+Solo en Linux x86_64. **No funciona en Windows** ni en otras arquitecturas: allí el instalador lo avisa, no lo instala y sale con error (con `--all`, solo avisa).
 
 - `/dev/kvm` con lectura y escritura para tu usuario (`sudo usermod -aG kvm $USER` y vuelve a iniciar sesión).
 - Docker Engine, sin `sudo`.
@@ -29,7 +29,7 @@ El instalador instala Docker y `sbx` si faltan y te pone en los grupos `kvm` y `
 agent-kit-install.sh --agent-sandbox
 ```
 
-Instala lo que falte, deja el comando `agent-sandbox.sh` en `~/.local/bin` y lanza `agent-sandbox.sh setup`. Si `setup` dice que falta el login de sbx, haz `sbx login` y lánzalo otra vez. Si acabas de entrar en los grupos `kvm` o `docker`, cierra la sesión, vuelve a entrar y lanza tú `agent-sandbox.sh setup`. Una vez instalado, se actualiza solo cada vez que se lanza el instalador (también después de un `git pull` del kit y con `--update`), sin volver a pasar `--agent-sandbox`. Es una herramienta de la máquina, no del proyecto: **nunca se guarda en el `agents.config.json`**.
+Instala lo que falte, deja el comando `agent-sandbox.sh` en `~/.local/bin` y, si la máquina aún no está lista, lanza `agent-sandbox.sh setup`. Si `setup` dice que falta el login de sbx, haz `sbx login` y lánzalo otra vez. Si acabas de entrar en los grupos `kvm` o `docker`, cierra la sesión, vuelve a entrar y lanza tú `agent-sandbox.sh setup`. Una vez instalado, se actualiza solo cada vez que se lanza el instalador (también después de un `git pull` del kit y con `--update`), sin volver a pasar `--agent-sandbox`. Es una herramienta de la máquina, no del proyecto: **nunca se guarda en el `agents.config.json`**.
 
 `setup` deja la máquina lista, en siete pasos, cada uno con su línea ✓ o ✗ y lo que hay que hacer si falla:
 

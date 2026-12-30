@@ -26,13 +26,13 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza. Cómo 
 **Contexto:** Rich es la única dependencia que no trae Python y antes la instalaba el lanzador la primera vez que se usaba.
 **Decisión:** `agent-kit-install` crea `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` con `pip install -r agent-progress/lib/requirements.txt` cuando falta o su python no importa Rich; si no, no hace nada. Si falla, avisa y sigue. El comando nunca instala: usa el venv o, si no hay, un python del sistema con Rich, y si no, pide lanzar el instalador.
 **Alternativas descartadas:** copiar Rich y sus dependencias en el repositorio (código de terceros que actualizar a mano); que lo cree el comando la primera vez (lo que se quería era que lo preparase el instalador); `pip install -U` en cada ejecución (red y tiempo en cada `git pull`, porque el instalador corre en el hook `post-merge`).
-**Consecuencias:** en Debian y Ubuntu hace falta `python3-venv`; Rich no se actualiza solo (se borra el venv y se relanza el instalador).
+**Consecuencias:** en Debian y Ubuntu hace falta `python3-venv`, que el instalador instala con `apt` si hay que crear el venv (con `--update` no, porque nunca instala programas); Rich no se actualiza solo (se borra el venv y se relanza el instalador).
 
 ## ADR-04 · agent-progress se instala siempre, no es una aplicación opcional
 
 **Contexto:** las apps del kit como human-markdown solo se instalan con su opción o si están en `agents.config.json`.
 **Decisión:** el comando y su venv se instalan en cada ejecución del instalador, también con `--update`, sin opción ni entrada en el config.
-**Alternativas descartadas:** `--con-agent-progress` como una aplicación más (el skill global `do-agent-progress` está siempre instalado y se quedaría sin comando que lanzar).
+**Alternativas descartadas:** `--agent-progress` como una aplicación más (el skill global `do-agent-progress` está siempre instalado y se quedaría sin comando que lanzar).
 **Consecuencias:** cada máquina con el kit tiene el comando y su venv.
 
 ## ADR-05 · De herdr solo se usa `--panel`, y se toma solo de `HERDR_PANE_ID`

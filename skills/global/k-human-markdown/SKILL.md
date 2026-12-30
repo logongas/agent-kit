@@ -57,18 +57,19 @@ human-markdown.sh stop  --spec <carpeta>/spec.json                              
 
 ## Requisitos
 
-El CLI es la orden `human-markdown.sh`, que deja instalada `agent-kit-install.sh` (con la app ya compilada) y se lanza
+El CLI es la orden `human-markdown.sh`, que deja instalada `agent-kit-install.sh --human-markdown` (con la app ya compilada) y se lanza
 desde cualquier carpeta:
 
 ```bash
 human-markdown.sh <comando> ...
 ```
 
-Si dice que no encuentra la orden o que no está la app, la persona tiene que lanzar `agent-kit-install.sh --update`.
+Si no encuentra la orden, la persona tiene que lanzar `agent-kit-install.sh --human-markdown`; si dice que no está la app,
+`agent-kit-install.sh --update`.
 En Windows, `agent-kit-install` deja en `%USERPROFILE%\.local\bin` `human-markdown.cmd`, para PowerShell y cmd, y el
 enlace `human-markdown.sh` para Git Bash, que es con el que se lanzan las órdenes de este skill; se instala con
 `agent-kit-install --human-markdown` (en Linux, `agent-kit-install.sh --human-markdown`).
-Necesita `node` 20 o posterior y `herdr`.
+Necesita `node` 20 o posterior y `herdr`, que instala el mismo instalador si faltan (en Windows, `herdr` va a mano).
 
 ## Tu panel de herdr
 

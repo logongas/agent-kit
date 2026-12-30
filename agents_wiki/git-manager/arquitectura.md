@@ -26,7 +26,7 @@ propio, en [glosario.md](glosario.md). Las opciones y los campos de cada salida 
 
 El instalador del kit enlaza siempre las dos órdenes en `~/.local/bin` (`instalar_git_manager` en
 `/lib/agent-kit-install.py`), sin opción ni entrada en `agents.config.json`, y en Windows solo los enlaces para
-Git Bash ([ADR-06](ADR.md)). El instalador no comprueba los requisitos: las órdenes salen con 5 si falta bash 4 o git
+Git Bash ([ADR-06](ADR.md)). El instalador instala git si falta, pero no comprueba las versiones: las órdenes salen con 5 si falta bash 4 o git
 2.38 (por `git merge-tree --write-tree`).
 
 ## git-clone.sh

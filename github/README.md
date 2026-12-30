@@ -28,7 +28,7 @@ Cómo están hechas, en `agents_wiki/github/`.
 - `git`, solo para deducir el repositorio de la carpeta actual (ver «Repositorio»).
 
 Nada más: no usan `jq` (filtran con el `--jq` que lleva `gh`). Si falta `gh` o es demasiado antiguo,
-salen con el código 5.
+salen con el código 5. El instalador del kit instala `gh` si falta, pero no actualiza el que ya hay.
 
 ## Instalación
 

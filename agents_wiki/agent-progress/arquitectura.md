@@ -174,7 +174,8 @@ Rich es la única dependencia que no trae Python ([ADR-03](ADR.md)). La prepara 
    python importa `rich` **no hace nada** (no necesita red), y si falta o está roto lo crea con
    `<python del instalador> -m venv --clear` y `pip install -r agent-progress/lib/requirements.txt`. Si falla, borra el
    venv a medias, avisa (falta red, o en Debian y Ubuntu `apt install python3-venv`) y sigue con el resto de la
-   instalación.
+   instalación. Ese paquete lo pone antes `programas_necesarios()`, si falta y hay que crear el venv, menos con
+   `--update`, que no instala programas.
 
 No hay ninguna opción ni entrada en `agents.config.json`: no es una aplicación opcional. Rich no se actualiza
 solo: para ponerlo al día se borra el venv y se lanza el instalador.

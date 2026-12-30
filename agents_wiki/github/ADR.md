@@ -129,11 +129,11 @@ de dejar allí un comando: siempre, como el de agent-progress, o solo si se pide
 aplicaciones.
 **Decisión:** cada ejecución del instalador enlaza `github-issue.sh` y `github-kanban.sh`, también con
 `--update` y desde el hook `post-merge`, sin ninguna opción ni entrada en `agents.config.json`, porque se quieren
-tener siempre. Si `gh` no está en el `PATH`, avisa y las enlaza igual. En Windows solo deja los enlaces, para
+tener siempre. `gh` es uno de los programas que instala si faltan; si aun así no está en el `PATH`, avisa y las enlaza igual. En Windows solo deja los enlaces, para
 Git Bash.
 **Alternativas descartadas:**
 - *Enlazarlas a mano quien las quiera*: es un paso que repetir en cada máquina.
-- *Pedirlas con `--con-github`, guardándolo en el config o solo en la máquina*: se quieren siempre, como
+- *Pedirlas con `--github`, guardándolo en el config o solo en la máquina*: se quieren siempre, como
   agent-progress, y no hay nada que bajar ni compilar.
 - *Un `.cmd` para Windows*: las órdenes son de bash y allí se usan desde Git Bash.
 **Consecuencias:** quien instala el kit tiene las dos órdenes aunque no las use, y no hay opción para quitarlas.

@@ -78,7 +78,7 @@ la cabecera: con token, solo se usa en repositorios en cuyos hooks se confíe. E
 **Decisión:** como las de `github/` ([ADR-06 de github](../github/ADR.md)): también con `--update` y desde
 `post-merge`, sin ninguna opción ni entrada en `agents.config.json`. En Windows, solo los enlaces para Git Bash.
 **Alternativas descartadas:**
-- *Pedirla con `--con-git-manager`*: la llaman skills globales, que valen en cualquier máquina, y no hay
+- *Pedirla con `--git-manager`*: la llaman skills globales, que valen en cualquier máquina, y no hay
   nada que bajar ni compilar.
 
 **Consecuencias:** quien la llame puede darla por instalada. Los skills solo comprueban que está y, si no, piden

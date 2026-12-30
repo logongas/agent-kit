@@ -218,8 +218,8 @@ no usan el de verdad:
 ## El instalador
 
 Los tests de lo que el instalador hace con agent-sandbox están en `/bin/tests/test_agent_kit_install.py`, con los demás del
-instalador. No prueban agent-sandbox, solo que queda (o no) instalado y lo que se guarda en el config: `AplicacionesTest` y
-`ConfigKitTest`, con el lanzador falso que deja `crear_kit()` y `Base.en_maquina(argv, sistema, maquina)`, que lanza `main()`
+instalador. No prueban agent-sandbox, solo que queda (o no) instalado, lo que se guarda en el config y cuándo se lanza su `setup`
+(`OpcionesTest`). `AplicacionesTest` y `ConfigKitTest` van con el lanzador falso que deja `crear_kit()` y `Base.en_maquina(argv, sistema, maquina)`, que lanza `main()`
 como si la máquina fuera otra (Windows, Linux aarch64, Darwin) y sin ningún programa en el PATH
 ([el instalador](instalador.md#cómo-se-prueba)).
 

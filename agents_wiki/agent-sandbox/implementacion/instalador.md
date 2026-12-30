@@ -1,5 +1,5 @@
 ---
-description: Cómo instala agent-kit-install.py agent-sandbox (--agent-sandbox) - el enlace del lanzador agent-sandbox.sh en ~/.local/bin, APLICACIONES y resolver_aplicaciones (se instala si se pide, si viene en el config o si ya está instalado, y nunca se guarda en agents.config.json), agent_sandbox_admitida (solo Linux x86_64, con su aviso para Windows y para otras máquinas), los avisos de requisitos que faltan, las actualizaciones automáticas y cómo se prueba (Base.en_maquina).
+description: Cómo instala agent-kit-install.py agent-sandbox (--agent-sandbox) - el enlace del lanzador agent-sandbox.sh en ~/.local/bin, APLICACIONES y resolver_aplicaciones (se instala si se pide, si viene en el config o si ya está instalado, y nunca se guarda en agents.config.json), agent_sandbox_admitida (solo Linux x86_64, con su aviso para Windows y para otras máquinas), los programas que instala (docker, sbx y los grupos kvm y docker), los avisos de lo que falte, cuándo lanza setup, las actualizaciones automáticas y cómo se prueba (Base.en_maquina).
 ---
 
 # El instalador y agent-sandbox
@@ -50,6 +50,7 @@ En `/bin/tests/test_agent_kit_install.py` (`python3 -m unittest discover -s bin/
 fuera esa (sustituye `platform.system`, `platform.machine` y `shutil.which`, así que no hay docker, sbx ni python que
 mirar). Lo cubren `AplicacionesTest` (enlazar y avisar de `setup`, ya instalado sin la opción, un enlace roto que se rehace, un lanzador ajeno, Windows y
 Linux aarch64 o Darwin, el aviso de Windows y la ayuda) y `ConfigKitTest` (no se guarda, el config que lo nombra, ya
-instalado, máquina no admitida). Con ellos, `test_sin_con_no_se_instalan_las_aplicaciones` comprueba que sin opciones no
+instalado, máquina no admitida). `test_setup_de_agent_sandbox` (`OpcionesTest`) cubre cuándo se lanza `setup`, y
+`test_los_programas_de_cada_grupo_y_aplicacion` (`ProgramasTest`), sus programas. Con ellos, `test_sin_con_no_se_instalan_las_aplicaciones` comprueba que sin opciones no
 aparece, y `test_opcion_desconocida_da_error` que la ayuda lleva la opción nueva. Que solo se instala con su opción o si
 ya está instalado lo cubre `test_agent_sandbox_solo_se_instala_con_su_opcion_o_si_ya_esta_instalado`.

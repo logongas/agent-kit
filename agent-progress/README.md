@@ -65,8 +65,8 @@ La deja `agent-kit-install.sh` (ver [`INSTALACION.md`](../docs/INSTALACION.md)),
   escribe `%USERPROFILE%\.local\bin\agent-progress.cmd`, de una línea, que llama al `agent-progress.cmd` de
   esta carpeta (PowerShell y cmd lo encuentran sin escribir la extensión).
 - **Rich:** el instalador crea el venv `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` con
-  `lib/requirements.txt`, solo si falta o su python no importa Rich. Si falla (sin red, o en Debian y Ubuntu
-  falta `python3-venv`), avisa y sigue. Para ponerlo al día, borra el venv y lanza el instalador.
+  `lib/requirements.txt`, solo si falta o su python no importa Rich. En Debian y Ubuntu hace falta
+  `python3-venv`: si no está, lo instala antes con `apt` (con `--update`, no). Si falla, avisa y sigue. Para ponerlo al día, borra el venv y lanza el instalador.
 - **Los lanzadores** (`agent-progress.sh` en bash y `agent-progress.cmd` en Windows) solo eligen python y
   ejecutan `lib/progreso.py`; nunca instalan nada. Usan el python del venv; si no hay venv, el primero de
   `python3`, `python` o `py` que importe Rich; si ninguno, dan el error «falta Rich: lanza

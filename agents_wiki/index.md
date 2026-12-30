@@ -101,7 +101,7 @@ modo que no hay dos en el mismo proyecto (`busy`) y se pueden ver (`status`, `li
 terminal, y las que quedan huérfanas (se apaga la máquina, se mata al vigilante) las limpia la siguiente orden. Cerrar la ventana la para, como Ctrl+C. Tiene `run` con Claude y con OpenCode (con
 preguntas y registro; con `--terminal`, el TUI del agente en la terminal de la persona, dentro de la VM), `exec`, `answer`, `status`, `stop`, `list` y `setup` (deja la máquina lista en siete pasos: requisitos, daemon
 de sbx, secreto `github`, login de Claude, OpenCode, restos y plantilla; `setup --check` solo lo comprueba, para un programa). Se instala con `agent-kit-install.sh
---agent-sandbox`, que enlaza el comando `agent-sandbox.sh`:
+--agent-sandbox`, que instala docker y sbx si faltan, enlaza el comando `agent-sandbox.sh` y lanza `setup` si hace falta:
 es una aplicación de la máquina y no se guarda en `agents.config.json`. Para quien lo usa, se cuenta en [`/docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md). Su código está en
 [`/agent-sandbox/`](/agent-sandbox/README.md) y estas páginas cuentan cómo está hecho, qué se midió de sbx y de los
 agentes, qué escribe y por qué es así.

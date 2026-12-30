@@ -267,22 +267,22 @@ lista. Un `provider.rate-limit` que se agota sigue siendo `failed`.
 
 ## ADR-15 · agent-sandbox es una aplicación de la máquina y no se guarda en `agents.config.json`
 
-**Contexto:** el instalador del kit tiene otra aplicación, human-markdown, que se pide con
-`--human-markdown` y se guarda en `aplicaciones` del `agents.config.json` del proyecto, para que quien lo clone en otra máquina
-la instale. agent-sandbox también se instala con `--agent-sandbox`, pero lo que lleva (el comando, sbx, la
+**Contexto:** el instalador del kit tiene otras aplicaciones, human-markdown y agent-cloud, que se piden con
+`--human-markdown` y `--agent-cloud` y se guardan en `aplicaciones` del `agents.config.json` del proyecto, para que quien lo clone en otra máquina
+las instale. agent-sandbox también se instala con `--agent-sandbox`, pero lo que lleva (el comando, sbx, la
 plantilla, los logins) es de la máquina de la persona y no de ningún proyecto: se lanza sobre cualquier carpeta con
 `--project`. Solo funciona en Linux x86_64.
 **Decisión:** `--agent-sandbox` enlaza `agent-sandbox.sh` en `~/.local/bin` y **nunca** apunta `agent-sandbox` en
 el config. Si alguien lo pone a mano en `aplicaciones`, el instalador lo instala igual, avisa de que «es de la máquina,
 no del proyecto» y lo quita del fichero; en una máquina que no lo admite (Windows u otra que no sea Linux x86_64) no lo
 instala y también lo quita. Una vez instalado (su lanzador apunta al kit) se sigue actualizando solo, también con
-`--update` y con el hook `post-merge`, como la otra
+`--update` y con el hook `post-merge`, como las otras
 ([el instalador](implementacion/instalador.md)).
-**Alternativas descartadas:** guardarlo como la otra, que es lo que decía la especificación original (haría que
+**Alternativas descartadas:** guardarlo como las otras, que es lo que decía la especificación original (haría que
 un proyecto declarase una herramienta que no es suya, y su instalación se pediría en cada máquina donde se clone,
 también en las que no la admiten).
-**Consecuencias:** quien clona un proyecto en otra máquina pide `--agent-sandbox` y lanza `setup` él mismo; el config
-del proyecto no dice si se usa agent-sandbox con él. `aplicaciones` solo admite `human-markdown`.
+**Consecuencias:** quien clona un proyecto en otra máquina tiene que pedir `--agent-sandbox`; el config
+del proyecto no dice si se usa agent-sandbox con él. En `aplicaciones` solo se guardan `human-markdown` y `agent-cloud`.
 
 ## ADR-16 · `setup` no toca lo que es de toda la máquina y pregunta antes de borrar o de abrir algo
 

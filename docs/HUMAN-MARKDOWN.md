@@ -9,7 +9,7 @@ Lo normal es que no la lances tú: la usa el agente con el skill global `k-human
 - `node` 20 o posterior.
 - `herdr`: por él le llegan al agente las peticiones que haces desde la app.
 
-El instalador no los instala: si falta alguno, te avisa.
+Si faltan, los instala el instalador al pedir human-markdown. En Windows, `herdr` se instala a mano.
 
 ## Cómo se instala
 
@@ -17,7 +17,7 @@ El instalador no los instala: si falta alguno, te avisa.
 agent-kit-install.sh --human-markdown
 ```
 
-Deja el comando `human-markdown.sh` en `~/.local/bin`. La app ya viene compilada en el kit, así que no se baja nada. Una vez instalada, se actualiza sola cada vez que se lanza el instalador (también después de un `git pull` del kit), sin volver a pasar `--human-markdown`. En Windows, el instalador es `agent-kit-install` en vez de `agent-kit-install.sh`, y además de `human-markdown.sh` (para Git Bash) deja `human-markdown.cmd`, para PowerShell y cmd.
+Deja el comando `human-markdown.sh` en `~/.local/bin`. La app ya viene compilada en el kit, así que de ella no se baja nada. Una vez instalada, se actualiza sola cada vez que se lanza el instalador (también después de un `git pull` del kit), sin volver a pasar `--human-markdown`. En Windows, el instalador es `agent-kit-install` en vez de `agent-kit-install.sh`, y además de `human-markdown.sh` (para Git Bash) deja `human-markdown.cmd`, para PowerShell y cmd.
 
 ## Todo lo demás
 

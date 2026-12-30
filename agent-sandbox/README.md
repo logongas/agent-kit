@@ -13,8 +13,9 @@ hecho por dentro, lo medido de sbx, Claude y OpenCode y el porqué de cada decis
 
 Todo funciona: las órdenes `run` (con Claude y con OpenCode: progreso, preguntas y
 `result.json` con el gasto), `exec`, `answer`, `status`, `stop`, `list` y `setup`. La instalación va por el
-instalador del kit: `agent-kit-install.sh --agent-sandbox` enlaza `agent-sandbox.sh` en `~/.local/bin`
-(solo Linux x86_64; no se guarda en `agents.config.json`).
+instalador del kit: `agent-kit-install.sh --agent-sandbox` instala lo que falte (docker, `sbx` y los grupos `kvm` y
+`docker`), enlaza `agent-sandbox.sh` en `~/.local/bin` y lanza su `setup` si hace falta (solo Linux x86_64; no se guarda
+en `agents.config.json`).
 
 Cada `run` y cada `exec` se apunta en un registro de la máquina (`${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/`)
 y, si ya hay otro en el mismo proyecto, sale con 6 (`busy`). Salida de `run`: 0 `completed`, 1 `failed`,
