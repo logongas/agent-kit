@@ -1,7 +1,7 @@
-# Recetas para los skills: build, start, stop, info y las seis de test
+# Recetas para los skills: setup, build, start, stop, info, reset-database-develop y las seis de test
 # test-<offline|online>-<fast|slow|long-running>. El contrato (nombres, salida y códigos de salida) no se puede cambiar.
 # El código de cada receta está en scripts/<receta>.sh (lo común en scripts/lib/comun.sh); aquí solo se llama.
-# El kit no tiene ninguna aplicación que arrancar: start, stop y las test-online-* lo dicen y acaban bien, para que
+# El kit no tiene ninguna aplicación que arrancar: start, stop, reset-database-develop y las test-online-* lo dicen y acaban bien, para que
 # el kit siga el mismo camino que los demás proyectos.
 # Las recetas propias del proyecto o de la persona están en justfile.extension, que se incluye con `import`.
 
@@ -17,6 +17,11 @@ import 'justfile.extension'
 [private]
 default:
     scripts/help.sh
+
+# Instala las dependencias del back y del front de human-markdown, si faltan o están anticuadas.
+[group('app')]
+setup:
+    scripts/setup.sh
 
 # Compila human-markdown (back y front), sin tocar human-markdown/lib/app.
 [group('app')]
@@ -37,6 +42,11 @@ stop:
 [group('app')]
 info:
     scripts/info.sh
+
+# No hace nada: el kit no tiene base de datos.
+[group('app')]
+reset-database-develop:
+    scripts/reset-database-develop.sh
 
 # Tests del código por sí solo, rápidos (menos de un minuto cada bloque).
 [group('test')]

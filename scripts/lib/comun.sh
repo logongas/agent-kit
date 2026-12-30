@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Código común de los scripts que lanza el justfile. Se carga con `source`, no se ejecuta.
 
-# Para las recetas que necesitan una aplicación (start, stop y las test-online-*): el kit no tiene ninguna.
+# Para las recetas que necesitan una aplicación (start, stop, reset-database-develop y las test-online-*): el kit no tiene ninguna.
 # Acaba bien, para que el kit siga el mismo camino que los demás proyectos.
 sin_aplicacion() {
     echo "$(basename "$0" .sh): agent-kit no tiene ninguna aplicación, no hay nada que hacer"
@@ -50,11 +50,11 @@ tests_python() {
     python3 -B -m unittest discover -s "$@"
 }
 
-# Entra en una parte de human-markdown (back o front). Las dependencias las instala build.sh.
+# Entra en una parte de human-markdown (back o front). Las dependencias las instala setup.sh.
 entrar_human_markdown() {
     cd "human-markdown/lib/$1"
     if [ ! -d node_modules ]; then
-        echo "ERROR: faltan las dependencias de human-markdown/lib/$1: lanza antes just build" >&2
+        echo "ERROR: faltan las dependencias de human-markdown/lib/$1: lanza antes just setup" >&2
         return 1
     fi
 }

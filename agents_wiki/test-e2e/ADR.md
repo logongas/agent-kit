@@ -1,5 +1,5 @@
 ---
-description: Por qué los tests e2e se hacen con playwright-cli y no con el servidor MCP playwright-test ni sus agentes (que el kit no instala), cómo se lanza el seed y quiénes son los papeles, y qué se descartó; por qué los agentes compilan, arrancan y prueban un proyecto solo con su justfile (just) y no con una orden del kit por encima; cómo se crean los datos únicos de un test (timestamp, salvo que el escenario diga que el valor exacto importa, o un valor libre elegido al ejecutarse si el campo no lo admite, y no un código fijo); por qué se instala la última versión de @playwright/test (1.59.0 es el mínimo por --debug=cli, pero con ella playwright-cli attach falla); por qué, cuando fallan varios tests, los repara do-test-reparar, con los demás del proyecto, y no un plan con un check por test; por qué hay tres nombres, escenario (ESC-nn), guion (.guion.md) y test (.spec.ts), cada uno con una sola cosa; por qué los escenarios son los ESC-nn de human-markdown (en un spec.md o en un fichero suelto) y la repetibilidad del test (estado inicial, login, timestamps, recargar, antes y después) la pone el observador al escribir el guion y no quien escribe el escenario; y por qué al reparar un e2e se puede relajar o reescribir sin un cambio intencionado, si es demasiado estricto o tautológico.
+description: Por qué los tests e2e se hacen con playwright-cli y no con el servidor MCP playwright-test ni sus agentes (que el kit no instala), cómo se lanza el seed y quiénes son los papeles, y qué se descartó; por qué los agentes compilan, arrancan y prueban un proyecto solo con su justfile (just) y no con una orden del kit por encima; cómo sabe reset-database-develop que la base de datos es la de desarrollo (una marca dentro de ella) y por qué no basta la URL; cómo se crean los datos únicos de un test (timestamp, salvo que el escenario diga que el valor exacto importa, o un valor libre elegido al ejecutarse si el campo no lo admite, y no un código fijo); por qué se instala la última versión de @playwright/test (1.59.0 es el mínimo por --debug=cli, pero con ella playwright-cli attach falla); por qué, cuando fallan varios tests, los repara do-test-reparar, con los demás del proyecto, y no un plan con un check por test; por qué hay tres nombres, escenario (ESC-nn), guion (.guion.md) y test (.spec.ts), cada uno con una sola cosa; por qué los escenarios son los ESC-nn de human-markdown (en un spec.md o en un fichero suelto) y la repetibilidad del test (estado inicial, login, timestamps, recargar, antes y después) la pone el observador al escribir el guion y no quien escribe el escenario; y por qué al reparar un e2e se puede relajar o reescribir sin un cambio intencionado, si es demasiado estricto o tautológico.
 ---
 
 # Decisiones de los tests e2e
@@ -22,14 +22,14 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 **Contexto:** los tests e2e necesitan que un agente compile, arranque y pare la app y sepa su URL. Sin un contrato, el agente lo deducía de la wiki, el `package.json` o el `pom.xml`. Hacía falta un único contrato por proyecto que valga igual en la máquina de la persona, en agent-sandbox y en la CI.
 
-**Decisión:** el `justfile` de la raíz del proyecto es el contrato, con las recetas `build`, `start`, `stop`, `info` y `test-<offline|online>-<fast|slow|long-running>`, sin argumentos y con nombre, salida y códigos de salida que no cambian. Los agentes solo lanzan esas recetas con `just` y nunca deducen órdenes. Las recetas propias de la persona van en `justfile.extension`. El proyecto no sabe nada del sandbox. El skill global `k-just` dice qué hace cada receta y cuándo puede un agente cambiar el `justfile` (solo si una tarea se lo pide expresamente, nunca para que pase un test). El kit instala `just` 1.59.0 en la máquina de la persona (el instalador, siempre) y en la VM de agent-sandbox (su Dockerfile).
+**Decisión:** el `justfile` de la raíz del proyecto es el contrato, con las recetas `setup`, `build`, `start`, `stop`, `info`, `reset-database-develop` y `test-<offline|online>-<fast|slow|long-running>`, sin argumentos y con nombre, salida y códigos de salida que no cambian. Los agentes solo lanzan esas recetas con `just` y nunca deducen órdenes. Las recetas propias de la persona van en `justfile.extension`. El proyecto no sabe nada del sandbox. El skill global `k-just` dice qué hace cada receta y cuándo puede un agente cambiar el `justfile` (solo si una tarea se lo pide expresamente, nunca para que pase un test). El kit instala `just` 1.59.0 en la máquina de la persona (el instalador, siempre) y en la VM de agent-sandbox (su Dockerfile).
 
 **Alternativas descartadas:**
 - Una orden del kit por encima de `just` (`app-manager.sh`): por ahora no aporta nada.
 - JSON en el repositorio o una entrada en `agents.config.json`: todo vive en el `justfile`.
 - Una receta `verify` del proyecto: quien quiera comprobarlo todo encadena las del contrato.
 - Una receta `status`: sobra, `info` lleva el `running` de cada servicio.
-- Filtros en las recetas (una ruta en `test-online-slow`...): un test suelto lo ejecuta el agente con la herramienta del proyecto (`npx playwright test <ruta>`).
+- Filtros en las recetas (una ruta en `test-online-slow`...): un test suelto lo ejecuta el agente con la herramienta del proyecto (`pnpm exec playwright test <ruta>`).
 - Recetas para lo que hace un agente (abrir la sesión de `playwright-cli`, crear tests...): el `justfile` es para órdenes fijas, no para lanzar agentes.
 - Código o recetas propias dentro del `justfile`: deja de leerse de un vistazo y se mezcla con el contrato. El código va en `scripts/` y lo propio en `justfile.extension`.
 - Que `just` a secas lance una receta del contrato: compilaría por error; enseña la ayuda.
@@ -53,9 +53,9 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 ## ADR-04 · Se instala la última versión de `@playwright/test`
 
-**Contexto:** el seed se lanza con `npx playwright test --debug=cli` y el agente se conecta a él con `playwright-cli attach`. `--debug=cli` existe desde `@playwright/test` 1.59.0, pero no basta con esa versión: con 1.59.0 y `playwright-cli` 0.1.25, `attach` falla con «Cannot read properties of undefined (reading 'tools')»; con 1.66.1 funciona.
+**Contexto:** el seed se lanza con `pnpm exec playwright test --debug=cli` y el agente se conecta a él con `playwright-cli attach`. `--debug=cli` existe desde `@playwright/test` 1.59.0, pero no basta con esa versión: con 1.59.0 y `playwright-cli` 0.1.25, `attach` falla con «Cannot read properties of undefined (reading 'tools')»; con 1.66.1 funciona.
 
-**Decisión:** al preparar un proyecto se instala `@playwright/test` como dependencia de desarrollo en la carpeta del config, en la última versión (`npm install --save-dev @playwright/test@latest`), y el navegador con `npx playwright install chromium`. 1.59.0 es el mínimo, no la versión que se pide: la comprobación es que `npx playwright --version` dé la última y que `attach` funcione. Si `attach` da el error de arriba, se sube la versión a la última y se vuelve a instalar el navegador.
+**Decisión:** al preparar un proyecto se instala `@playwright/test` como dependencia de desarrollo en la carpeta del config, en la última versión (`pnpm add --save-dev @playwright/test@latest`), y el navegador con `pnpm exec playwright install chromium`. 1.59.0 es el mínimo, no la versión que se pide: la comprobación es que `pnpm exec playwright --version` dé la última y que `attach` funcione. Si `attach` da el error de arriba, se sube la versión a la última y se vuelve a instalar el navegador.
 
 **Alternativas descartadas:**
 - Fijar 1.59.0: es la primera versión con `--debug=cli`, pero no funciona con el `playwright-cli` que instala el kit.
@@ -116,3 +116,18 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 - Dejar relajar una aserción siempre que se explique: se acabaría relajando el test que ha encontrado un error. El guion es la medida que no depende de quien repara.
 
 **Consecuencias:** el guion sirve también al reparar, aunque no se actualice: lo que un cambio intencionado ya había modificado no se le exige al test. Un e2e sin guion no se puede relajar ni reescribir por estos dos motivos. Las reglas están en `skills/global/k-test-e2e/references/` (`reglas-analizador.md`, `reglas-generador.md` y `reglas-verificador.md`).
+
+## ADR-09 · `reset-database-develop` solo borra una base de datos local que lleva dentro la marca de desarrollo
+
+**Contexto:** la receta borra todos los datos, y nunca puede hacerlo en producción. El script no tiene forma directa de saber a qué base de datos está conectado: `localhost` puede ser un túnel a producción o la propia máquina de producción.
+
+**Decisión:** `exigir_bd_desarrollo` (en `scripts/lib/comun.sh` de la plantilla de `k-just`) exige que la URL sea de esta máquina y que la base de datos lleve dentro una marca, que se pone solo al crear la de desarrollo desde cero. Si falta algo o no se puede comprobar, no se borra. Una base de datos que ya existía la marca la persona, nunca un agente.
+
+**Alternativas descartadas:**
+- Mirar solo la URL o el puerto: no distingue un túnel.
+- Una variable de entorno o un `.env` (`ENTORNO=desarrollo`): describe la máquina desde la que se lanza, no la base de datos a la que se conecta.
+- Marcar producción en vez de desarrollo: si se olvida la marca, se borra. Al revés, si se olvida, solo falla.
+- Pedir confirmación por teclado: las recetas las lanzan agentes, que contestarían que sí.
+- Poner la marca en una migración: llegaría también a producción.
+
+**Consecuencias:** cada proyecto escribe la consulta de la marca para su motor. En PostgreSQL es un comentario de la base de datos, que un `pg_dump` sin `--create` no copia. Restaurar en producción una copia que sí lleve la marca anularía esa comprobación.

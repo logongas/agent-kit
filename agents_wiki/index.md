@@ -22,16 +22,17 @@ Se hace con `just` desde la raíz del kit: las recetas están en [`/justfile`](/
 
 | Receta | Qué lleva | Cuánto tarda |
 |---|---|---|
-| `just build` | Instala las dependencias del back y del front de human-markdown, si faltan o están anticuadas, y los compila. No toca `human-markdown/lib/app`, que la recompila el hook `pre-commit` | |
+| `just setup` | Instala las dependencias del back y del front de human-markdown, si faltan o están anticuadas | |
+| `just build` | Lanza `setup` y compila el back y el front de human-markdown. No toca `human-markdown/lib/app`, que la recompila el hook `pre-commit` | |
 | `just test-offline-fast` | Los tests de `bin/tests` (el instalador), agent-progress, agent-cloud, `skills/global/do-plan`, `skills/global/do-plan-aplicar` y `skills/global/do-test-reparar`, los unitarios del back y del front de human-markdown y, si está instalado, `shellcheck` sobre los scripts de agent-cloud (si no, avisa) | 1 minuto |
 | `just test-offline-slow` | Los tests de github (unos 3 minutos), git-manager (1 y medio) y agent-sandbox (8), y los e2e del back de human-markdown | 12 minutos |
 | `just test-offline-long-running` | Los de integración de agent-sandbox (`agent-sandbox/tests/it`), con sbx y los agentes de verdad. **Gastan de la suscripción** | 13 minutos |
 
-- Los tests de human-markdown necesitan las dependencias que instala `just build`: se lanza antes.
+- Los tests de human-markdown necesitan las dependencias que instala `just setup` (también `just build`): se lanza antes.
 - `test-offline-slow` no cabe en los 10 minutos que la herramienta Bash de Claude Code deja a una orden en primer
   plano: un agente la lanza en segundo plano.
 - Cada receta de tests lanza todos sus bloques aunque falle alguno; al final dice cuáles han fallado y sale con error.
-- El kit no tiene ninguna aplicación que arrancar: `start`, `stop` y las tres `test-online-*` lo dicen y salen con 0, e
+- El kit no tiene ninguna aplicación que arrancar: `start`, `stop`, `reset-database-develop` y las tres `test-online-*` lo dicen y salen con 0, e
   `info` da `{"services":{}}`. Así el kit sigue el mismo camino que los demás proyectos.
 - **Fuera de las recetas** quedan `github/tests/e2e.sh` y `git-manager/tests/e2e.sh`, que se lanzan a mano: necesitan
   GitHub y, sin sus variables, salen con 0 sin probar nada, así que en una receta parecería que pasan.
@@ -156,4 +157,4 @@ Los planes se escriben con el skill `do-plan` y se aplican con `do-plan-aplicar`
 
 ## Tests e2e
 
-- [Decisiones de los tests e2e](test-e2e/ADR.md) — Por qué los tests e2e se hacen con playwright-cli y no con el servidor MCP playwright-test ni sus agentes (que el kit no instala), cómo se lanza el seed y quiénes son los papeles, y qué se descartó; por qué los agentes compilan, arrancan y prueban un proyecto solo con su justfile (just) y no con una orden del kit por encima; cómo se crean los datos únicos de un test (timestamp, salvo que el escenario diga que el valor exacto importa, o un valor libre elegido al ejecutarse si el campo no lo admite, y no un código fijo); por qué se instala la última versión de @playwright/test (1.59.0 es el mínimo por --debug=cli, pero con ella playwright-cli attach falla); por qué, cuando fallan varios tests, los repara do-test-reparar, con los demás del proyecto, y no un plan con un check por test; por qué hay tres nombres, escenario (ESC-nn), guion (.guion.md) y test (.spec.ts), cada uno con una sola cosa; por qué los escenarios son los ESC-nn de human-markdown (en un spec.md o en un fichero suelto) y la repetibilidad del test (estado inicial, login, timestamps, recargar, antes y después) la pone el observador al escribir el guion y no quien escribe el escenario; y por qué al reparar un e2e se puede relajar o reescribir sin un cambio intencionado, si es demasiado estricto o tautológico.
+- [Decisiones de los tests e2e](test-e2e/ADR.md) — Por qué los tests e2e se hacen con playwright-cli y no con el servidor MCP playwright-test ni sus agentes (que el kit no instala), cómo se lanza el seed y quiénes son los papeles, y qué se descartó; por qué los agentes compilan, arrancan y prueban un proyecto solo con su justfile (just) y no con una orden del kit por encima; cómo sabe reset-database-develop que la base de datos es la de desarrollo (una marca dentro de ella) y por qué no basta la URL; cómo se crean los datos únicos de un test (timestamp, salvo que el escenario diga que el valor exacto importa, o un valor libre elegido al ejecutarse si el campo no lo admite, y no un código fijo); por qué se instala la última versión de @playwright/test (1.59.0 es el mínimo por --debug=cli, pero con ella playwright-cli attach falla); por qué, cuando fallan varios tests, los repara do-test-reparar, con los demás del proyecto, y no un plan con un check por test; por qué hay tres nombres, escenario (ESC-nn), guion (.guion.md) y test (.spec.ts), cada uno con una sola cosa; por qué los escenarios son los ESC-nn de human-markdown (en un spec.md o en un fichero suelto) y la repetibilidad del test (estado inicial, login, timestamps, recargar, antes y después) la pone el observador al escribir el guion y no quien escribe el escenario; y por qué al reparar un e2e se puede relajar o reescribir sin un cambio intencionado, si es demasiado estricto o tautológico.

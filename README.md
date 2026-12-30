@@ -96,7 +96,7 @@ Requisitos: `gh` (GitHub) o `glab` (GitLab) con la sesión iniciada (`gh auth lo
 
 - Se lanza en la **carpeta principal**, en la rama de desarrollo. Desde otra rama o desde un worktree se para.
 - Te enseña el issue (título, problema y solución, y tipo) y la rama y el worktree que creará, y espera tu OK.
-- Crea el issue, la rama `issue_<nnn>_<título_acortado>` y el worktree `../issue_<nnn>_<título_acortado>`, hace `npm ci` en él y sube la rama a `origin`.
+- Crea el issue, la rama `issue_<nnn>_<título_acortado>` y el worktree `../issue_<nnn>_<título_acortado>`, lanza `just setup` en él y sube la rama a `origin`.
 - No toca la carpeta principal: la rama sale de lo último de `develop` en `origin`, así que tus cambios sin commitear y tus commits sin subir se quedan allí.
 - El título del issue acabará siendo el mensaje del commit final, así que redacta bien la descripción.
 
@@ -217,7 +217,9 @@ No tienes que hacer nada con él: lo usa el agente solo, cuando necesita leer la
 
 Skill: [`k-just`](skills/global/k-just/SKILL.md).
 
-- Cada proyecto tiene en su raíz un `justfile` con las recetas `build`, `start`, `stop`, `info` y `test-<offline|online>-<fast|slow|long-running>`, sin argumentos. Los agentes compilan, arrancan y prueban el proyecto solo con ellas (`just build`, `just start`...).
+- Cada proyecto tiene en su raíz un `justfile` con las recetas `setup`, `build`, `start`, `stop`, `info`, `reset-database-develop` y `test-<offline|online>-<fast|slow|long-running>`, sin argumentos. Los agentes compilan, arrancan y prueban el proyecto solo con ellas (`just build`, `just start`...).
+- `just setup` instala todo lo que necesita la app, menos los runtimes (Java, Node...).
+- `just reset-database-develop` borra los datos de la base de datos de desarrollo. Solo borra si la base de datos está en tu máquina y lleva dentro la marca de desarrollo; si no, falla sin tocar nada. Si la tuya ya existía, tienes que marcarla tú (en PostgreSQL, `COMMENT ON DATABASE app IS 'entorno=desarrollo'`).
 - No tienes que hacer nada con el skill: lo usa el agente solo. Si el proyecto no tiene `justfile`, pídele que lo cree; parte de la plantilla de [`skills/global/k-just/plantilla/`](skills/global/k-just/plantilla/).
 - Tus recetas propias van en `justfile.extension`; los agentes no lo usan ni lo cambian.
 - Usa [`just`](https://github.com/casey/just) 1.59.0: lo instala `agent-kit-install.sh` (en Linux lo compila con `cargo`, que instala con `apt` si falta) y la VM de agent-sandbox ya lo trae.
@@ -284,7 +286,7 @@ Skill: [`k-test-bombadil`](skills/global/k-test-bombadil/SKILL.md).
 - `just test-online-long-running` lanza [Bombadil](https://github.com/antithesishq/bombadil): recorre la app al azar y comprueba en cada estado unas propiedades que tiene que cumplir siempre (ningún 5xx, nada en la consola con nivel error...). No hay casos que escribir ni mantener.
 - No hay skills de acción: la especificación se escribe una vez por proyecto (`src/test/bombadil/spec.ts`, y una `spec-<rol>.ts` por cada flujo largo) y una violación se arregla como cualquier error. Pídele al agente que implemente la receta o que investigue una violación; él carga el skill.
 - Las variables `VUELTAS`, `MINUTOS` y `SPECS` cambian cuánto explora y con qué specs: `SPECS=src/test/bombadil/spec-alumno.ts VUELTAS=1 MINUTOS=1 just test-online-long-running`.
-- Para ver qué pasó en una violación: `npx bombadil browser inspect .run/bombadil/<vuelta>-trace.bin`.
+- Para ver qué pasó en una violación: `pnpm exec bombadil browser inspect .run/bombadil/<vuelta>-trace.bin`.
 
 ## Herramientas por tecnología
 

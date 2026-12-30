@@ -29,6 +29,27 @@ exigir_app_arrancada() {
     puerto_ocupado "$back_port" || { echo "La app no está arrancada: lanza antes start" >&2; exit 1; }
 }
 
+# Sale con 0 si la base de datos lleva dentro la marca de desarrollo. Cada proyecto pone la consulta de su motor.
+# Se lee con la misma conexión con la que luego se borra. Si no se puede leer, no está marcada.
+bd_marcada_desarrollo() {
+    sin_implementar
+}
+
+# Sale del script con error si no es seguro que la base de datos es la de desarrollo. En la duda, no se borra.
+# 1. db_url apunta a esta máquina, sin más servidores ni parámetros (que podrían cambiar el servidor).
+# 2. La propia base de datos lleva la marca: la URL sola no basta, porque localhost puede ser un túnel a producción.
+exigir_bd_desarrollo() {
+    local local_re='^(jdbc:)?[a-z0-9+]+://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?/[A-Za-z0-9_-]+$'
+    if ! [[ "$db_url" =~ $local_re ]]; then
+        echo "ERROR: no se borra nada: $db_url no es una base de datos de esta máquina" >&2
+        exit 1
+    fi
+    if ! bd_marcada_desarrollo; then
+        echo "ERROR: no se borra nada: $db_url no tiene la marca de desarrollo (o no se ha podido leer)" >&2
+        exit 1
+    fi
+}
+
 # Para los scripts que aún no tienen código: falla, para que una receta vacía nunca parezca que pasa.
 sin_implementar() {
     echo "ERROR: $(basename "$0") no está implementado" >&2
