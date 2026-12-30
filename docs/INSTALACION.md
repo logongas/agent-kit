@@ -39,7 +39,7 @@ Instala los programas que falten. El que ya está y vale no se toca.
 - **Lo que va en `~/.local`** se baja de su web oficial, se comprueba su suma y se deja en `~/.local/share/agent-kit`, con un enlace en `~/.local/bin`. No pide sudo.
 - **Java:** la versión es la de `java` en el [`agents.config.json`](#agentsconfigjson). Si el proyecto no la dice, vale el JDK que haya y, si no hay ninguno, se instala el 25. Al instalar uno se añade `JAVA_HOME` a `~/.bashrc` y `~/.zshrc`; si ya tenías otro `JAVA_HOME`, no se toca y se avisa.
 - **Si algo falla**, sigue con lo demás y al final dice qué falta y sale con error. Al volver a lanzarlo solo instala lo que falta.
-- **En Windows** `gh`, `glab`, Node y el JDK van con `winget`, y Maven y `herdr` se instalan a mano. En macOS, los que aquí van con `apt` o en `~/.local` se instalan a mano (los de `npm`, no).
+- **En Windows** `gh`, `glab`, Node y el JDK van con `winget`, y Maven y `herdr` se instalan a mano. En macOS hay que instalar a mano `git`, `gh`, `glab`, Node, `just` y el JDK; los demás los instala.
 
 ### Lo del kit
 
@@ -107,6 +107,8 @@ agent-kit-install.sh --update                      # solo pone al día los skill
 - `--agent-cloud`, `--all` y `--groups` crean el `agents.config.json` si no existe, con los valores por defecto. Con solo `--human-markdown` o `--agent-sandbox`, la carpeta no se toca si no tiene ya un `agents.config.json`.
 - `--only-tools`: solo los programas de la base y los de los grupos (los de `--groups` o, sin ella, los del `agents.config.json`). No deja skills ni comandos, ni toca el proyecto. La usan [agent-cloud y agent-sandbox](#en-una-vm-o-en-github-actions).
 - `--update`: solo lo del kit en tu máquina. No instala programas, no pregunta y no toca ningún proyecto. La lanza el hook después de cada `git pull`; a mano solo hace falta si se rompe o falta algún enlace.
+- `--update` va sola, y `--only-tools` solo admite `--groups`.
+- Los nombres antiguos `--grupos`, `--con-human-markdown`, `--con-agent-sandbox` y `--con-agent-cloud` ya no valen: el instalador para y dice el nuevo. Si los usas en algún script, cámbialos.
 
 Cada vez que se lanza, el instalador:
 
@@ -137,7 +139,7 @@ Los grupos se eligen en un menú de texto, igual en todos los sistemas: una list
 
 Los grupos salen marcados según el `agents.config.json` del proyecto (clave `"logongas/agent-kit"`, ver abajo); los enlaces ya hechos no cuentan, así que un proyecto sin la clave sale todo desmarcado.
 
-Sin terminal no pregunta: con `--groups` instala esos; sin `--groups` instala exactamente los del config. Si el proyecto no tiene `agents.config.json`, sin terminal y sin `--groups` no toca lo enlazado y avisa.
+Sin terminal no pregunta: con `--groups` instala esos; sin ninguna opción instala exactamente los del config y, si el proyecto no tiene `agents.config.json`, no toca lo enlazado y avisa. Con otra opción y sin `--groups` (`--agent-cloud`, por ejemplo), los enlaces de los grupos se quedan como están.
 
 ### Qué enlaces toca
 
