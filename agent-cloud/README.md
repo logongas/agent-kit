@@ -45,7 +45,7 @@ Lo hace `agent-kit-install.sh --con-agent-cloud` (el paso 1 y la etiqueta del 5)
 
 1. Copiar el contenido de `plantilla/` a la raíz del proyecto, sin pisar lo que ya haya.
 2. Adaptar `.github/actions/agent-cloud-preparar/action.yml` (comentarios `ADAPTAR`).
-3. Tener en el `justfile` las recetas `build`, `test-offline-fast`, `test-offline-slow`, `start`, `info`,
+3. Tener en el `justfile` las recetas `setup`, `build`, `test-offline-fast`, `test-offline-slow`, `start`, `info`,
    `test-online-slow` y `stop`. Las que no estén implementadas se saltan.
 4. Commitear los ficheros en la rama por defecto.
 5. En GitHub: crear la etiqueta `agent-cloud`, poner el secreto del agente que se vaya a usar y

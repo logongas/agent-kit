@@ -48,6 +48,12 @@ class Trabajar(unittest.TestCase):
         self.assertEqual(aplicar.replace("peticion/prompt.txt", "prompt-reparar.txt")
                          .replace("/agente-", "/reparar-"), reparar)
 
+    def test_el_proyecto_se_prepara_antes_de_lanzar_el_agente(self):
+        trabajar = job("trabajar")
+        orden = [trabajar.index("agent-cloud-preparar"), trabajar.index('pasar-receta.sh" setup'),
+                 trabajar.index("lib/instalar-agente.sh"), trabajar.index("lib/ejecutar-agente.sh")]
+        self.assertEqual(orden, sorted(orden))
+
     def test_los_cambios_se_guardan_antes_de_ponerse_en_rojo(self):
         trabajar = job("trabajar")
         orden = [trabajar.index("sesion-plan.sh\" " + "reparar"), trabajar.index("id: reparar"),
@@ -65,7 +71,7 @@ class Comprobar(unittest.TestCase):
     def test_todas_las_recetas_pueden_no_estar_implementadas(self):
         comprobar = job("comprobar")
         self.assertEqual(re.findall(r"pasar-receta\.sh\" (\S+)", comprobar),
-                         ["build", "test-offline-fast", "test-offline-slow", "start", "info",
+                         ["setup", "build", "test-offline-fast", "test-offline-slow", "start", "info",
                           "test-online-slow", "stop"])
         self.assertNotIn("run: just", comprobar)
 

@@ -1,6 +1,6 @@
 ---
 name: do-git-issue-create
-description: Crea un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, a partir de la descripción que da el usuario, y para trabajar en él crea con git-manager.sh, desde la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop), una rama issue_nnn_titulo_acortado, subida a origin, y su git worktree en ../issue_nnn_titulo_acortado, y lo prepara (npm ci). No toca los ficheros de la carpeta principal. Usar siempre que se pida crear o abrir un issue nuevo, empezar a trabajar en un issue, o crear una rama o un worktree para un issue.
+description: Crea un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, a partir de la descripción que da el usuario, y para trabajar en él crea con git-manager.sh, desde la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop), una rama issue_nnn_titulo_acortado, subida a origin, y su git worktree en ../issue_nnn_titulo_acortado, y lo prepara (just setup). No toca los ficheros de la carpeta principal. Usar siempre que se pida crear o abrir un issue nuevo, empezar a trabajar en un issue, o crear una rama o un worktree para un issue.
 argument-hint: '<descripción del issue>'
 ---
 
@@ -176,12 +176,14 @@ issue), que termina de subirla, y se sigue con la fase 5: ahí `"creada": false`
 
 El worktree solo trae lo que está en git. Para poder trabajar en él:
 
-1. Dependencias de npm: en cada carpeta del worktree con un `package-lock.json` versionado
-   (`git -C <worktree> ls-files '*package-lock.json'`), `npm ci`, con Node 24 (si existe `nvm` (Linux), antes `nvm alias default 24`, como dice `CLAUDE.md`; si no (Windows o sin nvm), comprobar con `node -v` que es la 24 y, si no lo es, avisar y seguir).
+1. Lo que necesita la app: `just setup` desde la raíz del worktree, como dice el skill `k-just`. Puede tardar varios
+   minutos: se lanza en segundo plano y se espera a que acabe. Si no hay `justfile`, `just` no está instalado o la
+   receta no existe o está `sin_implementar`, no se instala nada por otro camino: se avisa al usuario de que el
+   worktree está sin preparar y por qué, y se sigue.
 2. Si la carpeta principal tiene `.claude/settings.local.json` (los permisos locales de Claude
    Code, que no se versionan), se copia a la misma ruta del worktree.
 
-Si `npm ci` falla, se avisa al usuario con el error y se sigue: el worktree y la rama ya valen.
+Si `just setup` falla, se avisa al usuario con el error y se sigue: el worktree y la rama ya valen.
 
 ## Al terminar
 

@@ -58,16 +58,17 @@ El resto del trabajo (los workflows compartidos y sus scripts) está en agent-ki
 cp <kit>/agent-cloud/plantilla/.github/ISSUE_TEMPLATE/agent-cloud.yml .github/ISSUE_TEMPLATE/agent-cloud.yml
 ```
 
-Commitéalo y súbelo a la rama por defecto. Si no lo haces, todo funciona igual, pero en el formulario hay que escribir siempre una rama: con la principal, se crea la del issue. Si tu proyecto tiene la receta `test-offline-slow`, comprueba también que `agent-cloud-preparar` instala lo que necesita, porque ahora se pasa.
+Commitéalo y súbelo a la rama por defecto. Si no lo haces, todo funciona igual, pero en el formulario hay que escribir siempre una rama: con la principal, se crea la del issue. Si tu proyecto tiene la receta `test-offline-slow`, comprueba también que tu receta `setup` (o `agent-cloud-preparar`) instala lo que necesita, porque ahora se pasa.
 
 ### 2. Adaptar la preparación de la máquina
 
-`.github/actions/agent-cloud-preparar/action.yml` viene preparado para un back de Java con Maven en `servidor/` y un front de npm en `cliente/`. Cámbialo (busca los comentarios `ADAPTAR`), tú o pidiéndoselo a un agente. Al acabar tienen que quedar `just`, `jq`, `python3` y `node`.
+`.github/actions/agent-cloud-preparar/action.yml` viene preparado para un back de Java con Maven en `servidor/` y un front de Node. Solo instala los runtimes y `just`: las dependencias las instala después tu receta `setup`. Cámbialo (busca los comentarios `ADAPTAR`), tú o pidiéndoselo a un agente. Al acabar tienen que quedar `just`, `jq`, `python3` y `node`.
 
 ### 3. Tener las recetas de `just`
 
-La comprobación usa estas recetas del [`justfile`](../README.md#compilar-arrancar-y-probar-el-justfile): `build`, `test-offline-fast`, `test-offline-slow`, `start`, `info`, `test-online-slow` (los e2e) y `stop`.
+La comprobación usa estas recetas del [`justfile`](../README.md#compilar-arrancar-y-probar-el-justfile): `setup`, `build`, `test-offline-fast`, `test-offline-slow`, `start`, `info`, `test-online-slow` (los e2e) y `stop`.
 
+- `setup` se lanza también antes de que empiece el agente, para que encuentre el proyecto listo. Si falla, el agente no llega a empezar.
 - **Las que no estén implementadas se saltan**, y el comentario lo dice. Sin `justfile` no se comprueba nada.
 - `just info` tiene que dar todos los servicios en marcha, y la URL de la app (la de `front` o, si no hay, la de `back`) tiene que contestar con un código menor que 500. Si tu proyecto no tiene ninguna aplicación que arrancar, `just info` puede dar `{"services": {}}`: es válido, y no se comprueba ninguna URL.
 - Para tener los vídeos y el informe, los e2e los dejan en `.run/videos/` y en una carpeta `playwright-report`.
@@ -211,7 +212,7 @@ Al acabar, el comentario añade cómo ha ido cada paso y los enlaces:
 
 Con Claude, el dinero que aparece es el precio de lista de la API, no lo que se paga con la suscripción. Un gasto que no se conoce entero queda a `null`.
 
-Tras subir los commits se ejecutan `just build`, `just test-offline-fast`, `just test-offline-slow`, `just start` y `just test-online-slow` en una máquina limpia. Si algo falla, la ejecución sale en rojo, **pero los cambios siguen en la rama**. Si solo han cambiado ficheros `.md`, no se comprueba nada.
+Tras subir los commits se ejecutan `just setup`, `just build`, `just test-offline-fast`, `just test-offline-slow`, `just start` y `just test-online-slow` en una máquina limpia. Si algo falla, la ejecución sale en rojo, **pero los cambios siguen en la rama**. Si solo han cambiado ficheros `.md`, no se comprueba nada.
 
 ## Terminar el trabajo
 

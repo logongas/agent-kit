@@ -31,7 +31,7 @@ En cada proyecto, tres ficheros, que copia de la plantilla [el instalador](insta
 |---|---|
 | `.github/workflows/agent-cloud.yml` | Con la etiqueta `agent-cloud` en un issue, llama al workflow del kit en `master` con los permisos y los dos secretos |
 | `.github/ISSUE_TEMPLATE/agent-cloud.yml` | El formulario, con los campos `Rama` (opcional), `Agente`, `Modelo` y `Prompt` |
-| `.github/actions/agent-cloud-preparar/action.yml` | Prepara Ubuntu para el proyecto. Entrada: `proyecto`. Viene para un back de Java en `servidor/` y un front de npm en `cliente/`, y hay que adaptarla (comentarios `ADAPTAR`) |
+| `.github/actions/agent-cloud-preparar/action.yml` | Instala en Ubuntu los runtimes del proyecto y `just`; las dependencias, las instala después la receta `setup`. Entrada: `proyecto`. Viene para un back de Java en `servidor/` y un front de Node, y hay que adaptarla (comentarios `ADAPTAR`) |
 
 En GitHub, el proyecto necesita la etiqueta `agent-cloud`, el secreto del agente que se vaya a usar ([Los secretos](#los-secretos)) y Pages con origen «GitHub Actions». La comprobación usa las recetas de su `justfile`; las que falten se saltan ([La comprobación](#la-comprobación)).
 
@@ -78,7 +78,7 @@ Antes de lanzar comprueba, para no dejar una petición que la ejecución va a re
 |---|---|---|---|
 | `permiso` | Comprueba quién lo pide, lee la petición, deja el artefacto `agent-cloud-prompt`, elige la rama (y la crea si hace falta) y, si falla, lo explica en el issue | `contents: write`, `issues: write` | No |
 | `ejecutar` | Llama a `agent-cloud-ejecutar.yml`, en la cola `agent-cloud-<rama>` | `contents: write`, `issues: write`, `pages: write`, `id-token: write` | Los recibe y los pasa |
-| `trabajar` | Prepara la máquina, instala el agente pedido y los skills, lanza el agente y, si ha aplicado un plan, otro que repara los tests; lleva el progreso y deja los commits y el gasto | `contents: read`, `issues: write` | La clave del agente pedido, solo en los pasos que lo lanzan |
+| `trabajar` | Prepara la máquina, lanza `just setup` en la rama de trabajo (si falla, el agente no empieza), instala el agente pedido y los skills, lanza el agente y, si ha aplicado un plan, otro que repara los tests; lleva el progreso y deja los commits y el gasto | `contents: read`, `issues: write` | La clave del agente pedido, solo en los pasos que lo lanzan |
 | `subir` | Sube los commits a la rama, mira si solo han cambiado `.md` y anuncia «subiendo» y «comprobando» | `contents: write`, `issues: write` | No |
 | `comprobar` | Compila, prueba, arranca y pasa los e2e a lo que ha quedado en la rama. No corre si solo han cambiado `.md` | `contents: read` | No |
 | `pages` | Publica la portada, el informe y los vídeos, si hay informe | `pages: write`, `id-token: write` | No |
@@ -180,7 +180,8 @@ No hay tope de gasto.
 
 | Paso | Qué hace | Cuándo | Límite |
 |---|---|---|---|
-| Compilar | `just build` | Si hay `justfile` y la máquina se ha preparado | |
+| Instalar | `just setup` | Si hay `justfile` y la máquina se ha preparado. Si falla, no se hace nada más y no sale como fila propia en el comentario | |
+| Compilar | `just build` | Si `setup` acaba bien o no está implementada | |
 | Tests rápidos | `just test-offline-fast` | Si compila | 60 min |
 | Tests lentos | `just test-offline-slow` | Si compila, aunque fallen los rápidos | 120 min |
 | Arrancar | `just start` | Si compila, aunque fallen los tests | |
@@ -256,7 +257,7 @@ Se impide que alguien sin escritura ponga al agente a trabajar; quienes la tiene
 - **Un agente que cambia `.github/workflows/` hace fallar todo el push.** Sus commits quedan en el artefacto `agent-cloud-bundle`.
 - **La web de Pages enseña la última ejecución publicada**, sea de la rama que sea, también si esa rama ya se ha borrado.
 - **El agente no está aislado del token del progreso.** Comparte máquina y usuario con pasos que llevan `GH_TOKEN` (`issues: write` y `contents: read`). Se acepta porque el token no puede escribir en el repositorio y el prompt es de alguien con escritura.
-- **Las cachés las puede escribir la rama de trabajo.** `trabajar` y `comprobar` ejecutan su código y, como el evento `issues` corre sobre la rama por defecto, las cachés que guardan (las de Maven y npm de la plantilla) quedan en el ámbito de esa rama.
+- **Las cachés las puede escribir la rama de trabajo.** `trabajar` y `comprobar` ejecutan su código y, como el evento `issues` corre sobre la rama por defecto, las cachés que guardan (la de Maven de la plantilla) quedan en el ámbito de esa rama.
 - **El artefacto `agent-cloud-logs` sigue enlaces simbólicos.** Sube `proyecto/.run/*.log` tal cual: un enlace creado por el código de la rama mete en el artefacto el fichero al que apunta. Solo el artefacto `e2e` se limpia de enlaces.
 - **Del gasto de OpenCode no está probado** un coste distinto de 0 (se ha medido con modelos gratis), los tokens escritos en caché (`cache.write`) ni una ejecución a la que han matado.
 - **Si se cancela la ejecución**, el comentario queda en «cancelado». Lo que ya se había subido se queda en la rama; si el agente estaba trabajando, lo que había hecho se pierde, y tampoco se guarda el gasto.

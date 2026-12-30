@@ -110,6 +110,12 @@ jobs:
         with:
           proyecto: proyecto
 
+      # Con el justfile de la rama de trabajo. Sin él, o sin la receta, se salta y sigue el agente.
+      - name: Instalar lo que necesita el proyecto
+        if: ${{ hashFiles('proyecto/justfile', 'proyecto/Justfile', 'proyecto/.justfile') != '' }}
+        working-directory: proyecto
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/pasar-receta.sh" setup
+
       - name: Instalar el agente
         shell: bash
         env:
@@ -434,6 +440,11 @@ jobs:
         uses: ./config/.github/actions/agent-cloud-preparar
         with:
           proyecto: proyecto
+
+      - name: Instalar lo que necesita el proyecto
+        if: ${{ steps.justfile.outputs.hay == 'true' }}
+        working-directory: proyecto
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/pasar-receta.sh" setup
 
       - name: Compilar
         id: compilar

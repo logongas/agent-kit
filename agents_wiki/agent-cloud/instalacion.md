@@ -38,7 +38,7 @@ cp <kit>/agent-cloud/plantilla/.github/ISSUE_TEMPLATE/agent-cloud.yml .github/IS
 
 y se commitea y se sube. Es lo único que hace falta. Un formulario con la rama obligatoria sigue valiendo: escribiendo en ella la principal, también se crea la del issue. El workflow no hay que tocarlo, porque ya concede los permisos que se usan (`contents: write` e `issues: write`).
 
-`agent-cloud-preparar` es del proyecto, y no se copia encima. Si el proyecto tiene `test-offline-slow` implementada, tiene que instalar también lo que necesite esa receta, porque `comprobar` la pasa.
+`agent-cloud-preparar` es del proyecto, y no se copia encima. Si el proyecto tiene `test-offline-slow` implementada, lo que necesite tienen que instalarlo la receta `setup` o esta preparación, porque `comprobar` la pasa.
 
 ## Proyectos de GitLab
 

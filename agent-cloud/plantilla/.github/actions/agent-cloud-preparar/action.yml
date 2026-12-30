@@ -2,13 +2,15 @@
 # "trabajar" (donde programa el agente) y "comprobar" de agent-cloud, y la sacan de la rama por
 # defecto: un cambio aquí no vale hasta que está en ella.
 #
+# Solo instala los runtimes (Java, Node...) y just. Las dependencias del proyecto, los navegadores de
+# Playwright y lo demás los instala la receta setup del justfile, que agent-cloud lanza después.
+#
 # HAY QUE ADAPTARLA. Viene preparada para un proyecto con un back de Java con Maven en servidor/ y un
-# front de npm en cliente/; busca los comentarios "ADAPTAR". Lo que no use el proyecto se borra, pero
-# al acabar tienen que quedar just, jq, python3 y node (lo necesita playwright-cli), además de lo que
-# pidan las recetas build, test-offline-fast, test-offline-slow, start, info, test-online-slow y stop del
-# justfile (las que no estén implementadas se saltan). jq y python3 ya vienen en el runner de Ubuntu.
+# front de Node; busca los comentarios "ADAPTAR". Lo que no use el proyecto se borra, pero al acabar
+# tienen que quedar just, jq, python3 y node (lo necesita playwright-cli). jq y python3 ya vienen en
+# el runner de Ubuntu.
 name: Preparar Ubuntu para agent-cloud
-description: Instala lo que necesita el proyecto para compilarse, probarse y arrancarse en un runner Ubuntu.
+description: Instala los runtimes que necesita el proyecto y just en un runner Ubuntu.
 
 inputs:
   proyecto:
@@ -30,14 +32,11 @@ runs:
           ${{ inputs.proyecto }}/servidor/pom.xml
           ${{ inputs.proyecto }}/servidor/.mvn/wrapper/maven-wrapper.properties
 
-    # ADAPTAR: la versión de Node y la carpeta del front (cliente/). Sin front, se quitan "cache" y
-    # "cache-dependency-path", pero Node se queda.
+    # ADAPTAR: la versión de Node. Sin front, se queda igual.
     - name: Instalar Node 24
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: "24"
-        cache: npm
-        cache-dependency-path: ${{ inputs.proyecto }}/cliente/package-lock.json
 
     - name: Instalar just
       uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
@@ -53,27 +52,11 @@ runs:
         fi
         echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
 
-    # ADAPTAR: la carpeta del front (cliente/). Sin front, se borra.
-    - name: Instalar las dependencias del cliente
-      shell: bash
-      working-directory: ${{ inputs.proyecto }}/cliente
-      run: npm ci
-
-    # ADAPTAR: la carpeta donde está Playwright (cliente/). Sin tests e2e, se borra, y también la línea
-    # de playwright de "Mostrar las versiones".
-    - name: Instalar el Chromium de Playwright
-      shell: bash
-      working-directory: ${{ inputs.proyecto }}/cliente
-      run: npx playwright install --with-deps chromium
-
-    # ADAPTAR: la carpeta (cliente/) y las órdenes, según lo que se haya instalado.
+    # ADAPTAR: las órdenes, según lo que se haya instalado.
     - name: Mostrar las versiones
       shell: bash
-      working-directory: ${{ inputs.proyecto }}/cliente
       run: |
         java -version
         node --version
-        npm --version
         just --version
         "$CHROME_BIN" --version
-        npx playwright --version
