@@ -9,7 +9,7 @@ Los skills de esta carpeta no son nuestros: son copias de repositorios de tercer
 
 `mofirojean/angular-ui-skills` trae 5 skills (Angular Material, PrimeNG, ng-zorro, spartan-ng y ui-craft). Aquí solo está el de Angular Material.
 
-No se usa `npx skills add` porque instala en el proyecto, y aquí los queremos en el kit para enlazarlos con `agent-kit-install.sh --grupos angular`. Por eso se copian a mano.
+No se usa `npx skills add` porque instala en el proyecto, y aquí los queremos en el kit para enlazarlos con `agent-kit-install.sh --groups angular`. Por eso se copian a mano.
 
 ## Actualizar
 

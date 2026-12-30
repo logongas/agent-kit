@@ -77,7 +77,7 @@ pantalla de login»). Si no la da, se le pide.
 2. Se decide la plataforma y la CLI (`gh` o `glab`) con la URL de `origin` y `agents.config.json`,
    como dice «Plataforma: GitHub o GitLab». Si da error, **se para y se avisa**.
 3. Se comprueba que está `git-manager.sh` (`command -v git-manager.sh`). Si no está, **se para** y se
-   le dice al usuario que lance `agent-kit-install.sh --solo-global`: así no queda un issue creado
+   le dice al usuario que lance `agent-kit-install.sh --update`: así no queda un issue creado
    sin su rama.
 
 ## Fase 2 — Redactar y confirmar

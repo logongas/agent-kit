@@ -68,7 +68,7 @@ en otra (por ejemplo `fix-34`), es el que esté suelto en el nombre de la rama y
    dice «Quién hace el `merge`». Si no es ningún modo, **se para y se avisa**.
 
 En el modo `merge` con `git-manager.sh` solo queda comprobar que está (`command -v git-manager.sh`); si
-no, **se para** y se le dice al usuario que lance `agent-kit-install.sh --solo-global`. Lo demás lo
+no, **se para** y se le dice al usuario que lance `agent-kit-install.sh --update`. Lo demás lo
 comprueba él: se pasa a la Fase 2.
 
 En los demás casos:

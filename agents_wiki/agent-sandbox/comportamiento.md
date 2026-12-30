@@ -516,9 +516,7 @@ Comprobado de punta a punta, con sbx de verdad y Claude Haiku
   del usuario `agent`: si el `@playwright/test` de un proyecto pide otro chromium, `pnpm exec playwright install
   chromium` lo baja allí. Con la carpeta solo de lectura fallaba, y los proyectos acababan cambiando
   `PLAYWRIGHT_BROWSERS_PATH` en sus scripts.
-- Java 25 sigue instalado y el 21 es el de por defecto.
-- **`just` 1.59.0** necesita Rust 1.89 o posterior; Ubuntu 26.04 trae `cargo` 1.93.1. Compilarlo con
-  `cargo install` tarda unos 1 min 45 s, que se suman a la construcción (ya contados en el tiempo de arriba).
+- Java 25 es el de por defecto y el 21 también está instalado.
 - **Versiones medidas**: Maven 3.9.12, Angular CLI 22.3.1, Nest CLI 12.0.15, OpenCode v2.5.1, Claude 2.1.346,
   cliente de PostgreSQL 18.7, mysql 8.4.13, uv 0.13.4 y Chrome 159.
 - `https://opencode.ai/install` solo instala OpenCode 1 (1.19.6): OpenCode 2 se instala con

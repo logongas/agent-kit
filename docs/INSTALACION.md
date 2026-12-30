@@ -18,30 +18,55 @@ cd agent-kit
 
 `agent-kit-install.sh` solo busca un python 3.8 o posterior (`python3`, `python` o `py`) y lanza `lib/agent-kit-install.py` con los mismos argumentos; en Windows lo hace `agent-kit-install.cmd`.
 
-La primera vez que se ejecuta, el instalador:
+Sin opciones, el instalador pregunta qué quieres, enseña la lista de todo lo que va a instalar y pide confirmación. Hasta ahí no ha tocado nada.
 
-- Enlaza los skills globales en `~/.claude/skills` y los agentes globales en `~/.claude/agents`, e instala lo que necesiten en el ordenador (por ejemplo `playwright-cli`). Si una versión anterior del kit dejó el servidor MCP `playwright-test` en `~/.claude.json` (y los enlaces de los agentes `playwright-test-*`), lo quita, porque el kit ya solo lleva el skill `playwright-cli`.
+### Los programas
+
+Instala los programas que falten. El que ya está y vale no se toca.
+
+| Programa | Cuándo | Cómo se instala |
+|---|---|---|
+| `git`, `python3-venv` | Siempre | Con `apt`, pide sudo |
+| `gh` (en un proyecto de GitLab, `glab`) | Siempre | En `~/.local` |
+| Node LTS (vale el que haya desde la 22) y `just` 1.59.0 | Siempre | En `~/.local` |
+| `pnpm` y `playwright-cli` | Siempre | Con `npm install -g` |
+| JDK (Temurin) y Maven | Grupo `java` | En `~/.local` |
+| Angular CLI | Grupo `angular` | Con `npm install -g` |
+| NestJS CLI | Grupo `nestjs` | Con `npm install -g` |
+| `herdr` | human-markdown | Con su instalador, en `~/.local/bin` |
+| `docker`, `sbx` y los grupos `kvm` y `docker` | agent-sandbox | Con el instalador de Docker, pide sudo |
+
+- **Lo que va en `~/.local`** se baja de su web oficial, se comprueba su suma y se deja en `~/.local/share/agent-kit`, con un enlace en `~/.local/bin`. No pide sudo.
+- **Java:** la versión es la de `java` en el [`agents.config.json`](#agentsconfigjson). Si el proyecto no la dice, vale el JDK que haya y, si no hay ninguno, se instala el 25. Al instalar uno se añade `JAVA_HOME` a `~/.bashrc` y `~/.zshrc`; si ya tenías otro `JAVA_HOME`, no se toca y se avisa.
+- **Si algo falla**, sigue con lo demás y al final dice qué falta y sale con error. Al volver a lanzarlo solo instala lo que falta.
+- **En Windows** `gh`, `glab`, Node y el JDK van con `winget`, y Maven y `herdr` se instalan a mano. En macOS se instalan todos a mano.
+
+### Lo del kit
+
+- Enlaza los skills globales en `~/.claude/skills` y los agentes globales en `~/.claude/agents`. Si una versión anterior del kit dejó el servidor MCP `playwright-test` en `~/.claude.json` (y los enlaces de los agentes `playwright-test-*`), lo quita.
 - Se añade a sí mismo al `PATH` (enlace en `~/.local/bin`), así que a partir de ahí lo puedes lanzar desde cualquier carpeta con `agent-kit-install.sh`. Si hace falta, abre una terminal nueva.
-- Deja siempre el comando `agent-progress.sh` (enlace en `~/.local/bin` a `agent-progress/agent-progress.sh`; en Windows, además `agent-progress.cmd`; si había un enlace `~/.local/bin/agent-progress` al kit, lo quita; lo usa el skill `do-agent-progress` y se puede lanzar a mano, ver [agent-progress/README.md](../agent-progress/README.md)), también con `--solo-global` y sin ninguna opción. Para que tenga Rich crea el venv `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv` (con `pip install -r agent-progress/lib/requirements.txt`), pero solo si falta o su python no importa Rich: si ya está bien no hace nada ni necesita red. Si falla (sin red, o en Debian y Ubuntu falta `python3-venv`: `sudo apt install python3-venv`), avisa y sigue; el comando no instala nada, así que hay que arreglarlo y volver a lanzar el instalador. Rich no se actualiza solo: para ponerlo al día, borra ese venv y lanza el instalador.
-- Deja siempre las órdenes `github-issue.sh` y `github-kanban.sh` (enlaces en `~/.local/bin` a las de `github/`; en Windows, solo los enlaces para Git Bash, sin `.cmd`), para trabajar con los issues y los kanban de GitHub (ver [github/README.md](../github/README.md)), también con `--solo-global` y sin ninguna opción. Necesitan `gh`: si no está en el `PATH`, avisa y las enlaza igual.
-- Deja siempre las órdenes `git-manager.sh`, para el git de las ramas de issue, y `git-clone.sh`, para clonar un repositorio con una carpeta por rama (enlaces en `~/.local/bin` a las de `git-manager/`; en Windows, solo los enlaces para Git Bash, sin `.cmd`) (ver [git-manager/README.md](../git-manager/README.md)), también con `--solo-global` y sin ninguna opción. Necesitan bash 4 y git 2.38 o posterior.
-- Deja siempre `just` 1.59.0, que usa el skill global `k-just` para lanzar las recetas del `justfile` del proyecto, también con `--solo-global` y desde el hook `post-merge`, sin `--con-*` ni entrada en `agents.config.json`. Si ya hay un `just` que responde (el de `~/.local/bin` o el del `PATH`, de cualquier versión), no hace nada. En Linux lo compila con `cargo install just --version 1.59.0 --locked --root ~/.local` (unos 2 minutos), que lo deja en `~/.local/bin`; si no hay `cargo`, antes lo instala con `sudo apt-get install cargo` (sin terminal, con `sudo -n`), y si su versión es anterior a Rust 1.89 avisa y no instala `just`. En Windows baja `just-1.59.0-x86_64-pc-windows-msvc.zip` de las releases de GitHub y deja `just.exe` en `%USERPROFILE%\.local\bin`. En otro sistema, o si falla, avisa y sigue.
-- Solo si se lo pides, instala [human-markdown](HUMAN-MARKDOWN.md) (`--con-human-markdown`, comando `human-markdown.sh`, en Windows además `human-markdown.cmd`, que usa el skill global `k-human-markdown`; más detalle en [human-markdown/README.md](../human-markdown/README.md)). Una vez instalado se sigue actualizando solo cada vez que lanzas el instalador (también con `--solo-global` y desde el hook `post-merge`), sin necesidad de volver a pasar `--con-human-markdown`.
-- Solo si se lo pides, `--con-agent-sandbox` instala [agent-sandbox](AGENT-SANDBOX.md) (comando `agent-sandbox.sh`, que ejecuta un agente en una VM de sbx; solo Linux x86_64); solo se instala al pedirlo o si ya está instalado. Hay que lanzar después `agent-sandbox.sh setup`. Una vez instalado se sigue actualizando solo, igual que las otras (también con `--solo-global` y desde el hook `post-merge`), pero es de la máquina: no se guarda en el `agents.config.json`.
-- Solo si se lo pides, `--con-agent-cloud` instala [agent-cloud](AGENT-CLOUD.md) (comando `agent-cloud.sh`, en Windows solo para Git Bash, sin `.cmd`), que pone a un agente a trabajar en GitHub Actions en la rama de un issue. En un proyecto de GitHub, además, copia en él los ficheros que le falten (sin pisar ninguno) y crea la etiqueta `agent-cloud`; en uno de GitLab avisa, no instala y lo quita del config. Una vez instalado, el comando se sigue actualizando solo (también con `--solo-global` y desde el hook `post-merge`).
-- Instala un hook `post-merge` en el kit: después de cada `git pull` se resincronizan los skills globales solos.
+- Deja los comandos `agent-progress.sh` ([agent-progress/README.md](../agent-progress/README.md)), `github-issue.sh` y `github-kanban.sh` ([github/README.md](../github/README.md)), y `git-manager.sh` y `git-clone.sh` ([git-manager/README.md](../git-manager/README.md)), como enlaces en `~/.local/bin`. `agent-progress.sh` necesita Rich: si falta, lo instala en `${XDG_DATA_HOME:-~/.local/share}/agent-progress/venv`. Para ponerlo al día, borra ese venv y lanza el instalador.
+- Instala un hook `post-merge` en el kit: después de cada `git pull` lanza `agent-kit-install.sh --update`, que pone al día los skills, los comandos y las aplicaciones ya instaladas. No instala programas: si falta alguno, avisa.
+
+### Las aplicaciones
+
+Solo se instalan si las pides, con su opción o al preguntarte. Una vez instaladas se actualizan solas.
+
+- [human-markdown](HUMAN-MARKDOWN.md) (`--human-markdown`): el comando `human-markdown.sh`, para revisar las especificaciones en el navegador.
+- [agent-sandbox](AGENT-SANDBOX.md) (`--agent-sandbox`): el comando `agent-sandbox.sh`, que ejecuta un agente en una máquina virtual. Solo Linux x86_64. Al acabar lanza `agent-sandbox.sh setup`, si hace falta. Si acaba de ponerte en los grupos `kvm` o `docker`, antes tienes que volver a iniciar sesión, y te lo dice. Es de la máquina: no se guarda en el `agents.config.json`.
+- [agent-cloud](AGENT-CLOUD.md) (`--agent-cloud`): el comando `agent-cloud.sh`, que pone a un agente a trabajar en GitHub Actions. En el proyecto copia los ficheros que falten, sin pisar ninguno, y crea la etiqueta `agent-cloud`. Los secretos y GitHub Pages los pones tú.
 
 En los proyectos no hace falta volver a lanzar nada cuando editas un skill. Solo tienes que volver a lanzar el instalador en un proyecto cuando se añade o se borra un skill o agente de alguno de sus grupos.
 
 ## Windows
 
-Todo el kit funciona en Windows menos agent-sandbox (con `--con-agent-sandbox` se avisa y no se instala).
+Todo el kit funciona en Windows menos agent-sandbox (con `--agent-sandbox` se avisa y no se instala).
 
 - **Requisitos:**
   - Git for Windows (da Git Bash).
   - Modo de desarrollador (Configuración → Sistema → Para programadores), para crear enlaces simbólicos.
   - Python 3.8 o posterior.
-  - node 20 o posterior, solo si usas human-markdown.
+  - `winget`, para instalar los programas que falten.
 - **Clonar**, con enlaces simbólicos y rutas largas (`human-markdown/lib/app` lleva miles de ficheros en `node_modules`):
 
   ```powershell
@@ -51,7 +76,7 @@ Todo el kit funciona en Windows menos agent-sandbox (con `--con-agent-sandbox` s
 - **Instalar** (una vez por máquina):
 
   ```powershell
-  <kit>\agent-kit-install.cmd --solo-global
+  <kit>\agent-kit-install.cmd
   ```
 
   Antes de hacer nada, el instalador comprueba que se pueden crear enlaces simbólicos y que el kit tiene `core.symlinks=true` (y que sus enlaces son enlaces); si no, te explica cómo arreglarlo y para. Solo avisa si falta `core.longpaths`.
@@ -66,33 +91,45 @@ Si aún no tienes el proyecto en tu máquina, clónalo con `git-clone.sh <url>` 
 Desde la carpeta del proyecto (con `git-clone.sh`, la del clon: por ejemplo `reservas-api/develop`):
 
 ```bash
-agent-kit-install.sh                               # pregunta grupos y agents.config.json
-agent-kit-install.sh --grupos java                 # sin preguntar los grupos
-agent-kit-install.sh --grupos ""                   # quita los grupos del proyecto
+agent-kit-install.sh                               # pregunta todo, enseña la lista y pide confirmación
+agent-kit-install.sh --human-markdown              # la base y human-markdown
+agent-kit-install.sh --agent-sandbox               # la base y agent-sandbox (solo Linux x86_64)
+agent-kit-install.sh --agent-cloud                 # la base y agent-cloud en este proyecto (solo GitHub)
+agent-kit-install.sh --all                         # la base y las tres; la que no se pueda, se avisa y se salta
+agent-kit-install.sh --groups java,angular         # la base y esos grupos: sus skills y sus programas
+agent-kit-install.sh --groups ""                   # quita los grupos del proyecto
 agent-kit-install.sh --no-config                   # no crea agents.config.json
-agent-kit-install.sh --con-human-markdown          # instala también human-markdown
-agent-kit-install.sh --con-agent-sandbox           # instala también agent-sandbox (solo Linux x86_64)
-agent-kit-install.sh --con-agent-cloud             # instala también agent-cloud (solo GitHub)
-agent-kit-install.sh --solo-global                 # solo actualiza ~/.claude/skills y ~/.claude/agents
+agent-kit-install.sh --only-tools                  # solo los programas (para una VM o GitHub Actions)
+agent-kit-install.sh --update                      # solo pone al día los skills y comandos del kit
 ```
 
-- `--con-human-markdown`: instala también [human-markdown](HUMAN-MARKDOWN.md).
-- `--con-agent-sandbox`: instala también [agent-sandbox](AGENT-SANDBOX.md). Solo en Linux x86_64. No se guarda en el `agents.config.json`.
-- `--con-agent-cloud`: instala también [agent-cloud](AGENT-CLOUD.md). Solo en proyectos de GitHub. Se guarda en el `agents.config.json`; los ficheros que copia en el proyecto se commitean.
-- `--solo-global`: no toca ningún proyecto; ni lee ni escribe el `agents.config.json`.
+- **Sin opciones** pregunta. **Con `--human-markdown`, `--agent-sandbox`, `--agent-cloud`, `--all` o `--groups`** no pregunta nada: instala la base (los programas, los skills y los comandos del kit) y solo lo que pides.
+- `--agent-cloud` y `--groups` crean el `agents.config.json` si no existe, con los valores por defecto. `--human-markdown` y `--agent-sandbox` no crean nada en la carpeta.
+- `--only-tools`: solo los programas de la base y los de los grupos (los de `--groups` o, sin ella, los del `agents.config.json`). No deja skills ni comandos, ni toca el proyecto. La usan [agent-cloud y agent-sandbox](#en-una-vm-o-en-github-actions).
+- `--update`: solo lo del kit en tu máquina. No instala programas, no pregunta y no toca ningún proyecto. La lanza el hook después de cada `git pull`; a mano solo hace falta si se rompe o falta algún enlace.
 
 Cada vez que se lanza, el instalador:
 
-1. Sincroniza `~/.claude/skills` con `skills/global/` y `~/.claude/agents` con `agents/global/`: añade los nuevos y quita los enlaces a los que ya no existen.
-2. En el proyecto (antes de nada pregunta «¿Instalar también los skills y agentes de proyecto en <carpeta>?», por defecto sí; si dices que no, solo quedan los globales. No pregunta con `--grupos`, sin terminal ni en `$HOME`):
-   - Si no tiene `agents.config.json`, pregunta sus valores y lo crea (repositorio, rama principal, carpeta de la wiki y de los planes; ver [más abajo](#agentsconfigjson)). Si ya lo tiene, no lo toca. Va antes del menú para que un proyecto nuevo guarde sus grupos en la misma ejecución.
-   - Instala las aplicaciones del config, las de `--con-*` y las ya instaladas en la máquina. Los ficheros y la etiqueta de agent-cloud solo van en los proyectos que lo llevan (en el config o con `--con-agent-cloud`).
-   - Enlaza en `./.claude/skills` y `./.claude/agents` los grupos elegidos (los del config marcados en el menú) y quita los enlaces de los grupos no elegidos.
+1. Decide qué hay que instalar: con las preguntas, con las opciones o, sin terminal ni opciones, con el `agents.config.json`. Enseña la lista.
+2. Instala los programas que falten.
+3. Sincroniza `~/.claude/skills` con `skills/global/` y `~/.claude/agents` con `agents/global/`, y deja los comandos y las aplicaciones: las pedidas, las del config y las ya instaladas en la máquina.
+4. En el proyecto (nunca en `$HOME`):
+   - Crea el `agents.config.json` si no existe ([ver más abajo](#agentsconfigjson)).
+   - Enlaza en `./.claude/skills` y `./.claude/agents` los grupos elegidos y quita los enlaces de los demás. Con una opción que no sea `--groups` los deja como están.
    - Añade los enlaces al `.gitignore` de la raíz del repositorio (en un bloque entre marcas), para que no entren en el git del proyecto; hay que commitear ese `.gitignore`. Si una versión anterior los dejó en `.git/info/exclude`, quita esa entrada.
-   - Guarda los grupos elegidos y las aplicaciones en `agents.config.json`.
-3. Si hay `agents.config.json`, crea las carpetas de la wiki (con un `index.md` inicial) y de los planes (con un `.gitkeep`) que dice, si no existen.
+   - Si lleva agent-cloud, copia sus ficheros y crea la etiqueta.
+   - Guarda los grupos, las aplicaciones y la versión de Java en el `agents.config.json`, y crea las carpetas de la wiki (con un `index.md` inicial) y de los planes (con un `.gitkeep`), si no existen.
 
-Al enlazar un skill o agente, lanza su `<nombre>.instalar.py` si lo tiene (ver [Estructura](#estructura-del-repositorio)).
+### En una VM o en GitHub Actions
+
+La misma orden prepara una máquina de usar y tirar, sin preguntar nada:
+
+```bash
+agent-kit-install.sh --only-tools                              # según el agents.config.json de la carpeta
+agent-kit-install.sh --only-tools --groups java,angular,nestjs # sin proyecto
+```
+
+En GitHub Actions deja además `~/.local/bin` y `JAVA_HOME` para los pasos siguientes. La primera es la que lanza la preparación de agent-cloud, y la segunda, el `Dockerfile` de agent-sandbox. Para usar `apt` sin terminal hace falta `sudo` sin contraseña.
 
 ### El menú de grupos
 
@@ -100,7 +137,7 @@ Los grupos se eligen en un menú de texto, igual en todos los sistemas: una list
 
 Los grupos salen marcados según el `agents.config.json` del proyecto (clave `"logongas/agent-kit"`, ver abajo); los enlaces ya hechos no cuentan, así que un proyecto sin la clave sale todo desmarcado.
 
-Sin terminal no pregunta: con `--grupos` instala esos; sin `--grupos` instala exactamente los del config. Si el proyecto no tiene `agents.config.json`, sin terminal y sin `--grupos` no toca lo enlazado y avisa.
+Sin terminal no pregunta: con `--groups` instala esos; sin `--groups` instala exactamente los del config. Si el proyecto no tiene `agents.config.json`, sin terminal y sin `--groups` no toca lo enlazado y avisa.
 
 ### Qué enlaces toca
 
@@ -176,7 +213,8 @@ Los skills necesitan en la raíz del proyecto un `agents.config.json` con, al me
     "planes": "agents_plans",
     "logongas/agent-kit": {
         "grupos": ["java", "angular"],
-        "aplicaciones": ["human-markdown"]
+        "aplicaciones": ["human-markdown"],
+        "java": "25"
     }
 }
 ```
@@ -188,6 +226,7 @@ Los skills necesitan en la raíz del proyecto un `agents.config.json` con, al me
 - `logongas/agent-kit`: lo que el proyecto lleva del kit, para el instalador (los skills no la leen). Es opcional.
   - `grupos`: los grupos del proyecto (`java`, `angular`, `nestjs`...).
   - `aplicaciones`: `human-markdown` y `agent-cloud`. (agent-sandbox no va aquí.)
+  - `java`: la versión del JDK, si el proyecto es de Java. Vale esa o una posterior. Con el menú se pregunta; con opciones se pone a mano.
 
 El instalador propone como valores por defecto la plataforma que dice la URL de `origin`, `develop`, `agents_wiki` y `agents_plans`, que son también los que usan los skills si falta una entrada. El fichero se commitea en el proyecto.
 
@@ -208,9 +247,9 @@ Los enlaces de los grupos no se suben a git (van en el `.gitignore` del proyecto
 }
 ```
 
-Al clonar el proyecto en otra máquina, basta lanzar `agent-kit-install.sh`: propone esos grupos marcados e instala esas aplicaciones. Sin terminal (o desde un script) instala directamente lo del config, y sin `agents.config.json` y sin `--grupos` no toca lo enlazado y avisa.
+Al clonar el proyecto en otra máquina, basta lanzar `agent-kit-install.sh`: propone esos grupos marcados e instala esas aplicaciones. Sin terminal (o desde un script) instala directamente lo del config, y sin `agents.config.json` y sin `--groups` no toca lo enlazado y avisa.
 
-Se rellena sola: al acabar, el instalador guarda los grupos elegidos (en el menú o con `--grupos`) y las aplicaciones que ya tenía el config más las de `--con-human-markdown` y `--con-agent-cloud`. Las aplicaciones solo instaladas en la máquina no se añaden, y agent-sandbox (pedido con `--con-agent-sandbox`) nunca se guarda: si estaba en el config, se avisa y se quita. No hay opción para quitar una aplicación: se quita editando el JSON a mano. Con `--no-config` y sin fichero, no se guarda nada. `--solo-global` no lee ni escribe el config.
+Se rellena sola: al acabar, el instalador guarda los grupos elegidos (en el menú o con `--groups`) y las aplicaciones que ya tenía el config más las de `--human-markdown` y `--agent-cloud`. Las aplicaciones solo instaladas en la máquina no se añaden, y agent-sandbox (pedido con `--agent-sandbox`) nunca se guarda: si estaba en el config, se avisa y se quita. No hay opción para quitar una aplicación: se quita editando el JSON a mano. Con `--no-config` y sin fichero, no se guarda nada. `--update` no lee ni escribe el config.
 
 ## Estructura del repositorio
 
@@ -241,5 +280,5 @@ git-manager/        → órdenes git-manager.sh, el git de las ramas de issue, y
 - Un grupo nuevo es una carpeta nueva en `skills/`, en `agents/` o en las dos. Si un grupo está en las dos carpetas, el instalador lo pregunta una sola vez e instala sus skills y sus agentes.
 - Un skill es una carpeta con su `SKILL.md`; un agente es un fichero `.md` (el `AGENTS.md` de una carpeta es su documentación, no un agente).
 - Skills y agentes se **enlazan** (enlace simbólico), así que si editas uno en el kit, se ve en todos los proyectos al momento.
-- Si un skill o agente necesita algo instalado en el ordenador, se pone a su lado un `<nombre>.instalar.py` (por ejemplo `skills/global/playwright-cli.instalar.py`). El instalador lo lanza, con el mismo python con el que corre él, cada vez que enlaza ese skill o agente, así que tiene que comprobar si ya está instalado y no hacer nada en ese caso. Si falla, avisa y sigue.
+- Si un skill o agente necesita algo instalado en el ordenador, se pone a su lado un `<nombre>.instalar.py` (por ejemplo `skills/global/playwright-cli.instalar.py`). Con `--check` tiene que salir con 0 si ya está y con otro código si falta, sin instalar nada; sin argumentos, lo instala. El instalador lo trata como un programa más de la lista.
 - Tras añadir o borrar un skill o agente de un grupo, vuelve a lanzar el instalador en los proyectos que lo usan.

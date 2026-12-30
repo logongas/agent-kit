@@ -10,7 +10,7 @@ El skill `skills/global/playwright-cli` no es nuestro: es una copia de Playwrigh
 |---------------------------------|-----------------------------------------------------------------|
 | `skills/global/playwright-cli/` | Paquete npm `@playwright/cli`, carpeta `skills/playwright-cli/` |
 
-El skill necesita el comando `playwright-cli` en el ordenador. Lo instala `skills/global/playwright-cli.instalar.py`, que lanza `agent-kit-install.py` cada vez que enlaza el skill. Si el comando ya existe, el script no hace nada.
+El skill necesita el comando `playwright-cli` en el ordenador. Lo instala `skills/global/playwright-cli.instalar.py`, que lanza `agent-kit-install.py` si el comando falta (lo mira con `--check`).
 
 Si una versión anterior del kit dejó el servidor MCP de Playwright y sus agentes, el instalador los quita (ver `docs/INSTALACION.md`).
 

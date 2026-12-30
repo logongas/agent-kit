@@ -125,10 +125,10 @@ issue, aunque REST lo sirva igual) es consecuencia de esto.
 ## ADR-06 · El instalador enlaza siempre las órdenes de github/, sin opción para pedirlas
 
 **Contexto:** para lanzar las órdenes por su nombre tienen que estar en `~/.local/bin`, y el kit tiene dos formas
-de dejar allí un comando: siempre, como el de agent-progress, o solo si se pide con un `--con-*`, como las
+de dejar allí un comando: siempre, como el de agent-progress, o solo si se pide con una opción, como las
 aplicaciones.
 **Decisión:** cada ejecución del instalador enlaza `github-issue.sh` y `github-kanban.sh`, también con
-`--solo-global` y desde el hook `post-merge`, sin `--con-*` ni entrada en `agents.config.json`, porque se quieren
+`--update` y desde el hook `post-merge`, sin ninguna opción ni entrada en `agents.config.json`, porque se quieren
 tener siempre. Si `gh` no está en el `PATH`, avisa y las enlaza igual. En Windows solo deja los enlaces, para
 Git Bash.
 **Alternativas descartadas:**

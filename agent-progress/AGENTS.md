@@ -10,7 +10,7 @@ puede dejar abierta mientras el agente trabaja.
 ## Cómo se usa
 
 Con el comando `agent-progress.sh` (en PowerShell y cmd, `agent-progress.cmd`, que se lanza escribiendo
-`agent-progress`), que deja `agent-kit-install.sh` (siempre, también con `--solo-global`).
+`agent-progress`), que deja `agent-kit-install.sh` (siempre, también con `--update`).
 Se le pasa el fichero principal de tareas del plan:
 
 ```bash

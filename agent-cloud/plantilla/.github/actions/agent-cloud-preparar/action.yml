@@ -2,15 +2,14 @@
 # "trabajar" (donde programa el agente) y "comprobar" de agent-cloud, y la sacan de la rama por
 # defecto: un cambio aquí no vale hasta que está en ella.
 #
-# Solo instala los runtimes (Java, Node...) y just. Las dependencias del proyecto, los navegadores de
-# Playwright y lo demás los instala la receta setup del justfile, que agent-cloud lanza después.
+# Los programas los pone el instalador de agent-kit, según el agents.config.json de la rama de trabajo
+# ("logongas/agent-kit"): los de la base (Node, pnpm, just...) y los de sus "grupos" (java, angular,
+# nestjs), con la versión de "java". Las dependencias del proyecto, los navegadores de Playwright y lo
+# demás los instala la receta setup del justfile, que agent-cloud lanza después.
 #
-# HAY QUE ADAPTARLA. Viene preparada para un proyecto con un back de Java con Maven en servidor/ y un
-# front de Node; busca los comentarios "ADAPTAR". Lo que no use el proyecto se borra, pero al acabar
-# tienen que quedar just, jq, python3 y node (lo necesita playwright-cli). jq y python3 ya vienen en
-# el runner de Ubuntu.
+# Normalmente no hay que tocarla. Si el proyecto necesita otro runtime, se añade aquí su paso.
 name: Preparar Ubuntu para agent-cloud
-description: Instala los runtimes que necesita el proyecto y just en un runner Ubuntu.
+description: Instala los programas que necesita el proyecto en un runner Ubuntu.
 
 inputs:
   proyecto:
@@ -20,43 +19,15 @@ inputs:
 runs:
   using: composite
   steps:
-    # ADAPTAR: la versión de Java y la carpeta del back (servidor/). Sin Java, se borra el paso.
-    # La caché falla si no encuentra los ficheros de cache-dependency-path.
-    - name: Instalar JDK 25
-      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-      with:
-        distribution: temurin
-        java-version: "25"
-        cache: maven
-        cache-dependency-path: |
-          ${{ inputs.proyecto }}/servidor/pom.xml
-          ${{ inputs.proyecto }}/servidor/.mvn/wrapper/maven-wrapper.properties
+    - name: Instalar los programas
+      shell: bash
+      working-directory: ${{ inputs.proyecto }}
+      run: bash "$GITHUB_WORKSPACE/kit/agent-kit-install.sh" --only-tools
 
-    # ADAPTAR: la versión de Node. Sin front, se queda igual.
-    - name: Instalar Node 24
-      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-      with:
-        node-version: "24"
-
-    - name: Instalar just
-      uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-
-    # ADAPTAR: solo si los tests del front usan Google Chrome (Karma, por ejemplo). Si no, se borra, y
-    # también la línea de "$CHROME_BIN" de "Mostrar las versiones".
-    - name: Comprobar Google Chrome
+    # Para los tests de front que usan Google Chrome (Karma, por ejemplo). El runner ya lo trae.
+    - name: Apuntar dónde está Google Chrome
       shell: bash
       run: |
-        if ! chrome=$(command -v google-chrome); then
-          echo "::error::No está google-chrome, que hace falta para los tests del cliente"
-          exit 1
+        if chrome=$(command -v google-chrome); then
+          echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
         fi
-        echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
-
-    # ADAPTAR: las órdenes, según lo que se haya instalado.
-    - name: Mostrar las versiones
-      shell: bash
-      run: |
-        java -version
-        node --version
-        just --version
-        "$CHROME_BIN" --version

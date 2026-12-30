@@ -118,7 +118,7 @@ El número del issue. Si no lo da, se le pregunta cuál cerrar enseñándole los
 2. Se decide la plataforma y la CLI (`gh` o `glab`) con la URL de `origin` y `agents.config.json`,
    como dice «Plataforma: GitHub o GitLab». Si da error, **se para y se avisa**.
 3. Se comprueba que está `git-manager.sh` (`command -v git-manager.sh`). Si no está, **se para** y se
-   le dice al usuario que lance `agent-kit-install.sh --solo-global`.
+   le dice al usuario que lance `agent-kit-install.sh --update`.
 4. Se leen el título, las etiquetas y el estado del issue, como dice «Formato del commit». Si el
    issue no existe, **se para y se avisa**. Si tiene la etiqueta `agent-cloud`, un agente ha trabajado
    en su rama desde GitHub y puede no haber acabado. Se mira su último comentario de progreso:

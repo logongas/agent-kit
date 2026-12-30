@@ -45,7 +45,7 @@ Solo `unittest`, sin dependencias ni red.
 ## El instalador
 
 Que se enlace no se prueba aquí, sino en `/bin/tests/test_agent_kit_install.py`: `GitManagerTest` (los enlaces con
-`--solo-global`, y un fichero real en su sitio se respeta) y, en `WindowsTest`, que no hay `.cmd`.
+`--update`, y un fichero real en su sitio se respeta) y, en `WindowsTest`, que no hay `.cmd`.
 
 ## Contra GitHub de verdad: `e2e.sh`
 

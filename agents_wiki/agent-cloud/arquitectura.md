@@ -25,13 +25,13 @@ En el kit (cómo se desarrolla, en [`/agent-cloud/README.md`](/agent-cloud/READM
 
 Los workflows compartidos están fuera de `agent-cloud/` porque GitHub obliga a que estén en `.github/workflows/` (ADR-02 de [ADR.md](ADR.md)).
 
-En cada proyecto, tres ficheros, que copia de la plantilla [el instalador](instalacion.md) (`--con-agent-cloud`) y se commitean:
+En cada proyecto, tres ficheros, que copia de la plantilla [el instalador](instalacion.md) (`--agent-cloud`) y se commitean:
 
 | Fichero | Qué es |
 |---|---|
 | `.github/workflows/agent-cloud.yml` | Con la etiqueta `agent-cloud` en un issue, llama al workflow del kit en `master` con los permisos y los dos secretos |
 | `.github/ISSUE_TEMPLATE/agent-cloud.yml` | El formulario, con los campos `Rama` (opcional), `Agente`, `Modelo` y `Prompt` |
-| `.github/actions/agent-cloud-preparar/action.yml` | Instala en Ubuntu los runtimes del proyecto y `just`; las dependencias, las instala después la receta `setup`. Entrada: `proyecto`. Viene para un back de Java en `servidor/` y un front de Node, y hay que adaptarla (comentarios `ADAPTAR`) |
+| `.github/actions/agent-cloud-preparar/action.yml` | Instala en Ubuntu los programas de los `grupos` del `agents.config.json` de la rama de trabajo, con `agent-kit-install.sh --only-tools` de `kit/`; las dependencias, las instala después la receta `setup`. Entrada: `proyecto`. Solo se cambia si el proyecto necesita otro runtime |
 
 En GitHub, el proyecto necesita la etiqueta `agent-cloud`, el secreto del agente que se vaya a usar ([Los secretos](#los-secretos)) y Pages con origen «GitHub Actions». La comprobación usa las recetas de su `justfile`; las que falten se saltan ([La comprobación](#la-comprobación)).
 
@@ -257,7 +257,7 @@ Se impide que alguien sin escritura ponga al agente a trabajar; quienes la tiene
 - **Un agente que cambia `.github/workflows/` hace fallar todo el push.** Sus commits quedan en el artefacto `agent-cloud-bundle`.
 - **La web de Pages enseña la última ejecución publicada**, sea de la rama que sea, también si esa rama ya se ha borrado.
 - **El agente no está aislado del token del progreso.** Comparte máquina y usuario con pasos que llevan `GH_TOKEN` (`issues: write` y `contents: read`). Se acepta porque el token no puede escribir en el repositorio y el prompt es de alguien con escritura.
-- **Las cachés las puede escribir la rama de trabajo.** `trabajar` y `comprobar` ejecutan su código y, como el evento `issues` corre sobre la rama por defecto, las cachés que guardan (la de Maven de la plantilla) quedan en el ámbito de esa rama.
+- **Las cachés las puede escribir la rama de trabajo.** `trabajar` y `comprobar` ejecutan su código y, como el evento `issues` corre sobre la rama por defecto, las cachés que guarde un `agent-cloud-preparar` propio (el de la plantilla no guarda ninguna) quedan en el ámbito de esa rama.
 - **El artefacto `agent-cloud-logs` sigue enlaces simbólicos.** Sube `proyecto/.run/*.log` tal cual: un enlace creado por el código de la rama mete en el artefacto el fichero al que apunta. Solo el artefacto `e2e` se limpia de enlaces.
 - **Del gasto de OpenCode no está probado** un coste distinto de 0 (se ha medido con modelos gratis), los tokens escritos en caché (`cache.write`) ni una ejecución a la que han matado.
 - **Si se cancela la ejecución**, el comentario queda en «cancelado». Lo que ya se había subido se queda en la rama; si el agente estaba trabajando, lo que había hecho se pierde, y tampoco se guarda el gasto.

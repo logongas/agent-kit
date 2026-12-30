@@ -71,7 +71,7 @@ Los tests de lo que el instalador hace con agent-progress están en `/bin/tests/
 del instalador (`python3 -m unittest discover -s bin/tests`, también en `just test-offline-fast`). No prueban la app, solo que queda instalada:
 
 - **`AgentProgressTest`** (Linux):
-  - El enlace `~/.local/bin/agent-progress.sh` se crea siempre, también con `--solo-global` y sin terminal ni
+  - El enlace `~/.local/bin/agent-progress.sh` se crea siempre, también con `--update` y sin terminal ni
     config, y no se crea el `.cmd`. Un enlace a otro sitio se rehace; un fichero real en su sitio se deja y se
     avisa; sin el lanzador en el kit no hace nada.
   - Un `~/.local/bin/agent-progress` que es un enlace al kit, aunque esté roto, se quita; un fichero real o un

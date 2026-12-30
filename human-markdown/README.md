@@ -19,7 +19,7 @@ Cómo funciona por dentro, en la [wiki del kit](../agents_wiki/index.md#human-ma
 
 ## Instalar
 
-Lo instala `agent-kit-install.sh --con-human-markdown`; una vez instalado, se sigue actualizando solo cada
+Lo instala `agent-kit-install.sh --human-markdown`; una vez instalado, se sigue actualizando solo cada
 vez que se lanza el instalador:
 
 - **La orden `human-markdown.sh`**: un enlace en `~/.local/bin` a [`human-markdown.sh`](human-markdown.sh),
@@ -27,7 +27,7 @@ vez que se lanza el instalador:
 - **En Windows**, además, `human-markdown.cmd` en `%USERPROFILE%\.local\bin`, para PowerShell y cmd: llama
   al [`human-markdown.cmd`](human-markdown.cmd) del kit.
 - **El hook `pre-commit`** del kit (ver «Compilar la app»).
-- **Avisos** si falta `node` (20 o posterior) o `herdr`. No los instala.
+- **`node` y `herdr`**, si faltan, los instala antes el propio instalador.
 
 Para actualizar basta con `git pull` en el kit. Un servidor ya arrancado sigue con el back que cargó
 hasta que se para.

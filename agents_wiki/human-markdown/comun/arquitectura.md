@@ -99,14 +99,14 @@ descarga nada (ADR-01 de [comun/ADR.md](ADR.md)).
   `git rebase`: si después de uno `lib/app/` se queda atrás, se lanza `lib/compilar-app` a mano y se
   commitea.
 - **Instalación.** El instalador del kit (`lib/agent-kit-install.py`) solo instala human-markdown si se
-  lanza con `--con-human-markdown`: enlaza en `~/.local/bin` el lanzador
+  lanza con `--human-markdown`: enlaza en `~/.local/bin` el lanzador
   [`human-markdown.sh`](/human-markdown/human-markdown.sh), pone el hook `pre-commit` en el kit y
   avisa si falta `node` 20 o `herdr`. Una vez instalado (su lanzador en `~/.local/bin` apunta al kit)
-  se sigue actualizando solo cada vez que se lanza el instalador, también con `--solo-global` y desde
-  el hook `post-merge` tras un `git pull`, sin repetir `--con-human-markdown`. Un proyecto que usa
+  se sigue actualizando solo cada vez que se lanza el instalador, también con `--update` y desde
+  el hook `post-merge` tras un `git pull`, sin repetir `--human-markdown`. Un proyecto que usa
   human-markdown lo lleva en `"logongas/agent-kit".aplicaciones` de su `agents.config.json`:
-  `--con-human-markdown` lo añade ahí al lanzar el instalador en el proyecto, y al clonar el proyecto
-  en otra máquina el instalador lo vuelve a instalar solo, sin `--con-human-markdown`. Para quitarlo
+  `--human-markdown` lo añade ahí al lanzar el instalador en el proyecto, y al clonar el proyecto
+  en otra máquina el instalador lo vuelve a instalar solo, sin `--human-markdown`. Para quitarlo
   del proyecto se edita el JSON a mano. Para actualizar basta `git pull`. Un servidor ya arrancado
   sigue con el back que cargó hasta su `stop`.
 - **Instalaciones con el nombre o la ruta antiguos.** Se arreglan solas al lanzar el instalador. El

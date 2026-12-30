@@ -22,7 +22,7 @@ Cómo se usa (instalación, secretos, planes, qué significa cada rojo y límite
 | `tests/` | Tests de los scripts y de la orden |
 
 Los workflows compartidos están fuera de esta carpeta porque GitHub lo obliga. La instalación
-(`--con-agent-cloud`) está en `lib/agent-kit-install.py`, con sus tests en `bin/tests/`.
+(`--agent-cloud`) está en `lib/agent-kit-install.py`, con sus tests en `bin/tests/`.
 
 ## La orden
 
@@ -41,10 +41,10 @@ La petición va al final del texto del issue, entre dos marcas, con los campos d
 
 ## Ponerlo en un proyecto
 
-Lo hace `agent-kit-install.sh --con-agent-cloud` (el paso 1 y la etiqueta del 5). A mano:
+Lo hace `agent-kit-install.sh --agent-cloud` (el paso 1 y la etiqueta del 5). A mano:
 
 1. Copiar el contenido de `plantilla/` a la raíz del proyecto, sin pisar lo que ya haya.
-2. Adaptar `.github/actions/agent-cloud-preparar/action.yml` (comentarios `ADAPTAR`).
+2. Poner en `agents.config.json` los `grupos` del proyecto y su versión de `java`: `agent-cloud-preparar` instala esos programas. Si necesita otro runtime, añadir su paso en `.github/actions/agent-cloud-preparar/action.yml`.
 3. Tener en el `justfile` las recetas `setup`, `build`, `test-offline-fast`, `test-offline-slow`, `start`, `info`,
    `test-online-slow` y `stop`. Las que no estén implementadas se saltan.
 4. Commitear los ficheros en la rama por defecto.

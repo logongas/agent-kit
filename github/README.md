@@ -33,7 +33,7 @@ salen con el código 5.
 ## Instalación
 
 No hay que hacer nada aparte: `agent-kit-install.sh` enlaza siempre las dos órdenes en `~/.local/bin`,
-también con `--solo-global` y desde el hook `post-merge` del kit, sin ninguna opción ni entrada en
+también con `--update` y desde el hook `post-merge` del kit, sin ninguna opción ni entrada en
 `agents.config.json`. Si `gh` no está en el `PATH`, avisa y las enlaza igual. Un fichero con ese nombre
 en `~/.local/bin` que no sea un enlace se deja como está y se avisa. En Windows no tienen `.cmd`: son de
 bash y se usan desde Git Bash, donde quedan los enlaces.

@@ -7,31 +7,22 @@
 #   - agents/<grupo>/<agente>.md        → se enlaza el fichero en .claude/agents
 #     (AGENTS.md no es un agente: es la documentación de la carpeta)
 #   - <grupo>/<nombre>.instalar.py (opcional) → lo que hay que instalar en el
-#     ordenador para que funcione el skill o agente <nombre> (ver requisitos())
+#     ordenador para que funcione el skill o agente <nombre> (ver programas_de_skills())
 # Un grupo puede estar solo en una de las dos carpetas; si está en las dos,
 # se pregunta una sola vez y se instalan sus skills y sus agentes.
 #
-# 1. Siempre: enlaza el grupo global en ~/.claude/skills y ~/.claude/agents
-#    (y quita los enlaces del kit que ya no existen).
-# 2. En la carpeta desde la que se lanza (si no es $HOME, donde avisa de que
-#    solo instala los globales; el propio kit sí vale como proyecto): pregunta si instala
-#    los de proyecto y, si sí, qué grupos (java, angular…) enlazar en
-#    ./.claude/skills y ./.claude/agents.
-# 3. Si el proyecto no tiene agents.config.json (configuración que leen los skills),
-#    pregunta sus valores y lo crea.
-# 4. Si hay agents.config.json, crea las carpetas de la wiki (con un index.md
-#    inicial) y de los planes que digan si no existen.
-# Siempre, también con --solo-global y sin pedirlo, deja además los comandos agent-progress.sh
-# (ver instalar_agent_progress()), github-issue.sh y github-kanban.sh (ver instalar_github()) y
-# git-manager.sh y git-clone.sh (ver instalar_git_manager()), y just, que usa el skill k-just (ver instalar_just()).
-# Además, solo si se piden con --con-human-markdown / --con-agent-sandbox, si las lleva el
-# proyecto en "logongas/agent-kit".aplicaciones de su agents.config.json, o si ya están
-# instaladas (su lanzador de ~/.local/bin apunta al kit): deja human-markdown, cuya app
-# compilada está en el kit (ver instalar_human_markdown()); y enlaza agent-sandbox.sh, que
-# solo es de Linux x86-64 y nunca se guarda en el config porque es de la máquina (ver
-# instalar_agent_sandbox()). Lo mismo con --con-agent-cloud (o el config): enlaza agent-cloud.sh
-# y, en el proyecto, copia los ficheros de agent-cloud/plantilla/ que falten y crea la etiqueta
-# (ver instalar_agent_cloud() e instalar_agent_cloud_en_proyecto()).
+# Tres formas de lanzarlo (ver leer_argumentos()):
+#   - Sin opciones y con terminal pregunta todo (decidir()), enseña la lista y pide confirmación; con
+#     --human-markdown, --agent-sandbox, --agent-cloud, --all o --groups no pregunta: instala la base y lo
+#     pedido. Sin opciones ni terminal instala lo que dice agents.config.json. La base son los programas
+#     (programas_necesarios()), los skills y agentes globales, en ~/.claude, y los comandos del kit, en
+#     ~/.local/bin (instalar_globales()). En el proyecto enlaza los grupos en ./.claude, crea
+#     agents.config.json y las carpetas de la wiki y de los planes.
+#   - --only-tools: solo los programas. Es lo que usan el Dockerfile de agent-sandbox y agent-cloud.
+#   - --update: solo lo del kit en la máquina, sin programas ni proyecto. Es lo que lanza el hook post-merge.
+#
+# Las aplicaciones que ya están instaladas (su lanzador de ~/.local/bin apunta al kit) se ponen al día siempre.
+# human-markdown y agent-cloud se guardan en agents.config.json; agent-sandbox no, porque es de la máquina.
 # También siempre limpia lo que dejó la Software Factory, que ya no existe (ver
 # limpiar_software_factory()).
 #
@@ -56,6 +47,7 @@ if sys.version_info < (3, 8):
 
 import argparse
 import codecs
+import hashlib
 import json
 import ntpath
 import os
@@ -63,8 +55,10 @@ import platform
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1]  # <kit>/lib/agent-kit-install.py
@@ -79,8 +73,11 @@ ETIQUETA_AGENT_CLOUD = "agent-cloud"  # la etiqueta de GitHub que lanza su workf
 LANZADOR_HUMAN_MARKDOWN = "human-markdown.sh"  # nombre de su comando en ~/.local/bin
 LANZADORES_ANTIGUOS_HUMAN_MARKDOWN = ("human-markdown",)  # los nombres que tuvo antes
 
-HOOK_POST_MERGE = '#!/bin/sh\nexec "%s/agent-kit-install.sh" --solo-global\n'
-RUTA_ANTIGUA_POST_MERGE = "/bin/agent-kit-install.sh"  # donde estaba el lanzador antes
+HOOK_POST_MERGE = '#!/bin/sh\nexec "%s/agent-kit-install.sh" --update\n'
+HOOKS_POST_MERGE_ANTIGUOS = (  # los que puso el kit antes: se cambian por el de ahora
+    '#!/bin/sh\nexec "%s/agent-kit-install.sh" --solo-global\n',
+    '#!/bin/sh\nexec "%s/bin/agent-kit-install.sh" --solo-global\n',
+)
 RUTA_PRE_COMMIT = "human-markdown/lib/pre-commit"  # el script que llama el hook pre-commit
 RUTA_ANTIGUA_PRE_COMMIT = "human-markdown/bin/pre-commit"  # donde estaba antes
 HOOK_PRE_COMMIT = (
@@ -89,8 +86,7 @@ HOOK_PRE_COMMIT = (
     '[ ! -x "$script" ] || exec "$script"\n'
 ) % RUTA_PRE_COMMIT
 
-# Ficheros .instalar.py ya lanzados en esta ejecución (por su ruta real)
-REQUISITOS_LANZADOS = set()
+RE_JAVA = re.compile(r"[1-9]\d?\Z")  # la versión de Java de agents.config.json
 
 
 class Cancelado(Exception):
@@ -339,33 +335,6 @@ def limpiar(carpeta, queridos, base):
             info("  - %s" % l.name)
 
 
-def requisitos(e):
-    """Si el skill o agente e necesita algo instalado en el ordenador, lo dice un
-    script al lado con su nombre y .instalar.py (skills/global/playwright-cli.instalar.py,
-    agents/<grupo>/<agente>.instalar.py). Se lanza cada vez: tiene que comprobar
-    si ya está y no hacer nada en ese caso. Si falla, se avisa y se sigue.
-    Varios pueden compartir el mismo script con enlaces a él: se lanza una sola vez."""
-    s = str(e)
-    base = s[:-3] if s.endswith(".md") else s
-    req = Path(base + ".instalar.py")
-    if not req.is_file():
-        return
-    r = real(req)
-    if norm(req) in REQUISITOS_LANZADOS:
-        return
-    REQUISITOS_LANZADOS.add(norm(req))
-    try:
-        codigo = subprocess.call([sys.executable, r])
-    except OSError:
-        codigo = 1
-    if codigo != 0:
-        try:
-            rel = req.relative_to(KIT).as_posix()
-        except ValueError:
-            rel = str(req)
-        aviso("Falló %s: %s puede no funcionar hasta que lo instales a mano" % (rel, os.path.basename(base)))
-
-
 def instalar(tipo, dest_dir, grupos):
     """Deja en dest_dir los enlaces a los elementos del tipo de los grupos y quita
     los demás enlaces del kit de ese tipo."""
@@ -385,8 +354,536 @@ def instalar(tipo, dest_dir, grupos):
                 continue
             queridos.add(norm(e))
             nombres.add(n)
-            requisitos(e)
     limpiar(dest_dir, queridos, KIT / tipo)
+
+
+# ---------- programas ----------
+#
+# Los programas que necesita el kit. Los que se pueden bajar van en ~/.local/share/agent-kit, enlazados en
+# ~/.local/bin y comprobando su suma: no piden sudo y valen igual en el ordenador de la persona, en la VM
+# de agent-sandbox y en un runner de GitHub. Con sudo solo van git, python3-venv, docker y sbx.
+# Nunca se cambia uno que ya está y vale.
+
+NODE_MINIMO = 22
+JAVA_DEFECTO = "25"
+VERSION_JUST = "1.59.0"
+VERSION_MAVEN = "3.9.16"
+URL_JUST = "https://github.com/casey/just/releases/download/%s/" % VERSION_JUST
+URL_MAVEN = "https://repo1.maven.org/maven2/org/apache/maven/apache-maven/%s/apache-maven-%s-bin.tar.gz" % (
+    VERSION_MAVEN,
+    VERSION_MAVEN,
+)
+EJECUTABLES_JDK = ("java", "javac", "jar", "javadoc", "keytool", "jcmd", "jshell")
+MARCA_JAVA_INI = "# >>> agent-kit java (lo gestiona agent-kit-install.sh, no editar) >>>"
+MARCA_JAVA_FIN = "# <<< agent-kit java <<<"
+
+# Lo pedido que no se ha podido instalar en esta ejecución: con algo aquí se sale con error
+FALLOS = []
+
+# El PATH con el que se lanzó el instalador, antes de ponerle delante ~/.local/bin
+PATH_ORIGINAL = {"valor": ""}
+
+
+class ErrorInstalacion(Exception):
+    """No se ha podido instalar un programa; el texto dice por qué."""
+
+
+class Programa:
+    """Un programa: su nombre, cómo se instala (para la lista que ve la persona), una función que dice si
+    ya está y otra que lo instala, que lanza ErrorInstalacion si no puede."""
+
+    def __init__(self, nombre, detalle, esta, instalar):
+        self.nombre = nombre
+        self.detalle = detalle
+        self.esta = esta
+        self.instalar = instalar
+
+
+def fallo(nombre, texto):
+    aviso(texto)
+    FALLOS.append(nombre)
+
+
+def bin_local():
+    return home() / ".local" / "bin"
+
+
+def carpeta_programas():
+    return datos_usuario() / "agent-kit"
+
+
+def preparar_path():
+    """Pone ~/.local/bin delante en el PATH de este proceso, para ver lo que se va instalando."""
+    PATH_ORIGINAL["valor"] = os.environ.get("PATH", "")
+    os.environ["PATH"] = str(bin_local()) + os.pathsep + PATH_ORIGINAL["valor"]
+
+
+def version_mayor(cmd):
+    """El primer número de lo que escribe la orden (24 en «v24.1.0»), o 0 si falla."""
+    codigo, salida = ejecutar(cmd)
+    m = re.search(r"\d+", salida or "") if codigo == 0 else None
+    return int(m.group(0)) if m else 0
+
+
+def hay(*nombres):
+    return lambda: all(shutil.which(n) for n in nombres)
+
+
+# Bajar y descomprimir
+
+
+def abrir(url):
+    # La API de Temurin responde 403 al User-Agent que pone Python
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "installer/1.0"}), timeout=120)
+
+
+def bajar(url, destino):
+    with abrir(url) as r, open(str(destino), "wb") as f:
+        shutil.copyfileobj(r, f)
+
+
+def bajar_texto(url):
+    with abrir(url) as r:
+        return r.read().decode("utf-8")
+
+
+def ultima_version(url):
+    """La versión (sin la v) de la última release: la dice la URL a la que redirige."""
+    with abrir(url) as r:
+        version = r.geturl().rstrip("/").rsplit("/", 1)[-1].lstrip("v")
+    if not re.match(r"\d+(\.\d+)+$", version):
+        raise ErrorInstalacion("no se sabe cuál es la última versión (%s)" % url)
+    return version
+
+
+def suma_de(sumas, fichero):
+    """La suma del fichero en un texto con líneas «suma  fichero»."""
+    for linea in sumas.splitlines():
+        partes = linea.split()
+        if len(partes) == 2 and partes[1].lstrip("*") == fichero:
+            return partes[0]
+    raise ErrorInstalacion("no está la suma de %s" % fichero)
+
+
+def comprobar_suma(ruta, suma):
+    h = hashlib.sha512() if len(suma) == 128 else hashlib.sha256()
+    with open(str(ruta), "rb") as f:
+        for trozo in iter(lambda: f.read(1 << 20), b""):
+            h.update(trozo)
+    if h.hexdigest() != suma.lower():
+        raise ErrorInstalacion("la suma de lo bajado no coincide: no se instala")
+
+
+def arquitectura(x86, arm):
+    """El nombre de la arquitectura de esta máquina en una descarga de Linux."""
+    if platform.system() != "Linux":
+        raise ErrorInstalacion("en este sistema no se instala solo: instálalo a mano")
+    nombre = {"x86_64": x86, "amd64": x86, "aarch64": arm, "arm64": arm}.get(platform.machine().lower())
+    if not nombre:
+        raise ErrorInstalacion("no hay descarga para %s: instálalo a mano" % platform.machine())
+    return nombre
+
+
+def instalar_paquete(nombre, url, suma, ejecutables):
+    """Baja el .tar.gz, comprueba su suma, lo deja en ~/.local/share/agent-kit/<nombre> y enlaza sus
+    ejecutables en ~/.local/bin. Devuelve su carpeta. Si ya se había bajado, solo enlaza."""
+    destino = carpeta_programas() / nombre
+    if not destino.is_dir():
+        carpeta_programas().mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=str(carpeta_programas())) as tmp:
+            fichero = Path(tmp) / "paquete.tar.gz"
+            bajar(url, fichero)
+            comprobar_suma(fichero, suma)
+            contenido = Path(tmp) / "contenido"
+            contenido.mkdir()
+            with tarfile.open(str(fichero)) as t:
+                # El filtro no está en todos los Python 3.8 y posteriores
+                t.extractall(str(contenido), **({"filter": "tar"} if hasattr(tarfile, "tar_filter") else {}))
+            entradas = list(contenido.iterdir())
+            # Casi todos traen una sola carpeta con todo dentro; just trae los ficheros sueltos
+            raiz = entradas[0] if len(entradas) == 1 and entradas[0].is_dir() else contenido
+            os.replace(str(raiz), str(destino))
+    bin_local().mkdir(parents=True, exist_ok=True)
+    for ejecutable in ejecutables:
+        origen = destino / ejecutable
+        if not origen.is_file():
+            continue
+        enlace = bin_local() / origen.name
+        if os.path.lexists(str(enlace)) and not enlace.is_symlink():
+            raise ErrorInstalacion("%s existe y no es un enlace: bórralo y vuelve a lanzar esto" % enlace)
+        forzar_enlace(origen, enlace)
+    propio = bin_local() / Path(ejecutables[0]).name
+    otro = shutil.which(propio.name, path=PATH_ORIGINAL["valor"])
+    if otro and norm(otro) != norm(propio):
+        aviso("  en tu PATH, %s va antes que %s: en una terminal puedes seguir usando el antiguo" % (otro, propio))
+    return destino
+
+
+# Los demás gestores
+
+
+def con_sudo(cmd):
+    """La orden como root: tal cual si ya lo es; si no, con sudo (sin terminal, sudo -n: no puede
+    pedir la contraseña, así que falla si la necesita)."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        return cmd
+    return ["sudo"] + ([] if interactivo() else ["-n"]) + cmd
+
+
+def instalar_con_apt(paquete):
+    if not shutil.which("apt-get"):
+        raise ErrorInstalacion("no hay apt-get: instala %s a mano" % paquete)
+    for cmd in (["apt-get", "update"], ["apt-get", "install", "-y", "--no-install-recommends", paquete]):
+        codigo, _ = ejecutar(con_sudo(cmd))
+    if codigo != 0:  # solo cuenta el install: el update falla por cualquier repositorio ajeno roto
+        raise ErrorInstalacion("falló «sudo apt-get install %s»" % paquete)
+
+
+def instalar_con_winget(paquete):
+    if not shutil.which("winget"):
+        raise ErrorInstalacion("no hay winget: instala %s a mano" % paquete)
+    cmd = ["winget", "install", "--id", paquete, "-e", "--silent"]
+    codigo, _ = ejecutar(cmd + ["--accept-package-agreements", "--accept-source-agreements"])
+    if codigo != 0:
+        raise ErrorInstalacion("falló «winget install --id %s»" % paquete)
+    refrescar_path_windows()
+
+
+def refrescar_path_windows():
+    """Añade al PATH de este proceso lo que winget acaba de poner en el del registro."""
+    import winreg
+
+    for raiz, clave in (
+        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+        (winreg.HKEY_CURRENT_USER, "Environment"),
+    ):
+        try:
+            with winreg.OpenKey(raiz, clave, 0, winreg.KEY_READ) as k:
+                valor = winreg.QueryValueEx(k, "Path")[0]
+        except OSError:
+            continue
+        os.environ["PATH"] += os.pathsep + os.path.expandvars(valor)
+
+
+def instalar_con_npm(paquete):
+    npm = shutil.which("npm")
+    if not npm:
+        raise ErrorInstalacion("no hay npm: hace falta node")
+    preparar_npm(npm)
+    codigo, _ = ejecutar([npm, "install", "-g", paquete])
+    if codigo != 0:
+        raise ErrorInstalacion("falló «npm install -g %s»" % paquete)
+
+
+def preparar_npm(npm):
+    """Si no se puede escribir en la carpeta global de npm (el node de apt) o es la del node del kit (que no
+    está en el PATH), lo global va en ~/.local. Vale también para los .instalar.py, que heredan la variable."""
+    if es_windows() or os.environ.get("NPM_CONFIG_PREFIX"):
+        return
+    codigo, salida = ejecutar([npm, "prefix", "-g"])
+    prefijo = (salida or "").strip()
+    if codigo == 0 and prefijo and not bajo(prefijo, carpeta_programas()):
+        modulos = os.path.join(prefijo, "lib", "node_modules")
+        if os.access(modulos if os.path.isdir(modulos) else prefijo, os.W_OK):
+            return
+    os.environ["NPM_CONFIG_PREFIX"] = str(home() / ".local")
+
+
+# Cada programa
+
+
+def instalar_gh():
+    if es_windows():
+        return instalar_con_winget("GitHub.cli")
+    arq = arquitectura("amd64", "arm64")
+    v = ultima_version("https://github.com/cli/cli/releases/latest")
+    base = "https://github.com/cli/cli/releases/download/v%s/" % v
+    fichero = "gh_%s_linux_%s.tar.gz" % (v, arq)
+    suma = suma_de(bajar_texto(base + "gh_%s_checksums.txt" % v), fichero)
+    instalar_paquete("gh-" + v, base + fichero, suma, ["bin/gh"])
+
+
+def instalar_glab():
+    if es_windows():
+        return instalar_con_winget("GLab.GLab")
+    arq = arquitectura("amd64", "arm64")
+    v = ultima_version("https://gitlab.com/gitlab-org/cli/-/releases/permalink/latest")
+    base = "https://gitlab.com/gitlab-org/cli/-/releases/v%s/downloads/" % v
+    fichero = "glab_%s_linux_%s.tar.gz" % (v, arq)
+    instalar_paquete("glab-" + v, base + fichero, suma_de(bajar_texto(base + "checksums.txt"), fichero), ["bin/glab"])
+
+
+def node_vale():
+    return bool(shutil.which("node") and shutil.which("npm")) and version_mayor(["node", "--version"]) >= NODE_MINIMO
+
+
+def instalar_node():
+    if es_windows():
+        return instalar_con_winget("OpenJS.NodeJS.LTS")
+    arq = arquitectura("x64", "arm64")
+    v = next(x["version"] for x in json.loads(bajar_texto("https://nodejs.org/dist/index.json")) if x["lts"])
+    base = "https://nodejs.org/dist/%s/" % v
+    fichero = "node-%s-linux-%s.tar.gz" % (v, arq)
+    suma = suma_de(bajar_texto(base + "SHASUMS256.txt"), fichero)
+    instalar_paquete("node-" + v, base + fichero, suma, ["bin/node", "bin/npm", "bin/npx"])
+
+
+def just_vale():
+    """¿Hay un just que responde a --version? (cualquier versión: no se actualiza)."""
+    just = shutil.which("just")
+    return bool(just) and ejecutar([just, "--version"])[0] == 0
+
+
+def instalar_just():
+    if es_windows():
+        return instalar_just_windows()
+    fichero = "just-%s-%s-unknown-linux-musl.tar.gz" % (VERSION_JUST, arquitectura("x86_64", "aarch64"))
+    suma = suma_de(bajar_texto(URL_JUST + "SHA256SUMS"), fichero)
+    instalar_paquete("just-" + VERSION_JUST, URL_JUST + fichero, suma, ["just"])
+
+
+def instalar_just_windows():
+    """Deja en %USERPROFILE%\\.local\\bin el just.exe de la release de GitHub (solo x86-64)."""
+    if platform.machine().lower() not in ("amd64", "x86_64"):
+        raise ErrorInstalacion("en Windows solo se instala en x86-64: instálalo a mano")
+    fichero = "just-%s-x86_64-pc-windows-msvc.zip" % VERSION_JUST
+    suma = suma_de(bajar_texto(URL_JUST + "SHA256SUMS"), fichero)
+    bin_local().mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        zip_path = Path(tmp) / "just.zip"
+        bajar(URL_JUST + fichero, zip_path)
+        comprobar_suma(zip_path, suma)
+        with zipfile.ZipFile(str(zip_path)) as z:
+            (bin_local() / "just.exe").write_bytes(z.read("just.exe"))
+
+
+def version_jdk():
+    """La versión del JDK que usaría Maven: el de JAVA_HOME y, si no, el del PATH. 0 si no hay."""
+    casa = os.environ.get("JAVA_HOME")
+    javac = shutil.which("javac", path=os.path.join(casa, "bin")) if casa else shutil.which("javac")
+    return version_mayor([javac, "-version"]) if javac else 0
+
+
+def instalar_jdk(version):
+    if es_windows():
+        return instalar_con_winget("EclipseAdoptium.Temurin.%s.JDK" % version)
+    datos = json.loads(
+        bajar_texto(
+            "https://api.adoptium.net/v3/assets/latest/%s/hotspot?os=linux&architecture=%s&image_type=jdk&vendor=eclipse"
+            % (version, arquitectura("x64", "aarch64"))
+        )
+    )
+    if not datos:
+        raise ErrorInstalacion("Temurin no tiene el JDK %s" % version)
+    paquete = datos[0]["binary"]["package"]
+    nombre = re.sub(r"[^\w.+-]", "", datos[0]["release_name"])  # jdk-25.0.5+2
+    destino = instalar_paquete(nombre, paquete["link"], paquete["checksum"], ["bin/" + e for e in EJECUTABLES_JDK])
+    # JAVA_HOME es un enlace fijo, para que valga también cuando cambie la versión
+    casa = carpeta_programas() / "jdk"
+    forzar_enlace(destino, casa)
+    anterior = os.environ.get("JAVA_HOME")
+    os.environ["JAVA_HOME"] = str(casa)
+    if os.environ.get("GITHUB_ENV"):
+        escribir_texto(os.environ["GITHUB_ENV"], "JAVA_HOME=%s\n" % casa, "a")
+    elif anterior and anterior != str(casa):
+        aviso("  JAVA_HOME es %s: cámbialo por %s para que Maven use el JDK %s" % (anterior, casa, version))
+    else:
+        anadir_a_la_terminal('export JAVA_HOME="%s"' % casa, MARCA_JAVA_INI, MARCA_JAVA_FIN)
+
+
+def instalar_maven():
+    if es_windows():
+        raise ErrorInstalacion("en Windows instálalo a mano: https://maven.apache.org/install.html")
+    instalar_paquete("maven-" + VERSION_MAVEN, URL_MAVEN, bajar_texto(URL_MAVEN + ".sha512").split()[0], ["bin/mvn"])
+
+
+def lanzar_script(url, orden, texto):
+    """Baja un instalador oficial de sh y lo lanza, con su salida a la vista."""
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "instalar.sh"
+        bajar(url, script)
+        if subprocess.call(orden + ["sh", str(script)]) != 0:
+            raise ErrorInstalacion("falló su instalador: lánzalo a mano con «%s»" % texto)
+
+
+def instalar_herdr():
+    if es_windows():
+        raise ErrorInstalacion("en Windows instálalo a mano: https://herdr.dev")
+    lanzar_script("https://herdr.dev/install.sh", [], "curl -fsSL https://herdr.dev/install.sh | sh")
+
+
+def instalar_docker():
+    lanzar_script(
+        "https://get.docker.com", con_sudo(["env", "SBX=1"]), "curl -fsSL https://get.docker.com | sudo SBX=1 sh"
+    )
+
+
+def tiene_permiso(ruta, grupo):
+    """¿Puede usar la persona ese dispositivo o socket, ahora o al volver a iniciar sesión (ya está en el grupo)?"""
+    if os.access(ruta, os.R_OK | os.W_OK):
+        return True
+    import getpass
+    import grp
+
+    try:
+        return getpass.getuser() in grp.getgrnam(grupo).gr_mem
+    except KeyError:
+        return False
+
+
+PERMISOS_SANDBOX = (("/dev/kvm", "kvm"), ("/var/run/docker.sock", "docker"))
+
+
+def permisos_sandbox_puestos():
+    return all(tiene_permiso(ruta, grupo) for ruta, grupo in PERMISOS_SANDBOX)
+
+
+def poner_permisos_sandbox():
+    import getpass
+
+    if not os.path.exists("/dev/kvm"):
+        raise ErrorInstalacion("no hay /dev/kvm: activa la virtualización en la BIOS (o en la máquina virtual)")
+    for ruta, grupo in PERMISOS_SANDBOX:
+        if not tiene_permiso(ruta, grupo):
+            codigo, _ = ejecutar(con_sudo(["usermod", "-aG", grupo, getpass.getuser()]))
+            if codigo != 0:
+                raise ErrorInstalacion("falló «sudo usermod -aG %s $USER»" % grupo)
+
+
+# La lista
+
+
+def programas_de_skills(grupos):
+    """Lo que dicen los <nombre>.instalar.py que hay junto a los skills y agentes de los grupos
+    (skills/global/playwright-cli.instalar.py). Con --check el script solo dice, con su código de salida, si ya
+    está; sin nada, lo instala. Varios pueden compartir el mismo script con enlaces a él: cuenta una vez."""
+    r = []
+    vistos = set()
+    for g in grupos:
+        for e in [x for t in TIPOS for x in elementos(t, g)]:
+            nombre = e.name[:-3] if e.name.endswith(".md") else e.name
+            script = e.parent / (nombre + ".instalar.py")
+            if not script.is_file() or norm(script) in vistos:
+                continue
+            vistos.add(norm(script))
+            r.append(programa_de_script(nombre, script))
+    return r
+
+
+def programa_de_script(nombre, script):
+    def esta():
+        return ejecutar([sys.executable, real(script), "--check"])[0] == 0
+
+    def instalar():
+        npm = shutil.which("npm")
+        if npm:
+            preparar_npm(npm)
+        if subprocess.call([sys.executable, real(script)]) != 0:
+            raise ErrorInstalacion("falló %s" % script.relative_to(KIT).as_posix())
+
+    return Programa(nombre, "lo usa el kit", esta, instalar)
+
+
+def programas_necesarios(grupos=(), java=None, aplicaciones=(), gitlab=False, solo_programas=False):
+    """Los programas de la base, los de los grupos y los de las aplicaciones, en el orden en que se instalan.
+    java es la versión que pide el proyecto; None: vale cualquier JDK que haya."""
+    local = "en ~/.local" if not es_windows() else "con winget"
+    apt = "con apt, pide sudo"
+    r = [Programa("git", apt, hay("git"), lambda: instalar_con_apt("git"))]
+    if not solo_programas and platform.system() == "Linux" and not venv_con_rich(ruta_venv_agent_progress()):
+        # Debian y Ubuntu lo traen aparte; hace falta para el entorno de agent-progress
+        def hay_venv():
+            return ejecutar([sys.executable, "-c", "import ensurepip"])[0] == 0
+
+        r.append(Programa("python3-venv", apt, hay_venv, lambda: instalar_con_apt("python3-venv")))
+    if gitlab:
+        r.append(Programa("glab", local, hay("glab"), instalar_glab))
+    else:
+        r.append(Programa("gh", local, hay("gh"), instalar_gh))
+    r.append(Programa("node LTS", local, node_vale, instalar_node))
+    r.append(Programa("pnpm", "con npm", hay("pnpm"), lambda: instalar_con_npm("pnpm")))
+    r.append(Programa("just", "en ~/.local", just_vale, instalar_just))
+    r += programas_de_skills(["global"] + list(grupos))
+    if "java" in grupos:
+        minimo = int(java or 1)
+        version = java or JAVA_DEFECTO
+        r.append(Programa("JDK " + version, local, lambda: version_jdk() >= minimo, lambda: instalar_jdk(version)))
+        r.append(Programa("Maven", "en ~/.local", hay("mvn"), instalar_maven))
+    if "angular" in grupos:
+        r.append(Programa("Angular CLI", "con npm", hay("ng"), lambda: instalar_con_npm("@angular/cli")))
+    if "nestjs" in grupos:
+        r.append(Programa("NestJS CLI", "con npm", hay("nest"), lambda: instalar_con_npm("@nestjs/cli")))
+    if "human-markdown" in aplicaciones:
+        r.append(Programa("herdr", "por human-markdown", hay("herdr"), instalar_herdr))
+    if "agent-sandbox" in aplicaciones:
+        r.append(Programa("docker y sbx", "por agent-sandbox, pide sudo", hay("docker", "sbx"), instalar_docker))
+        r.append(
+            Programa(
+                "permisos de KVM y docker",
+                "por agent-sandbox, pide sudo",
+                permisos_sandbox_puestos,
+                poner_permisos_sandbox,
+            )
+        )
+    return r
+
+
+def ensenar_programas(programas):
+    """Dice qué programas están ya y cuáles se van a instalar, y devuelve estos."""
+    faltan = [p for p in programas if not p.esta()]
+    ya = [p.nombre for p in programas if p not in faltan]
+    info()
+    info("Programas:")
+    if ya:
+        info("  ✓ ya están: %s" % ", ".join(ya))
+    for p in faltan:
+        info("  + %s (%s)" % (p.nombre, p.detalle))
+    return faltan
+
+
+def instalar_programas(faltan):
+    for p in faltan:
+        info("Instalando %s…" % p.nombre)
+        try:
+            p.instalar()
+            if not p.esta():
+                raise ErrorInstalacion("se ha instalado pero no responde: abre una terminal nueva y vuelve a lanzar esto")
+        except (ErrorInstalacion, OSError, ValueError, KeyError, StopIteration, tarfile.TarError, zipfile.BadZipFile) as e:
+            fallo(p.nombre, "  %s: %s" % (p.nombre, e))
+            continue
+        info("  + %s" % p.nombre)
+
+
+def anadir_a_la_terminal(linea, inicio, fin):
+    """Añade la línea, entre marcas, a los ~/.bashrc y ~/.zshrc que existan. Devuelve los que ha cambiado."""
+    cambiados = []
+    for rc in (home() / ".bashrc", home() / ".zshrc"):
+        if not rc.is_file() or inicio in rc.read_text(encoding="utf-8", errors="replace").splitlines():
+            continue
+        escribir_texto(rc, "\n%s\n%s\n%s\n" % (inicio, linea, fin), "a")
+        cambiados.append(rc)
+    return cambiados
+
+
+def asegurar_path():
+    """Que ~/.local/bin quede en el PATH: en GitHub Actions, el de los pasos siguientes; en Windows, el del
+    usuario; y si no, el de las terminales nuevas."""
+    if os.environ.get("GITHUB_PATH"):
+        escribir_texto(os.environ["GITHUB_PATH"], "%s\n" % bin_local(), "a")
+    elif es_windows():
+        anadir_al_path_windows(bin_local())
+    elif str(bin_local()) not in PATH_ORIGINAL["valor"].split(os.pathsep):
+        for rc in anadir_a_la_terminal('export PATH="$HOME/.local/bin:$PATH"', MARCA_INI, MARCA_FIN):
+            info("  + %s añadido al PATH en %s (abre una terminal nueva)" % (bin_local(), rc))
+
+
+def resumen_final():
+    """El código de salida: 1, diciendo qué falta, si algo de lo pedido no se ha podido instalar."""
+    if not FALLOS:
+        return 0
+    info()
+    aviso("No se ha podido instalar: %s. Mira los avisos de arriba y vuelve a lanzar esto." % ", ".join(FALLOS))
+    return 1
 
 
 # ---------- servidor MCP antiguo ----------
@@ -586,8 +1083,7 @@ def python_310_disponible():
 
 def instalar_agent_sandbox():
     """Deja instalado agent-sandbox: su lanzador (agent-sandbox/agent-sandbox.sh del kit)
-    enlazado en ~/.local/bin, y avisa de lo que falte en el ordenador y de que hay que lanzar
-    «agent-sandbox.sh setup». No hay nada que bajar."""
+    enlazado en ~/.local/bin, y avisa de lo que falte en el ordenador."""
     lanzador = KIT / "agent-sandbox" / LANZADOR_AGENT_SANDBOX
     if not agent_sandbox_admitida():
         aviso(aviso_agent_sandbox_no_admitida())
@@ -605,7 +1101,28 @@ def instalar_agent_sandbox():
         aviso("  falta sbx: curl -fsSL https://get.docker.com | sudo SBX=1 sh")
     if not python_310_disponible():
         aviso("  agent-sandbox necesita python 3.10 o posterior (se ha probado python3 y python)")
-    info("  lanza «%s setup» para comprobar la máquina y preparar la plantilla" % LANZADOR_AGENT_SANDBOX)
+
+
+def preparar_agent_sandbox():
+    """Tras instalar agent-sandbox porque se ha pedido, lanza su setup, que comprueba la máquina, pide el login
+    de Claude y prepara la plantilla de la VM. Si ya está todo no hace nada, y si no se puede lanzar ahora
+    dice cómo."""
+    orden = "%s setup" % LANZADOR_AGENT_SANDBOX
+    if FALLOS:
+        info("Cuando esté instalado lo que falta, lanza «%s»" % orden)
+        return
+    if not all(os.access(ruta, os.R_OK | os.W_OK) for ruta, _ in PERMISOS_SANDBOX):
+        aviso("Los permisos de KVM y docker valen al volver a iniciar sesión: hazlo y lanza «%s»" % orden)
+        return
+    if not interactivo():
+        info("Lanza «%s» en una terminal para preparar la máquina virtual" % orden)
+        return
+    lanzador = str(KIT / "agent-sandbox" / LANZADOR_AGENT_SANDBOX)
+    info("Comprobando agent-sandbox…")
+    if ejecutar([lanzador, "setup", "--check"])[0] == 0:
+        info("  ✓ agent-sandbox está preparado")
+    elif subprocess.call([lanzador, "setup"]) != 0:
+        fallo("%s setup" % LANZADOR_AGENT_SANDBOX, "Falló «%s»: vuelve a lanzarlo cuando arregles lo que dice" % orden)
 
 
 # ---------- agent-cloud ----------
@@ -695,7 +1212,6 @@ def instalar_agent_cloud_en_proyecto(proj):
         "    - GitHub Pages con origen «GitHub Actions» (Settings → Pages)\n"
         "    - Un justfile con setup, build, start, info, stop y los tests (test-offline-fast, test-offline-slow y "
         "test-online-slow)\n"
-        "    - Adaptar .github/actions/agent-cloud-preparar/action.yml (comentarios ADAPTAR)\n"
         "    - Commitear los ficheros y subirlos a la rama por defecto"
     )
 
@@ -775,10 +1291,10 @@ def instalar_human_markdown():
 def resolver_aplicaciones(args, de_config):
     """Qué aplicaciones se instalan y cuáles se guardan en agents.config.json.
     Devuelve (a_instalar, a_guardar):
-      - a_guardar: las del config más las de --con-*, sin las desconocidas (se avisa; la
+      - a_guardar: las del config más las pedidas, sin las desconocidas (se avisa; la
         Software Factory, que ya no existe, se quita avisando de ello) y sin agent-sandbox, que es de
         la máquina y nunca se guarda (si venía en el config se avisa y se quita);
-      - a_instalar: a_guardar más agent-sandbox si se pide (--con-agent-sandbox o el config) y la
+      - a_instalar: a_guardar más agent-sandbox si se pide (--agent-sandbox o el config) y la
         máquina lo admite, más las que ya están instaladas en la máquina (su lanzador de
         ~/.local/bin apunta al kit), que se siguen actualizando pero no se guardan."""
     pedidas = []
@@ -792,9 +1308,9 @@ def resolver_aplicaciones(args, de_config):
             )
         elif n not in pedidas:
             pedidas.append(n)
-    if args.con_human_markdown and "human-markdown" not in pedidas:
+    if args.human_markdown and "human-markdown" not in pedidas:
         pedidas.append("human-markdown")
-    if args.con_agent_cloud and "agent-cloud" not in pedidas:
+    if args.agent_cloud and "agent-cloud" not in pedidas:
         pedidas.append("agent-cloud")
     descartadas = []
     # agent-sandbox: se instala si se pide, pero no se guarda en el config
@@ -802,27 +1318,32 @@ def resolver_aplicaciones(args, de_config):
     if sandbox_en_config:
         pedidas.remove("agent-sandbox")
     a_instalar = list(pedidas)
-    if args.con_agent_sandbox or sandbox_en_config:
+    if args.agent_sandbox or sandbox_en_config:
         if not agent_sandbox_admitida():
-            aviso(aviso_agent_sandbox_no_admitida() + (" y se quita de agents.config.json" if sandbox_en_config else ""))
+            texto = aviso_agent_sandbox_no_admitida() + (" y se quita de agents.config.json" if sandbox_en_config else "")
+            if args.agent_sandbox and not args.por_all:
+                fallo("agent-sandbox", texto)
+            else:
+                aviso(texto)
             descartadas.append("agent-sandbox")
         else:
             if sandbox_en_config:
                 aviso("agent-sandbox es de la máquina, no del proyecto: se quita de agents.config.json (se instala igual)")
             a_instalar.append("agent-sandbox")
-    for n in APLICACIONES:
-        if n in a_instalar or n in descartadas:
-            continue
-        if n == "agent-sandbox":
-            if agent_sandbox_admitida() and app_instalada(LANZADOR_AGENT_SANDBOX):
-                a_instalar.append(n)
-        elif n == "agent-cloud":
-            if app_instalada(LANZADOR_AGENT_CLOUD):
-                a_instalar.append(n)
-        elif n == "human-markdown":
-            if app_instalada(LANZADOR_HUMAN_MARKDOWN, LANZADORES_ANTIGUOS_HUMAN_MARKDOWN):
-                a_instalar.append(n)
+    a_instalar += [n for n in aplicaciones_instaladas() if n not in a_instalar and n not in descartadas]
     return a_instalar, pedidas
+
+
+def aplicaciones_instaladas():
+    """Las que ya están en la máquina."""
+    r = []
+    if app_instalada(LANZADOR_HUMAN_MARKDOWN, LANZADORES_ANTIGUOS_HUMAN_MARKDOWN):
+        r.append("human-markdown")
+    if agent_sandbox_admitida() and app_instalada(LANZADOR_AGENT_SANDBOX):
+        r.append("agent-sandbox")
+    if app_instalada(LANZADOR_AGENT_CLOUD):
+        r.append("agent-cloud")
+    return r
 
 
 def instalar_aplicaciones(a_instalar):
@@ -1061,12 +1582,12 @@ def instalar_hook_post_merge():
             actual = hook.read_text()
         except (OSError, UnicodeDecodeError):
             return
-        # Solo se rehace el del kit con el lanzador en su sitio antiguo (bin/): si no, se respeta
-        if actual != HOOK_POST_MERGE.replace("/agent-kit-install.sh", RUTA_ANTIGUA_POST_MERGE) % KIT.as_posix():
+        # Solo se rehace uno que puso el kit: si no, se respeta
+        if actual not in [h % KIT.as_posix() for h in HOOKS_POST_MERGE_ANTIGUOS]:
             return
         escribir_texto(hook, texto)
         hacer_ejecutable(hook)
-        info("  ~ hook post-merge del kit (el instalador ya no está en bin/)")
+        info("  ~ hook post-merge del kit")
         return
     escribir_texto(hook, texto)
     hacer_ejecutable(hook)
@@ -1074,36 +1595,15 @@ def instalar_hook_post_merge():
 
 
 def instalar_comando_propio():
-    """Primera vez: deja el propio script en el PATH (enlace en ~/.local/bin)."""
+    """Deja el propio script en el PATH (enlace en ~/.local/bin), si no está ya en otra carpeta."""
     if es_windows():
         instalar_comando_propio_windows()
         return
     ruta_script = KIT / "agent-kit-install.sh"
-    en_path = shutil.which("agent-kit-install.sh")
-    if en_path and norm(en_path) == norm(ruta_script):
-        return
-    bin_dir = home() / ".local" / "bin"
-    dest = bin_dir / "agent-kit-install.sh"
-    if os.path.lexists(str(dest)) and not dest.is_symlink():
-        aviso("%s existe y no es un enlace: lo dejo como está" % dest)
-        return
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    forzar_enlace(ruta_script, dest)
-    info("  + agent-kit-install.sh enlazado en %s" % bin_dir)
-    if str(bin_dir) in os.environ.get("PATH", "").split(os.pathsep):
-        return
-    for rc in (home() / ".bashrc", home() / ".zshrc"):
-        if not rc.is_file():
-            continue
-        lineas = rc.read_text(encoding="utf-8", errors="replace").splitlines()
-        if MARCA_INI in lineas:
-            continue
-        escribir_texto(
-            rc,
-            '\n%s\nexport PATH="$HOME/.local/bin:$PATH"\n%s\n' % (MARCA_INI, MARCA_FIN),
-            "a",
-        )
-        info("  + %s añadido al PATH en %s (abre una terminal nueva)" % (bin_dir, rc))
+    en_path = shutil.which("agent-kit-install.sh", path=PATH_ORIGINAL["valor"])
+    if not en_path or norm(en_path) != norm(ruta_script):
+        enlazar_lanzador("agent-kit-install.sh", ruta_script, "")
+    asegurar_path()
 
 
 # ---------- agent-progress ----------
@@ -1214,139 +1714,6 @@ def instalar_git_manager():
         lanzador = KIT / "git-manager" / n
         if lanzador.is_file():
             enlazar_lanzador(n, lanzador, "")
-
-
-# ---------- just ----------
-
-VERSION_JUST = "1.59.0"
-RUST_MINIMO_JUST = (1, 89)  # lo que necesita just 1.59.0 para compilarse
-URL_JUST_WINDOWS = "https://github.com/casey/just/releases/download/%s/just-%s-x86_64-pc-windows-msvc.zip" % (
-    VERSION_JUST,
-    VERSION_JUST,
-)
-
-
-def ejecutable_just():
-    """El just de ~/.local/bin (donde lo deja el instalador) o, si no está, el del PATH; None si no hay."""
-    propio = home() / ".local" / "bin" / ("just.exe" if es_windows() else "just")
-    if propio.is_file():
-        return str(propio)
-    return shutil.which("just")
-
-
-def just_instalado():
-    """¿Hay un just que responde a --version? (cualquier versión: no se actualiza)."""
-    just = ejecutable_just()
-    if not just:
-        return False
-    codigo, _ = ejecutar([just, "--version"])
-    return codigo == 0
-
-
-def version_cargo(cargo):
-    """(mayor, menor) de `cargo --version`, o None si no se sabe."""
-    codigo, salida = ejecutar([cargo, "--version"])
-    m = re.match(r"cargo (\d+)\.(\d+)", salida or "") if codigo == 0 else None
-    return (int(m.group(1)), int(m.group(2))) if m else None
-
-
-def con_sudo(cmd):
-    """La orden como root: tal cual si ya lo es; si no, con sudo (sin terminal, sudo -n: no puede
-    pedir la contraseña, así que falla si la necesita)."""
-    if hasattr(os, "geteuid") and os.geteuid() == 0:
-        return cmd
-    return ["sudo"] + ([] if interactivo() else ["-n"]) + cmd
-
-
-def instalar_cargo_con_apt():
-    """Instala cargo con apt. Devuelve la ruta de cargo, o None si no se ha podido."""
-    if not shutil.which("apt-get"):
-        aviso("  just: no hay cargo ni apt-get para instalarlo: instala just %s a mano" % VERSION_JUST)
-        return None
-    info("  just: instalando cargo con apt (sudo puede pedir la contraseña)")
-    for cmd in (["apt-get", "update"], ["apt-get", "install", "-y", "--no-install-recommends", "cargo"]):
-        codigo, _ = ejecutar(con_sudo(cmd))
-        if codigo != 0:
-            aviso(
-                "  just: no se pudo instalar cargo (sudo apt-get install cargo): instálalo y vuelve a lanzar esto"
-            )
-            return None
-    cargo = shutil.which("cargo")
-    if not cargo:
-        aviso("  just: apt ha instalado cargo pero no está en el PATH: abre una terminal nueva y vuelve a lanzar esto")
-    return cargo
-
-
-def instalar_just_linux():
-    """Compila just con cargo en ~/.local/bin; si no hay cargo, antes lo instala con apt."""
-    cargo = shutil.which("cargo") or instalar_cargo_con_apt()
-    if not cargo:
-        return
-    version = version_cargo(cargo)
-    if version is None or version < RUST_MINIMO_JUST:
-        aviso(
-            "  just: just %s necesita Rust %d.%d o posterior y el cargo de esta máquina es %s: instala just a mano"
-            % ((VERSION_JUST,) + RUST_MINIMO_JUST + ("%d.%d" % version if version else "de versión desconocida",))
-        )
-        return
-    destino = home() / ".local"
-    info("  just: compilando just %s con cargo (unos 2 minutos)" % VERSION_JUST)
-    codigo, _ = ejecutar(
-        [cargo, "install", "just", "--version", VERSION_JUST, "--locked", "--root", str(destino)]
-    )
-    if codigo != 0:
-        aviso(
-            "  just: no se pudo compilar (cargo install just --version %s --locked --root %s): vuelve a lanzar esto"
-            % (VERSION_JUST, destino)
-        )
-        return
-    info("  + just %s instalado en %s" % (VERSION_JUST, destino / "bin"))
-
-
-def descargar_just_windows(destino):
-    """Baja el zip de la release de just y deja just.exe en destino. Lanza una excepción si falla."""
-    import zipfile
-
-    with tempfile.TemporaryDirectory() as tmp:
-        zip_path = Path(tmp) / "just.zip"
-        with urllib.request.urlopen(URL_JUST_WINDOWS, timeout=120) as r, open(str(zip_path), "wb") as f:
-            shutil.copyfileobj(r, f)
-        with zipfile.ZipFile(str(zip_path)) as z:
-            with z.open("just.exe") as origen, open(str(destino), "wb") as f:
-                shutil.copyfileobj(origen, f)
-
-
-def instalar_just_windows():
-    """Deja en %USERPROFILE%\\.local\\bin el just.exe de la release de GitHub (solo x86-64)."""
-    if platform.machine().lower() not in ("amd64", "x86_64"):
-        aviso("  just: en Windows solo se instala en x86-64: instala just %s a mano" % VERSION_JUST)
-        return
-    bin_dir = home() / ".local" / "bin"
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    destino = bin_dir / "just.exe"
-    info("  just: bajando just %s de GitHub" % VERSION_JUST)
-    try:
-        descargar_just_windows(destino)
-    except Exception as e:
-        if destino.exists():
-            destino.unlink()
-        aviso("  just: no se pudo bajar %s (%s): vuelve a lanzar esto" % (URL_JUST_WINDOWS, e))
-        return
-    info("  + just %s instalado en %s" % (VERSION_JUST, bin_dir))
-
-
-def instalar_just():
-    """Siempre (no es una aplicación opcional), si el kit tiene el skill k-just, que lo usa: deja just
-    instalado. Si ya hay uno que responde (el de ~/.local/bin o el del PATH), no hace nada. En Linux lo
-    compila con cargo (que instala con apt si falta) y en Windows baja el binario. Si falla, avisa y sigue."""
-    if not (KIT / "skills" / "global" / "k-just" / "SKILL.md").is_file() or just_instalado():
-        return
-    if es_windows():
-        instalar_just_windows()
-    elif platform.system() == "Linux":
-        instalar_just_linux()
-    else:
-        aviso("  just: el instalador solo lo instala en Linux y Windows: instala just %s a mano" % VERSION_JUST)
 
 
 # ---------- proyecto ----------
@@ -1463,26 +1830,47 @@ def actualizar_exclude(proj):
         reescribir_bloque(exclude, set())
 
 
-def crear_config(proj, config_json):
-    """Pregunta los valores de agents.config.json y lo crea."""
-    # Por defecto: la plataforma según la URL de origin, develop, agents_wiki y agents_plans
+def rama_por_defecto(proj):
+    """develop, o la rama principal de origin si el repositorio no tiene develop."""
+    codigo, _ = git(proj, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/develop")
+    if codigo != 0 and git(proj, "rev-parse", "--verify", "--quiet", "refs/heads/develop")[0] != 0:
+        codigo, salida = git(proj, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        if codigo == 0 and salida.startswith("origin/"):
+            return salida.strip()[len("origin/"):]
+    return "develop"
+
+
+def config_por_defecto(proj):
+    """Los valores de agents.config.json: la plataforma según la URL de origin, la rama y las carpetas."""
     _, origen = git(proj, "remote", "get-url", "origin")
-    repo_def = "github" if "github" in (origen or "") else "gitlab"
+    return {
+        "repositorio": "github" if "github" in (origen or "") else "gitlab",
+        "ramaPrincipalDesarrollo": rama_por_defecto(proj),
+        "wiki": "agents_wiki",
+        "planes": "agents_plans",
+    }
+
+
+def preguntar_config(proj):
+    """Pregunta los valores de agents.config.json, sin crearlo."""
+    datos = config_por_defecto(proj)
+    repo_def = datos["repositorio"]
     while True:
-        repo = preguntar_valor("agents.config.json — repositorio (github o gitlab):", repo_def)
-        if repo in ("github", "gitlab"):
+        datos["repositorio"] = preguntar_valor("agents.config.json — repositorio (github o gitlab):", repo_def)
+        if datos["repositorio"] in ("github", "gitlab"):
             break
         aviso("repositorio tiene que ser github o gitlab")
-    rama = preguntar_valor(
-        "agents.config.json — ramaPrincipalDesarrollo (rama donde acaba todo el trabajo y de la que salen las de los issues):",
-        "develop",
-    )
-    wiki = preguntar_valor("agents.config.json — wiki (carpeta de la wiki del proyecto):", "agents_wiki")
-    planes = preguntar_valor("agents.config.json — planes (carpeta de los planes):", "agents_plans")
-    datos = {"repositorio": repo, "ramaPrincipalDesarrollo": rama, "wiki": wiki, "planes": planes}
-    with open(str(config_json), "w", encoding="utf-8", newline="\n") as f:
-        json.dump(datos, f, indent=4, ensure_ascii=False)
-        f.write("\n")
+    for clave, texto in (
+        ("ramaPrincipalDesarrollo", "rama donde acaba todo el trabajo y de la que salen las de los issues"),
+        ("wiki", "carpeta de la wiki del proyecto"),
+        ("planes", "carpeta de los planes"),
+    ):
+        datos[clave] = preguntar_valor("agents.config.json — %s (%s):" % (clave, texto), datos[clave])
+    return datos
+
+
+def crear_config(config_json, datos):
+    escribir_texto(config_json, json.dumps(datos, indent=4, ensure_ascii=False) + "\n")
     info("  + agents.config.json (commitéalo: es la configuración de los skills para este proyecto)")
 
 
@@ -1543,10 +1931,26 @@ def leer_config_kit(config_json):
     )
 
 
-def guardar_config_kit(config_json, grupos, aplicaciones):
-    """Guarda las dos listas (ordenadas y sin repetidos) en la clave "logongas/agent-kit" de
-    agents.config.json. Conserva el resto de claves y su orden (la clave nueva va al final) y
-    lo que haya dentro de la clave. Solo escribe si algo cambia; devuelve True si escribió.
+def leer_java_config(config_json):
+    """La versión de Java del proyecto (la clave java de "logongas/agent-kit"), o None si no la dice."""
+    config_json = Path(config_json)
+    if not config_json.is_file():
+        return None
+    v = _bloque_config(config_json, _cargar_config(config_json)).get("java")
+    if v is None:
+        return None
+    if isinstance(v, bool) or not RE_JAVA.match(str(v)):
+        raise ConfigInvalido(
+            '%s: "%s".java tiene que ser un número de versión ("25"): no lo toco, arréglalo a mano'
+            % (config_json, CLAVE_CONFIG)
+        )
+    return str(v)
+
+
+def guardar_config_kit(config_json, grupos, aplicaciones, java=None):
+    """Guarda las dos listas (ordenadas y sin repetidos) y, si se da, la versión de Java en la clave
+    "logongas/agent-kit" de agents.config.json. Conserva el resto de claves y su orden (la clave nueva va al
+    final) y lo que haya dentro de la clave. Solo escribe si algo cambia; devuelve True si escribió.
     Si el fichero no existe no hace nada (False). Lanza ConfigInvalido, sin tocar nada, si el
     JSON no es válido."""
     config_json = Path(config_json)
@@ -1559,6 +1963,8 @@ def guardar_config_kit(config_json, grupos, aplicaciones):
     despues = dict(antes)
     despues["grupos"] = sorted(set(grupos))
     despues["aplicaciones"] = sorted(set(aplicaciones))
+    if java and str(antes.get("java")) != java:
+        despues["java"] = java
     if CLAVE_CONFIG in datos and datos[CLAVE_CONFIG] == despues:
         return False
     datos[CLAVE_CONFIG] = despues  # si ya estaba, conserva su sitio; si no, va al final
@@ -1617,88 +2023,39 @@ def grupos_validos_del_config(grupos):
     r = []
     for g in grupos:
         if g == "global" or not existe_grupo(g):
-            aviso('El grupo "%s" de agents.config.json ya no existe en el kit: se quita' % g)
+            # ascii() deja en una línea lo que venga en el fichero: en GitHub Actions un aviso con otra línea
+            # que empiece por :: sería una orden
+            aviso('El grupo "%s" de agents.config.json ya no existe en el kit: se quita' % ascii(g)[1:-1])
         elif g not in r:
             r.append(g)
     return r
 
 
-def instalar_proyecto(proj, args, grupos_config, aplicaciones):
-    """Devuelve el código de salida. grupos_config son los grupos de agents.config.json (ya
-    leídos) y aplicaciones las que se guardan en él (las del config más las de --con-*)."""
+def instalar_proyecto(d):
+    """Deja en el proyecto lo que dice la Decision d."""
+    proj = d.proyecto
     config_json = proj / "agents.config.json"
-    existia = config_json.exists()
-
     info()
     info("Proyecto: %s" % proj)
-    if args.grupos is not None:
-        pedidos = [g for g in re.split(r"[,\s]+", args.grupos) if g]
-        for g in pedidos:
-            if g == "global" or not existe_grupo(g):
-                aviso("El grupo '%s' no existe" % g)
-                return 1
+    if d.config_nuevo:
+        crear_config(config_json, d.config_nuevo)
 
-    # El config va antes que el menú: así un proyecto nuevo guarda sus grupos en esta ejecución.
-    if not existia:
-        if not args.config:
-            pass
-        elif not interactivo():
-            aviso(
-                "El proyecto no tiene agents.config.json y no hay terminal para preguntar sus valores: "
-                "lánzalo en una terminal para crearlo"
-            )
-        else:
-            crear_config(proj, config_json)
-
-    hay_config = config_json.exists()
-    if args.grupos is not None:
-        elegidos = pedidos
-    elif interactivo():
-        # Se proponen los del config (no los enlazados); sin config, ninguno
-        marcados = grupos_validos_del_config(grupos_config)
-        elegidos = elegir_grupos(grupos_disponibles(), set(marcados))
-    elif hay_config:
-        elegidos = grupos_validos_del_config(grupos_config)
-        if elegidos:
-            info("Sin terminal y sin --grupos: se instalan los grupos de agents.config.json (%s)" % " ".join(elegidos))
-        else:
-            aviso(
-                'Sin terminal y sin --grupos, y agents.config.json no tiene grupos en "%s": '
-                "no se instala ningún grupo (se quitan los enlaces del kit del proyecto)" % CLAVE_CONFIG
-            )
-    else:
-        elegidos = None
-        aviso(
-            "Sin terminal y sin --grupos: sin agents.config.json no se sabe qué grupos lleva el proyecto "
-            "(se dejan los enlaces del proyecto como están)"
-        )
-
-    if elegidos is not None:
+    if d.grupos is not None:
         for t in TIPOS:
             info("Del proyecto en %s/.claude/%s" % (proj, t))
-            instalar(t, proj / ".claude" / t, elegidos)
-
+            instalar(t, proj / ".claude" / t, d.grupos)
     actualizar_exclude(proj)
 
-    # agent-cloud va aquí y no en instalar_aplicaciones(): necesita el proyecto y su config
-    if "agent-cloud" in aplicaciones:
-        if es_de_gitlab(proj):
-            aviso(
-                "agent-cloud solo funciona con GitHub y el proyecto es de GitLab: no se instala"
-                + (" y se quita de agents.config.json" if "agent-cloud" in leer_config_kit(config_json)[1] else "")
-            )
-            aplicaciones = [a for a in aplicaciones if a != "agent-cloud"]
-            if app_instalada(LANZADOR_AGENT_CLOUD):
-                instalar_agent_cloud()  # el comando de la máquina se sigue actualizando
-        else:
-            instalar_agent_cloud()
-            instalar_agent_cloud_en_proyecto(proj)
+    # agent-cloud va aquí y no en instalar_aplicaciones(): necesita el proyecto
+    if "agent-cloud" in d.a_guardar:
+        instalar_agent_cloud()
+        instalar_agent_cloud_en_proyecto(proj)
 
-    if hay_config:
-        if elegidos is not None and guardar_config_kit(config_json, elegidos, aplicaciones):
-            info('  ~ agents.config.json: grupos y aplicaciones guardados en "%s" (commitéalo)' % CLAVE_CONFIG)
+    if config_json.exists():
+        grupos = d.grupos if d.grupos is not None else leer_config_kit(config_json)[0]
+        if guardar_config_kit(config_json, grupos, d.a_guardar, d.java):
+            info('  ~ agents.config.json: guardado lo que lleva el proyecto en "%s" (commitéalo)' % CLAVE_CONFIG)
         crear_carpetas(proj, config_json)
-    return 0
 
 
 # ---------- opciones y main ----------
@@ -1715,59 +2072,103 @@ class Parser(argparse.ArgumentParser):
         sys.exit(1)
 
 
+# Las opciones que cambiaron de nombre. --solo-global no está: sigue valiendo, porque la llaman los hooks
+# post-merge ya instalados (ver instalar_hook_post_merge()).
+OPCIONES_ANTIGUAS = {
+    "--grupos": "--groups",
+    "--con-human-markdown": "--human-markdown",
+    "--con-agent-sandbox": "--agent-sandbox",
+    "--con-agent-cloud": "--agent-cloud",
+}
+
+
 def crear_parser():
     p = Parser(
         prog="agent-kit-install.sh",
         usage="agent-kit-install.sh [opciones]",
-        description="Sin opciones pregunta qué grupos instalar en el proyecto de la carpeta actual.",
+        description="Sin opciones pregunta qué instalar, enseña la lista y pide confirmación.\n"
+        "Con opciones no pregunta: instala la base (programas, skills y comandos del kit) y lo que se pide.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         allow_abbrev=False,
         add_help=False,
     )
     p.add_argument("-h", "--help", action="help", help="Esta ayuda")
     p.add_argument(
-        "--grupos",
+        "--human-markdown",
+        action="store_true",
+        help="human-markdown: su comando, el hook del kit y herdr",
+    )
+    p.add_argument(
+        "--agent-sandbox",
+        action="store_true",
+        help="agent-sandbox (solo Linux x86-64): docker, sbx, sus permisos y su comando, y lanza su setup",
+    )
+    p.add_argument(
+        "--agent-cloud",
+        action="store_true",
+        help="agent-cloud (solo GitHub): su comando y, en el proyecto, los ficheros que le falten y la etiqueta",
+    )
+    p.add_argument("--all", action="store_true", help="Las tres; la que no se pueda instalar se avisa y se salta")
+    p.add_argument(
+        "--groups",
         metavar="java,angular",
         default=None,
-        help="Grupos a dejar instalados en el proyecto, sin preguntar, separados por comas o espacios "
-        '(--grupos "" quita todos). Disponibles: ' + " ".join(grupos_disponibles()),
+        help="Grupos a dejar en el proyecto, con sus skills y sus programas, separados por comas o espacios "
+        '(--groups "" quita todos). Disponibles: ' + " ".join(grupos_disponibles()),
     )
     p.add_argument("--no-config", dest="config", action="store_false", help="No crear agents.config.json si no existe")
     p.add_argument(
-        "--solo-global",
+        "--only-tools",
         action="store_true",
-        help="Solo actualizar ~/.claude/skills y ~/.claude/agents (y las aplicaciones que se pidan o ya estén instaladas)",
+        help="Solo los programas, sin skills ni comandos y sin tocar el proyecto: los de la base y los de los "
+        "grupos (los de --groups o, sin ella, los de agents.config.json). Para una VM o GitHub Actions",
     )
     p.add_argument(
-        "--con-human-markdown",
+        "--update",
         action="store_true",
-        help="Instalar human-markdown (su comando y el hook del kit). Una vez instalado se sigue actualizando solo",
+        help="Solo poner al día los skills y comandos del kit, sin instalar programas ni tocar el proyecto. "
+        "Es lo que hace el hook del kit tras cada git pull",
     )
-    p.add_argument(
-        "--con-agent-sandbox",
-        action="store_true",
-        help="Instalar agent-sandbox (su comando agent-sandbox.sh; solo Linux x86-64). Una vez instalado se sigue "
-        "actualizando solo. Es de la máquina: no se guarda en agents.config.json",
-    )
-    p.add_argument(
-        "--con-agent-cloud",
-        action="store_true",
-        help="Instalar agent-cloud (su comando agent-cloud.sh y, en un proyecto de GitHub, los ficheros que le "
-        "falten y la etiqueta). Una vez instalado el comando se sigue actualizando solo",
-    )
+    p.add_argument("--solo-global", dest="update", action="store_true", help=argparse.SUPPRESS)
     return p
 
 
+def leer_argumentos(argv):
+    p = crear_parser()
+    for a in sys.argv[1:] if argv is None else argv:
+        nueva = OPCIONES_ANTIGUAS.get(a.split("=", 1)[0])
+        if nueva:
+            p.error("%s ahora se llama %s" % (a.split("=", 1)[0], nueva))
+    args = p.parse_args(argv)
+    args.por_all = args.all  # con --all, lo que no se pueda instalar solo se avisa
+    aplicaciones = args.all or args.human_markdown or args.agent_sandbox or args.agent_cloud
+    if args.update and (args.only_tools or aplicaciones or args.groups is not None):
+        p.error("--update va solo")
+    if args.only_tools and aplicaciones:
+        p.error("--only-tools solo admite --groups")
+    if args.all:
+        args.human_markdown = args.agent_sandbox = args.agent_cloud = True
+    args.pide = aplicaciones or args.groups is not None
+    return args
+
+
 def main(argv=None):
-    args = crear_parser().parse_args(argv)
-    REQUISITOS_LANZADOS.clear()
     if es_windows():
         # Con la salida redirigida, la consola de Windows usa una página de códigos que no tiene ⚠ ni —
         for flujo in (sys.stdout, sys.stderr):
             if hasattr(flujo, "reconfigure"):
                 flujo.reconfigure(errors="replace")
+    args = leer_argumentos(argv)
+    del FALLOS[:]
+    preparar_path()
     try:
-        return ejecutar_instalacion(args)
+        if es_windows() and not comprobar_windows():
+            return 1
+        if args.update:
+            return actualizar()
+        if args.only_tools:
+            return instalar_solo_programas(args)
+        return instalar_todo(args)
     except Cancelado:
         info("Cancelado.")
         return 1
@@ -1776,56 +2177,225 @@ def main(argv=None):
         return 1
 
 
-def ejecutar_instalacion(args):
-    if es_windows():
-        if not comprobar_windows():
-            return 1
-    # ---------- 1. globales ----------
-    proj = Path.cwd().resolve()
-    solo_global = args.solo_global
-    motivo = ""
-    if not solo_global:
-        if proj == home().resolve():
-            solo_global, motivo = True, "Estás en $HOME"
-    if motivo:
-        info("%s: se van a instalar solo los skills y agentes globales (no hay de proyecto)." % motivo)
-
+def instalar_globales():
+    """Lo del kit que va en la máquina: los skills y agentes globales y los comandos."""
     for t in TIPOS:
         info("Globales en %s/.claude/%s" % (home(), t))
         instalar(t, home() / ".claude" / t, ["global"])
-
     quitar_mcp_antiguo()
     instalar_hook_post_merge()
     instalar_comando_propio()
     instalar_agent_progress()
     instalar_github()
     instalar_git_manager()
-    instalar_just()
     limpiar_software_factory()
 
-    # Sin proyecto (--solo-global, $HOME, el kit) no se lee ni se escribe ningún config: solo
-    # cuentan --con-* y las aplicaciones ya instaladas.
-    if solo_global:
-        instalar_aplicaciones(resolver_aplicaciones(args, [])[0])
-        return 0
 
-    # ---------- 2. aplicaciones y proyecto ----------
-    # En otra carpeta: pregunta antes si se instalan los skills y agentes de proyecto
-    # (con --grupos o sin terminal no se pregunta). Si no, tampoco cuenta su config.
-    if args.grupos is None and interactivo():
-        info()
-        if not preguntar_si("¿Instalar también los skills y agentes de proyecto en %s?" % proj, True):
-            instalar_aplicaciones(resolver_aplicaciones(args, [])[0])
-            info("Solo se han instalado los globales.")
-            return 0
+def actualizar():
+    """--update: lo del kit y las aplicaciones que ya estén instaladas. No instala programas ni pregunta
+    (la lanza el hook post-merge): si falta alguno, lo dice."""
+    instalar_globales()
+    instalar_aplicaciones(aplicaciones_instaladas())
+    faltan = [p.nombre for p in programas_necesarios() if not p.esta()]
+    if faltan:
+        aviso("Faltan programas (%s): lanza agent-kit-install.sh para instalarlos" % ", ".join(faltan))
+    return 0
 
-    # Las aplicaciones del config se conocen antes de instalarlas. Si el JSON no es válido,
-    # ConfigInvalido para todo antes de tocar nada del proyecto.
-    grupos_config, aplicaciones_config = leer_config_kit(proj / "agents.config.json")
-    a_instalar, a_guardar = resolver_aplicaciones(args, aplicaciones_config)
+
+def grupos_pedidos(texto):
+    """Los grupos de --groups, o None (con un aviso) si alguno no existe."""
+    grupos = [g for g in re.split(r"[,\s]+", texto) if g]
+    for g in grupos:
+        if g == "global" or not existe_grupo(g):
+            aviso("El grupo '%s' no existe" % g)
+            return None
+    return grupos
+
+
+def instalar_solo_programas(args):
+    """--only-tools: los programas de la base y de los grupos. Del proyecto solo lee agents.config.json."""
+    config_json = Path.cwd() / "agents.config.json"
+    if args.groups is not None:
+        grupos = grupos_pedidos(args.groups)
+        if grupos is None:
+            return 1
+    else:
+        grupos = grupos_validos_del_config(leer_config_kit(config_json)[0])
+    programas = programas_necesarios(
+        grupos, leer_java_config(config_json), gitlab=es_de_gitlab(Path.cwd()), solo_programas=True
+    )
+    instalar_programas(ensenar_programas(programas))
+    asegurar_path()
+    return resumen_final()
+
+
+class Decision:
+    """Lo que se va a instalar. Se decide todo, preguntando si hace falta, antes de tocar nada."""
+
+    proyecto = None  # la carpeta del proyecto; None: solo lo de la máquina
+    config_nuevo = None  # los valores del agents.config.json que se va a crear
+    grupos = None  # los grupos que quedan en el proyecto; None: se dejan como están
+    java = None  # la versión del JDK que pide el proyecto
+    a_instalar = ()  # las aplicaciones que se instalan o se ponen al día
+    a_guardar = ()  # las que se guardan en agents.config.json
+    pedidas = ()  # las que se han pedido o lleva el config: de estas se instalan los programas
+
+
+def decidir(args, preguntar_todo):
+    """Devuelve la Decision, o None si lo pedido no vale. Sin argumentos y con terminal pregunta; con
+    argumentos, solo lo que piden; sin terminal ni argumentos, lo que dice agents.config.json."""
+    d = Decision()
+    proj = Path.cwd().resolve()
+    config_json = proj / "agents.config.json"
+    if proj == home().resolve():
+        info("Estás en $HOME: se instala solo lo de la máquina, nada de proyecto.")
+        en_proyecto = False
+    elif preguntar_todo:
+        en_proyecto = preguntar_si("¿Preparar también el proyecto de %s?" % proj, True)
+    elif args.pide:
+        # human-markdown y agent-sandbox son de la máquina: no convierten cualquier carpeta en un proyecto
+        en_proyecto = args.groups is not None or args.agent_cloud or config_json.exists()
+    else:
+        en_proyecto = True
+
+    grupos_config, aplicaciones_config = [], []
+    gitlab = False
+    if en_proyecto:
+        d.proyecto = proj
+        grupos_config, aplicaciones_config = leer_config_kit(config_json)
+        d.java = leer_java_config(config_json)
+        gitlab = es_de_gitlab(proj)
+        if args.groups is not None:
+            d.grupos = grupos_pedidos(args.groups)
+            if d.grupos is None:
+                return None
+        if args.config and not config_json.exists():
+            if preguntar_todo:
+                d.config_nuevo = preguntar_config(proj)
+                gitlab = d.config_nuevo["repositorio"] == "gitlab"
+            elif args.pide:
+                d.config_nuevo = config_por_defecto(proj)
+                d.config_nuevo["repositorio"] = "gitlab" if gitlab else "github"
+            else:
+                aviso(
+                    "El proyecto no tiene agents.config.json y no hay terminal para preguntar sus valores: "
+                    "lánzalo en una terminal para crearlo"
+                )
+        if preguntar_todo:
+            # Se proponen los del config (no los enlazados); sin config, ninguno
+            d.grupos = elegir_grupos(grupos_disponibles(), set(grupos_validos_del_config(grupos_config)))
+            if "java" in d.grupos and d.java is None:
+                d.java = preguntar_java()
+        elif d.grupos is None and not args.pide:
+            d.grupos = grupos_sin_terminal(config_json, grupos_config)
+
+    if preguntar_todo:
+        preguntar_aplicaciones(args, aplicaciones_config, en_proyecto and not gitlab)
+    d.a_instalar, d.a_guardar = resolver_aplicaciones(args, aplicaciones_config)
+    if gitlab and "agent-cloud" in d.a_guardar:
+        no_se_puede = aviso if args.por_all or not args.agent_cloud else lambda t: fallo("agent-cloud", t)
+        no_se_puede(
+            "agent-cloud solo funciona con GitHub y el proyecto es de GitLab: no se instala"
+            + (" y se quita de agents.config.json" if "agent-cloud" in aplicaciones_config else "")
+        )
+        d.a_guardar.remove("agent-cloud")
+        if not app_instalada(LANZADOR_AGENT_CLOUD):
+            d.a_instalar.remove("agent-cloud")
+    d.pedidas = [
+        a
+        for a in d.a_instalar
+        if a in d.a_guardar or (a == "agent-sandbox" and (args.agent_sandbox or a in aplicaciones_config))
+    ]
+    d.gitlab = gitlab
+    return d
+
+
+def preguntar_java():
+    """La versión del JDK: propone la que ya hay en la máquina."""
+    while True:
+        r = preguntar_valor("Versión de Java del proyecto:", str(version_jdk() or JAVA_DEFECTO))
+        if RE_JAVA.match(r):
+            return r
+        aviso("La versión de Java tiene que ser un número (21, 25…)")
+
+
+def preguntar_aplicaciones(args, del_config, con_agent_cloud):
+    """Pregunta por las aplicaciones que no lleva el proyecto ni están en la máquina, y las apunta en args."""
+
+    def falta(nombre, lanzador):
+        return nombre not in del_config and not app_instalada(lanzador)
+
+    if falta("human-markdown", LANZADOR_HUMAN_MARKDOWN):
+        args.human_markdown = preguntar_si(
+            "¿Instalar human-markdown, para revisar las especificaciones en el navegador?", False
+        )
+    if agent_sandbox_admitida() and falta("agent-sandbox", LANZADOR_AGENT_SANDBOX):
+        args.agent_sandbox = preguntar_si(
+            "¿Instalar agent-sandbox, para lanzar agentes en una máquina virtual de este ordenador?", False
+        )
+    # Tener el comando en la máquina no dice nada del proyecto: se pregunta en cada uno
+    if con_agent_cloud and "agent-cloud" not in del_config:
+        args.agent_cloud = preguntar_si(
+            "¿Instalar agent-cloud, para lanzar agentes en GitHub Actions en este proyecto?", False
+        )
+
+
+def grupos_sin_terminal(config_json, grupos_config):
+    """Los grupos cuando no se han pedido ni se pueden preguntar: los de agents.config.json. None si no hay."""
+    if not config_json.exists():
+        aviso(
+            "Sin terminal y sin --groups: sin agents.config.json no se sabe qué grupos lleva el proyecto "
+            "(se dejan los enlaces del proyecto como están)"
+        )
+        return None
+    elegidos = grupos_validos_del_config(grupos_config)
+    if elegidos:
+        info("Sin terminal y sin --groups: se instalan los grupos de agents.config.json (%s)" % " ".join(elegidos))
+    else:
+        aviso(
+            'Sin terminal y sin --groups, y agents.config.json no tiene grupos en "%s": '
+            "no se instala ningún grupo (se quitan los enlaces del kit del proyecto)" % CLAVE_CONFIG
+        )
+    return elegidos
+
+
+def ensenar_resto(d):
+    info("Del kit:")
+    info("  + skills, agentes y comandos globales, en %s" % home())
+    for a in d.a_instalar:
+        info("  + %s" % a)
+    if d.proyecto:
+        info("En el proyecto %s:" % d.proyecto)
+        if d.config_nuevo:
+            info("  + agents.config.json (%s)" % ", ".join("%s: %s" % v for v in d.config_nuevo.items()))
+        if d.grupos is not None:
+            info("  + skills y agentes de: %s" % (" ".join(d.grupos) or "ningún grupo"))
+        if "agent-cloud" in d.a_guardar:
+            info("  + los ficheros de agent-cloud y su etiqueta en GitHub")
+    info()
+
+
+def instalar_todo(args):
+    preguntar_todo = interactivo() and not args.pide
+    d = decidir(args, preguntar_todo)
+    if d is None:
+        return 1
+    faltan = ensenar_programas(programas_necesarios(d.grupos or (), d.java, d.pedidas, d.gitlab))
+    ensenar_resto(d)
+    if preguntar_todo and not preguntar_si("¿Continuar?", True):
+        raise Cancelado()
+
+    # Los programas van antes, porque lo demás los usa
+    instalar_programas(faltan)
+    instalar_globales()
     # agent-cloud, si el proyecto lo lleva, lo instala instalar_proyecto()
-    instalar_aplicaciones([a for a in a_instalar if a != "agent-cloud" or a not in a_guardar])
-    return instalar_proyecto(proj, args, grupos_config, a_guardar)
+    en_proyecto = d.a_guardar if d.proyecto else ()
+    instalar_aplicaciones([a for a in d.a_instalar if a != "agent-cloud" or a not in en_proyecto])
+    if d.proyecto:
+        instalar_proyecto(d)
+    if args.agent_sandbox and "agent-sandbox" in d.a_instalar:
+        preparar_agent_sandbox()
+    return resumen_final()
 
 
 if __name__ == "__main__":

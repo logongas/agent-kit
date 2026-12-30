@@ -33,7 +33,7 @@ Una vez por proyecto.
 En la carpeta del proyecto:
 
 ```bash
-agent-kit-install.sh --con-agent-cloud
+agent-kit-install.sh --agent-cloud
 ```
 
 Hace esto:
@@ -60,9 +60,9 @@ cp <kit>/agent-cloud/plantilla/.github/ISSUE_TEMPLATE/agent-cloud.yml .github/IS
 
 Commitéalo y súbelo a la rama por defecto. Si no lo haces, todo funciona igual, pero en el formulario hay que escribir siempre una rama: con la principal, se crea la del issue. Si tu proyecto tiene la receta `test-offline-slow`, comprueba también que tu receta `setup` (o `agent-cloud-preparar`) instala lo que necesita, porque ahora se pasa.
 
-### 2. Adaptar la preparación de la máquina
+### 2. Decir qué programas necesita
 
-`.github/actions/agent-cloud-preparar/action.yml` viene preparado para un back de Java con Maven en `servidor/` y un front de Node. Solo instala los runtimes y `just`: las dependencias las instala después tu receta `setup`. Cámbialo (busca los comentarios `ADAPTAR`), tú o pidiéndoselo a un agente. Al acabar tienen que quedar `just`, `jq`, `python3` y `node`.
+`.github/actions/agent-cloud-preparar/action.yml` instala los programas que dice el `agents.config.json` de la rama: los de sus `grupos` (`java`, `angular`, `nestjs`), con la versión de `java`. Las dependencias las instala después tu receta `setup`. Normalmente no hay que tocarlo: solo si el proyecto necesita otro runtime, y entonces se añade su paso.
 
 ### 3. Tener las recetas de `just`
 

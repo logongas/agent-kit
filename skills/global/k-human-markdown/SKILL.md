@@ -64,10 +64,10 @@ desde cualquier carpeta:
 human-markdown.sh <comando> ...
 ```
 
-Si dice que no encuentra la orden o que no está la app, la persona tiene que lanzar `agent-kit-install.sh --solo-global`.
+Si dice que no encuentra la orden o que no está la app, la persona tiene que lanzar `agent-kit-install.sh --update`.
 En Windows, `agent-kit-install` deja en `%USERPROFILE%\.local\bin` `human-markdown.cmd`, para PowerShell y cmd, y el
 enlace `human-markdown.sh` para Git Bash, que es con el que se lanzan las órdenes de este skill; se instala con
-`agent-kit-install --con-human-markdown` (en Linux, `agent-kit-install.sh --con-human-markdown`).
+`agent-kit-install --human-markdown` (en Linux, `agent-kit-install.sh --human-markdown`).
 Necesita `node` 20 o posterior y `herdr`.
 
 ## Tu panel de herdr
@@ -116,7 +116,7 @@ Si falla (código 1, mensaje por `stderr`):
 - `Ya está arrancado en <url>`: ya hay un servidor para ese `spec.json`; usa esa URL (o haz `stop` y `start`).
 - `El puerto N está ocupado; usa --port`: añade `--port <otro puerto libre>`.
 - `No existe .../index.html: compila el front`: la instalación está incompleta; la persona tiene que volver a lanzar
-  `agent-kit-install.sh --solo-global`.
+  `agent-kit-install.sh --update`.
 - `No existe <spec.json>: ejecuta antes build`.
 - `El panel X no existe o no tiene ningún agente` (lo dice el servidor al arrancar, en las últimas líneas del log que
   trae `start`): el panel no es el tuyo; revisa el apartado «Tu panel de herdr».

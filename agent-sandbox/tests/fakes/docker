@@ -13,8 +13,8 @@ Carpeta de estado: la de AGENT_SANDBOX_FAKE_DIR (sin ella, el falso sale con 98)
 
 Lo que sabe hacer:
     info [--format F]                 sale con 0 y escribe una versión (la de `server_version`)
-    build [--pull] [--no-cache] -t T <contexto>
-                                      exige un `Dockerfile` en el contexto; deja la imagen T con un
+    build [--pull] [--no-cache] -t T [-f F] <contexto>
+                                      exige el Dockerfile (F o el del contexto); deja la imagen T con un
                                       id nuevo cada vez (el anterior queda sin etiqueta) y escribe
                                       unas líneas de salida
     image save -o <fichero> T         escribe un tar con `manifest.json` (RepoTags: [T]); falla si T
@@ -39,7 +39,7 @@ docker-calls.jsonl, un registro por línea:
     {"event": "call", "seq", "ts", "argv", "command", "index", "stdin_kind", "cwd"}
         argv: lo que recibió; command: la clave (`build`, `image save`...)
     {"event": "build", "seq", "build": {"tag", "context", "pull", "no_cache", "dockerfile"}}
-        solo en `build`: lo ya separado, y el contenido del `Dockerfile` del contexto
+        solo en `build`: lo ya separado, y el contenido del Dockerfile
     {"event": "exit", "seq", "code"}
 """
 
@@ -168,13 +168,14 @@ def h_info(ctx, rest):
 
 
 def h_build(ctx, rest):
-    flags, pos = parse(rest, {"--tag", "--file", "--platform"})
+    # En build, -f es --file (en lo demás, --format)
+    flags, pos = parse(["--file" if a == "-f" else a for a in rest], {"--tag", "--file", "--platform"})
     tags = flags.get("--tag", [])
     if not tags or len(pos) != 1:
         err('docker: "docker buildx build" requires 1 argument and a --tag\n')
         return 1
     context = pos[0]
-    dockerfile = os.path.join(context, "Dockerfile")
+    dockerfile = flags.get("--file", [os.path.join(context, "Dockerfile")])[0]
     if not os.path.isfile(dockerfile):
         err("ERROR: failed to build: resolve : lstat %s: no such file or directory\n" % dockerfile)
         return 1

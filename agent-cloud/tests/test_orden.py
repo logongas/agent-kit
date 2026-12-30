@@ -398,7 +398,7 @@ class Orden(unittest.TestCase):
                          (0, "agent-cloud se puede usar en la rama master\n", ""))
         self.git("switch", "--quiet", "-c", "issue_7_sin_subir")
         self.assertEqual(self.orden("--check").returncode, 0)
-        self.assertNoLanzado(self.orden("--check", FALSO_SIN_WORKFLOW="1"), 1, "--con-agent-cloud")
+        self.assertNoLanzado(self.orden("--check", FALSO_SIN_WORKFLOW="1"), 1, "--agent-cloud")
         self.assertNoLanzado(self.orden("--check", FALSO_WORKFLOW=COMPARTIDO), 1, "no arranca con sus issues")
         self.assertNoLanzado(self.orden("--check", "x"), 2, "--check va sola")
         self.git("switch", "--quiet", "-c", "otra")
@@ -435,7 +435,7 @@ class Orden(unittest.TestCase):
 
     def test_sin_sesion_o_sin_workflow(self):
         self.assertNoLanzado(self.orden("x", FALSO_SIN_SESION="1"), 1, "gh auth login")
-        self.assertNoLanzado(self.orden("x", FALSO_SIN_WORKFLOW="1"), 1, "--con-agent-cloud")
+        self.assertNoLanzado(self.orden("x", FALSO_SIN_WORKFLOW="1"), 1, "--agent-cloud")
 
     def test_head_suelta(self):
         self.git("switch", "--quiet", "--detach")

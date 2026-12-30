@@ -20,7 +20,7 @@ Si falta bash o git, o son antiguos, sale con el código 5.
 ## Instalación
 
 No hay que hacer nada aparte: `agent-kit-install.sh` enlaza siempre las dos órdenes en `~/.local/bin`, también con
-`--solo-global` y desde el hook `post-merge` del kit, sin ninguna opción ni entrada en
+`--update` y desde el hook `post-merge` del kit, sin ninguna opción ni entrada en
 `agents.config.json`. En Windows no tienen `.cmd`: son de bash y se usan desde Git Bash.
 
 ## Cómo se lanza

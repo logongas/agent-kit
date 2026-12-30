@@ -206,7 +206,7 @@ Dentro del sandbox o de la nube, este paso y el siguiente se saltan.
 |---|---|---|
 | Local | El plan se aplica en esta sesión | Siempre |
 | Sandbox | Lo aplica otro agente en una VM, en una ventana nueva y sobre esta misma carpeta. Esta sesión termina | Si `sandbox.py comprobar` sale con 0. Si sale con 1, escribe el motivo |
-| Cloud | Lo aplica otro agente en GitHub Actions, en la rama de un issue: la actual o, desde la principal, una nueva. Esta sesión termina | Si `agent-cloud.sh --check` sale con 0. Si sale con 1, escribe el motivo; si la orden no existe, falta instalarla: `agent-kit-install.sh --con-agent-cloud` |
+| Cloud | Lo aplica otro agente en GitHub Actions, en la rama de un issue: la actual o, desde la principal, una nueva. Esta sesión termina | Si `agent-cloud.sh --check` sale con 0. Si sale con 1, escribe el motivo; si la orden no existe, falta instalarla: `agent-kit-install.sh --agent-cloud` |
 
 - **Si eres un subagente** (otro agente te ha encargado aplicar el plan) y no te han
   dicho el sitio, es local: ni se comprueba ni se pregunta.

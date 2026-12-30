@@ -8,7 +8,7 @@ Los skills de esta carpeta no son nuestros: son copias de repositorios de tercer
 
 El repositorio también trae un CLI de Node (`create-spring-app`) y plantillas de Maven y Gradle. El skill no los usa, así que aquí solo está la carpeta del skill.
 
-No se usa `npx skills add` porque instala en el proyecto, y aquí los queremos en el kit para enlazarlos con `agent-kit-install.sh --grupos java`. Por eso se copian a mano.
+No se usa `npx skills add` porque instala en el proyecto, y aquí los queremos en el kit para enlazarlos con `agent-kit-install.sh --groups java`. Por eso se copian a mano.
 
 ## Actualizar
 

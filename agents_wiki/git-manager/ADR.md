@@ -75,8 +75,8 @@ la cabecera: con token, solo se usa en repositorios en cuyos hooks se confíe. E
 ## ADR-06 · El instalador enlaza siempre git-manager.sh y git-clone.sh
 
 **Contexto:** para llamarlas por su nombre tienen que estar en `~/.local/bin`.
-**Decisión:** como las de `github/` ([ADR-06 de github](../github/ADR.md)): también con `--solo-global` y desde
-`post-merge`, sin `--con-*` ni entrada en `agents.config.json`. En Windows, solo los enlaces para Git Bash.
+**Decisión:** como las de `github/` ([ADR-06 de github](../github/ADR.md)): también con `--update` y desde
+`post-merge`, sin ninguna opción ni entrada en `agents.config.json`. En Windows, solo los enlaces para Git Bash.
 **Alternativas descartadas:**
 - *Pedirla con `--con-git-manager`*: la llaman skills globales, que valen en cualquier máquina, y no hay
   nada que bajar ni compilar.

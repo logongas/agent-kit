@@ -1,7 +1,7 @@
 """La plantilla propia de la VM: se construye con docker y se carga en sbx.
 
 `build()` hace `docker build --pull --no-cache` de
-`template/Dockerfile`, `docker image save` a un tar temporal y `sbx template load` (sbx no ve las
+`template/Dockerfile`, con la raíz del kit como contexto, `docker image save` a un tar temporal y `sbx template load` (sbx no ve las
 imágenes del Docker del host). Después comprueba con `sbx template ls --json` que la plantilla
 está. Se vuelve a lanzar para actualizarla: sin caché, cada construcción trae las últimas versiones.
 
@@ -46,8 +46,13 @@ class TemplateError(Exception):
 
 
 def template_dir():
-    """La carpeta `agent-sandbox/lib/template/` (el contexto de `docker build`)."""
+    """La carpeta `agent-sandbox/lib/template/`, donde está el Dockerfile."""
     return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "template")
+
+
+def kit_dir():
+    """La raíz del kit: el contexto de `docker build`, del que el Dockerfile copia el instalador y los skills."""
+    return os.path.abspath(os.path.join(template_dir(), *[os.pardir] * 3))
 
 
 def cache_dir():
@@ -131,9 +136,9 @@ def build(log=lambda texto: print(texto, flush=True)):
     `log(texto)` recibe los avisos de progreso, en español. Lanza `TemplateError` (docker, tar,
     plantilla que no aparece) o `sbx.SbxError` (sbx). El tar temporal se borra siempre.
     """
-    contexto = template_dir()
-    if not os.path.isfile(os.path.join(contexto, "Dockerfile")):
-        raise TemplateError("Falta %s." % os.path.join(contexto, "Dockerfile"))
+    dockerfile = os.path.join(template_dir(), "Dockerfile")
+    if not os.path.isfile(dockerfile):
+        raise TemplateError("Falta %s." % dockerfile)
     directorio = cache_dir()
     try:
         os.makedirs(directorio, exist_ok=True)
@@ -144,7 +149,10 @@ def build(log=lambda texto: print(texto, flush=True)):
     inicio = time.monotonic()
     antigua = _image_id()
     log("Construyendo la plantilla %s (baja todo sin caché: tarda varios minutos)..." % IMAGE)
-    docker(["build", "--pull", "--no-cache", "-t", IMAGE, contexto], timeout=BUILD_LIMIT, capture=False)
+    docker(
+        ["build", "--pull", "--no-cache", "-t", IMAGE, "-f", dockerfile, kit_dir()],
+        timeout=BUILD_LIMIT, capture=False,
+    )
     construida = time.monotonic()
     nueva = _image_id()
     if antigua and antigua != nueva:

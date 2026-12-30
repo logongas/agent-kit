@@ -36,7 +36,7 @@ Los tests usan carpetas y repositorios de git temporales y órdenes falsas en lu
 
 No tiene tests propios `comprobar-permiso.sh`.
 
-`--con-agent-cloud` ([instalacion.md](instalacion.md)) se prueba en la clase `AgentCloudTest` de `/bin/tests/test_agent_kit_install.py`: el enlace, la copia de la plantilla sin pisar, la etiqueta, `gh` que falta o falla, GitLab, `--solo-global` y el config.
+`--agent-cloud` ([instalacion.md](instalacion.md)) se prueba en la clase `AgentCloudTest` de `/bin/tests/test_agent_kit_install.py`: el enlace, la copia de la plantilla sin pisar, la etiqueta, `gh` que falta o falla, GitLab, `--update` y el config.
 
 OpenCode se puede probar de verdad en local y sin gastar: en una carpeta temporal y con otro `HOME`, lanzar seguidos `ejecutar-agente.sh`, `resultado-agente.sh` y `extraer-gasto.sh` con un modelo gratis `opencode/*`, sin clave, y un encargo pequeño.
 

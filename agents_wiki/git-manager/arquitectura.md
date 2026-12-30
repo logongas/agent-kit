@@ -69,7 +69,7 @@ que piden también bash 4 y git 2.38. `do-git-commit` no la usa, y ningún skill
 
 Los skills ponen lo que no es git o necesita criterio: crear y cerrar el issue con `gh` o `glab`, el slug, el tipo
 y el mensaje del squash, las confirmaciones y resolver los conflictos, con un subagente que solo edita ficheros.
-Si `git-manager.sh` no está, se paran y piden lanzar `agent-kit-install.sh --solo-global` (`do-git-issue-create`,
+Si `git-manager.sh` no está, se paran y piden lanzar `agent-kit-install.sh --update` (`do-git-issue-create`,
 antes de crear el issue, para no dejar uno sin rama). Si falla, no completan a mano con git lo que ha fallado. En
 el worktree solo escriben con git, con el OK de la persona, para resolver lo que `update --continue` no puede:
 añadir o deshacer los cambios de fuera del conflicto y elegir el commit de un submódulo.

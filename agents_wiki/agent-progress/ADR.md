@@ -30,8 +30,8 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza. Cómo 
 
 ## ADR-04 · agent-progress se instala siempre, no es una aplicación opcional
 
-**Contexto:** las apps del kit como human-markdown solo se instalan con `--con-*` o si están en `agents.config.json`.
-**Decisión:** el comando y su venv se instalan en cada ejecución del instalador, también con `--solo-global`, sin opción ni entrada en el config.
+**Contexto:** las apps del kit como human-markdown solo se instalan con su opción o si están en `agents.config.json`.
+**Decisión:** el comando y su venv se instalan en cada ejecución del instalador, también con `--update`, sin opción ni entrada en el config.
 **Alternativas descartadas:** `--con-agent-progress` como una aplicación más (el skill global `do-agent-progress` está siempre instalado y se quedaría sin comando que lanzar).
 **Consecuencias:** cada máquina con el kit tiene el comando y su venv.
 

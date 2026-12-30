@@ -136,7 +136,7 @@ class ComprobarTest(Base):
         self.env["PATH"] = str(self.dir)
         r = self.sandbox("comprobar")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("agent-kit-install.sh --con-agent-sandbox", r.stdout)
+        self.assertIn("agent-kit-install.sh --agent-sandbox", r.stdout)
 
 
 class LanzarTest(Base):

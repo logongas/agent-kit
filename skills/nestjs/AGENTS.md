@@ -13,7 +13,7 @@ Los skills de esta carpeta no son nuestros: son copias de repositorios de tercer
 
 El repositorio también trae el CLI del paquete npm (`bin/`, `scripts/`), el plugin de Claude Code y la extensión de Gemini CLI. Aquí solo están las carpetas de los skills.
 
-No se usa `npx @nestjs/skills add --agent claude` (ni el plugin `nestjs@nestjs`, ni `npx skills add`) porque instala en el proyecto, y aquí los queremos en el kit para enlazarlos con `agent-kit-install.sh --grupos nestjs`. Por eso se copian a mano. Ese CLI deja un fichero `.nestjs-skills` en cada carpeta: aquí no se copia.
+No se usa `npx @nestjs/skills add --agent claude` (ni el plugin `nestjs@nestjs`, ni `npx skills add`) porque instala en el proyecto, y aquí los queremos en el kit para enlazarlos con `agent-kit-install.sh --groups nestjs`. Por eso se copian a mano. Ese CLI deja un fichero `.nestjs-skills` en cada carpeta: aquí no se copia.
 
 ## Actualizar
 

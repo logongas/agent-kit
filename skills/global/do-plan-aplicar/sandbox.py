@@ -74,7 +74,7 @@ def motivo_para_no_usarlo():
     if (sistema, maquina) != ("Linux", "x86_64"):
         return f"solo funciona en Linux x86_64 (esto es {sistema} {maquina})"
     if not shutil.which(ORDEN):
-        return "no está instalado: agent-kit-install.sh --con-agent-sandbox"
+        return "no está instalado: agent-kit-install.sh --agent-sandbox"
     try:
         r = subprocess.run([ORDEN, "setup", "--check"], stdin=subprocess.DEVNULL, capture_output=True,
                            text=True, errors="replace", timeout=ESPERA_COMPROBAR)

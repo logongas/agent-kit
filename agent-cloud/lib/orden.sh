@@ -102,7 +102,7 @@ ac_comprobar_proyecto() {
     compartido=$(ac_gh_api "repos/$AC_REPO/contents/.github/workflows/agent-cloud.yml" \
         '.content | gsub("\n"; "") | @base64d | test("(^|\n)  workflow_call:")') || {
         (($? == 4)) &&
-            ac_fallar "el proyecto no tiene .github/workflows/agent-cloud.yml en su rama por defecto ($AC_RAMA_DEFECTO): instálalo con 'agent-kit-install.sh --con-agent-cloud', commitéalo y súbelo a esa rama"
+            ac_fallar "el proyecto no tiene .github/workflows/agent-cloud.yml en su rama por defecto ($AC_RAMA_DEFECTO): instálalo con 'agent-kit-install.sh --agent-cloud', commitéalo y súbelo a esa rama"
         exit 1
     }
     # El propio agent-kit tiene ahí el workflow compartido, que no arranca con un issue.

@@ -6,7 +6,7 @@ Lo que tiene la VM:
 
 - El proyecto montado con escritura. Su `.git` va de **solo lectura**: el agente puede leer el historial, pero no hace commits ni cambia de rama. Eso lo decides tú después, salvo que lances con `--git rw` para que los haga él. Ese «solo lectura» evita accidentes, pero [un agente que quiera puede saltárselo](#solo-lectura-dentro-de-una-carpeta-con-escritura).
 - Sin tu `GH_TOKEN` ni ninguna credencial de tu máquina.
-- Lo necesario para programar sin pedir nada: Claude Code y OpenCode, Java 21 con Maven, Node LTS con las CLI de Angular y Nest, Chrome, Playwright y `playwright-cli`, los clientes de PostgreSQL y MySQL, Python con pip, venv y uv, y `just` 1.59.0, para las recetas del `justfile` del proyecto.
+- Lo necesario para programar sin pedir nada: Claude Code y OpenCode, Java 25 (y el 21 instalado) con Maven, Node LTS con las CLI de Angular y Nest, Chrome, Playwright y `playwright-cli`, los clientes de PostgreSQL y MySQL, Python con pip, venv y uv, y `just` 1.59.0, para las recetas del `justfile` del proyecto.
 - Red a internet sí (instalar paquetes, buscar documentación), pero a tu red local y a los puertos de tu ordenador (`localhost`, `host.docker.internal`) no.
 
 La forma más cómoda de usarlo es [aplicar un plan](#aplicar-un-plan) con `/do-plan-aplicar`. Por debajo es una orden de terminal, `agent-sandbox.sh`, que también puedes lanzar a mano, desde un script o desde otra herramienta, que lee la carpeta de resultados.
@@ -21,17 +21,15 @@ Solo en Linux x86_64. **No funciona en Windows** ni en otras arquitecturas: all�
 - La sesión de Docker iniciada en `sbx`: `sbx login`, una vez por máquina. Ni el instalador ni `setup` la inician ni la comprueban por su cuenta.
 - `git` y python 3.10 o posterior (el lanzador busca `python3` o `python`).
 
-El instalador no instala nada de esto: te avisa si no puede usar `/dev/kvm` o si falta Docker, `sbx` o python.
+El instalador instala Docker y `sbx` si faltan y te pone en los grupos `kvm` y `docker` (pide sudo). Docker no admite todas las distribuciones con su instalador: si falla en la tuya, instálalo a mano.
 
 ## Cómo se instala
 
 ```bash
-agent-kit-install.sh --con-agent-sandbox
-sbx login
-agent-sandbox.sh setup
+agent-kit-install.sh --agent-sandbox
 ```
 
-La primera orden deja el comando `agent-sandbox.sh` en `~/.local/bin`. No hay nada que bajar. Una vez instalado, se actualiza solo cada vez que se lanza el instalador (también después de un `git pull` del kit y con `--solo-global`), sin volver a pasar `--con-agent-sandbox`. Es una herramienta de la máquina, no del proyecto: **nunca se guarda en el `agents.config.json`**.
+Instala lo que falte, deja el comando `agent-sandbox.sh` en `~/.local/bin` y lanza `agent-sandbox.sh setup`. Si `setup` dice que falta el login de sbx, haz `sbx login` y lánzalo otra vez. Si acabas de entrar en los grupos `kvm` o `docker`, cierra la sesión, vuelve a entrar y lanza tú `agent-sandbox.sh setup`. Una vez instalado, se actualiza solo cada vez que se lanza el instalador (también después de un `git pull` del kit y con `--update`), sin volver a pasar `--agent-sandbox`. Es una herramienta de la máquina, no del proyecto: **nunca se guarda en el `agents.config.json`**.
 
 `setup` deja la máquina lista, en siete pasos, cada uno con su línea ✓ o ✗ y lo que hay que hacer si falla:
 

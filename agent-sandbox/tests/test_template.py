@@ -45,6 +45,10 @@ class RutasTest(Base):
     def test_template_dir_tiene_el_dockerfile(self):
         self.assertTrue(os.path.isfile(os.path.join(template.template_dir(), "Dockerfile")))
 
+    def test_el_contexto_es_la_raiz_del_kit_con_lo_que_copia_el_dockerfile(self):
+        for nombre in ("agent-kit-install.sh", "lib/agent-kit-install.py", "skills/global"):
+            self.assertTrue(os.path.exists(os.path.join(template.kit_dir(), nombre)), nombre)
+
     def test_la_referencia_es_la_que_normaliza_sbx(self):
         self.assertEqual(template.REF, "docker.io/library/agent-sandbox:latest")
 
@@ -66,14 +70,13 @@ class DockerfileTest(unittest.TestCase):
             "openjdk-21-jdk-headless",
             "update-alternatives --set java ",
             "update-alternatives --set javac ",
-            "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64",
-            "maven",
+            "JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64",
             "https://start.spring.io/starter.zip",
-            "javaVersion=21",
+            "javaVersion=25",
             "dependencies=web,data-jpa,validation,h2,postgresql",
             "mvn -B -q package",
             "https://nodejs.org/dist/index.json",
-            "@angular/cli @nestjs/cli",
+            "agent-kit-install.sh --only-tools --groups java,angular,nestjs",
             "google-chrome-stable_current_amd64.deb",
             "CHROME_BIN=/usr/bin/google-chrome-stable",
             "playwright install --with-deps chromium",
@@ -82,7 +85,6 @@ class DockerfileTest(unittest.TestCase):
             "python3-pip",
             "python3-venv",
             "uv",
-            "cargo install just --version 1.59.0 --locked --root /usr/local",
             "claude update",
         ):
             with self.subTest(trozo=trozo):
@@ -107,11 +109,12 @@ class BuildTest(Base):
         self.assertEqual(len(build), 1)
         self.assertEqual(
             build[0]["argv"],
-            ["build", "--pull", "--no-cache", "-t", "agent-sandbox:latest", template.template_dir()],
+            ["build", "--pull", "--no-cache", "-t", "agent-sandbox:latest",
+             "-f", os.path.join(template.template_dir(), "Dockerfile"), template.kit_dir()],
         )
         self.assertEqual(build[0]["stdin_kind"], "devnull")
         self.assertTrue(build[0]["build"]["pull"] and build[0]["build"]["no_cache"])
-        self.assertEqual(build[0]["build"]["context"], template.template_dir())
+        self.assertEqual(build[0]["build"]["context"], template.kit_dir())
         self.assertIn("FROM docker/sandbox-templates:claude-code", build[0]["build"]["dockerfile"])
         guardar = self.fake.docker_calls("image save")
         self.assertEqual(len(guardar), 1)

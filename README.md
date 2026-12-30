@@ -10,8 +10,7 @@ Una vez por máquina:
 
 ```bash
 git clone https://github.com/logongas/agent-kit.git ~/Documentos/desarrollo/agent-kit
-ln -s ~/Documentos/desarrollo/agent-kit/agent-kit-install.sh ~/bin/agent-kit-install.sh
-agent-kit-install.sh --solo-global
+~/Documentos/desarrollo/agent-kit/agent-kit-install.sh
 ```
 
 Y en la carpeta de cada proyecto donde quieras usar los skills:
@@ -184,7 +183,7 @@ Los planes quedan en la carpeta `agents_plans/` del proyecto, una subcarpeta por
 - Abre en una ventana de terminal nueva las barras de progreso del plan y de cada fase, y la tarea que se está haciendo. Solo lee los planes, no cambia nada.
 - Sales de la ventana con `q`.
 - Si usas herdr, además te avisa cuando el agente está bloqueado o parado.
-- El skill solo elige el plan y lanza el comando `agent-progress.sh`, que deja instalado `agent-kit-install.sh` (siempre, también con `--solo-global`). Si no existe, lanza el instalador.
+- El skill solo elige el plan y lanza el comando `agent-progress.sh`, que deja instalado `agent-kit-install.sh` (siempre, también con `--update`). Si no existe, lanza el instalador.
 
 También puedes lanzarlo a mano desde cualquier carpeta; abre siempre una ventana nueva y vuelve:
 
@@ -222,7 +221,7 @@ Skill: [`k-just`](skills/global/k-just/SKILL.md).
 - `just reset-database-develop` borra los datos de la base de datos de desarrollo. Solo borra si la base de datos está en tu máquina y lleva dentro la marca de desarrollo; si no, falla sin tocar nada. Si la tuya ya existía, tienes que marcarla tú (en PostgreSQL, `COMMENT ON DATABASE app IS 'entorno=desarrollo'`).
 - No tienes que hacer nada con el skill: lo usa el agente solo. Si el proyecto no tiene `justfile`, pídele que lo cree; parte de la plantilla de [`skills/global/k-just/plantilla/`](skills/global/k-just/plantilla/).
 - Tus recetas propias van en `justfile.extension`; los agentes no lo usan ni lo cambian.
-- Usa [`just`](https://github.com/casey/just) 1.59.0: lo instala `agent-kit-install.sh` (en Linux lo compila con `cargo`, que instala con `apt` si falta) y la VM de agent-sandbox ya lo trae.
+- Usa [`just`](https://github.com/casey/just) 1.59.0: lo instala `agent-kit-install.sh` y la VM de agent-sandbox ya lo trae.
 
 ## Reparar los tests
 
@@ -290,13 +289,13 @@ Skill: [`k-test-bombadil`](skills/global/k-test-bombadil/SKILL.md).
 
 ## Herramientas por tecnología
 
-No son parte del flujo de trabajo, sino herramientas: skills de terceros para usar una tecnología concreta. Se instalan en un proyecto con `agent-kit-install.sh --grupos ...` (ver [`INSTALACION.md`](docs/INSTALACION.md)). A medida que los agentes mejoran, dejan de hacer falta.
+No son parte del flujo de trabajo, sino herramientas: skills de terceros para usar una tecnología concreta. Se instalan en un proyecto con `agent-kit-install.sh --groups ...` (ver [`INSTALACION.md`](docs/INSTALACION.md)). A medida que los agentes mejoran, dejan de hacer falta.
 
 | Grupo | Skills | Instalar |
 |---|---|---|
-| [`java`](skills/java) | `java-spring-framework` | `agent-kit-install.sh --grupos java` |
-| [`angular`](skills/angular) | `angular-developer`, `angular-material-developer` | `agent-kit-install.sh --grupos angular` |
-| [`nestjs`](skills/nestjs) | `nestjs`, `nestjs-auth`, `nestjs-data`, `nestjs-feature`, `nestjs-production`, `nestjs-testing` | `agent-kit-install.sh --grupos nestjs` |
+| [`java`](skills/java) | `java-spring-framework` | `agent-kit-install.sh --groups java` |
+| [`angular`](skills/angular) | `angular-developer`, `angular-material-developer` | `agent-kit-install.sh --groups angular` |
+| [`nestjs`](skills/nestjs) | `nestjs`, `nestjs-auth`, `nestjs-data`, `nestjs-feature`, `nestjs-production`, `nestjs-testing` | `agent-kit-install.sh --groups nestjs` |
 
 También hay una herramienta de Playwright, que está en todos los proyectos sin pedirla:
 
