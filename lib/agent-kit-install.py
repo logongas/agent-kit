@@ -693,7 +693,8 @@ def instalar_agent_cloud_en_proyecto(proj):
         "    - Los secretos del agente que uses: con Claude, `claude setup-token` y "
         "`gh secret set CLAUDE_CODE_OAUTH_TOKEN`; con OpenCode, `gh secret set OPENCODE_API_KEY`\n"
         "    - GitHub Pages con origen «GitHub Actions» (Settings → Pages)\n"
-        "    - Un justfile con build, test-offline-fast, start, info, test-online-slow y stop\n"
+        "    - Un justfile con build, start, info, stop y los tests (test-offline-fast, test-offline-slow y "
+        "test-online-slow)\n"
         "    - Adaptar .github/actions/agent-cloud-preparar/action.yml (comentarios ADAPTAR)\n"
         "    - Commitear los ficheros y subirlos a la rama por defecto"
     )

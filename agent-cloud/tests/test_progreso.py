@@ -267,6 +267,21 @@ class SinProgreso(Base):
         with self.assertRaises(OSError):
             progreso.leer_plan(encontrada, self.proyecto)
 
+    def test_plan_pedido(self):
+        pedido = lambda ruta: progreso.plan_pedido("/do-plan-aplicar " + ruta, self.proyecto)
+        self.assertEqual(pedido("planes/x/plan.md"), ("", False))
+        self.plan("# Sin checks\n")
+        self.plan("- [ ] a\n", "planes/x/plan-001.md")
+        self.plan("- [ ] a\n", "planes/x/otro-001.md")
+        for ruta, esperado in [("planes/x/plan.md", ("planes/x/plan.md", False)),
+                               ("/planes/y/../x/plan.md", ("planes/x/plan.md", False)),
+                               ("@planes/x/plan-001.md", ("planes/x/plan.md", True)),
+                               ("planes/x/otro-001.md", ("planes/x/otro-001.md", False)),
+                               ("../fuera.md", ("", False))]:
+            with self.subTest(ruta=ruta):
+                self.assertEqual(pedido(ruta), esperado)
+        self.assertEqual(progreso.plan_pedido("Arregla planes/x/plan.md", self.proyecto), ("", False))
+
     def test_enlace_que_no_sale_si_vale(self):
         self.plan("- [ ] a\n", "planes/x/real.md")
         os.symlink("real.md", os.path.join(self.proyecto, "planes/x/plan.md"))
@@ -421,7 +436,7 @@ class Ordenes(Base):
         vigilante = self.vigilante()
         self.esperar(lambda: len(self.llamadas()) == 2)
         self.unas_vueltas()
-        self.assertEqual(self.salidas(), {"id-comentario": "101", "estado-plan": "sin-plan"})
+        self.assertEqual(self.salidas(), {"id-comentario": "101"})
         self.terminar(vigilante)
         self.assertEqual(self.metodos(), ["POST", "PATCH"])
         self.assertEqual(self.llamadas()[-1][2], "### agent-cloud\n**Estado:** trabajando\n" + enlace)
@@ -435,37 +450,51 @@ class Ordenes(Base):
         self.estado("subiendo")
         self.assertIn("**Estado:** subiendo\n" + linea, self.llamadas()[-1][2])
 
+    def test_dice_la_rama(self):
+        self.entorno.update(RAMA="issue_7_con-@algo", AGENTE="claude")
+        self.orden("empezar")
+        self.assertIn("**Estado:** en marcha\n**Rama:** `issue_7_con-@algo`\n**Agente:** Claude\n",
+                      self.llamadas()[-1][2])
+        for rama in ("", "a` b", "a\nb"):
+            self.assertNotIn("Rama", progreso.texto_progreso([], False, rama=rama))
+
+    def test_cortado(self):
+        self.orden("empezar")
+        self.orden("acabar")
+        anterior = self.llamadas()[-1][2]
+        self.entorno["ID_COMENTARIO"] = "101"
+        for cual, aviso in progreso.CORTES.items():
+            with self.subTest(cual=cual):
+                self.escribir("../cuerpo", anterior)
+                self.terminar(self.lanzar("cortado", cual))
+                linea = "**Estado:** en marcha\n"
+                self.assertEqual(self.llamadas()[-1][2], anterior.replace(linea, linea + aviso + "\n"))
+                # Ni se repite ni lo quitan los estados siguientes.
+                ediciones = self.metodos().count("PATCH")
+                self.terminar(self.lanzar("cortado", cual))
+                self.assertEqual(self.metodos().count("PATCH"), ediciones)
+                self.estado("subiendo")
+                self.assertIn("**Estado:** subiendo\n" + aviso, self.llamadas()[-1][2])
+
     def test_agente_o_modelo_raros(self):
         self.assertIsNone(progreso.quien_trabaja("otro", "sonnet"))
         for modelo in ("", "x` @alguien", "-x", "a\nb"):
             with self.subTest(modelo=modelo):
                 self.assertEqual(progreso.quien_trabaja("claude", modelo), "**Agente:** Claude")
 
-    def test_salidas_con_plan(self):
-        for plan, esperado in [("- [✅] a\n- [x] b\n", "completo"),
-                               ("- [✅] a\n- [❌] b\n", "incompleto"),
-                               ("- [✅] a\n- [ ] b\n", "incompleto")]:
-            with self.subTest(plan=plan):
-                self.plan("- [ ] a\n")
-                self.orden("empezar")
-                self.plan(plan)
-                self.assertEqual(self.salidas(), {"id-comentario": "101", "estado-plan": esperado})
-
-    def test_salidas_con_una_fase_sin_hacer(self):
-        self.plan("- [✅] a\n")
-        self.escribir("planes/x/plan-001.md", "- [ ] b\n")
+    def test_empezar_da_el_plan_aunque_no_haya_issue(self):
+        ruta = os.path.join(self.raiz, "salidas")
+        self.entorno.update(NUMERO_ISSUE="", GITHUB_OUTPUT=ruta)
         self.orden("empezar")
-        self.assertEqual(self.salidas()["estado-plan"], "incompleto")
-
-    def test_salidas_con_el_plan_ilegible(self):
+        self.sin_plan()
         self.orden("empezar")
-        os.remove(self.ruta)
-        self.assertEqual(self.salidas(), {"id-comentario": "101", "estado-plan": ""})
+        with open(ruta, encoding="utf-8") as fichero:
+            self.assertEqual(fichero.read(), "plan=planes/x/plan.md\nfase=false\nplan=\nfase=false\n")
 
     def test_salidas_sin_comentario(self):
         self.escribir("../fallar", "")
         self.orden("empezar")
-        self.assertEqual(self.salidas(), {"id-comentario": "", "estado-plan": "incompleto"})
+        self.assertEqual(self.salidas(), {"id-comentario": ""})
 
     def test_salida_que_no_se_puede_escribir(self):
         self.orden("empezar")
@@ -478,11 +507,89 @@ class Ordenes(Base):
         self.orden("acabar")
         anterior = self.llamadas()[-1][2]
         self.assertIn("**Estado:** en marcha\n", anterior)
-        for situacion in ["subiendo", "comprobando", "terminado"]:
+        for situacion in ["reparando los tests", "subiendo", "comprobando", "terminado", "cancelado"]:
             self.estado(situacion)
             metodo, ruta, cuerpo, _ = self.llamadas()[-1]
             self.assertEqual((metodo, ruta), ("PATCH", "repos/a/b/issues/comments/101"))
             self.assertEqual(cuerpo, anterior.replace("en marcha", situacion, 1))
+
+    EJECUCION = "https://github.com/a/b/actions/runs/1"
+    BIEN = {"RESULTADO_TRABAJAR": "success", "RESULTADO_SUBIR": "success", "SHA": "a" * 40, "SOLO_MD": "false",
+            "RESULTADO_COMPROBAR": "success", "HAY_JUSTFILE": "true", "COMPILAR": "bien", "TESTS": "bien",
+            "TESTS_LENTOS": "no implementada", "ARRANCAR": "bien", "RESPONDE": "bien", "E2E": "bien",
+            "URL_E2E": EJECUCION + "/artifacts/5", "RESULTADO_PAGES": "success",
+            "URL_PAGES": "https://a.github.io/b/", "RESULTADO_GUARDAR": "success"}
+
+    def resultado(self, **variables):
+        """Lo que deja «resultado» en el resumen de la ejecución."""
+        resumen = os.path.join(self.raiz, "resumen")
+        if os.path.exists(resumen):
+            os.remove(resumen)
+        entorno = self.entorno
+        self.entorno = {**{k: v for k, v in entorno.items() if k != "RUNNER_TEMP"}, "ID_COMENTARIO": "",
+                        "GITHUB_STEP_SUMMARY": resumen, **self.BIEN, **variables}
+        try:
+            self.orden("resultado")
+        finally:
+            self.entorno = entorno
+        with open(resumen, encoding="utf-8") as fichero:
+            return fichero.read()
+
+    def test_resultado(self):
+        self.sin_plan()
+        self.orden("empezar")
+        self.orden("acabar")
+        anterior = self.llamadas()[-1][2]
+        self.resultado(E2E="mal", RESULTADO_COMPROBAR="failure", ID_COMENTARIO="101")
+        resumen = self.resultado(ID_COMENTARIO="101")  # Al relanzar un job, se cambia el que había.
+        cuerpo = self.llamadas()[-1][2]
+        texto = resumen.split("## Resultado\n\n")[1]
+        self.assertEqual(cuerpo, anterior.replace("en marcha", "terminado") + "\n"
+                         + progreso.MARCA_RESULTADO + "\n**Resultado**\n\n" + texto)
+        self.assertNotIn("| mal |", texto)
+        self.assertIn("| Tests lentos | no implementada |\n", texto)
+        for enlace in ("Commit con el trabajo: [`aaaaaaa`](https://github.com/a/b/commit/" + "a" * 40 + ")",
+                       "(" + self.EJECUCION + "/artifacts/5)", "(https://a.github.io/b/)",
+                       "[Ejecución](" + self.EJECUCION + ")"):
+            self.assertIn(enlace, texto)
+        self.assertNotIn("guardar", texto)
+
+    def test_resultado_sin_comprobar(self):
+        nada = {"RESULTADO_COMPROBAR": "skipped", "HAY_JUSTFILE": "", "COMPILAR": "", "URL_E2E": "",
+                "RESULTADO_PAGES": "skipped", "URL_PAGES": "", "RESULTADO_GUARDAR": "skipped"}
+        texto = self.resultado(**nada, SOLO_MD="true")
+        self.assertIn("No hace falta comprobar nada", texto)
+        self.assertNotIn("Compilar", texto)
+        self.assertNotIn("web", texto)
+        self.assertNotIn("e2e", texto)
+        self.assertIn("no tiene `justfile`", self.resultado(HAY_JUSTFILE="false"))
+        # Ha fallado subir: no hay nada que comprobar.
+        texto = self.resultado(**{**nada, "RESULTADO_SUBIR": "failure", "SHA": "", "SOLO_MD": ""})
+        self.assertIn("| Subir los cambios | mal |", texto)
+        self.assertIn("| Compilar | no ejecutado |", texto)
+        self.assertNotIn("Commit", texto)
+
+    def test_resultado_dice_que_no_se_ha_guardado_en_el_plan(self):
+        texto = self.resultado(RESULTADO_GUARDAR="failure")
+        self.assertIn("**No se han podido guardar el gasto y los tests", texto)
+        self.assertIn("| Tests rápidos | bien |", texto)
+
+    def test_resultado_no_enlaza_lo_que_no_es_suyo(self):
+        texto = self.resultado(SHA="x](y)", URL_E2E="https://otro/artifacts/5", URL_PAGES="https://a/) @x")
+        self.assertEqual(texto.count("]("), 1)  # El de la ejecución.
+
+    def test_el_resultado_cabe_en_el_margen(self):
+        largo = "x" * 140
+        texto = progreso.texto_resultado({
+            **self.BIEN, "RESULTADO_GUARDAR": "failure", "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_REPOSITORY": largo, "GITHUB_RUN_ID": "1" * 20, "URL_PAGES": "https://" + "a" * 300,
+            "URL_E2E": "https://github.com/{}/actions/runs/{}/artifacts/{}".format(largo, "1" * 20, "1" * 20)})
+        self.assertIn("/artifacts/", texto)
+        self.assertLess(len(texto) + 400, progreso.MARGEN)
+
+    def test_resultado_sin_comentario(self):
+        self.assertIn("| Compilar | bien |", self.resultado())
+        self.assertEqual(self.llamadas(), [])
 
     def test_estado_sin_id(self):
         for identificador in ["", "abc", "1/../2"]:
@@ -496,7 +603,7 @@ class Ordenes(Base):
 
     def test_estado_con_gh_que_falla(self):
         self.escribir("../fallar", "")
-        self.assertIn("sin el estado nuevo", self.estado("terminado"))
+        self.assertIn("sin el cambio", self.estado("terminado"))
         self.assertEqual(self.metodos(), ["GET"] * progreso.INTENTOS)
 
     def test_estado_sin_repositorio(self):
@@ -504,7 +611,7 @@ class Ordenes(Base):
         self.assertIn("estado no ha podido", self.estado("terminado"))
 
     def test_uso_mal_escrito(self):
-        for argumentos in [("estado",), ("estado", "volando"), ("otra",)]:
+        for argumentos in [("estado",), ("estado", "volando"), ("cortado",), ("cortado", "x"), ("otra",)]:
             with self.subTest(argumentos=argumentos):
                 proceso = self.lanzar(*argumentos)
                 proceso.communicate(timeout=20)
@@ -631,7 +738,7 @@ class Ordenes(Base):
         self.orden("empezar")
         cuerpo = self.llamadas()[0][2]
         self.assertLessEqual(len(cuerpo), progreso.MAXIMO_COMENTARIO)
-        self.assertGreater(len(cuerpo), progreso.MAXIMO_COMENTARIO - 2000)
+        self.assertGreater(len(cuerpo), progreso.MAXIMO_COMENTARIO - progreso.MARGEN - 2000)
         self.assertIn("x\n\n_La lista no cabe entera", cuerpo)
         self.assertTrue(cuerpo.endswith("/actions/runs/1)\n"), cuerpo[-200:])
 

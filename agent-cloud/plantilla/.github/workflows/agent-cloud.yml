@@ -16,8 +16,8 @@ jobs:
     if: ${{ github.event.label.name == 'agent-cloud' }}
     # El workflow de agent-kit solo puede usar lo que se le concede aquí.
     permissions:
-      contents: write # Para subir los cambios a la rama.
-      issues: write # Para comentar en el issue y cerrarlo.
+      contents: write # Para crear la rama y subir los cambios.
+      issues: write # Para comentar en el issue.
       pages: write # Para publicar en GitHub Pages.
       id-token: write # Lo exige la publicación en Pages.
     # Se usa siempre lo último de master. Para probar otra rama de agent-kit hay que cambiarla aquí

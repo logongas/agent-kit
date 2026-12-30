@@ -1,5 +1,5 @@
 ---
-description: Cómo instala agent-kit-install.py agent-cloud (--con-agent-cloud) - el enlace de la orden agent-cloud.sh en ~/.local/bin, cuándo se instala y se guarda en agents.config.json, qué hace en el proyecto (copia de la plantilla sin pisar y etiqueta en GitHub), qué pasa con un proyecto de GitLab y con un insteadOf que esconde github, Windows y cómo se prueba (AgentCloudTest)
+description: Cómo instala agent-kit-install.py agent-cloud (--con-agent-cloud) - el enlace de la orden agent-cloud.sh en ~/.local/bin, cuándo se instala y se guarda en agents.config.json, qué hace en el proyecto (copia de la plantilla sin pisar y etiqueta en GitHub), qué hay que copiar a mano en un proyecto ya instalado cuando cambia la plantilla, qué pasa con un proyecto de GitLab y con un insteadOf que esconde github, Windows y cómo se prueba (AgentCloudTest)
 ---
 
 # El instalador y agent-cloud
@@ -25,6 +25,20 @@ El instalador no pone secretos ni activa Pages.
 `agent-cloud` está en `APLICACIONES`. La orden se instala si se pide con `--con-agent-cloud`, si el config del proyecto la lista en `aplicaciones` o si ya está instalada en la máquina (así se mantiene sola, también con `--solo-global` y desde el hook `post-merge`).
 
 La parte del proyecto solo se hace si el proyecto lo lleva (`--con-agent-cloud` o el config), y entonces se apunta en `aplicaciones`. Por eso va en `instalar_proyecto()` y no en `instalar_aplicaciones()`, que no conoce el proyecto. Tenerla instalada en la máquina no toca ningún proyecto, y con `--solo-global`, o si se responde que no a instalar lo del proyecto, solo se instala la orden.
+
+## Un proyecto que ya lo tenía
+
+Los workflows compartidos y los scripts se usan siempre de `master`: les llegan solos. Los tres ficheros de la plantilla no, porque el instalador nunca los pisa: si cambian en el kit, se copian a mano.
+
+**Para tener la rama opcional en el formulario**, desde la raíz del proyecto, en su rama por defecto:
+
+```bash
+cp <kit>/agent-cloud/plantilla/.github/ISSUE_TEMPLATE/agent-cloud.yml .github/ISSUE_TEMPLATE/agent-cloud.yml
+```
+
+y se commitea y se sube. Es lo único que hace falta. Un formulario con la rama obligatoria sigue valiendo: escribiendo en ella la principal, también se crea la del issue. El workflow no hay que tocarlo, porque ya concede los permisos que se usan (`contents: write` e `issues: write`).
+
+`agent-cloud-preparar` es del proyecto, y no se copia encima. Si el proyecto tiene `test-offline-slow` implementada, tiene que instalar también lo que necesite esa receta, porque `comprobar` la pasa.
 
 ## Proyectos de GitLab
 

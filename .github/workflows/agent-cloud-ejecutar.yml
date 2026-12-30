@@ -41,6 +41,9 @@ jobs:
   trabajar:
     name: trabajar
     runs-on: ubuntu-24.04
+    # GitHub corta el job a las 6 horas y entonces se pierde todo. A los agentes se les corta antes, a
+    # las 5 h 30 min (paso "Poner el límite"), para que quede tiempo de guardar y subir los cambios.
+    timeout-minutes: 350
     # "issues: write" es para el comentario del progreso. El GITHUB_TOKEN solo va en el "env:" de los
     # pasos del progreso: al agente no se le da.
     permissions:
@@ -50,8 +53,13 @@ jobs:
       sha-base: ${{ steps.base.outputs.sha }}
       hay-bundle: ${{ steps.guardar.outputs.hay-bundle }}
       id-comentario: ${{ steps.progreso.outputs.id-comentario }}
-      estado-plan: ${{ steps.progreso.outputs.estado-plan }}
+      plan: ${{ steps.empezar.outputs.plan }}
     steps:
+      # El primero: el límite cuenta desde que empieza el job y lo comparten los dos agentes.
+      - name: Poner el límite de tiempo de los agentes
+        id: limite
+        run: echo "hora=$(($(date +%s) + 330 * 60))" >> "$GITHUB_OUTPUT"
+
       - name: Bajar el prompt
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -82,7 +90,9 @@ jobs:
           persist-credentials: false
 
       # El comentario del issue, "en marcha" y, si el prompt aplica un plan, con sus tareas.
+      # También busca el plan de la petición, para saber después si se ha aplicado.
       - name: Empezar el progreso
+        id: empezar
         continue-on-error: true
         shell: bash
         env:
@@ -90,6 +100,7 @@ jobs:
           NUMERO_ISSUE: ${{ inputs.numero-issue }}
           FICHERO_PROMPT: ${{ runner.temp }}/peticion/prompt.txt
           CARPETA_PROYECTO: ${{ github.workspace }}/proyecto
+          RAMA: ${{ inputs.rama }}
           AGENTE: ${{ inputs.agente }}
           MODELO: ${{ inputs.modelo }}
         run: python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" empezar
@@ -139,9 +150,12 @@ jobs:
           FICHERO_PROMPT: ${{ runner.temp }}/peticion/prompt.txt
           FICHERO_RESULTADO: ${{ runner.temp }}/agente-resultado.json
           FICHERO_ERRORES: ${{ runner.temp }}/agente-errores.log
+          SHA_BASE: ${{ steps.base.outputs.sha }}
+          LIMITE: ${{ steps.limite.outputs.hora }}
         run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/ejecutar-agente.sh"
 
-      # También si el agente falla o se cancela la ejecución.
+      # También si el agente falla o se cancela la ejecución. Antes de reparar: ya se sabe cómo ha
+      # quedado el plan, y el id del comentario hace falta para cambiar su estado.
       - name: Acabar el progreso
         id: progreso
         if: ${{ always() }}
@@ -154,6 +168,63 @@ jobs:
           if [[ -f $RUNNER_TEMP/progreso-vigilante.log ]]; then
             cat "$RUNNER_TEMP/progreso-vigilante.log"
           fi
+
+      # Solo si el agente ha dejado aplicado el plan de la petición, aunque después haya fallado.
+      - name: Ver si hay que reparar los tests
+        id: ver
+        if: ${{ !cancelled() && steps.agente.outcome == 'success' }}
+        working-directory: proyecto
+        env:
+          PLAN: ${{ steps.empezar.outputs.plan }}
+          SHA_BASE: ${{ steps.base.outputs.sha }}
+          FICHERO_PROMPT: ${{ runner.temp }}/prompt-reparar.txt
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/sesion-plan.sh" reparar
+
+      - name: Anunciar que se reparan los tests
+        if: ${{ !cancelled() && steps.ver.outputs.reparar == 'true' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID_COMENTARIO: ${{ steps.progreso.outputs.id-comentario }}
+        run: python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" estado "reparando los tests"
+
+      # Un agente nuevo, igual que el primero y en la misma máquina. Si ya no queda tiempo, no se lanza.
+      - name: Reparar los tests
+        id: reparar
+        if: ${{ !cancelled() && steps.ver.outputs.reparar == 'true' }}
+        working-directory: proyecto
+        env:
+          AGENTE: ${{ inputs.agente }}
+          MODELO: ${{ inputs.modelo }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.agente == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          OPENCODE_API_KEY: ${{ inputs.agente == 'opencode' && secrets.OPENCODE_API_KEY || '' }}
+          FICHERO_PROMPT: ${{ runner.temp }}/prompt-reparar.txt
+          FICHERO_RESULTADO: ${{ runner.temp }}/reparar-resultado.json
+          FICHERO_ERRORES: ${{ runner.temp }}/reparar-errores.log
+          SHA_BASE: ${{ steps.base.outputs.sha }}
+          LIMITE: ${{ steps.limite.outputs.hora }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/ejecutar-agente.sh"
+
+      - name: Anunciar que se ha cortado
+        if: ${{ !cancelled() && (steps.agente.outputs.cortado == 'true' || steps.reparar.outputs.cortado == 'true') }}
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID_COMENTARIO: ${{ steps.progreso.outputs.id-comentario }}
+          CUAL: ${{ steps.agente.outputs.cortado == 'true' && 'agente' || 'reparacion' }}
+        run: python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" cortado "$CUAL"
+
+      # Antes de guardar los cambios, para que el .aplicado.json vaya en ellos.
+      - name: Cerrar la sesión del plan si ha quedado abierta
+        if: ${{ !cancelled() && steps.agente.outcome != 'skipped' }}
+        continue-on-error: true
+        working-directory: proyecto
+        env:
+          PLAN: ${{ steps.empezar.outputs.plan }}
+          SHA_BASE: ${{ steps.base.outputs.sha }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/sesion-plan.sh" cerrar
 
       - name: Guardar los cambios
         id: guardar
@@ -187,12 +258,25 @@ jobs:
           FICHERO_GASTO: ${{ runner.temp }}/gasto.json
         run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/extraer-gasto.sh"
 
+      - name: Sacar el gasto de reparar los tests
+        id: gasto-reparar
+        if: ${{ !cancelled() && steps.reparar.outcome == 'success' }}
+        env:
+          AGENTE: ${{ inputs.agente }}
+          MODELO: ${{ inputs.modelo }}
+          FICHERO_RESULTADO: ${{ runner.temp }}/reparar-resultado.json
+          FICHERO_GASTO: ${{ runner.temp }}/gasto-reparar.json
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/extraer-gasto.sh"
+
+      # Puede faltar uno de los dos.
       - name: Subir el gasto como artefacto
-        if: ${{ !cancelled() && steps.gasto.outputs.hay-gasto == 'true' }}
+        if: ${{ !cancelled() && (steps.gasto.outputs.hay-gasto == 'true' || steps.gasto-reparar.outputs.hay-gasto == 'true') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-cloud-gasto
-          path: ${{ runner.temp }}/gasto.json
+          path: |
+            ${{ runner.temp }}/gasto.json
+            ${{ runner.temp }}/gasto-reparar.json
           retention-days: 30
           if-no-files-found: error
           overwrite: true
@@ -204,6 +288,18 @@ jobs:
           FICHERO_RESULTADO: ${{ runner.temp }}/agente-resultado.json
           FICHERO_ERRORES: ${{ runner.temp }}/agente-errores.log
           CODIGO_AGENTE: ${{ steps.agente.outputs.codigo }}
+          CORTADO: ${{ steps.agente.outputs.cortado }}
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/resultado-agente.sh"
+
+      # Los cambios ya están guardados: si falla, se suben igual.
+      - name: Comprobar el resultado de reparar los tests
+        if: ${{ !cancelled() && steps.reparar.outcome == 'success' }}
+        env:
+          AGENTE: ${{ inputs.agente }}
+          FICHERO_RESULTADO: ${{ runner.temp }}/reparar-resultado.json
+          FICHERO_ERRORES: ${{ runner.temp }}/reparar-errores.log
+          CODIGO_AGENTE: ${{ steps.reparar.outputs.codigo }}
+          CORTADO: ${{ steps.reparar.outputs.cortado }}
         run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/resultado-agente.sh"
 
   subir:
@@ -218,6 +314,7 @@ jobs:
       issues: write # Para el estado del comentario del progreso.
     outputs:
       sha: ${{ steps.subir.outputs.sha }}
+      solo-md: ${{ steps.subir.outputs.solo-md }}
     steps:
       - name: Bajar los scripts de agent-kit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -261,6 +358,7 @@ jobs:
 
       # Lo anuncia este job porque "comprobar" no puede escribir en los issues.
       - name: Anunciar que se está comprobando
+        if: ${{ steps.subir.outputs.solo-md != 'true' }}
         continue-on-error: true
         shell: bash
         env:
@@ -270,21 +368,24 @@ jobs:
 
   # Comprueba en una máquina limpia lo que ha quedado en la rama. Los cambios ya están subidos:
   # aquí solo se decide el color. Ejecuta código de la rama de trabajo, así que no lleva secretos
-  # ni permisos de escritura.
+  # ni permisos de escritura. Una receta sin implementar se salta (pasar-receta.sh), y sin justfile no
+  # se comprueba nada: ninguna de las dos cosas es un fallo.
   comprobar:
     name: comprobar
     needs: subir
     # También con trabajar en rojo, si subir ha ido bien. Si subir falla no hay nada nuevo que
-    # comprobar, y la ejecución ya está en rojo.
-    if: ${{ !cancelled() && needs.subir.result == 'success' }}
+    # comprobar, y la ejecución ya está en rojo. Si solo han cambiado .md no hace falta.
+    if: ${{ !cancelled() && needs.subir.result == 'success' && needs.subir.outputs.solo-md != 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    # Para el comentario del job resultado: bien, mal o no ejecutado. Están aunque el job acabe en rojo;
-    # vacías si el job no llega a ejecutarse.
+    # Para el job resultado: bien, mal, no implementada o no ejecutado. Están aunque el job acabe en
+    # rojo; vacías si el job no llega a ejecutarse.
     outputs:
+      hay-justfile: ${{ steps.justfile.outputs.hay }}
       compilar: ${{ steps.resumen.outputs.compilar }}
       tests: ${{ steps.resumen.outputs.tests }}
+      tests-lentos: ${{ steps.resumen.outputs.tests-lentos }}
       arrancar: ${{ steps.resumen.outputs.arrancar }}
       responde: ${{ steps.resumen.outputs.responde }}
       e2e: ${{ steps.resumen.outputs.e2e }}
@@ -314,58 +415,96 @@ jobs:
           path: proyecto
           persist-credentials: false
 
+      # just admite el nombre en mayúsculas o minúsculas y con un punto delante.
+      - name: Ver si hay justfile
+        id: justfile
+        working-directory: proyecto
+        run: |
+          if [[ -n $(find . -maxdepth 1 \( -iname justfile -o -iname .justfile \)) ]]; then
+            echo "hay=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hay=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::El proyecto no tiene justfile: no se comprueba nada."
+          fi
+
       - name: Preparar Ubuntu
+        if: ${{ steps.justfile.outputs.hay == 'true' }}
         uses: ./config/.github/actions/agent-cloud-preparar
         with:
           proyecto: proyecto
 
       - name: Compilar
         id: compilar
+        if: ${{ steps.justfile.outputs.hay == 'true' }}
         working-directory: proyecto
-        run: just build
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/pasar-receta.sh" build
 
-      - name: Pasar los tests
+      # Los tres pasos de tests llevan un límite para que una receta colgada sea un fallo suyo, y entre los
+      # tres queda una hora para lo demás: GitHub corta el job a las 6 horas.
+      - name: Pasar los tests rápidos
         id: tests
+        if: ${{ !cancelled() && steps.compilar.outcome == 'success' }}
+        timeout-minutes: 60
         working-directory: proyecto
-        run: just test-offline-fast
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/pasar-receta.sh" test-offline-fast
+
+      # También si fallan los rápidos, pero no si no compila.
+      - name: Pasar los tests lentos
+        id: tests-lentos
+        if: ${{ !cancelled() && steps.compilar.outcome == 'success' }}
+        timeout-minutes: 120
+        working-directory: proyecto
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/pasar-receta.sh" test-offline-slow
 
       # También si fallan los tests, pero no si no compila.
       - name: Arrancar
         id: arrancar
         if: ${{ !cancelled() && steps.compilar.outcome == 'success' }}
         working-directory: proyecto
-        run: just start
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/pasar-receta.sh" start
+
+      # Sin "start" no hay app que tenga que responder; sin "info" no se sabe dónde.
+      - name: Ver los servicios
+        id: info
+        if: ${{ !cancelled() && steps.arrancar.outputs.resultado == 'bien' }}
+        working-directory: proyecto
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/pasar-receta.sh" info
 
       - name: Comprobar que responde
         id: responde
-        if: ${{ !cancelled() && steps.arrancar.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.info.outputs.resultado == 'bien' }}
         working-directory: proyecto
         run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/comprobar-arranque.sh"
 
-      # También si han fallado pasos anteriores, mientras "just start" haya acabado bien. No se exige
-      # el paso "responde", para que un fallo suyo no deje sin e2e.
+      # También si han fallado pasos anteriores, mientras "start" haya acabado bien o no esté
+      # implementada. No se exige el paso "responde", para que un fallo suyo no deje sin e2e.
       - name: Pasar los tests e2e
         id: e2e
         if: ${{ !cancelled() && steps.arrancar.outcome == 'success' }}
+        timeout-minutes: 120
         working-directory: proyecto
+        env:
+          ARRANCAR: ${{ steps.arrancar.outputs.resultado }}
         run: |
           bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/artefacto-e2e.sh" limpiar
-          just test-online-slow
+          bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/pasar-receta.sh" test-online-slow
 
+      # También si "start" ha fallado a medias.
       - name: Parar
-        if: ${{ always() }}
+        if: ${{ always() && steps.arrancar.outcome != 'skipped' && steps.justfile.outputs.hay == 'true' }}
         working-directory: proyecto
-        run: just stop
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/pasar-receta.sh" stop
 
       - name: Resumir la comprobación
         id: resumen
         if: ${{ always() }}
         env:
-          COMPILAR: ${{ steps.compilar.outcome }}
-          TESTS: ${{ steps.tests.outcome }}
-          ARRANCAR: ${{ steps.arrancar.outcome }}
-          RESPONDE: ${{ steps.responde.outcome }}
-          E2E: ${{ steps.e2e.outcome }}
+          COMPILAR: ${{ steps.compilar.outputs.resultado || steps.compilar.outcome }}
+          TESTS: ${{ steps.tests.outputs.resultado || steps.tests.outcome }}
+          TESTS_LENTOS: ${{ steps.tests-lentos.outputs.resultado || steps.tests-lentos.outcome }}
+          ARRANCAR: ${{ steps.arrancar.outputs.resultado || steps.arrancar.outcome }}
+          RESPONDE: ${{ steps.info.outputs.resultado == 'bien' && steps.responde.outcome || steps.info.outputs.resultado || steps.info.outcome }}
+          E2E: ${{ steps.e2e.outputs.resultado || steps.e2e.outcome }}
         run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/resumen-comprobacion.sh"
 
       # Después de parar, para que estén completos. No hay ninguno si no se llega a los tests.
@@ -476,13 +615,84 @@ jobs:
         with:
           artifact_name: agent-cloud-pages-${{ github.run_attempt }}
 
-  # El último, aunque fallen los demás: deja el progreso en "terminado", comenta lo que ha costado y
-  # cómo ha acabado (un comentario nuevo por ejecución) y cierra el issue si todo ha ido bien. No
-  # tiene "contents": agent-kit es público y del proyecto no baja nada.
+  # El último, aunque fallen los demás: guarda en el .aplicado.json del plan el gasto y los tests, y deja
+  # el progreso en "terminado", con cómo ha acabado cada cosa. El issue no se cierra nunca. Puede escribir
+  # en la rama, así que no ejecuta nada de ella ni la baja a ninguna carpeta.
   resultado:
     name: resultado
     needs: [trabajar, subir, comprobar, pages]
     if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # Para subir el .aplicado.json.
+      issues: write # Para el comentario del progreso.
+    steps:
+      - name: Bajar los scripts de agent-kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: logongas/agent-kit
+          ref: ${{ inputs.ref-kit }}
+          path: kit
+          persist-credentials: false
+
+      # No existe si ningún agente ha llegado a dejar un resultado: entonces no se conoce el gasto.
+      - name: Bajar el gasto
+        if: ${{ needs.trabajar.outputs.plan != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-cloud-gasto
+          path: ${{ runner.temp }}/gasto
+
+      # Solo si el agente ha dejado commits en la rama: si no, tampoco hay ninguna sesión suya. Si falla, el
+      # job queda en rojo y el comentario lo dice, sin tapar lo demás.
+      - name: Guardar el gasto y los tests en el plan
+        id: guardar
+        if: ${{ needs.trabajar.outputs.plan != '' && needs.trabajar.outputs.hay-bundle == 'true' && needs.subir.result == 'success' }}
+        env:
+          PLAN: ${{ needs.trabajar.outputs.plan }}
+          RAMA: ${{ inputs.rama }}
+          SHA_BASE: ${{ needs.trabajar.outputs.sha-base }}
+          CARPETA_GASTO: ${{ runner.temp }}/gasto
+          SOLO_MD: ${{ needs.subir.outputs.solo-md }}
+          COMPILAR: ${{ needs.comprobar.outputs.compilar }}
+          TESTS: ${{ needs.comprobar.outputs.tests }}
+          TESTS_LENTOS: ${{ needs.comprobar.outputs.tests-lentos }}
+          ARRANCAR: ${{ needs.comprobar.outputs.arrancar }}
+          RESPONDE: ${{ needs.comprobar.outputs.responde }}
+          E2E: ${{ needs.comprobar.outputs.e2e }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I "$GITHUB_WORKSPACE/kit/agent-cloud/lib/guardar-resultado.py"
+
+      - name: Dar por terminado el progreso, con el resultado
+        if: ${{ !cancelled() }}
+        env:
+          ID_COMENTARIO: ${{ needs.trabajar.outputs.id-comentario }}
+          RESULTADO_TRABAJAR: ${{ needs.trabajar.result }}
+          RESULTADO_SUBIR: ${{ needs.subir.result }}
+          SHA: ${{ needs.subir.outputs.sha }}
+          SOLO_MD: ${{ needs.subir.outputs.solo-md }}
+          RESULTADO_COMPROBAR: ${{ needs.comprobar.result }}
+          HAY_JUSTFILE: ${{ needs.comprobar.outputs.hay-justfile }}
+          COMPILAR: ${{ needs.comprobar.outputs.compilar }}
+          TESTS: ${{ needs.comprobar.outputs.tests }}
+          TESTS_LENTOS: ${{ needs.comprobar.outputs.tests-lentos }}
+          ARRANCAR: ${{ needs.comprobar.outputs.arrancar }}
+          RESPONDE: ${{ needs.comprobar.outputs.responde }}
+          E2E: ${{ needs.comprobar.outputs.e2e }}
+          URL_E2E: ${{ needs.comprobar.outputs.url-artefacto-e2e }}
+          RESULTADO_PAGES: ${{ needs.pages.result }}
+          URL_PAGES: ${{ needs.pages.result == 'success' && needs.pages.outputs.url || '' }}
+          RESULTADO_GUARDAR: ${{ steps.guardar.outcome }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" resultado
+
+  # Al cancelar la ejecución, "resultado" no corre: solo se dice en el comentario. Lo que ya se hubiera
+  # subido se queda en la rama.
+  cancelado:
+    name: cancelado
+    needs: [trabajar, subir, comprobar, pages]
+    if: ${{ cancelled() }}
     runs-on: ubuntu-24.04
     permissions:
       issues: write
@@ -495,54 +705,8 @@ jobs:
           path: kit
           persist-credentials: false
 
-      - name: Dar por terminado el progreso
-        continue-on-error: true
-        shell: bash
+      - name: Anunciar que se ha cancelado
         env:
           GH_TOKEN: ${{ github.token }}
           ID_COMENTARIO: ${{ needs.trabajar.outputs.id-comentario }}
-        run: python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" estado terminado
-
-      # No existe si el agente no ha llegado a dejar un resultado: el comentario dice que no se conoce.
-      - name: Bajar el gasto
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: agent-cloud-gasto
-          path: ${{ runner.temp }}/gasto
-
-      - name: Escribir el resultado en el resumen y en el issue
-        shell: bash
-        env:
-          AGENTE: ${{ inputs.agente }}
-          MODELO: ${{ inputs.modelo }}
-          FICHERO_GASTO: ${{ runner.temp }}/gasto/gasto.json
-          RESULTADO_SUBIR: ${{ needs.subir.result }}
-          SHA: ${{ needs.subir.outputs.sha }}
-          RESULTADO_COMPROBAR: ${{ needs.comprobar.result }}
-          COMPILAR: ${{ needs.comprobar.outputs.compilar }}
-          TESTS: ${{ needs.comprobar.outputs.tests }}
-          ARRANCAR: ${{ needs.comprobar.outputs.arrancar }}
-          RESPONDE: ${{ needs.comprobar.outputs.responde }}
-          E2E: ${{ needs.comprobar.outputs.e2e }}
-          URL_E2E: ${{ needs.comprobar.outputs.url-artefacto-e2e }}
-          URL_PAGES: ${{ needs.pages.result == 'success' && needs.pages.outputs.url || '' }}
-          ESTADO_PLAN: ${{ needs.trabajar.outputs.estado-plan }}
-          NUMERO_ISSUE: ${{ inputs.numero-issue }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/comentario-gasto.sh" > "$RUNNER_TEMP/comentario.md"
-          cat "$RUNNER_TEMP/comentario.md" >> "$GITHUB_STEP_SUMMARY"
-          gh issue comment "$NUMERO_ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comentario.md"
-
-      - name: Cerrar el issue si todo ha ido bien
-        shell: bash
-        env:
-          RESULTADO_TRABAJAR: ${{ needs.trabajar.result }}
-          RESULTADO_SUBIR: ${{ needs.subir.result }}
-          RESULTADO_COMPROBAR: ${{ needs.comprobar.result }}
-          RESULTADO_PAGES: ${{ needs.pages.result }}
-          ESTADO_PLAN: ${{ needs.trabajar.outputs.estado-plan }}
-          NUMERO_ISSUE: ${{ inputs.numero-issue }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/cerrar-issue.sh"
+        run: python3 "$GITHUB_WORKSPACE/kit/agent-cloud/lib/progreso.py" estado cancelado

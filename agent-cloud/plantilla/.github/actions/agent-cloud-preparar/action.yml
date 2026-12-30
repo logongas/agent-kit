@@ -5,8 +5,8 @@
 # HAY QUE ADAPTARLA. Viene preparada para un proyecto con un back de Java con Maven en servidor/ y un
 # front de npm en cliente/; busca los comentarios "ADAPTAR". Lo que no use el proyecto se borra, pero
 # al acabar tienen que quedar just, jq, python3 y node (lo necesita playwright-cli), además de lo que
-# pidan las recetas build, test-offline-fast, start, info, test-online-slow y stop del justfile.
-# jq y python3 ya vienen en el runner de Ubuntu.
+# pidan las recetas build, test-offline-fast, test-offline-slow, start, info, test-online-slow y stop del
+# justfile (las que no estén implementadas se saltan). jq y python3 ya vienen en el runner de Ubuntu.
 name: Preparar Ubuntu para agent-cloud
 description: Instala lo que necesita el proyecto para compilarse, probarse y arrancarse en un runner Ubuntu.
 

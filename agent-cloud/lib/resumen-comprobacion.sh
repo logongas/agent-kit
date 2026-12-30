@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Escribe en el resumen de la ejecución cómo ha acabado cada paso del job comprobar (bien, mal o
-# no ejecutado) y lo da como salidas del paso: compilar, tests, arrancar, responde y e2e.
+# Escribe en el resumen de la ejecución cómo ha acabado cada paso del job comprobar (bien, mal, no
+# implementada o no ejecutado) y lo da como salidas del paso: compilar, tests, tests-lentos, arrancar,
+# responde y e2e.
 #
 # Variables de entorno:
-#   COMPILAR, TESTS, ARRANCAR, RESPONDE, E2E
-#                                        El "outcome" de cada paso. Vacía si no se ha ejecutado.
+#   COMPILAR, TESTS, TESTS_LENTOS, ARRANCAR, RESPONDE, E2E
+#                                        El "resultado" de pasar-receta.sh o, si no lo ha dado, el
+#                                        "outcome" del paso. Vacía si no se ha ejecutado.
 #   GITHUB_STEP_SUMMARY, GITHUB_OUTPUT   Las pone GitHub.
 
 set -euo pipefail
@@ -15,14 +17,16 @@ set -euo pipefail
 # "skipped" o vacío: el paso no ha llegado a empezar. "cancelled": empezó y no acabó.
 traducir() {
   case $1 in
-    success) echo "bien" ;;
-    failure | cancelled) echo "mal" ;;
+    bien | success) echo "bien" ;;
+    mal | failure | cancelled) echo "mal" ;;
+    "no implementada") echo "no implementada" ;;
     *) echo "no ejecutado" ;;
   esac
 }
 
 compilar=$(traducir "${COMPILAR:-}")
 tests=$(traducir "${TESTS:-}")
+tests_lentos=$(traducir "${TESTS_LENTOS:-}")
 arrancar=$(traducir "${ARRANCAR:-}")
 responde=$(traducir "${RESPONDE:-}")
 e2e=$(traducir "${E2E:-}")
@@ -33,7 +37,8 @@ e2e=$(traducir "${E2E:-}")
   echo "| Paso | Resultado |"
   echo "|------|-----------|"
   echo "| Compilar (\`just build\`) | $compilar |"
-  echo "| Tests (\`just test-offline-fast\`) | $tests |"
+  echo "| Tests rápidos (\`just test-offline-fast\`) | $tests |"
+  echo "| Tests lentos (\`just test-offline-slow\`) | $tests_lentos |"
   echo "| Arrancar (\`just start\`) | $arrancar |"
   echo "| Responde (\`just info\` y las URL) | $responde |"
   echo "| Tests e2e (\`just test-online-slow\`) | $e2e |"
@@ -42,6 +47,7 @@ e2e=$(traducir "${E2E:-}")
 {
   echo "compilar=$compilar"
   echo "tests=$tests"
+  echo "tests-lentos=$tests_lentos"
   echo "arrancar=$arrancar"
   echo "responde=$responde"
   echo "e2e=$e2e"

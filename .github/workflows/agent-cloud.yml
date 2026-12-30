@@ -1,7 +1,7 @@
 # La entrada de agent-cloud: al poner la etiqueta "agent-cloud" a un issue. La llama el workflow de cada
-# proyecto. Comprueba quién lo pide y, si tiene escritura, llama a agent-cloud-ejecutar.yml, con una cola
-# por rama. Quien lo llama tiene que conceder "contents: write", "issues: write", "pages: write" e
-# "id-token: write".
+# proyecto. Comprueba quién lo pide y, si tiene escritura, elige la rama (la crea si es la del issue
+# y no existe) y llama a agent-cloud-ejecutar.yml, con una cola por rama. Quien lo llama tiene que
+# conceder "contents: write", "issues: write", "pages: write" e "id-token: write".
 name: agent-cloud
 
 on:
@@ -26,11 +26,13 @@ jobs:
     # Con cualquier otro evento o etiqueta no se ejecuta, y entonces tampoco "ejecutar".
     if: ${{ github.event_name == 'issues' && github.event.label.name == 'agent-cloud' }}
     runs-on: ubuntu-24.04
+    # Con "contents: write", aquí solo se ejecutan los scripts de agent-kit: no se baja ninguna rama
+    # del proyecto.
     permissions:
-      contents: read
+      contents: write # Solo para crear la rama del issue.
       issues: write # Solo para comentar el motivo de un rechazo.
     outputs:
-      rama: ${{ steps.peticion.outputs.rama }}
+      rama: ${{ steps.rama.outputs.rama }}
       agente: ${{ steps.peticion.outputs.agente }}
       modelo: ${{ steps.peticion.outputs.modelo }}
     steps:
@@ -75,8 +77,20 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+      # Lo último, para no crear una rama si falla algo de lo anterior. La cola de "ejecutar" usa la rama
+      # que sale de aquí. El número y el título del issue los lee del evento.
+      - name: Elegir la rama
+        id: rama
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAMA: ${{ steps.peticion.outputs.rama }}
+          FICHERO_MOTIVO: ${{ runner.temp }}/motivo.txt
+        run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/elegir-rama.sh"
+
       # No usa los scripts de kit/, porque también tiene que comentar si falla el checkout.
-      # El comentario no repite nada del issue: el motivo es fijo o el que deja leer-peticion.sh.
+      # El comentario no repite nada del issue: el motivo es fijo o el que dejan leer-peticion.sh y
+      # elegir-rama.sh.
       - name: Explicar el rechazo en el issue
         if: ${{ failure() }}
         shell: bash
@@ -108,7 +122,7 @@ jobs:
     # La suma de lo que piden los jobs de agent-cloud-ejecutar.yml.
     permissions:
       contents: write
-      issues: write # Para el comentario del progreso, el del resultado y cerrar el issue.
+      issues: write # Para el comentario del progreso.
       pages: write # Para publicar en GitHub Pages.
       id-token: write # Lo exige la publicación en Pages.
     uses: ./.github/workflows/agent-cloud-ejecutar.yml

@@ -50,6 +50,48 @@ class Cambios(unittest.TestCase):
         self.assertNotIn("Claude", resultado.stdout + resultado.stderr)
         return resultado
 
+    def solo_md(self):
+        """Guarda y sube los cambios del agente y devuelve la salida solo-md."""
+        for script, repo in (("guardar-cambios.sh", "agente"), ("subir-cambios.sh", "subir")):
+            if os.path.exists(self.ruta("salidas")):
+                os.remove(self.ruta("salidas"))
+            resultado = self.lanzar(script, repo)
+            self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
+        with open(self.ruta("salidas"), encoding="utf-8") as f:
+            salidas = dict(linea.split("=", 1) for linea in f.read().splitlines())
+        self.assertEqual(salidas["sha"], self.git("origin", "rev-parse", "trabajo"))
+        return salidas["solo-md"]
+
+    def test_solo_md(self):
+        self.commitear("agente", "a b.md", "x")
+        self.commitear("agente", "tareas.aplicado.json", "{}")
+        self.assertEqual(self.solo_md(), "true")
+        self.commitear("agente", "codigo.txt", "x")
+        self.assertEqual(self.solo_md(), "false")
+
+    def test_solo_md_no_cuenta_lo_que_han_subido_otros(self):
+        self.commitear("agente", "a.md", "x")
+        self.commitear("subir", "codigo.txt", "de otro")
+        self.git("subir", "push", "-q", "origin", "trabajo")
+        self.assertEqual(self.solo_md(), "true")
+        self.assertEqual(self.git("origin", "ls-tree", "--name-only", "trabajo").split(),
+                         ["a.md", "base", "codigo.txt"])
+
+    def test_solo_md_con_codigo_y_rebase(self):
+        self.commitear("agente", "mio.txt", "x")
+        self.commitear("subir", "a.md", "de otro")
+        self.git("subir", "push", "-q", "origin", "trabajo")
+        self.assertEqual(self.solo_md(), "false")
+
+    def test_solo_md_sin_cambios(self):
+        with open(self.ruta("refs"), "w", encoding="utf-8"):
+            pass
+        entorno = {**self.entorno, "RAMA": "trabajo", "SHA_BASE": self.base, "GITHUB_OUTPUT": self.ruta("salidas")}
+        subprocess.run(["bash", os.path.join(LIB, "subir-cambios.sh")], cwd=self.ruta("subir"), env=entorno,
+                       check=True, capture_output=True)
+        with open(self.ruta("salidas"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), f"solo-md=true\nsha={self.base}\n")
+
     def test_commit_de_lo_pendiente_y_subida(self):
         with open(self.ruta("agente/pendiente"), "w", encoding="utf-8") as f:
             f.write("x")

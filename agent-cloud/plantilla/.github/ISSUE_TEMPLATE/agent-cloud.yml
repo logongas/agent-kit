@@ -8,7 +8,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        El agente hace lo que pidas en la rama que indiques y sube los cambios a ella.
+        El agente hace lo que pidas en la rama que indiques, o en una propia de este issue, y sube los cambios a ella.
 
         - **Solo funciona para quien tiene permiso de escritura** en el repositorio: lo necesitan el autor del issue y quien le pone la etiqueta.
         - Crear el issue no lanza nada: **después de crearlo hay que ponerle la etiqueta `agent-cloud`**.
@@ -16,9 +16,9 @@ body:
     id: rama
     attributes:
       label: Rama
-      description: Rama sobre la que trabaja el agente. Tiene que existir.
+      description: Rama sobre la que trabaja el agente. Tiene que existir. Vacía o con la rama principal, se crea una para este issue (issue_<número>_<título>) desde la principal o, si ya la tiene, se usa esa.
     validations:
-      required: true
+      required: false
   - type: dropdown
     id: agente
     attributes:

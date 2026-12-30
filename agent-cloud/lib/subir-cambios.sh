@@ -7,7 +7,10 @@
 #   RAMA            Rama de trabajo. Obligatoria.
 #   SHA_BASE        Commit en el que estaba la rama antes de lanzar el agente. Obligatoria.
 #   FICHERO_BUNDLE  Bundle de guardar-cambios.sh. Vacía si no hay nada que subir.
-#   GITHUB_OUTPUT   Fichero de salidas del paso: se le añade "sha=<commit que ha quedado en la rama>".
+#   GITHUB_OUTPUT   Fichero de salidas del paso: se le añaden
+#                     "sha=<commit que ha quedado en la rama>"
+#                     "solo-md=true|false"  el agente solo ha cambiado ficheros .md, o nada, con la regla de
+#                                           "planes.py solo-md". Lo que otros hayan subido no cuenta.
 
 set -euo pipefail
 
@@ -35,11 +38,22 @@ traer_rama
 
 if [[ -z $FICHERO_BUNDLE ]]; then
   echo "No hay commits que subir."
+  echo "solo-md=true" >>"$GITHUB_OUTPUT"
   terminar "$remota"
 fi
 
 git fetch --quiet "$FICHERO_BUNDLE" refs/claude/resultado
 agente=$(git rev-parse FETCH_HEAD)
+
+# Se mira entre los commits del agente, antes de cualquier rebase, y sin ficheros de la rama: planes.py es
+# el de esta copia de agent-kit. Si no se sabe, es que no.
+solo_md=$(python3 -I -B -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+import planes
+print("true" if planes.solo_md(planes.cambios_entre(sys.argv[2], sys.argv[3])) else "false")
+' "$(dirname -- "${BASH_SOURCE[0]}")/../../skills/global/do-plan" "$SHA_BASE" "$agente") || solo_md=false
+echo "solo-md=$solo_md" >>"$GITHUB_OUTPUT"
 
 for intento in 1 2 3; do
   antes=$(git rev-parse "$remota")

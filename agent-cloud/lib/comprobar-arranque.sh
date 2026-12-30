@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Comprueba que la app recién arrancada responde: todos los servicios que da "just info" están
 # running, y la URL de la app (la de front o, si no hay, la de back) contesta con un código menor
-# que 500. Se ejecuta en la carpeta del proyecto, después de "just start". No tiene argumentos ni
+# que 500. Un proyecto sin aplicación ("services" vacío) se da por bueno: no hay nada que comprobar.
+# Se ejecuta en la carpeta del proyecto, después de "just start". No tiene argumentos ni
 # variables de entorno.
 
 set -euo pipefail
@@ -13,8 +14,13 @@ fallar() {
 
 info=$(just info)
 printf '%s\n' "$info"
-jq -e '.services | type == "object" and length > 0 and all(.[]; type == "object")' >/dev/null 2>&1 <<<"$info" ||
-  fallar "just info no da ningún servicio en el formato esperado."
+jq -e '.services | type == "object" and all(.[]; type == "object")' >/dev/null 2>&1 <<<"$info" ||
+  fallar "just info no da los servicios en el formato esperado."
+
+if jq -e '.services == {}' >/dev/null <<<"$info"; then
+  echo "El proyecto no tiene ningún servicio: no hay nada que comprobar."
+  exit 0
+fi
 
 fallo=0
 parados=$(jq -r '.services | to_entries[] | select(.value.running != true) | .key' <<<"$info")

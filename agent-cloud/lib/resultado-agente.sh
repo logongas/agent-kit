@@ -10,6 +10,8 @@
 #                      json"; con OpenCode, los JSON por línea de "opencode run --format json".
 #   FICHERO_ERRORES    Su salida de error.
 #   CODIGO_AGENTE      Su código de salida.
+#   CORTADO            "true" si se le ha cortado al llegar al límite de tiempo, o no se ha llegado a
+#                      lanzar por eso: entonces ha acabado mal. Opcional.
 
 set -euo pipefail
 
@@ -26,6 +28,8 @@ fallar() {
   printf '::error::%s\n' "${motivo//'%'/%25}"
   exit 1
 }
+
+[[ ${CORTADO:-} != true ]] || fallar "El agente se ha cortado al llegar al límite de 5 h 30 min."
 
 sin_resultado() {
   local detalle

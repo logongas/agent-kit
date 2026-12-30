@@ -93,8 +93,21 @@ class Arranque(Base):
                 self.assertEqual(resultado.returncode, 1)
                 self.assertIn(f"responde {codigo}", resultado.stdout)
 
-    def test_sin_servicios_o_sin_url_de_la_app(self):
-        for servicios in ({}, {"db": {"url": "jdbc:x", "running": True}},
+    def test_sin_aplicacion(self):
+        resultado, urls = self.comprobar({})
+        self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
+        self.assertEqual(urls, [])
+
+    def test_formato_inesperado(self):
+        for servicios in (None, [], "x", {"back": BACK}):
+            with self.subTest(servicios=servicios):
+                resultado, urls = self.comprobar(servicios)
+                self.assertEqual(resultado.returncode, 1)
+                self.assertIn("formato esperado", resultado.stdout)
+                self.assertEqual(urls, [])
+
+    def test_sin_url_de_la_app(self):
+        for servicios in ({"db": {"url": "jdbc:x", "running": True}},
                           {"front": {"url": "-o/tmp/x", "running": True}}):
             with self.subTest(servicios=servicios):
                 resultado, urls = self.comprobar(servicios)

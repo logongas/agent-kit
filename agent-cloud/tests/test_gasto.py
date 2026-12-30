@@ -1,4 +1,4 @@
-"""Tests de resultado-agente.sh, extraer-gasto.sh y lo que comentario-gasto.sh hace con su gasto:
+"""Tests de resultado-agente.sh y extraer-gasto.sh:
 python3 -m unittest discover -s agent-cloud/tests
 
 Los ejemplos de OpenCode son salidas reales de la 2.6.7 recortadas: solo los campos que se usan y sin
@@ -97,7 +97,7 @@ def lineas(eventos):
 
 
 class Resultado(unittest.TestCase):
-    def resultado(self, salida, codigo=0, errores="", agente="opencode"):
+    def resultado(self, salida, codigo=0, errores="", agente="opencode", cortado="false"):
         with tempfile.TemporaryDirectory() as carpeta:
             rutas = {nombre: os.path.join(carpeta, nombre) for nombre in ("salida", "errores")}
             for nombre, texto in (("salida", salida), ("errores", errores)):
@@ -106,7 +106,8 @@ class Resultado(unittest.TestCase):
             return subprocess.run(
                 ["bash", os.path.join(LIB, "resultado-agente.sh")], capture_output=True, text=True,
                 env={**os.environ, "AGENTE": agente, "FICHERO_RESULTADO": rutas["salida"],
-                     "FICHERO_ERRORES": rutas["errores"], "CODIGO_AGENTE": str(codigo)}, timeout=60)
+                     "FICHERO_ERRORES": rutas["errores"], "CODIGO_AGENTE": str(codigo),
+                     "CORTADO": cortado}, timeout=60)
 
     def assertFalla(self, texto, *argumentos, **variables):
         resultado = self.resultado(*argumentos, **variables)
@@ -143,6 +144,13 @@ class Resultado(unittest.TestCase):
 
     def test_sin_ningun_paso_acabado(self):
         self.assertFalla("ningún paso", lineas(BIEN[:2]))
+
+    def test_cortado(self):
+        # Con un resultado bueno también: puede haberlo escrito justo al cortarlo.
+        for agente, salida in (("claude", ""), ("claude", json.dumps({"is_error": False})),
+                               ("opencode", lineas(BIEN))):
+            with self.subTest(agente=agente, salida=salida):
+                self.assertFalla("límite de 5 h 30 min", salida, 124, agente=agente, cortado="true")
 
     def test_claude(self):
         resultado = self.resultado(json.dumps({"is_error": False}), agente="claude")
@@ -230,6 +238,14 @@ class Gasto(unittest.TestCase):
         gasto, _, resultado = self.gasto(lineas(eventos), [pagina(principal), pagina()])
         self.assertNotIn("conversaci", json.dumps(gasto, ensure_ascii=False) + resultado.stdout)
 
+    def test_opencode_cortado(self):
+        """Se suma lo que ya había gastado, aunque la última línea esté a medias."""
+        gasto, _, _ = self.gasto(lineas(BIEN[:3]) + '{"type":"te', [pagina(SESION_PRINCIPAL), pagina()])
+        self.assertEqual(gasto["modelUsage"], {MODELO: fila(0, 2113, 968, 14336)})
+
+    def test_claude_cortado(self):
+        self.assertIsNone(self.gasto("", AGENTE="claude")[0])
+
     def test_sin_resultado_no_hay_fichero(self):
         for salida in ("", "no es json\n", lineas(MAL_NOMBRE)):
             with self.subTest(salida=salida):
@@ -246,55 +262,6 @@ class Gasto(unittest.TestCase):
         self.assertEqual(gasto, {"is_error": False, "total_cost_usd": 1.5,
                                  "modelUsage": {"claude-sonnet-5": uso}})
         self.assertEqual(rutas, [])
-
-    def comentario(self, **variables):
-        return subprocess.run(
-            ["bash", os.path.join(LIB, "comentario-gasto.sh")], capture_output=True, text=True,
-            env={**os.environ, "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "a/b",
-                 "GITHUB_RUN_ID": "1", "AGENTE": "", "MODELO": "", "FICHERO_GASTO": "", **variables},
-            timeout=60, check=True).stdout
-
-    def test_el_comentario_dice_el_agente_y_el_modelo(self):
-        texto = self.comentario(MODELO="sonnet[1m]")
-        self.assertIn("## Gasto de Claude\n\nAgente: Claude. Modelo pedido: `sonnet[1m]`.\n", texto)
-        self.assertIn("Claude no ha dejado un resultado", texto)
-        self.assertIn("suscripción", texto)
-
-        texto = self.comentario(AGENTE="opencode", MODELO="opencode/big-pickle")
-        self.assertIn("## Gasto de OpenCode\n\nAgente: OpenCode. Modelo pedido: `opencode/big-pickle`.", texto)
-        self.assertIn("OpenCode no ha dejado un resultado", texto)
-        self.assertNotIn("Claude", texto)
-        self.assertNotIn("suscripción", texto)
-
-    def test_el_comentario_no_repite_un_modelo_raro(self):
-        texto = self.comentario(MODELO="x` @alguien")
-        self.assertIn("\nAgente: Claude.\n", texto)
-        self.assertNotIn("alguien", texto)
-
-    def test_el_comentario_con_el_error_y_el_total_de_opencode(self):
-        with tempfile.TemporaryDirectory() as carpeta:
-            fichero_gasto = os.path.join(carpeta, "gasto.json")
-            with open(fichero_gasto, "w", encoding="utf-8") as fichero:
-                json.dump({"is_error": True, "total_cost_usd": 1.5}, fichero)
-            texto = self.comentario(AGENTE="opencode", FICHERO_GASTO=fichero_gasto)
-        self.assertIn("**OpenCode ha terminado con error.**", texto)
-        self.assertIn("Total que da OpenCode: 1.5000 $.", texto)
-        self.assertNotIn("Claude", texto)
-
-    def test_el_comentario_con_proveedor_modelo_e_incompleto(self):
-        gasto, _, _ = self.gasto(lineas(BIEN))
-        with tempfile.TemporaryDirectory() as carpeta:
-            fichero_gasto = os.path.join(carpeta, "gasto.json")
-            for incompleto in (True, False):
-                with open(fichero_gasto, "w", encoding="utf-8") as fichero:
-                    json.dump({**gasto, "incompleto": incompleto}, fichero)
-                texto = subprocess.run(
-                    ["bash", os.path.join(LIB, "comentario-gasto.sh")], capture_output=True, text=True,
-                    env={**os.environ, "GITHUB_SERVER_URL": "https://github.com",
-                         "GITHUB_REPOSITORY": "a/b", "GITHUB_RUN_ID": "1",
-                         "FICHERO_GASTO": fichero_gasto}, timeout=60, check=True).stdout
-                self.assertIn("| `opencode/big-pickle` | 0.0000 $ | 1628 |", texto)
-                self.assertEqual("**Falta gasto:**" in texto, incompleto)
 
 
 if __name__ == "__main__":

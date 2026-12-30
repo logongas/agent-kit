@@ -2,7 +2,7 @@
 # Saca de lo que ha dejado el agente los números del gasto. El fichero que escribe se publica como
 # artefacto, así que solo lleva números, booleanos y los nombres de los modelos. Nunca "result" ni
 # ningún otro texto. Si no hay un resultado del agente, no crea el fichero y acaba bien: del error
-# se ocupa resultado-agente.sh.
+# se ocupa resultado-agente.sh. Se lanza una vez por agente: el que hace el trabajo y el que repara los tests.
 #
 # El fichero tiene la misma forma con los dos agentes:
 #   {"total_cost_usd", "num_turns", "duration_ms", "is_error",
