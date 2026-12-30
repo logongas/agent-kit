@@ -185,7 +185,7 @@ Con `--git rw` se monta con escritura el `.git` del proyecto (en un worktree, ta
 
 ```bash
 agent-sandbox.sh exec --output /tmp/v1 -- ./mvnw test
-agent-sandbox.sh exec --output /tmp/v2 --project ~/proyectos/api --timeout 900 -- sh -c 'npm ci && npm test'
+agent-sandbox.sh exec --output /tmp/v2 --project ~/proyectos/api --timeout 900 -- sh -c 'pnpm install --frozen-lockfile && pnpm test'
 ```
 
 Ejecuta la orden en una VM nueva, en la carpeta del proyecto, con los mismos montajes y la misma red que `run`. Sirve, por ejemplo, para verificar en limpio lo que ha hecho un agente.

@@ -28,8 +28,8 @@ con la URL de `just info` en la variable que lea el config (ver [`app.md`](app.m
 cd <carpeta del playwright.config.ts>
 salida=$(mktemp -d); log=$(mktemp)
 <VARIABLE>=<url de just info> PLAYWRIGHT_HTML_OPEN=never \
-  npx playwright test <seed> --debug=cli --output="$salida" > "$log" 2>&1 &
-npm_pid=$!
+  pnpm exec playwright test <seed> --debug=cli --output="$salida" > "$log" 2>&1 &
+pnpm_pid=$!
 ```
 
 - **Espera el nombre de la sesión** (`tw-XXXX`); tarda 2 o 3 segundos. Con un tope, para no
@@ -42,8 +42,8 @@ npm_pid=$!
 
   Si no sale ninguna, mira el log: lo normal es que falte el navegador o la variable de la URL, o
   que la app no esté arrancada.
-- **Anota los dos PID**: el de `$!` (`npm_pid`, es el de `npm exec`) y el de su `node` hijo
-  (`pgrep -P $npm_pid`). Los necesitas en el paso 6.
+- **Anota los dos PID**: el de `$!` (`pnpm_pid`, es el de `pnpm exec`) y el de su `node` hijo
+  (`pgrep -P $pnpm_pid`). Los necesitas en el paso 6.
 
 ### 2. Engancharse
 
@@ -99,7 +99,7 @@ El test del seed termina y el proceso sale solo, con su navegador. No tiene nada
 la app. Después **comprueba con `ps` que los dos PID ya no existen** y, si siguen, mátalos por PID:
 
 ```bash
-ps -p "$npm_pid" <pid del node>     # no tienen que salir
+ps -p "$pnpm_pid" <pid del node>     # no tienen que salir
 kill <pid>                          # solo si siguen
 rm -rf "$salida" "$log"
 ```

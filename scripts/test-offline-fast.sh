@@ -4,8 +4,8 @@ set -euo pipefail
 # shellcheck source=scripts/lib/comun.sh
 source "$(dirname "$0")/lib/comun.sh"
 
-back() { entrar_human_markdown back && npm test; }
-front() { entrar_human_markdown front && npx ng test --watch=false; }
+back() { entrar_human_markdown back && pnpm test; }
+front() { entrar_human_markdown front && pnpm exec ng test --watch=false; }
 
 bloque "bin/tests" tests_python bin/tests
 bloque "agent-progress/tests" tests_python agent-progress/tests

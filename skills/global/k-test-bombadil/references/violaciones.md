@@ -7,12 +7,12 @@ Lo lee quien investiga o arregla una violación que ha encontrado Bombadil.
 Cada vuelta deja su traza en `.run/bombadil/vuelta-NN-<spec>-trace.bin`. Se mira con **las mismas
 opciones** que la ejecución original:
 
-- **`npx bombadil trace <traza>`**: los estados con su acción, URL y violaciones, en la terminal. Es
+- **`pnpm exec bombadil trace <traza>`**: los estados con su acción, URL y violaciones, en la terminal. Es
   lo que usa el agente. `--state 40..50` para ver solo esos; `--json` para un JSON por estado;
   `--screenshots <carpeta>` para sacar la captura de cada estado y mirarla.
-- **`npx bombadil browser test --reproduce <traza> <URL> <spec>`**: repite las mismas acciones. No
+- **`pnpm exec bombadil browser test --reproduce <traza> <URL> <spec>`**: repite las mismas acciones. No
   está garantizado: si la app ha cambiado o hay tiempos, diverge y falla.
-- **`npx bombadil browser inspect <traza>`**: una app web con la línea de tiempo y las capturas de
+- **`pnpm exec bombadil browser inspect <traza>`**: una app web con la línea de tiempo y las capturas de
   antes y después de cada acción. Es para la persona: el agente no la abre.
 
 Lo primero es el bloque de la violación en el log (`<prefijo>.log`): la propiedad, el estado y el

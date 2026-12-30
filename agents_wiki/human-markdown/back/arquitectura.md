@@ -94,9 +94,9 @@ Sin `--panel`, el servidor arranca pero no tiene a quién mandar peticiones: `PO
 `GET /api/Agente` responden 409 (ver [`peticion/`](#peticion-hablar-con-el-agente)).
 
 Quien normalmente lanza el servidor es el comando `start` (ver
-[`ciclo-vida/`](#ciclo-vida-lanzar-y-parar-el-servidor)). A mano, tras `npm run build`,
-`node dist/main.js --spec <ruta/spec.json> [--panel <id>]`; y con `npm run start` (`nest start`),
-que lanza `main.ts`, los argumentos van tras `--`: `npm run start -- --spec <ruta/spec.json> [--panel <id>]`.
+[`ciclo-vida/`](#ciclo-vida-lanzar-y-parar-el-servidor)). A mano, tras `pnpm run build`,
+`node dist/main.js --spec <ruta/spec.json> [--panel <id>]`; y con `pnpm run start` (`nest start`),
+que lanza `main.ts`, los argumentos van sin `--` delante (pnpm lo pasaría tal cual): `pnpm run start --spec <ruta/spec.json> [--panel <id>]`.
 
 ## `spec/`: leer `spec.json` y su versión
 
@@ -262,7 +262,7 @@ orden de los módulos.
   3. **Cualquier otra ruta** (`/`, `/datos/entidades`: las del router de Angular) → `index.html`
      con el token y `Cache-Control: no-store`.
   4. **Sin carpeta de front** → 503 con una página HTML que dice que hay que compilarlo
-     (`cd lib/front && npx ng build`).
+     (`cd lib/front && pnpm exec ng build`).
 - **`FrontService`** (`src/front/front.service.ts`): la lógica sin HTTP.
   - `indexConToken()` lee `index.html` **del disco en cada petición** (con `ng build --watch`
     cambia mientras el back está arrancado) y mete `<meta name="hm-token" content="<token>">`
@@ -372,10 +372,10 @@ Desde `/human-markdown/lib/back`:
 
 | Comando | Qué hace |
 |---------|----------|
-| `npm run build` | `nest build`: compila a `dist/` (`tsconfig.build.json` deja fuera los `**/*.spec.ts`). Deja `dist/cli.js` (los comandos) y `dist/main.js` (el servidor que lanza `start`) |
-| `npm test` | Unitarios: `src/**/*.spec.ts` |
-| `npm run test:e2e` | e2e con supertest: `test/**/*.e2e-spec.ts` |
-| `npm run lint` | oxlint |
+| `pnpm run build` | `nest build`: compila a `dist/` (`tsconfig.build.json` deja fuera los `**/*.spec.ts`). Deja `dist/cli.js` (los comandos) y `dist/main.js` (el servidor que lanza `start`) |
+| `pnpm test` | Unitarios: `src/**/*.spec.ts` |
+| `pnpm run test:e2e` | e2e con supertest: `test/**/*.e2e-spec.ts` |
+| `pnpm run lint` | oxlint |
 
 Los e2e crean la app con `Test.createTestingModule({ imports: [AppModule] })`, sustituyen la
 configuración con `overrideProvider(ArranqueConfig).useValue(...)` (no leen los argumentos del
@@ -400,7 +400,7 @@ ejecuta procesos de verdad, y lo hace con `node`.
 
 Los e2e del CLI (`test/start.e2e-spec.ts`, `test/stop.e2e-spec.ts` y `test/cli.e2e-spec.ts`)
 lanzan **procesos de verdad** (`node dist/cli.js …` y el servidor que arranca `start`), así que
-necesitan `npm run build` hecho antes. Usan los helpers de `test/helpers/procesos.ts` (puertos
+necesitan `pnpm run build` hecho antes. Usan los helpers de `test/helpers/procesos.ts` (puertos
 libres elegidos por el test, `lanzarCli`, `lanzarMain`, matar por PID), el front de
 `test/fixtures/front/` y un `herdr` falso, `test/fixtures/bin/herdr`, que va el primero en el `PATH`: responde
 a `agent get` según `HM_FAKE_HERDR_AGENTE` (`claude`, `otro` o `ninguno`; es una variable del herdr falso, no de la app) y a `agent prompt`

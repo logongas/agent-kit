@@ -1,0 +1,2 @@
+# El hook pre-commit compila con node_modules enlazado: que pnpm no intente rehacerlo antes de cada orden.
+verifyDepsBeforeRun: false

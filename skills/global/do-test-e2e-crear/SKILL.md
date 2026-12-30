@@ -116,7 +116,7 @@ acabar):
 ```bash
 cd <carpeta del playwright.config.ts>
 salida=$(mktemp -d)
-<VARIABLE>=<url de just info> PLAYWRIGHT_HTML_OPEN=never npx playwright test <el .spec.ts> --output="$salida"
+<VARIABLE>=<url de just info> PLAYWRIGHT_HTML_OPEN=never pnpm exec playwright test <el .spec.ts> --output="$salida"
 rm -rf "$salida"
 ```
 
@@ -170,7 +170,7 @@ Devuelve, al acabar, EXACTAMENTE una de estas dos respuestas:
 
 ### 3.5 Ejecutarlo junto a los demás
 
-Desde la carpeta del config y como en 3.2, ejecuta **la carpeta del `.spec.ts`** (`npx playwright test <carpeta>`, con su
+Desde la carpeta del config y como en 3.2, ejecuta **la carpeta del `.spec.ts`** (`pnpm exec playwright test <carpeta>`, con su
 propio `--output`). Así se ve si el test deja datos de forma que otro falla, o al revés: un test que pasa solo puede fallar
 junto a otro que borra datos. Si falla (también un test que no es el suyo), el intento acaba mal: el motivo es lo que dice
 Playwright, indicando qué test falla y si es el nuevo o uno que ya había.

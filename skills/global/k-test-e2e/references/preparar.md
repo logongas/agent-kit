@@ -16,9 +16,9 @@ hace falta abrir una sesión nueva**: las fases siguientes siguen seguidas.
    `test-online-slow`; las demás pueden seguir con `sin_implementar`. Es una de las ocasiones en
    que `k-just` deja cambiar el `justfile` y `scripts/`. Mira abajo cómo es `test-online-slow`.
 2. **`@playwright/test`** como dependencia de desarrollo, **la última versión**
-   (`npm install --save-dev @playwright/test@latest`: 1.59.0 es la primera con
-   `npx playwright test --debug=cli`, pero con ella `playwright-cli attach` falla), en la carpeta
-   donde vaya el config. Y el navegador: `npx playwright install chromium`.
+   (`pnpm add --save-dev @playwright/test@latest`: 1.59.0 es la primera con
+   `pnpm exec playwright test --debug=cli`, pero con ella `playwright-cli attach` falla), en la carpeta
+   donde vaya el config. Y el navegador: `pnpm exec playwright install chromium`.
 3. **`playwright.config.ts`** donde consideres que es su sitio (la raíz, `front/`...; si el
    proyecto tiene un `package.json` de front, normalmente allí). Con `baseURL` leído de una
    variable de entorno, `retries: 0` y `workers: 1`.
@@ -34,7 +34,7 @@ la app diga que van los tests e2e.
 
 La variable de entorno con la URL la elige el proyecto: no hay un nombre fijo del kit. La ponen
 quien lanza Playwright (`scripts/test-online-slow.sh`, los skills de acción al ejecutar un test
-suelto y al lanzar el seed). `npx playwright test` no tiene ninguna opción para la URL base.
+suelto y al lanzar el seed). `pnpm exec playwright test` no tiene ninguna opción para la URL base.
 
 ```ts
 import { defineConfig, devices } from '@playwright/test';
@@ -155,7 +155,7 @@ export { expect };
 
 El script `scripts/test-online-slow.sh` pasa la suite entera. Sin argumentos, como todas las
 recetas del contrato. Sabe la URL (la misma de `info`: la de `front`, o la de `back` si no hay),
-lanza `npx playwright test` desde la carpeta del config con su propio `--output` y
+lanza `pnpm exec playwright test` desde la carpeta del config con su propio `--output` y
 `PLAYWRIGHT_HTML_OPEN=never`, y sale con 0 solo si todo pasa. **Nunca arranca la app**
 (`exigir_app_arrancada`). Ejemplo, sobre la plantilla de `k-just` (la carpeta del config es
 `front/`):
@@ -172,7 +172,7 @@ exigir_app_arrancada
 salida=$(mktemp -d)
 trap 'rm -rf "$salida"' EXIT
 cd "$(dirname "$0")/../front"   # la carpeta del playwright.config.ts
-E2E_BASE_URL="$front_url" PLAYWRIGHT_HTML_OPEN=never npx playwright test --output="$salida"
+E2E_BASE_URL="$front_url" PLAYWRIGHT_HTML_OPEN=never pnpm exec playwright test --output="$salida"
 ```
 
 ## `.gitignore`
@@ -193,16 +193,16 @@ blob-report/
 
 ## Cómo se comprueba
 
-1. `npx playwright --version` (desde la carpeta del config) dice la última versión (como mínimo 1.59.0).
+1. `pnpm exec playwright --version` (desde la carpeta del config) dice la última versión (como mínimo 1.59.0).
 2. `just start` y `just info`: todos los servicios con `running` verdadero.
 3. `just test-online-slow`: pasa, con solo el seed.
 4. Si el proyecto ya tenía tests unitarios, que no recojan los `.spec.ts` de e2e (por ejemplo, un
-   `npm test` que ejecute todo `*.spec.ts` del proyecto): si los recogen, se excluye la carpeta de
+   `pnpm test` que ejecute todo `*.spec.ts` del proyecto): si los recogen, se excluye la carpeta de
    los e2e en su configuración.
 
 No hace falta parar la app al acabar: cada check posterior mira `just info` antes de usarla.
 
 Si `playwright-cli attach` da un error como `Cannot read properties of undefined (reading 'tools')`,
 la versión de `@playwright/test` es demasiado antigua para el `playwright-cli` instalado: sube
-`@playwright/test` a la última (`npm install --save-dev @playwright/test@latest`) y vuelve a
-instalar el navegador (`npx playwright install chromium`).
+`@playwright/test` a la última (`pnpm add --save-dev @playwright/test@latest`) y vuelve a
+instalar el navegador (`pnpm exec playwright install chromium`).

@@ -47,8 +47,8 @@ En PowerShell y cmd son las mismas, con `human-markdown.cmd`.
 ## Desarrollar
 
 ```bash
-(cd human-markdown/lib/back  && npm ci && npm run build && npm test && npm run test:e2e)
-(cd human-markdown/lib/front && npm ci && npx ng build && npx ng test --watch=false)
+(cd human-markdown/lib/back  && pnpm install --frozen-lockfile && pnpm run build && pnpm test && pnpm run test:e2e)
+(cd human-markdown/lib/front && pnpm install --frozen-lockfile && pnpm exec ng build && pnpm exec ng test --watch=false)
 ```
 
 Con `just`, desde la raíz del kit: `just build` instala las dependencias y compila los dos, `just test-offline-fast` pasa

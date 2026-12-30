@@ -226,7 +226,7 @@ describe('Front servido por el back (e2e)', () => {
 
         expect(res.headers['content-type']).toMatch(/text\/html/);
         expect(res.headers['cache-control']).toBe('no-store');
-        expect(res.text).toContain('cd lib/front && npx ng build');
+        expect(res.text).toContain('cd lib/front && pnpm exec ng build');
         expect(res.text).not.toContain(TOKEN_DE_PRUEBA);
       },
     );

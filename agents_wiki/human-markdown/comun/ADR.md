@@ -11,7 +11,7 @@ sigue usando una versión vieja.
 **Decisión:** `human-markdown/lib/app/` está en git con el back y el front compilados y las dependencias de
 producción del back, y la actualiza un hook `pre-commit` en la rama principal.
 **Alternativas descartadas:** releases de GitHub con una etiqueta (hay que acordarse de publicar);
-enlazar las carpetas de desarrollo y compilar en cada ordenador (hace falta `npm`, red y cientos de
+enlazar las carpetas de desarrollo y compilar en cada ordenador (hace falta `pnpm`, red y cientos de
 MB de dependencias de desarrollo, y se usa lo que haya a medias); compilar en todas las ramas (los
 ficheros compilados dan conflictos al juntarlas).
 **Consecuencias:** el repositorio crece con cada cambio de la app; los commits que la tocan tardan más;

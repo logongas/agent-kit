@@ -192,7 +192,7 @@ pregunta a herdr, así que no dice si el panel existe: eso lo comprueba el servi
 `Host` u `Origin` que no sean los suyos (ver [API](../comun/api.md)). Con `ng serve` la página
 viene de otro puerto y no tiene token.
 **Decisión:** el build sale en `back/public` (`outputPath` de `front/angular.json`) y el desarrollo
-son dos procesos: el back arrancado y `npm start` (`ng build --watch --configuration
+son dos procesos: el back arrancado y `pnpm start` (`ng build --watch --configuration
 development`). El back lee el `index.html` en cada petición, así que basta recargar el navegador.
 **Alternativas descartadas:**
 - `ng serve` con proxy a `/api`: dos puertos y dos procesos, y el proxy tendría que inventar el

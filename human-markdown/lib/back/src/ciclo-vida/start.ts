@@ -137,7 +137,7 @@ async function comprobarFront(
     await access(join(carpeta, 'index.html'));
     return null;
   } catch {
-    return `No existe ${join(carpeta, 'index.html')}: compila el front: \`cd lib/front && npx ng build\``;
+    return `No existe ${join(carpeta, 'index.html')}: compila el front: \`cd lib/front && pnpm exec ng build\``;
   }
 }
 

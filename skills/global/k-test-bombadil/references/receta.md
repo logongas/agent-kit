@@ -9,10 +9,10 @@ En el proyecto (en el front si es un proyecto aparte), como dependencia de desar
 exacta:
 
 ```bash
-npm install --save-dev --save-exact @antithesishq/bombadil
+pnpm add --save-dev --save-exact @antithesishq/bombadil
 ```
 
-Se lanza con `npx bombadil ...`; el paquete trae el binario y los tipos para la spec. Necesita Chrome
+Se lanza con `pnpm exec bombadil ...`; el paquete trae el binario y los tipos para la spec. Necesita Chrome
 o Chromium en la máquina. Si no lo encuentra, se dice y se para: no se instala nada a mano.
 
 ## Los scripts

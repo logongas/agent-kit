@@ -513,7 +513,7 @@ Comprobado de punta a punta, con sbx de verdad y Claude Haiku
 - **Node LTS** es el 26 («Lithium») a 12-12-2026: se baja el tar de nodejs.org con la versión que marca
   `index.json` y se instala en `/usr/local`, que va antes que `/usr/bin` en el PATH.
 - Los navegadores de Playwright (chromium) van en `/opt/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`), que es
-  del usuario `agent`: si el `@playwright/test` de un proyecto pide otro chromium, `npx playwright install
+  del usuario `agent`: si el `@playwright/test` de un proyecto pide otro chromium, `pnpm exec playwright install
   chromium` lo baja allí. Con la carpeta solo de lectura fallaba, y los proyectos acababan cambiando
   `PLAYWRIGHT_BROWSERS_PATH` en sus scripts.
 - Java 25 sigue instalado y el 21 es el de por defecto.

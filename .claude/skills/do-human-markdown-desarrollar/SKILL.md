@@ -22,7 +22,7 @@ salvo excepción justificada con comentario): sigue las que veas en los ficheros
 
 ## Al empezar
 
-Si faltan los `node_modules` de `human-markdown/lib/front` o `human-markdown/lib/back`, `npm ci` en la que falte. No se
+Si faltan los `node_modules` de `human-markdown/lib/front` o `human-markdown/lib/back`, `pnpm install --frozen-lockfile` en la que falte. No se
 para ni se arranca su servidor, ni se le pide que lo haga.
 
 ## Cada cambio
@@ -32,7 +32,7 @@ para ni se arranca su servidor, ni se le pide que lo haga.
 3. **Compila** el front y cópialo a la app. Si la compilación falla, arréglalo antes de seguir:
 
    ```bash
-   cd human-markdown/lib && (cd front && npx ng build) && rm -rf app/back/public && cp -r back/public app/back/public
+   cd human-markdown/lib && (cd front && pnpm exec ng build) && rm -rf app/back/public && cp -r back/public app/back/public
    ```
 
 4. **Comprueba** que se ve como se pidió con el skill `playwright-cli`: abre `http://127.0.0.1:3000/<ruta>`
@@ -55,6 +55,6 @@ cuenta: está trabajando con él.
 - No se commitea: los cambios se quedan en el código fuente y en `lib/app/` hasta que la persona lo pida (skill
   `do-git-commit`). Al commitear en `master`, el hook recompila `lib/app/` y la mete en el commit.
 - No se pasan los tests en cada cambio, para que vaya rápido. Antes de commitear sí:
-  `cd human-markdown/lib/front && npx ng test --watch=false` (los del back los pasa el hook).
+  `cd human-markdown/lib/front && pnpm exec ng test --watch=false` (los del back los pasa el hook).
 - Si se descartan los cambios del código fuente, se descartan también los de la app:
   `git restore human-markdown/lib/app && git clean -fdq human-markdown/lib/app/back/public`.

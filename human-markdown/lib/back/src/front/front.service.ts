@@ -7,7 +7,7 @@ import { ArranqueConfig } from '../config/arranque.config.js';
 export const META_TOKEN = 'hm-token';
 
 /** Lo que dice la página cuando el front no está compilado. */
-export const COMANDO_COMPILAR_FRONT = 'cd lib/front && npx ng build';
+export const COMANDO_COMPILAR_FRONT = 'cd lib/front && pnpm exec ng build';
 
 /** Escapa lo que va dentro de un texto o de un atributo HTML entre comillas. */
 function escaparHtml(valor: string): string {

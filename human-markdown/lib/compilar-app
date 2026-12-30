@@ -20,18 +20,13 @@ case "${1:-}" in
     --indice) indice=1 ;;
     *) error "uso: compilar-app [--indice]" ;;
 esac
-command -v npm >/dev/null || error "falta npm."
+command -v pnpm >/dev/null || error "falta pnpm: lanza just setup en el kit."
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# Dependencias de desarrollo, en las carpetas de trabajo: solo si faltan o están anticuadas.
-for parte in back front; do
-    marca="$HM/lib/$parte/node_modules/.package-lock.json"
-    if [ ! -f "$marca" ] || [ "$HM/lib/$parte/package-lock.json" -nt "$marca" ]; then
-        (cd "$HM/lib/$parte" && env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE npm ci --no-audit --no-fund)
-    fi
-done
+# Dependencias de desarrollo, en las carpetas de trabajo.
+"$HM/lib/instalar-dependencias"
 
 fuente="$HM/lib"
 if [ "$indice" = 1 ]; then
@@ -44,16 +39,21 @@ fi
 # Lo que venga de un hook de git estorbaría a los tests.
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
 
-(cd "$fuente/front" && npx ng build)            # deja el front en back/public
-(cd "$fuente/back" && npm run build && npm test)
+(cd "$fuente/front" && pnpm exec ng build)      # deja el front en back/public
+(cd "$fuente/back" && pnpm run build && pnpm test)
 
 app="$HM/lib/app/back"
 mkdir -p "$app"
 # Las dependencias de producción, solo si han cambiado.
-if [ ! -d "$app/node_modules" ] || ! cmp -s "$fuente/back/package-lock.json" "$app/package-lock.json"; then
+if [ ! -d "$app/node_modules" ] || ! cmp -s "$fuente/back/pnpm-lock.yaml" "$app/pnpm-lock.yaml"; then
+    # hoisted y copy: ficheros de verdad, sin enlaces, porque van a git y se usan también en Windows.
     mkdir "$tmp/prod"
-    cp "$fuente/back/package.json" "$fuente/back/package-lock.json" "$tmp/prod/"
-    (cd "$tmp/prod" && npm ci --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund)
+    cp "$fuente/back/package.json" "$fuente/back/pnpm-lock.yaml" "$tmp/prod/"
+    (cd "$tmp/prod" && pnpm install --prod --frozen-lockfile --ignore-scripts \
+        --config.node-linker=hoisted --config.package-import-method=copy)
+    # Lo que solo le sirve a pnpm (lleva rutas y fechas de esta máquina).
+    find "$tmp/prod/node_modules" -name .bin -prune -exec rm -rf {} +
+    rm -rf "$tmp/prod/node_modules/"{.modules.yaml,.pnpm,.pnpm-workspace-state-v1.json}
     rm -rf "$app/node_modules"
     mv "$tmp/prod/node_modules" "$app/node_modules"
 fi
@@ -61,6 +61,7 @@ for c in dist public schema; do
     rm -rf "${app:?}/$c"
     cp -r "$fuente/back/$c" "$app/$c"
 done
-cp "$fuente/back/package.json" "$fuente/back/package-lock.json" "$app/"
+cp "$fuente/back/package.json" "$fuente/back/pnpm-lock.yaml" "$app/"
+rm -f "$app/package-lock.json"
 find "$app/dist" -name '*.tsbuildinfo' -delete
 echo "compilar-app: app compilada en $HM/lib/app"

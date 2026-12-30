@@ -275,4 +275,4 @@ ciclo de importación. Se resuelve con `forwardRef` en los `imports` del compone
 
 Que falte uno depende de qué fichero se cargue primero: **la suite entera puede pasar y fallar un
 spec suelto**. Al añadir una importación entre ellos, o al tocar estos componentes, se prueban
-también sus specs solos (`npx ng test --watch=false --include=<ruta del .spec.ts>`).
+también sus specs solos (`pnpm exec ng test --watch=false --include=<ruta del .spec.ts>`).

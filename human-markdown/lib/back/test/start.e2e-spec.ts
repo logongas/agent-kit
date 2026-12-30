@@ -39,7 +39,7 @@ import { leerTokenDe } from './helpers/token.js';
 /**
  * Integración del comando `start`: lanza `node dist/cli.js start ...` como un
  * proceso de verdad (y el servidor que arranca es otro proceso), con el herdr
- * falso el primero en el PATH. Necesita `npm run build` antes.
+ * falso el primero en el PATH. Necesita `pnpm run build` antes.
  */
 
 const PANEL = 'panel-de-prueba';
@@ -56,7 +56,7 @@ describe('Comando start (integración, procesos reales)', () => {
   beforeAll(() => {
     if (!existsSync(CLI) || !existsSync(MAIN)) {
       throw new Error(
-        `Falta ${existsSync(CLI) ? MAIN : CLI}: ejecuta npm run build antes de los tests de integración`,
+        `Falta ${existsSync(CLI) ? MAIN : CLI}: ejecuta pnpm run build antes de los tests de integración`,
       );
     }
   });

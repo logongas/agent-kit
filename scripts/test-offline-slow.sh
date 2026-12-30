@@ -6,7 +6,7 @@ set -euo pipefail
 # shellcheck source=scripts/lib/comun.sh
 source "$(dirname "$0")/lib/comun.sh"
 
-back_e2e() { entrar_human_markdown back && npm run build && npm run test:e2e; }
+back_e2e() { entrar_human_markdown back && pnpm run build && pnpm run test:e2e; }
 
 bloque "github/tests" tests_python github/tests
 bloque "git-manager/tests" tests_python git-manager/tests

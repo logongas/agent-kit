@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# instalar-dependencias — las dependencias de desarrollo del back y del front, con pnpm. Se puede repetir: si
+# ya están al día no hace nada. Lo usan la receta setup del kit y compilar-app.
+
+set -euo pipefail
+
+command -v pnpm >/dev/null || { echo "instalar-dependencias: falta pnpm: lanza just setup en el kit" >&2; exit 1; }
+# Desde un hook de git, estas variables estorban.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+for parte in back front; do
+    # Lo que instaló npm se quita entero: pnpm dejaría sus paquetes sueltos.
+    [ ! -f "$parte/node_modules/.package-lock.json" ] || rm -rf "$parte/node_modules"
+    (cd "$parte" && pnpm install --frozen-lockfile)
+done

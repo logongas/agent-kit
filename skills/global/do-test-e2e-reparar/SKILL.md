@@ -73,7 +73,7 @@ temporal nueva, que se borra al acabar). Lo llamaremos «ejecutarlo solo»:
 ```bash
 cd <carpeta del playwright.config.ts>
 salida=$(mktemp -d)
-<VARIABLE>=<url de just info> PLAYWRIGHT_HTML_OPEN=never npx playwright test <el .spec.ts> --output="$salida"
+<VARIABLE>=<url de just info> PLAYWRIGHT_HTML_OPEN=never pnpm exec playwright test <el .spec.ts> --output="$salida"
 rm -rf "$salida"
 ```
 
@@ -232,7 +232,7 @@ este orden**:
    .spec.ts>`) y borra la copia, **pase lo que pase** (también si la ejecución se ha interrumpido), comprobando con `cmp` que la
    restauración es idéntica. Si sigue en verde, el intento acaba mal: «el test no comprueba nada: con su última aserción
    invertida seguía en verde». Que dé rojo es lo esperado y no cuenta como fallo del test (tampoco para «dos fallos seguidos»).
-3. **Junto a los demás** (`reglas-skills.md`): ejecuta **la carpeta del `.spec.ts`** (`npx playwright test <carpeta>`, con la
+3. **Junto a los demás** (`reglas-skills.md`): ejecuta **la carpeta del `.spec.ts`** (`pnpm exec playwright test <carpeta>`, con la
    URL, `PLAYWRIGHT_HTML_OPEN=never` y su propio `--output`, como en el paso 3). Si falla (también un test que no es el suyo), el
    intento acaba mal: el motivo es lo que dice Playwright, indicando qué test falla y si es el reparado o uno que ya había.
    **Excepción**: si el test reparado pasa y todos los que fallan ya fallaban antes de arreglar nada (lo apuntado antes del primer

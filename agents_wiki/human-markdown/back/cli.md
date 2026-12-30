@@ -6,7 +6,7 @@ description: Los comandos del back (node dist/cli.js) - build (de dónde lee, qu
 
 `back/src/cli.ts` es el comando con el que el agente (Claude) maneja el back: genera `spec.json` a
 partir de `spec.md` (`build`), levanta el servidor en segundo plano (`start`) y lo para (`stop`).
-Tras `npm run build` del back, desde `/human-markdown/lib`, se lanza con:
+Tras `pnpm run build` del back, desde `/human-markdown/lib`, se lanza con:
 
 ```bash
 node back/dist/cli.js build --spec <ruta/spec.json>
@@ -65,7 +65,7 @@ persona.
 
 ## `start`
 
-`src/ciclo-vida/start.ts`. Levanta el servidor (`dist/main.js`, el de `npm run start:prod`) como un
+`src/ciclo-vida/start.ts`. Levanta el servidor (`dist/main.js`, el de `pnpm run start:prod`) como un
 proceso aparte, desacoplado del comando, para que siga vivo cuando `start` termina. Imprime solo la
 URL (`http://127.0.0.1:<puerto>/`) por `stdout` y sale con 0. El token no se imprime ni queda en el
 [fichero de estado](glosario.md): `start` no lo conoce, lo genera el servidor y solo lo lleva el
@@ -86,7 +86,7 @@ URL (`http://127.0.0.1:<puerto>/`) por `stdout` y sale con 0. El token no se imp
   3. **El `spec.json` existe** (si no: «ejecuta antes `build`»).
   4. **El puerto está libre** en `127.0.0.1` (se abre y se cierra).
   5. **El front está compilado**: `index.html` en la carpeta de `--front` o, si no se dio, en
-     `back/public/browser`; si no, dice que se compile con `cd lib/front && npx ng build`.
+     `back/public/browser`; si no, dice que se compile con `cd lib/front && pnpm exec ng build`.
 
   `start` no consulta a herdr: si hay `--panel`, quien comprueba que el panel tiene un agente
   (cualquiera, no solo `claude`) es el servidor al arrancar, y si no lo tiene sale con 1 (ver

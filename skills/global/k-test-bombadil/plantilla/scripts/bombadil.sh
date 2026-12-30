@@ -11,7 +11,7 @@ minutos=$1 spec=$2 prefijo=$3
 url=$front_url
 
 code=0
-npx bombadil browser test --headless --exit-on-violation --time-limit "${minutos}m" \
+pnpm exec bombadil browser test --headless --exit-on-violation --time-limit "${minutos}m" \
     --output-path "$prefijo-trace.bin" --output-path-overwrite "$url" "$spec" > "$prefijo.log" 2>&1 || code=$?
 
 # Solo los bloques de cada violación, sin los WARN.

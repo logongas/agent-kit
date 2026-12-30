@@ -79,7 +79,7 @@ Si, dentro de una misma ejecución de `do-test-e2e-crear` o `do-test-e2e-reparar
 
 ## Ejecutar un test suelto o una carpeta
 
-Un test suelto o una carpeta los ejecuta el agente **directamente con `npx playwright test`**
+Un test suelto o una carpeta los ejecuta el agente **directamente con `pnpm exec playwright test`**
 (la suite entera, con `just test-online-slow`):
 
 1. **Desde la carpeta del `playwright.config.ts`** (si no sabes dónde está, léelo del código del
@@ -94,11 +94,11 @@ Un test suelto o una carpeta los ejecuta el agente **directamente con `npx playw
 ```bash
 cd <carpeta del playwright.config.ts>
 salida=$(mktemp -d)
-<VARIABLE>=<url de just info> PLAYWRIGHT_HTML_OPEN=never npx playwright test <ruta> --output="$salida"
+<VARIABLE>=<url de just info> PLAYWRIGHT_HTML_OPEN=never pnpm exec playwright test <ruta> --output="$salida"
 rm -rf "$salida"
 ```
 
 - `<ruta>` es el `.spec.ts` (por ejemplo, `e2e/comunidades/test-001-alta.spec.ts`) o la carpeta
   (`e2e/comunidades`), relativa a la carpeta del config.
-- Con `<VARIABLE>=<url>` en la misma línea que `npx`, la variable solo vale para esa orden.
+- Con `<VARIABLE>=<url>` en la misma línea que `pnpm exec`, la variable solo vale para esa orden.
 - El código de salida es 0 solo si todo pasa; si falla, lee la salida de Playwright.

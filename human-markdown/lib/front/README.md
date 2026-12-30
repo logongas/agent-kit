@@ -9,7 +9,7 @@ requires, so `ng serve` does not work (every request to `/api` would get a 403).
 `back/public` and keep it compiling:
 
 ```bash
-cd front && npm start   # ng build --watch --configuration development
+cd front && pnpm start   # ng build --watch --configuration development
 ```
 
 In another terminal, start the back (see `back/README.md`) and open the URL it prints. The back reads `index.html` from

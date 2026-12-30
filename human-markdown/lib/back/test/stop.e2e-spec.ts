@@ -35,7 +35,7 @@ import {
 /**
  * Integración del comando `stop`: `start` y `stop` se lanzan como procesos de
  * verdad (`node dist/cli.js ...`, herdr falso el primero en el PATH). Necesita
- * `npm run build` antes.
+ * `pnpm run build` antes.
  */
 
 const PANEL = 'panel-de-prueba';
@@ -51,7 +51,7 @@ describe('Comando stop (integración, procesos reales)', () => {
   beforeAll(() => {
     if (!existsSync(CLI) || !existsSync(MAIN)) {
       throw new Error(
-        `Falta ${existsSync(CLI) ? MAIN : CLI}: ejecuta npm run build antes de los tests de integración`,
+        `Falta ${existsSync(CLI) ? MAIN : CLI}: ejecuta pnpm run build antes de los tests de integración`,
       );
     }
   });

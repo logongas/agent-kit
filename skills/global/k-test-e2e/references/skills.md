@@ -83,7 +83,7 @@ gastar vueltas. La app, con `just info` y `just start`.
 
 1. Lanza el **generador** con el guion y el `seed.spec.ts`: escribe el `.spec.ts` junto al
    `.guion.md`.
-2. Lo ejecuta solo, con `npx playwright test <el .spec.ts>` (ver [`app.md`](app.md)).
+2. Lo ejecuta solo, con `pnpm exec playwright test <el .spec.ts>` (ver [`app.md`](app.md)).
 3. **Comprueba que el test sabe fallar** (ver fallar el test):
    - guarda una copia del `.spec.ts`;
    - cambia su última aserción por la contraria (`toBeVisible` por `not.toBeVisible`...);
@@ -94,7 +94,7 @@ gastar vueltas. La app, con `just info` y `just start`.
 4. Lanza el **verificador**, un subagente distinto del generador, que comprueba que el `.spec.ts` es
    fiel a su guion: cada paso tiene su acción y cada resultado esperado, su `expect`, sin nada
    relajado. Solo dictamina; no toca el test.
-5. **Lo ejecuta junto a los demás de su carpeta** (`npx playwright test <carpeta>`). Así se ve si
+5. **Lo ejecuta junto a los demás de su carpeta** (`pnpm exec playwright test <carpeta>`). Así se ve si
    deja los datos de forma que otro test falla, o al revés: un test que pasa solo puede fallar
    junto a otro que borra datos.
 6. Si falla cualquiera de los pasos 2 a 5, vuelve a lanzar el generador, con el motivo. Como máximo
@@ -108,7 +108,7 @@ gastar vueltas. La app, con `just info` y `just start`.
 
 **Recibe**: el `.spec.ts` que falla. La app, con `just info` y `just start`.
 
-**Antes de nada** lo ejecuta con `npx playwright test <el .spec.ts>`: si pasa, acaba bien (✅) sin
+**Antes de nada** lo ejecuta con `pnpm exec playwright test <el .spec.ts>`: si pasa, acaba bien (✅) sin
 tocar nada (por ejemplo, porque la reparación de un test anterior ya ha arreglado este).
 
 1. El **analizador** reproduce el fallo lanzando el `.spec.ts` con `--debug=cli` y parándolo con
@@ -148,7 +148,7 @@ tocar nada (por ejemplo, porque la reparación de un test anterior ya ha arregla
    funcionalidad ya no existe. Si lo rechaza, acaba mal (❌). **No se deshace nada**: el plan se
    para y la persona ve el diff antes de commitear.
 5. Al acabar cualquiera de los dos caminos, lo vuelve a ejecutar con
-   `npx playwright test <el .spec.ts>`; si sigue en rojo, acaba mal (❌). Si el test se ha borrado,
+   `pnpm exec playwright test <el .spec.ts>`; si sigue en rojo, acaba mal (❌). Si el test se ha borrado,
    no hay nada que ejecutar.
 
 - ✅ cuando el test pasa (ya pasaba, o reparado) o se ha borrado con el visto bueno del verificador.

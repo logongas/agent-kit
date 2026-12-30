@@ -178,7 +178,7 @@ tests nunca se manda un prompt real: `HerdrService`, la ejecución del proceso o
 
 ## Cómo se sirve el front
 
-`cd front && npx ng build`, desde `/human-markdown/lib`, compila el front en `back/public/browser` (`outputPath` de
+`cd front && pnpm exec ng build`, desde `/human-markdown/lib`, compila el front en `back/public/browser` (`outputPath` de
 `front/angular.json`; git lo ignora) y el back lo sirve con un controller propio
 (`FrontController`): los ficheros tal cual y, para `/` y las rutas del router de Angular, el
 `index.html` con el token del arranque en un `<meta name="hm-token">`. Si el front no está
@@ -199,18 +199,18 @@ suyos, contra el DNS rebinding. El front lo manda con un interceptor (`core/toke
 En la raíz de `/human-markdown/` solo están los comandos (`human-markdown.sh` y `human-markdown.cmd`)
 y el `README.md`; lo demás está en `lib/`, por la regla de carpetas del kit (ver las decisiones de
 [`/AGENTS.md`](/AGENTS.md#decisiones)). El front vive en `/human-markdown/lib/front` y el back en
-`/human-markdown/lib/back`: dos proyectos de npm independientes, cada uno con sus dependencias y sus
+`/human-markdown/lib/back`: dos proyectos de pnpm independientes, cada uno con sus dependencias y sus
 tests. Los comandos se lanzan desde la carpeta de cada uno (las órdenes `cd` de esta tabla, desde
 `/human-markdown/lib`):
 
 | Parte | Compilar | Tests |
 |-------|----------|-------|
-| Front | `cd front && npx ng build --configuration development` | `cd front && npx ng test --watch=false` |
-| Back  | `cd back && npm run build` | `cd back && npm test` (unitarios) y `npm run test:e2e` |
+| Front | `cd front && pnpm exec ng build --configuration development` | `cd front && pnpm exec ng test --watch=false` |
+| Back  | `cd back && pnpm run build` | `cd back && pnpm test` (unitarios) y `pnpm run test:e2e` |
 
 Para arrancar el back se usa el comando `start` (ver [Cómo usa Claude el
 back](#cómo-usa-claude-el-back)), que le pasa lo que necesita; arrancado a mano hace falta `--spec`
 y, para mandar peticiones al agente, `--panel` (ver [Configuración de arranque](../back/arquitectura.md)). Escucha solo en `127.0.0.1`, por defecto
 en el puerto 3000, y sirve el front que haya compilado en `back/public/browser`. Para trabajar en
-el front se deja compilando (`npx ng build --watch --configuration development`) y se usa el
+el front se deja compilando (`pnpm exec ng build --watch --configuration development`) y se usa el
 back arrancado; ver [Arquitectura del front](../front/arquitectura.md).

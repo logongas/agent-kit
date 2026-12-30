@@ -67,11 +67,11 @@ RUN cargo install just --version 1.59.0 --locked --root /usr/local && just --ver
 USER agent
 WORKDIR /home/agent
 
-# Angular CLI, NestJS CLI y playwright-cli (el navegador de los skills de e2e del kit), globales
+# pnpm (con el que se instala todo en los proyectos), Angular CLI, NestJS CLI y playwright-cli (el navegador de los skills de e2e del kit), globales
 # (NPM_CONFIG_PREFIX de la base los deja en el PATH).
 ENV NG_CLI_ANALYTICS=false
-RUN npm install -g @angular/cli @nestjs/cli @playwright/cli@latest \
-    && ng version && nest --version && playwright-cli --version
+RUN npm install -g @angular/cli @nestjs/cli @playwright/cli@latest pnpm \
+    && pnpm --version && ng version && nest --version && playwright-cli --version
 
 # OpenCode 2, con su instalador oficial, en ~/.opencode/bin. Ojo: https://opencode.ai/install solo
 # instala OpenCode 1; el 2 (el que usa agent-sandbox, con su API de «serve») va en /v2/install.

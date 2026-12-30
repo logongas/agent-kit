@@ -12,7 +12,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { ArranqueConfig } from '../config/arranque.config.js';
 export const META_TOKEN = 'hm-token';
-export const COMANDO_COMPILAR_FRONT = 'cd lib/front && npx ng build';
+export const COMANDO_COMPILAR_FRONT = 'cd lib/front && pnpm exec ng build';
 function escaparHtml(valor) {
     return valor
         .replaceAll('&', '&amp;')

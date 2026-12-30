@@ -13,7 +13,7 @@ description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 21, 
 - Maven y la caché de `~/.m2` con un proyecto Spring Boot de la última versión (web, JPA, validación, H2 y
   PostgreSQL) compilado al construir y borrado después;
 - Node LTS vigente en `/usr/local`, en lugar del 22 de la base;
-- `@angular/cli`, `@nestjs/cli` y `@playwright/cli` (la orden `playwright-cli`, con la que manejan el navegador los
+- `pnpm`, `@angular/cli`, `@nestjs/cli` y `@playwright/cli` (la orden `playwright-cli`, con la que manejan el navegador los
   skills de e2e del kit) globales;
 - Google Chrome (`CHROME_BIN`; el chromium de apt es un envoltorio de snap que no funciona en el sandbox) y el
   chromium de Playwright en `/opt/ms-playwright`, carpeta del usuario `agent` para que cada proyecto pueda bajar

@@ -301,7 +301,7 @@ Los errores van a stderr, en inglés, empezando por `git-manager.sh: error: `.
 wt=$(git-manager.sh start 12 pantalla_login)        # crea la rama y el worktree
 # ... commits en "$wt" ...
 git-manager.sh update 12                            # trae la rama base (10: resolver y --continue)
-git-manager.sh close 12 -m "feat(#12):Pantalla de login" --verificar "npm test"
+git-manager.sh close 12 -m "feat(#12):Pantalla de login" --verificar "pnpm test"
 ```
 
 ```bash

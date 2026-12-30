@@ -26,7 +26,7 @@ import { leerTokenDe } from './helpers/token.js';
  * Prueba de extremo a extremo del CLI: lo que hacen Claude y la persona de
  * punta a punta, con procesos de verdad (`node dist/cli.js ...`, y el servidor
  * que arranca `start` es otro proceso), el herdr falso el primero en el PATH y
- * el front de fixture. Necesita `npm run build` antes.
+ * el front de fixture. Necesita `pnpm run build` antes.
  *
  * Los pasos van en orden y comparten estado (es un solo recorrido): si uno
  * falla, los siguientes fallan por arrastre. El servidor se para siempre al
@@ -85,7 +85,7 @@ describe('CLI de punta a punta (procesos reales)', () => {
   beforeAll(async () => {
     if (!existsSync(CLI) || !existsSync(MAIN)) {
       throw new Error(
-        `Falta ${existsSync(CLI) ? MAIN : CLI}: ejecuta npm run build antes de los tests de integración`,
+        `Falta ${existsSync(CLI) ? MAIN : CLI}: ejecuta pnpm run build antes de los tests de integración`,
       );
     }
     carpeta = await mkdtemp(join(tmpdir(), 'hm-cli-'));
