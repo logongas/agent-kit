@@ -51,6 +51,9 @@ En PowerShell y cmd son las mismas, con `human-markdown.cmd`.
 (cd human-markdown/lib/front && npm ci && npx ng build && npx ng test --watch=false)
 ```
 
+Con `just`, desde la raíz del kit: `just build` instala las dependencias y compila los dos, `just test-offline-fast` pasa
+los tests del back y del front (con los rápidos del resto del kit) y `just test-offline-slow`, los e2e del back.
+
 Eso compila en `lib/back/dist` y `lib/back/public`, que no están en git. Para usar lo compilado ahí en vez
 de `lib/app/`: `HUMAN_MARKDOWN_APP=<kit>/human-markdown/lib human-markdown.sh ...`.
 

@@ -10,6 +10,8 @@ Desde la raíz del kit:
 python3 -m unittest discover -s github/tests
 ```
 
+Van en la receta `just test-offline-slow`, sin `tests/e2e.sh`, que se lanza a mano.
+
 Solo `unittest` y ningún test llama a GitHub. Hace falta `jq`: el `gh` falso lo usa para aplicar de verdad los
 filtros `--jq` de las órdenes, y sin él los tests que usan el falso se saltan con `skipTest`. Cómo se usa el
 falso, campo a campo, está en [`/github/tests/README.md`](/github/tests/README.md); esta página dice qué hay y

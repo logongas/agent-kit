@@ -1,4 +1,6 @@
 __pycache__/
+.run/
+.env
 # >>> agent-kit (lo gestiona agent-kit-install.sh, no editar) >>>
 /.claude/skills/angular-developer
 /.claude/skills/angular-material-developer

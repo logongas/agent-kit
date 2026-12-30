@@ -10,6 +10,8 @@ Desde la raíz del kit:
 python3 -m unittest discover -s git-manager/tests
 ```
 
+Van en la receta `just test-offline-slow`, sin `tests/e2e.sh`, que se lanza a mano.
+
 Solo `unittest`, sin dependencias ni red.
 
 ## La base

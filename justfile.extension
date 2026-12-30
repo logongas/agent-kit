@@ -1,0 +1,10 @@
+# Recetas que no son del contrato de los skills: las del proyecto y las de cada persona. Aquí se puede
+# añadir lo que se quiera sin tocar el `justfile`. Se incluye desde el `justfile` con `import`, así que ve
+# sus variables y recetas (`stop`, `build`...) y `just --list` las muestra todas, bajo el grupo `extension`.
+# Si una receta tiene el mismo nombre que una del contrato, just falla: no se puede cambiar el contrato desde aquí.
+#
+# Ejemplo (para el humano: para, compila y arranca, y se queda con el log en directo):
+#
+# [group('extension')]
+# dev: stop build
+#     scripts/dev.sh
