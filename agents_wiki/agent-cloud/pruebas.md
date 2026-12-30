@@ -24,6 +24,7 @@ Los tests usan carpetas y repositorios de git temporales y órdenes falsas en lu
 | `test_orden.py` | `agent-cloud.sh`: las opciones, `--check`, lo que comprueba del proyecto, de la rama, del issue y de su autor, que exige todo commiteado y subido, el issue y la rama que crea desde la principal, el título y el slug, relanzar sobre el mismo issue sin tocar el resto de su texto y lo que dice si falla a medias. La petición que escribe la entiende `leer-peticion.sh`. Con `origin` cambiado por uno local con `insteadOf` |
 | `test_peticion.py` | `leer-peticion.sh`: con marcas y sin ellas, el agente y el modelo, los rechazos y los títulos dentro del prompt. `elegir-rama.sh`: cuándo crea la rama, cuándo usa la que hay, varias ramas del mismo issue y los fallos |
 | `test_agente.py` | `ejecutar-agente.sh` e `instalar-agente.sh`: la orden de cada agente, sus instrucciones, que solo recibe su clave, el sitio y el commit de partida, y el límite de tiempo, con procesos nietos que se resisten |
+| `test_skills.py` | `instalar-skills.sh`, en una copia del kit de mentira: los skills globales y los de los grupos del proyecto, sin tocar el proyecto, y los grupos o el config que no valen |
 | `test_sesion_plan.py` | `sesion-plan.sh`: cuándo se repara y qué sesión se cierra. Y el final de un plan cortado al aplicar, cortado al reparar o sin tiempo para reparar, con `ejecutar-agente.sh` y `guardar-cambios.sh` |
 | `test_gasto.py` | `resultado-agente.sh` y `extraer-gasto.sh` (la suma de las sesiones de OpenCode y cuándo queda incompleta), con salidas de OpenCode 2.6.7 recortadas y sin texto de la conversación |
 | `test_cambios.py` | `guardar-cambios.sh` y `subir-cambios.sh`: el commit de lo pendiente, la subida, cuando no hay cambios, el conflicto y `solo-md`, también con un rebase |
@@ -33,7 +34,7 @@ Los tests usan carpetas y repositorios de git temporales y órdenes falsas en lu
 | `test_progreso.py` | `progreso.py`: el texto del comentario, la ruta del plan en el prompt, cuándo no hay plan (también los ficheros que salen de la rama), el corte, el resultado y sus enlaces, las órdenes, sus salidas y los fallos de `gh` |
 | `test_workflow.py` | Lo que solo se ve leyendo los workflows: el reintento de Pages, que los límites caben en el job, que los dos agentes se lanzan igual, que los cambios se guardan antes de ponerse en rojo, qué jobs pueden escribir y que ninguno cierra el issue |
 
-No tienen tests propios `comprobar-permiso.sh` ni `instalar-skills.sh`.
+No tiene tests propios `comprobar-permiso.sh`.
 
 `--con-agent-cloud` ([instalacion.md](instalacion.md)) se prueba en la clase `AgentCloudTest` de `/bin/tests/test_agent_kit_install.py`: el enlace, la copia de la plantilla sin pisar, la etiqueta, `gh` que falta o falla, GitLab, `--solo-global` y el config.
 
@@ -62,6 +63,7 @@ En todos, el issue sigue abierto hasta que se termina.
 No está comprobado en GitHub:
 
 - **OpenCode** con la reparación, el `.aplicado.json` y el límite. Sus partes solo tienen tests en local.
+- Los skills de los grupos del proyecto (`instalar-skills.sh`).
 - El límite de 5 h 30 min, ni una receta de tests de más de 10 minutos.
 - `tests` en `fallan` o en `sin comprobar`.
 - El formulario en el navegador: el issue de la prueba se creó con `gh`, con su mismo formato.

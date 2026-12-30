@@ -138,7 +138,7 @@ Ninguno es obligatorio en los workflows, y al agente solo le llega el suyo. Open
 
 ## El agente
 
-`trabajar` instala solo el agente pedido, en su última versión y con su instalador oficial (`instalar-agente.sh`), enlaza en `$HOME/.claude/skills` los skills globales de la copia `kit/`, de donde los leen los dos, e instala `playwright-cli` (`instalar-skills.sh`). `ejecutar-agente.sh` lo lanza con el prompt por la entrada estándar (ADR-04 de [ADR.md](ADR.md)):
+`trabajar` instala solo el agente pedido, en su última versión y con su instalador oficial (`instalar-agente.sh`), enlaza en `$HOME/.claude/skills` los skills de la copia `kit/`, de donde los leen los dos, e instala `playwright-cli` (`instalar-skills.sh`). Los skills son los globales y los de los `grupos` del `agents.config.json` de la rama de trabajo; los de los grupos van también en `$HOME`, y no en el proyecto, para que no acaben en un commit. Un grupo que no está en el kit o un config que no se puede leer solo dan un aviso. `ejecutar-agente.sh` lo lanza con el prompt por la entrada estándar (ADR-04 de [ADR.md](ADR.md)):
 
 | Agente | Orden | Sin pedir permisos | Instrucciones fijas |
 |---|---|---|---|

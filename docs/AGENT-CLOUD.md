@@ -186,7 +186,7 @@ Se eligen en cada petición. Con un plan, el que repara los tests es el mismo.
 | `claude` (por defecto) | Vacío es `sonnet`. Un nombre sin `/` | `agent-cloud.sh --model opus "..."` |
 | `opencode` | **Obligatorio**, como `proveedor/modelo` | `agent-cloud.sh --agent opencode --model opencode/big-pickle "..."` |
 
-El agente trabaja con todos los permisos, lee el `AGENTS.md` del proyecto y tiene los skills globales del kit (no los de los grupos `java`, `angular`...).
+El agente trabaja con todos los permisos, lee el `AGENTS.md` del proyecto y tiene los skills globales del kit y los de los grupos (`java`, `angular`...) que diga el `agents.config.json` de la rama en la que trabaja.
 
 ## Qué recibes
 

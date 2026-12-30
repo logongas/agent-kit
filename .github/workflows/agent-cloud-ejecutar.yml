@@ -118,6 +118,8 @@ jobs:
 
       - name: Instalar los skills de agent-kit
         shell: bash
+        env:
+          CARPETA_PROYECTO: ${{ github.workspace }}/proyecto
         run: bash "$GITHUB_WORKSPACE/kit/agent-cloud/lib/instalar-skills.sh"
 
       - name: Apuntar el punto de partida
