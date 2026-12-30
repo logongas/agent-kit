@@ -13,7 +13,6 @@ queda bloqueado en una lectura y puede mirar el límite del host, una parada ped
 con espera (`asking.Asker`, que el runner llama en cada vuelta).
 
 Por cada línea de stdout:
-- se guarda tal cual en `native/claude-stream.jsonl` (también las que no son JSON);
 - se convierte en líneas de progreso (`HH:MM:SS [origen] resumen`) que van a la terminal y a
   `progress.log`;
 - si es un `control_request`, se contesta (`handle_control_request`): `AskUserQuestion` se pasa al
@@ -38,7 +37,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import asking, claude, human, output as out, questions, sbx, status as status_mod
+from . import asking, claude, console, human, output as out, questions, sbx, status as status_mod
 
 # `terminal=STDOUT`: el stdout de ese momento (no el de cuando se importó el módulo).
 STDOUT = object()
@@ -131,12 +130,13 @@ class Runner:
     - `answerer_timeout_s`, `question_poll_s`: el límite de la orden de `--answerer` y cada cuánto se miran las
       respuestas escritas (`asking.py`); para los tests.
     - `on_tick`: función sin argumentos que se llama en cada vuelta del bucle (después de atender las preguntas).
+    - `then`: es el vigilante del segundo prompt (`--then-prompt`): manda ese en vez del primero y lo dice en el progreso.
     """
 
     def __init__(
         self, ctx, vm, status, *, started_monotonic=None, host_limit_s=None, terminal=STDOUT,
         on_tick=None, exit_grace_s=EXIT_GRACE_S, poll_s=POLL_S, terminal_input=AUTO_INPUT,
-        answerer_timeout_s=asking.ANSWERER_TIMEOUT_S, question_poll_s=asking.POLL_S,
+        answerer_timeout_s=asking.ANSWERER_TIMEOUT_S, question_poll_s=asking.POLL_S, then=False,
     ):
         self.ctx = ctx
         self.vm = vm
@@ -145,6 +145,7 @@ class Runner:
         self.host_limit_s = host_limit_s
         self.terminal = sys.stdout if terminal is STDOUT else terminal
         self.on_tick = on_tick
+        self.then = then
         self.exit_grace_s = exit_grace_s
         self.poll_s = poll_s
 
@@ -165,8 +166,6 @@ class Runner:
         self._killed = False
         self._stuck = False
         self._progress_log = None
-        self._stream_log = None
-        self._stderr_log = None
         self._write_lock = threading.Lock()  # lo que sale por la terminal (progreso y preguntas) no se mezcla
 
         reader = human.default_reader() if terminal_input is AUTO_INPUT else terminal_input
@@ -189,6 +188,11 @@ class Runner:
         """Alguien ha llamado a `request_stop`."""
         return self._stop.is_set()
 
+    @property
+    def stop_detail(self):
+        """El `detail` de la primera `request_stop`, o `None`."""
+        return self._stop_detail
+
     def set_state(self, state, *, pending_question=None):
         """Cambia el estado de la ejecución en `status.json` (`running`, `waiting_answer`...)."""
         return self.status.update(state, pending_question=pending_question)
@@ -210,6 +214,7 @@ class Runner:
                 self.terminal.write(text)
                 self.terminal.flush()
             except (OSError, ValueError):  # terminal cerrada: el progreso sigue en progress.log
+                console.discard(self.terminal)
                 self.terminal = None
 
     def send(self, line):
@@ -287,14 +292,10 @@ class Runner:
     def run(self):
         """Lanza el agente, lo vigila hasta que acaba (o se pide parar o se pasa el límite) y devuelve el `RunOutcome`.
 
-        No borra la VM. Mata siempre el proceso y cierra los ficheros antes de volver, también si
+        No borra la VM. Mata siempre el proceso y cierra `progress.log` antes de volver, también si
         falla algo o llega un Ctrl+C (`KeyboardInterrupt` sale tal cual, ya limpio).
         """
-        native = os.path.join(self.ctx.output, out.NATIVE_DIR)
-        os.makedirs(native, exist_ok=True)
         self._progress_log = out.AppendLog(self.ctx.path(out.PROGRESS))
-        self._stream_log = out.AppendLog(os.path.join(native, out.CLAUDE_STREAM))
-        self._stderr_log = out.AppendLog(os.path.join(native, out.CLAUDE_STDERR))
         threads = []
         stop = FINISHED
         try:
@@ -302,13 +303,15 @@ class Runner:
                 self.ctx.model, remaining_timeout(self.ctx.timeout_s, self.started_monotonic), self.ctx.json_schema)
             self.proc = sbx.exec(self.vm.name, argv, workdir=self.ctx.project, interactive=True)
             self.set_state(status_mod.RUNNING)
+            if self.then:
+                self.say("main", claude.one_line("Segundo prompt (--then-prompt): %s" % self.ctx.then_prompt))
             threads = [
                 threading.Thread(target=self._read_stdout, args=(self.proc,), daemon=True),
                 threading.Thread(target=self._read_stderr, args=(self.proc,), daemon=True),
             ]
             for hilo in threads:
                 hilo.start()
-            self.send(claude.user_message(self.ctx.prompt_text))
+            self.send(claude.user_message(self.ctx.then_prompt if self.then else self.ctx.prompt_text))
             stop = self._watch()
             exit_code = self._finish(stop)
         finally:
@@ -317,8 +320,7 @@ class Runner:
             for hilo in threads:
                 hilo.join(timeout=5)
             self._close_pipes()
-            for log in (self._progress_log, self._stream_log, self._stderr_log):
-                log.close()
+            self._progress_log.close()
         # Lo que quede en la cola tras matarlo (p. ej. el `result` de justo antes) ya se ha tratado en `_finish`.
         return RunOutcome(
             stop=stop,
@@ -384,7 +386,6 @@ class Runner:
 
     def _handle_line(self, line):
         self.lines += 1
-        self._stream_log.write_line(line.rstrip("\r\n"))
         event = claude.parse_line(line)
         if event is None:
             return
@@ -422,9 +423,7 @@ class Runner:
     def _read_stderr(self, proc):
         try:
             for line in iter(proc.stderr.readline, ""):
-                linea = line.rstrip("\r\n")
-                self._stderr_log.write_line(linea)
-                self.stderr_tail.append(linea)
+                self.stderr_tail.append(line.rstrip("\r\n"))
                 del self.stderr_tail[:-STDERR_TAIL_LINES]
         except (OSError, ValueError):
             pass

@@ -560,7 +560,6 @@ class ProcesosTest(unittest.TestCase):
         self.assertEqual((resultado["status"], resultado["exit_code"]), ("stopped", 4))
         self.assertEqual(resultado["error"], "Parado (SIGTERM).")
         self.assertEqual(output.read_json(os.path.join(self.out, "status.json"))["state"], "stopped")
-        self.assertTrue(os.path.isfile(os.path.join(self.out, "transcript.jsonl")))  # recogió, como con Ctrl+C
         self.assertEqual(self.fake.sandbox_names(), [])
         self.assertEqual([r for r in self.fake.rules() if r["applies_to"].startswith("sandbox:")], [])
         self.assertEqual(registry.load_entries(), [])

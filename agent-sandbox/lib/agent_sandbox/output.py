@@ -22,15 +22,6 @@ PROMPT = "prompt.md"
 STATUS = "status.json"
 RESULT = "result.json"
 PROGRESS = "progress.log"
-CHANGES_PATCH = "changes.patch"
-TRANSCRIPT = "transcript.jsonl"
-NATIVE_DIR = "native"
-CLAUDE_STREAM = "claude-stream.jsonl"  # dentro de native/: la salida de `claude -p`, línea por línea
-CLAUDE_STDERR = "claude-stderr.log"  # dentro de native/: lo que escribe claude por stderr
-OPENCODE_EVENTS = "opencode-events.jsonl"  # dentro de native/: los eventos de `GET /api/event` de OpenCode, uno por línea
-OPENCODE_EXPORT = "opencode-export.json"  # dentro de native/: el export de la sesión principal (`opencode-export-<id>.json` las hijas)
-OPENCODE_MESSAGES = "opencode-messages.json"  # dentro de native/: sus mensajes (`opencode-messages-<id>.json` las hijas)
-OPENCODE_SERVER_LOG = "opencode-server.log"  # dentro de native/: lo que escribe `opencode serve` (sin la contraseña)
 
 
 def utc_now():
@@ -97,7 +88,7 @@ def read_json(path):
 class AppendLog:
     """Un fichero de texto al que se añaden líneas, vaciando a disco en cada una (UTF-8).
 
-    Para `progress.log` y los ficheros de `native/`: quien lo lea mientras la ejecución corre (otro
+    Para `progress.log`: quien lo lea mientras la ejecución corre (otro
     `tail -f`, `status`...) ve cada línea al momento. Seguro entre hilos. `write_line` añade el
     salto de línea si falta, y no hace nada una vez cerrado.
     """

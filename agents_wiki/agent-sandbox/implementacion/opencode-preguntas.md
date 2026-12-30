@@ -1,5 +1,5 @@
 ---
-description: Cómo preguntan los agentes de OpenCode y cómo se contestan - el form con metadata.kind question (por el evento form.created y por un sondeo de GET /api/form cada 1,5 s sin duplicar por id), su traducción a NNN.question.json (parse_form y FormRef), la respuesta por tipo de campo (un string, o un array en los multiselect), wait_expired como texto libre sin cancelar el form, el 409 como éxito, los reintentos y el último recurso de cancelar el form, y qué pasa si la API de forms no existe (questions_supported false y el evento question_not_supported), y qué se hace con --no-ask.
+description: Cómo preguntan los agentes de OpenCode y cómo se contestan - el form con metadata.kind question (por el evento form.created y por un sondeo de GET /api/form cada 1,5 s sin duplicar por id), su traducción a NNN.question.json (parse_form y FormRef), la respuesta por tipo de campo (un string, o un array en los multiselect), wait_expired como texto libre sin cancelar el form, el 409 como éxito, los reintentos y el último recurso de cancelar el form, y qué pasa si la API de forms no existe (questions_supported false), y qué se hace con --no-ask.
 ---
 
 # Las preguntas de OpenCode
@@ -21,14 +21,13 @@ preguntas siguen el mismo camino que las de Claude: son ficheros de `questions/`
   reenvía lo perdido).
 
 Solo cuentan los forms con `metadata.kind == "question"`; los demás se ignoran. Una pregunta de la sesión principal es
-`source: "main"`; la de una sesión hija sería `subagent:<id de la sesión>`, como los demás eventos de un subagente (los
+`source: "main"`; la de una sesión hija sería `subagent:<id de la sesión>` (los
 subagentes de OpenCode tienen la herramienta `question` denegada, así que en la práctica solo pregunta la principal).
 
 ## Con `--no-ask`
 
-El form no llega al `Asker`. `_on_form` lo anota como pregunta que no se pudo hacer (`_unsupported_reply`:
-`! --no-ask: no se puede preguntar`, `questions_supported: false` y un evento `question_not_supported` en el
-transcript) y lo contesta con el texto de «decide tú» (`reject_question`), sin cancelarlo
+El form no llega al `Asker`. `_on_form` lo trata como una pregunta que no se pudo hacer (`_unsupported_reply`:
+`! --no-ask: no se puede preguntar` y `questions_supported: false`) y lo contesta con el texto de «decide tú» (`reject_question`), sin cancelarlo
 ([ADR-20](../ADR.md#adr-20--con---no-ask-toda-pregunta-se-rechaza-y-decide-el-agente)). El agente sigue teniendo su
 herramienta `question`.
 
@@ -81,16 +80,14 @@ cualquier otro fallo es un error normal de la API. Si no existe:
 
 - `questions_supported` pasa a `false` (una sola vez, con la línea `! El agente no admite preguntas (…): decide él.`) y deja de
   sondearse `GET /api/form`;
-- lo que el agente habría preguntado se toma de su llamada a la herramienta `question` (`session.tool.called`, con
-  `opencode.tool_questions`) y queda como evento **`question_not_supported`** del transcript, con las `questions` y la
-  `decision`, que se rellena con el primer texto que dice el agente después (`session.text.ended` de esa sesión), o `null` si
-  no llega ninguno;
-- un form que apareciera después de declarar que no se admiten preguntas solo recibe el «decide tú», con su evento.
+- lo que el agente habría preguntado se dice en el progreso (`! Pregunta que OpenCode no puede hacer: …`), tomado de su
+  llamada a la herramienta `question` (`session.tool.called`, con `opencode.tool_questions`);
+- un form que apareciera después de declarar que no se admiten preguntas solo recibe el «decide tú».
 
-El mismo `questions_supported: false` y el mismo evento salen cuando una respuesta no se pudo entregar (pasos 3 y 4 de arriba).
+El mismo `questions_supported: false` sale cuando una respuesta no se pudo entregar (pasos 3 y 4 de arriba).
 
 ## Lo que cuenta `result.json`
 
-`questions` cuenta solo las preguntas de las que se escribió `NNN.question.json` (las `question_not_supported` no cuentan, no
-tienen fichero) y `questions_supported` es `false` solo en los casos de arriba, `--no-ask` incluido si el agente preguntó
+`questions` cuenta solo las preguntas de las que se escribió `NNN.question.json` (las que no se pudieron
+hacer no tienen fichero y no cuentan) y `questions_supported` es `false` solo en los casos de arriba, `--no-ask` incluido si el agente preguntó
 (con Claude vale siempre `true`).

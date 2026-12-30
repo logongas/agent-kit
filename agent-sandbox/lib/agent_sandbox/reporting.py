@@ -218,17 +218,13 @@ def status_run(output, *, stdout=None, stderr=None, now=None):
 
 
 def _finished_lines(output, st, entry, result, state, now):
-    is_exec = result is not None and "command_exit_code" in result
     if result is not None:
-        resumen = result_mod.format_exec_summary if is_exec else result_mod.format_summary
+        resumen = result_mod.format_exec_summary if "command_exit_code" in result else result_mod.format_summary
         lineas = resumen(result).split("\n")
     else:
         lineas = ["Estado: %s" % state]
     lineas.append("Código de salida: %d" % _exit_code(result, state))
     if result is not None:
-        if not is_exec:
-            files = result.get("files_changed")
-            lineas.append("Ficheros cambiados: %s" % (files if isinstance(files, int) else "?"))
         error = _text(result.get("error"))
         if error:
             lineas.append("Error: %s" % error)

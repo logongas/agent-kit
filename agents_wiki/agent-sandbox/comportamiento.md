@@ -1,5 +1,5 @@
 ---
-description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - nombres y creación de sandboxes, códigos y salidas de exec, las plantillas, montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, `sbx exec -it` y su pty (tamaño, redimensionado, TERM y --no-input), el TUI de Claude en la VM (prompt por argumento, /exit, doble Ctrl+C y su intervalo, origin human de lo tecleado), los hooks sbx-claude-hook de sbx que fallan porque el binario no está en la plantilla y el aviso del MCP mcp-gateway, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), lo que deja al salir del TUI (cuándo hay cost-state y sus campos, /clear, /resume y el orden de las sesiones, message.usage por message.id y un prompt que empieza por guion), los subagentes en segundo plano en modo SDK (el sleep del principal, un result por turno y CLAUDE_CODE_DISABLE_BACKGROUND_TASKS), la plantilla (tamaño, tiempos y versiones), los skills, git para la foto de changes.patch, exec y las opciones de run para quien lo lanza desde un programa (--git rw en un worktree, --no-user-config con --skills, --mount, --no-ask y --json-schema), y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste) y el TUI de OpenCode 2.6.4 conectado a opencode serve (la orden, --prompt, cómo se sale y para, las sesiones principales, copias e hijas y de dónde salen tokens y coste).
+description: Lo medido de verdad sobre sbx 0.55, Claude Code 2.1.346 y OpenCode 2.5.1 para agent-sandbox - nombres y creación de sandboxes, códigos y salidas de exec, las plantillas, montajes de solo lectura (y que con sudo se quitan los de dentro de una carpeta con escritura), sbx exec con stdout y stderr por separado, la VM sin identidad de git, red y GH_TOKEN, borrado de sandboxes (con el estado de sbx en XDG_STATE_HOME, la regla de red fantasma de un sandbox borrado al arrancar y la parada de la VM a los 30 s sin sesiones exec, y lo que usa setup de sbx (servicios de secret set, subcomandos del daemon y aviso de reinicio)), el stream-json de Claude (preguntas, subagentes, result, la salida estructurada de --json-schema, /<skill> <fichero> y cómo cortar AskUserQuestion), cómo pregunta Haiku en las pruebas reales (qué escribe, cuánto tarda y cuesta, qué hace al contestarle o con wait_expired) y la terminal de run en un pty real, `sbx exec -it` y su pty (tamaño, redimensionado, TERM y --no-input), el TUI de Claude en la VM (prompt por argumento, /exit, doble Ctrl+C y su intervalo, origin human de lo tecleado), los hooks sbx-claude-hook de sbx que fallan porque el binario no está en la plantilla y el aviso del MCP mcp-gateway, el formato de su conversación nativa (sesión, subagentes, tipos de línea, tool_result, segundo plano, error de la API), lo que deja al salir del TUI (cuándo hay cost-state y sus campos, /clear, /resume y el orden de las sesiones, message.usage por message.id y un prompt que empieza por guion), los subagentes en segundo plano en modo SDK (el sleep del principal, un result por turno y CLAUDE_CODE_DISABLE_BACKGROUND_TASKS), la plantilla (tamaño, tiempos y versiones), los skills, exec y las opciones de run para quien lo lanza desde un programa (--git rw en un worktree, --no-user-config con --skills, --mount, --no-ask, --json-schema y --then-prompt), la zona horaria de la VM, y OpenCode (su servidor y su contraseña, los permisos, la API de sesiones, mensajes, export y eventos SSE, las preguntas como forms y su respuesta, el fin de la sesión con subagentes, los errores y la cuota, y los tokens y el coste) y el TUI de OpenCode 2.6.4 conectado a opencode serve (la orden, --prompt, cómo se sale y para, las sesiones principales, copias e hijas y de dónde salen tokens y coste).
 ---
 
 # Lo medido sobre sbx, Claude y OpenCode
@@ -252,8 +252,7 @@ Medido a mano con el pty de [arriba](#sbx-exec--it-y-el-pty) y Claude Haiku. Es 
 - `/exit` + Intro sale con 0. Ctrl+C **le llega a Claude**, no al host: dos seguidos con 0,3 s entre ellos salen con 0;
   con 1 s entre ellos no sale («ctrl+c again to exit»).
 - La conversación queda en `~/.claude/projects/<proyecto>/<session_id>.jsonl` como en modo SDK. Los mensajes del
-  prompt inicial y los tecleados llevan `origin: {"kind": "human"}`, así que el transcript los recoge sin cambios
-  ([transcript](implementacion/transcript.md)).
+  prompt inicial y los tecleados llevan `origin: {"kind": "human"}`.
 
 ### Los hooks de sbx de la VM
 
@@ -327,7 +326,8 @@ Por eso `--no-ask` la rechaza en el `control_request`
 
 ### La conversación nativa de Claude
 
-Medida con Claude Code 2.1.346 (Haiku), tal como la trae la recogida a `native/claude-projects/`:
+Medida con Claude Code 2.1.346 (Haiku), tal como queda en la VM. agent-sandbox solo la lee
+con `--terminal` ([las métricas](implementacion/TEMA.md)):
 
 - **Dónde**: `~/.claude/projects/-<ruta del proyecto con guiones>/<session_id>.jsonl` en la VM, y `memory/`
   (también un directorio `memory` vacío del home del host, montado). `tar -C /home/agent/.claude/projects -cf - .`
@@ -410,7 +410,7 @@ fichero nuevo:
 - Una línea `{"type": "derived-from", "v": 1, "sessionId": "<esta>", "sessions": [{"type": "claude_code_session",
   "id": "<la anterior>", "via": "clear"}]}`, con `via: "resume"` en la reanudada.
 - El `/clear` queda como dos líneas `user` sin `origin`: un `<local-command-caveat>` con `isMeta` y
-  `<command-name>/clear</command-name>…` sin él, que hoy sale en el transcript como `user_message`.
+  `<command-name>/clear</command-name>…` sin él.
 - Puede tener `<sesión nueva>/subagents/agent-<id>.meta.json` copiado de la anterior **sin su `.jsonl`**: los
   subagentes se cuentan por los `agent-*.jsonl`.
 
@@ -459,7 +459,7 @@ Por eso se lanza con la variable ([ADR-24](ADR.md#adr-24--claude-se-lanza-sin-ta
 
 - Un run trivial con Haiku ha tardado unos 12 s, según el prompt (la cifra de 19-25 s del final es de otra medida).
 - Un run largo (un prompt que pide ejecutar `python3 -c 'import time; time.sleep(120)'`) está `running` y con el
-  agente ya lanzando el `sleep` a los 10-15 s. Un `stop` normal sobre él tarda 5-8 s: recoger la conversación, escribir
+  agente ya lanzando el `sleep` a los 10-15 s. Un `stop` normal sobre él tarda 5-8 s: parar al agente, escribir
   `result.json` y borrar la VM.
 - Tras un SIGKILL al vigilante, el lanzador (`agent-sandbox.sh`) sale con 137. El `sbx exec` del agente, que va en su
   propia sesión, puede seguir vivo, y la VM sigue viva: los borra la limpieza de la ejecución huérfana ([registro](implementacion/registro.md)).
@@ -488,6 +488,10 @@ Comprobado de punta a punta, con sbx de verdad y Claude Haiku
 - **`--no-ask`**: con un prompt que pide preguntar, Haiku pregunta, `progress.log` lleva «Pregunta rechazada
   (--no-ask)» y acaba en `completed`, sin `questions/` y con `questions` y `waiting_ms` a 0.
 - **`--json-schema`**: `structured_output` llega y cumple el esquema.
+- **`--then-prompt`**: el segundo prompt lee un fichero que el primero dejó en `/tmp` de la VM, no sabe lo que se habló en
+  el primero y ve `AGENT_KIT_SITIO=sandbox`. Cada uno trae su gasto, y el de arriba es la suma.
+
+**La VM está en UTC**, no en la zona del ordenador: la hora que escribe un programa de dentro lleva `+00:00`.
 
 ## La plantilla
 
@@ -515,26 +519,6 @@ Comprobado de punta a punta, con sbx de verdad y Claude Haiku
 - `https://opencode.ai/install` solo instala OpenCode 1 (1.19.6): OpenCode 2 se instala con
   `https://opencode.ai/v2/install`.
 - Al reconstruir, `setup` borra la imagen anterior de Docker, que se queda sin etiqueta.
-
-## La foto para `changes.patch`
-
-Lo medido de git para sacar la foto del proyecto sin escribir en su `.git` (lo que se hace con ello, en
-[la foto](implementacion/TEMA.md) y en [ADR-07](ADR.md#adr-07--la-foto-de-changespatch-en-un-repositorio-aparte)):
-
-- Un repositorio `git init --bare` fuera del proyecto, con `objects/info/alternates` apuntando a los objetos del
-  proyecto, deja el `.git` del proyecto sin un solo objeto nuevo: los objetos nuevos van **siempre** al repositorio
-  aparte. `--template=` (sin plantilla) funciona con git 2.43.
-- `GIT_DIR=<foto> GIT_WORK_TREE=<proyecto> GIT_INDEX_FILE=<índice> git add -A -- . ':(exclude,literal)<output
-  relativo>'` y después `git write-tree`, al principio y al final; `git diff <árbol0> <árbol1>` da los cambios, los
-  ficheros nuevos y los borrados.
-- Sin `alternates` vale igual para una carpeta sin git.
-- En un worktree, `git rev-parse --git-path info/exclude` da el `info/exclude` del repositorio principal.
-- `git apply --numstat` dentro de un repositorio solo mira la subcarpeta del directorio en que se lanza, así que no
-  sirve para contar los ficheros de un patch: `files_changed` sale de `git diff --name-only`.
-- La configuración local del proyecto (`.git/config`) no la ve la foto, porque `GIT_DIR` es el repositorio
-  aparte: solo se aplican la global y la del sistema.
-
-`tarfile.data_filter` existe en el python 3.12 del host; en 3.10 y 3.11 depende del parche.
 
 ## OpenCode
 
@@ -802,8 +786,7 @@ hay son de esta ejecución**.
 - `/compact` deja un mensaje `{type: "compaction", model, cost, tokens}`, que no es `assistant`: para el reparto por modelo
   hay que contarlo aparte.
 - **El export y los mensajes de una copia repiten los del original**, con sus `tokens`, su `cost` y su `time.created`, y con
-  otros ids. Los `tokens` de la sesión copia solo cuentan lo suyo. Para no contarlos dos veces (ni repetirlos en el
-  transcript), se descartan los mensajes de una copia con `time.created` anterior al `time.created` de su sesión; lo propio
+  otros ids. Los `tokens` de la sesión copia solo cuentan lo suyo. Para no contarlos dos veces se descartan los mensajes de una copia con `time.created` anterior al `time.created` de su sesión; lo propio
   empieza por un `synthetic` `<fork-notice>`.
 
 Sin medir en el TUI: `/undo`, cambiar de modelo o de carpeta desde dentro, el redimensionado, un prompt de varias líneas o que

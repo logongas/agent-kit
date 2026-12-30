@@ -1,11 +1,11 @@
 """Recoger de la VM la conversación nativa de Claude, antes de borrarla.
 
-    info = collect_native(vm, ctx)      # nunca lanza: lo que falle queda en info.error
+    info = collect_native(vm, dest)     # nunca lanza: lo que falle queda en info.error
     info.error                          # None si todo fue bien, o el texto para `result.json`
 
 Se trae `~/.claude/projects/` de la VM (ahí deja Claude `<proyecto>/<session_id>.jsonl` y los de sus
-subagentes) con `sbx exec <n> tar -C /home/agent/.claude/projects -cf - .` y se extrae en
-`<output>/native/claude-projects/`.
+subagentes) con `sbx exec <n> tar -C /home/agent/.claude/projects -cf - .` y se extrae en `dest`. Solo hace
+falta con `run --terminal`: sin él, el gasto viene en el evento `result`.
 
 **El tar sale de la VM y no se fía** (el agente podría haber puesto lo que quisiera en ella). La
 extracción (`safe_extract`) valida cada miembro a mano y solo deja pasar ficheros y carpetas normales
@@ -26,11 +26,10 @@ import tarfile
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import output as out, sbx
+from . import sbx
 
-# Dónde está la conversación dentro de la VM y dónde se deja en la carpeta de resultados.
+# Dónde está la conversación dentro de la VM.
 VM_PROJECTS = "/home/agent/.claude/projects"
-DEST_DIR = "claude-projects"  # dentro de native/
 TAR_ARGV = ["tar", "-C", VM_PROJECTS, "-cf", "-", "."]
 
 # Límite del tar entero (suma de los tamaños de sus miembros): las conversaciones son de megas.
@@ -46,12 +45,6 @@ class CollectInfo:
     error: Optional[str] = None
     files: int = 0  # ficheros extraídos
     skipped: list = field(default_factory=list)  # miembros del tar rechazados por inseguros
-    dest: Optional[str] = None
-
-
-def dest_path(ctx):
-    """`<output>/native/claude-projects`."""
-    return os.path.join(ctx.output, out.NATIVE_DIR, DEST_DIR)
 
 
 def _unsafe_reason(member, dest_real):
@@ -112,13 +105,13 @@ def _describe(skipped, limit=3):
     return nombres
 
 
-def collect_native(vm, ctx, *, timeout=TAR_TIMEOUT_S):
-    """Trae `~/.claude/projects/` de la VM a `native/claude-projects/`. **Nunca lanza**: devuelve un
+def collect_native(vm, dest, *, timeout=TAR_TIMEOUT_S):
+    """Trae `~/.claude/projects/` de la VM a la carpeta `dest`. **Nunca lanza**: devuelve un
     `CollectInfo` con `error` si algo falla (sbx, el tar, el disco o un miembro inseguro).
 
     Hay que llamarlo con la VM todavía viva (antes de borrarla).
     """
-    info = CollectInfo(dest=dest_path(ctx))
+    info = CollectInfo()
     try:
         proc = sbx.exec_capture(vm.name, TAR_ARGV, text=False, timeout=timeout)
         data = proc.stdout or b""
@@ -133,7 +126,7 @@ def collect_native(vm, ctx, *, timeout=TAR_TIMEOUT_S):
             detalle = (proc.stderr or b"").decode("utf-8", "replace").strip()
             problemas.append("tar acabó con el código %s%s" % (proc.returncode, ": " + detalle if detalle else ""))
         try:
-            info.files, info.skipped = safe_extract(data, info.dest)
+            info.files, info.skipped = safe_extract(data, dest)
         except (tarfile.TarError, ValueError, OSError) as e:
             problemas.append("no se pudo extraer el tar de la conversación: %s" % e)
         if info.skipped:

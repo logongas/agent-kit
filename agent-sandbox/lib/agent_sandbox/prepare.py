@@ -15,7 +15,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import VERSION, output as out, snapshot
+from . import VERSION, output as out, project_git
 from .errors import UsageError
 
 AGENTS = ("claude", "opencode")
@@ -46,6 +46,7 @@ class RunContext:
     mounts: list = field(default_factory=list)  # the --mount folders, mounted read only in the same path
     no_ask: bool = False  # --no-ask: every question of the agent is rejected at once and it decides itself
     terminal: bool = False  # --terminal: the person works with the agent's TUI in their terminal (the prompt is optional)
+    then_prompt: Optional[str] = None  # --then-prompt: a second prompt, in the same VM, if the first one completes
 
     @property
     def prompt_text(self):
@@ -98,7 +99,7 @@ def check_git_rw_project(git, project):
     try:
         proc = subprocess.run(
             ["git", "rev-parse", "--show-toplevel"],
-            cwd=project, env=snapshot.git_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            cwd=project, env=project_git.git_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=30,
         )
     except (OSError, subprocess.SubprocessError):
@@ -236,6 +237,26 @@ def _check_opencode_model(model):
         )
 
 
+def _check_then_prompt(args, agent, terminal):
+    """El texto de `--then-prompt` (o `None`), que solo va con Claude trabajando solo y sin `--json-schema`."""
+    text = getattr(args, "then_prompt", None)
+    if text is None:
+        return None
+    for option, given in (
+        ("--agent opencode", agent == "opencode"), ("--terminal", terminal),
+        ("--json-schema", getattr(args, "json_schema", None) is not None),
+    ):
+        if given:
+            raise UsageError("--then-prompt no va con %s." % option)
+    if not text.strip():
+        raise UsageError("--then-prompt está vacío.")
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise UsageError("El texto de --then-prompt no es UTF-8 válido.")
+    return text
+
+
 # Opciones que no tienen sentido con una persona delante: error de uso con `--terminal`.
 def _check_terminal(args, timeout, wait, answerer, no_ask):
     """Con `--terminal` (vale para los dos agentes): sin las opciones de un agente que trabaja solo y con una terminal
@@ -270,6 +291,7 @@ def validate_run(args, *, cwd=None):
         raise UsageError("--model está vacío.")
     if agent == "opencode" and model is not None:
         _check_opencode_model(model)
+    then_prompt = _check_then_prompt(args, agent, terminal)
 
     timeout = getattr(args, "timeout", None)
     timeout = None if timeout is None else positive_int(timeout, "--timeout")
@@ -316,7 +338,7 @@ def validate_run(args, *, cwd=None):
         output=output, project=project, prompt=content, prompt_source=source, prompt_file=prompt_file,
         agent=agent, model=model, timeout_s=timeout, answerer=answerer, wait_s=wait, requested_at="", git=git,
         json_schema=json_schema, json_schema_file=json_schema_file, user_config=user_config, skills=skills,
-        mounts=mounts, no_ask=no_ask, terminal=terminal,
+        mounts=mounts, no_ask=no_ask, terminal=terminal, then_prompt=then_prompt,
     )
 
 
@@ -331,6 +353,7 @@ def build_request(ctx):
         "output": ctx.output,
         "prompt_source": ctx.prompt_source,
         "prompt_file": ctx.prompt_file,
+        "then_prompt": ctx.then_prompt,
         "timeout_s": ctx.timeout_s,
         "answerer": ctx.answerer,
         "wait_s": ctx.wait_s,
@@ -366,7 +389,7 @@ def prepare_run(args, *, cwd=None, now=None):
     Son `validate_run` y `create_run` seguidos, **sin el registro** (`cmd_run` los llama por separado, con
     `registry.claim` en medio).
 
-    - `args`: el `Namespace` de argparse de `run` (`output`, `prompt`, `prompt_file`, `agent`, `model`,
+    - `args`: el `Namespace` de argparse de `run` (`output`, `prompt`, `prompt_file`, `then_prompt`, `agent`, `model`,
       `timeout`, `project`, `answerer`, `wait`, `no_ask`, `git`, `json_schema`, `no_user_config`, `skills`,
       `mount`, `terminal`).
     - Cualquier error de uso es un `UsageError` y, hasta ese punto, no se ha tocado `--output`.

@@ -9,8 +9,9 @@ Solo se ejecutan con `AGENT_SANDBOX_IT=1` (`IT_ENABLED`); sin ella, cada clase s
 
 - cada test tiene una carpeta temporal propia (`self.tmp`), que se borra al acabar;
 - `self.run_agent(...)` lanza `agent-sandbox.sh run` de verdad y devuelve un `Run`;
-- `tearDown` comprueba que no queda ningún sandbox `agent-sandbox-*` en `sbx ls` ni reglas de red
-  `sandbox:agent-sandbox-*` en `sbx policy ls` (si queda algo, lo borra y el test falla).
+- `tearDown` comprueba que no queda ningún sandbox del test en `sbx ls` ni reglas de red suyas en `sbx policy ls`
+  (si queda algo, lo borra y el test falla). Solo mira y borra lo del propio test, lo que cuelga de `self.tmp`: así
+  no toca los sandboxes de la persona ni los de otro test que corra a la vez.
 """
 
 import json
@@ -113,26 +114,37 @@ def sbx_json(*args):
     return json.loads(proc.stdout) if proc.stdout.strip() else None
 
 
-def leftover_sandboxes():
-    """Los nombres de los sandboxes `agent-sandbox-*` que hay ahora en sbx."""
-    return sorted(s["name"] for s in (sbx_json("ls", "--json") or []) if s.get("name", "").startswith(PREFIX))
-
-
-def leftover_rules():
-    """Las reglas de red de sbx que aplican a algún sandbox `agent-sandbox-*`: lista de (id, applies_to)."""
-    datos = sbx_json("policy", "ls", "--json") or {}
+def own_sandboxes(tmp):
+    """Los sandboxes `agent-sandbox-*` que hay ahora en sbx con algún workspace dentro de `tmp` (la carpeta del test)."""
     return sorted(
-        (r.get("id"), r.get("applies_to"))
-        for r in datos.get("rules", [])
-        if str(r.get("applies_to", "")).startswith("sandbox:" + PREFIX)
+        s["name"] for s in (sbx_json("ls", "--json") or [])
+        if s.get("name", "").startswith(PREFIX)
+        and any(w.startswith(tmp + os.sep) for w in s.get("workspaces") or [])
     )
 
 
-def clean_leftovers(keep_sandboxes=(), keep_rules=()):
-    """Borra los sandboxes y reglas de agent-sandbox que no estén en `keep_*` (lo que había antes del
-    test, p. ej. una ejecución real de la persona). Devuelve (sandboxes, reglas) que ha encontrado."""
-    nombres = [n for n in leftover_sandboxes() if n not in keep_sandboxes]
-    reglas = [r for r in leftover_rules() if r not in keep_rules]
+def used_names(tmp):
+    """Los nombres de las VM que han usado las ejecuciones de `tmp`, según su `status.json` (aunque ya no existan)."""
+    nombres = set()
+    for raiz, _, ficheros in os.walk(tmp):
+        if "status.json" in ficheros:
+            nombre = read_json(os.path.join(raiz, "status.json")).get("sandbox")
+            if nombre:
+                nombres.add(nombre)
+    return nombres
+
+
+def rules_of(nombres):
+    """Las reglas de red de sbx que aplican a los sandboxes `nombres`: lista de (id, applies_to)."""
+    datos = sbx_json("policy", "ls", "--json") or {}
+    aplican = {"sandbox:" + n for n in nombres}
+    return sorted((r.get("id"), r.get("applies_to")) for r in datos.get("rules", []) if r.get("applies_to") in aplican)
+
+
+def clean_leftovers(tmp):
+    """Borra los sandboxes y las reglas de red que ha dejado el test de `tmp`. Devuelve (sandboxes, reglas)."""
+    nombres = own_sandboxes(tmp)
+    reglas = rules_of(used_names(tmp) | set(nombres))
     for nombre in nombres:
         subprocess.run(["sbx", "--no-input", "rm", "--force", nombre], stdin=subprocess.DEVNULL,
                        capture_output=True, timeout=120)
@@ -193,32 +205,10 @@ class Run:
     def status(self):
         return read_json(self.path("status.json"))
 
-    def stream(self):
-        """Los eventos de `native/claude-stream.jsonl`, uno por línea."""
-        eventos = []
-        for linea in read_text(self.path("native", "claude-stream.jsonl")).splitlines():
-            try:
-                eventos.append(json.loads(linea))
-            except ValueError:
-                pass
-        return eventos
-
-    def init_event(self):
-        for e in self.stream():
-            if e.get("type") == "system" and e.get("subtype") == "init":
-                return e
-        raise AssertionError("no hay evento system/init en native/claude-stream.jsonl")
-
-    def bash_commands(self):
-        """Las órdenes que el agente lanzó con la herramienta Bash (de `tool_use` en el stream)."""
-        ordenes = []
-        for e in self.stream():
-            if e.get("type") != "assistant":
-                continue
-            for bloque in (e.get("message") or {}).get("content") or []:
-                if isinstance(bloque, dict) and bloque.get("type") == "tool_use" and bloque.get("name") == "Bash":
-                    ordenes.append((bloque.get("input") or {}).get("command", ""))
-        return ordenes
+    @property
+    def progress(self):
+        """El texto de `progress.log`: lo que ha ido haciendo el agente, una línea por paso."""
+        return read_text(self.path("progress.log"))
 
     def describe(self):
         """Un resumen para los mensajes de fallo."""
@@ -233,13 +223,15 @@ class ItCase(unittest.TestCase):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="as-it-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.output_seq = 0
-        self.before_sandboxes = leftover_sandboxes()
-        self.before_rules = leftover_rules()
 
     def tearDown(self):
-        restos, reglas = clean_leftovers(self.before_sandboxes, self.before_rules)
+        restos, reglas = clean_leftovers(self.tmp)
         self.assertEqual([], restos, "Ha quedado algún sandbox agent-sandbox-* (borrado)")
         self.assertEqual([], reglas, "Han quedado reglas de red de agent-sandbox-* (borradas)")
+
+    def sandboxes_now(self):
+        """Los sandboxes de este test que hay ahora en sbx."""
+        return own_sandboxes(self.tmp)
 
     def new_output(self):
         """Una ruta de carpeta de resultados nueva, fuera de cualquier proyecto (no se crea)."""

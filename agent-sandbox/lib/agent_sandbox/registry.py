@@ -4,8 +4,8 @@ Cada `run` se apunta aquí al empezar y se quita al acabar, sea cual sea el esta
 (una ejecución por carpeta de proyecto) y, en la fase 4, `status`, `stop` y `list`, porque la carpeta de
 resultados puede estar en cualquier sitio.
 
-Dónde (contrato, «Registro de la máquina»), bajo `snapshot.state_dir()`
-(`${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/`):
+Dónde (contrato, «Registro de la máquina»), bajo `${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/`
+(`registry_dir()`):
 
 - `registry.lock`: un cerrojo `fcntl.flock` exclusivo que se tiene mientras se comprueba `busy`, se apunta
   o se quita una ejecución y se limpian las huérfanas. Se suelta siempre (`with`), también con Ctrl+C; si
@@ -46,14 +46,13 @@ import fcntl
 import hashlib
 import os
 import signal
-import sys
 import threading
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import List, Optional
 
-from . import output as out, result as result_mod, sbx, snapshot, status as status_mod, vm as vm_mod
+from . import console, output as out, result as result_mod, sbx, status as status_mod, vm as vm_mod
 from .errors import BusyError
 
 LOCK_NAME = "registry.lock"
@@ -64,8 +63,9 @@ RUNS_DIR = "runs"
 
 
 def registry_dir():
-    """La carpeta del registro (`state_dir()`, la misma de las fotos)."""
-    return snapshot.state_dir()
+    """La carpeta del registro: `${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/`."""
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "agent-sandbox")
 
 
 def lock_path():
@@ -283,7 +283,7 @@ class Cleanup:
 
     def warn(self, text):
         self.warnings.append(text)
-        print("Aviso: %s" % text, file=sys.stderr)
+        console.say("Aviso: %s" % text)
 
 
 def _read_json_or_none(path):
@@ -340,8 +340,6 @@ def cleanup_orphan(entry, state=status_mod.INFRA_ERROR, error=None, *, now=None)
     `Cleanup`. **No lanza** (salvo `ValueError` si `state` no es un estado final): lo que falla se avisa
     por stderr y se sigue. **No quita la entrada**: eso lo hace `finish_entry` (y `reap_orphans`).
 
-    0. Borra la foto del vigilante muerto (`snapshots/<fecha>-<pid>-<azar>/`), si la dejó, y si su pid no
-       ha sido reutilizado por otro proceso vivo (entonces no se sabe de quién es y se deja).
     1. `sbx rm --force` de su sandbox (el de la entrada o, si no lo tenía, el de `status.json`), con sus
        reglas de red (`Vm.destroy`). Si no existe, no pasa nada; si no hay sandbox (la ejecución murió
        antes de crear la VM), tampoco. Si el borrado falla por otra cosa (sbx caído...) se avisa y se pide
@@ -355,7 +353,7 @@ def cleanup_orphan(entry, state=status_mod.INFRA_ERROR, error=None, *, now=None)
     3. Si `--output` existe, deja `status.json` con el estado final y `pending_question: null` (lo
        crea si no estaba). Si `--output` no existe (la ejecución murió antes de crearlo) no se crea nada.
 
-    No hace falta escribir nada en `questions/` ni recoger `native/`: la VM ya no se puede recoger.
+    No hace falta escribir nada en `questions/` ni recoger el gasto: la VM ya no se puede recoger.
     Es idempotente: se puede repetir (p. ej. tras un borrado fallido) sin cambiar lo ya escrito.
 
     `stop` lo usa con `state="stopped"` y su propio `error`.
@@ -375,8 +373,6 @@ def cleanup_orphan(entry, state=status_mod.INFRA_ERROR, error=None, *, now=None)
     if not sandbox and old_status and isinstance(old_status.get("sandbox"), str):
         sandbox = old_status["sandbox"]
     _destroy_sandbox(sandbox, cleanup)
-    if _proc_state(entry.pid) in (None, "Z"):  # su vigilante ya no vive: su foto (si la dejó) no la borrará nadie
-        snapshot.remove_snapshots_of_pid(entry.pid)
 
     if not cleanup.output_found:
         return cleanup
@@ -515,22 +511,32 @@ def busy_message(entry, ctx):
 
 
 @contextlib.contextmanager
-def sigterm_as_interrupt():
-    """Mientras dure, un SIGTERM lanza `KeyboardInterrupt` (como un Ctrl+C) en vez de matar el proceso
+def stop_signals_as_interrupt():
+    """Mientras dure, un SIGTERM o un SIGHUP (cerrar la ventana) lanza `KeyboardInterrupt` (como un Ctrl+C) en vez de matar el proceso
     de golpe: así los `with` y `finally` (el cerrojo, la entrada del registro) se ejecutan. Solo en el hilo
     principal; en otro no hace nada. Deja el manejador como estaba."""
     if threading.current_thread() is not threading.main_thread():
         yield
         return
 
-    def manejador(signum, frame):
-        raise KeyboardInterrupt("SIGTERM")
+    recibidas = []
 
-    previo = signal.signal(signal.SIGTERM, manejador)
+    def manejador(signum, frame):
+        nombre = signal.Signals(signum).name
+        repetida = nombre == "SIGHUP" and bool(recibidas)  # cerrar una ventana puede mandar más de uno
+        recibidas.append(nombre)
+        if not repetida:
+            raise KeyboardInterrupt(nombre)
+
+    previos = {signal.SIGTERM: signal.signal(signal.SIGTERM, manejador)}
     try:
+        # Con `nohup`, SIGHUP se ignora y así se queda; en Windows no existe.
+        if hasattr(signal, "SIGHUP") and signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+            previos[signal.SIGHUP] = signal.signal(signal.SIGHUP, manejador)
         yield
     finally:
-        signal.signal(signal.SIGTERM, previo)
+        for senal, previo in previos.items():
+            signal.signal(senal, previo)
 
 
 class Claim:
@@ -564,7 +570,7 @@ class Claim:
         try:
             remove_entry(self.entry.output)
         except OSError as e:
-            print("Aviso: no se pudo quitar la ejecución del registro: %s" % (e.strerror or e), file=sys.stderr)
+            console.say("Aviso: no se pudo quitar la ejecución del registro: %s" % (e.strerror or e))
 
     def __enter__(self):
         return self

@@ -55,7 +55,16 @@ class Base(unittest.TestCase):
         kw.setdefault("terminal_input", None)  # sin terminal: los tests no leen del teclado de quien los lanza
         self.status = status.Status(ctx, FalsaVm.name)
         self.ctx_ = ctx
-        return runner.Runner(ctx, FalsaVm(), self.status, **kw)
+        r = runner.Runner(ctx, FalsaVm(), self.status, **kw)
+        self.stream = []  # lo que dijo el claude falso, línea a línea
+        original = r._handle_line
+
+        def handle_line(line):
+            self.stream.append(line.rstrip("\r\n"))
+            original(line)
+
+        r._handle_line = handle_line
+        return r
 
     def lanzar(self, steps=None, ctx=None, claude_opts=None, **kw):
         """Prepara el claude falso, lanza el runner y devuelve el `RunOutcome`."""
@@ -139,14 +148,14 @@ class StatusTest(Base):
 class ClaudeTest(unittest.TestCase):
     def test_argv_basico(self):
         self.assertEqual(claude.build_argv(), [
-            "env", "-u", "GH_TOKEN", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "claude", "-p", "--input-format", "stream-json", "--output-format",
-            "stream-json", "--verbose", "--permission-prompt-tool", "stdio", "--dangerously-skip-permissions",
+            "env", "-u", "GH_TOKEN", "AGENT_KIT_SITIO=sandbox", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "claude", "-p",
+            "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompt-tool", "stdio", "--dangerously-skip-permissions",
         ])
 
     def test_argv_con_timeout_y_modelo(self):
         argv = claude.build_argv("haiku", 90)
-        self.assertEqual(argv[:7], ["env", "-u", "GH_TOKEN", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "timeout", "90",
-                                    "claude"])
+        self.assertEqual(argv[:8], ["env", "-u", "GH_TOKEN", "AGENT_KIT_SITIO=sandbox",
+                                    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "timeout", "90", "claude"])
         self.assertEqual(argv[-2:], ["--model", "haiku"])
 
     def test_argv_con_json_schema(self):
@@ -299,22 +308,16 @@ class ProgresoTest(Base):
         # La terminal enseña lo mismo que progress.log.
         self.assertEqual(self.terminal.getvalue().splitlines(), lineas)
 
-    def test_la_salida_original_se_guarda_tal_cual(self):
+    def test_las_lineas_raras_no_rompen_nada(self):
         out = self.lanzar([
             {"say": "hola"},
             {"raw": "esto no es json"},
             {"emit": {"type": "evento_inventado", "x": [1, 2]}},
             {"raw": '{"roto": '},
         ])
-        lineas = self.leer("native", "claude-stream.jsonl").splitlines()
-        self.assertEqual(len(lineas), out.lines)
-        self.assertEqual(lineas[0].split('"')[3], "system")  # el init
-        self.assertIn("esto no es json", lineas)
-        self.assertIn('{"roto": ', lineas)
-        self.assertIn(json.dumps({"type": "evento_inventado", "x": [1, 2]}, ensure_ascii=False), lineas)
-        self.assertEqual(json.loads(lineas[-1])["type"], "result")
+        self.assertTrue(claude.result_ok(out.result))
         self.assertEqual(out.events, out.lines - 2)
-        # Las líneas raras no dan progreso ni rompen nada.
+        # Las líneas raras no dan progreso.
         self.assertEqual(len(self.progreso()), 2)  # init y el «hola»
 
     def test_eventos_de_un_subagente(self):
@@ -350,8 +353,8 @@ class ProgresoTest(Base):
         t0 = time.monotonic() - 10
         self.lanzar([], ctx=self.ctx(timeout_s=100), started_monotonic=t0, host_limit_s=160)
         argv = self.exec_call().exec["argv"]
-        self.assertEqual(argv[4], "timeout")
-        self.assertIn(int(argv[5]), (90, 89))  # 100 - 10 s, por arriba
+        self.assertEqual(argv[5], "timeout")
+        self.assertIn(int(argv[6]), (90, 89))  # 100 - 10 s, por arriba
 
     def test_status_pasa_a_running(self):
         self.lanzar([])
@@ -397,13 +400,12 @@ class PermisosTest(Base):
         self.assertEqual(resp[0]["response"]["subtype"], "success")
         self.assertEqual(resp[0]["response"]["response"], {"behavior": "allow", "updatedInput": entrada})
         # El claude falso vio el allow: el tool_result no es un error.
-        self.assertIn('"is_error": false', self.leer("native", "claude-stream.jsonl"))
+        self.assertIn('"is_error": false', "\n".join(self.stream))
         self.assertTrue(claude.result_ok(out.result))
 
     def test_el_request_id_es_el_de_la_peticion(self):
         self.lanzar([{"tool": "Edit", "input": {"file_path": "a"}}])
-        pedido = next(json.loads(l) for l in self.leer("native", "claude-stream.jsonl").splitlines()
-                      if '"control_request"' in l)
+        pedido = next(json.loads(l) for l in self.stream if '"control_request"' in l)
         self.assertEqual(self.respuestas()[0]["response"]["request_id"], pedido["request_id"])
 
     def test_pregunta_sin_nadie_que_conteste_vence_wait_y_se_deniega_con_su_mensaje(self):
@@ -415,8 +417,7 @@ class PermisosTest(Base):
         self.assertEqual(resp[0]["response"]["response"], {"behavior": "deny", "message": claude.WAIT_EXPIRED_MESSAGE})
         self.assertIn("Nadie ha contestado a tiempo", claude.WAIT_EXPIRED_MESSAGE)
         # El agente recibió el deny (el tool_result es un error con ese mensaje) y siguió hasta el result.
-        stream = self.leer("native", "claude-stream.jsonl")
-        self.assertIn("Nadie ha contestado a tiempo", stream)
+        self.assertIn("Nadie ha contestado a tiempo", "\n".join(self.stream))
         self.assertTrue(claude.result_ok(out.result))
         lineas = self.progreso()
         self.assertTrue(any(re.search(r"\[main\] AskUserQuestion: ¿Qué base de datos uso\?$", l) for l in lineas), lineas)
@@ -482,7 +483,7 @@ class FinTest(Base):
         self.assertEqual(out.exit_code, 125)
         self.assertIsNone(out.result)
         self.assertTrue(any("not found" in l for l in out.stderr_tail), out.stderr_tail)
-        self.assertIn("not found", self.leer("native", "claude-stderr.log"))
+        self.assertIn("not found", result_mod.classify(out)[1])
 
     def test_sbx_que_no_existe_es_una_sbxerror(self):
         from agent_sandbox import sbx
@@ -493,11 +494,11 @@ class FinTest(Base):
         # Sin proceso, los ficheros quedan cerrados y la ejecución puede limpiarse.
         self.assertTrue(os.path.exists(os.path.join(self.out, "progress.log")))
 
-    def test_stderr_se_guarda(self):
+    def test_el_final_de_stderr_va_en_el_error(self):
         self.fake.exec_script(match=CLAUDE, code=1, stderr=["linea uno", "linea dos"], read_stdin=False)
         out = self.runner().run()
         self.assertEqual(out.stderr_tail, ["linea uno", "linea dos"])
-        self.assertEqual(self.leer("native", "claude-stderr.log"), "linea uno\nlinea dos\n")
+        self.assertIn("Stderr: linea uno | linea dos", result_mod.classify(out)[1])
 
     def test_limite_del_host_mata_al_agente(self):
         t = time.monotonic()
@@ -585,7 +586,8 @@ class CmdRunTest(Base):
         self.assertIn("Hay un fichero.", out)
         with open(self.res("progress.log"), encoding="utf-8") as f:
             self.assertEqual(f.read().count("\n"), 3)
-        self.assertTrue(os.path.exists(self.res("native", "claude-stream.jsonl")))
+        self.assertEqual(sorted(os.listdir(self.res())), [
+            "progress.log", "prompt.md", "request.json", "result.json", "status.json"])
         datos = output.read_json(self.res("status.json"))
         self.assertEqual(datos["state"], "completed")
         self.assertIsNone(datos["pending_question"])
@@ -623,8 +625,8 @@ class CmdRunTest(Base):
         self.fake.claude(match=CLAUDE, steps=[], result={})
         self.lanzar("--timeout", "300")
         argv = self.fake.agent_call().exec["argv"]
-        self.assertEqual(argv[4], "timeout")
-        self.assertIn(int(argv[5]), (300, 299))
+        self.assertEqual(argv[5], "timeout")
+        self.assertIn(int(argv[6]), (300, 299))
 
     def test_sin_timeout_no_se_usa_timeout(self):
         self.fake.claude(match=CLAUDE, steps=[])

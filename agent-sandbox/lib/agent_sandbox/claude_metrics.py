@@ -1,7 +1,7 @@
 """Las métricas de una ejecución de `run --terminal` con Claude, que no tiene evento `result`: salen de la conversación
-recogida en `native/`.
+recogida de la VM (`collect.py`).
 
-    metricas = read_metrics(res.conversations)     # `res` de `transcript.build_transcript(every_session=True)`
+    metricas = read_metrics(claude_sessions.read_conversations(carpeta))
     metricas.tokens, metricas.cost_usd, metricas.models, metricas.turns, metricas.duration_api_ms
     metricas.errors                                # lo que no se pudo leer, para el `error` de `result.json`
 
@@ -23,8 +23,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from . import opencode_native, result as result_mod
-
-SYNTHETIC_MODEL = "<synthetic>"  # los mensajes que Claude escribe sin pedir nada a la API
+from .claude_sessions import SYNTHETIC_MODEL
 
 
 @dataclass
@@ -76,7 +75,7 @@ def _read(path):
 
 
 def read_metrics(conversations):
-    """Las `Metrics` de las `conversations` (`transcript.Conversation`: su `.jsonl` y los de sus subagentes)."""
+    """Las `Metrics` de las `conversations` (`claude_sessions.Conversation`: su `.jsonl` y los de sus subagentes)."""
     res = Metrics()
     conversaciones, incompleto = [], False
     for conv in conversations:

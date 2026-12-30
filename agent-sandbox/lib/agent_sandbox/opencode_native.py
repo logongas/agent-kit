@@ -1,20 +1,20 @@
-"""La conversación nativa de OpenCode: recogerla de la VM (por su API) y leerla después de `native/`.
+"""La conversación nativa de OpenCode: recogerla de la VM (por su API) en una carpeta y leerla de ella.
 
-    info = collect_native(api, ctx, session_id, hint_children=())   # con la VM y el servidor vivos; nunca lanza
-    conv = load_conversation(native_dir, session_id)                # de los ficheros de native/; nunca lanza
+    info = collect_native(api, dest, session_id, hint_children=())  # con la VM y el servidor vivos; nunca lanza
+    conv = load_conversation(dest, session_id)                      # de los ficheros de `dest`; nunca lanza
     conv.main, conv.children, conv.warnings
 
-    info = collect_native(api, ctx, session_id, every_session=True)  # `--terminal`: todas las sesiones de la VM
-    conv = load_every_session(native_dir, session_id, info)
+    info = collect_native(api, dest, session_id, every_session=True)  # `--terminal`: todas las sesiones de la VM
+    conv = load_every_session(dest, session_id, info)
     conv.main, conv.others, conv.children, conv.complete             # `main` es la última conversación
 
-Es lo que `collect.py` hace con Claude (`tar` de `~/.claude/projects`), pero con la API de `opencode serve`. Se guarda en
-`<output>/native/` (el JSON tal como lo da la API, con sangría):
+Es lo que `collect.py` hace con Claude (`tar` de `~/.claude/projects`), pero con la API de `opencode serve`. `Execution`
+da una carpeta temporal, que borra al acabar de leerla. En ella queda (el JSON tal como lo da la API, con sangría):
 
 - `opencode-export.json`: `GET /api/experimental/session/<id>/export` de la sesión principal, `{"data": {"info": {la sesión},
-  "messages": [...]}}`, en orden cronológico y con el `idle` final. Es la fuente del transcript.
+  "messages": [...]}}`, en orden cronológico y con el `idle` final.
 - `opencode-messages.json`: `GET /api/session/<id>/message?order=asc` (todas las páginas): los mismos mensajes. Solo vale
-  para el transcript si falta el export.
+  si falta el export.
 - Por cada sesión hija (un subagente): `opencode-export-<id>.json` y `opencode-messages-<id>.json`. **Ni el export ni los
   mensajes de la principal incluyen a los subagentes**, así que se buscan las hijas (`GET /api/session` con su `parentID`, y
   las que se vieron crear en los eventos: `hint_children`) y se recoge cada una.
@@ -52,8 +52,7 @@ _SESSION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 # Tope de páginas de mensajes o de sesiones que se piden (por si la API repitiera el cursor).
 MAX_PAGES = 500
 
-TYPE_USER, TYPE_ASSISTANT, TYPE_IDLE, TYPE_SYNTHETIC = "user", "assistant", "idle", "synthetic"
-TYPE_COMPACTION = "compaction"
+TYPE_ASSISTANT, TYPE_IDLE, TYPE_COMPACTION = "assistant", "idle", "compaction"
 
 
 @dataclass
@@ -69,17 +68,13 @@ def valid_session_id(value):
     return isinstance(value, str) and bool(_SESSION_ID.match(value))
 
 
-def native_dir(output):
-    return os.path.join(output, out.NATIVE_DIR)
-
-
 def export_name(session_id=None):
     """`opencode-export.json` (la principal) o `opencode-export-<id>.json` (una hija)."""
-    return out.OPENCODE_EXPORT if session_id is None else "opencode-export-%s.json" % session_id
+    return "opencode-export.json" if session_id is None else "opencode-export-%s.json" % session_id
 
 
 def messages_name(session_id=None):
-    return out.OPENCODE_MESSAGES if session_id is None else "opencode-messages-%s.json" % session_id
+    return "opencode-messages.json" if session_id is None else "opencode-messages-%s.json" % session_id
 
 
 # --- recoger -----------------------------------------------------------------------------------------
@@ -216,15 +211,14 @@ def _collect_every_session(api, dest, session_id, problemas, info):
             info.incomplete.discard(identificador)
 
 
-def collect_native(api, ctx, session_id, *, hint_children=(), every_session=False):
-    """Trae a `native/` el export y los mensajes de la sesión principal y de sus hijas. **Nunca lanza**: devuelve un
+def collect_native(api, dest, session_id, *, hint_children=(), every_session=False):
+    """Trae a la carpeta `dest` el export y los mensajes de la sesión principal y de sus hijas. **Nunca lanza**: devuelve un
     `collect.CollectInfo` con `error` (texto para `result.json`) si algo falla. Hay que llamarlo con el servidor vivo.
 
     `api`: el `opencode.Api` del runner; `session_id`: la sesión principal; `hint_children`: los id de hijas que se vieron
     crear en los eventos (por si `GET /api/session` no las listara). Con `every_session` se recogen todas las sesiones
     del servidor (ver el docstring del módulo) y devuelve un `OpenCodeCollectInfo`."""
-    dest = native_dir(ctx.output)
-    info = (OpenCodeCollectInfo if every_session else collect_mod.CollectInfo)(dest=dest)
+    info = (OpenCodeCollectInfo if every_session else collect_mod.CollectInfo)()
     problemas = []
     try:
         os.makedirs(dest, exist_ok=True)
@@ -251,7 +245,7 @@ def collect_native(api, ctx, session_id, *, hint_children=(), every_session=Fals
 
 
 class Session:
-    """Una sesión de OpenCode leída de `native/`: su `id`, su `info` (la sesión, con `cost`, `tokens`... o `None` si solo hay
+    """Una sesión de OpenCode leída de lo recogido: su `id`, su `info` (la sesión, con `cost`, `tokens`... o `None` si solo hay
     mensajes), sus `messages` (dicts, en orden) y `parent` (el `parentID`, `None` en la principal)."""
 
     def __init__(self, id, info, messages, parent=None):
@@ -265,7 +259,7 @@ class Session:
 
 
 class Conversation:
-    """Lo que hay en `native/`: la sesión principal (`main`, o `None` si no se pudo leer), sus hijas (`children`, por id) y
+    """Lo que se recogió: la sesión principal (`main`, o `None` si no se pudo leer), sus hijas (`children`, por id) y
     los avisos de lo que no se pudo leer (`warnings`).
 
     Con `every_session` (`load_every_session`) `main` es la última conversación y `others`, las demás principales;
@@ -319,21 +313,21 @@ def _read_session(directory, session_id, suffix_id, warnings):
     return None
 
 
-def load_conversation(native, session_id=None):
-    """La `Conversation` de la carpeta `native/` (la de `opencode-export*.json` y `opencode-messages*.json`). No lanza."""
+def load_conversation(directory, session_id=None):
+    """La `Conversation` de la carpeta `directory` (sus `opencode-export*.json` y `opencode-messages*.json`). No lanza."""
     warnings = []
     conv = Conversation(warnings=warnings)
     try:
-        conv.main = _read_session(native, session_id, None, warnings)
+        conv.main = _read_session(directory, session_id, None, warnings)
         if conv.main is None:
             return conv
         ids = set()
-        for ruta in glob.glob(os.path.join(glob.escape(native), "opencode-export-*.json")):
+        for ruta in glob.glob(os.path.join(glob.escape(directory), "opencode-export-*.json")):
             ids.add(os.path.basename(ruta)[len("opencode-export-"):-len(".json")])
-        for ruta in glob.glob(os.path.join(glob.escape(native), "opencode-messages-*.json")):
+        for ruta in glob.glob(os.path.join(glob.escape(directory), "opencode-messages-*.json")):
             ids.add(os.path.basename(ruta)[len("opencode-messages-"):-len(".json")])
         for identificador in sorted(i for i in ids if valid_session_id(i) and i != conv.main.id):
-            hija = _read_session(native, identificador, identificador, warnings)
+            hija = _read_session(directory, identificador, identificador, warnings)
             if hija is not None:
                 hija.parent = hija.parent or conv.main.id
                 conv.children.append(hija)
@@ -371,9 +365,9 @@ def _recency(session, initial_id):
     )
 
 
-def load_every_session(native, initial_id, info):
+def load_every_session(directory, initial_id, info):
     """La `Conversation` con todas las sesiones de una recogida con `every_session` (`info`, su `OpenCodeCollectInfo`).
-    `initial_id` es la creada antes de abrir el TUI. Sin ninguna sesión leída de `native/`, `main` es `None`. No lanza."""
+    `initial_id` es la creada antes de abrir el TUI. Sin ninguna sesión leída, `main` es `None`. No lanza."""
     warnings = []
     conv = Conversation(warnings=warnings)
     conv.every_session = True
@@ -383,7 +377,7 @@ def load_every_session(native, initial_id, info):
         sesiones, leidas = [], False
         for identificador in sorted(set(info.sessions) | ({initial_id} if valid_session_id(initial_id) else set())):
             sufijo = None if identificador == initial_id else identificador
-            sesion = _read_session(native, identificador, sufijo, warnings)
+            sesion = _read_session(directory, identificador, sufijo, warnings)
             listada = info.sessions.get(identificador, {})
             if sesion is None:
                 conv.complete = False

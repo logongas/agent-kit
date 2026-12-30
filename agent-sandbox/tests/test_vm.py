@@ -1052,6 +1052,10 @@ class AuxiliaresTest(Base):
     def test_without_gh_token(self):
         self.assertEqual(vm.without_gh_token(["claude", "-p"]), ["env", "-u", "GH_TOKEN", "claude", "-p"])
 
+    def test_agent_argv_dice_que_esta_en_el_sandbox(self):
+        self.assertEqual(vm.agent_argv(["claude", "-p"]),
+                         ["env", "-u", "GH_TOKEN", "AGENT_KIT_SITIO=sandbox", "claude", "-p"])
+
     def test_la_lista_de_redes_denegadas(self):
         self.assertEqual(",".join(vm.DENIED_NETWORKS), DENY)
 

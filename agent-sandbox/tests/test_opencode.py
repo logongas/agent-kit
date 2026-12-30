@@ -51,10 +51,10 @@ class PurasTest(unittest.TestCase):
 
     def test_orden_del_servidor(self):
         argv = opencode.build_serve_argv(PASSWORD, 1500)
-        self.assertEqual(argv[:3], ["env", "-u", "GH_TOKEN"])
-        self.assertEqual(argv[3], 'OPENCODE_CONFIG_CONTENT={"permission":{"*":"allow"}}')
-        self.assertEqual(argv[4], "OPENCODE_SERVER_PASSWORD=" + PASSWORD)
-        self.assertEqual(argv[5:], ["timeout", "1500", "opencode", "serve", "--hostname", "127.0.0.1", "--port", "4096"])
+        self.assertEqual(argv[:4], ["env", "-u", "GH_TOKEN", "AGENT_KIT_SITIO=sandbox"])
+        self.assertEqual(argv[4], 'OPENCODE_CONFIG_CONTENT={"permission":{"*":"allow"}}')
+        self.assertEqual(argv[5], "OPENCODE_SERVER_PASSWORD=" + PASSWORD)
+        self.assertEqual(argv[6:], ["timeout", "1500", "opencode", "serve", "--hostname", "127.0.0.1", "--port", "4096"])
         self.assertNotIn("timeout", opencode.build_serve_argv(PASSWORD))
 
     def test_ordenes_de_curl(self):
@@ -221,6 +221,14 @@ class RunnerBase(test_result.Base):
         self.status = status.Status(ctx, FalsaVm.name)
         r = opencode_runner.OpenCodeRunner(ctx, FalsaVm(), self.status, **kw)
         self.addCleanup(r.shutdown)
+        self._eventos = []  # los que dio el OpenCode falso
+        original = r._handle_event
+
+        def handle_event(evento):
+            self._eventos.append(evento)
+            original(evento)
+
+        r._handle_event = handle_event
         self.r = r
         return r
 
@@ -237,7 +245,7 @@ class RunnerBase(test_result.Base):
         return self.leer("progress.log").splitlines()
 
     def eventos(self):
-        return [json.loads(l) for l in self.leer("native", "opencode-events.jsonl").splitlines()]
+        return self._eventos
 
     def llamadas_exec(self, texto):
         return [c for c in self.fake.calls("exec") if texto in " ".join(c.exec["argv"])]
@@ -280,7 +288,7 @@ class LanzarTest(RunnerBase):
         self.assertEqual(len(lineas), 4)
         self.assertEqual(self.terminal.getvalue(), self.leer("progress.log"))
 
-    def test_los_eventos_se_guardan_en_native(self):
+    def test_llegan_los_eventos_desde_antes_de_crear_la_sesion(self):
         o = self.lanzar([{"say": "hola"}])
         tipos = [e["type"] for e in self.eventos()]
         self.assertEqual(tipos[0], "server.connected")
@@ -293,7 +301,7 @@ class LanzarTest(RunnerBase):
         servidor = self.llamadas_exec("opencode serve")
         self.assertEqual(len(servidor), 1)
         e = servidor[0].exec
-        self.assertEqual(e["argv"][:3], ["env", "-u", "GH_TOKEN"])
+        self.assertEqual(e["argv"][:4], ["env", "-u", "GH_TOKEN", "AGENT_KIT_SITIO=sandbox"])
         self.assertIn('OPENCODE_CONFIG_CONTENT={"permission":{"*":"allow"}}', e["argv"])
         self.assertIn("OPENCODE_SERVER_PASSWORD=" + PASSWORD, e["argv"])
         i = e["argv"].index("timeout")
@@ -387,7 +395,7 @@ class LanzarTest(RunnerBase):
             for nombre in nombres:
                 with open(os.path.join(carpeta, nombre), encoding="utf-8", errors="replace") as f:
                     self.assertNotIn(PASSWORD, f.read(), nombre)
-        log = self.leer("native", "opencode-server.log")
+        log = "\n".join(self.r.stderr_tail)  # lo que se cita en los errores
         self.assertIn("server listening on http://127.0.0.1:4096", log)
         self.assertIn("server password ***", log)
 
@@ -522,13 +530,8 @@ class EjecucionTest(test_result.RunBase):
         self.assertEqual(r["cost_usd"], 0.0123)
         self.assertEqual(r["tokens"], {"input": 100, "output": 20, "cache_read": 30, "cache_write": 0, "reasoning": 5})
         self.assertEqual(r["models_used"], [MODELO])
-        self.assertEqual(r["files_changed"], 1)
         self.assertIsNone(r["agent_exit_code"])
         self.assertIn("Estado: completed", self.stdout)
-        self.assertTrue(os.path.isfile(self.res("native", "opencode-events.jsonl")))
-        self.assertTrue(os.path.isfile(self.res("native", "opencode-server.log")))
-        self.assertTrue(os.path.isfile(self.res("changes.patch")))
-        self.assertFalse(os.path.exists(self.res("native", "claude-projects")))  # gancho: el export llega en la tarea 4
         self.assertEqual(self.output_status(), "completed")
         self.sin_vm()
         self.assertEqual(hijos_del_falso(), [])
@@ -547,10 +550,10 @@ class EjecucionTest(test_result.RunBase):
         visto = {}
         original = execution.Execution._collect_opencode
 
-        def recoger(ex):
+        def recoger(ex, carpeta):
             visto["vivo"] = ex.agent_runner.proc.poll() is None
             visto["sandbox"] = list(self.fake.sandbox_names())
-            return original(ex)
+            return original(ex, carpeta)
 
         with unittest.mock.patch.object(execution.Execution, "_collect_opencode", recoger):
             self.assertEqual(self.correr(self.ejecucion()), 0, self.stderr)

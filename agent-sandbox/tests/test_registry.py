@@ -21,7 +21,7 @@ import unittest.mock
 import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 
-from agent_sandbox import VERSION, cli, execution, output, prepare, registry, sbx, snapshot, status
+from agent_sandbox import VERSION, cli, execution, output, prepare, registry, sbx, status
 from agent_sandbox.errors import BusyError
 
 PLANTILLA = "docker.io/library/agent-sandbox"
@@ -351,9 +351,9 @@ class CleanupOrphanTest(Base):
         self.assertEqual((r["started_at"], r["finished_at"], r["duration_ms"]), (self.START, self.NOW, 90000))
         self.assertEqual((r["agent"], r["project"], r["host"]), ("claude", self.proyecto, "mi-portatil"))
         for campo in ("agent_exit_code", "agent_version", "final_message", "tokens", "cost_usd", "models", "turns",
-                      "session_id", "git_branch", "git_commit", "files_changed", "subagents", "tool_calls",
+                      "session_id", "git_branch", "git_commit",
                       "waiting_ms", "duration_api_ms", "result_subtype", "is_error", "agent_duration_ms",
-                      "permission_denials", "agent_subagents"):
+                      "permission_denials", "prompts"):
             self.assertIsNone(r[campo], campo)
         self.assertEqual(r["executor_version"], VERSION)
         self.assertEqual(r["sbx_version"], "v0.55.0")
@@ -385,25 +385,15 @@ class CleanupOrphanTest(Base):
         self.assertEqual(self.result(ctx)["status"], "infra_error")
         self.assertEqual(self.status_json(ctx)["state"], "infra_error")
 
-    def foto(self, pid, azar="a1b2c3"):
-        carpeta = os.path.join(snapshot.snapshots_dir(), "20261212T100000-%d-%s" % (pid, azar))
-        os.makedirs(carpeta)
-        return carpeta
-
-    def test_pid_muerto_borra_la_foto_que_dejo_y_solo_esa(self):
-        # SIGKILL al vigilante: nadie borra su foto. La de otro pid (otra ejecución) no se toca.
-        _, entry = self.huerfana()
-        suya, ajena = self.foto(entry.pid), self.foto(entry.pid + 1)
-        self.limpiar(entry)
-        self.assertFalse(os.path.exists(suya))
-        self.assertTrue(os.path.exists(ajena))
-
-    def test_pid_reutilizado_por_un_proceso_vivo_deja_las_fotos(self):
-        # El pid sigue vivo (es otro proceso que lo reutilizó): no se sabe de quién es la foto, se deja.
-        _, entry = self.huerfana(watcher={"pid": os.getpid(), "pid_start": status.proc_start() + 1})
-        foto = self.foto(os.getpid())
-        self.limpiar(entry)
-        self.assertTrue(os.path.exists(foto))
+    def test_una_carpeta_de_fotos_de_una_version_anterior_no_estorba(self):
+        # Las versiones que guardaban `changes.patch` dejaban aquí `snapshots/`: ni se mira ni se toca.
+        ctx, entry = self.huerfana()
+        foto = os.path.join(registry.registry_dir(), "snapshots", "20261212T100000-%d-a1b2c3" % entry.pid)
+        os.makedirs(foto)
+        self.assertEqual(registry.live_entries(), [])
+        self.comprueba_infra_error_basico(ctx)
+        self.assertEqual(registry.load_entries(), [])
+        self.assertTrue(os.path.isdir(foto))
 
     def test_pid_reutilizado_se_limpia_igual(self):
         # El pid existe (es este proceso) pero con otro `pid_start`: es otro proceso.
@@ -650,11 +640,26 @@ class LockTest(Base):
         self.assertEqual(registry.load_entries(), [])
 
     def test_sigterm_como_interrupcion(self):
-        with registry.sigterm_as_interrupt():
+        with registry.stop_signals_as_interrupt():
             with self.assertRaises(KeyboardInterrupt):
                 os.kill(os.getpid(), signal.SIGTERM)
                 time.sleep(1)
         self.assertEqual(signal.getsignal(signal.SIGTERM), signal.SIG_DFL)
+
+    def test_sighup_como_interrupcion_y_el_segundo_no_corta_la_limpieza(self):
+        self.addCleanup(signal.signal, signal.SIGHUP, signal.signal(signal.SIGHUP, signal.SIG_DFL))
+        with registry.stop_signals_as_interrupt():
+            with self.assertRaises(KeyboardInterrupt):
+                os.kill(os.getpid(), signal.SIGHUP)
+                time.sleep(1)
+            os.kill(os.getpid(), signal.SIGHUP)
+            time.sleep(0.01)
+        self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_DFL)
+
+    def test_un_sighup_ignorado_con_nohup_sigue_ignorado(self):
+        self.addCleanup(signal.signal, signal.SIGHUP, signal.signal(signal.SIGHUP, signal.SIG_IGN))
+        with registry.stop_signals_as_interrupt():
+            self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
 
 
 class RunBase(Base):

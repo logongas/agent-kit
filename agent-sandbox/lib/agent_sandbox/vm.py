@@ -3,7 +3,7 @@
 Uso (lo que hace `run` por dentro):
 
     with vm.Vm(ctx) as v:             # comprueba, crea, pone la red y el CLAUDE.md
-        ...  sbx.exec(v.name, vm.without_gh_token([...]), workdir=ctx.project, interactive=True)
+        ...  sbx.exec(v.name, vm.agent_argv([...]), workdir=ctx.project, interactive=True)
     # al salir, pase lo que pase (también con excepciones y Ctrl+C), se quitan sus reglas y se borra
 
 `Vm(ctx)` solo genera el nombre (`v.name` ya vale, p. ej. para `status.json`); nada se toca en sbx
@@ -45,7 +45,8 @@ con la misma cabecera de comentario.
 
 La red es `allow **` y `deny` de las redes privadas, la local y los alias de la máquina real (ver
 `DENIED_NETWORKS`). El `GH_TOKEN` del sandbox no se toca aquí: se quita al lanzar el agente con
-`without_gh_token()`.
+`agent_argv()`, que además le dice que está en el sandbox (`AGENT_KIT_SITIO=sandbox`), o la orden de `exec`, que no lleva
+agente, con `without_gh_token()`.
 
 Las señales: un SIGINT llega como `KeyboardInterrupt` y el `with` (o el `create()` a medias) borra la
 VM. Un SIGTERM no: quien lo quiera tratar (el vigilante de la ejecución) instala su manejador y
@@ -59,7 +60,7 @@ import shutil
 import subprocess
 import tempfile
 
-from . import sbx, snapshot, template
+from . import sbx, template
 
 # Prefijo de todos los sandboxes de agent-sandbox (los de otras herramientas no lo llevan).
 NAME_PREFIX = "agent-sandbox-"
@@ -117,6 +118,9 @@ REMOVE_SECRET_COMMAND = "sbx secret rm github --force"
 # Variable del entorno de la VM, de origen desconocido, que se quita al lanzar el agente.
 GH_TOKEN_VAR = "GH_TOKEN"
 
+# Dice a los skills del agente dónde corren (lo leen `do-plan-aplicar` y `planes.py`).
+SITE_ENV = "AGENT_KIT_SITIO=sandbox"
+
 
 class VmError(sbx.SbxError):
     """No se ha podido preparar o borrar la VM (o no se puede arrancar la ejecución en este estado).
@@ -126,8 +130,13 @@ class VmError(sbx.SbxError):
 
 
 def without_gh_token(argv):
-    """`env -u GH_TOKEN <argv>`: la orden que lanza el agente sin el `GH_TOKEN` de la VM."""
+    """`env -u GH_TOKEN <argv>`: la orden, sin el `GH_TOKEN` de la VM."""
     return ["env", "-u", GH_TOKEN_VAR, *argv]
+
+
+def agent_argv(argv):
+    """`env -u GH_TOKEN AGENT_KIT_SITIO=sandbox <argv>`: la orden que lanza el agente, que así sabe dónde está."""
+    return without_gh_token([SITE_ENV, *argv])
 
 
 # --- nombre -----------------------------------------------------------------------------------
@@ -420,6 +429,20 @@ def _kit_dir():
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 
 
+def _remove_tree(path):
+    """Borra una carpeta temporal (la de --skills); si algo no se deja (permisos), lo intenta cambiando permisos."""
+
+    def fix(func, p, exc_info):
+        try:
+            os.chmod(os.path.dirname(p), 0o700)
+            os.chmod(p, 0o700)
+            func(p)
+        except OSError:
+            pass
+
+    shutil.rmtree(path, onerror=fix)
+
+
 def compose_skills(folders, warnings):
     """Creates a temporary host folder with a copy of every entry of `folders` (`--skills`) and returns its path.
 
@@ -440,10 +463,10 @@ def compose_skills(folders, warnings):
                 else:
                     shutil.copy2(source, target)
     except OSError as e:  # shutil.Error too
-        snapshot.remove_tree(composed)
+        _remove_tree(composed)
         raise VmError("No se pueden copiar las carpetas de --skills: %s" % e)
     except BaseException:
-        snapshot.remove_tree(composed)
+        _remove_tree(composed)
         raise
     return composed
 
@@ -685,7 +708,7 @@ class Vm:
 
     def _remove_skills(self):
         if self._skills_dir is not None:
-            snapshot.remove_tree(self._skills_dir)
+            _remove_tree(self._skills_dir)
             self._skills_dir = None
 
     # --- gestor de contexto ---

@@ -1,5 +1,5 @@
 ---
-description: Cómo questions.py (neutro respecto al agente) maneja los ficheros de questions/ - la API (write_question, read_answer con su AnswerRead, publish_answer con WON, LOST y BLOCKED, quarantine_invalid, validate_answer, build_answer, expired_answer, parse_answerer_output, claude_response y pending_question), la numeración, qué hace con un fichero de respuesta no válido (se ignora con motivo, se aparta a .invalid-* si tiene más de 2 s o bloquea si es reciente) y qué hace si el sistema de ficheros no admite enlaces duros.
+description: Cómo questions.py (neutro respecto al agente) maneja los ficheros de questions/ - la API (write_question, read_answer con su AnswerRead, publish_answer con WON, LOST y BLOCKED, quarantine_invalid, validate_answer, build_answer, expired_answer, parse_answerer_output, claude_response y pending_question), la numeración (seguida entre los dos prompts de --then-prompt), qué hace con un fichero de respuesta no válido (se ignora con motivo, se aparta a .invalid-* si tiene más de 2 s o bloquea si es reciente) y qué hace si el sistema de ficheros no admite enlaces duros.
 ---
 
 # Los ficheros de preguntas y respuestas
@@ -17,6 +17,10 @@ en [contestar](contestar.md). Aquí, cómo se hace.
 hay ninguno. `list_ids(qdir, kind)` lista los ids de `question` o de `answer` en orden. Los dos miran solo nombres
 exactamente `NNN.question.json` o `NNN.answer.json` (`NNN` son tres cifras o más): los temporales
 (`.001.answer.json.tmp-…`) y los apartados (`.invalid-…`) no cuentan.
+
+Con `--then-prompt`, cada prompt tiene su propio `Asker`, pero la carpeta es la misma: como el número sale de lo que hay en
+ella, las preguntas del segundo siguen a las del primero. Los contadores de los dos `Asker` los suma `Execution`
+([execution](execution.md#con-dos-prompts)).
 
 ## La pregunta
 

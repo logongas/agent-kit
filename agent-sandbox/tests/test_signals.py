@@ -1,13 +1,15 @@
-"""Ctrl+C y SIGTERM (execution.py): señales reales a un `run` lanzado en un subproceso, con el sbx falso.
+"""Ctrl+C, SIGTERM y SIGHUP (execution.py): señales reales a un `run` lanzado en un subproceso, con el sbx falso.
 
-El primer SIGINT o SIGTERM equivale a `stop`: se deja de leer al agente, se recoge `native/`, se
+El primer SIGINT o SIGTERM equivale a `stop`: se deja de leer al agente, se recoge el gasto, se
 escribe `result.json` con `stopped` (4) y se borra la VM. Un segundo SIGINT durante la recogida salta
 la recogida y borra la VM sin esperar. También se prueban las señales que llegan antes de lanzar el
-agente (creando la VM) y durante el borrado.
+agente (creando la VM) y durante el borrado. SIGHUP (se cierra la ventana) equivale al primer Ctrl+C, nunca al segundo;
+se prueba también cerrando un pty de verdad.
 """
 
 import base64
 import contextlib
+import fcntl
 import io
 import os
 import pty
@@ -16,6 +18,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
 import time
 import unittest
@@ -24,7 +27,7 @@ import unittest.mock
 import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 
-from agent_sandbox import cli, execution, output, prepare, sbx, snapshot, vm as vm_mod
+from agent_sandbox import cli, execution, output, prepare, sbx, vm as vm_mod
 
 PLANTILLA = "docker.io/library/agent-sandbox"
 CLAUDE = "claude -p"
@@ -33,6 +36,11 @@ CONVERSACION = {"-proyecto/1e7d7157.jsonl": '{"type":"user"}\n'}
 # Un agente que da una línea de progreso y se queda esperando (hasta que lo matan).
 AGENTE_A_MEDIAS = [{"say": "hola"}, {"sleep": 120, "say": "nunca llega"}]
 ESPERA_S = 40
+
+
+def con_sighup():
+    """Para `preexec_fn`: si los tests se lanzan con `nohup`, el hijo heredaría SIGHUP ignorado."""
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
 
 
 class SubprocesoBase(unittest.TestCase):
@@ -49,7 +57,9 @@ class SubprocesoBase(unittest.TestCase):
         self.out = os.path.join(self.root, "res")
         home = os.path.join(self.root, "home")
         os.makedirs(home)
-        patch = unittest.mock.patch.dict(os.environ, {"HOME": home})
+        self.temporales = os.path.join(self.root, "tmp")  # lo que deje la ejecución en la carpeta de temporales
+        os.makedirs(self.temporales)
+        patch = unittest.mock.patch.dict(os.environ, {"HOME": home, "TMPDIR": self.temporales})
         patch.start()
         self.addCleanup(patch.stop)
         self.proc = None
@@ -70,6 +80,7 @@ class SubprocesoBase(unittest.TestCase):
             [sys.executable, "-m", "agent_sandbox", "run", "--output", self.out, "--prompt", "haz algo",
              "--project", self.proyecto, *extra],
             env=env, stdin=subprocess.DEVNULL, stdout=self._logs[0], stderr=self._logs[1],
+            preexec_fn=con_sighup,
         )
         return self.proc
 
@@ -130,16 +141,11 @@ class SubprocesoBase(unittest.TestCase):
     def sin_vm(self):
         self.assertEqual(self.fake.sandbox_names(), [])
         self.assertEqual([r for r in self.fake.rules() if r["applies_to"].startswith("sandbox:")], [])
-        self.sin_fotos()
-
-    def sin_fotos(self):
-        """La carpeta de la foto de la ejecución (changes.patch) se borra siempre, también con una señal."""
-        carpeta = snapshot.snapshots_dir()
-        self.assertEqual(os.listdir(carpeta) if os.path.isdir(carpeta) else [], [])
+        self.assertEqual(os.listdir(self.temporales), [])  # la conversación recogida se borra siempre
 
     def git_lento(self, subcomando, segundos=120):
         """Pone en el PATH un `git` que, al llamarlo con `subcomando`, deja una marca y se queda dormido
-        (`self.marca`); lo demás va al git de verdad. Para mandar la señal a mitad de la foto."""
+        (`self.marca`); lo demás va al git de verdad. Para mandar la señal mientras se lee la rama y el commit."""
         carpeta = os.path.join(self.root, "bin-git")
         os.makedirs(carpeta, exist_ok=True)
         self.marca = os.path.join(self.root, "git-marca-%s" % subcomando)
@@ -173,17 +179,12 @@ class AgenteATest(SubprocesoBase):
         self.assertEqual(r["error"], "Parado (%s)." % senal)
         self.assertIsNone(r["agent_exit_code"])
         self.assertEqual(output.read_json(self.res("status.json"))["state"], "stopped")
-        self.assertTrue(os.path.isfile(self.res("native", "claude-projects", "-proyecto", "1e7d7157.jsonl")))
-        # Con la primera señal sí se recogen y se escriben el transcript y el patch.
-        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
-        self.assertTrue(os.path.isfile(self.res("changes.patch")))
-        self.assertEqual(r["files_changed"], 0)
-        self.assertIsNotNone(r["tool_calls"])
+        self.assertEqual(r["session_id"], "1e7d7157")  # del evento `init`: no llegó a haber `result`
         with open(self.res("progress.log"), encoding="utf-8") as f:
             self.assertIn("hola", f.read())
         ordenes = self.ordenes()
-        self.assertLess(ordenes.index("agente"), ordenes.index("tar"))
-        self.assertLess(ordenes.index("tar"), ordenes.index("rm"))
+        self.assertNotIn("tar", ordenes)  # sin `--terminal` no hay nada que recoger
+        self.assertLess(ordenes.index("agente"), ordenes.index("rm"))
         self.assertEqual(ordenes.count("rm"), 1)
         self.assertIn("Estado: stopped", self.stdout)
         self.sin_vm()
@@ -197,6 +198,26 @@ class AgenteATest(SubprocesoBase):
     def test_sigterm_equivale_a_stop(self):
         self.lanzar()
         self.esperar(self.agente_a_medias, "el agente da su primera línea")
+        self.proc.send_signal(signal.SIGTERM)
+        self.comprobar_parado("SIGTERM")
+
+    def test_sighup_equivale_a_stop_aunque_llegue_mas_de_una_vez(self):
+        self.lanzar()
+        self.esperar(self.agente_a_medias, "el agente da su primera línea")
+        for _ in range(3):
+            self.proc.send_signal(signal.SIGHUP)
+            time.sleep(0.02)
+        self.comprobar_parado("SIGHUP")
+        self.assertIn("policy ls", self.ordenes())  # el borrado normal: no cuenta como segunda señal
+
+    def test_con_nohup_sighup_no_para_nada(self):
+        with unittest.mock.patch(__name__ + ".con_sighup", lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN)):
+            self.lanzar()
+        self.esperar(self.agente_a_medias, "el agente da su primera línea")
+        self.proc.send_signal(signal.SIGHUP)
+        time.sleep(1)
+        self.assertIsNone(self.proc.poll())
+        self.assertFalse(os.path.exists(self.res("result.json")))
         self.proc.send_signal(signal.SIGTERM)
         self.comprobar_parado("SIGTERM")
 
@@ -216,8 +237,8 @@ class AgenteATest(SubprocesoBase):
         self.assertEqual(self.terminar(), 4)
         self.assertEqual(self.resultado()["status"], "stopped")
 
-    def test_dos_sigint_seguidos_con_el_agente_a_medias_no_recogen(self):
-        # La segunda llega mientras el runner aún está parando: se salta la recogida.
+    def test_dos_sigint_seguidos_con_el_agente_a_medias(self):
+        # La segunda llega mientras el runner aún está parando: se borra sin esperar.
         self.lanzar()
         self.esperar(self.agente_a_medias, "el agente da su primera línea")
         self.proc.send_signal(signal.SIGINT)
@@ -225,25 +246,21 @@ class AgenteATest(SubprocesoBase):
         self.assertEqual(self.terminar(), 4)
         r = self.resultado()
         self.assertEqual(r["status"], "stopped")
-        # O llegó antes de la recogida (se salta) o durante ella (se corta): en los dos casos se anota.
-        # (Si llegó con la recogida ya hecha, no hay nota: es la carrera de siempre entre dos señales.)
-        if not os.path.isfile(self.res("native", "claude-projects", "-proyecto", "1e7d7157.jsonl")):
-            self.assertIn("No se recogió la conversación", r["error"])
+        self.assertNotIn("No se recogió la conversación", r["error"])  # no había nada que recoger
         self.sin_vm()
 
 
 TERMINAL = "claude --dangerously-skip-permissions"
 
 
-class TerminalTest(SubprocesoBase):
-    """`run --terminal`: la señal llega con el TUI de Claude abierto (el `sbx exec -it` falso se queda esperando).
+class TerminalBase(SubprocesoBase):
+    """Un `run --terminal` con el TUI de Claude abierto (el `sbx exec -it` falso se queda esperando).
 
     El vigilante necesita una terminal de verdad (`--terminal` exige que stdin y stdout lo sean): va en un pty.
     """
 
     def setUp(self):
         super().setUp()
-        self.fake.projects_tar(CONVERSACION)
         self.fake.terminal_claude(sleep=120, writes={os.path.join(self.proyecto, "nuevo.txt"): "nuevo\n"})
         self.addCleanup(self._cerrar_pty)
         self.pty = None
@@ -263,7 +280,7 @@ class TerminalTest(SubprocesoBase):
             self.proc = subprocess.Popen(
                 [sys.executable, "-m", "agent_sandbox", "run", "--output", self.out, "--terminal",
                  "--project", self.proyecto, *extra],
-                env=env, stdin=esclavo, stdout=esclavo, stderr=self._logs[1],
+                env=env, stdin=esclavo, stdout=esclavo, stderr=self._logs[1], preexec_fn=con_sighup,
             )
         finally:
             os.close(esclavo)
@@ -288,6 +305,14 @@ class TerminalTest(SubprocesoBase):
     def tui_abierto(self):
         return bool(self.fake.terminal_call())
 
+
+class TerminalTest(TerminalBase):
+    """La señal llega con el TUI abierto."""
+
+    def setUp(self):
+        super().setUp()
+        self.fake.projects_tar(CONVERSACION)
+
     def comprobar_parado(self, senal):
         codigo = self.terminar()
         self.assertEqual(codigo, 4, self.stderr)
@@ -296,11 +321,8 @@ class TerminalTest(SubprocesoBase):
         self.assertEqual(r["error"], "Parado (%s)." % senal)
         self.assertIsNone(r["agent_exit_code"])
         self.assertEqual(output.read_json(self.res("status.json"))["state"], "stopped")
-        # Con la primera señal se recoge la conversación y se escriben el transcript y el patch, como siempre.
-        self.assertTrue(os.path.isfile(self.res("native", "claude-projects", "-proyecto", "1e7d7157.jsonl")))
-        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
-        self.assertTrue(os.path.isfile(self.res("changes.patch")))
-        self.assertEqual(r["files_changed"], 1)  # el `nuevo.txt` que escribió «Claude» antes de quedarse esperando
+        # Con la primera señal se recoge la conversación, como siempre.
+        self.assertEqual(r["session_id"], "1e7d7157")
         self.assertFalse(os.path.exists(self.res("prompt.md")))
         with open(self.res("progress.log"), encoding="utf-8") as f:
             self.assertIn("Claude parado (%s)" % senal, f.read())
@@ -318,6 +340,12 @@ class TerminalTest(SubprocesoBase):
         self.esperar(self.tui_abierto, "se abre el TUI")
         self.proc.send_signal(signal.SIGTERM)
         self.comprobar_parado("SIGTERM")
+
+    def test_sighup_equivale_a_stop(self):
+        self.lanzar()
+        self.esperar(self.tui_abierto, "se abre el TUI")
+        self.proc.send_signal(signal.SIGHUP)
+        self.comprobar_parado("SIGHUP")
 
     def test_un_sigint_mandado_a_mano_tambien_para(self):
         self.lanzar()
@@ -350,7 +378,7 @@ class TerminalTest(SubprocesoBase):
         self.lanzar()
         self.esperar(self.tui_abierto, "se abre el TUI")
         self.assertEqual(
-            self.fake.terminal_call().exec["argv"], ["env", "-u", "GH_TOKEN", "claude", "--dangerously-skip-permissions"])
+            self.fake.terminal_call().exec["argv"], ["env", "-u", "GH_TOKEN", "AGENT_KIT_SITIO=sandbox", "claude", "--dangerously-skip-permissions"])
         self.assertFalse(os.path.exists(self.res("prompt.md")))
         self.proc.send_signal(signal.SIGTERM)
         self.terminar()
@@ -364,10 +392,9 @@ class TerminalTest(SubprocesoBase):
         self.assertEqual(self.terminar(), 4)
 
 
-class SegundaSenalEnLaRecogidaTest(SubprocesoBase):
+class SegundaSenalEnLaRecogidaTest(TerminalBase):
     def setUp(self):
         super().setUp()
-        self.fake.claude(match=CLAUDE, steps=AGENTE_A_MEDIAS, session_id="1e7d7157")
         # La recogida tarda 120 s: da tiempo a mandar la segunda señal.
         tar = fakesbx.make_tar(CONVERSACION)
         self.fake.exec_script(
@@ -376,7 +403,7 @@ class SegundaSenalEnLaRecogidaTest(SubprocesoBase):
 
     def test_la_segunda_sigint_borra_la_vm_sin_esperar(self):
         self.lanzar()
-        self.esperar(self.agente_a_medias, "el agente da su primera línea")
+        self.esperar(self.tui_abierto, "se abre el TUI")
         self.proc.send_signal(signal.SIGINT)
         self.esperar(self.llamada_exec(TAR), "empieza la recogida")
         self.proc.send_signal(signal.SIGINT)
@@ -386,12 +413,7 @@ class SegundaSenalEnLaRecogidaTest(SubprocesoBase):
         self.assertEqual((r["status"], r["exit_code"]), ("stopped", 4))
         self.assertIn("Parado (SIGINT).", r["error"])
         self.assertIn("No se recogió la conversación", r["error"])
-        self.assertFalse(os.path.exists(self.res("native", "claude-projects")))
-        # La segunda señal aborta lo pendiente: ni transcript (no hay conversación) ni patch, y se dice.
-        self.assertFalse(os.path.exists(self.res("transcript.jsonl")))
-        self.assertFalse(os.path.exists(self.res("changes.patch")))
-        self.assertIn("No se escribió changes.patch", r["error"])
-        self.assertEqual((r["files_changed"], r["tool_calls"], r["subagents"]), (None, None, None))
+        self.assertIsNone(r["session_id"])
         self.assertEqual(output.read_json(self.res("status.json"))["state"], "stopped")
         # Tras la recogida cortada, solo el `rm` (sin `policy ls` ni `policy rm`, que son esperas de más).
         ordenes = self.ordenes()
@@ -404,7 +426,7 @@ class SegundaSenalEnLaRecogidaTest(SubprocesoBase):
     def test_una_sola_sigint_espera_a_la_recogida(self):
         # Con una sola señal, la recogida sigue (aquí 120 s): no acaba pronto.
         self.lanzar()
-        self.esperar(self.agente_a_medias, "el agente da su primera línea")
+        self.esperar(self.tui_abierto, "se abre el TUI")
         self.proc.send_signal(signal.SIGINT)
         self.esperar(self.llamada_exec(TAR), "empieza la recogida")
         time.sleep(1.0)
@@ -414,12 +436,134 @@ class SegundaSenalEnLaRecogidaTest(SubprocesoBase):
 
     def test_sigterm_tambien_cuenta_como_segunda_senal(self):
         self.lanzar()
-        self.esperar(self.agente_a_medias, "el agente da su primera línea")
+        self.esperar(self.tui_abierto, "se abre el TUI")
         self.proc.send_signal(signal.SIGINT)
         self.esperar(self.llamada_exec(TAR), "empieza la recogida")
         self.proc.send_signal(signal.SIGTERM)
         self.assertEqual(self.terminar(limite=20), 4)
         self.assertIn("No se recogió la conversación", self.resultado()["error"])
+        self.sin_vm()
+
+
+class SighupEnLaRecogidaTest(TerminalBase):
+    def test_un_segundo_sighup_no_corta_la_recogida(self):
+        tar = fakesbx.make_tar(CONVERSACION)
+        self.fake.exec_script(
+            match=TAR, stdout_b64=base64.b64encode(tar).decode("ascii"), sleep=2, read_stdin=False,
+        )
+        self.lanzar()
+        self.esperar(self.tui_abierto, "se abre el TUI")
+        self.proc.send_signal(signal.SIGHUP)
+        self.esperar(self.llamada_exec(TAR), "empieza la recogida")
+        self.proc.send_signal(signal.SIGHUP)
+        self.assertEqual(self.terminar(), 4)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["error"], r["session_id"]), ("stopped", "Parado (SIGHUP).", "1e7d7157"))
+        self.sin_vm()
+
+
+class VentanaCerradaTest(SubprocesoBase):
+    """Se cierra la ventana de verdad: la ejecución tiene un pty como terminal de control (entrada, salida y error) y se
+    cierra el otro extremo. Los SIGHUP los manda el sistema y desde entonces escribir en la terminal da un error."""
+
+    def lanzar(self, *extra, delante=()):
+        """`delante`: la orden que lanza a la ejecución y es la dueña de la ventana (sin ella, la propia ejecución)."""
+        maestro, esclavo = pty.openpty()
+        self._logs = ()
+
+        def preparar():
+            con_sighup()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+        self.addCleanup(self.cerrar_ventana)
+        self.pty = maestro
+        try:
+            self.proc = subprocess.Popen(
+                [*delante, sys.executable, "-m", "agent_sandbox", "run", "--output", self.out,
+                 "--project", self.proyecto, *extra],
+                env=dict(os.environ, PYTHONPATH=_path.LIB), stdin=esclavo, stdout=esclavo, stderr=esclavo,
+                start_new_session=True, preexec_fn=preparar,
+            )
+        finally:
+            os.close(esclavo)
+
+    def cerrar_ventana(self):
+        if self.pty is not None:
+            os.close(self.pty)
+            self.pty = None
+
+    def salida(self, i):
+        return ""
+
+    def comprobar_parado(self, error="Parado (SIGHUP)."):
+        r = self.resultado()
+        self.assertEqual((r["status"], r["exit_code"], r["error"]), ("stopped", 4, error))
+        self.assertIsNone(r["agent_exit_code"])
+        self.assertEqual(output.read_json(self.res("status.json"))["state"], "stopped")
+        self.sin_vm()
+
+    def test_creando_la_vm(self):
+        self.fake.delay("create", 120)
+        self.lanzar("--prompt", "haz algo")
+        self.esperar(self.llamo("create"), "empieza el create")
+        self.cerrar_ventana()
+        self.assertEqual(self.terminar(limite=20), 4)
+        self.assertNotIn("agente", self.ordenes())
+        self.comprobar_parado("Interrumpido (Ctrl+C) antes de acabar.")
+
+    def test_con_el_agente_trabajando(self):
+        self.fake.claude(match=CLAUDE, steps=AGENTE_A_MEDIAS, session_id="1e7d7157")
+        self.lanzar("--prompt", "haz algo")
+        self.esperar(self.agente_a_medias, "el agente da su primera línea")
+        self.cerrar_ventana()
+        self.assertEqual(self.terminar(), 4)  # y no el 120 de Python si no puede vaciar stdout al salir
+        self.comprobar_parado()
+
+    def test_con_una_pregunta_en_la_terminal(self):
+        self.fake.claude(match=CLAUDE, steps=[{"ask": [
+            {"question": "¿Cuál?", "header": "Elige", "multiSelect": False,
+             "options": [{"label": "A", "description": ""}, {"label": "B", "description": ""}]}]}])
+        self.lanzar("--prompt", "haz algo")
+        self.esperar(lambda: os.path.exists(self.res("questions", "001.question.json")), "pregunta")
+        self.cerrar_ventana()
+        self.assertEqual(self.terminar(), 4)
+        self.comprobar_parado()
+
+    def test_con_el_tui_abierto(self):
+        self.fake.terminal_claude(sleep=120)
+        self.fake.projects_tar(CONVERSACION)
+        self.lanzar("--terminal")
+        self.esperar(lambda: bool(self.fake.terminal_call()), "se abre el TUI")
+        self.cerrar_ventana()
+        self.assertEqual(self.terminar(), 4)
+        self.assertEqual(self.resultado()["session_id"], "1e7d7157")
+        self.comprobar_parado()
+
+    def test_con_el_tui_abierto_y_lanzada_desde_otro_programa(self):
+        # El dueño de la ventana es el `sh`: muere y el sistema manda SIGHUP a todo el grupo, también al `sbx exec`.
+        self.fake.terminal_claude(sleep=120)
+        self.fake.projects_tar(CONVERSACION)
+        self.lanzar("--terminal", delante=("sh", "-c", '"$@"; exit $?', "sh"))
+        self.esperar(lambda: bool(self.fake.terminal_call()), "se abre el TUI")
+        self.cerrar_ventana()
+        self.terminar()  # el `sh`; la ejecución acaba después
+        fin = time.monotonic() + ESPERA_S
+        while not os.path.exists(self.res("result.json")) and time.monotonic() < fin:
+            time.sleep(0.05)
+        self.assertEqual(self.resultado()["session_id"], "1e7d7157")
+        self.comprobar_parado()
+
+    def test_el_tui_acaba_antes_de_que_llegue_la_senal(self):
+        # `sbx exec` ve cerrada su terminal y sale solo, con el código que sea: no es que Claude acabara.
+        self.fake.terminal_claude(sleep=2, code=1)
+        self.fake.projects_tar(CONVERSACION)
+        # El `sh` no muere al cerrarse la ventana, así que a la ejecución no le llega ningún SIGHUP.
+        self.lanzar("--terminal", delante=("sh", "-c", 'trap : HUP; "$@"', "sh"))
+        self.esperar(lambda: bool(self.fake.terminal_call()), "se abre el TUI")
+        self.cerrar_ventana()
+        self.assertEqual(self.terminar(), 4)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["error"], r["agent_exit_code"]), ("stopped", "Parado (SIGHUP).", 1))
         self.sin_vm()
 
 
@@ -459,6 +603,13 @@ class AntesDeLanzarElAgenteTest(SubprocesoBase):
         self.esperar(self.llamo("policy deny"), "empieza a denegar la red local")
         self.comprobar(signal.SIGTERM)
 
+    def test_sighup_durante_la_creacion(self):
+        self.fake.delay("create", 120)
+        self.lanzar()
+        self.esperar(self.llamo("create"), "empieza el create")
+        self.proc.send_signal(signal.SIGHUP)
+        self.comprobar(signal.SIGHUP)
+
     def test_sigint_antes_de_crear_nada(self):
         # Mientras `check_secrets` espera: aún no hay VM que borrar.
         self.fake.delay("secret ls", 120)
@@ -471,59 +622,33 @@ class AntesDeLanzarElAgenteTest(SubprocesoBase):
         self.sin_vm()
 
 
-class DuranteLaFotoTest(SubprocesoBase):
-    """Las señales con `git` a medias: la foto inicial (antes de crear la VM) y el patch final."""
+class LeyendoElGitTest(SubprocesoBase):
+    """La señal llega mientras se lee la rama y el commit del proyecto, antes de crear la VM."""
 
     def setUp(self):
         super().setUp()
         if shutil.which("git") is None:
             self.skipTest("hace falta git")
 
-    def test_sigint_durante_la_foto_inicial_para_antes_de_crear_la_vm(self):
-        self.git_lento("add")
+    def comprobar_parado(self, senal):
+        self.git_lento("symbolic-ref")
         self.lanzar()
-        self.esperar(self.con_marca(), "empieza la foto inicial")
-        self.proc.send_signal(signal.SIGINT)
+        self.esperar(self.con_marca(), "se lee la rama")
+        self.proc.send_signal(senal)
         self.assertEqual(self.terminar(limite=20), 4, self.stderr)
         r = self.resultado()
         self.assertEqual((r["status"], r["exit_code"]), ("stopped", 4))
         self.assertIn("Interrumpido", r["error"])
         self.assertEqual(self.fake.calls("create"), [])  # la VM ni se creó
-        self.assertFalse(os.path.exists(self.res("changes.patch")))  # sin foto, sin patch
-        self.assertFalse(os.path.exists(self.res("transcript.jsonl")))
-        self.assertEqual((r["files_changed"], r["tool_calls"], r["subagents"]), (None, None, None))
+        self.assertEqual((r["git_branch"], r["session_id"]), (None, None))
         self.assertEqual(output.read_json(self.res("status.json"))["state"], "stopped")
-        self.sin_vm()  # y la carpeta de la foto, borrada
-
-    def test_sigterm_durante_la_foto_inicial(self):
-        self.git_lento("add")
-        self.lanzar()
-        self.esperar(self.con_marca(), "empieza la foto inicial")
-        self.proc.send_signal(signal.SIGTERM)
-        self.assertEqual(self.terminar(limite=20), 4, self.stderr)
-        self.assertEqual(self.fake.calls("create"), [])
         self.sin_vm()
 
-    def test_dos_senales_durante_el_patch_final_lo_saltan_y_el_estado_no_cambia(self):
-        # El agente acaba bien; `git diff` tarda. La primera señal solo avisa y la segunda corta el patch.
-        self.fake.projects_tar(CONVERSACION)
-        self.fake.claude(match=CLAUDE, steps=[{"say": "hola"}], session_id="1e7d7157", result={"result": "Hecho."})
-        self.git_lento("diff")
-        self.lanzar()
-        self.esperar(self.con_marca(), "empieza el patch final")
-        self.proc.send_signal(signal.SIGINT)
-        time.sleep(0.5)
-        self.assertIsNone(self.proc.poll())  # la primera solo avisa
-        self.proc.send_signal(signal.SIGINT)
-        self.assertEqual(self.terminar(limite=20), 0, self.stderr)
-        r = self.resultado()
-        self.assertEqual(r["status"], "completed")
-        self.assertIn("No se escribió changes.patch", r["error"])
-        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))  # lo que ya estaba escrito se queda
-        self.assertFalse(os.path.exists(self.res("changes.patch")))
-        self.assertIsNone(r["files_changed"])
-        self.assertEqual(r["subagents"], 0)
-        self.sin_vm()
+    def test_sigint_para_antes_de_crear_la_vm(self):
+        self.comprobar_parado(signal.SIGINT)
+
+    def test_sigterm_para_antes_de_crear_la_vm(self):
+        self.comprobar_parado(signal.SIGTERM)
 
 
 class DuranteElBorradoTest(SubprocesoBase):
@@ -556,8 +681,19 @@ class DuranteElBorradoTest(SubprocesoBase):
         self.assertEqual(self.terminar(limite=20), 4, self.stderr)
         r = self.resultado()
         self.assertEqual(r["status"], "stopped")
-        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))  # la recogida acabó antes
         self.assertEqual(self.ordenes().count("rm"), 2)
+        self.sin_vm()
+
+    def test_un_segundo_sighup_no_corta_el_borrado(self):
+        self.fake.claude(match=CLAUDE, steps=AGENTE_A_MEDIAS)
+        self.fake.delay("rm", 2)
+        self.lanzar()
+        self.esperar(self.agente_a_medias, "el agente da su primera línea")
+        self.proc.send_signal(signal.SIGHUP)
+        self.esperar(self.llamo("rm"), "empieza el borrado")
+        self.proc.send_signal(signal.SIGHUP)
+        self.assertEqual(self.terminar(limite=20), 4)
+        self.assertEqual(self.ordenes().count("rm"), 1)
         self.sin_vm()
 
     def test_el_borrado_rapido_no_se_interrumpe(self):
@@ -653,28 +789,21 @@ class ManejadoresTest(unittest.TestCase):
         self.senal()  # fuera de la ventana: solo avisa
         self.assertIn("Borrando la VM", self.dichos[-1])
 
-    def test_escribiendo_transcript_y_patch_la_primera_avisa_y_la_segunda_corta(self):
-        self.ex.phase = execution.ARTIFACTS
-        with self.ex._window():
-            self.senal()
-            self.assertFalse(self.ex.abort_collect)
-            with self.assertRaises(execution.StopRequested):
-                self.senal()
-        self.assertTrue(self.ex.abort_collect)
-        self.assertEqual(len(self.dichos), 1)
-        self.assertIn("transcript y patch", self.dichos[0])
-
-    def test_escribiendo_fuera_de_la_ventana_la_segunda_pide_saltarse_lo_pendiente(self):
-        self.ex.phase = execution.ARTIFACTS
-        self.senal()
-        self.senal()
-        self.assertTrue(self.ex.abort_collect)
-
-    def test_una_senal_ya_recibida_hace_que_la_primera_de_esta_fase_corte(self):
+    def test_una_senal_ya_recibida_hace_que_la_primera_de_la_recogida_corte(self):
         self.ex.signals.append("SIGINT")  # la que paró al agente
-        self.ex.phase = execution.ARTIFACTS
+        self.ex.phase = execution.COLLECT
         with self.assertRaises(execution.StopRequested), self.ex._window():
             self.senal()
+
+    def test_sighup_nunca_es_la_segunda_senal_pero_si_la_primera(self):
+        self.ex.phase = execution.COLLECT
+        with self.ex._window():
+            self.senal(signal.SIGHUP)
+            self.senal(signal.SIGHUP)
+            self.assertFalse(self.ex.abort_collect)
+            with self.assertRaises(execution.StopRequested):
+                self.senal(signal.SIGINT)  # una persona, o `stop`, sí puede tener prisa
+        self.assertEqual(self.ex.signals, ["SIGHUP", "SIGINT"])
 
     def test_acabando_las_senales_no_hacen_nada(self):
         for fase in (None, execution.FINISH):
@@ -684,10 +813,15 @@ class ManejadoresTest(unittest.TestCase):
         self.assertEqual(len(self.dichos), 2)
 
     def test_collect_corta_una_segunda_senal_y_lo_anota(self):
+        self.ex.ctx.terminal = True
         self.fake.add_sandbox(self.ex.vm.name)
         self.ex.vm.created = self.ex.vm._touched = True
 
-        def lenta(vm, ctx):
+        carpetas = []
+
+        def lenta(vm, dest):
+            carpetas.append(dest)
+            self.assertTrue(os.path.isdir(dest))
             self.senal()  # la primera
             self.senal()  # la segunda: corta
             self.fail("no tenía que seguir")
@@ -699,8 +833,10 @@ class ManejadoresTest(unittest.TestCase):
         self.assertTrue(self.ex.interrupted)
         self.assertIn("No se recogió la conversación", " ".join(self.ex.notes))
         self.assertIsNone(self.ex.collection)
+        self.assertFalse(os.path.exists(carpetas[0]))
 
     def test_collect_con_abort_no_lanza_nada(self):
+        self.ex.ctx.terminal = True
         self.fake.add_sandbox(self.ex.vm.name)
         self.ex.vm.created = self.ex.vm._touched = True
         self.ex.abort_collect = True
@@ -754,6 +890,15 @@ class InstalarManejadoresTest(unittest.TestCase):
             self.assertEqual(vistos[s], ex._on_signal)
         self.assertEqual(self.ejecutar(), 0)
         self.assertEqual({s: signal.getsignal(s) for s in antes}, antes)
+
+    def test_sighup_se_captura_salvo_que_ya_se_ignorase(self):
+        self.addCleanup(signal.signal, signal.SIGHUP, signal.getsignal(signal.SIGHUP))
+        ex = execution.Execution(self.ctx, terminal=io.StringIO())
+        for antes, dentro in ((signal.SIG_DFL, ex._on_signal), (signal.SIG_IGN, signal.SIG_IGN)):
+            signal.signal(signal.SIGHUP, antes)
+            with ex._signal_handlers():
+                self.assertEqual(signal.getsignal(signal.SIGHUP), dentro)
+            self.assertEqual(signal.getsignal(signal.SIGHUP), antes)
 
     def test_en_otro_hilo_no_se_tocan_las_senales(self):
         antes = signal.getsignal(signal.SIGINT)

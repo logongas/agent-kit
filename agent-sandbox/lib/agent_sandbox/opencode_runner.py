@@ -4,10 +4,10 @@ Es el `Runner` de Claude (`runner.py`) con otro agente: mismas paradas (`request
 terminal y `progress.log`, mismo `RunOutcome`. Lo que cambia es cómo se habla con el agente (ver `opencode.py`):
 
 1. **El servidor**: `sbx exec` largo con `opencode serve` en primer plano (`opencode.build_serve_argv`, con una contraseña
-   que se genera aquí). Su salida va a `native/opencode-server.log` sin la contraseña. Se espera a que `GET /api/info`
-   responda 200 (`start_timeout_s`; un fallo es `OpenCodeError`, `infra_error`).
-2. **Los eventos**: otro `sbx exec` largo con `curl -N` a `/api/event`, que se reconecta si se corta. Cada evento va a
-   `native/opencode-events.jsonl` y da las líneas de progreso (`opencode.ProgressFormatter`). Se conecta **antes** de crear
+   que se genera aquí). Las últimas líneas de su salida se guardan sin la contraseña, para los errores. Se espera a que
+   `GET /api/info` responda 200 (`start_timeout_s`; un fallo es `OpenCodeError`, `infra_error`).
+2. **Los eventos**: otro `sbx exec` largo con `curl -N` a `/api/event`, que se reconecta si se corta. Cada evento da las
+   líneas de progreso (`opencode.ProgressFormatter`). Se conecta **antes** de crear
    la sesión, para no perder los primeros.
 3. **La sesión**: `POST /api/session` (modelo partido, permisos `allow`, carpeta del proyecto) y `POST .../prompt`.
 4. **El fin**: un hilo mira cada `api_poll_s` `GET /api/session/<id>`. La sesión principal está acabada cuando tiene
@@ -35,17 +35,15 @@ llama a `shutdown()`, que lo para. Por eso `run()` no mata el `sbx exec` del ser
   turno entero). Un 409 (ya contestado) es un éxito silencioso. Si la respuesta falla, se reintenta y, como último recurso,
   se prueba con el texto de «decide tú»; si tampoco, `questions_supported: false` y se cancela el form (`DELETE`): termina el
   turno, pero es mejor que dejar la ejecución esperando para siempre.
-- Con `--no-ask`, el form no llega al `Asker`: queda anotado como pregunta que no se pudo hacer (`_unsupported_reply`) y
-  se contesta con el texto de «decide tú».
+- Con `--no-ask`, el form no llega al `Asker`: `questions_supported` pasa a `false` (`_unsupported_reply`) y se contesta con
+  el texto de «decide tú».
 - Si la API de forms no existe (404/405/501 en `GET /api/form`, que se prueba antes de crear la sesión), `questions_supported`
-  es `false` y decide el agente: lo que habría preguntado (la llamada a su herramienta `question`) y lo que dijo después
-  quedan como evento `question_not_supported` en `asker.events`.
+  es `false` y decide el agente: lo que habría preguntado (la llamada a su herramienta `question`) se dice en el progreso.
 
-**La recogida** (el export, los mensajes y las sesiones hijas, para `native/` y `transcript.jsonl`) no es de este módulo: la hace
+**La recogida** (el export, los mensajes y las sesiones hijas, para el gasto) no es de este módulo: la hace
 `Execution.collect` con `self.api`, `self.session_id` y `self.formatter.children()` (ver `opencode_native.collect_native`).
 """
 
-import json
 import os
 import queue
 import re
@@ -101,14 +99,12 @@ def _kill_group(proc):
             continue
 
 
-def copy_server_log(proc, api, log, tail):
-    """La salida del servidor (`proc`), línea a línea, a `log` (`native/opencode-server.log`) sin la contraseña, y las
-    últimas líneas a la lista `tail`, para citarlas en los errores. Acaba cuando se cierra la tubería."""
+def read_server_output(proc, api, tail):
+    """Lee la salida del servidor (`proc`) y deja sus últimas líneas, sin la contraseña, en la lista `tail`, para citarlas en
+    los errores. Acaba cuando se cierra la tubería."""
     try:
         for linea in iter(proc.stdout.readline, ""):
-            linea = _SERVER_PASSWORD.sub(r"\1***", api.scrub(linea.rstrip("\r\n")))
-            log.write_line(linea)
-            tail.append(linea)
+            tail.append(_SERVER_PASSWORD.sub(r"\1***", api.scrub(linea.rstrip("\r\n"))))
             del tail[:-runner_mod.STDERR_TAIL_LINES]
     except (OSError, ValueError):
         pass
@@ -167,8 +163,6 @@ class OpenCodeRunner(runner_mod.Runner):
         self.session_id = None
         self.version = None
         self.session = None  # la sesión tal como la dio la última lectura (con `cost` y `tokens`)
-        self._events_log = None
-        self._server_log = None
         self._sse_proc = None
         self._threads = []
         self._poller = None
@@ -182,7 +176,6 @@ class OpenCodeRunner(runner_mod.Runner):
         self._exec_error = None  # el `error` de `session.execution.failed` de la sesión principal
         self._forms_seen = set()  # los `id` de los forms ya atendidos (llegan por el evento y por el sondeo)
         self._forms_absent = False  # la API de forms no existe: decide el agente
-        self._open_notes = {}  # sessionID -> eventos `question_not_supported` a la espera de lo que dirá el agente
 
     # --- lo que lanza Execution ---------------------------------------------------------------------
 
@@ -196,11 +189,7 @@ class OpenCodeRunner(runner_mod.Runner):
         Devuelve el `RunOutcome`. **No para el servidor** (hay que recoger con la VM y el servidor vivos): lo hace
         `shutdown()`. Si algo falla (`OpenCodeError`, `SbxError`, Ctrl+C), lo para y relanza.
         """
-        native = os.path.join(self.ctx.output, out.NATIVE_DIR)
-        os.makedirs(native, exist_ok=True)
         self._progress_log = out.AppendLog(self.ctx.path(out.PROGRESS))
-        self._events_log = out.AppendLog(os.path.join(native, out.OPENCODE_EVENTS))
-        self._server_log = out.AppendLog(os.path.join(native, out.OPENCODE_SERVER_LOG))
         stop = FINISHED
         try:
             argv = opencode.build_serve_argv(self.password, self.server_timeout_s())
@@ -235,7 +224,7 @@ class OpenCodeRunner(runner_mod.Runner):
         )
 
     def shutdown(self):
-        """Para el servidor, los eventos y los hilos y cierra los ficheros. No lanza; se puede llamar varias veces."""
+        """Para el servidor, los eventos y los hilos y cierra `progress.log`. No lanza; se puede llamar varias veces."""
         if self._shut:
             return
         self._shut = True
@@ -255,9 +244,8 @@ class OpenCodeRunner(runner_mod.Runner):
                 self._sse_proc.stdout.close()
             except (OSError, ValueError):
                 pass
-        for log in (self._progress_log, self._events_log, self._server_log):
-            if log is not None:
-                log.close()
+        if self._progress_log is not None:
+            self._progress_log.close()
 
     # --- arrancar ---------------------------------------------------------------------------------------
 
@@ -344,8 +332,7 @@ class OpenCodeRunner(runner_mod.Runner):
         self._drain_events()
 
     def _drain_events(self):
-        """Trata los eventos que llegaron mientras se interrumpía y se leía la sesión (p. ej. `execution.interrupted`),
-        para que estén en `native/opencode-events.jsonl`."""
+        """Trata los eventos que llegaron mientras se interrumpía y se leía la sesión, para que salgan en el progreso."""
         while True:
             try:
                 clase, valor = self._queue.get(timeout=0.3)
@@ -381,7 +368,6 @@ class OpenCodeRunner(runner_mod.Runner):
         if evento is None:
             return
         self.events += 1
-        self._events_log.write_line(line.strip()[len("data:"):].strip())
         try:
             self._handle_event(evento)
         except Exception as e:  # un evento raro no puede romper la ejecución del agente
@@ -400,9 +386,7 @@ class OpenCodeRunner(runner_mod.Runner):
         elif tipo == opencode.EVENT_FORM_CREATED:
             self._on_form(datos)
         elif tipo == opencode.EVENT_TOOL_CALLED and self._forms_absent:
-            self._note_question_tool(datos)
-        elif tipo == opencode.EVENT_TEXT_ENDED:
-            self._note_decision(datos)
+            self._say_question_tool(datos)
 
     # --- las preguntas ----------------------------------------------------------------------------------
 
@@ -434,41 +418,25 @@ class OpenCodeRunner(runner_mod.Runner):
         entrada, ref = opencode.parse_form(form)
         if self.ctx.no_ask:
             origen = self.question_origin(ref.session_id)[0]
-            self._unsupported_reply(ref, origen, "--no-ask: no se puede preguntar")
+            self._unsupported_reply(origen, "--no-ask: no se puede preguntar")
             self.reject_question(ref)
             return
         if not self.asker.questions_supported:
-            origen, agente = self.question_origin(ref.session_id)
-            self._note_unsupported(ref, origen, agente)
             self.reject_question(ref)
             return
         self.asker.ask(ref, entrada, ref.session_id)
 
-    def _note_unsupported(self, ref, origen, agente):
-        """Anota un `question_not_supported` con las preguntas del form; lo que diga luego el agente lo rellena."""
-        contenido = self.asker.note_unsupported("subagent:%s" % agente if agente else "main", ref.questions)
-        self._open_notes.setdefault(ref.session_id, []).append(contenido)
-
-    def _note_question_tool(self, datos):
-        """Sin API de forms: la llamada del agente a su herramienta `question` es lo que habría preguntado."""
+    def _say_question_tool(self, datos):
+        """Sin API de forms: se dice en el progreso la pregunta que no se ha podido hacer, que es la de la llamada del agente
+        a su herramienta `question`."""
         nombre = datos.get("name") or self.formatter.tool_name(datos.get("id"))
         if nombre != opencode.TOOL_QUESTION:
             return
         preguntas = opencode.tool_questions(datos.get("input"))
         if not preguntas:
             return
-        sesion = datos.get("sessionID") or self.session_id
-        origen = self.formatter.source(sesion)
-        contenido = self.asker.note_unsupported("main" if origen == "main" else "subagent:%s" % sesion, preguntas)
-        self._open_notes.setdefault(sesion, []).append(contenido)
+        origen = self.formatter.source(datos.get("sessionID") or self.session_id)
         self.say(origen, "! Pregunta que OpenCode no puede hacer: %s (decide el agente)" % claude.one_line(preguntas[0]["question"], 100))
-
-    def _note_decision(self, datos):
-        """El primer texto del agente tras una pregunta que no se pudo hacer es lo que decidió."""
-        notas = self._open_notes.get(datos.get("sessionID"))
-        texto = datos.get("text")
-        if notas and isinstance(texto, str) and texto.strip():
-            notas.pop(0)["decision"] = texto.strip()
 
     def _probe_forms(self):
         """Antes de crear la sesión: ¿existe la API de forms? Si responde 404/405/501, el agente no podrá preguntar."""
@@ -517,20 +485,19 @@ class OpenCodeRunner(runner_mod.Runner):
                     return
                 if resp.ok:
                     if n >= self.reply_attempts:  # solo llegó el «decide tú»: la respuesta no se pudo dar
-                        self._unsupported_reply(form, origen, "no se pudo entregar la respuesta: %s" % motivo)
+                        self._unsupported_reply(origen, "no se pudo entregar la respuesta: %s" % motivo)
                     return
                 motivo = self.api.scrub("OpenCode respondió %s (%s)" % (resp.status, resp.error_text()))
             if n < len(intentos) - 1 and self._closing.wait(self.reply_retry_s):
                 return
-        self._unsupported_reply(form, origen, "no se pudo contestar el form: %s" % motivo)
+        self._unsupported_reply(origen, "no se pudo contestar el form: %s" % motivo)
         self._cancel_form(form, origen)
 
-    def _unsupported_reply(self, form, origen, motivo):
-        """No se ha podido dar la respuesta al form (o, con `--no-ask`, no se quiere preguntar): queda anotado como una
-        pregunta que no se pudo hacer."""
+    def _unsupported_reply(self, origen, motivo):
+        """No se ha podido dar la respuesta al form (o, con `--no-ask`, no se quiere preguntar): se dice en el progreso y
+        `questions_supported` pasa a `false`."""
         self.say(origen, "! %s" % claude.one_line(motivo, 150))
         self.asker.mark_unsupported(motivo)
-        self._note_unsupported(form, origen, form.session_id if origen != "main" else None)
 
     def _cancel_form(self, form, origen):
         """Último recurso, solo si no hay manera de contestar: cancelar el form. Termina el turno entero del agente, pero
@@ -544,8 +511,8 @@ class OpenCodeRunner(runner_mod.Runner):
     # --- los hilos --------------------------------------------------------------------------------------
 
     def _read_server(self, proc):
-        """La salida del servidor, a `native/opencode-server.log` sin la contraseña (y a `stderr_tail`)."""
-        copy_server_log(proc, self.api, self._server_log, self.stderr_tail)
+        """Las últimas líneas de la salida del servidor, sin la contraseña, a `stderr_tail`."""
+        read_server_output(proc, self.api, self.stderr_tail)
 
     def _read_events(self):
         """`curl -N` a `/api/event`, línea a línea a la cola; si se corta, vuelve a conectar (no reenvía lo perdido)."""

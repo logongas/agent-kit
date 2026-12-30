@@ -1,5 +1,5 @@
 ---
-description: Quién contesta una pregunta del agente (de Claude o de OpenCode) y cómo se espera - el Asker del Runner, que no sabe de qué agente es (question_origin, deliver_answer y reject_question los da cada runner; questions_supported, mark_unsupported y note_unsupported) (las tres vías, el answerer primero con su límite de 5 min y su grupo de procesos, la persona en la terminal y los ficheros siempre sondeados desde tick), --wait y wait_expired, varias preguntas a la vez, parar esperando, human.py (cómo se enseña y se lee) y la orden answer con sus códigos de salida, y --no-ask, que no deja preguntar.
+description: Quién contesta una pregunta del agente (de Claude o de OpenCode) y cómo se espera - el Asker del Runner, que no sabe de qué agente es (question_origin, deliver_answer y reject_question los da cada runner; questions_supported y mark_unsupported) (las tres vías, el answerer primero con su límite de 5 min y su grupo de procesos, la persona en la terminal y los ficheros siempre sondeados desde tick), --wait y wait_expired, varias preguntas a la vez, parar esperando, human.py (cómo se enseña y se lee) y la orden answer con sus códigos de salida, y --no-ask, que no deja preguntar.
 ---
 
 # Quién contesta una pregunta
@@ -36,8 +36,7 @@ a Claude) lo hace el hilo del runner, en `tick`.
   devuelve al runner tal cual.
 
 Además lleva `questions_supported` (`true`; solo OpenCode lo pone a `false` con `mark_unsupported(motivo)`, que lo dice una sola
-vez en el progreso) y `note_unsupported(source, questions)`, que anota lo que el agente habría preguntado como evento
-`question_not_supported` y devuelve su `content` para que quien lo anota rellene `decision`.
+vez en el progreso).
 
 **`ask()`**, para cada pregunta:
 
@@ -45,15 +44,14 @@ vez en el progreso) y `note_unsupported(source, questions)`, que anota lo que el
    `ProgressFormatter` sabe por el `tool_use_id`). Si la entrada no tiene preguntas válidas o no se puede escribir el
    fichero, contesta al instante con el «decide tú» (`reject_question`) y deja la línea `! No se puede atender la pregunta
    (motivo): decide el agente.`; la pregunta no cuenta.
-2. Apunta el evento `question`, la línea `? Pregunta NNN: <texto de la primera>` (con el origen de quien preguntó) y
+2. Escribe la línea `? Pregunta NNN: <texto de la primera>` (con el origen de quien preguntó) y
    pone `status.json` en `waiting_answer` con `pending_question` = la más antigua sin contestar.
 3. Si hay `--answerer`, lanza su hilo; luego da paso a la terminal si le toca.
 
 Una pregunta nueva con otra ya pendiente no hace nada especial: cada una lleva su número, su answerer y su `--wait`
 (ver [más abajo](#varias-preguntas-a-la-vez)). Si se está cerrando o ya se pidió parar, `ask()` no hace nada.
 
-**Cuando una pregunta se contesta** (`tick` lee el fichero publicado, lo haya escrito quien lo haya escrito): evento
-`answer`, línea `✓ Respuesta NNN (quién): …`, la respuesta al agente (`deliver_answer`) y `status.json` de vuelta a `running`
+**Cuando una pregunta se contesta** (`tick` lee el fichero publicado, lo haya escrito quien lo haya escrito): línea `✓ Respuesta NNN (quién): …`, la respuesta al agente (`deliver_answer`) y `status.json` de vuelta a `running`
 (o a `waiting_answer` con la siguiente, si quedan).
 
 `Runner` guarda `terminal` (dónde se escribe, con `write_terminal` bajo un cerrojo para que el progreso y la pregunta
@@ -71,8 +69,8 @@ La primera respuesta **publicada** gana ([`publish_answer`](preguntas.md#publica
    a los 2 s, SIGKILL (y se barre lo que quede del grupo). Falla si sale con un código distinto de 0, escribe un JSON
    no válido o unas `answers` que no casan, se pasa del límite o no se puede lanzar. Entonces la pregunta sigue
    pendiente para la persona y los ficheros, y sale `! El answerer no ha contestado la pregunta 001 (<motivo>): sigue
-   pendiente.` Si acabó por su cuenta, su stderr completo va a `native/answerer-NNN.stderr.log` y la primera línea
-   (100 caracteres como mucho) al motivo. Un answerer cancelado porque otra vía ya contestó no es un fallo y no deja
+   pendiente.` Si acabó por su cuenta y escribió algo por stderr, el motivo lleva sus 3 últimas líneas
+   (300 caracteres como mucho), que es donde va el error; su stderr no se guarda. Un answerer cancelado porque otra vía ya contestó no es un fallo y no deja
    línea.
 2. **La persona en la terminal**, si `terminal_input` es una terminal (`human.default_reader()`: solo si `stdin` es un
    tty). Cuando no hay answerer, o este ya ha fallado, un hilo enseña la pregunta ([human.py](#la-terminal)), lee la
@@ -108,8 +106,8 @@ las preguntas que se escribieron.
 
 `close()` se llama al acabar el runner, sea por el `result`, una parada, el límite del host o el agente muerto: cancela
 todo (mata los answerers y sus grupos, despierta a la terminal) y espera a los hilos, así que no queda nada vivo ni
-colgado. Por eso `stop`, Ctrl+C, SIGTERM y `--timeout` funcionan esperando: la pregunta se queda sin respuesta
-(`NNN.question.json` sin `NNN.answer.json`, y el `question` sin `answer` en el transcript) y `waiting_ms` cuenta lo
+colgado. Por eso `stop`, Ctrl+C, SIGTERM, cerrar la ventana y `--timeout` funcionan esperando: la pregunta se queda sin respuesta
+(`NNN.question.json` sin `NNN.answer.json`) y `waiting_ms` cuenta lo
 esperado. `--timeout` sigue contando mientras se espera.
 
 `close()` espera a los hilos de **todos** los answerers que se lanzaron (`Asker._answerer_threads`), no solo a los de las
@@ -120,10 +118,9 @@ salía con la máquina cargada. Cada hilo se espera como mucho `JOIN_S` (5 s).
 
 ## Lo que se queda para quien lanza
 
-`Execution` lee del `Asker` cuatro cosas: `events` (los eventos `question`, `answer` y `question_not_supported`, que van a
-`write_transcript` o `write_opencode_transcript` (`extra_events=…`); llevan la hora **con fracción de segundo** para ordenarlos bien contra la
-conversación nativa y `transcript.py` los escribe sin ella), `count` (para `questions`: solo las preguntas con fichero), `waiting_ms` y
-`questions_supported`.
+`Execution` lee del `Asker` tres cosas: `count` (para `questions`: solo las preguntas con fichero), `waiting_ms` y
+`questions_supported`. Con `--then-prompt` hay un `Asker` por prompt y suma los dos primeros
+([dos prompts](execution.md#con-dos-prompts)).
 
 ## La terminal
 

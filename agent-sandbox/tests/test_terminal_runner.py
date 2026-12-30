@@ -2,8 +2,8 @@
 
 Con el sbx falso no hay tty: el `sbx exec -it` falso hereda lo que haya y los guiones llevan `read_stdin=False` para
 que no se quede leyendo (`FakeSbx.terminal_claude`). Aquí van la orden que se lanza, el `RunOutcome`, la parada
-(`request_stop`: `terminate()` y, si no basta, `kill()`) y lo que `Execution` recoge después (conversación, transcript y
-`changes.patch`). Las señales de verdad (SIGINT, SIGTERM y `stop` a un `run --terminal`) están en `test_signals.py`.
+(`request_stop`: `terminate()` y, si no basta, `kill()`) y lo que `Execution` recoge después (el gasto de la
+conversación). Las señales de verdad (SIGINT, SIGTERM y `stop` a un `run --terminal`) están en `test_signals.py`.
 """
 
 import contextlib
@@ -75,13 +75,13 @@ class TerminalBase(Base):
 
 class OrdenTest(TerminalBase):
     def test_build_argv(self):
-        self.assertEqual(terminal_runner.build_argv(), ["env", "-u", "GH_TOKEN", "claude", "--dangerously-skip-permissions"])
+        self.assertEqual(terminal_runner.build_argv(), ["env", "-u", "GH_TOKEN", "AGENT_KIT_SITIO=sandbox", "claude", "--dangerously-skip-permissions"])
         self.assertEqual(
             terminal_runner.build_argv("haiku", "haz algo"),
-            ["env", "-u", "GH_TOKEN", "claude", "--dangerously-skip-permissions", "--model", "haiku", "--", "haz algo"],
+            ["env", "-u", "GH_TOKEN", "AGENT_KIT_SITIO=sandbox", "claude", "--dangerously-skip-permissions", "--model", "haiku", "--", "haz algo"],
         )
 
-    BASE = ["env", "-u", "GH_TOKEN", "claude", "--dangerously-skip-permissions"]
+    BASE = ["env", "-u", "GH_TOKEN", "AGENT_KIT_SITIO=sandbox", "claude", "--dangerously-skip-permissions"]
 
     def comprobar(self, prompt, modelo, esperado):
         self.fake.terminal_claude()
@@ -321,7 +321,7 @@ class ParadaTest(TerminalBase):
 
 
 class EjecucionTest(RunBase):
-    """`Execution` con `--terminal`: el vigilante, la recogida, el transcript y `changes.patch`."""
+    """`Execution` con `--terminal`: el vigilante y la recogida."""
 
     def ctx(self, **kw):
         kw.setdefault("terminal", True)
@@ -340,7 +340,7 @@ class EjecucionTest(RunBase):
         ex = execution.Execution(self.ctx(terminal=False, prompt=b"haz algo", prompt_source="argument"), terminal=io.StringIO())
         self.assertIsInstance(ex._new_runner(), runner.Runner)
 
-    def test_recoge_la_conversacion_el_transcript_y_el_patch(self):
+    def test_recoge_la_conversacion_antes_de_borrar_la_vm(self):
         nuevo = os.path.join(self.proyecto, "nuevo.txt")
         self.fake.projects_tar(CONVERSACION)
         self.fake.terminal_claude(writes={nuevo: "nuevo\n"}, code=0)
@@ -359,23 +359,10 @@ class EjecucionTest(RunBase):
         self.assertLess(ordenes.index("tar"), ordenes.index("rm"))
         self.sin_vm()
         self.assertEqual(self.exec_argv()[-4:], ["--model", "haiku", "--", "Responde solo: HOLA"])
-        # La conversación recogida y el transcript, sin session_id (la más reciente): lo que tecleó la persona sale.
-        self.assertTrue(os.path.isfile(self.res("native", "claude-projects", "-proyecto", "5a1c0de0.jsonl")))
-        with open(self.res("transcript.jsonl"), encoding="utf-8") as f:
-            eventos = [json.loads(linea) for linea in f if linea.strip()]
-        self.assertEqual(
-            [(e["type"], e["content"]["text"]) for e in eventos],
-            [("user_message", "Responde solo: HOLA"), ("assistant_message", "HOLA"),
-             ("user_message", "Ahora responde solo: ADIOS"), ("assistant_message", "ADIOS")],
-        )
-        # changes.patch con el fichero que escribió «Claude».
-        with open(self.res("changes.patch"), encoding="utf-8") as f:
-            self.assertIn("nuevo.txt", f.read())
+        self.assertTrue(os.path.isfile(nuevo))  # lo que escribió «Claude» se queda en el proyecto
         r = self.resultado()
-        self.assertEqual(r["files_changed"], 1)
         self.assertEqual(r["agent_exit_code"], 0)
         self.assertEqual(r["session_id"], "5a1c0de0")
-        self.assertEqual({e["session_id"] for e in eventos}, {"5a1c0de0"})
         for campo in ("structured_output", "result_subtype", "is_error", "cost_usd", "tokens"):
             self.assertIsNone(r[campo], campo)
         self.assertEqual((r["final_message"], r["turns"]), ("ADIOS", 2))
@@ -389,7 +376,7 @@ class EjecucionTest(RunBase):
         self.fake.projects_tar(CONVERSACION)
         self.fake.terminal_claude()
         self.ejecutar()
-        self.assertEqual(self.exec_argv(), ["env", "-u", "GH_TOKEN", "claude", "--dangerously-skip-permissions"])
+        self.assertEqual(self.exec_argv(), ["env", "-u", "GH_TOKEN", "AGENT_KIT_SITIO=sandbox", "claude", "--dangerously-skip-permissions"])
 
     def test_un_codigo_de_salida_llega_a_result_json(self):
         self.fake.projects_tar(CONVERSACION)
@@ -398,7 +385,7 @@ class EjecucionTest(RunBase):
         r = self.resultado()
         self.assertEqual(r["agent_exit_code"], 3)
         self.assertNotEqual(r["status"], "stopped")
-        self.assertEqual(os.path.isfile(self.res("transcript.jsonl")), True)
+        self.assertEqual((r["session_id"], r["final_message"]), ("5a1c0de0", "ADIOS"))
 
     def test_el_125_es_infra_error(self):
         self.fake.projects_tar(CONVERSACION)
@@ -557,9 +544,12 @@ class OpenCodeTerminalTest(OpenCodeTerminalBase):
 
     def test_la_contrasena_no_queda_en_ningun_fichero_ni_en_la_terminal(self):
         self.fake.opencode(serve_prints_password=True)
-        self.runner().run()
+        r = self.runner()
+        r.run()
         self.assertNotIn(PASSWORD, self.terminal.getvalue())
-        self.assertIn("server listening", self.leer("native", "opencode-server.log"))
+        cola = "\n".join(r.server_tail)  # lo que se cita en los errores
+        self.assertIn("server password ***", cola)
+        self.assertNotIn(PASSWORD, cola)
         for carpeta, _, ficheros in os.walk(self.res()):
             for nombre in ficheros:
                 with open(os.path.join(carpeta, nombre), encoding="utf-8") as f:
@@ -668,16 +658,16 @@ class OpenCodeEjecucionTest(RunBase):
         visto = {}
         original = execution.Execution._collect_opencode
 
-        def recoger(ex_):
+        def recoger(ex_, carpeta):
             visto["vivo"] = ex_.agent_runner.server.poll() is None
             visto["sesion"] = ex_.agent_runner.session_id
-            return original(ex_)
+            return original(ex_, carpeta)
 
         with unittest.mock.patch.object(execution.Execution, "_collect_opencode", recoger):
             self.assertEqual(self.correr(ex), 0, self.stderr)
         r = self.resultado()
         self.assertEqual((r["status"], r["agent_exit_code"], r["error"]), ("completed", 0, None))
-        self.assertEqual((r["agent"], r["agent_version"], r["terminal"], r["files_changed"]), ("opencode", "2.5.1", True, 1))
+        self.assertEqual((r["agent"], r["agent_version"], r["terminal"]), ("opencode", "2.5.1", True))
         self.assertEqual(visto["vivo"], True)
         self.assertEqual(r["session_id"], visto["sesion"])
         self.assertNotIn("pkill", [c.exec["argv"][0] for c in self.fake.calls("exec")])  # nada de Claude ni del TUI
@@ -713,7 +703,7 @@ class OpenCodeEjecucionTest(RunBase):
 
 
 class OpenCodeRecogidaTest(RunBase):
-    """`Execution` con `--terminal` y OpenCode: todas las sesiones de la VM en `native/`, `transcript.jsonl` y las
+    """`Execution` con `--terminal` y OpenCode: todas las sesiones de la VM y las
     métricas de `result.json`. Las sesiones se ponen en el OpenCode falso como si las hubiera abierto la persona en el
     TUI (tras salir de él y antes de recoger)."""
 
@@ -728,12 +718,12 @@ class OpenCodeRecogidaTest(RunBase):
             terminal=io.StringIO(), runner_kwargs=dict(poll_s=0.02))
         original = execution.Execution._collect_opencode
 
-        def recoger(ex_):
+        def recoger(ex_, carpeta):
             if sesiones is not None:
                 inicial = ex_.agent_runner.session_id
                 with self.fake_store() as oc:
                     sesiones(oc["sessions"], oc["sessions"][inicial])
-            return original(ex_)
+            return original(ex_, carpeta)
 
         with unittest.mock.patch.object(execution.Execution, "_collect_opencode", recoger):
             self.assertEqual(self.correr(ex), codigo, self.stderr)
@@ -749,16 +739,6 @@ class OpenCodeRecogidaTest(RunBase):
         with open(os.path.join(self.fake.dir, "state.json"), "w", encoding="utf-8") as f:
             json.dump(estado, f)
 
-    def eventos(self):
-        with open(self.res("transcript.jsonl"), encoding="utf-8") as f:
-            return [json.loads(linea) for linea in f]
-
-    def textos(self):
-        return [(e["session_id"], e["content"]["text"]) for e in self.eventos() if "text" in e["content"]]
-
-    def native(self):
-        return sorted(n for n in os.listdir(self.res("native")) if n.startswith("opencode-export"))
-
     def sin_numeros(self, r, *campos):
         for campo in campos:
             self.assertIsNone(r[campo], campo)
@@ -769,13 +749,12 @@ class OpenCodeRecogidaTest(RunBase):
 
         r = self.ejecutar(llenar)
         self.assertEqual((r["status"], r["error"], r["session_id"]), ("completed", None, self.inicial))
-        self.assertEqual((r["final_message"], r["turns"], r["subagents"], r["cost_usd"]), ("HOLA", 1, 0, 0.5))
+        self.assertEqual((r["final_message"], r["turns"], r["cost_usd"]), ("HOLA", 1, 0.5))
         self.assertEqual(r["tokens"], {"input": 7, "output": 3, "cache_read": 2, "cache_write": 1, "reasoning": 0})
         self.assertEqual(r["models"], {MODELO: {"tokens": r["tokens"], "cost_usd": 0.5}})
         self.assertEqual(r["models_used"], [MODELO])
         self.assertEqual(r["duration_api_ms"], 1000)
-        self.assertEqual(self.textos(), [(self.inicial, "hola"), (self.inicial, "HOLA")])
-        self.assertEqual(self.native(), ["opencode-export.json"])
+        self.assertFalse(os.path.exists(self.res("native")))  # lo recogido no se queda
 
     def test_varias_sesiones_con_una_copia_y_una_compactacion(self):
         def llenar(todas, inicial):
@@ -796,11 +775,6 @@ class OpenCodeRecogidaTest(RunBase):
         self.assertEqual(r["models_used"], [MODELO, "opencode/mimo"])
         self.assertEqual(r["models"][MODELO]["tokens"]["input"], 21)  # UNO, TRES y la compactación; no la copia
         self.assertEqual(r["models"]["opencode/mimo"]["cost_usd"], 1.0)
-        self.assertEqual(self.textos(), [
-            (self.inicial, "uno"), (self.inicial, "UNO"), ("ses_b", "dos"), ("ses_b", "DOS"), ("ses_c", "tres"),
-            ("ses_c", "TRES"), ("ses_b", "cuatro"), ("ses_b", "CUATRO")])
-        self.assertEqual([e["seq"] for e in self.eventos()], list(range(1, 9)))
-        self.assertEqual(self.native(), ["opencode-export-ses_b.json", "opencode-export-ses_c.json", "opencode-export.json"])
 
     def test_con_subagentes(self):
         def llenar(todas, inicial):
@@ -811,22 +785,17 @@ class OpenCodeRecogidaTest(RunBase):
             conversar(hija, 221, "tarea", "HECHA")
 
         r = self.ejecutar(llenar, page_size=1)
-        self.assertEqual((r["error"], r["subagents"], r["turns"], r["cost_usd"]), (None, 1, 2, 1.5))
+        self.assertEqual((r["error"], r["turns"], r["cost_usd"]), (None, 2, 1.5))
         self.assertEqual((r["session_id"], r["final_message"]), ("ses_b", "DOS"))
         self.assertEqual(r["tokens"]["input"], 21)
         self.assertEqual(r["duration_api_ms"], 3000)
-        hija = [e for e in self.eventos() if e["source"] == "subagent:ses_h"]
-        self.assertEqual([e["type"] for e in hija],
-                         ["subagent_start", "user_message", "assistant_message", "subagent_end"])
-        self.assertEqual({e["session_id"] for e in hija}, {"ses_b"})
 
     def test_sin_ningun_mensaje(self):
         r = self.ejecutar(lambda todas, inicial: sesion(todas, "ses_b", 200))
         self.assertEqual((r["status"], r["error"], r["final_message"], r["turns"]), ("completed", None, None, 0))
         self.assertEqual((r["cost_usd"], r["models"], r["duration_api_ms"]), (0, {}, None))
         self.assertEqual(set(r["tokens"].values()), {0})
-        self.assertEqual((r["session_id"], r["tool_calls"], r["subagents"]), (self.inicial, {}, 0))
-        self.assertEqual(self.eventos(), [])
+        self.assertEqual(r["session_id"], self.inicial)
 
     def test_una_sesion_que_no_se_puede_traer(self):
         def llenar(todas, inicial):
@@ -842,7 +811,6 @@ class OpenCodeRecogidaTest(RunBase):
         self.sin_numeros(r, "turns", "models", "models_used", "duration_api_ms")
         self.assertEqual((r["cost_usd"], r["tokens"]["input"]), (1.0, 14))  # eso lo dice la lista de sesiones
         self.assertEqual((r["session_id"], r["final_message"]), (self.inicial, "UNO"))
-        self.assertEqual([texto for _, texto in self.textos()], ["uno", "UNO"])
 
     def test_sin_la_lista_de_sesiones_no_hay_sumas(self):
         r = self.ejecutar(
@@ -854,12 +822,12 @@ class OpenCodeRecogidaTest(RunBase):
         self.assertEqual((r["session_id"], r["final_message"]), (self.inicial, "UNO"))
 
     def test_con_la_api_caida(self):
-        def recoger_sin_api(ex_):
+        def recoger_sin_api(ex_, carpeta):
             ex_.agent_runner.server.kill()
             ex_.agent_runner.server.wait()
             with unittest.mock.patch.object(
                     ex_.agent_runner.api, "request", side_effect=terminal_runner.opencode.OpenCodeError("caída")):
-                original(ex_)
+                original(ex_, carpeta)
 
         original = execution.Execution._collect_opencode
         with unittest.mock.patch.object(execution.Execution, "_collect_opencode", recoger_sin_api):
@@ -867,9 +835,7 @@ class OpenCodeRecogidaTest(RunBase):
         self.assertEqual((r["status"], r["exit_code"]), ("completed", 0))
         self.assertIn("No se recogió la conversación de OpenCode", r["error"])
         self.sin_numeros(
-            r, "tokens", "cost_usd", "models", "turns", "duration_api_ms", "final_message", "session_id", "tool_calls",
-            "subagents")
-        self.assertFalse(os.path.exists(self.res("transcript.jsonl")))
+            r, "tokens", "cost_usd", "models", "turns", "duration_api_ms", "final_message", "session_id")
         self.sin_vm()
 
 

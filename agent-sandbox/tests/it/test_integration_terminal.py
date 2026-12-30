@@ -11,15 +11,13 @@ busca en el buffer acumulado, sin las secuencias de escape.
 
 Cómo distinguir la respuesta del eco: Claude Code pinta cada mensaje de la persona con `>` (o `❯`) delante y cada respuesta
 con `●` (o `⏺`) delante, así que se espera a ver `●`/`⏺` y la palabra, no solo la palabra (que ya está en el prompt y en el
-eco de lo tecleado). La comprobación fuerte está después, en `transcript.jsonl`.
+eco de lo tecleado). La comprobación fuerte está después, en `result.json`.
 
 Con OpenCode (modelo gratis `OPENCODE_MODEL`, sin credenciales) se espera a que aparezca en el proyecto el fichero que se
 le pide y a una palabra que se pide en mayúsculas y se escribe en el mensaje en minúsculas (así no la casa el eco).
 """
 
 import fcntl
-import glob
-import json
 import os
 import re
 import select
@@ -169,21 +167,6 @@ class TuiSession:
             pass
 
 
-def read_jsonl(path):
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(linea) for linea in f if linea.strip()]
-
-
-def last_cost_states(output):
-    """La última línea `cost-state` de cada conversación principal recogida en `native/claude-projects/`."""
-    ultimas = []
-    for ruta in glob.glob(os.path.join(output, "native", "claude-projects", "*", "*.jsonl")):
-        lineas = [linea for linea in read_jsonl(ruta) if linea.get("type") == "cost-state"]
-        if lineas:
-            ultimas.append(lineas[-1])
-    return ultimas
-
-
 class TerminalBase(it.ItCase):
     def launch(self, project, output, *args, agent="claude", model=it.MODEL):
         orden = [it.LAUNCHER, "run", "--terminal", "--agent", agent, "--model", model, "--output", output,
@@ -234,21 +217,8 @@ class TerminalTest(TerminalBase):
         self.assertEqual("completed", it.read_json(os.path.join(output, "status.json"))["state"])
         self.assertEqual("Responde solo: HOLA", it.read_text(os.path.join(output, "prompt.md")).strip())
 
-        eventos = read_jsonl(os.path.join(output, "transcript.jsonl"))
-        personas = [e["content"]["text"] for e in eventos if e["type"] == "user_message"]
-        respuestas = [e["content"]["text"] for e in eventos if e["type"] == "assistant_message"]
-        self.assertEqual(2, len(personas), personas)
-        self.assertIn("HOLA", personas[0])
-        self.assertIn("ADIOS", personas[1])
-        self.assertEqual(2, len(respuestas), respuestas)
-        self.assertIn("HOLA", respuestas[0])
-        self.assertIn("ADIOS", respuestas[1])
-        # Ninguna de las dos es el /exit ni los avisos del TUI.
-        self.assertFalse(any("/exit" in p for p in personas), personas)
-
         # Las métricas, que sin evento `result` salen de la conversación recogida.
-        sesiones = {e["session_id"] for e in eventos}
-        self.assertEqual({result["session_id"]}, sesiones)
+        self.assertTrue(result["session_id"])
         self.assertIsNone(result["error"])
         self.assertIn("ADIOS", result["final_message"])
         self.assertGreaterEqual(result["turns"], 2)
@@ -257,15 +227,9 @@ class TerminalTest(TerminalBase):
         self.assertGreater(result["tokens"]["output"], 0)
         self.assertEqual(result["models_used"], list(result["models"]))
         self.assertTrue(any("haiku" in m for m in result["models_used"]), result["models_used"])
-        self.assertEqual({}, result["tool_calls"])
-        self.assertEqual(0, result["subagents"])
-        # El coste es el que Claude dejó escrito al cerrar cada conversación.
-        estados = last_cost_states(output)
-        self.assertEqual(1, len(estados))
-        self.assertAlmostEqual(estados[0]["totalCostUSD"], result["cost_usd"])
 
-        # `tearDown` comprueba además que no queda ningún `agent-sandbox-*` en `sbx ls`.
-        self.assertEqual([], it.leftover_sandboxes())
+        # `tearDown` comprueba además que no queda ningún sandbox del test en `sbx ls`.
+        self.assertEqual([], self.sandboxes_now())
 
     def test_without_prompt_double_ctrl_c_exits(self):
         project = it.make_repo(os.path.join(self.tmp, "proj"))
@@ -294,7 +258,7 @@ class TerminalTest(TerminalBase):
         self.assertIsNone(result["final_message"])
         self.assertIn(result["turns"], (None, 0))
         self.assertIn(result["cost_usd"], (None, 0))
-        self.assertEqual([], it.leftover_sandboxes())
+        self.assertEqual([], self.sandboxes_now())
 
 
 @enabled
@@ -330,22 +294,15 @@ class OpenCodeTerminalTest(TerminalBase):
         self.assertIs(True, result["terminal"])
         self.assertEqual("opencode", result["agent"])
         self.assertIsNone(result["error"])
-        patch = it.read_text(os.path.join(output, "changes.patch"))
-        self.assertIn("+two", patch)
-        self.assertIn("uno.txt", patch)
+        self.assertEqual("two", it.read_text(os.path.join(project, "a.txt")).strip())
 
-        eventos = read_jsonl(os.path.join(output, "transcript.jsonl"))
-        personas = [e["content"]["text"] for e in eventos if e["type"] == "user_message"]
-        self.assertEqual(2, len(personas), personas)
-        self.assertIn("uno.txt", personas[0])
-        self.assertIn("a.txt", personas[1])
-        self.assertEqual({result["session_id"]}, {e["session_id"] for e in eventos})
+        self.assertRegex(result["session_id"] or "", r"^ses_")
         self.assertIn("LISTO", result["final_message"])
         self.assertGreaterEqual(result["turns"], 2)
         self.assertGreater(result["tokens"]["output"], 0)
         self.assertEqual(0, result["cost_usd"])
         self.assertEqual([OPENCODE_MODEL], result["models_used"])
-        self.assertEqual([], it.leftover_sandboxes())
+        self.assertEqual([], self.sandboxes_now())
 
     def test_stop_from_another_process_collects_the_conversation(self):
         project = it.make_repo(os.path.join(self.tmp, "proj"))
@@ -360,12 +317,9 @@ class OpenCodeTerminalTest(TerminalBase):
         self.assertEqual(4, code, tui.tail())
         result = it.read_json(os.path.join(output, "result.json"))
         self.assertEqual("stopped", result["status"], tui.tail())
-        self.assertIn("uno.txt", it.read_text(os.path.join(output, "changes.patch")))
-        eventos = read_jsonl(os.path.join(output, "transcript.jsonl"))
-        self.assertEqual(1, len([e for e in eventos if e["type"] == "user_message"]))
         self.assertIn("HECHO", result["final_message"])
         self.assertGreater(result["tokens"]["output"], 0)
-        self.assertEqual([], it.leftover_sandboxes())
+        self.assertEqual([], self.sandboxes_now())
 
 
 if __name__ == "__main__":

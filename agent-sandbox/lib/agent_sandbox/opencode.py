@@ -4,8 +4,8 @@ A diferencia de Claude, OpenCode no se lanza por stdin/stdout. Se lanza su servi
 habla con él **por `sbx exec <n> curl --noproxy '*' ...`**, sin publicar puertos (investigado con OpenCode 2.5.1 y sbx 0.55;
 los detalles, en la wiki):
 
-- **El servidor va en primer plano en un `sbx exec` largo**: `env -u GH_TOKEN OPENCODE_CONFIG_CONTENT=... OPENCODE_SERVER_PASSWORD=...
-  [timeout <s>] opencode serve --hostname 127.0.0.1 --port 4096` (`build_serve_argv`). Un `nohup ... &` no vale: sbx
+- **El servidor va en primer plano en un `sbx exec` largo**: `env -u GH_TOKEN AGENT_KIT_SITIO=sandbox OPENCODE_CONFIG_CONTENT=...
+  OPENCODE_SERVER_PASSWORD=... [timeout <s>] opencode serve --hostname 127.0.0.1 --port 4096` (`build_serve_argv`). Un `nohup ... &` no vale: sbx
   **para la VM 30 s después de que se desconecte la última sesión `sbx exec`** y se llevaría el servidor por delante.
 - `OPENCODE_CONFIG_CONTENT` (los permisos en `allow`) no lo pone el kit en `sbx exec` (solo en `sbx run`): se pone aquí. Y la
   sesión también se crea con `permissions` en `allow` (`session_body`). La contraseña (`OPENCODE_SERVER_PASSWORD`, usuario
@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from . import claude, questions as questions_mod, sbx
-from .vm import without_gh_token
+from .vm import agent_argv
 
 PORT = 4096
 HOST = "127.0.0.1"
@@ -106,15 +106,17 @@ class ConnectionRefused(OpenCodeError):
 def build_serve_argv(password, timeout_s=None):
     """La orden que se lanza dentro de la VM, en un `sbx exec` largo: el servidor de OpenCode en primer plano.
 
-    `env -u GH_TOKEN OPENCODE_CONFIG_CONTENT=... OPENCODE_SERVER_PASSWORD=... [timeout <s>] opencode serve --hostname
-    127.0.0.1 --port 4096`. `timeout_s` (entero > 0) es el colchón de dentro de la VM, mucho mayor que el `--timeout` de
-    quien lanza (que vigila el host); sin él, no hay límite dentro.
+    `env -u GH_TOKEN AGENT_KIT_SITIO=sandbox OPENCODE_CONFIG_CONTENT=... OPENCODE_SERVER_PASSWORD=... [timeout <s>]
+    opencode serve --hostname 127.0.0.1 --port 4096`. Las órdenes del agente las lanza este servidor, también con
+    `--terminal`: por eso `AGENT_KIT_SITIO` va aquí y no en el TUI. `timeout_s` (entero > 0) es el
+    colchón de dentro de la VM, mucho mayor que el `--timeout` de quien lanza (que vigila el host); sin él, no hay límite
+    dentro.
     """
     argv = ["opencode", "serve", "--hostname", HOST, "--port", str(PORT)]
     if timeout_s:
         argv = ["timeout", str(int(timeout_s))] + argv
     argv = ["OPENCODE_CONFIG_CONTENT=" + CONFIG_CONTENT, "OPENCODE_SERVER_PASSWORD=" + password] + argv
-    return without_gh_token(argv)
+    return agent_argv(argv)
 
 
 def curl_argv(method, path, password, *, body=False, max_time=REQUEST_TIMEOUT_S):

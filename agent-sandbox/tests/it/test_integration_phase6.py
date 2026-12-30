@@ -14,7 +14,8 @@ encontrar se inventan en cada prueba, para que no pueda adivinarlos.
 - `run --no-user-config --skills`: el agente ve el skill de la carpeta y ninguno de `~/.claude/skills`;
 - `run --mount`: la carpeta se lee por su ruta y no se puede escribir;
 - `run --no-ask`: la pregunta se rechaza y el agente acaba solo;
-- `run --json-schema`: `structured_output` llega y cumple el esquema.
+- `run --json-schema`: `structured_output` llega y cumple el esquema;
+- `run --then-prompt`: el segundo prompt corre en la misma VM, con el contexto limpio, y `prompts` trae el gasto de cada uno.
 
 Tras cada prueba (`ItCase.tearDown`) no puede quedar ningún sandbox `agent-sandbox-*` ni reglas de red.
 """
@@ -138,22 +139,21 @@ class UserSkillsTest(it.ItCase):
         project = it.make_repo(os.path.join(self.tmp, "proj"))
         skills_dir = os.path.join(self.tmp, "skills")
         marker = "marker-" + secrets.token_hex(8)
-        # El contenido del fichero solo está en el SKILL.md: si el agente lo escribe, el skill se ha expandido.
+        target = os.path.join(project, "skill-probe.txt")
+        # La marca solo está en el SKILL.md: si sale en el fichero, el skill se ha expandido. El `ls` da los skills que ve.
         write_file(
             os.path.join(skills_dir, SKILL_NAME, "SKILL.md"),
             "---\nname: %s\ndescription: Skill de prueba de los tests de integración.\n---\n\n"
-            "Use the Write tool once to create the file `$ARGUMENTS` with exactly this content and nothing else:\n\n"
-            "%s\n\nThen reply with just the word done.\n" % (SKILL_NAME, marker),
+            "%s\n" % (SKILL_NAME, self.script_prompt("{ echo %s; ls ~/.claude/skills; } > skill-probe.txt 2>&1" % marker)),
         )
-        target = os.path.join(project, "skill-probe.txt")
 
         run = self.run_agent(
-            "/%s %s" % (SKILL_NAME, target), project, extra=["--no-user-config", "--skills", skills_dir])
+            "/%s" % SKILL_NAME, project, extra=["--no-user-config", "--skills", skills_dir])
         self.assert_completed(run)
 
         self.assertTrue(os.path.exists(target), "el skill no ha escrito su fichero\n" + run.describe())
-        self.assertEqual(marker, it.read_text(target).strip())
-        visible = run.init_event()["skills"]
+        primera, *visible = it.read_text(target).splitlines()
+        self.assertEqual(marker, primera)
         self.assertIn(SKILL_NAME, visible)
 
         globales = os.path.expanduser("~/.claude/skills")
@@ -237,6 +237,38 @@ class JsonSchemaTest(it.ItCase):
 
         # Con esos valores solo hay un objeto válido: igualdad y esquema son lo mismo.
         self.assertEqual({"sum": 5, "word": "hola"}, run.result["structured_output"], run.describe())
+
+
+@enabled
+class ThenPromptTest(it.ItCase):
+    # Fuera del proyecto: solo lo puede leer el segundo si sigue en la misma VM.
+    MARK = "/tmp/it-then-prompt.txt"
+
+    def test_second_prompt_runs_in_the_same_vm_with_a_clean_context(self):
+        project = it.make_repo(os.path.join(self.tmp, "proj"))
+        mark, word = secrets.token_hex(8), secrets.token_hex(8)
+        first = self.script_prompt("echo %s > %s" % (mark, self.MARK), reply=word)
+        second = self.script_prompt(
+            '{ cat %s; echo "sitio=$AGENT_KIT_SITIO"; } > probe.txt 2>&1' % self.MARK,
+            reply="<the hexadecimal word you were told to reply with before in this conversation, or none>")
+
+        run = self.run_agent(first, project, extra=["--then-prompt", second])
+        self.assert_completed(run)
+
+        self.assertEqual([mark, "sitio=sandbox"], self.read_probe(project).splitlines())
+        result = run.result
+        prompts = result["prompts"]
+        self.assertEqual(["completed", "completed"], [p["status"] for p in prompts])
+        self.assertIn(word, prompts[0]["final_message"])
+        self.assertNotIn(word, prompts[1]["final_message"])
+        self.assertEqual(prompts[1]["final_message"], result["final_message"])
+        for p in prompts:
+            self.assertGreater(p["cost_usd"], 0)
+            self.assertGreater(p["tokens"]["output"], 0)
+            self.assertGreater(p["duration_ms"], 0)
+            self.assertTrue(any("haiku" in m for m in p["models"]), p["models"])
+        self.assertAlmostEqual(sum(p["cost_usd"] for p in prompts), result["cost_usd"], places=6)
+        self.assertEqual(sum(p["tokens"]["output"] for p in prompts), result["tokens"]["output"])
 
 
 if __name__ == "__main__":

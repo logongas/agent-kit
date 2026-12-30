@@ -10,7 +10,7 @@ Uso (lo que hace `execution.Execution` con `ctx.terminal`, con la VM ya creada; 
 
 `run()` lanza con `sbx.exec_terminal` (`sbx exec -it`, sin tuberías ni sesión nueva: hereda la terminal)
 
-    env -u GH_TOKEN claude --dangerously-skip-permissions [--model <m>] [-- <prompt>]
+    env -u GH_TOKEN AGENT_KIT_SITIO=sandbox claude --dangerously-skip-permissions [--model <m>] [-- <prompt>]
 
 dentro de la VM, en la carpeta del proyecto. No lleva `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` (ADR-24 es del modo SDK:
 en el TUI la persona ve las tareas y espera) ni `timeout` (`--timeout` no va con `--terminal`). El prompt, si lo hay,
@@ -29,10 +29,13 @@ de procesos con el vigilante (no hay sesión nueva, perdería la terminal) y lo 
 `claude` puede seguir vivo; da igual, porque la VM se borra. Al acabar se restaura el modo de la terminal que había antes
 (un `sbx exec` muerto a la fuerza no lo deja como estaba).
 
+Al cerrar la ventana, `sbx exec` puede acabar antes de que llegue el SIGHUP (recibe la misma señal, o ve cerrada su
+terminal): si al acabar la terminal ya no está (`_tty_closed`), también es `STOPPED`, con `SIGHUP`.
+
 **OpenCode** (`OpenCodeTerminalRunner`). El TUI se conecta a un `opencode serve` de la VM, el mismo que sin `--terminal`
 (`opencode.py`):
 
-1. el servidor en un `sbx exec` largo (su salida, a `native/opencode-server.log` sin la contraseña) y la espera a que
+1. el servidor en un `sbx exec` largo (de su salida se guardan las últimas líneas, sin la contraseña, para los errores) y la espera a que
    responda;
 2. `POST /api/session` con el modelo, la carpeta y los permisos;
 3. `sbx exec -it ... env -u GH_TOKEN OPENCODE_PASSWORD=<pw> opencode --server <url> --session <id> [--prompt=<texto>]`
@@ -46,14 +49,14 @@ pantalla alternativa; si aun así hay que matarlo, se escriben las secuencias qu
 `session_id` (la sesión creada antes de abrir el TUI, no las que abra la persona dentro), `formatter` y `version`.
 """
 
-import os
 import secrets
+import select
 import subprocess
 import sys
 import threading
 import time
 
-from . import opencode, opencode_runner, output as out, sbx, status as status_mod, vm as vm_mod
+from . import console, opencode, opencode_runner, output as out, sbx, status as status_mod, vm as vm_mod
 from .runner import FINISHED, POLL_S, STDOUT, STOPPED, RunOutcome
 
 # Cuánto se espera a que `sbx exec` acabe tras `terminate()` antes de `kill()`.
@@ -82,7 +85,8 @@ RESET_TERMINAL = "".join(
 
 
 def build_argv(model=None, prompt=None):
-    """La orden de dentro de la VM: `env -u GH_TOKEN claude --dangerously-skip-permissions [--model <m>] [-- <prompt>]`.
+    """La orden de dentro de la VM:
+    `env -u GH_TOKEN AGENT_KIT_SITIO=sandbox claude --dangerously-skip-permissions [--model <m>] [-- <prompt>]`.
 
     El `--` hace que un prompt que empieza por `-` no se tome por una opción."""
     argv = ["claude", "--dangerously-skip-permissions"]
@@ -90,7 +94,7 @@ def build_argv(model=None, prompt=None):
         argv += ["--model", model]
     if prompt is not None:
         argv += ["--", prompt]
-    return vm_mod.without_gh_token(argv)
+    return vm_mod.agent_argv(argv)
 
 
 def build_opencode_argv(password, session_id, prompt=None):
@@ -181,6 +185,7 @@ class TerminalRunner:
                 self.terminal.write(text)
                 self.terminal.flush()
             except (OSError, ValueError):  # terminal cerrada: el progreso sigue en progress.log
+                console.discard(self.terminal)
                 self.terminal = None
 
     # --- el bucle -------------------------------------------------------------------------------
@@ -207,6 +212,10 @@ class TerminalRunner:
                 if stop is None:
                     self.proc = sbx.exec_terminal(self.vm.name, self._argv(), workdir=self.ctx.project)
                     stop = self._wait()
+                    if stop == FINISHED and _tty_closed(tty):
+                        # Se cerró la ventana y `sbx exec` se enteró antes que nosotros: no es que el agente acabara.
+                        self.request_stop("SIGHUP")
+                        stop = STOPPED
                     exit_code = self._finish(stop)
             self.say("main", self._end_text(stop, exit_code))
             self._after_tui()
@@ -254,7 +263,9 @@ class TerminalRunner:
         """Tras la espera, deja a `sbx exec` parado. Devuelve su código de salida, o `None` si lo mató el runner."""
         if stop != FINISHED:
             self._kill()
-        return None if self._killed else self.proc.returncode
+        code = self.proc.returncode
+        # Parando, un código negativo es que a `sbx exec` lo mató la misma señal: comparte grupo con el vigilante.
+        return None if self._killed or (stop == STOPPED and code < 0) else code
 
     def _end_text(self, stop, exit_code):
         if stop == STOPPED:
@@ -302,7 +313,6 @@ class OpenCodeTerminalRunner(TerminalRunner):
         self.start_timeout_s = start_timeout_s
         self.interrupt_wait_s = interrupt_wait_s
         self.server_tail = []
-        self._server_log = None
         self._server_thread = None
 
     def shutdown(self):
@@ -315,20 +325,14 @@ class OpenCodeTerminalRunner(TerminalRunner):
                 self.server.stdout.close()
             except (OSError, ValueError):
                 pass
-        if self._server_log is not None:
-            self._server_log.close()
 
     # --- antes de abrir el TUI -------------------------------------------------------------------
 
     def _prepare(self):
-        native = os.path.join(self.ctx.output, out.NATIVE_DIR)
-        os.makedirs(native, exist_ok=True)
-        self._server_log = out.AppendLog(os.path.join(native, out.OPENCODE_SERVER_LOG))
         self.server = sbx.exec(
             self.vm.name, opencode.build_serve_argv(self.password), workdir=self.ctx.project, stderr=subprocess.STDOUT)
         self._server_thread = threading.Thread(
-            target=opencode_runner.copy_server_log,
-            args=(self.server, self.api, self._server_log, self.server_tail), daemon=True)
+            target=opencode_runner.read_server_output, args=(self.server, self.api, self.server_tail), daemon=True)
         self._server_thread.start()
         motivo, self.version = opencode_runner.wait_server(
             self.api, self._expired, self._stop.wait, self.start_timeout_s, self.server_tail)
@@ -412,6 +416,18 @@ def _save_tty():
         return fd, termios.tcgetattr(fd)
     except Exception:  # sin termios (Windows), stdin no es una terminal o no tiene descriptor (tests)
         return None
+
+
+def _tty_closed(saved):
+    """Se ha cerrado la ventana de la terminal que guardó `_save_tty`."""
+    if saved is None:
+        return False
+    try:
+        sondeo = select.poll()
+        sondeo.register(saved[0], 0)  # POLLHUP llega siempre, sin pedirlo
+        return any(evento & select.POLLHUP for _, evento in sondeo.poll(0))
+    except Exception:  # como las otras dos: si no se puede saber, no se ha cerrado
+        return False
 
 
 def _restore_tty(saved):

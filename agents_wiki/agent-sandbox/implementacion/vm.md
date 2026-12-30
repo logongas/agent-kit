@@ -1,5 +1,5 @@
 ---
-description: El cliente de sbx (toda orden con --no-input, stdin en /dev/null, sesión propia, SbxError, rm idempotente) y la VM de una ejecución - comprobaciones previas, creación, los montajes (proyecto, git de solo lectura o, con --git rw, con escritura y sus hooks y config protegidos, --output, enlaces a skills y agentes, --mount, y los skills de la persona o los de --skills), qué quita --no-user-config, la identidad de git, la red, el paso que quita los hooks de sbx, el CLAUDE.md (o el AGENTS.md de OpenCode), GH_TOKEN, el borrado, qué cambia con OpenCode (sbx create con el agente opencode) y lo que la VM no protege.
+description: El cliente de sbx (toda orden con --no-input, stdin en /dev/null, sesión propia, SbxError, rm idempotente) y la VM de una ejecución - comprobaciones previas, creación, los montajes (proyecto, git de solo lectura o, con --git rw, con escritura y sus hooks y config protegidos, --output, enlaces a skills y agentes, --mount, y los skills de la persona o los de --skills), qué quita --no-user-config, la identidad de git, la red, el paso que quita los hooks de sbx, el CLAUDE.md (o el AGENTS.md de OpenCode), GH_TOKEN y AGENT_KIT_SITIO, el borrado, qué cambia con OpenCode (sbx create con el agente opencode) y lo que la VM no protege.
 ---
 
 # La VM y el cliente de sbx
@@ -128,6 +128,10 @@ instrucciones del kit de sbx, con la misma cabecera de comentario (`vm.instructi
 **`GH_TOKEN`.** No se toca en la VM: se quita al lanzar el agente (`env -u GH_TOKEN`, también delante de `opencode serve`)
 o la orden de `exec`.
 
+**`AGENT_KIT_SITIO=sandbox`.** `vm.agent_argv` la pone, junto a lo anterior, en la orden que lanza el agente, con Claude y con
+OpenCode, con `--terminal` y sin él. Así un skill sabe que corre en el sandbox: la leen `/do-plan-aplicar` y `planes.py`
+([aplicar un plan](/agents_wiki/planes/TEMA.md)). `exec` no la pone, porque no lanza un agente.
+
 **Borrado.** `destroy()` quita las reglas de red del sandbox (`policy rm`), hace `rm
 --force` y borra la carpeta de `--skills`; es idempotente y, si falla, se puede repetir. `Vm.adopt(nombre)` da la `Vm` de un sandbox que ya existe
 (sin `ctx`), solo para `destroy()`: lo usa la limpieza de una ejecución huérfana ([registro](registro.md#cómo-se-limpia)),
@@ -137,4 +141,4 @@ también las reglas (lo que se hace con la segunda señal).
 **Lo que la VM no protege.** El proyecto está montado en vivo: el agente puede dejar en él código que luego se
 ejecuta en el ordenador real (hooks de `.claude/settings.json`, scripts de `package.json`, `.husky/`, `.envrc`...).
 La VM protege el ordenador durante la ejecución; lo que cambió en el proyecto se revisa antes de usarlo o
-commitearlo. [`changes.patch`](foto.md) deja ese cambio por escrito.
+commitearlo, con `git diff` y `git status`.

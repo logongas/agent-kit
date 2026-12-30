@@ -18,7 +18,7 @@ Uso típico:
             self.assertEqual(call.rest, ["network", "--sandbox", "x", "**"])
 
 `FakeSbx(test)` cambia `os.environ` (PATH con `tests/fakes` delante, AGENT_SANDBOX_FAKE_DIR y un
-XDG_STATE_HOME propio, para que el registro y las fotos no toquen el `~/.local/state` real) mientras
+XDG_STATE_HOME propio, para que el registro no toque el `~/.local/state` real) mientras
 dura el test, así que también lo ven los procesos hijos. Sin `test`, se usa como gestor de contexto
 (`with FakeSbx() as sbx:`) o con `start()` y `stop()`. El detalle de lo que sabe hacer el falso
 (config, guiones de `exec`, modo «claude falso», formato del log) está en el docstring de `tests/fakes/sbx`.
@@ -128,7 +128,7 @@ class FakeSbx:
         """Pone el sbx falso primero en el PATH y apunta AGENT_SANDBOX_FAKE_DIR a la carpeta."""
         if self._patch is None:
             path = FAKES_DIR + os.pathsep + os.environ.get("PATH", "")
-            # XDG_STATE_HOME propio: el registro de ejecuciones y las fotos no tocan el ~/.local/state real.
+            # XDG_STATE_HOME propio: el registro de ejecuciones no toca el ~/.local/state real.
             self._patch = mock.patch.dict(
                 os.environ, {"PATH": path, ENV_DIR: self.dir, "XDG_STATE_HOME": os.path.join(self.dir, "state")},
             )

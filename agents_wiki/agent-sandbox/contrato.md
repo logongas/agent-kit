@@ -1,5 +1,5 @@
 ---
-description: Formato campo a campo de la carpeta de resultados de agent-sandbox tal como la dejan hoy run (con Claude, con OpenCode y con --terminal, que no deja prompt.md sin prompt ni native/claude-stream.jsonl ni questions/, saca las métricas y la respuesta final de todas las conversaciones recogidas, deja a null lo demás que sale del result y clasifica el estado por el código de salida del agente) y exec (request.json con terminal, prompt.md, status.json con waiting_answer, progress.log, native/ de cada agente, questions/ con las preguntas y respuestas, su validación y cómo se escribe una respuesta a mano sin pisar, transcript.jsonl con sus tipos de evento (también question_not_supported), changes.patch y result.json con cuándo va a null cada campo y en qué se diferencia con OpenCode), el orden en que se escriben, la línea de progreso, el resumen final, el nombre de los sandboxes, el registro de ejecuciones de la máquina (formato de su entrada), el result.json de una ejecución huérfana o parada sin vigilante, el mensaje de busy, la carpeta de exec (request.json, exec.log y su result.json) y los códigos de salida de todas las órdenes (run, exec, answer, status, stop, list y setup).
+description: Formato campo a campo de la carpeta de resultados de agent-sandbox tal como la dejan hoy run (con Claude, con OpenCode y con --terminal, que no deja prompt.md sin prompt ni questions/, saca las métricas y la respuesta final de todas las conversaciones, deja a null lo demás que sale del result y clasifica el estado por el código de salida del agente, y con el segundo prompt de --then-prompt, que suma el gasto y da el de cada uno en prompts) y exec (request.json con terminal, prompt.md, status.json con waiting_answer, progress.log, questions/ con las preguntas y respuestas, su validación y cómo se escribe una respuesta a mano sin pisar, y result.json con cuándo va a null cada campo y en qué se diferencia con OpenCode), el orden en que se escriben, la línea de progreso, el resumen final, el nombre de los sandboxes, el registro de ejecuciones de la máquina (formato de su entrada), el result.json de una ejecución huérfana o parada sin vigilante, el mensaje de busy, la carpeta de exec (request.json, exec.log y su result.json) y los códigos de salida de todas las órdenes (run, exec, answer, status, stop, list y setup).
 ---
 
 # Contrato de la carpeta de resultados
@@ -8,12 +8,13 @@ La carpeta de resultados (`--output`) es el contrato de agent-sandbox con quien 
 sin avisar, y todos sus JSON llevan `schema_version`. Esta página dice qué dejan `run` y
 [`exec`](#la-carpeta-de-resultados-de-exec) en ella hoy. La de `run` la escriben
 `/agent-sandbox/lib/agent_sandbox/prepare.py` (`request.json`, `prompt.md`), `status.py` (`status.json`),
-`runner.py` (`progress.log` y `native/claude-stream.jsonl`), `terminal_runner.py` (`progress.log` con `--terminal`), `opencode_runner.py` (`progress.log` y los `native/opencode-*` de los
-eventos y el servidor), `questions.py` (`questions/`), `asking.py` (`native/answerer-NNN.stderr.log`), `collect.py`
-(`native/claude-projects/`), `opencode_native.py` (el export y los mensajes de OpenCode), `transcript.py` (`transcript.jsonl`),
-`snapshot.py` (`changes.patch`) y `result.py` (`result.json`). Una ejecución huérfana o parada sin vigilante la cierra
+`runner.py`, `opencode_runner.py` y `terminal_runner.py` (`progress.log`), `questions.py` (`questions/`) y `result.py`
+(`result.json`). Una ejecución huérfana o parada sin vigilante la cierra
 `registry.py`. Cómo se llega a cada estado, en
 [agent-sandbox por dentro](implementacion/TEMA.md).
+
+No están ni la conversación del agente ni lo que ha cambiado en el proyecto: los cambios se quedan en el proyecto y
+se ven con `git diff` ([ADR-27](ADR.md#adr-27--solo-se-guarda-el-gasto-y-lo-que-hace-falta-para-funcionar)).
 
 ```
 <output>/
@@ -21,31 +22,17 @@ eventos y el servidor), `questions.py` (`questions/`), `asking.py` (`native/answ
 ├── prompt.md          el prompt tal cual (solo si se dio prompt: con --terminal es opcional)
 ├── status.json        estado en vivo
 ├── progress.log       el progreso legible (lo mismo que sale por la terminal)
-├── native/
-│   ├── claude-stream.jsonl    la salida de claude, línea por línea (con --agent claude)
-│   ├── claude-stderr.log      lo que claude escribe por stderr
-│   ├── claude-projects/       la conversación de Claude, traída de la VM
-│   ├── opencode-events.jsonl  los eventos de OpenCode, uno por línea (con --agent opencode)
-│   ├── opencode-server.log    lo que escribe opencode serve
-│   ├── opencode-export.json   el export de la sesión de OpenCode (y opencode-export-<id>.json de cada subagente)
-│   ├── opencode-messages.json sus mensajes (y opencode-messages-<id>.json de cada subagente)
-│   └── answerer-001.stderr.log   lo que escribió por stderr la orden de --answerer (una por pregunta, si escribió algo)
 ├── questions/         las preguntas del agente y sus respuestas (solo si preguntó)
 │   ├── 001.question.json
 │   └── 001.answer.json
-├── transcript.jsonl   la conversación normalizada, un evento por línea
-├── changes.patch      lo que cambió el agente en el proyecto
 └── result.json        estado final, respuesta final y métricas
 ```
 
-`questions/` solo existe si el agente preguntó (con `--no-ask`, nunca). Con `--terminal` faltan `questions/`,
-`native/claude-stream.jsonl` y `native/claude-stderr.log`, y `prompt.md` solo está si se dio prompt ([abajo](#run---terminal)).
+`questions/` solo existe si el agente preguntó: nunca con `--no-ask` ni con `--terminal` ([abajo](#run---terminal)).
 
-**Orden de escritura.** `run` escribe `native/` → `transcript.jsonl` → `changes.patch` → `result.json`: el último
-es `result.json`, así que quien lo lee (y lo espera para saber que la ejecución acabó) ya tiene todo lo demás. Cada
-uno solo si se pudo (ver abajo); `result.json` se escribe siempre. Con una segunda señal (Ctrl+C o SIGTERM) durante
-la recogida o la escritura no se escriben ni `transcript.jsonl` ni `changes.patch` (se anota en `error`), pero sí
-`result.json`.
+`result.json` es lo último que se escribe antes del `status.json` final: quien lo espera para saber que la ejecución
+acabó ya tiene todo lo demás. Se escribe siempre, también con una segunda señal (Ctrl+C o SIGTERM) que corte la recogida
+del gasto.
 
 ## Reglas comunes
 
@@ -77,6 +64,7 @@ Lo pedido, validado. Se escribe antes de crear la VM.
   "output": "/home/u/resultados/r1",
   "prompt_source": "argument",
   "prompt_file": null,
+  "then_prompt": null,
   "timeout_s": 3600,
   "answerer": null,
   "wait_s": null,
@@ -97,6 +85,7 @@ Lo pedido, validado. Se escribe antes de crear la VM.
 - `project`, `output` y `prompt_file`: con `realpath`, no la ruta tal como se escribió.
 - `prompt_source`: `"argument"` (`--prompt`) o `"file"` (`--prompt-file`); en el segundo caso `prompt_file` es
   la ruta del fichero. Con `--terminal` y sin prompt, `prompt_source` y `prompt_file` son `null`.
+- `then_prompt`: el texto de `--then-prompt` tal cual, o `null` ([dos prompts](#run---then-prompt)).
 - `timeout_s` y `wait_s`: enteros mayores que 0 o `null`. `answerer` (la orden de `--answerer`) y `wait_s` los
   usa el vigilante cuando el agente pregunta ([questions/](#questions)).
 - `no_ask`: `true` con `--no-ask`; entonces `answerer` y `wait_s` son `null`.
@@ -112,7 +101,7 @@ Lo pedido, validado. Se escribe antes de crear la VM.
 
 El prompt, byte a byte (UTF-8), venga de `--prompt` o de `--prompt-file`. **Solo existe si se dio prompt**: con
 `--terminal` el prompt es opcional y, sin él, no se escribe `prompt.md` (un fichero vacío no se distinguiría de un
-prompt vacío).
+prompt vacío). El segundo, el de `--then-prompt`, no está aquí sino en `then_prompt` de `request.json`.
 
 ## `status.json`
 
@@ -166,6 +155,7 @@ La misma línea va a `progress.log` y a la salida estándar:
   sale.
 - La primera línea es la del `system/init`: `Claude Code <versión>, modelo <modelo>`. Con OpenCode, `OpenCode <versión>, modelo
   <modelo>` (`el de OpenCode` si no se dio `--model`), en cuanto responde el servidor.
+- Al lanzar el segundo prompt, `Segundo prompt (--then-prompt): <texto>`. Detrás va su propia línea de `system/init`.
 - Las preguntas del agente: primero la línea de la herramienta, `AskUserQuestion: <texto de la primera pregunta>`,
   y después las de agent-sandbox, con el origen de quien preguntó (`main` o el subagente):
 
@@ -196,7 +186,7 @@ La misma línea va a `progress.log` y a la salida estándar:
 - Los avisos y los errores de agent-sandbox (la VM que se crea, un aviso de montaje, que falta la identidad de git
   con `--git rw`) van por stderr y no están en `progress.log`.
 
-Al acabar, por stdout salen la respuesta final del agente y el resumen:
+Al acabar, por stdout salen la respuesta final del agente (con dos prompts, la de cada uno) y el resumen:
 
 ```
 Estado: completed
@@ -206,34 +196,6 @@ Modelo: claude-haiku-5-5
 ```
 
 Si hay error y el estado no es `completed`, el texto de `error` sale por stderr.
-
-## `native/`
-
-Lo que da el agente sin sacarlo del todo (más el stderr del answerer). Con Claude:
-
-- `claude-stream.jsonl`: cada línea de stdout de `claude`, tal cual (también las que no son JSON).
-- `claude-stderr.log`: su stderr.
-- `answerer-NNN.stderr.log`: el stderr completo de la orden de `--answerer` para la pregunta `NNN`. Solo existe si
-  la orden acabó por su cuenta y escribió algo por stderr (también si contestó bien); si se mató (límite de 5
-  minutos o pregunta ya contestada) no se guarda. La primera línea sale en el mensaje `! El answerer no ha
-  contestado…` cuando falla.
-- `claude-projects/`: el contenido de `~/.claude/projects/` de la VM, que es
-  `<proyecto con guiones>/<session_id>.jsonl` (la conversación), la carpeta de los subagentes de cada sesión y
-  `memory/`. Se trae antes de borrar la VM; si falla, el motivo va en `error` de `result.json` y el estado no
-  cambia.
-
-Con OpenCode (`--agent opencode`) no hay ninguno de esos y `native/` tiene:
-
-- `opencode-events.jsonl`: cada evento de `GET /api/event`, tal cual, uno por línea.
-- `opencode-server.log`: lo que escribe `opencode serve` (stdout y stderr juntos), sin la contraseña.
-- `opencode-export.json`: `GET /api/experimental/session/<id>/export` de la sesión principal, `{"data": {"info": {la sesión},
-  "messages": […]}}`, con sangría. Es de donde sale el transcript.
-- `opencode-messages.json`: sus mensajes (`GET /api/session/<id>/message`, todas las páginas), `{"data": […]}`.
-- `opencode-export-<id>.json` y `opencode-messages-<id>.json`: lo mismo de cada sesión hija (un subagente), porque la principal no
-  los incluye.
-
-Se traen de la VM antes de borrarla ([la recogida](implementacion/opencode-resultado.md)); si falla, el motivo va en `error` de
-`result.json` y el estado no cambia.
 
 ## `questions/`
 
@@ -273,8 +235,8 @@ Lo escribe agent-sandbox, de forma atómica, cuando el agente pregunta.
   agente no da se completa: `header` y `description` a `""`, `multiSelect` a `false`, sin `options` es `[]`. Una
   opción que llega como un texto suelto se toma como su `label`. Sin ninguna pregunta, o con una sin texto, no se
   escribe nada y el agente recibe el `deny` de «decide tú».
-- `source`: `"main"` o `"subagent:<id>"`, con el `agentId` del subagente que preguntó (el mismo de
-  `transcript.jsonl`; con OpenCode, el id de la sesión hija).
+- `source`: `"main"` o `"subagent:<id>"`, con el `agentId` del subagente que preguntó (con
+  OpenCode, el id de la sesión hija).
 
 ### `NNN.answer.json`
 
@@ -350,80 +312,9 @@ Se lanza con `sh -c` en el host, en la carpeta del proyecto y con el entorno de 
 estándar el `NNN.question.json` tal cual y escribe por la salida estándar `{"answers": [...]}`, con la forma de
 `answers` de arriba; lo demás (`id`, `answered_at` y `answered_by: "answerer"`) lo pone agent-sandbox. Cuenta como
 fallo, y la pregunta sigue pendiente para la persona y los ficheros, un código de salida distinto de 0, un JSON que
-no es un objeto con `answers`, unas `answers` que no valen, pasar de 5 minutos (límite fijo) o no poder lanzarla.
-
-## `transcript.jsonl`
-
-La conversación del agente (Claude u OpenCode), normalizada, con el mismo formato para los dos: una línea JSON por evento, en
-orden, sin escapar Unicode. Cómo se pasa de la conversación nativa a esto, en [el transcript](implementacion/transcript.md);
-cómo es la nativa de Claude, en [comportamiento](comportamiento.md#la-conversación-nativa-de-claude), y la de OpenCode, en
-[comportamiento](comportamiento.md#cómo-se-habla-con-la-api).
-
-```json
-{"schema_version": 1, "seq": 17, "ts": "2026-12-12T14:41:02Z", "source": "main", "type": "tool_call", "content": {"id": "toolu_01", "name": "Bash", "input": {"command": "npm test"}}}
-```
-
-- `seq`: entero desde 1, sin huecos.
-- `ts`: la fecha del evento en la conversación nativa (UTC, en segundos); si no la trae, la de la línea anterior o,
-  si tampoco, la del momento de la lectura.
-- `source`: `"main"` o `"subagent:<agentId>"` (el del fichero `subagents/agent-<agentId>.jsonl`).
-- `session_id`: solo con `--terminal`, la conversación del agente del evento (la de un subagente es la que lo lanzó). Van
-  todas las de la ejecución (`/clear` abre otra), en orden cronológico; con `/resume` se intercalan.
-- `type` y su `content`:
-
-| `type` | `content` |
-|---|---|
-| `user_message` | `{"text"}` |
-| `assistant_message` | `{"text", "model"}` |
-| `reasoning` | `{"text"}` |
-| `tool_call` | `{"id", "name", "input"}` |
-| `tool_result` | `{"id", "is_error", "output"}` (`output` es el texto completo; se casa con su `tool_call` por `id`) |
-| `question` | `{"id": "001", "questions": [...]}` (lo mismo que `NNN.question.json`) |
-| `answer` | `{"id", "answered_by", "answers"}` (lo mismo que `NNN.answer.json`) |
-| `question_not_supported` | `{"questions": [...], "decision"}`: lo que el agente habría preguntado y no pudo, también por `--no-ask` (solo OpenCode; `decision` es lo que dijo después, o `null`) |
-| `subagent_start` | `{"id", "subagent_type", "description"}` (los dos últimos, del `.meta.json` en Claude, o de la llamada al subagente en OpenCode; `null` si no se saben) |
-| `subagent_end` | `{"id"}` |
-| `error` | `{"message"}`: un error de la API que el agente dejó en la conversación (con OpenCode, `tipo: mensaje`, una sola vez) |
-
-Los eventos de un subagente llevan su `source` y van entre un `subagent_start` y un `subagent_end` (los dos con ese
-mismo `source`; con OpenCode, `subagent:<id de su sesión>`). Un `thinking` vacío no da `reasoning` (Claude lo guarda sin texto,
-solo con una firma; OpenCode, sin texto y con un blob cifrado que solo queda en `native/`).
-
-`question` y `answer` no vienen de la conversación nativa: los apunta agent-sandbox al preguntar y al contestar, y se
-mezclan por fecha con los de la conversación. Llevan el `source` de quien preguntó (`main` o `subagent:<id>`), los dos
-de una pregunta el mismo. El `question` va antes que su `answer`, y una pregunta que no se llega a contestar (se
-paró la ejecución) se queda sin `answer`. La llamada del agente a su herramienta de preguntas sigue estando como `tool_call` y
-`tool_result` (`AskUserQuestion` en Claude, `question` en OpenCode) y no se funde con `question` y `answer`: con OpenCode el
-orden es `tool_call`, `question`, `answer`, `tool_result` (con Claude, `answer` va después del `tool_result`; el contrato no fija
-el orden entre ellos). `question_not_supported` lo anota agent-sandbox cuando un
-agente no puede preguntar (la API de forms de OpenCode no existe, no se pudo contestar o se lanzó con `--no-ask`): queda con
-el `source` de quien iba a
-preguntar y sin `answer`.
-
-- **Vacío**: si no hubo sesión (el agente no llegó a arrancar) y la recogida de la conversación salió bien, el fichero
-  existe y está vacío: no es un error.
-- **No existe**: si la VM no llegó a crearse, si la recogida se saltó (segunda señal) o falló sin dejar sesión, o si
-  no se pudo escribir (se anota en `error`). Un transcript vacío diría «no pasó nada» y no se sabe.
-- Las líneas de la conversación nativa que no se entienden se saltan, con un aviso por stderr (no en `error`).
-
-## `changes.patch`
-
-Lo que cambió el agente en el proyecto: la diferencia entre una foto del proyecto antes de crear la VM y otra al
-acabar. Cómo se sacan, en [la foto](implementacion/TEMA.md) y
-[ADR-07](ADR.md#adr-07--la-foto-de-changespatch-en-un-repositorio-aparte).
-
-- Es lo que da `git diff --binary --no-renames --no-ext-diff --no-textconv --no-color` con los prefijos `a/` y `b/`
-  fijos entre las dos fotos, así que se aplica con `git apply` sobre el proyecto tal como estaba al empezar
-  (incluidos sus cambios sin commitear: no parte de `HEAD`). Un fichero movido son un borrado y un alta.
-- Entra lo que un `git add -A` del proyecto guardaría: respeta `.gitignore` y `info/exclude`, y no entra
-  `--output` si está dentro del proyecto. También vale en una carpeta sin git.
-- Con `--git rw` trae también lo que el agente commiteó (compara los ficheros, no los commits): no hay que volver a
-  aplicarlo sobre ese repositorio.
-- Sin cambios, el fichero existe y está vacío (`files_changed` 0).
-- Se escribe en **cualquier estado** si hubo foto inicial, también en `infra_error` sin VM (patch vacío,
-  `files_changed` 0) y en `stopped`.
-- Si la foto inicial falla, o falla el patch (`SnapshotError`), no hay `changes.patch`, `files_changed` es `null`,
-  hay un aviso por stderr y una nota en `error`, y el estado no cambia.
+no es un objeto con `answers`, unas `answers` que no valen, pasar de 5 minutos (límite fijo) o no poder lanzarla. El
+motivo sale en el progreso con las 3 últimas líneas de lo que escribió por stderr (300 caracteres como mucho); su stderr
+no se guarda en ningún fichero.
 
 ## `result.json`
 
@@ -461,9 +352,21 @@ Se escribe siempre, también en `infra_error`, con lo que se sepa.
     }
   },
   "turns": 3,
-  "subagents": 0,
-  "agent_subagents": 0,
-  "tool_calls": {"Write": 1},
+  "prompts": [
+    {
+      "status": "completed",
+      "duration_ms": 25000,
+      "final_message": "He creado el fichero.",
+      "models": {
+        "claude-haiku-5-5": {
+          "tokens": {"input": 10, "output": 120, "cache_read": 4000, "cache_write": 8000, "reasoning": 0},
+          "cost_usd": 0.0071
+        }
+      },
+      "tokens": {"input": 10, "output": 120, "cache_read": 4000, "cache_write": 8000, "reasoning": 0},
+      "cost_usd": 0.0071
+    }
+  ],
   "questions": 0,
   "questions_supported": true,
   "project": "/home/u/proyecto",
@@ -471,7 +374,6 @@ Se escribe siempre, también en `infra_error`, con lo que se sepa.
   "git_commit": "3f26438a0c1d9e7b5a4f2c8d6e0b1a3c5d7f9e21",
   "git_commit_end": null,
   "commits": null,
-  "files_changed": 1,
   "host": "mi-portatil",
   "executor_version": "0.1.0",
   "sbx_version": "v0.55.0",
@@ -486,7 +388,7 @@ Se escribe siempre, también en `infra_error`, con lo que se sepa.
 | `completed` | 0 | el `result` de Claude tiene `subtype` `success` y no `is_error`; con OpenCode, la sesión acaba con `outcome` `succeeded`; con `--terminal`, el agente sale con 0 |
 | `failed` | 1 | el `result` es otro error, o el agente acabó sin dar `result` (salvo códigos 124 y 125); con OpenCode, `outcome` `failed` que no es de cuota, o `interrupted` sin que nadie lo pidiera; con `--terminal`, cualquier código del agente que no sea 0 ni 125 |
 | `timeout` | 3 | el `timeout` de dentro de la VM salió con 124, o se pasó el límite del host |
-| `stopped` | 4 | Ctrl+C o SIGTERM |
+| `stopped` | 4 | Ctrl+C, SIGTERM (`stop`) o SIGHUP (se cierra la ventana de la terminal) |
 | `infra_error` | 5 | sbx no pudo lanzar el agente (125), falló sbx o la VM, o un error no previsto de agent-sandbox |
 | `quota_exhausted` | 7 | `is_error` y `api_error` `usage_limit_reached` o, si falta `api_error`, el `result` empieza por «You've hit your»; con OpenCode, un `outcome` `failed` cuyo `error` es de cuota por las reglas de [ADR-14](ADR.md#adr-14--la-cuota-agotada-de-opencode-se-reconoce-por-reglas-sobre-su-error) |
 
@@ -503,10 +405,11 @@ salida](#códigos-de-salida).
   o no hay agente. **Con OpenCode es `null` casi siempre**: no hay un proceso del agente, solo un servidor que agent-sandbox para
   al final; solo lleva el código del servidor si este murió por su cuenta antes de acabar la sesión.
 - `error`: `null` si no hay nada que decir. Si no, el texto en español de qué pasó (por ejemplo `Parado
-  (SIGINT).`), seguido de las notas de la foto, la recogida, el transcript, el patch o el borrado de la VM, que **no cambian el
-  estado**.
+  (SIGINT).`, o `Parado (SIGHUP).` si se cerró la ventana con el agente
+  en marcha), seguido de las notas de la recogida o del borrado de la VM, que
+  **no cambian el estado**. Si Claude acaba con un error sin texto en `result`, lleva los de la lista `errors` de su evento.
 - `started_at`: cuando empieza la ejecución, antes de crear la VM. `finished_at` y `duration_ms`: cuando acaba
-  el agente, antes de recoger la conversación y de borrar la VM. `duration_api_ms`: el del `result` de Claude (con `--terminal`, [el de la conversación](#run---terminal)).
+  el agente, antes de recoger el gasto y de borrar la VM. `duration_api_ms`: el del `result` de Claude (con `--terminal`, [el de la conversación](#run---terminal)).
   `waiting_ms`: los milisegundos con al menos una pregunta sin contestar, es decir, la unión de los intervalos: dos
   preguntas pendientes a la vez no se cuentan dos veces. 0 si no preguntó. Con `--wait 5` y nadie que conteste
   sale en torno a 5000.
@@ -522,44 +425,63 @@ salida](#códigos-de-salida).
   `timeout`, un `stopped`), `tokens`, `models`, `models_used`, `cost_usd`, `turns`, `duration_api_ms` y
   `final_message` son `null`. Con `--terminal` nunca llega `result` y salen de la conversación
   ([`run --terminal`](#run---terminal)).
+- `prompts`: un elemento por cada prompt que se ha lanzado, en orden, con su `status`, lo que tardó (`duration_ms`, sin
+  contar la VM), su respuesta final y su gasto. Hay uno, o dos con `--then-prompt`
+  ([qué suma y qué no](#run---then-prompt)). Es `[]` si no se llegó a lanzar ninguno y `null` en una ejecución huérfana, donde
+  no se sabe.
 - `structured_output`: el `structured_output` del `result` de Claude tal cual, lo que pide `--json-schema`.
   agent-sandbox no lo valida contra el esquema. Es `null` si el `result` no lo trae, **aunque la ejecución acabe en
   `completed`** ([comportamiento](comportamiento.md#la-salida-estructurada---json-schema-en-modo-sdk)), y con OpenCode.
-- `result_subtype`, `is_error`, `agent_duration_ms`, `permission_denials` y `agent_subagents`: lo que dice el propio
-  Claude en su `result` (`subtype`, `is_error`, `duration_ms`, el número de elementos de `permission_denials` y
-  `subagent_stats.spawned`). No son `duration_ms` (toda la ejecución) ni `subagents` (del transcript).
+- `result_subtype`, `is_error`, `agent_duration_ms` y `permission_denials`: lo que dice el propio Claude en su `result`
+  (`subtype`, `is_error`, `duration_ms` y el número de elementos de `permission_denials`). `agent_duration_ms` no es
+  `duration_ms` (toda la ejecución).
   `permission_denials` cuenta las preguntas rechazadas con `--no-ask` o por vencer `--wait`. `null` sin `result` y
   con OpenCode.
 - `questions`: cuántas preguntas hizo el agente (las de las que se escribió `NNN.question.json`, estén contestadas
   o no). `questions_supported` es `true` salvo con OpenCode cuando no pudo preguntar (su API de forms no existe, no se pudo
-  contestar un form o se lanzó con `--no-ask` y preguntó): entonces es `false`, decidió él y lo que habría preguntado está en el transcript como
-  `question_not_supported`.
-- `tool_calls` y `subagents`, del `transcript.jsonl`: `tool_calls` cuenta las llamadas por nombre de herramienta,
-  también las de los subagentes y la propia llamada `Agent` que los lanza; `subagents` es el número de ficheros
-  `agent-*.jsonl` de la sesión (con `--terminal`, las dos cuentan todas las conversaciones). Cuando no hubo sesión y la recogida salió bien, valen `{}` y `0`. Valen `null` si no
-  se sabe: la VM no llegó a crearse, la recogida se saltó, la recogida falló sin dejar sesión, o no se pudo escribir
-  el transcript.
-- `git_branch` y `git_commit`: la rama y el commit de `HEAD` **al empezar** (de la foto inicial o, si no hubo,
-  de `git_info(project)`). `git_branch` es `null` con `HEAD` separado, y los dos con una carpeta sin git o sin
-  commits.
+  contestar un form o se lanzó con `--no-ask` y preguntó): entonces es `false` y decidió él.
+- `git_branch` y `git_commit`: la rama y el commit de `HEAD` **al empezar**, leídos antes de crear la VM.
+  `git_branch` es `null` con `HEAD` separado, `git_commit` sin commits, y los dos con una carpeta sin git, si git falla o
+  si una señal corta la lectura.
 - `git_commit_end` y `commits`: solo con `--git rw`. El commit de `HEAD` al acabar y `[{"sha", "subject"}]` de
   `git log git_commit..git_commit_end`, del más antiguo al más nuevo (`[]` sin commits nuevos; `null` si git no puede
   decirlo). Con `--git ro`, o sin `git_commit`, los dos son `null`. Si el agente reescribió la historia, `git_commit`
   no es antecesor de `git_commit_end`: comprobarlo es de quien lanza.
-- `files_changed`: los ficheros de `changes.patch` (`git diff --name-only -z --no-renames` contados: un fichero
-  movido cuenta 2, un borrado y un alta). `null` si no hay patch.
 - `project`: el proyecto montado. `host`: el nombre de la máquina. `executor_version` y `sbx_version`: la de
   agent-sandbox y la de `sbx version`. `session_id`: el del `result` o, si no, el de `system/init` y,
-  si el agente no llegó a darlo (un `timeout` antes del `init`), el de la conversación recogida (con `--terminal`, el de
-  la última).
+  si el agente no llegó a darlo (un `timeout` antes del `init`), el de la conversación (con `--terminal`, el de
+  la última). Con Claude sin `--terminal` no se recoge la conversación, así que sin `result` ni `init` es `null`.
 
 **Con OpenCode** `result.json` tiene los mismos campos con la misma forma, y cambia de dónde salen los números (no hay un `result`
 como el de Claude; [el detalle](implementacion/opencode-resultado.md)): `tokens` y `cost_usd` son la sesión principal **más sus
 subagentes** (sesiones hijas); `models` suma los mensajes del asistente por modelo (`proveedor/modelo`) y puede sumar algo menos
 que `tokens`, que incluyen el título que OpenCode genera; `turns` son los mensajes del asistente de todas las sesiones;
 `duration_api_ms` es la suma de lo que tardó cada mensaje (con subagentes se solapa); y el coste vale 0 con los modelos gratis
-`opencode/*`. Si no se pudo recoger la conversación, `tool_calls`, `subagents`, `turns`, `final_message` y `duration_api_ms` son
+`opencode/*`. Si no se pudo recoger la conversación, `turns`, `final_message` y `duration_api_ms` son
 `null` y `tokens`, `cost_usd` y `models` salen de la sesión.
+
+## `run --then-prompt`
+
+`--then-prompt TEXTO` da un segundo prompt: si el primero acaba en `completed`, se lanza otro `claude -p` en la misma VM, con
+una conversación nueva y el mismo modelo, y después se borra la VM. Si el primero acaba de otra forma, el segundo no se lanza.
+
+- **Error de uso (2)** con `--agent opencode`, `--terminal` o `--json-schema`, y si el texto está vacío.
+- **`--timeout` es el total**, no el de cada uno: el segundo tiene lo que haya dejado el primero.
+- Las preguntas de los dos van a la misma `questions/`, con la numeración seguida. `stop` y las señales valen igual
+  en los dos; si llegan entre uno y otro, el segundo no se lanza y la ejecución acaba en `stopped`.
+
+En `result.json`, cada prompt está en `prompts` y los campos de arriba son:
+
+| De los dos | Campos |
+|---|---|
+| La suma | `tokens`, `cost_usd`, `models`, `turns`, `duration_api_ms`, `questions` y `waiting_ms`. `models_used`, los modelos de los dos |
+| Toda la ejecución | `started_at`, `finished_at` y `duration_ms` |
+| Los del último que se lanzó | `status`, `exit_code`, `error`, `final_message`, `agent_exit_code`, `session_id`, `result_subtype`, `is_error`, `agent_duration_ms` y `permission_denials` |
+
+- **Una suma a la que le falta un dato es `null`**: una parte no es el total. Si se corta el segundo, su gasto no se sabe y
+  `cost_usd` es `null`, pero el del primero sigue en `prompts[0]`.
+- **El `status` de arriba puede no ser el de ningún prompt**: con una parada entre los dos, o si no se puede lanzar el segundo,
+  es `stopped` o `infra_error` y `prompts` solo lleva el primero, en `completed`.
 
 ## `run --terminal`
 
@@ -569,14 +491,9 @@ con algunas diferencias. Primero van las de OpenCode y después la lista, escrit
 OpenCode `"terminal"`, el prompt, `questions/`, los campos del `result`, el estado y la salida por stdout.
 
 Con `--agent opencode` se abre el TUI de OpenCode: `progress.log` nombra a OpenCode (y, si al salir seguía trabajando,
-lleva una línea que dice que se para), el estado sale también del código de salida, `native/` tiene
-`opencode-server.log` pero no `opencode-events.jsonl`, y se recogen **todas las sesiones** de la ejecución:
+lleva una línea que dice que se para), el estado sale también del código de salida y las métricas, de **todas las
+sesiones** de la ejecución (las que abre la persona con `/new` o `/clear`, las copias de `/fork` y los subagentes):
 
-- En `native/`, la sesión con la que se abre el TUI va en `opencode-export.json` y `opencode-messages.json`, y todas las
-  demás (las que abre la persona con `/new` o `/clear`, las copias de `/fork` y los subagentes), en
-  `opencode-export-<id>.json` y `opencode-messages-<id>.json`.
-- `transcript.jsonl` las lleva todas en orden, cada evento con su `session_id`. De una copia no se repiten los mensajes
-  del original.
 - **Métricas.** `tokens` y `cost_usd` suman todas las sesiones; `models` y `models_used`, los mensajes del asistente y
   las compactaciones; `duration_api_ms`, los mensajes del asistente; `turns` son los mensajes del asistente de las
   sesiones principales (sin subagentes), como con Claude. `session_id` y `final_message` son de la sesión principal con
@@ -590,13 +507,9 @@ lleva una línea que dice que se para), el estado sale también del código de s
 - `progress.log` solo tiene dos líneas con origen `main`: `Abriendo Claude en la terminal.` (con ` con el prompt` si lo
   hubo) al empezar y, al acabar, `Claude ha acabado (código N).` o `Claude parado (<motivo>).`. No hay `init` ni líneas
   de herramientas. Esas dos líneas salen también por la terminal, con el aviso de cómo salir antes de abrir el TUI.
-- No hay `native/claude-stream.jsonl` ni `native/claude-stderr.log` (no hay tuberías: el stdout y el stderr son la
-  terminal) ni `questions/` (las preguntas del TUI las contesta la persona en el TUI). `native/claude-projects/` y
-  `changes.patch` son los de siempre. El `transcript.jsonl` lleva todas las conversaciones, cada evento con su
-  `session_id` ([arriba](#transcriptjsonl)), y `tool_calls` y `subagents` cuentan las de todas. Los mensajes del prompt
-  y los tecleados llevan `origin.kind: human`.
+- No hay `questions/`: las preguntas del TUI las contesta la persona en el TUI.
 - `result.json`: no hay evento `result`, así que valen `null` `structured_output`, `result_subtype`, `is_error`,
-  `agent_duration_ms`, `permission_denials` y `agent_subagents`. `agent_version` sale de `claude --version` en la VM (no
+  `agent_duration_ms` y `permission_denials`. `agent_version` sale de `claude --version` en la VM (no
   hay `init`; con OpenCode, de `GET /api/info`), `questions` es 0, `questions_supported` `true` y `agent_exit_code` es el de `sbx exec`, es decir el de
   `claude` (`null` si lo mató agent-sandbox por un `stop`).
 - **Métricas** (las de OpenCode, arriba). `tokens`, `cost_usd`, `models`, `models_used`, `duration_api_ms`, `turns` y `final_message` salen de la
@@ -617,7 +530,7 @@ lleva una línea que dice que se para), el estado sale también del código de s
   cerrar, se anota en `error` («puede faltar el coste») y se recoge igual.
 - **Estado** (`result.classify_terminal`): `claude` sale con 0, `completed`; con 125 (sbx no pudo lanzarlo),
   `infra_error`; con cualquier otro código (también 124: no hay `timeout` en este modo), `failed` con «Claude acabó
-  con el código N.» (u «OpenCode acabó…») en `error`. Una parada (`stop`, SIGTERM, SIGINT al vigilante) da `stopped` y una excepción,
+  con el código N.» (u «OpenCode acabó…») en `error`. Una parada (`stop`, SIGTERM, SIGINT al vigilante, cerrar la ventana) da `stopped` y una excepción,
   `infra_error`, como siempre.
 - Por stdout no sale la respuesta final (la persona ya la vio) sino solo el resumen, con `Coste: ?` si no se sabe.
 
@@ -692,14 +605,14 @@ ocupan entre sí. Un error de uso (2) se da antes que `busy`. Cómo se decide, e
 
 ## `result.json` de una ejecución huérfana
 
-Si el vigilante de una ejecución muere sin acabarla (se cierra la terminal, se reinicia la máquina, un SIGKILL), el
+Si el vigilante de una ejecución muere sin acabarla (se apaga la máquina, un SIGKILL), el
 siguiente `run`, `exec`, `status`, `stop` o `list` que la vea la limpia ([el registro](implementacion/registro.md#huérfanas)):
 borra su VM y, si su carpeta de resultados existe y **no tiene `result.json`**, escribe uno (uno que ya exista no se
 pisa) y deja el `status.json` con el estado final y `pending_question: null`. Si la carpeta no existe, no se crea.
 
 El `result.json` es el de una ejecución sin agente: `status` `infra_error`, `exit_code` 5, y
 
-- `error`: «La ejecución quedó huérfana: el vigilante (pid N) murió sin acabarla (se cierra la terminal, se reinicia
+- `error`: «La ejecución quedó huérfana: el vigilante (pid N) murió sin acabarla (se cerró la terminal, se reinició
   la máquina...). Último estado conocido: X.» (con «(pregunta NNN sin contestar)» si esperaba una respuesta, y la orden
   `sbx rm --force <sandbox>` a mano si su VM no se pudo borrar);
 - `started_at` (el de `status.json`; si no, el de la entrada), `finished_at` (el momento de la limpieza) y `duration_ms`
@@ -707,21 +620,21 @@ El `result.json` es el de una ejecución sin agente: `status` `infra_error`, `ex
   `status.json` (o esta máquina); `questions` cuenta los `NNN.question.json` que haya; `sbx_version` es la de sbx ahora;
 - a `null`: `agent_exit_code`, `duration_api_ms`, `waiting_ms`, `agent_version`, `models_used`, `final_message`,
   `structured_output`, `result_subtype`, `is_error`, `agent_duration_ms`, `permission_denials`, `tokens`, `cost_usd`,
-  `models`, `turns`, `subagents`, `agent_subagents`, `tool_calls`, `git_branch`, `git_commit`, `git_commit_end`,
-  `commits`, `files_changed` y `session_id`; `terminal` es el de `request.json`. No hay `transcript.jsonl` ni `changes.patch`, y de `native/` solo lo que el vigilante dejó escrito.
+  `models`, `turns`, `prompts`, `git_branch`, `git_commit`, `git_commit_end`,
+  `commits` y `session_id`; `terminal` es el de `request.json`.
 
 Un **`stop` sobre un vigilante que ya no existe o que no responde** (no hay a quién señalar, murió esperando o no
 contesta tras dos SIGTERM) limpia igual pero con **`stopped`** y `exit_code` 4, y el `status.json` final en `stopped`.
-Su `error` empieza por «Parada con «stop»» y dice por qué no hubo recogida: «Parada con «stop» (<motivo>): se ha
-borrado su VM y se ha cerrado la ejecución sin recoger la conversación. Último estado conocido: X.» o, si el vigilante
+Su `error` empieza por «Parada con «stop»» y dice por qué no se sabe el gasto: «Parada con «stop» (<motivo>): se ha
+borrado su VM y se ha cerrado la ejecución sin recoger el gasto. Último estado conocido: X.» o, si el vigilante
 seguía vivo pero no respondió en 135 s, «…el vigilante (pid N) no respondió al SIGTERM en 135 s, así que se ha borrado su
 VM…». El resto de campos es como el de la huérfana ([gestion](implementacion/gestion.md#stop)).
 
 ## La carpeta de resultados de `exec`
 
 La escribe `/agent-sandbox/lib/agent_sandbox/exec_cmd.py` ([`exec`](implementacion/exec.md)) con las
-[reglas comunes](#reglas-comunes) de arriba. No hay `prompt.md`, `progress.log`, `native/`, `questions/`,
-`transcript.jsonl` ni `changes.patch`.
+[reglas comunes](#reglas-comunes) de arriba. No hay `prompt.md`, `progress.log` ni
+`questions/`.
 
 ```
 <output>/
@@ -780,7 +693,7 @@ La escribe `/agent-sandbox/lib/agent_sandbox/exec_cmd.py` ([`exec`](implementaci
 | `completed` | 0 | la orden acabó con 0 |
 | `failed` | 1 | acabó con otro código, también un 124 sin `--timeout` |
 | `timeout` | 3 | salió con 124 habiendo `--timeout`, o se pasó el límite del host |
-| `stopped` | 4 | `stop`, Ctrl+C o SIGTERM |
+| `stopped` | 4 | `stop`, Ctrl+C, SIGTERM o SIGHUP (se cierra la ventana) |
 | `infra_error` | 5 | falló sbx o la VM, `sbx exec` salió con 125 o lo mató una señal, o un error no previsto |
 
 - `command_exit_code`: el código de `sbx exec`, es decir, el de la orden. `null` si no se lanzó o la mató

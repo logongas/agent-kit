@@ -163,6 +163,7 @@ class PrepareRunTest(Base):
             "output": self.out,
             "prompt_source": "argument",
             "prompt_file": None,
+            "then_prompt": None,
             "timeout_s": 3600,
             "answerer": "mi-orden --x",
             "wait_s": 30,
@@ -689,6 +690,27 @@ class CmdRunTest(Base):
         self.assertEqual(codigo, 2)
         self.assertIn("solo para Claude", err)
         self.assertFalse(os.path.exists(self.out))
+
+    def test_then_prompt_llega_a_request_json(self):
+        codigo, err = self.lanzar("run", "--output", self.out, "--prompt", "x", "--project", self.proyecto,
+                                  "--then-prompt", "y después ñ")
+        self.assertEqual(codigo, 0, err)
+        self.assertEqual(output.read_json(os.path.join(self.out, "request.json"))["then_prompt"], "y después ñ")
+
+    def test_then_prompt_con_opciones_incompatibles_o_vacio_sale_con_2(self):
+        esquema = self.escribir(os.path.join(self.root, "esquema.json"), b"{}")
+        for texto, extra, motivo in (
+            ("y", ["--agent", "opencode"], "--then-prompt no va con --agent opencode"),
+            ("y", ["--terminal"], "--then-prompt no va con --terminal"),
+            ("y", ["--json-schema", esquema], "--then-prompt no va con --json-schema"),
+            (" \n", [], "--then-prompt está vacío"),
+        ):
+            with self.subTest(motivo=motivo):
+                codigo, err = self.lanzar_con_terminal("run", "--output", self.out, "--prompt", "x", "--project",
+                                                       self.proyecto, "--then-prompt", texto, *extra)
+                self.assertEqual(codigo, 2)
+                self.assertIn(motivo, err)
+                self.assertFalse(os.path.exists(self.out))
 
     def test_skills_sin_no_user_config_sale_con_2(self):
         codigo, err = self.lanzar("run", "--output", self.out, "--prompt", "x", "--project", self.proyecto,

@@ -1,8 +1,7 @@
-"""`changes.patch`, `transcript.jsonl` y el `result.json` completo de una ejecución (execution.py con
-snapshot.py y transcript.py), con el sbx falso y repositorios de juguete."""
+"""El `result.json` completo de una ejecución en un repositorio de verdad: la rama y los commits (execution.py con
+project_git.py), en cualquier estado, con el sbx falso y repositorios de juguete."""
 
 import io
-import json
 import os
 import shutil
 import subprocess
@@ -15,7 +14,7 @@ import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 import test_result
 
-from agent_sandbox import execution, output, runner, snapshot, transcript
+from agent_sandbox import execution, project_git, runner
 
 CLAUDE = test_result.CLAUDE
 CAMPOS = test_result.CAMPOS
@@ -49,11 +48,6 @@ def escribir(base, nombre, texto):
     return ruta
 
 
-def ficheros_del_patch(texto):
-    """Los ficheros que cita un patch (`diff --git a/x b/x`)."""
-    return sorted(l.split(" b/", 1)[1] for l in texto.splitlines() if l.startswith("diff --git "))
-
-
 class Base(test_result.RunBase):
     def setUp(self):
         super().setUp()
@@ -77,14 +71,6 @@ class Base(test_result.RunBase):
         }]
         self.fake.claude(match=CLAUDE, steps=pasos, session_id=SID, result={"result": "Hecho."}, **extra)
 
-    def sin_fotos(self):
-        carpeta = snapshot.snapshots_dir()
-        self.assertEqual(os.listdir(carpeta) if os.path.isdir(carpeta) else [], [])
-
-    def leer(self, *partes):
-        with open(self.res(*partes), encoding="utf-8") as f:
-            return f.read()
-
 
 @unittest.skipUnless(HAY_GIT, "hace falta git")
 class ResultadoCompletoTest(Base):
@@ -94,58 +80,22 @@ class ResultadoCompletoTest(Base):
         self.assertEqual(self.lanzar(), 0, self.stderr)
         r = self.resultado()
         self.assertEqual(list(r), CAMPOS)
-        self.assertEqual((r["git_branch"], r["git_commit"], r["files_changed"]), ("main", commit, 2))
-        self.assertEqual((r["subagents"], r["tool_calls"]), (1, {"Agent": 1, "Bash": 1, "Read": 1}))
+        self.assertEqual((r["git_branch"], r["git_commit"]), ("main", commit))
         self.assertEqual(r["session_id"], SID)
         self.assertIsNone(r["error"])
-        for campo in ("tool_calls", "subagents", "git_branch", "git_commit", "files_changed"):
-            self.assertIsNotNone(r[campo], campo)
-        # El patch tiene lo que hizo el agente y no el cambio sin commitear de b.txt.
-        patch = self.leer("changes.patch")
-        self.assertEqual(ficheros_del_patch(patch), ["a.txt", "nuevo.txt"])
-        self.assertIn("+a cambiado", patch)
-        self.assertNotIn("b sin commitear", patch)
-        # El transcript tiene el subagente.
-        eventos = [json.loads(l) for l in self.leer("transcript.jsonl").splitlines()]
-        tipos = [e["type"] for e in eventos]
-        self.assertIn("subagent_start", tipos)
-        self.assertIn("subagent_end", tipos)
-        self.assertTrue(any(e["source"].startswith("subagent:") for e in eventos))
-        self.assertEqual([e["seq"] for e in eventos], list(range(1, len(eventos) + 1)))
-        self.sin_fotos()
         self.sin_vm()
 
-    def test_el_orden_de_los_ficheros(self):
-        self.repo()
-        self.agente()
-        escritos = []
-        real = os.replace
-
-        def replace(origen, destino, *a, **kw):
-            escritos.append(os.path.basename(destino))
-            return real(origen, destino, *a, **kw)
-
-        with unittest.mock.patch("os.replace", replace):
-            self.assertEqual(self.lanzar(), 0, self.stderr)
-        orden = [n for n in escritos if n in ("transcript.jsonl", "changes.patch", "result.json")]
-        self.assertEqual(orden, ["transcript.jsonl", "changes.patch", "result.json"])
-        self.assertLess(self.ordenes_tar_y_rm()[0], self.ordenes_tar_y_rm()[1])
-
-    def ordenes_tar_y_rm(self):
-        ordenes = [("tar" if c.exec["argv"][0] == "tar" else "exec") if c.command == "exec" else c.command for c in self.fake.calls()]
-        return ordenes.index("tar"), ordenes.index("rm")
-
-    def test_la_foto_se_saca_antes_de_crear_la_vm(self):
+    def test_la_rama_y_el_commit_se_leen_antes_de_crear_la_vm(self):
         self.repo()
         self.agente()
         vistos = []
-        real = snapshot.Snapshot.take_initial.__func__
+        real = project_git.git_info
 
-        def espiar(cls, ctx, **kw):
+        def espiar(project):
             vistos.append(len(self.fake.calls("create")))
-            return real(cls, ctx, **kw)
+            return real(project)
 
-        with unittest.mock.patch.object(snapshot.Snapshot, "take_initial", classmethod(espiar)):
+        with unittest.mock.patch.object(project_git, "git_info", espiar):
             self.assertEqual(self.lanzar(), 0, self.stderr)
         self.assertEqual(vistos, [0])
 
@@ -153,9 +103,7 @@ class ResultadoCompletoTest(Base):
         self.agente()
         self.assertEqual(self.lanzar(), 0, self.stderr)
         r = self.resultado()
-        self.assertEqual((r["git_branch"], r["git_commit"], r["files_changed"]), (None, None, 2))
-        self.assertEqual(ficheros_del_patch(self.leer("changes.patch")), ["a.txt", "nuevo.txt"])
-        self.sin_fotos()
+        self.assertEqual((r["git_branch"], r["git_commit"]), (None, None))
 
     def test_head_separado_no_tiene_rama(self):
         commit = self.repo()
@@ -164,20 +112,6 @@ class ResultadoCompletoTest(Base):
         self.assertEqual(self.lanzar(), 0, self.stderr)
         r = self.resultado()
         self.assertEqual((r["git_branch"], r["git_commit"]), (None, commit))
-
-    def test_sin_cambios_el_patch_esta_vacio(self):
-        self.repo()
-        self.fake.claude(match=CLAUDE, steps=[], session_id=SID)
-        self.assertEqual(self.lanzar(), 0, self.stderr)
-        self.assertEqual((self.leer("changes.patch"), self.resultado()["files_changed"]), ("", 0))
-
-    def test_output_dentro_del_proyecto_no_sale_en_el_patch(self):
-        self.repo()
-        self.out = os.path.join(self.proyecto, "resultados")
-        self.agente()
-        self.assertEqual(self.lanzar(), 0, self.stderr)
-        self.assertEqual(ficheros_del_patch(self.leer("changes.patch")), ["a.txt", "nuevo.txt"])
-        self.assertEqual(self.resultado()["files_changed"], 2)
 
 
 @unittest.skipUnless(HAY_GIT, "hace falta git")
@@ -226,12 +160,6 @@ class GitRwTest(Base):
         self.run_committing([], "--git", "rw")
         self.check(None, None, None)
 
-    def test_rw_without_snapshot_keeps_the_starting_commit(self):
-        start = self.repo()
-        with unittest.mock.patch.object(snapshot.Snapshot, "take_initial", side_effect=snapshot.SnapshotError("no")):
-            [sha] = self.run_committing(["uno mas"], "--git", "rw")
-        self.check(start, sha, [{"sha": sha, "subject": "uno mas"}])
-
     def test_signature_display_in_the_repository_config_runs_nothing(self):
         self.repo()
         mark = os.path.join(self.root, "executed")
@@ -246,21 +174,19 @@ class GitRwTest(Base):
             ["git", "hash-object", "-t", "commit", "-w", "--stdin"], cwd=self.proyecto, input=signed,
             capture_output=True, text=True, check=True,
         ).stdout.strip()
-        self.assertEqual(snapshot.git_commits(self.proyecto, start, sha), [{"sha": sha, "subject": "firmado"}])
+        self.assertEqual(project_git.git_commits(self.proyecto, start, sha), [{"sha": sha, "subject": "firmado"}])
         self.assertFalse(os.path.exists(mark))
 
 
 @unittest.skipUnless(HAY_GIT, "hace falta git")
 class EnCualquierEstadoTest(Base):
-    """`changes.patch` sale con cualquier estado (si hubo foto) y la foto se borra siempre."""
+    """La rama y el commit del principio salen con cualquier estado, y lo que hizo el agente se queda en el proyecto."""
 
     def comprobar(self, estado, codigo):
         r = self.resultado()
         self.assertEqual((r["status"], r["exit_code"]), (estado, codigo))
-        self.assertEqual(ficheros_del_patch(self.leer("changes.patch")), ["nuevo.txt"])
-        self.assertEqual(r["files_changed"], 1)
-        self.assertEqual(r["git_branch"], "main")
-        self.sin_fotos()
+        self.assertEqual((r["git_branch"], r["git_commit"]), ("main", self.commit))
+        self.assertTrue(os.path.isfile(os.path.join(self.proyecto, "nuevo.txt")))
         self.sin_vm()
 
     def escribe_nuevo(self):
@@ -268,7 +194,7 @@ class EnCualquierEstadoTest(Base):
 
     def setUp(self):
         super().setUp()
-        self.repo()
+        self.commit = self.repo()
 
     def test_failed(self):
         self.fake.claude(
@@ -277,7 +203,6 @@ class EnCualquierEstadoTest(Base):
         )
         self.assertEqual(self.lanzar(), 1)
         self.comprobar("failed", 1)
-        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
 
     def test_timeout_del_agente(self):
         self.fake.exec_script(match=CLAUDE, code=124, stdout=[], read_stdin=False, writes=self.escribe_nuevo())
@@ -299,7 +224,6 @@ class EnCualquierEstadoTest(Base):
         threading.Thread(target=parar, daemon=True).start()
         self.assertEqual(self.correr(ex), 4)
         self.comprobar("stopped", 4)
-        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
 
     def test_ctrl_c_sin_manejador(self):
         self.fake.claude(match=CLAUDE, session_id=SID, steps=[])
@@ -313,16 +237,12 @@ class EnCualquierEstadoTest(Base):
             self.assertEqual(self.correr(ex), 4)
         self.comprobar("stopped", 4)
 
-    def test_infra_error_con_foto_sin_vm(self):
-        # La VM no llega a crearse: no hay conversación (ni transcript, ni cuentas), pero sí foto y patch vacío.
+    def test_infra_error_sin_vm(self):
+        # La VM no llega a crearse: no hay gasto, pero sí rama y commit.
         self.fake.respond("policy allow", code=1, stderr="error: boom")
         self.assertEqual(self.lanzar(), 5)
         r = self.resultado()
-        self.assertEqual((r["status"], r["files_changed"], r["git_branch"]), ("infra_error", 0, "main"))
-        self.assertEqual(self.leer("changes.patch"), "")
-        self.assertFalse(os.path.exists(self.res("transcript.jsonl")))
-        self.assertEqual((r["tool_calls"], r["subagents"]), (None, None))
-        self.sin_fotos()
+        self.assertEqual((r["status"], r["git_branch"], r["git_commit"]), ("infra_error", "main", self.commit))
 
     def test_infra_error_con_excepcion_no_prevista(self):
         self.fake.claude(match=CLAUDE, session_id=SID, steps=[])
@@ -337,10 +257,7 @@ class EnCualquierEstadoTest(Base):
 
 
 class TerminalTest(test_result.RunBase):
-    """`run --terminal`: el transcript trae los mensajes de la persona y `result.json` lo que no sale del `result`."""
-
-    sin_fotos = Base.sin_fotos
-    leer = Base.leer
+    """`run --terminal`: `result.json` lleva lo que no sale del `result`."""
 
     def ejecutar(self, **kw):
         nuevo = os.path.join(self.proyecto, "nuevo.txt")
@@ -350,7 +267,7 @@ class TerminalTest(test_result.RunBase):
         ex = execution.Execution(ctx, terminal=io.StringIO())
         return self.correr(ex)
 
-    def test_completed_con_transcript_patch_y_campos_a_null(self):
+    def test_completed_con_campos_a_null(self):
         self.assertEqual(self.ejecutar(code=0), 0, self.stderr)
         r = self.resultado()
         self.assertEqual(list(r), CAMPOS)
@@ -358,15 +275,7 @@ class TerminalTest(test_result.RunBase):
         for campo in ("structured_output", "cost_usd", "tokens", "models", "result_subtype"):
             self.assertIsNone(r[campo], campo)
         self.assertEqual((r["final_message"], r["turns"]), ("HOLA", 1))
-        eventos = [json.loads(l) for l in self.leer("transcript.jsonl").splitlines()]
-        self.assertEqual(
-            [(e["type"], e["content"]["text"]) for e in eventos],
-            [("user_message", "Responde solo: HOLA"), ("assistant_message", "HOLA")],
-        )
-        self.assertIn("nuevo.txt", self.leer("changes.patch"))
-        self.assertEqual(r["files_changed"], 1)
         self.assertFalse(os.path.exists(self.res("prompt.md")))
-        self.sin_fotos()
         self.sin_vm()
 
     def test_failed_con_codigo_1_recoge_igual(self):
@@ -374,144 +283,16 @@ class TerminalTest(test_result.RunBase):
         r = self.resultado()
         self.assertEqual((r["status"], r["agent_exit_code"], r["terminal"]), ("failed", 1, True))
         self.assertIn("código 1", r["error"])
-        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
-        self.assertIn("nuevo.txt", self.leer("changes.patch"))
+        self.assertEqual((r["final_message"], r["session_id"]), ("HOLA", "5a1c0de0"))
         self.sin_vm()
-
-
-class SinSesionTest(Base):
-    def test_sin_sesion_y_con_la_recogida_bien_el_transcript_queda_vacio(self):
-        self.fake.projects_tar({})
-        self.fake.claude(match=CLAUDE, steps=[])
-        self.assertEqual(self.lanzar(), 0, self.stderr)
-        r = self.resultado()
-        self.assertEqual((r["tool_calls"], r["subagents"], r["error"]), ({}, 0, None))
-        self.assertEqual(self.leer("transcript.jsonl"), "")
-
-    def test_si_la_recogida_falla_no_se_sabe_y_no_hay_transcript(self):
-        self.fake.clear_exec()
-        self.fake.projects_tar(raw=b"", code=2, stderr="tar: no")
-        self.fake.claude(match=CLAUDE, steps=[])
-        self.assertEqual(self.lanzar(), 0, self.stderr)
-        r = self.resultado()
-        self.assertEqual((r["status"], r["tool_calls"], r["subagents"]), ("completed", None, None))
-        self.assertFalse(os.path.exists(self.res("transcript.jsonl")))
-        self.assertIn("No se recogió la conversación", r["error"])
-
-    def test_el_session_id_sale_de_la_conversacion_si_el_agente_no_lo_dio(self):
-        self.fake.exec_script(match=CLAUDE, code=124, stdout=[], read_stdin=False)
-        self.assertEqual(self.lanzar("--timeout", "30"), 3)
-        r = self.resultado()
-        self.assertEqual((r["session_id"], r["subagents"]), (SID, 1))
-
-    def test_las_lineas_raras_dan_un_aviso_por_stderr(self):
-        self.fake.clear_exec()
-        self.fake.projects_tar(conversacion("claude_linea_rara"))
-        self.fake.claude(match=CLAUDE, steps=[], session_id="647bddbd-697d-4042-920b-030801dced42")
-        self.assertEqual(self.lanzar(), 0, self.stderr)
-        self.assertRegex(self.stderr, r"Aviso: Conversación de Claude: se saltaron \d+ líneas")
-        self.assertIsNone(self.resultado()["error"])  # un aviso del transcript no es un error de la ejecución
 
 
 class FallosTest(Base):
-    def setUp(self):
-        super().setUp()
+    def test_si_result_json_no_se_puede_escribir_sale_con_5_y_borra_la_vm(self):
         self.fake.claude(match=CLAUDE, steps=[], session_id=SID)
-
-    def test_no_se_puede_escribir_el_transcript(self):
-        with unittest.mock.patch.object(transcript, "write_transcript", side_effect=OSError(28, "No space left on device")):
-            self.assertEqual(self.lanzar(), 0, self.stderr)
-        r = self.resultado()
-        self.assertEqual(r["status"], "completed")
-        self.assertIn("No se pudo escribir transcript.jsonl", r["error"])
-        self.assertIn("Aviso: No se pudo escribir transcript.jsonl", self.stderr)
-        self.assertEqual((r["tool_calls"], r["subagents"]), (None, None))
-        self.assertEqual(r["files_changed"], 0)  # el patch sale igual
-        self.assertTrue(os.path.isfile(self.res("changes.patch")))
-
-    @unittest.skipUnless(HAY_GIT, "hace falta git")
-    def test_la_foto_inicial_falla_y_la_ejecucion_sigue_sin_patch(self):
-        git(self.proyecto, "init", "-q", "-b", "main")
-        escribir(self.proyecto, "a.txt", "a\n")
-        git(self.proyecto, "add", "-A")
-        git(self.proyecto, "commit", "-q", "-m", "uno")
-        commit = git(self.proyecto, "rev-parse", "HEAD")
-        with unittest.mock.patch.object(snapshot.Snapshot, "take_initial", side_effect=snapshot.SnapshotError("git no está")):
-            self.assertEqual(self.lanzar(), 0, self.stderr)
-        r = self.resultado()
-        self.assertEqual(r["status"], "completed")
-        self.assertIsNone(r["files_changed"])
-        self.assertFalse(os.path.exists(self.res("changes.patch")))
-        self.assertIn("No se sacó la foto inicial", r["error"])
-        self.assertIn("Aviso: No se sacó la foto inicial", self.stderr)
-        self.assertEqual((r["git_branch"], r["git_commit"]), ("main", commit))  # sin foto, de git_info
-        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
-        self.sin_vm()
-
-    def test_el_patch_final_falla_y_el_estado_no_cambia(self):
-        with unittest.mock.patch.object(snapshot.Snapshot, "finish", side_effect=snapshot.SnapshotError("disco lleno")):
-            self.assertEqual(self.lanzar(), 0, self.stderr)
-        r = self.resultado()
-        self.assertEqual(r["status"], "completed")
-        self.assertIsNone(r["files_changed"])
-        self.assertFalse(os.path.exists(self.res("changes.patch")))
-        self.assertIn("No se escribió changes.patch: disco lleno", r["error"])
-        self.assertEqual(r["subagents"], 1)
-        self.sin_fotos()
-
-    def test_la_foto_se_borra_aunque_result_json_no_se_pueda_escribir(self):
         with unittest.mock.patch.object(test_result.result_mod, "write_result", side_effect=OSError("disco lleno")):
             self.assertEqual(self.lanzar(), 5)
-        self.sin_fotos()
-
-    def test_un_fallo_inesperado_al_escribir_el_transcript_no_cambia_el_estado(self):
-        with unittest.mock.patch.object(execution.Execution, "_write_transcript", side_effect=RuntimeError("raro")):
-            self.assertEqual(self.lanzar(), 0, self.stderr)
-        r = self.resultado()
-        self.assertEqual(r["status"], "completed")
-        self.assertIn("No se escribió transcript.jsonl: RuntimeError: raro", r["error"])
-        self.assertTrue(os.path.isfile(self.res("changes.patch")))  # lo demás sigue
-        self.sin_fotos()
-
-
-class SenalesUnitariasTest(Base):
-    """Segunda señal durante la escritura de transcript y patch, sin procesos: lo que queda pendiente se salta."""
-
-    def test_con_abort_collect_no_se_escribe_nada_y_se_anota(self):
-        self.fake.claude(match=CLAUDE, steps=[], session_id=SID)
-        ex = execution.Execution(self.ctx(), terminal=io.StringIO())
-
-        original = ex.collect
-
-        def recoger_y_abortar():
-            original()
-            ex.abort_collect = True  # la segunda señal llegó justo al acabar la recogida
-            ex.signals.extend(["SIGINT", "SIGINT"])
-
-        ex.collect = recoger_y_abortar
-        self.assertEqual(self.correr(ex), 0, self.stderr)
-        r = self.resultado()
-        self.assertFalse(os.path.exists(self.res("transcript.jsonl")))
-        self.assertFalse(os.path.exists(self.res("changes.patch")))
-        self.assertIn("No se escribió transcript.jsonl ni changes.patch", r["error"])
-        self.assertEqual((r["tool_calls"], r["subagents"], r["files_changed"]), (None, None, None))
-        self.assertTrue(os.path.isfile(self.res("result.json")))
-        self.sin_fotos()
-
-    def test_una_senal_que_corta_el_transcript_salta_tambien_el_patch(self):
-        self.fake.claude(match=CLAUDE, steps=[], session_id=SID)
-        ex = execution.Execution(self.ctx(), terminal=io.StringIO())
-
-        def cortar(*a, **kw):
-            raise execution.StopRequested("SIGINT")
-
-        with unittest.mock.patch.object(transcript, "write_transcript", cortar):
-            self.assertEqual(self.correr(ex), 0, self.stderr)
-        r = self.resultado()
-        self.assertFalse(os.path.exists(self.res("changes.patch")))
-        self.assertIn("No se escribió transcript.jsonl ni changes.patch", r["error"])
-        self.assertEqual(r["status"], "completed")
-        self.sin_fotos()
+        self.sin_vm()
 
 
 if __name__ == "__main__":

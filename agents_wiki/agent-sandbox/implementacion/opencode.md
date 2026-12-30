@@ -9,8 +9,8 @@ dentro de la VM (`opencode serve`) y el host le habla por su API HTTP. El porqu�
 [ADR-12](../ADR.md#adr-12--opencode-se-lanza-con-opencode-serve-y-se-le-habla-por-su-api-http); lo medido de la API (rutas,
 formas JSON, eventos), en [comportamiento](../comportamiento.md#opencode).
 
-Todo lo demás de una ejecución es igual que con Claude ([`Execution`](execution.md)): la foto inicial, la VM, el registro,
-`status.json`, `progress.log`, las paradas, `transcript.jsonl`, `changes.patch` y `result.json`. Lo que cambia está en:
+Todo lo demás de una ejecución es igual que con Claude ([`Execution`](execution.md)): la VM, el registro,
+`status.json`, `progress.log`, las paradas y `result.json`. Lo que cambia está en:
 
 - `/agent-sandbox/lib/agent_sandbox/opencode.py`: el cliente de la API (`Api`), las órdenes que se lanzan (`build_serve_argv`,
   `curl_argv`, `sse_argv`), los cuerpos de las peticiones, cómo se leen las respuestas y el `ProgressFormatter`. **No lanza
@@ -18,11 +18,11 @@ Todo lo demás de una ejecución es igual que con Claude ([`Execution`](executio
 - `/agent-sandbox/lib/agent_sandbox/opencode_runner.py`: `OpenCodeRunner`, el vigilante. Es un `Runner` ([claude](claude.md))
   con otro agente: mismas paradas (`request_stop`), mismo límite del host, misma terminal, mismo `progress.log` y mismo
   `RunOutcome`.
-- La recogida de la conversación y el resultado, en [opencode-resultado](opencode-resultado.md); las preguntas, en
+- La recogida del gasto y el resultado, en [opencode-resultado](opencode-resultado.md); las preguntas, en
   [opencode-preguntas](opencode-preguntas.md).
 
 Con `--terminal` no hay `OpenCodeRunner`: el TUI de OpenCode se conecta al mismo servidor
-([terminal](terminal.md#opencode)). Comparte con él `build_serve_argv`, `Api` y, de `opencode_runner.py`, `copy_server_log`
+([terminal](terminal.md#opencode)). Comparte con él `build_serve_argv`, `Api` y, de `opencode_runner.py`, `read_server_output`
 y `wait_server`; no escucha los eventos ni manda el prompt por la API, y el servidor va sin `timeout`.
 
 ## La VM
@@ -35,15 +35,16 @@ Se crea igual que con Claude, pero con `sbx create … opencode …` ([vm](vm.md
 `opencode.build_serve_argv(password, timeout_s)` da lo que se lanza con `sbx exec -w <proyecto> <n>`:
 
 ```
-env -u GH_TOKEN OPENCODE_CONFIG_CONTENT={"permission":{"*":"allow"}} OPENCODE_SERVER_PASSWORD=<pw>
-    [timeout <s>] opencode serve --hostname 127.0.0.1 --port 4096
+env -u GH_TOKEN AGENT_KIT_SITIO=sandbox OPENCODE_CONFIG_CONTENT={"permission":{"*":"allow"}}
+    OPENCODE_SERVER_PASSWORD=<pw> [timeout <s>] opencode serve --hostname 127.0.0.1 --port 4096
 ```
 
 - **En primer plano, dentro de un `sbx exec` que dura toda la ejecución.** sbx para la VM 30 s después de que se desconecte
   la última sesión `exec` ([comportamiento](../comportamiento.md#la-vm-se-para-sola)), así que un `nohup … &` moriría con
-  ella. Ese `exec` lo guarda `Runner.proc`. Su salida (stdout y stderr juntas) va a `native/opencode-server.log` sin la
-  contraseña (también se quita de lo que el servidor imprima como `server password …`) y a la cola de líneas que se cita en los
-  errores.
+  ella. Ese `exec` lo guarda `Runner.proc`. De su salida (stdout y stderr juntas) se guardan
+  en memoria las últimas líneas, que se citan en los errores, sin la contraseña (también se quita de lo que el servidor
+  imprima como `server password …`). No se guarda en ningún fichero.
+- **`AGENT_KIT_SITIO` va en el servidor**, no en el TUI de `--terminal`: es el servidor quien ejecuta las herramientas.
 - **`OPENCODE_CONFIG_CONTENT` con todos los permisos en `allow`.** El kit de sbx solo lo pone en `sbx run`, no en `sbx exec`:
   sin él, un `read` de un `.env` deja la sesión colgada pidiendo un permiso que nadie da. La sesión se crea además con
   `permissions` en `allow` (`opencode.session_body`): las dos vías funcionan y se usan las dos.
@@ -78,8 +79,7 @@ exec` del host no mata el `curl`). Un hilo (`_read_events`) lee las líneas y la
 corta, **vuelve a conectar** (esperando 1 s, que se duplica hasta 10 s): el SSE no reenvía lo perdido, y lo que importa para
 el resultado se relee con la API.
 
-Cada evento se guarda tal cual en `native/opencode-events.jsonl` (la parte de `data:` de cada línea) y el
-`opencode.ProgressFormatter` lo convierte en líneas de progreso con el mismo formato que Claude
+El `opencode.ProgressFormatter` convierte cada evento (la parte de `data:` de cada línea) en líneas de progreso con el mismo formato que Claude
 ([contrato](../contrato.md#progresslog-y-la-terminal)): `session.tool.called` da `Herramienta: argumento principal` (`shell:
 <command>`, `write: <path>`), `session.text.ended`, el texto del agente, y `session.execution.failed` y
 `session.retry.scheduled`, `! Error del agente: …` y `! Reintentando…`. El origen es `main`, o `<agente> <4 últimos
@@ -123,10 +123,10 @@ Cinco fallos seguidos de la API con la sesión en marcha (`API_FAILURES_MAX`) co
 
 ## Parar y el límite del host
 
-`request_stop` (Ctrl+C, SIGTERM de `stop`) y el límite del host (`--timeout` + 60 s) hacen lo mismo que con Claude, pero en
+`request_stop` (Ctrl+C, SIGTERM de `stop`, SIGHUP al cerrar la ventana) y el límite del host (`--timeout` + 60 s) hacen lo mismo que con Claude, pero en
 lugar de matar un proceso: `POST /api/session/<id>/interrupt`, espera hasta 5 s a que la sesión quede inactiva y vuelve con
-`STOPPED` o `HOST_TIMEOUT`. Los eventos que llegan entonces (por ejemplo `session.execution.interrupted`) se guardan antes de
-cerrar. Después sigue el flujo normal de `Execution`: recoge lo que haya, `stopped` o `timeout`, borra la VM.
+`STOPPED` o `HOST_TIMEOUT`. Los eventos que llegan entonces (por ejemplo `session.execution.interrupted`) se tratan antes de
+cerrar, para que salgan en el progreso. Después sigue el flujo normal de `Execution`: recoge lo que haya, `stopped` o `timeout`, borra la VM.
 
 ## El servidor sigue vivo hasta `shutdown()`
 
@@ -134,7 +134,7 @@ cerrar. Después sigue el flujo normal de `Execution`: recoge lo que haya, `stop
 tiene que seguir vivo. `Execution` llama a `agent_runner.shutdown()` justo después de `collect()` y antes de borrar la VM
 (también si la recogida falla o se interrumpe), y si `run()` falla, lo llama el propio `run()` antes de relanzar el error.
 `shutdown()` cierra el `Asker`, mata el `sbx exec` de los eventos y el del servidor (SIGTERM al grupo y, a los 5 s, SIGKILL),
-espera a los hilos y cierra los ficheros; no lanza y se puede llamar varias veces.
+espera a los hilos y cierra `progress.log`; no lanza y se puede llamar varias veces.
 
 El `RunOutcome` lleva lo que dejó la sesión en `opencode` (`outcome`, `error` y la sesión tal como la dio la API),
 `agent_session_id` y `agent_version_found`. Su `exit_code` es el del servidor **solo si murió por su cuenta**: mientras vive

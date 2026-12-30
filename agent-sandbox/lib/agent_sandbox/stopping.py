@@ -2,7 +2,7 @@
 
     agent-sandbox.sh stop <dir>
 
-Hace lo mismo que un Ctrl+C en la terminal del `run`: el vigilante recoge `native/`, escribe `result.json`
+Hace lo mismo que un Ctrl+C en la terminal del `run`: el vigilante recoge el gasto, escribe `result.json`
 con `stopped` (4) y borra la VM. Sigue este orden:
 
 1. `status.load_status(<dir>)`: si `<dir>` no es una carpeta de resultados, `UsageError`: código 2.
@@ -68,11 +68,11 @@ FINAL_STATES = frozenset(status_mod.EXIT_CODES)
 
 ERROR_NO_WATCHER = (
     "Parada con «stop» (%s): se ha borrado su VM y se ha cerrado la ejecución "
-    "sin recoger la conversación. Último estado conocido: %s."
+    "sin recoger el gasto. Último estado conocido: %s."
 )
 ERROR_UNRESPONSIVE = (
     "Parada con «stop»: el vigilante (pid %s) no respondió al SIGTERM en %d s, así que se ha borrado su VM y "
-    "se ha cerrado la ejecución sin recoger la conversación. Último estado conocido: %s."
+    "se ha cerrado la ejecución sin recoger el gasto. Último estado conocido: %s."
 )
 
 
@@ -238,7 +238,7 @@ def _stop(output, stdout, stderr, wait_s, poll_s, nudge_s, settle_s):
                  % sin_vigilante, stdout)
             return _close_as_orphan(output, entry, st, ERROR_NO_WATCHER % (sin_vigilante, state), stdout, stderr)
 
-    _say("Mandado SIGTERM al vigilante (pid %s). Espero a que recoja la conversación, deje la ejecución como "
+    _say("Mandado SIGTERM al vigilante (pid %s). Espero a que recoja el gasto, deje la ejecución como "
          "stopped y borre la VM (hasta %d s)...\n" % (pid, wait_s), stdout)
     veredicto = _wait_for_result(output, pid, pid_start, wait_s=wait_s, poll_s=poll_s, nudge_s=nudge_s, stderr=stderr)
     if veredicto == "done":

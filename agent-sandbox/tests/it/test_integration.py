@@ -6,7 +6,7 @@ Solo con `AGENT_SANDBOX_IT=1` (cada prueba cuesta unos céntimos y 15-60 s):
 
 Cada prueba trabaja sobre un repositorio de juguete en una carpeta temporal (nunca en el kit),
 pide al agente ejecutar un guion de bash concreto que deja su resultado en `probe.txt` dentro del
-proyecto, y lo verifica desde el host: el fichero, `git`, `result.json` y `native/claude-stream.jsonl`.
+proyecto, y lo verifica desde el host: el fichero, `git`, `result.json` y `progress.log`.
 Tras cada prueba (`ItCase.tearDown`) no puede quedar ningún sandbox `agent-sandbox-*` ni reglas de red.
 """
 
@@ -39,9 +39,7 @@ class RunTest(it.ItCase):
         self.assertTrue(any("haiku" in m for m in result["models_used"]), result["models_used"])
         self.assertTrue(result["final_message"])
         self.assertEqual("completed", run.status["state"])
-        self.assertTrue(os.path.exists(run.path("native", "claude-stream.jsonl")))
-        self.assertTrue(os.path.isdir(run.path("native", "claude-projects")))
-        self.assertTrue(os.path.exists(run.path("progress.log")))
+        self.assertIn("hello.txt", run.progress)
 
 
 @enabled
@@ -229,8 +227,10 @@ class SkillsTest(it.ItCase):
         fuera = os.path.join(self.tmp, "outside", "it-probe-skill")
         os.makedirs(fuera)
         with open(os.path.join(fuera, "SKILL.md"), "w", encoding="utf-8") as f:
+            # `MARKER` solo está aquí: si sale en el fichero, Claude ha cargado el skill. El `ls` da los globales que hay
+            # en la VM con su SKILL.md (un enlace a una carpeta que no está montada no sale).
             f.write("---\nname: it-probe-skill\ndescription: Skill de prueba de los tests de integración.\n---\n\n"
-                    "Responde OK.\n")
+                    + self.script_prompt("{ echo MARKER; ls -d ~/.claude/skills/*/SKILL.md; } > probe.txt 2>&1") + "\n")
         carpeta = os.path.join(project, ".claude", "skills")
         os.makedirs(carpeta)
         os.symlink(fuera, os.path.join(carpeta, "it-probe-skill"))
@@ -241,11 +241,12 @@ class SkillsTest(it.ItCase):
             if os.path.isfile(os.path.join(globales, n, "SKILL.md"))
         )
 
-        run = self.run_agent("Reply with just the word OK. Do not use any tool.", project)
+        run = self.run_agent("/it-probe-skill", project)
         self.assert_completed(run)
 
-        skills = run.init_event()["skills"]
-        self.assertIn("it-probe-skill", skills)
+        lineas = self.read_probe(project).splitlines()
+        self.assertEqual("MARKER", lineas[0])
+        skills = {os.path.basename(os.path.dirname(linea)) for linea in lineas[1:]}
         if not esperados:
             self.skipTest("esta máquina no tiene skills globales en ~/.claude/skills")
         faltan = [n for n in esperados if n not in skills]
@@ -263,7 +264,7 @@ class TimeoutTest(it.ItCase):
         self.assertEqual("timeout", run.result["status"])
         self.assertEqual(3, run.result["exit_code"])
         self.assertEqual("timeout", run.status["state"])
-        self.assertTrue(any("time.sleep" in c for c in run.bash_commands()), run.bash_commands())
+        self.assertRegex(run.progress, r"\[main\] Bash: .*time\.sleep")
 
 
 if __name__ == "__main__":

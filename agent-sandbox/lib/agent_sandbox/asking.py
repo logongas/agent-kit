@@ -9,17 +9,16 @@ vencer `--wait`, escribir `status.json` y contestar a Claude) lo hace el hilo de
 
 **Qué pasa con una pregunta**
 
-1. `ask`: se escribe `questions/NNN.question.json` (cada pregunta tiene su número, en orden de llegada), se
-   apunta el evento `question` (para `transcript.jsonl`) y la línea de progreso `? Pregunta NNN: ...`, y
-   `status.json` pasa a `waiting_answer` con la pregunta pendiente más antigua. Si ya había otra pendiente (varios
+1. `ask`: se escribe `questions/NNN.question.json` (cada pregunta tiene su número, en orden de llegada), sale
+   la línea de progreso `? Pregunta NNN: ...` y `status.json` pasa a `waiting_answer` con la pregunta pendiente más antigua. Si ya había otra pendiente (varios
    subagentes a la vez), no pasa nada especial: todas están pendientes a la vez y se contestan cada una con su
    número, en el orden en que lleguen sus respuestas.
 2. Quién contesta, en este orden (la primera respuesta **publicada** gana, `questions.publish_answer`):
    - `--answerer`: un hilo lanza la orden con `sh -c` en el host (carpeta del proyecto, entorno heredado, grupo
      de procesos propio), le da `NNN.question.json` por stdin y lee `{"answers": [...]}` de stdout. Tiene un
      límite fijo de `ANSWERER_TIMEOUT_S` (5 minutos: al vencer se mata el grupo). Si falla (código distinto de
-     0, JSON no válido, `answers` que no casan, límite, no se puede lanzar) se apunta en el progreso y la pregunta
-     sigue pendiente para la persona y los ficheros. Su stderr va a `native/answerer-NNN.stderr.log`.
+     0, JSON no válido, `answers` que no casan, límite, no se puede lanzar) se apunta en el progreso, con el final de su
+     stderr, y la pregunta sigue pendiente para la persona y los ficheros.
    - La persona en la terminal (si hay una, `human.StdinReader`): cuando no hay `--answerer` o este ha fallado, un
      hilo enseña la pregunta (`human.ask`) y lee la respuesta. Se atiende una pregunta cada vez (la más antigua que
      pueda); si otra vía la contesta antes, se le dice (y por quién) y no se escribe nada.
@@ -27,7 +26,7 @@ vencer `--wait`, escribir `status.json` y contestar a Claude) lo hace el hilo de
      `NNN.answer.json`. Un fichero no válido se apunta (una vez) y se sigue esperando.
 3. `--wait`: se cuenta desde que aparece la pregunta (con el answerer dentro). Al vencer, `tick` publica una
    respuesta `wait_expired` (si no ha ganado otra antes) y el agente recibe un `deny` con el mensaje de «decide tú».
-4. Al contestar (en `tick`, leyendo el fichero publicado, sea quien sea): evento `answer`, línea
+4. Al contestar (en `tick`, leyendo el fichero publicado, sea quien sea): línea
    `✓ Respuesta NNN (quien): ...`, respuesta al agente (`runner.deliver_answer`: a Claude por stdin, a OpenCode con
    `POST .../reply`) y `status.json` de vuelta a `running` (o a
    `waiting_answer` con la siguiente, si quedan más).
@@ -36,11 +35,9 @@ vencer `--wait`, escribir `status.json` y contestar a Claude) lo hace el hilo de
 mata los answerers (y su grupo), despierta a la terminal y espera a los hilos. Nada queda vivo.
 
 **Si el agente no admite preguntas** (solo OpenCode: su API de forms no existe o no se puede contestar):
-`mark_unsupported` pone `questions_supported` a `False` y `note_unsupported` anota lo que habría preguntado como evento
-`question_not_supported` (con `decision`, lo que dijo el agente, que rellena quien lo anota).
+`mark_unsupported` pone `questions_supported` a `False`.
 
-**Lo que se queda para quien lanza** (`Execution`): `events` (lista para `transcript.write_transcript(extra_events=)`),
-`count` (las preguntas hechas, para `questions` de `result.json`) y `waiting_ms` (el tiempo con al menos una
+**Lo que se queda para quien lanza** (`Execution`): `count` (las preguntas hechas, para `questions` de `result.json`) y `waiting_ms` (el tiempo con al menos una
 pregunta sin contestar; con varias a la vez no se cuenta dos veces).
 """
 
@@ -49,7 +46,6 @@ import signal
 import subprocess
 import threading
 import time
-from datetime import datetime, timezone
 
 from . import claude, human, output as out, questions, status as status_mod
 
@@ -62,14 +58,9 @@ PUBLISH_RETRY_S = 0.5
 PUBLISH_RETRIES = 8
 # Cuánto se espera a que acaben los hilos al cerrar.
 JOIN_S = 5
-# Cuánto de lo que escribe un answerer por stderr se cita en el progreso.
-STDERR_NOTE_MAX = 100
-
-
-def now_ts():
-    """La hora actual para un evento del transcript: ISO 8601 en UTC con fracción (para ordenar bien frente a
-    la conversación nativa; `transcript.py` la escribe luego sin fracción)."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+# Cuánto de lo que escribe un answerer por stderr se cita en el progreso: sus últimas líneas, donde va el error.
+STDERR_NOTE_LINES = 3
+STDERR_NOTE_MAX = 300
 
 
 class _Pending:
@@ -78,7 +69,6 @@ class _Pending:
     def __init__(self, question, request_id, tool_input, origin, asked, deadline):
         self.question = question
         self.id = question["id"]
-        self.source = question["source"]  # `main` o `subagent:<id>`, para los eventos
         self.request_id = request_id
         self.tool_input = tool_input
         self.origin = origin  # el origen de la línea de progreso (`main`, `Explore a8d7`...)
@@ -118,7 +108,6 @@ class Asker:
         self.wait_s = ctx.wait_s
         self.qdir = questions.questions_dir(ctx.output)
 
-        self.events = []
         self.count = 0
         # `result.json`: ¿se pudo preguntar? Solo OpenCode lo pone a `False` (`mark_unsupported`).
         self.questions_supported = True
@@ -163,10 +152,6 @@ class Asker:
         if not self.pending:
             self._wait_since = now
         self.pending.append(p)
-        self.events.append({
-            "ts": now_ts(), "source": source, "type": "question",
-            "content": {"id": p.id, "questions": question["questions"]},
-        })
         runner.say(origin, "? Pregunta %s: %s" % (p.id, claude.one_line(question["questions"][0]["question"])))
         runner.set_state(status_mod.WAITING_ANSWER, pending_question=self.pending[0].id)
         if self.answerer:
@@ -186,13 +171,6 @@ class Asker:
             return
         self.questions_supported = False
         self.runner.say("main", "! El agente no admite preguntas (%s): decide él." % claude.one_line(reason, 120))
-
-    def note_unsupported(self, source, question_list):
-        """Anota lo que el agente habría preguntado como evento `question_not_supported` (para `transcript.jsonl`) y
-        devuelve su `content`: `decision` queda en `None` hasta que quien lo anota la rellena con lo que dijo el agente."""
-        content = {"questions": question_list, "decision": None}
-        self.events.append({"ts": now_ts(), "source": source, "type": "question_not_supported", "content": content})
-        return content
 
     # --- el bucle del runner ----------------------------------------------------------------------
 
@@ -242,10 +220,6 @@ class Asker:
         if p.terminal_started and not p.human_won and not p.told:
             p.told = True
             runner.write_terminal(self._already_text(p, by))
-        self.events.append({
-            "ts": now_ts(), "source": p.source, "type": "answer",
-            "content": {"id": p.id, "answered_by": by, "answers": answer["answers"]},
-        })
         runner.say(p.origin, "✓ Respuesta %s (%s): %s" % (p.id, by, claude.one_line(self._summary(answer))))
         runner.deliver_answer(p.request_id, p.tool_input, answer)
         if self.pending:
@@ -346,7 +320,7 @@ class Asker:
         finally:
             if proc.poll() is None:
                 _terminate(proc)
-        nota = self._save_stderr(p, errores)
+        nota = _stderr_note(errores)
         if p.cancel.is_set():
             return None, None
         if proc.returncode != 0:
@@ -355,20 +329,6 @@ class Asker:
             return questions.parse_answerer_output(salida, p.question), None
         except questions.InvalidAnswer as e:
             return None, "%s%s" % (claude.one_line(e, 120), nota)
-
-    def _save_stderr(self, p, errores):
-        """Guarda el stderr del answerer en `native/answerer-NNN.stderr.log` y devuelve una nota con su primera línea."""
-        if not errores or not errores.strip():
-            return ""
-        try:
-            carpeta = os.path.join(self.runner.ctx.output, out.NATIVE_DIR)
-            os.makedirs(carpeta, exist_ok=True)
-            with open(os.path.join(carpeta, "answerer-%s.stderr.log" % p.id), "w", encoding="utf-8") as f:
-                f.write(errores)
-        except OSError:
-            pass
-        primera = next((l for l in errores.splitlines() if l.strip()), "")
-        return "; stderr: %s" % claude.one_line(primera, STDERR_NOTE_MAX)
 
     # --- la terminal ------------------------------------------------------------------------------
 
@@ -410,6 +370,14 @@ class Asker:
         except Exception as e:
             self._terminal_dead = True
             runner.say(p.origin, "! La terminal ha fallado (%s: %s): se espera una respuesta por fichero." % (type(e).__name__, e))
+
+
+def _stderr_note(errores):
+    """Las últimas líneas del stderr de un answerer, para decir por qué ha fallado (vacío si no escribió nada)."""
+    lineas = [l for l in errores.splitlines() if l.strip()]
+    if not lineas:
+        return ""
+    return "; stderr: %s" % claude.one_line(" | ".join(lineas[-STDERR_NOTE_LINES:]), STDERR_NOTE_MAX)
 
 
 def _seconds(value):

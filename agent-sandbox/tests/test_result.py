@@ -14,7 +14,7 @@ import warnings
 import _path  # noqa: F401  (pone agent-sandbox/lib/ en sys.path)
 import fakesbx
 
-from agent_sandbox import VERSION, claude_metrics, cli, collect, execution, output, prepare, result as result_mod, runner, sbx, status, transcript
+from agent_sandbox import VERSION, claude_metrics, claude_sessions, cli, collect, execution, output, prepare, result as result_mod, runner, sbx, status
 
 PLANTILLA = "docker.io/library/agent-sandbox"
 CLAUDE = "claude -p"
@@ -25,9 +25,9 @@ CAMPOS = [
     "duration_ms", "duration_api_ms", "waiting_ms", "agent", "agent_version", "model_requested",
     "terminal", "models_used", "final_message", "structured_output",
     "result_subtype", "is_error", "agent_duration_ms", "permission_denials",
-    "tokens", "cost_usd", "models", "turns", "subagents", "agent_subagents", "tool_calls",
+    "tokens", "cost_usd", "models", "turns", "prompts",
     "questions", "questions_supported", "project", "git_branch", "git_commit", "git_commit_end",
-    "commits", "files_changed", "host",
+    "commits", "host",
     "executor_version", "sbx_version", "session_id",
 ]
 CONVERSACION = {"-proyecto/1e7d7157.jsonl": '{"type":"user"}\n', "-proyecto/1e7d7157/subagents/agent-a1.jsonl": "{}\n"}
@@ -79,7 +79,7 @@ class SafeExtractTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.base = os.path.realpath(self.tmp.name)
-        self.dest = os.path.join(self.base, "native", "claude-projects")
+        self.dest = os.path.join(self.base, "recogida")
 
     def arbol(self):
         return sorted(
@@ -112,7 +112,7 @@ class SafeExtractTest(unittest.TestCase):
             ["../fuera-as.txt", "/tmp/absoluta-as.txt", "a/../../fuera2-as.txt", "duro", "enlace", "enlace2", "fifo"],
         )
         self.assertFalse(os.path.exists("/tmp/absoluta-as.txt"))
-        self.assertEqual(self.arbol(), ["native/claude-projects/bueno.jsonl", "native/claude-projects/enlace/dentro.txt"])
+        self.assertEqual(self.arbol(), ["recogida/bueno.jsonl", "recogida/enlace/dentro.txt"])
         self.assertFalse(os.path.islink(os.path.join(self.dest, "enlace")))
 
     def test_pasar_del_limite_rechaza_el_tar_entero(self):
@@ -142,12 +142,15 @@ class SafeExtractTest(unittest.TestCase):
 
 
 class CollectNativeTest(Base):
+    def destino(self):
+        return os.path.join(self.root, "recogida")
+
     def test_trae_la_conversacion(self):
         self.fake.projects_tar(CONVERSACION)
-        info = collect.collect_native(FalsaVm(), self.ctx())
+        info = collect.collect_native(FalsaVm(), self.destino())
         self.assertIsNone(info.error)
         self.assertEqual(info.files, 2)
-        self.assertTrue(os.path.isfile(self.res("native", "claude-projects", "-proyecto", "1e7d7157.jsonl")))
+        self.assertTrue(os.path.isfile(os.path.join(self.destino(), "-proyecto", "1e7d7157.jsonl")))
         call = self.fake.last_call("exec")
         self.assertEqual(call.exec["argv"], ["tar", "-C", "/home/agent/.claude/projects", "-cf", "-", "."])
         self.assertEqual(call.exec["sandbox"], FalsaVm.name)
@@ -162,29 +165,29 @@ class CollectNativeTest(Base):
             with self.subTest(nombre):
                 self.setUp()
                 preparar()
-                info = collect.collect_native(FalsaVm(), self.ctx())
+                info = collect.collect_native(FalsaVm(), self.destino())
                 self.assertIsNotNone(info.error)
                 self.assertIn("conversación", info.error)
 
     def test_el_error_de_tar_con_datos_se_anota_y_se_extrae(self):
         self.fake.projects_tar(CONVERSACION, code=1, stderr="tar: file changed as we read it")
-        info = collect.collect_native(FalsaVm(), self.ctx())
+        info = collect.collect_native(FalsaVm(), self.destino())
         self.assertEqual(info.files, 2)
         self.assertIn("código 1", info.error)
         self.assertIn("file changed", info.error)
 
     def test_tar_hostil_extrae_lo_bueno_y_lo_dice(self):
         self.fake.projects_tar({"bueno.jsonl": "ok\n"}, members=[{"name": "../../escapa-as.txt", "data": "x"}])
-        info = collect.collect_native(FalsaVm(), self.ctx())
+        info = collect.collect_native(FalsaVm(), self.destino())
         self.assertEqual(info.files, 1)
         self.assertIn("inseguros", info.error)
         self.assertIn("escapa-as.txt", info.error)
         self.assertFalse(os.path.exists(os.path.join(self.root, "escapa-as.txt")))
-        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.out), "escapa-as.txt")))
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.root), "escapa-as.txt")))
 
     def test_un_fallo_inesperado_tampoco_lanza(self):
         with unittest.mock.patch.object(sbx, "exec_capture", side_effect=RuntimeError("boom")):
-            info = collect.collect_native(FalsaVm(), self.ctx())
+            info = collect.collect_native(FalsaVm(), self.destino())
         self.assertIn("RuntimeError: boom", info.error)
 
 
@@ -239,6 +242,16 @@ class ClassifyTest(unittest.TestCase):
     def test_sin_terminal_un_codigo_0_sin_result_sigue_siendo_failed(self):
         self.assertEqual(result_mod.classify(outcome(exit_code=0))[0], "failed")
         self.assertEqual(result_mod.classify(outcome(exit_code=124), timeout_s=5)[0], "timeout")
+
+    def test_error_sin_result_lleva_los_errors(self):
+        """Con `error_during_execution` Claude no da `result`: el motivo solo está en `errors`."""
+        sin_texto = res(subtype="error_during_execution", is_error=True, result=None)
+        estado, error = result_mod.classify(outcome(result=dict(sin_texto, errors=["se cortó", "otra cosa"])))
+        self.assertEqual("failed", estado)
+        self.assertEqual("El agente acabó con error (subtype error_during_execution): se cortó; otra cosa", error)
+        for errores in (None, [], [None]):
+            estado, error = result_mod.classify(outcome(result=dict(sin_texto, errors=errores)))
+            self.assertEqual(("failed", "El agente acabó con error (subtype error_during_execution)."), (estado, error))
 
     def test_failed_con_result_de_error(self):
         estado, error = result_mod.classify(outcome(result=res(subtype="error_max_turns", is_error=True, result="Se acabaron los turnos")))
@@ -334,22 +347,21 @@ class MetricasTest(unittest.TestCase):
         self.assertIsNone(modelos["claude-haiku-5-5"]["cost_usd"])
         self.assertIsNone(result_mod.models_from_usage(None))
 
-    def test_build_result_copia_lo_de_la_foto_y_el_transcript(self):
+    def test_build_result_copia_la_rama_el_commit_y_la_sesion(self):
         ctx = prepare.RunContext(
             output="/o", project="/p", prompt=b"x", prompt_source="argument", prompt_file=None, agent="claude",
             model=None, timeout_s=None, answerer=None, wait_s=None, requested_at="2026-12-12T14:40:35Z",
         )
         base = dict(estado="completed", error=None, started_at="a", finished_at="b", duration_ms=1)
         vacio = result_mod.build_result(ctx, **base)
-        for nulo in ("subagents", "tool_calls", "git_branch", "git_commit", "files_changed", "session_id"):
+        for nulo in ("git_branch", "git_commit", "session_id"):
             self.assertIsNone(vacio[nulo], nulo)
         lleno = result_mod.build_result(
-            ctx, subagents=2, tool_calls={"Bash": 3}, git_branch="main", git_commit="abc", files_changed=4,
-            session_id="s1", **base,
+            ctx, git_branch="main", git_commit="abc", session_id="s1", **base,
         )
         self.assertEqual(
-            (lleno["subagents"], lleno["tool_calls"], lleno["git_branch"], lleno["git_commit"], lleno["files_changed"], lleno["session_id"]),
-            (2, {"Bash": 3}, "main", "abc", 4, "s1"),
+            (lleno["git_branch"], lleno["git_commit"], lleno["session_id"]),
+            ("main", "abc", "s1"),
         )
         self.assertEqual(list(lleno), list(vacio))  # el mismo orden de campos
 
@@ -359,7 +371,7 @@ class MetricasTest(unittest.TestCase):
             model=None, timeout_s=None, answerer=None, wait_s=None, requested_at="2026-12-12T14:40:35Z",
         )
         datos = dict(estado="completed", error=None, started_at="a", finished_at="b", duration_ms=9000)
-        campos = ("result_subtype", "is_error", "agent_duration_ms", "permission_denials", "agent_subagents")
+        campos = ("result_subtype", "is_error", "agent_duration_ms", "permission_denials")
 
         def sacados(**kwargs):
             r = result_mod.build_result(ctx, **datos, **kwargs)
@@ -368,21 +380,20 @@ class MetricasTest(unittest.TestCase):
         lleno = outcome(result=res(
             subtype="success", is_error=False, duration_ms=1500,
             permission_denials=[{"tool_name": "Bash"}, {"tool_name": "Write"}],
-            subagent_stats={"spawned": 3, "completed": 2},
         ))
-        self.assertEqual(sacados(outcome=lleno, subagents=1), ("success", False, 1500, 2, 3))
-        r = result_mod.build_result(ctx, **datos, outcome=lleno, subagents=1)
-        self.assertEqual((r["duration_ms"], r["subagents"]), (9000, 1))  # ours, not Claude's
+        self.assertEqual(sacados(outcome=lleno), ("success", False, 1500, 2))
+        r = result_mod.build_result(ctx, **datos, outcome=lleno)
+        self.assertEqual(r["duration_ms"], 9000)  # ours, not Claude's
 
         # Zero and empty are known values, not null.
         vacio = outcome(result={"subtype": "error_max_turns", "is_error": True, "duration_ms": 0,
-                                "permission_denials": [], "subagent_stats": {"spawned": 0}})
-        self.assertEqual(sacados(outcome=vacio), ("error_max_turns", True, 0, 0, 0))
+                                "permission_denials": []})
+        self.assertEqual(sacados(outcome=vacio), ("error_max_turns", True, 0, 0))
 
         nulos = (None,) * len(campos)
         self.assertEqual(sacados(), nulos)
         self.assertEqual(sacados(outcome=outcome(result=None)), nulos)
-        self.assertEqual(sacados(outcome=outcome(result={"permission_denials": None, "subagent_stats": None})), nulos)
+        self.assertEqual(sacados(outcome=outcome(result={"permission_denials": None})), nulos)
         self.assertEqual(sacados(outcome=outcome(opencode={"outcome": "succeeded", "session": None})), nulos)
 
     def test_duraciones(self):
@@ -438,7 +449,7 @@ class MetricasTerminalTest(unittest.TestCase):
             return ruta
 
         hijos = [escribir("%s-agent-%d.jsonl" % (nombre, n), l) for n, l in enumerate(subagentes)]
-        return transcript.Conversation(nombre, escribir(nombre + ".jsonl", lineas), hijos)
+        return claude_sessions.Conversation(nombre, escribir(nombre + ".jsonl", lineas), hijos)
 
     def test_vale_la_ultima_cost_state_e_incluye_a_los_subagentes(self):
         conv = self.conversacion(
@@ -555,7 +566,6 @@ class CompletedTest(RunBase):
         self.assertIsNone(r["structured_output"])  # no --json-schema, and the `result` does not carry it
         self.assertEqual((r["result_subtype"], r["is_error"], r["permission_denials"]), ("success", False, 0))
         self.assertIsInstance(r["agent_duration_ms"], int)
-        self.assertIsNone(r["agent_subagents"])  # the `result` does not carry `subagent_stats`
         self.assertEqual(r["tokens"], {"input": 10, "output": 40, "cache_read": 30, "cache_write": 20, "reasoning": 5})
         self.assertEqual(r["cost_usd"], 0.01)
         self.assertEqual(r["models"]["haiku"], {
@@ -565,11 +575,8 @@ class CompletedTest(RunBase):
         self.assertEqual(r["session_id"], "1e7d7157")
         self.assertEqual(r["project"], self.proyecto)
         self.assertEqual((r["host"] != "", r["executor_version"], r["sbx_version"]), (True, VERSION, "v0.55.0"))
-        # El proyecto del test no es git: sin rama ni commit. Los demás salen de la foto y de la conversación.
-        self.assertEqual((r["git_branch"], r["git_commit"], r["files_changed"]), (None, None, 0))
-        self.assertEqual((r["tool_calls"], r["subagents"]), ({}, 1))
-        self.assertTrue(os.path.isfile(self.res("changes.patch")))
-        self.assertTrue(os.path.isfile(self.res("transcript.jsonl")))
+        # El proyecto del test no es git: sin rama ni commit.
+        self.assertEqual((r["git_branch"], r["git_commit"]), (None, None))
 
     def test_structured_output_del_result_con_json_schema(self):
         esquema = os.path.join(self.root, "esquema.json")
@@ -583,18 +590,18 @@ class CompletedTest(RunBase):
         argv = next(c.exec["argv"] for c in self.fake.calls("exec") if "claude" in c.exec["argv"] and "-p" in c.exec["argv"])
         self.assertEqual(argv[argv.index("--json-schema") + 1], '{"type": "object"}')
 
-    def test_conversacion_recogida_antes_de_borrar_la_vm(self):
+    def test_no_se_recoge_nada_el_gasto_viene_en_el_result(self):
         self.assertEqual(self.lanzar(), 0, self.stderr)
-        self.assertTrue(os.path.isfile(self.res("native", "claude-projects", "-proyecto", "1e7d7157.jsonl")))
-        self.assertTrue(os.path.isfile(self.res("native", "claude-stream.jsonl")))
         ordenes = []
         for c in self.fake.calls():
             if c.command == "exec":
                 ordenes.append("tar" if c.exec["argv"][0] == "tar" else "agente" if "claude" in c.exec["argv"] else "otra")
             else:
                 ordenes.append(c.command)
-        self.assertLess(ordenes.index("agente"), ordenes.index("tar"))
-        self.assertLess(ordenes.index("tar"), ordenes.index("rm"))
+        self.assertNotIn("tar", ordenes)
+        self.assertLess(ordenes.index("agente"), ordenes.index("rm"))
+        r = self.resultado()
+        self.assertEqual((r["cost_usd"], r["session_id"], r["error"]), (0.01, "1e7d7157", None))
         self.sin_vm()
 
     def test_status_final_y_salida(self):
@@ -628,17 +635,6 @@ class CompletedTest(RunBase):
         self.fake.respond("version", code=1, stderr="boom")
         self.assertEqual(self.lanzar(), 0)
         self.assertIsNone(self.resultado()["sbx_version"])
-
-    def test_un_fallo_al_recoger_no_tapa_el_estado(self):
-        self.fake.clear_exec()
-        self.fake.claude(match=CLAUDE, steps=[], result={"result": "Hecho."})
-        self.fake.projects_tar(raw=b"", code=2, stderr="tar: /home/agent/.claude/projects: No such file")
-        self.assertEqual(self.lanzar(), 0)
-        r = self.resultado()
-        self.assertEqual((r["status"], r["exit_code"]), ("completed", 0))
-        self.assertIn("No se recogió la conversación", r["error"])
-        self.assertIn("Aviso", self.stderr)
-        self.sin_vm()
 
     def test_sin_usage_ni_modelusage(self):
         self.fake.clear_exec()
@@ -688,7 +684,6 @@ class FallosDelAgenteTest(RunBase):
         self.assertIn("30 s", r["error"])
         for nulo in ("tokens", "models", "cost_usd", "final_message", "duration_api_ms", "turns"):
             self.assertIsNone(r[nulo], nulo)
-        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))  # se recoge igual
         self.sin_vm()
 
     def test_timeout_del_host(self):
@@ -699,7 +694,6 @@ class FallosDelAgenteTest(RunBase):
         r = self.resultado()
         self.assertEqual((r["status"], r["agent_exit_code"]), ("timeout", None))
         self.assertIn("límite del host", r["error"])
-        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))  # lo que se pueda se recoge
         with open(self.res("progress.log"), encoding="utf-8") as f:
             self.assertIn("empiezo", f.read())
         self.sin_vm()
@@ -719,17 +713,15 @@ class FallosDelAgenteTest(RunBase):
         r = self.resultado()
         self.assertEqual((r["status"], r["exit_code"]), ("stopped", 4))
         self.assertIn("SIGINT", r["error"])
-        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))
         self.assertEqual(output.read_json(self.res("status.json"))["state"], "stopped")
         self.sin_vm()
 
-    def test_ctrl_c_sin_manejador_es_stopped_y_recoge(self):
+    def test_ctrl_c_sin_manejador_es_stopped(self):
         self.fake.claude(match=CLAUDE, steps=[])
         ex = execution.Execution(self.ctx(), terminal=io.StringIO())
         with unittest.mock.patch.object(runner.Runner, "run", side_effect=KeyboardInterrupt):
             self.assertEqual(self.correr(ex), 4)
         self.assertEqual(self.resultado()["status"], "stopped")
-        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))
         self.sin_vm()
 
 
@@ -747,7 +739,7 @@ class TerminalTest(RunBase):
     # La conversación no trae `usage` ni `cost-state`: de sus métricas no se sabe nada.
     SIN_RESULT = (
         "structured_output", "result_subtype", "is_error", "agent_duration_ms", "permission_denials",
-        "tokens", "cost_usd", "models", "agent_subagents", "duration_api_ms", "models_used",
+        "tokens", "cost_usd", "models", "duration_api_ms", "models_used",
     )
 
     def setUp(self):
@@ -776,7 +768,7 @@ class TerminalTest(RunBase):
         self.assertEqual((r["questions"], r["questions_supported"], r["waiting_ms"]), (0, True, 0))
         self.assertEqual((r["final_message"], r["turns"]), ("HOLA", 1))
         self.assertEqual(r["model_requested"], "haiku")
-        self.assertEqual(r["session_id"], "5a1c0de0")  # el del transcript, no el de un evento
+        self.assertEqual(r["session_id"], "5a1c0de0")  # el de la conversación recogida: no hay eventos
         self.sin_vm()
 
     def test_agent_version_sale_de_claude_version(self):
@@ -819,6 +811,65 @@ class TerminalTest(RunBase):
         self.assertNotIn("Error:", self.stderr)
         self.assertEqual(self.stdout.strip().splitlines()[0], "Estado: completed")  # sin final_message delante
 
+    def con_temporales(self):
+        """Pone la carpeta de temporales en una propia, para mirar qué queda en ella."""
+        carpeta = os.path.join(self.root, "tmp")
+        os.makedirs(carpeta)
+        patch = unittest.mock.patch.object(tempfile, "tempdir", carpeta)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return carpeta
+
+    def test_lo_recogido_no_queda_en_ningun_sitio(self):
+        temporales = self.con_temporales()
+        self.fake.terminal_claude(code=0)
+        vistas = []
+        original = claude_metrics.read_metrics
+
+        def leer(conversaciones):
+            vistas.extend(c.path for c in conversaciones)
+            self.assertTrue(os.path.isfile(conversaciones[0].path))
+            return original(conversaciones)
+
+        with unittest.mock.patch.object(claude_metrics, "read_metrics", leer):
+            self.assertEqual(self.ejecutar()[1], 0, self.stderr)
+        self.assertEqual(len(vistas), 1)
+        self.assertTrue(vistas[0].startswith(temporales + os.sep), vistas)
+        self.assertEqual(os.listdir(temporales), [])
+        self.assertFalse(os.path.exists(self.res("native")))
+
+    def test_si_falla_la_lectura_se_anota_y_se_borra_lo_recogido(self):
+        temporales = self.con_temporales()
+        self.fake.terminal_claude(code=0)
+        with unittest.mock.patch.object(claude_sessions, "read_conversations", side_effect=RuntimeError("roto")):
+            self.assertEqual(self.ejecutar()[1], 0, self.stderr)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["final_message"], r["session_id"]), ("completed", None, None))
+        self.assertIn("RuntimeError: roto", r["error"])
+        self.assertEqual(os.listdir(temporales), [])
+
+    def test_un_fallo_al_recoger_no_tapa_el_estado(self):
+        self.fake.clear_exec()
+        self.fake.terminal_claude(code=0)
+        self.fake.projects_tar(raw=b"", code=2, stderr="tar: /home/agent/.claude/projects: No such file")
+        self.assertEqual(self.ejecutar()[1], 0, self.stderr)
+        r = self.resultado()
+        self.assertEqual((r["status"], r["exit_code"]), ("completed", 0))
+        self.assertIn("No se recogió la conversación", r["error"])
+        self.assertEqual((r["session_id"], r["turns"]), (None, None))
+        self.assertIn("Aviso", self.stderr)
+        self.sin_vm()
+
+    def test_una_excepcion_al_recoger_no_tapa_el_estado(self):
+        temporales = self.con_temporales()
+        self.fake.terminal_claude(code=0)
+        with unittest.mock.patch.object(collect, "collect_native", side_effect=RuntimeError("tar roto")):
+            self.assertEqual(self.ejecutar()[1], 0, self.stderr)
+        r = self.resultado()
+        self.assertEqual(r["status"], "completed")
+        self.assertIn("tar roto", r["error"])
+        self.assertEqual(os.listdir(temporales), [])
+
     def test_sin_terminal_result_json_lleva_terminal_false(self):
         self.fake.claude(match=CLAUDE, steps=[], result={"result": "ok"})
         self.assertEqual(self.lanzar(), 0, self.stderr)
@@ -859,7 +910,7 @@ class InfraErrorTest(RunBase):
         self.assertIn("github", self.resultado()["error"])
         self.assertEqual(self.fake.calls("create"), [])
 
-    def test_excepcion_no_prevista_es_infra_error_y_se_recoge(self):
+    def test_excepcion_no_prevista_es_infra_error(self):
         self.fake.projects_tar(CONVERSACION)
         with unittest.mock.patch.object(runner.Runner, "run", side_effect=RuntimeError("fallo raro")):
             self.assertEqual(self.lanzar(), 5)
@@ -867,17 +918,7 @@ class InfraErrorTest(RunBase):
         self.assertEqual(r["status"], "infra_error")
         self.assertIn("RuntimeError: fallo raro", r["error"])
         self.assertIn("Traceback", self.stderr)
-        self.assertTrue(os.path.isdir(self.res("native", "claude-projects")))
         self.sin_vm()
-
-    def test_excepcion_al_construir_el_resultado_no_se_traga_el_resultado(self):
-        # Un fallo en la recogida no es un fallo de la ejecución: la ejecución sigue `completed`.
-        self.fake.claude(match=CLAUDE, steps=[])
-        with unittest.mock.patch.object(collect, "collect_native", side_effect=RuntimeError("tar roto")):
-            self.assertEqual(self.lanzar(), 0)
-        r = self.resultado()
-        self.assertEqual(r["status"], "completed")
-        self.assertIn("tar roto", r["error"])
 
     def test_no_se_pudo_borrar_la_vm_se_anota(self):
         self.fake.projects_tar(CONVERSACION)

@@ -12,14 +12,13 @@ gratis es más lento y más flojo que Haiku, así que se comprueba lo esencial y
 que se ha agotado la cuota del modelo gratis (`quota_exhausted`), la prueba se salta en vez de fallar. Tras cada prueba
 (`ItCase.tearDown`) no puede quedar ningún sandbox `agent-sandbox-*` ni reglas de red.
 
-- `run` que crea un fichero: `completed`, `changes.patch`, `transcript.jsonl`, `native/` y `result.json` (el último escrito);
+- `run` que crea un fichero: `completed`, el progreso y `result.json`;
 - `run` que obliga a preguntar, contestado con `--answerer`: el agente usa la respuesta y quedan los ficheros de la pregunta;
 - el repositorio es de solo lectura, no hay `GH_TOKEN` y la red es la de siempre (internet sí, el host y la LAN no);
 - `stop` sobre un `run` en marcha: `stopped` y sin sandbox.
 """
 
 import http.server
-import json
 import os
 import threading
 import unittest
@@ -49,11 +48,6 @@ SLEEP_PROMPT = (
 )
 
 
-def read_jsonl(path):
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(linea) for linea in f if linea.strip()]
-
-
 class OpenCodeMixin:
     """Lanza los `run` con `--agent opencode` y el modelo gratis, salta si el modelo no tiene cuota y da los prompts."""
 
@@ -81,15 +75,6 @@ class OpenCodeMixin:
             "```bash\n%s\n```" % (reply, script.strip("\n"))
         )
 
-    def native_text(self, run):
-        """Todo lo que hay en `native/opencode-export.json` (y en los mensajes), como texto, para buscar en él."""
-        trozos = []
-        for nombre in ("opencode-export.json", "opencode-messages.json"):
-            ruta = run.path("native", nombre)
-            if os.path.exists(ruta):
-                trozos.append(it.read_text(ruta))
-        return "\n".join(trozos)
-
 
 @enabled
 class OpenCodeRunTest(OpenCodeMixin, it.ItCase):
@@ -113,49 +98,11 @@ class OpenCodeRunTest(OpenCodeMixin, it.ItCase):
         self.assertGreater(result["tokens"]["input"] + result["tokens"]["cache_read"], 0)
         self.assertIn(OC_MODEL, result["models_used"])
         self.assertGreaterEqual(result["turns"], 1)
-        self.assertGreaterEqual(result["tool_calls"].get("write", 0), 1, result["tool_calls"])
-        self.assertEqual(1, result["files_changed"])
-        self.assertEqual(0, result["subagents"])
         self.assertEqual(0, result["questions"])
         self.assertTrue(result["questions_supported"])
         self.assertEqual("completed", run.status["state"])
 
-        # changes.patch: justo el fichero nuevo.
-        patch = it.read_text(run.path("changes.patch"))
-        self.assertIn("hello.txt", patch)
-        self.assertIn("+hello sandbox", patch)
-
-        # native/: el export y los mensajes de la sesión (con la herramienta de escribir), los eventos y el log del servidor.
-        for nombre in ("opencode-export.json", "opencode-messages.json", "opencode-events.jsonl", "opencode-server.log"):
-            self.assertTrue(os.path.exists(run.path("native", nombre)), nombre)
-        export = it.read_json(run.path("native", "opencode-export.json"))["data"]
-        self.assertEqual(result["session_id"], export["info"]["id"])
-        tipos = [m.get("type") for m in export["messages"]]
-        self.assertIn("user", tipos)
-        self.assertIn("assistant", tipos)
-        self.assertEqual("idle", tipos[-1])
-        mensajes = it.read_json(run.path("native", "opencode-messages.json"))
-        self.assertTrue(mensajes, "opencode-messages.json está vacío")
-
-        # transcript.jsonl: tool_call y tool_result de la herramienta de escribir, con `seq` sin huecos.
-        eventos = read_jsonl(run.path("transcript.jsonl"))
-        self.assertEqual(list(range(1, len(eventos) + 1)), [e["seq"] for e in eventos])
-        tipos = {e["type"] for e in eventos}
-        self.assertLessEqual({"user_message", "tool_call", "tool_result", "assistant_message"}, tipos)
-        llamadas = [e for e in eventos if e["type"] == "tool_call" and e["content"]["name"] == "write"]
-        self.assertTrue(llamadas, [e["content"].get("name") for e in eventos if e["type"] == "tool_call"])
-        resultados = {e["content"]["id"]: e for e in eventos if e["type"] == "tool_result"}
-        self.assertIn(llamadas[0]["content"]["id"], resultados)
-        self.assertFalse(resultados[llamadas[0]["content"]["id"]]["content"]["is_error"])
-        self.assertEqual("main", llamadas[0]["source"])
-
-        # El progreso y el orden de escritura: result.json es lo último que se escribe de lo de la ejecución.
-        progreso = it.read_text(run.path("progress.log"))
-        self.assertRegex(progreso, r"\[main\] write", progreso)
-        final = os.stat(run.path("result.json")).st_mtime_ns
-        for ruta in ("transcript.jsonl", "changes.patch", os.path.join("native", "opencode-export.json"),
-                     os.path.join("native", "opencode-messages.json")):
-            self.assertLessEqual(os.stat(run.path(ruta)).st_mtime_ns, final, ruta)
+        self.assertRegex(run.progress, r"\[main\] write")
 
 
 @enabled
@@ -175,10 +122,6 @@ class OpenCodeAnswererTest(OpenCodeMixin, phase3.QuestionsCase):
         self.assertIsNone(run.status["pending_question"])
         # El agente usó la respuesta (la segunda opción): lo dice en su último mensaje.
         self.assertIn(phase3.OPTION_2, (result["final_message"] or "").upper(), result["final_message"])
-        # Y OpenCode se la dio de verdad: está en su conversación nativa.
-        nativo = self.native_text(run)
-        self.assertIn("User has answered your questions", nativo)
-        self.assertIn(phase3.OPTION_2, nativo)
 
         # Los ficheros de questions/.
         question = it.read_json(run.path("questions", "001.question.json"))
@@ -190,18 +133,7 @@ class OpenCodeAnswererTest(OpenCodeMixin, phase3.QuestionsCase):
                          answer["answers"])
         self.assertEqual([], [n for n in os.listdir(run.path("questions")) if n.startswith(".")])
 
-        # Los eventos question y answer del transcript, en ese orden.
-        eventos = read_jsonl(run.path("transcript.jsonl"))
-        preguntas = [e for e in eventos if e["type"] == "question"]
-        respuestas = [e for e in eventos if e["type"] == "answer"]
-        self.assertTrue(preguntas and respuestas, [e["type"] for e in eventos])
-        self.assertEqual("main", preguntas[0]["source"])
-        self.assertEqual("001", preguntas[0]["content"]["id"])
-        self.assertEqual("001", respuestas[0]["content"]["id"])
-        self.assertEqual("answerer", respuestas[0]["content"]["answered_by"])
-        self.assertEqual(answer["answers"], respuestas[0]["content"]["answers"])
-        self.assertLess(eventos.index(preguntas[0]), eventos.index(respuestas[0]))
-        progreso = it.read_text(run.path("progress.log"))
+        progreso = run.progress
         self.assertIn("? Pregunta 001", progreso)
         self.assertIn("✓ Respuesta 001 (answerer)", progreso)
         self.assertGreater(result["waiting_ms"], 0)
@@ -327,7 +259,6 @@ class OpenCodeStopTest(OpenCodeMixin, phase4.Phase4Case):
         self.assertEqual("stopped", run.status["state"])
         self.assertEqual([], self.sandboxes_now())
         self.assertEqual([], self.registry_entries())
-        self.assertTrue(os.path.exists(run.path("native", "opencode-events.jsonl")))
 
 
 if __name__ == "__main__":

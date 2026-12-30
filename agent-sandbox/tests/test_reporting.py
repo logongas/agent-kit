@@ -84,7 +84,6 @@ class Base(unittest.TestCase):
         ctx, _ = self.ejecucion(estado, registrada=False)
         datos = result_mod.build_result(
             ctx, estado=estado, error=error, started_at=START, finished_at=NOW, duration_ms=187000,
-            files_changed=extra.pop("files_changed", 3),
         )
         datos["cost_usd"] = 1.2345
         datos["models_used"] = ["claude-opus-5-5"]
@@ -279,12 +278,11 @@ class Acabada(Base):
                 self.assertIn("Estado: %s" % estado, out)
                 self.assertIn("Código de salida: %d" % codigo_esperado, out)
 
-    def test_enseña_coste_tiempo_modelo_y_ficheros(self):
-        ctx = self.acabada("completed", files_changed=12)
+    def test_enseña_coste_tiempo_y_modelo(self):
+        ctx = self.acabada("completed")
         _, out, _ = self.status(ctx)
         self.assertEqual(out.split("\n")[:4], ["Estado: completed", "Coste: 1.2345 USD", "Tiempo: 3 min 07 s",
                                                 "Modelo: claude-opus-5-5"])
-        self.assertIn("Ficheros cambiados: 12", out)
         self.assertIn("Agente: claude", out)
         self.assertIn("Proyecto: %s" % self.proyecto, out)
         self.assertIn("Resultados: %s" % ctx.output, out)
@@ -293,10 +291,6 @@ class Acabada(Base):
         self.assertNotIn("Error:", out)
         self.assertNotIn("Vigilante", out)
         self.assertNotIn("hace", out)  # una acabada no tiene tiempo transcurrido
-
-    def test_ficheros_cambiados_desconocidos(self):
-        ctx = self.acabada("failed", files_changed=None)
-        self.assertIn("Ficheros cambiados: ?", self.status(ctx)[1])
 
     def test_enseña_el_error(self):
         ctx = self.acabada("failed", error="el agente acabó con error: boom")

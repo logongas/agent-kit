@@ -113,7 +113,7 @@ def check_sbx():
 
 
 def check_git():
-    """`git` instalado (la foto de `changes.patch` y el `.git` de solo lectura lo necesitan). `(ok, mensaje)`."""
+    """`git` instalado (la rama y los commits de `result.json` y el `.git` de solo lectura lo necesitan). `(ok, mensaje)`."""
     try:
         proc = subprocess.run(
             ["git", "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",

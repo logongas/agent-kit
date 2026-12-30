@@ -1,24 +1,23 @@
 ---
-description: Cómo se recoge la conversación de OpenCode por su API con el servidor vivo (opencode_native.py - export y mensajes de la sesión principal y de cada hija en native/, paginación solo con cursor, ids validados, una recogida que nunca lanza), cómo se lee después (load_conversation, el export o los mensajes), de dónde salen los números de result.json (tokens y coste de la principal más las hijas, models, turns, duration_api_ms, final_message, agent_version, agent_exit_code null) y cómo se clasifica el estado final (outcome, la cuota por reglas, interrupted sin pedirlo es failed).
+description: Cómo se recoge la conversación de OpenCode por su API con el servidor vivo (opencode_native.py - export y mensajes de la sesión principal y de cada hija en una carpeta temporal, paginación solo con cursor, ids validados, una recogida que nunca lanza), cómo se lee después (load_conversation, el export o los mensajes), de dónde salen los números de result.json (tokens y coste de la principal más las hijas, models, turns, duration_api_ms, final_message, agent_version, agent_exit_code null) y cómo se clasifica el estado final (outcome, la cuota por reglas, interrupted sin pedirlo es failed).
 ---
 
-# OpenCode: la conversación y el resultado
+# OpenCode: el gasto y el resultado
 
-Con Claude la conversación se trae de la VM con un `tar` ([`Execution`](execution.md#la-recogida-y-la-extracción-segura-del-tar));
-con OpenCode, **por la API del servidor, que sigue vivo** ([opencode](opencode.md#el-servidor-sigue-vivo-hasta-shutdown)).
-Lo hace `/agent-sandbox/lib/agent_sandbox/opencode_native.py`. Después `transcript.py` y `result.py` leen lo recogido de
-`native/`, como con Claude.
+OpenCode no da un evento `result` como el de Claude: el gasto, los turnos y la respuesta final salen de la conversación, que se
+trae **por la API del servidor, que sigue vivo** ([opencode](opencode.md#el-servidor-sigue-vivo-hasta-shutdown)), a una carpeta
+temporal que `Execution` borra siempre ([la recogida](execution.md#la-recogida)). Lo hace
+`/agent-sandbox/lib/agent_sandbox/opencode_native.py`.
 
 ## Qué se recoge
 
-`collect_native(api, ctx, session_id, hint_children)` deja en `native/` (el JSON tal como lo da la API, con sangría):
+`collect_native(api, dest, session_id, hint_children)` deja en la carpeta `dest` (el JSON tal como lo da la API, con sangría):
 
 | Fichero | Qué es |
 |---|---|
-| `opencode-export.json` | `GET /api/experimental/session/<id>/export` de la sesión principal: `{"data": {"info": {la sesión}, "messages": […]}}` en orden cronológico y con el `idle` final. Es la fuente del transcript |
-| `opencode-messages.json` | `GET /api/session/<id>/message?order=asc`, todas las páginas: los mismos mensajes. Solo vale para el transcript si falta el export |
+| `opencode-export.json` | `GET /api/experimental/session/<id>/export` de la sesión principal: `{"data": {"info": {la sesión}, "messages": […]}}` en orden cronológico y con el `idle` final |
+| `opencode-messages.json` | `GET /api/session/<id>/message?order=asc`, todas las páginas: los mismos mensajes. Solo vale si falta el export |
 | `opencode-export-<id>.json`, `opencode-messages-<id>.json` | lo mismo de **cada sesión hija** (un subagente) |
-| `opencode-events.jsonl`, `opencode-server.log` | los eventos y la salida del servidor, que escribe el vigilante mientras corre |
 
 **Ni el export ni los mensajes de la principal incluyen a los subagentes** ([comportamiento](../comportamiento.md#subagentes)),
 así que se buscan las hijas (`find_children`): las de `GET /api/session` con `parentID` (en cualquier nivel) y las que el
@@ -33,7 +32,7 @@ vigilante vio crear en los eventos (`session.created` con `parentID`), por si la
   `result.json` dice «recogida a medias: …» si se guardó algo, o «No se recogió la conversación de OpenCode: …» si no. Si la API
   no responde (curl no conecta, sbx falla), se deja de intentar todo con un solo aviso, porque cada intento puede tardar. Un
   fallo de la recogida **no cambia el estado** de la ejecución.
-- Sin sesión (el servidor no llegó a crearla) no hay nada que recoger y la recogida queda sin error, con el transcript vacío.
+- Sin sesión (el servidor no llegó a crearla) no hay nada que recoger y la recogida queda sin error.
 
 ## Con `--terminal`: todas las sesiones
 
@@ -42,19 +41,19 @@ La persona puede abrir más sesiones en el TUI, así que `collect_native(…, ev
 dicen: la entrada de cada sesión en la lista, si la lista llegó entera (`listed`) y de cuáles faltan mensajes
 (`incomplete`). La creada antes de abrir el TUI va en `opencode-export.json` y las demás, en `opencode-export-<id>.json`.
 
-`load_every_session(native, initial_id, info)` las lee. Principales son las que no tienen `parentID`; `main` es la del
+`load_every_session(dest, initial_id, info)` las lee. Principales son las que no tienen `parentID`; `main` es la del
 mensaje del asistente más reciente y `others`, las demás. De una copia (`fork`) se descartan los mensajes anteriores a
-su `time.created`, que repiten los del original; `native/` los conserva. Los números salen de
+su `time.created`, que repiten los del original. Los números salen de
 `result.opencode_terminal_numbers`, y `Execution` los pasa como los de Claude (`terminal_metrics`), no por
 `RunOutcome.opencode`, que es `None` para que el estado salga del código de salida
 ([contrato](../contrato.md#run---terminal)).
 
 ## Cómo se lee
 
-`load_conversation(native, session_id)` devuelve una `Conversation` con la sesión principal (`main`) y las hijas
+`load_conversation(dest, session_id)` devuelve una `Conversation` con la sesión principal (`main`) y las hijas
 (`children`). Para cada sesión usa el export y, si falta o no vale, los mensajes. Las hijas son los
 `opencode-export-*.json` y `opencode-messages-*.json` que haya. Lo que no se puede leer queda en `warnings`, y sin export ni
-mensajes de la principal, `main` es `None`. Tampoco lanza. [El transcript](transcript.md#opencode) se hace de ahí.
+mensajes de la principal, `main` es `None`. Tampoco lanza.
 
 ## De dónde sale cada número de `result.json`
 
@@ -70,15 +69,13 @@ mensajes de la principal, `main` es `None`. Tampoco lanza. [El transcript](trans
 | `final_message` | el último texto del último mensaje del asistente de la **sesión principal** que tenga texto |
 | `agent_version` | `GET /api/info` (`version`) o, si no llegó, `opencode --version` en la VM, sin el prefijo `opencode v` |
 | `session_id` | el de la sesión principal |
-| `tool_calls`, `subagents` | del transcript, igual que con Claude (cuentan también lo de las hijas) |
 | `agent_exit_code` | `null` casi siempre ([opencode](opencode.md#el-servidor-sigue-vivo-hasta-shutdown)) |
 
 `tokens.reasoning` de la sesión puede no coincidir con la suma por mensaje: viene así de OpenCode. Con modelos gratis `opencode/*`
 el coste es 0.
 
-Si fallan el export y los mensajes, no hay transcript (uno vacío diría «no pasó nada»), `tool_calls`, `subagents`, `turns`,
-`final_message` y `duration_api_ms` quedan en `null` con la nota en `error`, y `tokens`, `cost_usd` y `models` salen de la
-sesión tal como la dio la API.
+Si fallan el export y los mensajes, `turns`, `final_message` y `duration_api_ms` quedan en `null` con la nota en `error`, y
+`tokens`, `cost_usd` y `models` salen de la sesión tal como la dio la API.
 
 ## Cómo se clasifica el estado
 

@@ -73,9 +73,6 @@ class Base(Ayudas, test_opencode.RunnerBase):
         self.assertEqual(vivos, [])
         self.assertEqual(test_opencode.hijos_del_falso(), [])
 
-    def eventos_asker(self):
-        return [(e["type"], e["source"]) for e in self.r.asker.events]
-
     def api(self):
         return opencode.Api(test_opencode.FalsaVm.name, PASSWORD)
 
@@ -185,8 +182,6 @@ class ContestarTest(Base):
         lineas = self.progreso()
         self.assertTrue(any(re.search(r"\[main\] \? Pregunta 001: %s$" % re.escape(P1), l) for l in lineas), lineas)
         self.assertTrue(any(re.search(r"\[main\] ✓ Respuesta 001 \(answerer\): PostgreSQL$", l) for l in lineas), lineas)
-        self.assertEqual(self.eventos_asker(), [("question", "main"), ("answer", "main")])
-        self.assertEqual(self.r.asker.events[1]["content"], {"id": "001", "answered_by": "answerer", "answers": [una(["PostgreSQL"])]})
         self.assertEqual((self.r.asker.count, self.r.asker.questions_supported), (1, True))
         self.assertGreater(self.r.asker.waiting_ms, 0)
         self.assertEqual(test_asking.datos_status(self.out)["pending_question"], None)
@@ -284,7 +279,6 @@ class DeteccionTest(Base):
         self.assertRegex(pregunta["source"], r"^subagent:ses_")
         hija = pregunta["source"].split(":", 1)[1]
         self.assertNotEqual(hija, self.r.session_id)
-        self.assertEqual(self.eventos_asker(), [("question", pregunta["source"]), ("answer", pregunta["source"])])
         lineas = self.progreso()
         self.assertTrue(any(re.search(r"\[explore %s\] \? Pregunta 001: " % hija[-4:], l) for l in lineas), lineas)
         self.assertTrue(any(re.search(r"\[explore %s\] ✓ Respuesta 001 \(file\): H2" % hija[-4:], l) for l in lineas), lineas)
@@ -314,7 +308,6 @@ class WaitTest(Base):
         self.assertTrue(any("(wait_expired): nadie ha contestado a tiempo" in l for l in self.progreso()))
         self.assertGreaterEqual(self.r.asker.waiting_ms, 900)
         self.assertTrue(self.r.asker.questions_supported)
-        self.assertEqual(self.eventos_asker(), [("question", "main"), ("answer", "main")])
         self.sin_hilos()
 
     def test_ctrl_c_esperando_la_respuesta(self):
@@ -378,7 +371,6 @@ class Respuesta409Test(Base):
         self.assertTrue(self.r.asker.questions_supported)
         self.assertEqual(self.fake.opencode_requests("DELETE", "/form"), [])
         self.assertFalse(any("no se pudo" in l.lower() or "! " in l for l in self.progreso()), self.progreso())
-        self.assertEqual(self.eventos_asker(), [("question", "main"), ("answer", "main")])  # ni un question_not_supported
         self.sin_hilos()
 
 
@@ -406,10 +398,7 @@ class FalloAlContestarTest(Base):
         self.assertEqual(self.respuestas()[-1], {"answer": {"q0": DECIDE}})
         self.assertFalse(self.r.asker.questions_supported)
         self.assertEqual(self.fake.opencode_requests("DELETE", "/form"), [])  # no se cancela: el turno sigue
-        self.assertEqual(self.eventos_asker(), [("question", "main"), ("answer", "main"), ("question_not_supported", "main")])
-        nota = self.r.asker.events[-1]["content"]
-        self.assertEqual(nota["questions"], questions.read_question(self.qdir, "001")["questions"])
-        self.assertEqual(nota["decision"], "Elijo H2 por mi cuenta.")
+        self.assertTrue(any("no se pudo entregar la respuesta" in l for l in self.progreso()), self.progreso())
         self.assertTrue(any("El agente no admite preguntas" in l for l in self.progreso()))
 
     def test_si_nada_funciona_se_cancela_el_form_como_ultimo_recurso(self):
@@ -419,8 +408,6 @@ class FalloAlContestarTest(Base):
         self.assertEqual(len(self.fake.opencode_requests("DELETE", "/form")), 1)
         self.assertEqual(o.opencode["outcome"], "interrupted")  # cancelar el form termina el turno entero
         self.assertFalse(self.r.asker.questions_supported)
-        self.assertEqual([t for t, _ in self.eventos_asker()], ["question", "answer", "question_not_supported"])
-        self.assertIsNone(self.r.asker.events[-1]["content"]["decision"])
         self.assertTrue(any("Se cancela el form de OpenCode" in l for l in self.progreso()))
         self.sin_hilos()
 
@@ -431,7 +418,8 @@ class FalloAlContestarTest(Base):
         self.assertEqual(o.opencode["outcome"], "succeeded")
         self.assertEqual(questions.list_ids(self.qdir), ["001"])  # la segunda no se pregunta a nadie
         self.assertEqual(self.respuestas()[-1], {"answer": {"q0": DECIDE}})
-        self.assertEqual([t for t, _ in self.eventos_asker()].count("question_not_supported"), 2)
+        self.assertEqual(len(self.respuestas()), 4)  # tres para la primera y solo el «decide tú» para la segunda
+        self.assertFalse(self.r.asker.questions_supported)
 
 
 # --- --no-ask ------------------------------------------------------------------------------------------
@@ -448,8 +436,7 @@ class NoAskTest(Base):
         self.assertEqual((self.r.asker.count, self.r.asker.waiting_ms), (0, 0))
         self.assertEqual(self.estados, [("running", None)])
         self.assertFalse(self.r.asker.questions_supported)
-        self.assertEqual(self.eventos_asker(), [("question_not_supported", "main")] * 2)
-        self.assertEqual([e["content"]["decision"] for e in self.r.asker.events], ["Elijo H2.", "Otra vez H2."])
+        self.assertTrue(any("--no-ask" in l for l in self.progreso()), self.progreso())
         self.sin_hilos()
 
 
@@ -460,7 +447,7 @@ class SinApiDeFormsTest(Base):
     def lanzar_sin_api(self, steps, **kw):
         return self.go(steps, opciones={"forms_api": False}, **kw)
 
-    def test_el_agente_decide_y_se_anota_lo_que_habria_preguntado(self):
+    def test_el_agente_decide_y_se_dice_lo_que_habria_preguntado(self):
         o = self.lanzar_sin_api([
             {"tool": "question", "input": HERRAMIENTA, "output": "no se puede preguntar", "is_error": True},
             {"say": "Uso H2, que es lo más simple."},
@@ -469,37 +456,24 @@ class SinApiDeFormsTest(Base):
         self.assertFalse(self.r.asker.questions_supported)
         self.assertEqual(self.r.asker.count, 0)
         self.assertFalse(os.path.exists(self.qdir))
-        self.assertEqual(len(self.r.asker.events), 1)
-        evento = self.r.asker.events[0]
-        self.assertEqual((evento["type"], evento["source"]), ("question_not_supported", "main"))
-        self.assertEqual(evento["content"], {
-            "questions": [{"question": P1, "header": "BD", "multiSelect": False, "options": [
-                {"label": "H2", "description": "En memoria."}, {"label": "PostgreSQL", "description": "En un contenedor."}]}],
-            "decision": "Uso H2, que es lo más simple.",
-        })
-        self.assertRegex(evento["ts"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z$")
         lineas = self.progreso()
         self.assertTrue(any("! El agente no admite preguntas" in l for l in lineas), lineas)
-        self.assertTrue(any("Pregunta que OpenCode no puede hacer: %s" % P1 in l for l in lineas), lineas)
+        self.assertTrue(any("[main] ! Pregunta que OpenCode no puede hacer: %s" % P1 in l for l in lineas), lineas)
         self.assertEqual(self.respuestas(), [])
         self.assertEqual(self.fake.opencode_requests("DELETE", "/form"), [])
         self.assertEqual(test_asking.datos_status(self.out)["state"], "running")
         self.sin_hilos()
 
-    def test_sin_decision_visible_queda_en_null(self):
-        self.lanzar_sin_api([{"tool": "question", "input": HERRAMIENTA, "output": ""}])
-        self.assertIsNone(self.r.asker.events[0]["content"]["decision"])
-
-    def test_varias_preguntas_cada_una_con_lo_que_dijo_despues(self):
+    def test_se_dicen_todas_las_preguntas(self):
         self.lanzar_sin_api([
             {"tool": "question", "input": HERRAMIENTA, "output": ""}, {"say": "Primero H2."},
             {"tool": "question", "input": HERRAMIENTA, "output": ""}, {"say": "Luego H2 otra vez."},
         ])
-        self.assertEqual([e["content"]["decision"] for e in self.r.asker.events], ["Primero H2.", "Luego H2 otra vez."])
+        self.assertEqual(self.leer("progress.log").count("Pregunta que OpenCode no puede hacer"), 2)
 
     def test_otras_herramientas_no_cuentan(self):
         self.lanzar_sin_api([{"tool": "shell", "input": {"command": "ls"}, "output": "a"}, {"say": "Hecho."}])
-        self.assertEqual(self.r.asker.events, [])
+        self.assertNotIn("Pregunta que OpenCode no puede hacer", self.leer("progress.log"))
         self.assertFalse(self.r.asker.questions_supported)  # lo es por la API, no por haber preguntado
 
     def test_sin_forms_el_final_de_la_sesion_no_se_atasca(self):
@@ -545,7 +519,6 @@ class EjecucionTest(test_result.RunBase):
         r = self.resultado()
         self.assertEqual((r["status"], r["questions"], r["questions_supported"]), ("completed", 1, True))
         self.assertGreater(r["waiting_ms"], 0)
-        self.assertEqual([e["type"] for e in ex.asker.events], ["question", "answer"])  # la tarea 4 los mezcla en el transcript
         self.assertEqual(output.read_json(self.res("questions", "001.answer.json"))["answered_by"], "answerer")
         self.assertEqual(self.respuesta_final(), {"answer": {"q0": "H2", "q1": ["Docs", "Lint"]}})
         self.sin_vm()
@@ -572,8 +545,6 @@ class EjecucionTest(test_result.RunBase):
         r = self.resultado()
         self.assertEqual((r["status"], r["questions"], r["questions_supported"]), ("completed", 0, False))
         self.assertEqual(r["waiting_ms"], 0)
-        self.assertEqual([e["type"] for e in ex.asker.events], ["question_not_supported"])
-        self.assertEqual(ex.asker.events[0]["content"]["decision"], "Uso H2.")
 
     def test_con_claude_el_campo_sigue_siendo_true(self):
         # Sin preguntas ni fallos, `questions_supported` es `true` también con OpenCode.

@@ -48,7 +48,9 @@ que haga falta. Cada `✗` dice qué hacer, con la orden. Los códigos del resto
    las peticiones del agente, que podría escribir en GitHub, y `run` se niega a lanzar
    ([la VM](vm.md#la-vm)). `setup` no lo quita. Reutiliza `vm.FORBIDDEN_SECRET` y `vm.REMOVE_SECRET_COMMAND`, para que
    `run` y `setup` digan lo mismo.
-4. **Login de Claude**, el secreto `anthropic` de sbx. Con él, ✓. Si falta:
+4. **Login de Claude**, el secreto `anthropic` de sbx. Con él, ✓: solo se mira que exista, así que **un login caducado no se
+   detecta** (tampoco con `--check`) y `run` falla con un error de autenticación. Cómo se renueva, en
+   [`/docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md#credenciales). Si falta:
    - **Sin terminal**: ✗ que dice que se lance `setup` en una terminal o se guarde una clave de API con
      `sbx secret set anthropic`.
    - **Con terminal**: lo explica y pregunta «¿Abrir Claude ahora para hacer el login?» (por defecto sí). Si no, ✗. Si sí,

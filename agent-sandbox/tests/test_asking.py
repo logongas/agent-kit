@@ -1,7 +1,6 @@
 """Las preguntas del agente mientras el vigilante espera (asking.py, human.py y su uso desde runner.py/execution.py),
 con el claude falso del sbx falso. Las respuestas salen del `--answerer`, de una «terminal» falsa o de ficheros."""
 
-import json
 import os
 import queue
 import re
@@ -313,15 +312,12 @@ class AnswererTest(Base):
         self.assertEqual(interior["behavior"], "allow")
         self.assertEqual(interior["updatedInput"]["answers"], {P1: "PostgreSQL"})
         self.assertEqual(interior["updatedInput"]["questions"], PREGUNTA)
-        self.assertIn("PostgreSQL", self.leer("native", "claude-stream.jsonl").split("have been answered")[1])
-        # Estados, progreso, eventos y cuentas.
+        self.assertIn("PostgreSQL", "\n".join(self.stream).split("have been answered")[1])
+        # Estados, progreso y cuentas.
         self.assertEqual(self.estados, [("running", None), ("waiting_answer", "001"), ("running", None)])
         lineas = self.progreso()
         self.assertTrue(any(re.search(r"\[main\] \? Pregunta 001: %s$" % re.escape(P1), l) for l in lineas), lineas)
         self.assertTrue(any(re.search(r"\[main\] ✓ Respuesta 001 \(answerer\): PostgreSQL$", l) for l in lineas), lineas)
-        tipos = [(e["type"], e["source"], e["content"]["id"]) for e in self.r.asker.events]
-        self.assertEqual(tipos, [("question", "main", "001"), ("answer", "main", "001")])
-        self.assertEqual(self.r.asker.events[1]["content"]["answered_by"], "answerer")
         self.assertEqual(self.r.asker.count, 1)
         self.assertGreater(self.r.asker.waiting_ms, 0)
         self.assertEqual(datos_status(self.out)["pending_question"], None)
@@ -343,9 +339,12 @@ class AnswererTest(Base):
         self.sin_hilos()
 
     def test_el_answerer_falla_y_contesta_un_fichero(self):
-        self.fallo_y_fichero("sys.stdin.read(); sys.stderr.write('boom\\nsegunda\\n'); sys.exit(3)", r"salió con código 3; stderr: boom")
-        with open(os.path.join(self.out, "native", "answerer-001.stderr.log"), encoding="utf-8") as f:
-            self.assertEqual(f.read(), "boom\nsegunda\n")
+        self.fallo_y_fichero("sys.stdin.read(); sys.stderr.write('boom\\nsegunda\\n'); sys.exit(3)", r"salió con código 3; stderr: boom \| segunda\)")
+
+    def test_del_stderr_del_answerer_se_cita_el_final(self):
+        # Con una excepción de Python lo que dice qué ha pasado es la última línea.
+        self.fallo_y_fichero("sys.stdin.read(); raise RuntimeError('sin modelo')",
+                             r"salió con código 1; stderr: .*RuntimeError: sin modelo\)")
 
     def test_el_answerer_escribe_json_roto(self):
         self.fallo_y_fichero("sys.stdin.read(); print('no es json')", r"el answerer no escribió un JSON válido")
@@ -354,7 +353,6 @@ class AnswererTest(Base):
         self.fallo_y_fichero(
             "sys.stdin.read(); print(json.dumps({'answers': [{'question': 'otra', 'selected': ['H2']}]}))",
             r"respuesta 1: «question»")
-        self.assertFalse(os.path.exists(os.path.join(self.out, "native", "answerer-001.stderr.log")))
 
     def test_el_answerer_que_no_existe(self):
         ctx = self.ctx(answerer="/no/existe/nada-de-nada")
@@ -514,9 +512,8 @@ class WaitTest(Base):
         resp = self.respuesta_json()
         self.assertEqual((resp["answered_by"], resp["answers"]), ("wait_expired", []))
         self.assertEqual(self.respuestas()[0]["response"]["response"], {"behavior": "deny", "message": claude.WAIT_EXPIRED_MESSAGE})
-        self.assertIn("Nadie ha contestado a tiempo", self.leer("native", "claude-stream.jsonl"))
+        self.assertIn("Nadie ha contestado a tiempo", "\n".join(self.stream))
         self.assertTrue(any(re.search(r"\[main\] ✓ Respuesta 001 \(wait_expired\)", l) for l in self.progreso()))
-        self.assertEqual(self.r.asker.events[1]["content"], {"id": "001", "answered_by": "wait_expired", "answers": []})
         self.assertEqual(self.estados[-1], ("running", None))
         self.assertTrue(500 <= self.r.asker.waiting_ms < 5000, self.r.asker.waiting_ms)
         self.sin_hilos()
@@ -654,12 +651,12 @@ class VariasTest(Base):
         self.assertEqual(enviadas["rq1"]["updatedInput"]["answers"], {P1: "H2"})
         self.assertEqual(enviadas["rq2"]["updatedInput"]["answers"], {"¿Sí?": "No"})
         # Se contestaron en el orden en que llegaron las respuestas: primero la 002.
-        orden = [(e["type"], e["content"]["id"], e["source"]) for e in self.r.asker.events]
-        self.assertEqual(orden, [
-            ("question", "001", "main"), ("question", "002", "subagent:a8d7c3a382cd1588b"),
-            ("answer", "002", "subagent:a8d7c3a382cd1588b"), ("answer", "001", "main"),
-        ])
         lineas = self.progreso()
+        orden = [m.groups() for m in (re.search(r"\[(.+?)\] (\? Pregunta|✓ Respuesta) (\d+)", l) for l in lineas) if m]
+        self.assertEqual(orden, [
+            ("main", "? Pregunta", "001"), ("Explore a8d7", "? Pregunta", "002"),
+            ("Explore a8d7", "✓ Respuesta", "002"), ("main", "✓ Respuesta", "001"),
+        ])
         self.assertTrue(any(re.search(r"\[Explore a8d7\] \? Pregunta 002: ¿Sí\?", l) for l in lineas), lineas)
         self.assertEqual(self.r.asker.count, 2)
         # El tiempo con alguna pregunta pendiente no se cuenta dos veces.
@@ -696,7 +693,7 @@ class NoAskTest(Base):
         self.assertEqual([m["response"]["response"] for m in self.respuestas()],
                          [{"behavior": "deny", "message": claude.WAIT_EXPIRED_MESSAGE}])
         self.assertFalse(os.path.exists(self.qdir))
-        self.assertEqual((self.r.asker.count, self.r.asker.waiting_ms, self.r.asker.events), (0, 0, []))
+        self.assertEqual((self.r.asker.count, self.r.asker.waiting_ms), (0, 0))
         self.assertTrue(self.r.asker.questions_supported)
         self.assertEqual(self.estados, [("running", None)])
         self.assertNotIn("Pregunta 001", self.terminal.getvalue())
@@ -721,7 +718,7 @@ class NoAskTest(Base):
 
 
 class EjecucionTest(test_artifacts.Base):
-    """`run` de punta a punta: `questions`, `waiting_ms`, el transcript y el estado final."""
+    """`run` de punta a punta: `questions`, `waiting_ms` y el estado final."""
 
     def setUp(self):
         super().setUp()
@@ -730,11 +727,7 @@ class EjecucionTest(test_artifacts.Base):
         self.addCleanup(patch.stop)
         self.fake.set_version("sbx version v0.55.0 abc (build 1)")
 
-    def tipos(self):
-        with open(self.res("transcript.jsonl"), encoding="utf-8") as f:
-            return [json.loads(l) for l in f.read().splitlines()]
-
-    def test_wait_vence_y_queda_en_result_y_transcript(self):
+    def test_wait_vence_y_queda_en_result(self):
         self.fake.claude(match=CLAUDE, steps=[{"ask": PREGUNTA}, {"say": "Uso H2."}], session_id=test_artifacts.SID)
         codigo = self.lanzar("--wait", "1")
         self.assertEqual(codigo, 0, self.stderr)
@@ -742,16 +735,9 @@ class EjecucionTest(test_artifacts.Base):
         self.assertEqual((r["status"], r["questions"], r["questions_supported"]), ("completed", 1, True))
         self.assertTrue(1000 <= r["waiting_ms"] < 10000, r["waiting_ms"])
         self.assertEqual(datos_status(self.out), dict(datos_status(self.out), state="completed", pending_question=None))
-        self.assertEqual(self.respuesta()["answered_by"], "wait_expired")
-        eventos = self.tipos()
-        preguntas = [e for e in eventos if e["type"] == "question"]
-        respuestas = [e for e in eventos if e["type"] == "answer"]
-        self.assertEqual(len(preguntas), 1)
-        self.assertEqual(preguntas[0]["content"], {"id": "001", "questions": questions.normalize_questions({"questions": PREGUNTA})})
-        self.assertEqual(preguntas[0]["source"], "main")
-        self.assertEqual(respuestas[0]["content"], {"id": "001", "answered_by": "wait_expired", "answers": []})
-        self.assertLess(preguntas[0]["seq"], respuestas[0]["seq"])
-        self.assertEqual([e["seq"] for e in eventos], list(range(1, len(eventos) + 1)))
+        self.assertEqual((self.respuesta()["answered_by"], self.respuesta()["answers"]), ("wait_expired", []))
+        self.assertEqual(output.read_json(self.res("questions", "001.question.json"))["questions"],
+                         questions.normalize_questions({"questions": PREGUNTA}))
         self.assertIn("✓ Respuesta 001 (wait_expired)", self.stdout)
 
     def test_no_ask_no_cuenta_preguntas_ni_espera(self):
@@ -763,7 +749,6 @@ class EjecucionTest(test_artifacts.Base):
                          ("completed", 0, 0, True))
         self.assertTrue(output.read_json(self.res("request.json"))["no_ask"])
         self.assertFalse(os.path.exists(os.path.join(self.out, "questions", "001.question.json")))
-        self.assertEqual([e for e in self.tipos() if e["type"] in ("question", "answer")], [])
 
     def respuesta(self):
         return output.read_json(self.res("questions", "001.answer.json"))
@@ -778,7 +763,6 @@ class EjecucionTest(test_artifacts.Base):
         self.assertEqual(self.respuesta()["answered_by"], "answerer")
         self.assertEqual(self.resultado()["questions"], 1)
         self.assertGreater(self.resultado()["waiting_ms"], 0)
-        self.assertEqual([e["type"] for e in self.tipos() if e["type"] in ("question", "answer")], ["question", "answer"])
 
     def test_vence_timeout_esperando(self):
         self.fake.claude(match=CLAUDE, steps=[{"ask": PREGUNTA}], session_id=test_artifacts.SID)
@@ -792,9 +776,8 @@ class EjecucionTest(test_artifacts.Base):
         self.assertGreaterEqual(r["waiting_ms"], 500)  # el límite de 1 s cuenta también la creación de la VM
         datos = datos_status(self.out)
         self.assertEqual((datos["state"], datos["pending_question"]), ("timeout", None))
-        # La pregunta queda sin respuesta, también en el transcript.
+        # La pregunta queda sin respuesta.
         self.assertFalse(os.path.exists(os.path.join(self.out, "questions", "001.answer.json")))
-        self.assertEqual([e["type"] for e in self.tipos() if e["type"] in ("question", "answer")], ["question"])
         self.sin_vm()
         self.assertEqual([t.name for t in threading.enumerate() if t.name.startswith("agent-sandbox-")], [])
 
@@ -828,8 +811,6 @@ class SenalesTest(test_signals.SubprocesoBase):
         self.assertEqual((datos["state"], datos["pending_question"]), ("stopped", None))
         self.assertTrue(os.path.isfile(self.res("questions", "001.question.json")))
         self.assertFalse(os.path.exists(self.res("questions", "001.answer.json")))
-        with open(self.res("transcript.jsonl"), encoding="utf-8") as f:
-            self.assertIn('"type": "question"', f.read())
         self.sin_vm()
 
     def test_ctrl_c_esperando_una_respuesta(self):

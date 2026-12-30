@@ -1,7 +1,7 @@
-"""La recogida, el transcript, `result.json` y los estados de una ejecución de OpenCode (opencode_native.py, transcript.py, result.py y
+"""La recogida, `result.json` y los estados de una ejecución de OpenCode (opencode_native.py, result.py y
 execution.py), con el sbx falso y su OpenCode falso (tests/fakes/opencode_fake.py).
 
-Los casos de `tests/data/opencode_*` son lo que deja `native/` (`opencode-export.json` y `opencode-messages.json`, y los de las
+Los casos de `tests/data/opencode_*` son lo que deja la recogida (`opencode-export.json` y `opencode-messages.json`, y los de las
 hijas): `opencode_herramientas` sale de una ejecución real (OpenCode 2.5.1, `opencode/big-pickle`: un `write` y un `shell`, con
 razonamiento) saneada (rutas y el blob cifrado de `reasoning.native`), y `opencode_subagente_real` es otra ejecución real con un
 subagente `explore`; `opencode_subagentes` (una sesión hija con otro modelo),
@@ -27,7 +27,7 @@ import test_opencode_asking
 import test_result
 
 from agent_sandbox import collect, execution, opencode, opencode_native, output as out, result as result_mod
-from agent_sandbox import runner, status as status_mod, transcript
+from agent_sandbox import runner, status as status_mod
 from test_opencode import MODELO, PASSWORD
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
@@ -41,23 +41,8 @@ def caso(nombre):
     return os.path.join(DATA, nombre)
 
 
-def tipos(res):
-    return [e["type"] for e in res.events]
-
-
-def de_tipo(res, tipo):
-    return [e for e in res.events if e["type"] == tipo]
-
-
 def tokens(input_, output_, cache_read, cache_write, reasoning):
     return {"input": input_, "output": output_, "cache_read": cache_read, "cache_write": cache_write, "reasoning": reasoning}
-
-
-def iso_ms(milisegundos):
-    """Una fecha de OpenCode (ms) como la de los eventos del Asker: ISO con fracción y `Z`."""
-    from datetime import datetime, timezone
-
-    return datetime.fromtimestamp(milisegundos / 1000.0, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def leer_caso(nombre, session_id=None):
@@ -65,7 +50,7 @@ def leer_caso(nombre, session_id=None):
 
 
 class Montaje(unittest.TestCase):
-    """Una carpeta temporal donde montar un `native/` a partir de un caso de `tests/data`."""
+    """Una carpeta temporal donde montar lo recogido a partir de un caso de `tests/data`."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -228,200 +213,6 @@ class LecturaTest(Montaje):
         self.assertIsNone(opencode_native.last_error(leer_caso("opencode_herramientas").main))
 
 
-# --- el transcript, caso por caso -----------------------------------------------------------------------------
-
-
-class TranscriptTest(Montaje):
-    def comprobar_formato(self, res):
-        self.assertEqual([e["seq"] for e in res.events], list(range(1, len(res.events) + 1)))
-        for e in res.events:
-            self.assertEqual(e["schema_version"], 1)
-            self.assertRegex(e["ts"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
-            self.assertEqual(list(e), ["schema_version", "seq", "ts", "source", "type", "content"])
-        self.assertEqual([e["ts"] for e in res.events], sorted(e["ts"] for e in res.events))
-
-    def test_herramientas_y_razonamiento_del_caso_real(self):
-        res = transcript.build_opencode_transcript(leer_caso("opencode_herramientas"))
-        self.comprobar_formato(res)
-        # El `write` y el `shell` se ejecutaron en paralelo (el segundo empezó antes de que acabara el primero).
-        self.assertEqual(tipos(res), ["user_message", "reasoning", "tool_call", "tool_call", "tool_result", "tool_result",
-                                      "reasoning", "assistant_message"])
-        self.assertEqual({e["source"] for e in res.events}, {"main"})
-        self.assertEqual((res.session_id, res.subagents, res.skipped_lines, res.warnings), (PRINCIPAL_REAL, 0, 0, []))
-        self.assertEqual(res.tool_calls, {"write": 1, "shell": 1})
-        usuario, razonamiento, escribir, shell, ok_escribir, ok_shell, _, final = res.events
-        self.assertIn("hola.txt", usuario["content"]["text"])
-        self.assertTrue(razonamiento["content"]["text"].startswith("**Following instructions**"))
-        self.assertNotIn("native", razonamiento["content"])  # el blob cifrado solo queda en native/
-        self.assertEqual(escribir["content"], {"id": "db480510-7aee-494d-8e93-be11c2b20475", "name": "write",
-                                               "input": {"path": "/tmp/proyecto/hola.txt", "content": "hola mundo"}})
-        self.assertEqual(ok_escribir["content"], {"id": "db480510-7aee-494d-8e93-be11c2b20475", "is_error": False,
-                                                  "output": "Created file successfully: hola.txt"})
-        self.assertEqual(shell["content"]["input"], {"command": "cat hola.txt"})
-        self.assertEqual(ok_shell["content"]["output"], "hola mundo")
-        self.assertEqual(final["content"], {"text": "Creé `hola.txt` con “hola mundo” y confirmé su contenido con `cat hola.txt`.",
-                                            "model": "opencode/big-pickle"})
-
-    def test_con_solo_los_mensajes_sale_lo_mismo(self):
-        completo = transcript.build_opencode_transcript(leer_caso("opencode_herramientas"))
-        native = self.montar("opencode_herramientas", sin=["opencode-export.json"])
-        res = transcript.build_opencode_transcript(opencode_native.load_conversation(native, PRINCIPAL_REAL))
-        self.assertEqual(res.events, completo.events)
-
-    def test_un_subagente_es_una_sesion_hija(self):
-        res = transcript.build_opencode_transcript(leer_caso("opencode_subagentes"))
-        self.comprobar_formato(res)
-        fuente = "subagent:%s" % HIJA
-        self.assertEqual([(e["source"], e["type"]) for e in res.events], [
-            ("main", "user_message"), ("main", "reasoning"), ("main", "assistant_message"), ("main", "tool_call"),
-            ("main", "tool_result"),
-            (fuente, "subagent_start"), (fuente, "user_message"), (fuente, "tool_call"), (fuente, "tool_result"),
-            (fuente, "assistant_message"), (fuente, "subagent_end"),
-            ("main", "assistant_message"),
-        ])
-        inicio, fin = de_tipo(res, "subagent_start")[0], de_tipo(res, "subagent_end")[0]
-        self.assertEqual(inicio["content"], {"id": HIJA, "subagent_type": "explore", "description": "Contar ficheros"})
-        self.assertEqual(fin["content"], {"id": HIJA})
-        self.assertEqual((res.subagents, res.tool_calls), (1, {"subagent": 1, "shell": 1}))  # cuenta también lo del subagente
-        self.assertEqual(de_tipo(res, "assistant_message")[1]["content"]["model"], "openrouter/openai/gpt-6.3-astra")
-        # La llamada `subagent` del padre sigue ahí (como la `Agent` de Claude) y el `synthetic` no da evento.
-        self.assertEqual(de_tipo(res, "tool_call")[0]["content"]["name"], "subagent")
-        self.assertEqual(sum(1 for e in res.events if "background-result" in json.dumps(e)), 0)
-
-    def test_el_subagente_real(self):
-        conv = leer_caso("opencode_subagente_real")
-        res = transcript.build_opencode_transcript(conv)
-        self.comprobar_formato(res)
-        fuente = "subagent:%s" % SUBAGENTE_REAL
-        self.assertEqual(res.warnings, [])
-        self.assertEqual((res.subagents, res.tool_calls), (1, {"write": 1, "subagent": 1, "shell": 2}))
-        self.assertEqual(sorted({e["source"] for e in res.events}), sorted(["main", fuente]))
-        propios = [e["type"] for e in res.events if e["source"] == fuente]
-        self.assertEqual((propios[0], propios[-1]), ("subagent_start", "subagent_end"))
-        inicio = de_tipo(res, "subagent_start")[0]["content"]
-        self.assertEqual(inicio, {"id": SUBAGENTE_REAL, "subagent_type": "explore", "description": "Contar ficheros del directorio"})
-        self.assertEqual(de_tipo(res, "assistant_message")[-1]["content"]["text"], "Hay 2 ficheros.")
-        # `write` y `subagent` se ejecutaron en paralelo: las dos llamadas y luego los dos resultados.
-        self.assertEqual([e["type"] for e in res.events][:6], ["user_message", "reasoning", "tool_call", "tool_call", "tool_result", "tool_result"])
-        # La sesión principal no incluye a la hija: sus tokens se suman.
-        t, coste, modelos = result_mod.opencode_metrics(conv.main.info, conv)
-        self.assertEqual((t["input"], t["output"], t["reasoning"], t["cache_read"]), (14600 + 14637, 316 + 178, 324 + 5, 30464 + 28288))
-        self.assertEqual(list(modelos), ["opencode/big-pickle"])
-        self.assertEqual(result_mod.opencode_conversation_numbers(conv), ("Hay 2 ficheros.", 6, 11850))
-
-    def test_el_tipo_del_subagente_sale_del_synthetic_si_falta_la_llamada(self):
-        conv = leer_caso("opencode_subagentes")
-        conv.main.messages = [m for m in conv.main.messages if m.get("id") != "msg_m02"]
-        inicio = de_tipo(transcript.build_opencode_transcript(conv), "subagent_start")[0]
-        self.assertEqual(inicio["content"], {"id": HIJA, "subagent_type": "Explore", "description": "Contar ficheros"})
-
-    def test_una_hija_sin_mensajes_se_fecha_con_su_lanzamiento(self):
-        conv = leer_caso("opencode_subagentes")
-        conv.children[0].messages = []
-        res = transcript.build_opencode_transcript(conv)
-        self.assertEqual([e["type"] for e in res.events if e["source"] != "main"], ["subagent_start", "subagent_end"])
-        self.comprobar_formato(res)
-
-    def test_cuota_agotada(self):
-        res = transcript.build_opencode_transcript(leer_caso("opencode_cuota"))
-        self.assertEqual(tipos(res), ["user_message", "error"])  # el `idle` repite el error del mensaje: un solo evento
-        self.assertEqual(res.events[1]["content"], {"message": "provider.free-limit: Free usage limit reached. Add credits or wait until tomorrow."})
-
-    def test_error_normal_solo_en_el_idle(self):
-        res = transcript.build_opencode_transcript(leer_caso("opencode_error"))
-        self.assertEqual(tipos(res), ["user_message", "error"])
-        self.assertEqual(res.events[1]["content"], {"message": "provider.no-route: Model unavailable: opencode/no-existe"})
-
-    def test_lo_que_no_se_entiende_se_salta_con_aviso(self):
-        res = transcript.build_opencode_transcript(leer_caso("opencode_linea_rara"))
-        # Como el caso real: 5 cosas saltadas (un mensaje que es un texto, uno sin `type`, un `assistant` con el `content` que no es una
-        # lista, una parte que es un texto y una herramienta sin `id`); `compaction`, un `reasoning` vacío y una parte de un tipo que
-        # no se conoce se ignoran sin avisar.
-        self.assertEqual(res.skipped_lines, 5)
-        self.assertEqual(res.warnings, ["Conversación de OpenCode: se saltaron 5 mensajes o partes que no se entienden."])
-        self.assertEqual(tipos(res), tipos(transcript.build_opencode_transcript(leer_caso("opencode_herramientas"))))
-        self.comprobar_formato(res)
-
-    def test_la_herramienta_que_no_acabo_no_da_resultado(self):
-        conv = leer_caso("opencode_herramientas")
-        parte = next(p for p in conv.main.messages[1]["content"] if p["type"] == "tool")
-        parte["state"] = {"status": "running", "input": {"path": "/x"}, "metadata": {}}
-        res = transcript.build_opencode_transcript(conv)
-        self.assertEqual(sum(1 for e in res.events if e["type"] == "tool_call"), 2)
-        self.assertEqual(sum(1 for e in res.events if e["type"] == "tool_result"), 1)
-
-    def test_una_herramienta_que_falla_tiene_is_error_y_el_mensaje(self):
-        conv = leer_caso("opencode_herramientas")
-        parte = next(p for p in conv.main.messages[1]["content"] if p["type"] == "tool")
-        parte["state"] = {"status": "error", "input": {"path": "/x"}, "error": {"type": "tool.execution", "message": "No such file"}}
-        resultado = de_tipo(transcript.build_opencode_transcript(conv), "tool_result")[0]
-        self.assertEqual(resultado["content"], {"id": parte["id"], "is_error": True, "output": "No such file"})
-
-    def test_el_resultado_con_ficheros_usa_la_uri_y_la_entrada_en_streaming_se_lee(self):
-        conv = leer_caso("opencode_herramientas")
-        partes = [p for p in conv.main.messages[1]["content"] if p["type"] == "tool"]
-        partes[0]["state"]["content"] = [{"type": "text", "text": "uno"}, {"type": "file", "uri": "file:///tmp/a.png", "mime": "image/png"}]
-        partes[1]["state"] = {"status": "streaming", "input": '{"command": "ls"}'}
-        res = transcript.build_opencode_transcript(conv)
-        self.assertEqual(de_tipo(res, "tool_result")[0]["content"]["output"], "uno\nfile:///tmp/a.png")
-        self.assertEqual(de_tipo(res, "tool_call")[1]["content"]["input"], {"command": "ls"})
-
-    def test_la_herramienta_question_es_una_llamada_normal_y_se_mezcla_con_question_y_answer(self):
-        conv = leer_caso("opencode_herramientas")
-        fin = max(p["time"]["completed"] for p in conv.main.messages[1]["content"] if p["type"] == "tool")
-        conv.main.messages[1]["content"].append({
-            "type": "tool", "id": "q1", "name": "question", "executed": False,
-            "state": {"status": "completed", "input": {"questions": [{"question": "¿BD?", "header": "BD", "options": []}]},
-                      "content": [{"type": "text", "text": 'User has answered your questions: "¿BD?"="H2".'}], "metadata": {}},
-            "time": {"created": fin + 100, "ran": fin + 101, "completed": fin + 102}})
-        extra = [
-            {"ts": iso_ms(fin + 50), "source": "main", "type": "question", "content": {"id": "001", "questions": []}},
-            {"ts": iso_ms(fin + 101), "source": "main", "type": "answer", "content": {"id": "001", "answered_by": "human", "answers": []}},
-        ]
-        res = transcript.build_opencode_transcript(conv, extra_events=extra)
-        self.comprobar_formato(res)
-        self.assertEqual(res.tool_calls["question"], 1)
-        orden = [(e["type"], e["content"].get("name") or e["content"].get("id")) for e in res.events if e["type"] in ("tool_call", "question", "answer")]
-        self.assertLess(orden.index(("question", "001")), orden.index(("tool_call", "question")))
-        self.assertLess(orden.index(("tool_call", "question")), orden.index(("answer", "001")))
-        self.assertEqual(res.events_written, len(res.events))
-
-    def test_sin_sesion_el_transcript_es_vacio(self):
-        res = transcript.build_opencode_transcript(None)
-        self.assertEqual((res.events, res.session_id, res.subagents, res.tool_calls), ([], None, 0, {}))
-        res = transcript.build_opencode_transcript(opencode_native.Conversation())
-        self.assertEqual(res.events, [])
-
-    def test_los_eventos_extra_se_escriben_aunque_no_haya_sesion(self):
-        extra = [{"ts": "2026-12-12T21:25:26.050Z", "source": "main", "type": "question_not_supported",
-                  "content": {"questions": [], "decision": None}}]
-        self.assertEqual(tipos(transcript.build_opencode_transcript(None, extra_events=extra)), ["question_not_supported"])
-
-    def test_write_escribe_el_fichero_atomico_vacio_si_no_hay_sesion(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            res = transcript.write_opencode_transcript(tmp, None)
-            self.assertEqual(res.path, os.path.join(tmp, "transcript.jsonl"))
-            with open(res.path, encoding="utf-8") as f:
-                self.assertEqual(f.read(), "")
-            res = transcript.write_opencode_transcript(tmp, leer_caso("opencode_herramientas"))
-            with open(res.path, encoding="utf-8") as f:
-                lineas = [json.loads(l) for l in f.read().splitlines()]
-            self.assertEqual(len(lineas), 8)
-            self.assertEqual(res.events, [])
-            self.assertEqual(os.listdir(tmp), ["transcript.jsonl"])
-
-    def test_un_mensaje_repetido_solo_cuenta_una_vez(self):
-        conv = leer_caso("opencode_herramientas")
-        conv.main.messages.append(dict(conv.main.messages[0]))
-        self.assertEqual(len(de_tipo(transcript.build_opencode_transcript(conv), "user_message")), 1)
-
-    def test_lo_de_claude_sigue_igual(self):
-        # La refactorización de `build_transcript` no cambia sus eventos (los casos de test_transcript.py lo comprueban a fondo).
-        res = transcript.build_transcript(os.path.join(caso("claude_subagentes"), "claude-projects"))
-        self.assertGreater(len(res.events), 0)
-        self.assertEqual(res.subagents, 1)
-
-
 # --- las métricas ---------------------------------------------------------------------------------------------
 
 
@@ -436,6 +227,19 @@ class MetricasTest(unittest.TestCase):
         self.assertEqual(modelos, {"opencode/big-pickle": {"tokens": tokens(615, 76, 25088, 0, 126), "cost_usd": 0}})
         self.assertEqual(result_mod.opencode_conversation_numbers(conv), (
             "Creé `hola.txt` con “hola mundo” y confirmé su contenido con `cat hola.txt`.", 2, 5621))
+
+    def test_caso_real_con_un_subagente(self):
+        conv = leer_caso("opencode_subagente_real")
+        self.assertEqual(([h.id for h in conv.children], conv.warnings), ([SUBAGENTE_REAL], []))
+        t, coste, modelos = result_mod.opencode_metrics(conv.main.info, conv)
+        self.assertEqual((t, coste), (tokens(29237, 494, 58752, 0, 329), 0))
+        self.assertEqual(modelos, {"opencode/big-pickle": {"tokens": tokens(29058, 482, 58368, 0, 230), "cost_usd": 0}})
+        self.assertEqual(result_mod.opencode_conversation_numbers(conv), ("Hay 2 ficheros.", 6, 11850))
+
+    def test_los_mensajes_que_no_se_entienden_no_cambian_los_numeros(self):
+        raro, real = leer_caso("opencode_linea_rara"), leer_caso("opencode_herramientas")
+        self.assertEqual(result_mod.opencode_metrics(raro.main.info, raro), result_mod.opencode_metrics(real.main.info, real))
+        self.assertEqual(opencode_native.final_message(raro.main), opencode_native.final_message(real.main))
 
     def test_con_subagentes_suma_la_principal_y_las_hijas(self):
         conv = leer_caso("opencode_subagentes")
@@ -507,11 +311,11 @@ class RecogerTest(test_opencode.RunnerBase):
         o = self.lanzar(steps or [{"say": "Miro."}, {"say": "Hecho."}], opciones=opciones, **kw)
         if apagar:
             self.r.shutdown()
-        self.info = opencode_native.collect_native(self.r.api, self.r.ctx, self.r.session_id, hint_children=hint)
+        self.info = opencode_native.collect_native(self.r.api, self.native(), self.r.session_id, hint_children=hint)
         return o
 
     def native(self, *partes):
-        return os.path.join(self.out, "native", *partes)
+        return os.path.join(self.root, "recogida", *partes)
 
     def json(self, *partes):
         with open(self.native(*partes), encoding="utf-8") as f:
@@ -520,13 +324,12 @@ class RecogerTest(test_opencode.RunnerBase):
     def test_guarda_el_export_y_los_mensajes_de_la_sesion(self):
         self.recoger()
         self.assertIsNone(self.info.error)
-        self.assertEqual((self.info.files, self.info.dest), (2, self.native()))
+        self.assertEqual(self.info.files, 2)
         export = self.json("opencode-export.json")["data"]
         self.assertEqual(export["info"]["id"], self.r.session_id)
         self.assertEqual([m["type"] for m in export["messages"]], ["user", "assistant", "idle"])
         self.assertEqual(self.json("opencode-messages.json")["data"], export["messages"])
-        self.assertEqual(sorted(os.listdir(self.native())), [
-            "opencode-events.jsonl", "opencode-export.json", "opencode-messages.json", "opencode-server.log"])
+        self.assertEqual(sorted(os.listdir(self.native())), ["opencode-export.json", "opencode-messages.json"])
         conv = opencode_native.load_conversation(self.native(), self.r.session_id)
         self.assertEqual(conv.main.messages[1]["content"], [{"type": "text", "text": "Miro."}, {"type": "text", "text": "Hecho."}])
 
@@ -597,19 +400,16 @@ class RecogerTest(test_opencode.RunnerBase):
     def test_si_la_api_no_responde_se_deja_de_intentar_con_un_solo_aviso(self):
         api = unittest.mock.Mock()
         api.export.side_effect = opencode.ConnectionRefused("curl GET /api/experimental/session/x/export ha fallado con el código 7")
-        info = opencode_native.collect_native(api, self.ctx_falso(), "ses_x")
+        info = opencode_native.collect_native(api, self.native(), "ses_x")
         self.assertEqual(info.files, 0)
         self.assertEqual(info.error.count("OpenCode no responde"), 1)
         self.assertTrue(info.error.startswith("No se recogió la conversación de OpenCode"))
         api.messages.assert_not_called()
         api.sessions.assert_not_called()
 
-    def ctx_falso(self):
-        return unittest.mock.Mock(output=self.out)
-
     def test_un_id_de_sesion_que_no_vale_no_se_pide(self):
         self.lanzar([{"say": "x"}])
-        info = opencode_native.collect_native(self.r.api, self.r.ctx, "../mala")
+        info = opencode_native.collect_native(self.r.api, self.native(), "../mala")
         self.assertIn("id que no vale", info.error)
         self.assertEqual(info.files, 0)
 
@@ -631,13 +431,6 @@ class Ejecucion(test_result.RunBase):
         self.fake.opencode(steps=steps, **(opciones or {}))
         self.ex = self.ejecucion(**ctx)
         return self.correr(self.ex)
-
-    def transcript(self):
-        with open(self.res("transcript.jsonl"), encoding="utf-8") as f:
-            return [json.loads(l) for l in f.read().splitlines()]
-
-    def eventos(self, tipo=None):
-        return [e for e in self.transcript() if tipo is None or e["type"] == tipo]
 
 
 class CompletadaTest(Ejecucion):
@@ -666,23 +459,18 @@ class CompletadaTest(Ejecucion):
         self.assertEqual(r["turns"], 1)
         self.assertIsInstance(r["duration_api_ms"], int)
         self.assertGreaterEqual(r["duration_api_ms"], 0)
-        self.assertEqual((r["subagents"], r["tool_calls"]), (0, {"write": 1}))
-        for campo in ("result_subtype", "is_error", "agent_duration_ms", "permission_denials", "agent_subagents"):
+        for campo in ("result_subtype", "is_error", "agent_duration_ms", "permission_denials"):
             self.assertIsNone(r[campo], campo)
         self.assertEqual((r["questions"], r["questions_supported"], r["waiting_ms"]), (0, True, 0))
         self.assertTrue(r["session_id"].startswith("ses_"))
-        self.assertEqual((r["files_changed"], r["sbx_version"]), (1, "v0.55.0"))
+        self.assertEqual(r["sbx_version"], "v0.55.0")
         self.assertIn("Estado: completed", self.stdout)
         self.assertIn("Hecho.", self.stdout)
 
-    def test_native_y_transcript(self):
+    def test_la_conversacion_no_queda_en_la_carpeta_de_resultados(self):
         self.assertEqual(self.correr_completa(), 0, self.stderr)
-        self.assertEqual(sorted(os.listdir(self.res("native"))), [
-            "opencode-events.jsonl", "opencode-export.json", "opencode-messages.json", "opencode-server.log"])
-        self.assertEqual([e["type"] for e in self.transcript()], [
-            "user_message", "assistant_message", "tool_call", "tool_result", "assistant_message"])
-        self.assertEqual([e["seq"] for e in self.transcript()], [1, 2, 3, 4, 5])
-        self.assertEqual(self.transcript()[0]["content"], {"text": "haz algo"})
+        self.assertEqual(sorted(os.listdir(self.out)), [
+            "progress.log", "result.json", "status.json"])
         self.sin_vm()
         self.assertEqual(test_opencode.hijos_del_falso(), [])
 
@@ -697,8 +485,8 @@ class CompletadaTest(Ejecucion):
         self.STEPS[1]["writes"] = {os.path.join(self.proyecto, "hola.txt"): "hola"}
         with unittest.mock.patch("os.replace", replace):
             self.assertEqual(self.correr_opencode(self.STEPS), 0, self.stderr)
-        orden = [n for n in escritos if n in ("opencode-export.json", "opencode-messages.json", "transcript.jsonl", "changes.patch", "result.json")]
-        self.assertEqual(orden, ["opencode-export.json", "opencode-messages.json", "transcript.jsonl", "changes.patch", "result.json"])
+        orden = [n for n in escritos if n in ("opencode-export.json", "opencode-messages.json", "result.json")]
+        self.assertEqual(orden, ["opencode-export.json", "opencode-messages.json", "result.json"])
         llamadas = self.fake.calls()
         export = [n for n, c in enumerate(llamadas) if c.command == "exec" and "/export" in " ".join(c.exec["argv"])]
         borrado = [n for n, c in enumerate(llamadas) if c.command == "rm"]
@@ -723,26 +511,15 @@ def output_json(carpeta, nombre):
 
 
 class SubagentesTest(Ejecucion):
-    def test_los_subagentes_cuentan_en_result_json_y_en_el_transcript(self):
+    def test_los_subagentes_cuentan_en_el_gasto(self):
         self.assertEqual(self.correr_opencode([{"say": "Lanzo."}, {"subagent": "explore", "for": 0.4}, {"say": "Fin."}]), 0, self.stderr)
         r = self.resultado()
-        self.assertEqual((r["status"], r["subagents"], r["turns"]), ("completed", 1, 2))
-        self.assertEqual(r["tool_calls"], {"subagent": 1})
+        self.assertEqual((r["status"], r["turns"]), ("completed", 2))
         self.assertEqual(r["tokens"], tokens(140, 30, 35, 0, 7))  # la principal y la hija
         self.assertAlmostEqual(r["cost_usd"], 0.0143)
         self.assertEqual(r["models_used"], [MODELO])
         self.assertEqual(r["models"][MODELO]["tokens"], tokens(20, 10, 6, 0, 2))
         self.assertEqual(r["final_message"], "Fin.")
-        eventos = self.transcript()
-        hijas = {e["source"] for e in eventos if e["source"] != "main"}
-        self.assertEqual(len(hijas), 1)
-        fuente = hijas.pop()
-        self.assertTrue(fuente.startswith("subagent:ses_"))
-        self.assertEqual([e["type"] for e in eventos if e["source"] == fuente], ["subagent_start", "user_message", "assistant_message", "subagent_end"])
-        inicio = self.eventos("subagent_start")[0]["content"]
-        self.assertEqual((inicio["subagent_type"], inicio["description"]), ("explore", "tarea"))
-        self.assertEqual([e["seq"] for e in eventos], list(range(1, len(eventos) + 1)))
-        self.assertTrue(any(n.startswith("opencode-export-ses_") for n in os.listdir(self.res("native"))))
         self.sin_vm()
         self.assertEqual(test_opencode.hijos_del_falso(), [])
 
@@ -755,17 +532,14 @@ class EstadosDeEjecucionTest(Ejecucion):
         self.assertEqual((r["status"], r["exit_code"]), ("quota_exhausted", codigo))
         self.assertIn("agotó su cuota", r["error"])
         self.assertIn("provider.free-limit: Free usage limit reached", r["error"])
-        errores = self.eventos("error")
-        self.assertEqual([e["content"]["message"] for e in errores], ["provider.free-limit: Free usage limit reached"])
         self.assertIn("Estado: quota_exhausted", self.stdout)
 
-    def test_error_del_modelo_es_failed_y_sale_una_sola_vez_en_el_transcript(self):
+    def test_error_del_modelo_es_failed(self):
         codigo = self.correr_opencode([{"say": "Voy."}], {"outcome": "failed", "error": {"type": "provider.auth", "message": "Incorrect API key", "status": 401}})
         self.assertEqual(codigo, status_mod.EXIT_CODES["failed"])
         r = self.resultado()
         self.assertEqual(r["status"], "failed")
         self.assertIn("provider.auth: Incorrect API key", r["error"])
-        self.assertEqual(len(self.eventos("error")), 1)  # el del mensaje del asistente y el del `idle` son el mismo
         self.assertEqual(r["final_message"], "Voy.")
         self.assertEqual(r["tokens"], tokens(100, 20, 30, 0, 5))
 
@@ -773,7 +547,7 @@ class EstadosDeEjecucionTest(Ejecucion):
         self.correr_opencode([], {"outcome": "failed", "error": {"type": "provider.no-route", "message": "Model unavailable: opencode/x"},
                                   "assistant_error": False})
         self.assertEqual(self.resultado()["status"], "failed")
-        self.assertEqual([e["content"]["message"] for e in self.eventos("error")], ["provider.no-route: Model unavailable: opencode/x"])
+        self.assertIn("provider.no-route: Model unavailable: opencode/x", self.resultado()["error"])
         self.assertEqual((self.resultado()["turns"], self.resultado()["final_message"]), (0, None))
 
     def test_el_error_de_failed_sin_evento_sale_del_idle_recogido(self):
@@ -794,9 +568,7 @@ class EstadosDeEjecucionTest(Ejecucion):
         self.assertEqual(r["status"], "failed")
         self.assertIn("sin que lo pidiera agent-sandbox", r["error"])
         self.assertFalse(r["questions_supported"])
-        tipos_ = [e["type"] for e in self.transcript()]
-        self.assertIn("question", tipos_)
-        self.assertIn("question_not_supported", tipos_)
+        self.assertEqual(r["questions"], 1)
 
     def test_stopped_recoge_lo_que_habia(self):
         self.fake.opencode(steps=[{"say": "empiezo"}, {"tool": "shell", "input": {"command": "ls"}, "output": "a"}, {"sleep": 60, "say": "nunca"}])
@@ -812,10 +584,7 @@ class EstadosDeEjecucionTest(Ejecucion):
         self.assertEqual(self.correr(ex), status_mod.EXIT_CODES["stopped"])
         r = self.resultado()
         self.assertEqual((r["status"], r["error"]), ("stopped", "Parado (SIGTERM)."))
-        self.assertEqual([e["type"] for e in self.transcript()][:4], ["user_message", "assistant_message", "tool_call", "tool_result"])
-        self.assertEqual(r["tool_calls"], {"shell": 1})
         self.assertEqual(r["final_message"], "empiezo")
-        self.assertTrue(os.path.exists(self.res("native", "opencode-export.json")))
         self.sin_vm()
 
     def test_timeout_del_host_recoge_lo_que_habia(self):
@@ -826,7 +595,6 @@ class EstadosDeEjecucionTest(Ejecucion):
         r = self.resultado()
         self.assertEqual(r["status"], "timeout")
         self.assertEqual(r["final_message"], "empiezo")
-        self.assertTrue(os.path.exists(self.res("transcript.jsonl")))
         self.sin_vm()
 
     def test_infra_error_si_falla_la_api(self):
@@ -835,10 +603,8 @@ class EstadosDeEjecucionTest(Ejecucion):
         r = self.resultado()
         self.assertEqual(r["status"], "infra_error")
         self.assertIsNone(r["session_id"])
-        # No llegó a haber sesión: la recogida no tiene nada que hacer y el transcript queda vacío.
-        self.assertEqual((r["tool_calls"], r["subagents"], r["final_message"], r["turns"]), ({}, 0, None, None))
-        with open(self.res("transcript.jsonl"), encoding="utf-8") as f:
-            self.assertEqual(f.read(), "")
+        # No llegó a haber sesión: la recogida no tiene nada que hacer.
+        self.assertEqual((r["final_message"], r["turns"]), (None, None))
         self.sin_vm()
 
 
@@ -857,84 +623,55 @@ def opencode_runner_exec_error():
 
 
 class RecogidaQueFallaTest(Ejecucion):
-    def test_sin_export_ni_mensajes_no_hay_transcript_y_el_estado_no_cambia(self):
+    def test_sin_export_ni_mensajes_el_estado_no_cambia(self):
         codigo = self.correr_opencode([{"say": "Hecho."}], opciones={"no_export": True, "no_messages": True})
         self.assertEqual(codigo, 0, self.stderr)
         r = self.resultado()
         self.assertEqual(r["status"], "completed")
         self.assertIn("No se recogió la conversación de OpenCode", r["error"])
-        self.assertEqual((r["tool_calls"], r["subagents"], r["final_message"], r["turns"], r["duration_api_ms"]), (None, None, None, None, None))
-        self.assertFalse(os.path.exists(self.res("transcript.jsonl")))
+        self.assertEqual((r["final_message"], r["turns"], r["duration_api_ms"]), (None, None, None))
         self.assertEqual(r["tokens"], tokens(100, 20, 30, 0, 5))  # lo de la sesión, que no depende de la recogida
         self.assertEqual(list(r["models"]), [MODELO])
         self.assertIn("Aviso: No se recogió la conversación de OpenCode", self.stderr)
         self.sin_vm()
 
-    def test_sin_export_el_transcript_sale_de_los_mensajes(self):
+    def test_sin_export_lo_demas_sale_de_los_mensajes(self):
         self.assertEqual(self.correr_opencode([{"say": "Hecho."}], opciones={"no_export": True}), 0, self.stderr)
         r = self.resultado()
         self.assertIn("No se recogió el export", r["error"])
         self.assertEqual(r["final_message"], "Hecho.")
-        self.assertEqual([e["type"] for e in self.transcript()], ["user_message", "assistant_message"])
+        self.assertEqual(r["turns"], 1)
 
     def test_una_hija_que_no_se_pudo_recoger_no_tumba_la_principal(self):
         original = opencode_native.collect_native
 
-        def sin_hijas(api, ctx, session_id, **kw):
-            info = original(api, ctx, session_id, **kw)
-            for n in os.listdir(os.path.join(ctx.output, "native")):
+        def sin_hijas(api, dest, session_id, **kw):
+            info = original(api, dest, session_id, **kw)
+            for n in os.listdir(dest):
                 if n.startswith(("opencode-export-ses", "opencode-messages-ses")):
-                    os.unlink(os.path.join(ctx.output, "native", n))
+                    os.unlink(os.path.join(dest, n))
             return info
 
         with unittest.mock.patch.object(opencode_native, "collect_native", sin_hijas):
             self.correr_opencode([{"say": "Lanzo."}, {"subagent": "explore", "for": 0.3}, {"say": "Fin."}])
         r = self.resultado()
-        self.assertEqual((r["status"], r["subagents"], r["final_message"]), ("completed", 0, "Fin."))
+        self.assertEqual((r["status"], r["turns"], r["final_message"]), ("completed", 1, "Fin."))
 
-    def test_una_senal_que_corta_la_recogida_no_deja_transcript(self):
-        def corta(*a, **kw):
+    def test_una_senal_que_corta_la_recogida_no_deja_nada(self):
+        carpetas = []
+
+        def corta(api, dest, *a, **kw):
+            carpetas.append(dest)
+            self.assertTrue(os.path.isdir(dest))
             raise execution.StopRequested("SIGINT")
 
         with unittest.mock.patch.object(opencode_native, "collect_native", corta):
             self.assertEqual(self.correr_opencode([{"say": "Hecho."}]), 0, self.stderr)
         r = self.resultado()
         self.assertIn("No se recogió la conversación de OpenCode: se interrumpió la recogida (SIGINT)", r["error"])
-        self.assertFalse(os.path.exists(self.res("transcript.jsonl")))
-        self.assertEqual((r["tool_calls"], r["final_message"]), (None, None))
+        self.assertFalse(os.path.exists(carpetas[0]))
+        self.assertEqual((r["turns"], r["final_message"]), (None, None))
         self.sin_vm()
-
-
-class PreguntasEnElTranscriptTest(Ejecucion):
-    def test_la_pregunta_contestada_se_mezcla_con_la_herramienta_question(self):
-        self.fake.opencode(steps=[{"ask": test_asking.DOS}, {"say": "Hecho."}])
-        ex = self.ejecucion(answerer=test_asking.Base.script(self, test_opencode_asking.CONTESTA_DOS))
-        self.assertEqual(self.correr(ex), 0, self.stderr)
-        r = self.resultado()
-        self.assertEqual((r["questions"], r["questions_supported"]), (1, True))
-        self.assertEqual(r["tool_calls"], {"question": 1})
-        eventos = self.transcript()
-        self.assertEqual([e["type"] for e in eventos], ["user_message", "tool_call", "question", "answer", "tool_result", "assistant_message"])
-        pregunta = next(e for e in eventos if e["type"] == "question")
-        self.assertEqual(pregunta["content"]["id"], "001")
-        self.assertEqual(next(e for e in eventos if e["type"] == "answer")["content"]["answered_by"], "answerer")
-        llamada = next(e for e in eventos if e["type"] == "tool_call")
-        self.assertEqual(llamada["content"]["name"], "question")
-        self.assertEqual(len(llamada["content"]["input"]["questions"]), 2)
-        self.assertIn("User has answered your questions", next(e for e in eventos if e["type"] == "tool_result")["content"]["output"])
-        self.assertEqual([e["seq"] for e in eventos], list(range(1, len(eventos) + 1)))
-        self.assertEqual([e["ts"] for e in eventos], sorted(e["ts"] for e in eventos))
-
-    def test_sin_api_de_forms_queda_question_not_supported_y_la_llamada(self):
-        self.fake.opencode(steps=[{"tool": "question", "input": test_opencode_asking.HERRAMIENTA, "output": "x"}, {"say": "Uso H2."}],
-                           forms_api=False)
-        self.assertEqual(self.correr(self.ejecucion()), 0, self.stderr)
-        r = self.resultado()
-        self.assertFalse(r["questions_supported"])
-        eventos = self.transcript()
-        self.assertEqual(sum(1 for e in eventos if e["type"] == "question_not_supported"), 1)
-        self.assertEqual(next(e for e in eventos if e["type"] == "question_not_supported")["content"]["decision"], "Uso H2.")
-        self.assertEqual(r["tool_calls"], {"question": 1})
 
 
 if __name__ == "__main__":

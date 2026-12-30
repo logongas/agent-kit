@@ -1,5 +1,5 @@
 ---
-description: El registro de ejecuciones de la máquina (registry.py) - dónde está (registry.lock con flock exclusivo y no reentrante, runs/<sha1>.json), su entrada, cómo se apunta un run (validate_run, claim, create_run, Execution, release en el finally; los errores de uso antes que busy, SIGTERM como interrupción), busy por proyecto con rutas reales, qué es una ejecución huérfana (vigilante muerto por pid y pid_start), cómo se limpia (VM, result.json infra_error, status.json, fotos) y por qué una limpieza fallida deja la entrada.
+description: El registro de ejecuciones de la máquina (registry.py) - dónde está (registry.lock con flock exclusivo y no reentrante, runs/<sha1>.json), su entrada, cómo se apunta un run (validate_run, claim, create_run, Execution, release en el finally; los errores de uso antes que busy, SIGTERM y SIGHUP como interrupción), busy por proyecto con rutas reales, qué es una ejecución huérfana (vigilante muerto por pid y pid_start), cómo se limpia (VM, result.json infra_error, status.json) y por qué una limpieza fallida deja la entrada.
 ---
 
 # El registro de ejecuciones
@@ -7,15 +7,14 @@ description: El registro de ejecuciones de la máquina (registry.py) - dónde es
 Cada `run` y cada `exec` se apunta en un registro de la máquina al empezar y se quita al acabar, en cualquier estado. Sirve para
 dos cosas: que no haya dos ejecuciones en la misma carpeta de proyecto (`busy`, código 6) y que `status`, `stop` y
 `list` ([gestion](gestion.md)) sepan qué hay en marcha aunque la carpeta de resultados esté en cualquier sitio. Si
-el vigilante de una ejecución muere sin acabarla (se cierra la terminal, se reinicia la máquina, un SIGKILL), su
+el vigilante de una ejecución muere sin acabarla (se apaga la máquina, un SIGKILL), su
 entrada queda en el registro y quien la mire después la limpia como **huérfana**. Por qué es así, en
 [ADR-09](../ADR.md#adr-09--el-registro-de-ejecuciones-es-un-fichero-por-ejecución-y-la-huérfana-se-detecta-por-su-vigilante).
 Lo escribe `/agent-sandbox/lib/agent_sandbox/registry.py`.
 
 ## Dónde está
 
-Bajo `${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/` (`snapshot.state_dir()`, la misma carpeta que las fotos de
-[`changes.patch`](foto.md)):
+Bajo `${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/` (`registry_dir()`):
 
 | Fichero | Qué es |
 |---|---|
@@ -80,12 +79,13 @@ llaman fuera.
 `with registry.claim(ctx) as claim:` la quita también si algo falla entre el paso 2 y `execute()`. `release()` es
 idempotente y no lanza (un fallo se avisa y, si la entrada queda, la limpiará como huérfana quien venga después).
 
-**SIGTERM.** Mientras `execute()` no ha instalado sus manejadores, `sigterm_as_interrupt()` hace que un SIGTERM
-lance `KeyboardInterrupt`, como un Ctrl+C, en vez de matar el proceso de golpe: así se ejecutan los `with` y
-`finally` (el cerrojo, la entrada) durante `create_run` y el constructor de `Execution`. Un SIGTERM que llega dentro
-de `claim()` o justo antes de entrar en `sigterm_as_interrupt` no está cubierto y mata el proceso: el sistema suelta el
-cerrojo y, si la entrada ya se había escrito, queda como huérfana. Un Ctrl+C dentro de `claim()` sí es un
-`KeyboardInterrupt` y no deja entrada (si corta justo al escribirla, la quita).
+**SIGTERM y SIGHUP.** Mientras `execute()` no ha instalado sus manejadores, `stop_signals_as_interrupt()` hace que un
+SIGTERM o un SIGHUP (se cierra la ventana) lance `KeyboardInterrupt`, como un Ctrl+C, en vez de matar el proceso de golpe:
+así se ejecutan los `with` y `finally` (el cerrojo, la entrada) durante `create_run` y el constructor de `Execution`. Un
+SIGHUP que llega después de otra señal no se tiene en cuenta y, si ya se ignoraba (`nohup`), se sigue ignorando. Una señal
+de estas que llega dentro de `claim()` o justo antes de entrar en `stop_signals_as_interrupt` no está cubierta y mata el
+proceso: el sistema suelta el cerrojo y, si la entrada ya se había escrito, queda como huérfana. Un Ctrl+C dentro de
+`claim()` sí es un `KeyboardInterrupt` y no deja entrada (si corta justo al escribirla, la quita).
 
 ## `busy`
 
@@ -127,23 +127,20 @@ y se sigue. Por defecto el estado es `infra_error`; `stop` lo llama con `stopped
 1. **La VM.** `Vm.adopt(nombre).destroy()` (`policy_clear` y `rm --force`; una VM que ya no existe no es un fallo).
    El nombre sale de la entrada o, si no lo tenía, de `status.json`. Un nombre que no empieza por `agent-sandbox-` no
    se borra (se avisa): un `status.json` estropeado no puede hacer borrar el sandbox de otra cosa.
-2. **Las fotos.** Si su pid ya no vive (o es un zombi), borra con `snapshot.remove_snapshots_of_pid` las carpetas que
-   dejó en `snapshots/` ([foto](foto.md)). Solo si el pid ya no vive: con el pid reutilizado por otro proceso vivo no
-   se sabe de quién son y se dejan.
-3. **`result.json`.** Si `--output` existe y no lo tiene, escribe uno con `infra_error` (5) y este `error` por
+2. **`result.json`.** Si `--output` existe y no lo tiene, escribe uno con `infra_error` (5) y este `error` por
    defecto, con lo que se sepa de `status.json` y `request.json` (con los campos de [`exec`](../contrato.md#la-carpeta-de-resultados-de-exec)
    si `request.json` dice `kind: "exec"` o la entrada es de `exec`):
 
-   > La ejecución quedó huérfana: el vigilante (pid N) murió sin acabarla (se cierra la terminal, se reinicia la máquina...). Último estado conocido: X.
+   > La ejecución quedó huérfana: el vigilante (pid N) murió sin acabarla (se cerró la terminal, se reinició la máquina...). Último estado conocido: X.
 
    (con «(pregunta 001 sin contestar)» si esperaba una respuesta, y la orden `sbx rm --force` a mano si la VM no se
    pudo borrar). Qué campos van a `null`, en [contrato](../contrato.md#resultjson-de-una-ejecución-huérfana). **No pisa
    un `result.json` que ya exista**: el vigilante murió justo al acabar y vale su estado.
-4. **`status.json`.** Lo deja con el estado final y `pending_question: null` (lo crea con lo de la entrada si no
+3. **`status.json`.** Lo deja con el estado final y `pending_question: null` (lo crea con lo de la entrada si no
    estaba; no lo toca si ya está así).
 
 Si `--output` no existe (la ejecución murió antes de crearlo), no se crea: solo se borra la VM. No se recoge
-`native/` ni se escribe en `questions/`: la VM ya no se puede recoger. Es idempotente: repetirla no cambia lo escrito.
+el gasto ni se escribe en `questions/`. Es idempotente: repetirla no cambia lo escrito.
 
 Devuelve un `Cleanup` (`state`, `result_written`, `output_found`, `vm_deleted`, `keep_entry`, `warnings`).
 

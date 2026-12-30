@@ -30,7 +30,7 @@ que ha hecho un agente. Está en `/agent-sandbox/lib/agent_sandbox/exec_cmd.py`;
 | `status.json` | El mismo, así que `status`, `stop` y `list` valen igual ([gestion](gestion.md)) |
 | Las señales | La clase `execution.SignalGuard`: manejadores, ventanas interrumpibles y borrado garantizado de la VM |
 
-No hay foto, conversación, `transcript.jsonl` ni `changes.patch`: lo que la orden cambie en el proyecto se queda.
+No hay gasto ni preguntas. Lo que la orden cambie en el proyecto se queda.
 
 ## Cómo se lanza la orden
 
@@ -52,12 +52,15 @@ env -u GH_TOKEN sh -c 'exec "$@" 2>&1' sh [timeout <s>] ORDEN [ARG...]
 
 ## Las señales
 
-| Fase | Qué hace SIGINT o SIGTERM |
+| Fase | Qué hace SIGINT, SIGTERM o SIGHUP (se cierra la ventana) |
 |---|---|
 | Creando la VM | Corta la creación (o queda pendiente hasta salir de ella): la orden no se lanza y acaba en `stopped` |
 | Con la orden en marcha | La primera mata el `sbx exec` y borra la VM (`stopped`, 4); la segunda la borra sin quitar antes sus reglas |
 | Borrando la VM | Corta el borrado normal y hace el rápido; no cambia el estado de la orden |
 | Acabando | Solo avisa |
+
+SIGHUP es como en `run` ([cerrar la ventana](execution.md#ctrlc-y-las-señales)): nunca cuenta como la segunda señal, con
+`nohup` se ignora y los avisos no fallan aunque la terminal ya no esté.
 
 ## El estado
 

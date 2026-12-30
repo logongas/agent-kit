@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import pty
 import signal
 import subprocess
 import sys
@@ -270,6 +271,27 @@ class OtraTerminalTest(Base):
         self.proc.send_signal(signal.SIGINT)
         self.assertEqual(self.proc.wait(timeout=ESPERA_S), 4)
         self.comprobar(4, "stopped", None)
+
+    def test_cerrar_la_ventana_borra_la_vm_y_sale_con_4(self):
+        """A real pty is closed: from then on its writes fail. The signal, as the kernel sends it, may be repeated."""
+        maestro, esclavo = pty.openpty()
+        self.proc = subprocess.Popen(
+            [sys.executable, "-m", "agent_sandbox", *self.argv()], env=dict(os.environ, PYTHONPATH=_path.LIB),
+            stdin=esclavo, stdout=esclavo, stderr=esclavo,
+            preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL),  # the tests may run with nohup
+        )
+        os.close(esclavo)
+        fin = time.monotonic() + ESPERA_S
+        while time.monotonic() < fin and not (
+                os.path.exists(os.path.join(self.out, "exec.log")) and "empieza" in self.leer("exec.log")):
+            time.sleep(0.05)
+        os.close(maestro)
+        for _ in range(2):
+            self.proc.send_signal(signal.SIGHUP)
+            time.sleep(0.02)
+        self.assertEqual(self.proc.wait(timeout=ESPERA_S), 4)
+        self.assertEqual(self.comprobar(4, "stopped", None)["error"], "Parado (SIGHUP).")
+        self.assertEqual(self.fake.sandbox_names(), [])
 
     def test_huerfana_deja_un_result_de_exec(self):
         self.arrancar()

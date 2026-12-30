@@ -1,5 +1,5 @@
 ---
-description: Por qué agent-sandbox es una pieza independiente, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio, la foto de changes.patch en un repositorio aparte, las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, setup --check que comprueba sin cambiar nada, exec en su propio módulo, --skills con --no-user-config, --no-ask el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad y Claude sin tareas en segundo plano, run --terminal que abre el TUI del agente y deja los mismos resultados, y la VM sin los hooks de sbx son como son, y qué se descartó.
+description: Por qué agent-sandbox es una pieza independiente, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio (cerrar la ventana para la ejecución), las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, setup --check que comprueba sin cambiar nada, exec en su propio módulo, --skills con --no-user-config, --no-ask el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad y Claude sin tareas en segundo plano, run --terminal que abre el TUI del agente y deja los mismos resultados, la VM sin los hooks de sbx y que solo se guarden el gasto y lo que hace falta para funcionar son como son, y qué se descartó.
 ---
 
 # Decisiones de agent-sandbox
@@ -9,12 +9,13 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 ## ADR-01 · agent-sandbox es una pieza independiente
 
 **Contexto:** ejecutar un agente en una VM aislada sirve a una persona en su terminal y también a otro programa o a un
-skill, que necesita saber qué ha hecho el agente, qué ha preguntado y qué ha gastado.
+skill, que necesita saber cómo ha acabado el agente, qué ha preguntado y qué ha gastado.
 **Decisión:** vive en `/agent-sandbox/`, en Python 3.10+ sin dependencias, y quien lo use lo hace por su línea de
 órdenes y su carpeta de resultados, que es el contrato ([contrato](contrato.md)).
 **Alternativas descartadas:** dejarlo solo para la terminal y sin resultados, al desaparecer el programa que lo usaba
 (la Software Factory), porque harán falta para aplicar planes en un sandbox.
-**Consecuencias:** la carpeta tiene que seguir siendo estable, por eso sus JSON llevan `schema_version`.
+**Consecuencias:** la carpeta tiene que seguir siendo estable, por eso sus JSON llevan `schema_version`. Lleva solo lo
+que hace falta ([ADR-27](#adr-27--solo-se-guarda-el-gasto-y-lo-que-hace-falta-para-funcionar)).
 
 ## ADR-02 · El git del agente es de solo lectura salvo que se pida otra cosa
 
@@ -98,34 +99,18 @@ antes del primer `run` y de vez en cuando para actualizar.
 para leer el resultado por la salida estándar.
 **Decisión:** `run` siempre va en primer plano: quien lanza (una persona o un programa) sigue el
 progreso y contestará las preguntas desde esa misma terminal. No hay `-d`, `status -f` ni `--json`; quien
-quiera el resultado lee `<output>/result.json`.
+quiera el resultado lee `<output>/result.json`. Cerrar la ventana (SIGHUP) equivale al primer Ctrl+C: para al agente,
+borra la VM y deja `result.json` con `stopped` y el gasto que se sepa
+([las señales de `Execution`](implementacion/execution.md#ctrlc-y-las-señales)).
 **Alternativas descartadas:** `-d` con un vigilante aparte (`systemd-run` u otro): sin `-d` no hace falta y
 añade una pieza; `--json` por stdout (mezclaría el resultado con el progreso y con las preguntas, y el
-fichero ya es el contrato).
-**Consecuencias:** si se cierra la terminal o se reinicia la máquina, la ejecución queda a medias (huérfana): no se
-trata SIGHUP, y la limpia quien mire el registro después ([ADR-09](#adr-09--el-registro-de-ejecuciones-es-un-fichero-por-ejecución-y-la-huérfana-se-detecta-por-su-vigilante)).
-Solo se tratan SIGINT y SIGTERM ([las señales de `Execution`](implementacion/execution.md#ctrlc-y-las-señales)).
-
-## ADR-07 · La foto de changes.patch en un repositorio aparte
-
-**Contexto:** `changes.patch` tiene que decir qué cambió el agente, y el proyecto puede traer ya cambios sin
-commitear que no son suyos. Hay que comparar el proyecto al empezar con el proyecto al acabar, y también cuando la
-carpeta no es git. La foto no puede ensuciar el `.git` del proyecto: quien lanza decide qué entra en él
-([ADR-02](#adr-02--el-git-del-agente-es-de-solo-lectura-salvo-que-se-pida-otra-cosa)).
-**Decisión:** antes de crear la VM se saca una foto del proyecto en un `git init --bare` propio de la ejecución,
-fuera del proyecto (en `${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/snapshots/`), con `objects/info/alternates`
-hacia los objetos del proyecto si es git y con un índice propio; al acabar se hace otra igual y el patch es la
-diferencia entre las dos. Los objetos nuevos se escriben siempre en el repositorio aparte, que se borra al acabar.
-Vale también sin git: la misma foto sin `alternates`.
-**Alternativas descartadas:** partir de `HEAD` (no incluye los cambios sin commitear que había al empezar: el patch
-los mezclaría con los del agente); escribir los objetos en el `.git` del proyecto (lo ensucia con objetos que nadie
-pidió); un patch solo con git (no valdría en una carpeta sin
-git).
-**Consecuencias:** la foto no lee la configuración local del proyecto (`.git/config`) ni incluye un fichero ya
-commiteado que coincida con `.gitignore`: los límites están en [la foto](implementacion/foto.md#límites-conocidos). Una
-ejecución que muera sin borrar su foto deja una carpeta en `snapshots/`, con la fecha y el pid en el nombre, que
-borra la limpieza de una ejecución huérfana si ese pid ya no vive. Si la foto falla, la ejecución sigue sin patch en
-vez de tumbarse.
+fichero ya es el contrato); que al cerrar la ventana la ejecución siga sola (nadie vería las preguntas ni el progreso;
+quien lo quiera la lanza con `nohup`, que se respeta).
+**Consecuencias:** desde que llega SIGHUP la terminal puede no existir, así que lo que se escribe para la persona no puede
+cortar la limpieza (`console.say`). Al cerrar una ventana puede llegar más de un SIGHUP, y por eso nunca cuenta como la
+segunda señal, la que se salta la recogida. Si se apaga la máquina o se mata al vigilante con SIGKILL, la ejecución queda
+a medias (huérfana) y la limpia quien mire el registro después
+([ADR-09](#adr-09--el-registro-de-ejecuciones-es-un-fichero-por-ejecución-y-la-huérfana-se-detecta-por-su-vigilante)).
 
 ## ADR-08 · Las preguntas son ficheros y gana la primera respuesta
 
@@ -157,7 +142,7 @@ y por eso las respuestas son lo único del contrato que no se escribe con un `os
 **Contexto:** `status`, `stop` y `list` se lanzan desde otra terminal y la carpeta de resultados puede estar en
 cualquier sitio, así que hace falta un lugar de la máquina donde estén apuntadas las ejecuciones en marcha. Además,
 dos `run` a la vez en el mismo proyecto tienen que decidir quién gana, y el vigilante de una ejecución puede morir sin
-limpiar nada (se cierra la terminal, se reinicia la máquina, un SIGKILL), dejando una VM viva y una carpeta de
+limpiar nada (se apaga la máquina, un SIGKILL), dejando una VM viva y una carpeta de
 resultados sin `result.json`.
 **Decisión:** un registro en `${XDG_STATE_HOME:-~/.local/state}/agent-sandbox/`: un fichero por ejecución,
 `runs/<sha1 de la carpeta de resultados>.json` (con su proyecto, su agente, el nombre de su VM y el `pid` y el
@@ -165,7 +150,7 @@ resultados sin `result.json`.
 apuntar, quitar y limpiar ([el registro](implementacion/registro.md)). Una ejecución es huérfana si su vigilante, el
 proceso con ese `pid` **y** ese `pid_start`, ya no vive (un zombi cuenta como muerto), y la limpia quien mire el
 registro después (`run`, `list`, `status`, `stop`): borra su VM, deja `result.json` con `infra_error` y el
-`status.json` final, borra las fotos de su pid y quita la entrada. Dos detalles que no se deducen del código:
+`status.json` final y quita la entrada. Dos detalles que no se deducen del código:
 - `sandbox` vale `null` hasta que `Execution` genera el nombre de la VM, porque la entrada se apunta antes de crear
   `--output` y de construir la `Execution`; el nombre se escribe antes de `sbx create`, así que una VM que existe
   siempre está en el registro y una huérfana sabe qué borrar.
@@ -186,8 +171,8 @@ pero sí mientras se borran las VM de las huérfanas, así que un sbx lento retr
 
 ## ADR-10 · `busy` es por carpeta de proyecto, no por repositorio
 
-**Contexto:** el proyecto se monta en la VM en vivo. Dos ejecuciones sobre el mismo árbol de ficheros se pisarían, y el
-`changes.patch` de cada una recogería también lo que cambió la otra. Pero un mismo repositorio puede tener varios
+**Contexto:** el proyecto se monta en la VM en vivo. Dos ejecuciones sobre el mismo árbol de ficheros se pisarían, y
+no se sabría qué cambió cada una. Pero un mismo repositorio puede tener varios
 worktrees, cada uno su carpeta, y trabajar en varios a la vez es para lo que están.
 **Decisión:** un `run` o un `exec` es `busy` (código 6, sin tocar `--output`) si otra ejecución tiene el mismo proyecto, uno que lo
 contiene o uno dentro de él, o la misma carpeta de resultados. Las rutas son las reales (`realpath`) y se comparan por
@@ -203,7 +188,7 @@ pero con `--git rw` las dos ejecuciones escriben en él y `busy` no lo impide.
 ## ADR-11 · `stop` manda un segundo SIGTERM y, si el vigilante no responde, cierra la ejecución sin matarlo
 
 **Contexto:** `stop` tiene que dejar la ejecución parada y no puede dejar un proyecto en `busy` para siempre si el
-vigilante está colgado. Pero matar a la fuerza al vigilante deja la recogida de la conversación sin hacer y lo que
+vigilante está colgado. Pero matar a la fuerza al vigilante deja la recogida del gasto sin hacer y lo que
 estuviera haciendo a medias.
 **Decisión:** `stop` manda SIGTERM **solo al pid** del vigilante (el de la entrada del registro, comprobado con su
 `pid_start` justo antes; sin `killpg`) y espera hasta 2 minutos a que aparezca `result.json` y 5 s más a que deje su
@@ -223,8 +208,8 @@ entonces) puede pisar el de `stop`. Con la entrada quitada, el proyecto queda li
 ## ADR-12 · OpenCode se lanza con `opencode serve` y se le habla por su API HTTP
 
 **Contexto:** OpenCode tiene una herramienta `question`, pero `opencode run` la cancela sola, también con `--server`
-(«This non-interactive run cannot ask the user questions…»): el agente decide sin preguntar. Hace falta poder preguntar, y la
-conversación y las métricas hay que recogerlas antes de borrar la VM.
+(«This non-interactive run cannot ask the user questions…»): el agente decide sin preguntar. Hace falta poder preguntar, y
+el gasto y la respuesta final hay que sacarlos de la conversación antes de borrar la VM.
 **Decisión:** dentro de la VM, `opencode serve --hostname 127.0.0.1 --port 4096` **en primer plano en un `sbx exec` largo**,
 con `OPENCODE_CONFIG_CONTENT` (permisos en `allow`) y una contraseña generada por agent-sandbox en cada ejecución. El host le
 habla por su API con un `sbx exec <n> curl --noproxy '*'` por petición (sin publicar puertos), lee los eventos con un `curl
@@ -253,7 +238,7 @@ se pensó en cancelar el form para lo mismo.
 **Decisión:** a todo form se le da una respuesta. Con `wait_expired` o una pregunta que no se puede atender, la respuesta es el
 texto de «decide tú» como respuesta libre de cada campo (en los multiselect, un array con él). **El form no se cancela** salvo
 como último recurso: si una respuesta falla se reintenta 3 veces, después se prueba con el «decide tú» y, si tampoco, se marca
-`questions_supported: false`, se anota un `question_not_supported` y solo entonces se cancela. Si la API de forms no existe
+`questions_supported: false` y solo entonces se cancela. Si la API de forms no existe
 (404, 405 o 501 en una prueba previa), `questions_supported` es `false` y decide el agente
 ([las preguntas de OpenCode](implementacion/opencode-preguntas.md)).
 **Alternativas descartadas:** cancelar el form para `wait_expired` (medido: cancelarlo **termina el turno entero** del agente,
@@ -334,7 +319,7 @@ común). Encima se vuelve a montar `:ro` lo que el git del host ejecuta o lee co
 ([la VM](implementacion/vm.md#con---git-rw)). La VM recibe la identidad de git de la persona, porque no trae ninguna y
 `git commit` fallaría. `--project` tiene que ser la raíz del repositorio o del worktree. `result.json` da
 `git_commit_end` y `commits`. La VM sigue sin credenciales, así que el agente no puede hacer push.
-**Alternativas descartadas:** que quien lanza aplique `changes.patch` y haga los commits (obliga a cambiar el modelo
+**Alternativas descartadas:** que quien lanza haga los commits (obliga a cambiar el modelo
 de quien quiere agentes que commiteen); montar el `.git` entero con escritura (un hook del agente se ejecutaría en el
 host); inventar una identidad si la persona no la tiene (se avisa y no se configura); admitir una subcarpeta del
 repositorio (la VM no vería ningún `.git` y no se diría).
@@ -348,15 +333,15 @@ firmas (para no ejecutar un `gpg.program` configurado) y las referencias `replac
 ## ADR-18 · `exec` ejecuta una orden en una VM limpia, en un módulo aparte de `run`
 
 **Contexto:** hace falta ejecutar una orden que no es un agente (la verificación de un proyecto) con el mismo
-aislamiento que un agente. `Execution` está atada al agente: foto, conversación, transcript y `changes.patch`.
+aislamiento que un agente. `Execution` está atada al agente: su vigilante, sus preguntas y su gasto.
 **Decisión:** `exec` reutiliza la creación y el borrado de la VM, el registro y `busy`, `status.json` y las señales
-(la base `SignalGuard`, que comparte con `Execution`), pero tiene su propio módulo, `exec_cmd.py`, sin foto ni
-transcript ni nada de la persona. La salida va a `exec.log` y `result.json` usa los mismos estados y códigos que
+(la base `SignalGuard`, que comparte con `Execution`), pero tiene su propio módulo, `exec_cmd.py`, sin gasto
+ni nada de la persona. La salida va a `exec.log` y `result.json` usa los mismos estados y códigos que
 `run` ([`exec`](implementacion/exec.md)).
 **Alternativas descartadas:** generalizar `Execution` con un tipo (llenaba de ramas un flujo que ya distingue Claude
 de OpenCode); que un agente lance la orden (gasta tokens y no es determinista).
 **Consecuencias:** `status`, `stop` y `list` valen igual para `exec`. Lo que la orden cambia en el proyecto se queda,
-sin `changes.patch`, y con `--git rw` no se listan los commits.
+y con `--git rw` no se listan los commits.
 
 ## ADR-19 · `--skills` y `--no-user-config` dan una VM sin nada de la persona
 
@@ -385,7 +370,7 @@ se puede hacer. No se admite junto a `--answerer` ni a `--wait`.
 dejó la salida estructurada vacía, [comportamiento](comportamiento.md#cortar-askuserquestion-en-modo-sdk));
 `--wait 1` (cuenta cada pregunta y suma tiempo de espera).
 **Consecuencias:** con Claude las preguntas rechazadas salen en `permission_denials` y `questions_supported` sigue
-en `true`. Con OpenCode `questions_supported` queda en `false` y el transcript lleva `question_not_supported`.
+en `true`. Con OpenCode `questions_supported` queda en `false`.
 
 ## ADR-21 · El solo lectura dentro de una carpeta con escritura es una barrera contra accidentes, no de seguridad
 
@@ -402,7 +387,7 @@ puede proteger; con y sin él, los ficheros `.git` de los submódulos en el árb
 cambiado y restaurarlos; que la VM trabaje en un clon desechable y los commits se traigan con `git fetch` (cambia
 cómo trabaja la VM con git).
 **Consecuencias:** un hook o una configuración que escriba el agente se ejecuta después en el host y no sale en
-`changes.patch`. Quien no se fíe del agente (porque va a leer contenido de terceros, por ejemplo) lo lanza sobre un
+un `git diff`. Quien no se fíe del agente (porque va a leer contenido de terceros, por ejemplo) lo lanza sobre un
 clon que pueda tirar, no se fía después de su `.git` y no usa `--git rw` sobre su repositorio. Lo que de verdad tiene
 que ser de solo lectura se pone fuera del proyecto.
 
@@ -447,10 +432,10 @@ Con `--terminal` no se aplica ([ADR-25](#adr-25--run---terminal-abre-el-tui-del-
 
 ## ADR-25 · `run --terminal` abre el TUI del agente y deja los mismos resultados
 
-**Contexto:** una persona quiere trabajar ella misma con Claude u OpenCode dentro de la VM, y saber después qué se ha
-hecho y qué se ha gastado.
+**Contexto:** una persona quiere trabajar ella misma con Claude u OpenCode dentro de la VM, y saber después qué
+se ha gastado.
 **Decisión:** el TUI sustituye al vigilante del modo en que el agente trabaja solo; la VM, la recogida y la carpeta de
-resultados son las mismas, y las métricas salen de la conversación guardada por el agente. Si se abren varias
+resultados son las mismas, y las métricas salen de la conversación que guarda el agente en la VM, que se lee y se borra. Si se abren varias
 conversaciones, cuentan todas ([`run --terminal` por dentro](implementacion/terminal.md); el de OpenCode usa el
 servidor de [ADR-12](#adr-12--opencode-se-lanza-con-opencode-serve-y-se-le-habla-por-su-api-http)).
 **Alternativas descartadas:** contar solo la última conversación (el gasto saldría incompleto); calcular el coste con
@@ -474,3 +459,21 @@ tras cada mensaje.
 autenticación sale solo a veces y no impide trabajar).
 **Consecuencias:** si una versión de sbx cambia esos hooks o el binario aparece en la imagen base, hay que revisar
 esta decisión.
+
+## ADR-27 · Solo se guarda el gasto y lo que hace falta para funcionar
+
+**Contexto:** la carpeta de resultados la lee quien lanza. De una ejecución necesita saber cómo ha acabado, qué ha
+preguntado el agente, su respuesta final y qué ha gastado. Lo que cambia en el proyecto ya está en el proyecto, montado en
+vivo.
+**Decisión:** en `--output` solo quedan lo pedido, el estado, el progreso, las preguntas y `result.json`. No se guardan la
+conversación, la salida en bruto del agente ni lo que ha cambiado. El gasto sale del evento `result` de Claude y, con
+OpenCode o `--terminal`, que no lo tienen, de la conversación: se trae de la VM a una carpeta temporal, se lee y se borra
+siempre ([`Execution`](implementacion/execution.md#la-recogida)). Los mensajes de error citan las últimas líneas de la
+salida de errores.
+**Alternativas descartadas:** guardar la conversación normalizada y los ficheros del agente tal cual (no los usaba nadie,
+pueden llevar datos personales y obligan a seguir el formato de cada versión de Claude y de OpenCode); un parche con los
+cambios (hacía falta una foto del proyecto al empezar y otra al acabar; con git basta `git diff`); calcular el gasto con
+Claude también desde la conversación (ya viene en `result`).
+**Consecuencias:** si algo falla no se puede ver qué hizo el agente más allá de `progress.log` y `error`; se acepta. Los
+cambios se revisan con `git diff`, que mezcla los del agente con los que hubiera sin commitear: quien los quiera separados
+commitea antes de lanzar. En una carpeta sin git no hay forma de verlos.

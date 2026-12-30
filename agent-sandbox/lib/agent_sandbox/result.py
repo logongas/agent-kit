@@ -28,11 +28,15 @@ Claude. Sin sesión acabada, igual que Claude sin `result`: por el código del s
 Con `run --terminal` y OpenCode, las métricas salen de todas las sesiones (`opencode_terminal_numbers`) y llegan a
 `build_result` como las de Claude (`terminal_metrics` y `terminal_final_message`).
 
-Con OpenCode sin `--terminal`, `build_result` saca de la conversación recogida (`opencode_native.Conversation`, de `native/`) lo que Claude
+Con OpenCode sin `--terminal`, `build_result` saca de la conversación recogida (`opencode_native.Conversation`) lo que Claude
 da en su `result`: `final_message`, `turns` (los mensajes del asistente, subagentes incluidos), `duration_api_ms` y los
 `models` (`opencode_metrics`); `tokens` y `cost_usd` suman la sesión principal y las hijas (`GET /api/session/<id>` no
 incluye a los subagentes, pero sí el título que se genera al final). Sin conversación (no se pudo recoger), los de la sesión
 principal tal como los dio la API.
+
+Con `--then-prompt` hay hasta dos prompts (`PromptRun`), cada uno con su `RunOutcome`: `prompts` lleva los datos de cada
+uno, los campos del gasto de arriba los suman (`null` si no se sabe el de alguno: una parte no es el total) y los demás
+son los del último.
 
 `exec` (una orden sin agente, `exec_cmd.py`) usa los mismos estados y códigos, con su propio `classify_exec`,
 `build_exec_result` (sin campos de agente) y `format_exec_summary`.
@@ -43,6 +47,8 @@ Lo que no se sabe va a `null`: el contrato no omite campos. Sin `usage` o `model
 
 import os
 import socket
+from dataclasses import dataclass
+from typing import Optional
 
 from . import VERSION, claude, opencode, opencode_native, output as out, runner, status as status_mod
 
@@ -108,6 +114,9 @@ def classify(outcome, *, exception=None, interrupted=False, timeout_s=None, host
         if resultado.get("api_error_status") is not None:
             partes.append("api_error_status %s" % resultado["api_error_status"])
         texto = resultado.get("result")
+        errores = resultado.get("errors")
+        if not texto and isinstance(errores, list):  # sin `result` (`error_during_execution`), el motivo va en `errors`
+            texto = "; ".join(e for e in errores if isinstance(e, str))
         if isinstance(texto, str) and texto.strip():
             return status_mod.FAILED, "%s: %s" % (", ".join(partes), _short(texto))
         return status_mod.FAILED, ", ".join(partes) + "."
@@ -188,17 +197,15 @@ def _tokens(input_, output, cache_read, cache_write, reasoning):
 
 
 def claude_result_fields(result):
-    """`(permission_denials, agent_duration_ms, result_subtype, is_error, agent_subagents)` del `result` de Claude
-    (`None` donde no se sabe): las denegaciones se cuentan y los subagentes son `subagent_stats.spawned`."""
+    """`(permission_denials, agent_duration_ms, result_subtype, is_error)` del `result` de Claude (`None` donde no se
+    sabe): las denegaciones se cuentan."""
     denegaciones = result.get("permission_denials")
     subtipo, es_error = result.get("subtype"), result.get("is_error")
-    stats = result.get("subagent_stats")
     return (
         len(denegaciones) if isinstance(denegaciones, list) else None,
         _int(result.get("duration_ms")),
         subtipo if isinstance(subtipo, str) else None,
         es_error if isinstance(es_error, bool) else None,
-        _int(stats.get("spawned")) if isinstance(stats, dict) else None,
     )
 
 
@@ -322,46 +329,98 @@ def opencode_conversation_numbers(conv):
     return opencode_native.final_message(conv.main), turnos, duracion
 
 
+# --- los prompts de una ejecución ------------------------------------------------------------------
+
+
+@dataclass
+class PromptRun:
+    """Un prompt que se ha lanzado: cómo acabó (`outcome`, o `None` si lo cortó una excepción), lo que tardó y su estado."""
+
+    outcome: Optional[runner.RunOutcome]
+    duration_ms: int
+    status: Optional[str] = None
+
+
+def _total(values):
+    """La suma de `values`, o `None` si alguno no se sabe (una parte no es el total)."""
+    values = list(values)
+    return None if any(v is None for v in values) else sum(values)
+
+
+def _total_tokens(items):
+    if any(t is None for t in items):
+        return None
+    return {k: _total(t[k] for t in items) for k in items[0]}
+
+
+def _total_models(items):
+    if any(m is None for m in items):
+        return None
+    usos = {}
+    for modelos in items:
+        for nombre, uso in modelos.items():
+            usos.setdefault(nombre, []).append(uso)
+    return {
+        nombre: {"tokens": _total_tokens([u["tokens"] for u in lista]), "cost_usd": _total(u["cost_usd"] for u in lista)}
+        for nombre, lista in usos.items()
+    }
+
+
+def _prompt_numbers(outcome, conversation, terminal_metrics, terminal_final_message):
+    """La respuesta final y el gasto de un prompt (los argumentos, los de `build_result`)."""
+    resultado = (outcome.result if outcome is not None else None) or {}
+    texto = resultado.get("result")
+    modelos = models_from_usage(resultado.get("modelUsage"))
+    tokens, coste = tokens_from_usage(resultado.get("usage")), _number(resultado.get("total_cost_usd"))
+    turnos, duracion = _int(resultado.get("num_turns")), _int(resultado.get("duration_api_ms"))
+    if terminal_metrics is not None:  # `--terminal`: sin evento `result`, lo de la conversación recogida
+        tokens, coste, modelos = terminal_metrics.tokens, terminal_metrics.cost_usd, terminal_metrics.models
+        turnos, duracion = terminal_metrics.turns, terminal_metrics.duration_api_ms
+        texto = terminal_final_message
+    if outcome is not None and outcome.opencode is not None:
+        tokens, coste, modelos = opencode_metrics(outcome.opencode.get("session"), conversation)
+        texto, turnos, duracion = opencode_conversation_numbers(conversation)
+    return {
+        "final_message": texto if isinstance(texto, str) else None, "models": modelos, "tokens": tokens,
+        "cost_usd": coste, "turns": turnos, "duration_api_ms": duracion,
+    }
+
+
 # --- result.json ---------------------------------------------------------------------------------
 
 
 def build_result(
     ctx, *, estado, error, outcome=None, started_at, finished_at, duration_ms,
-    agent_version=None, sbx_version=None, host=None, subagents=None, tool_calls=None, git_branch=None,
-    git_commit=None, files_changed=None, session_id=None, questions=0, waiting_ms=0, questions_supported=True,
+    agent_version=None, sbx_version=None, host=None, git_branch=None, git_commit=None,
+    session_id=None, questions=0, waiting_ms=0, questions_supported=True,
     conversation=None, git_commit_end=None, commits=None, terminal_metrics=None, terminal_final_message=None,
+    prompts=None,
 ):
     """El `result.json` como dict, con los campos en el orden del contrato (`schema_version` primero lo
-    pone `output.dump_json`). Lo que no se sabe va a `null`. Los campos de la conversación y de la foto
-    (`subagents` y `tool_calls`, del transcript; `git_branch`, `git_commit` y `files_changed`, de la foto) los
-    da quien llama y valen `null` si no se dan. `session_id` es el del agente (`outcome`) o, si no llegó,
+    pone `output.dump_json`). Lo que no se sabe va a `null`. `git_branch` y `git_commit` (los del
+    principio) los da quien llama y valen `null` si no se dan. `session_id` es el del agente (`outcome`) o, si no llegó,
     el que se da (el de la conversación recogida). `questions` (las preguntas que hizo el agente) y `waiting_ms`
     (el tiempo con alguna sin contestar) los da `asking.Asker`, y `questions_supported` (si el agente podía preguntar; solo
     OpenCode puede decir que no). `git_commit_end` y `commits` (el `HEAD` al acabar y los commits desde `git_commit`) solo se
     dan con `--git rw`. `structured_output` es el del `result` de Claude tal cual (sin validarlo contra el esquema de
     `--json-schema`: eso lo hace quien llama) y vale `null` si no lo trae, aunque la ejecución acabe bien, y con OpenCode.
-    `permission_denials`, `agent_duration_ms`, `result_subtype`, `is_error` y `agent_subagents` salen también del `result`
+    `permission_denials`, `agent_duration_ms`, `result_subtype` e `is_error` salen también del `result`
     de Claude (ver `claude_result_fields`): son lo que dice el propio Claude, distinto de `duration_ms` (toda la
-    ejecución) y de `subagents` (del transcript). Sin `result` y con OpenCode valen `null`. `terminal` es `ctx.terminal`
+    ejecución). Sin `result` y con OpenCode valen `null`. `terminal` es `ctx.terminal`
     (`run --terminal`), como en `request.json`: en ese modo no hay evento `result` (tampoco `outcome.opencode`), así que `tokens`, `cost_usd`, `models`,
     `turns`, `duration_api_ms` y `final_message` los da quien llama en `terminal_metrics` (`claude_metrics.Metrics`) y
     `terminal_final_message`, y lo demás que sale de él es `null`.
     `conversation` (solo OpenCode): la `opencode_native.Conversation` recogida, de donde salen
-    `final_message`, `turns`, `duration_api_ms`, `models` y la suma de `tokens` y `cost_usd` (ver el docstring del módulo)."""
-    resultado = outcome.result if outcome is not None else None
-    resultado = resultado or {}
-    texto = resultado.get("result")
-    modelos = models_from_usage(resultado.get("modelUsage"))
-    tokens, coste = tokens_from_usage(resultado.get("usage")), _number(resultado.get("total_cost_usd"))
-    texto_final, turnos, duracion = texto, _int(resultado.get("num_turns")), _int(resultado.get("duration_api_ms"))
-    denegaciones, duracion_agente, subtipo, es_error, subagentes_agente = claude_result_fields(resultado)
-    if terminal_metrics is not None:  # `--terminal`: sin evento `result`, lo de la conversación recogida
-        tokens, coste, modelos = terminal_metrics.tokens, terminal_metrics.cost_usd, terminal_metrics.models
-        turnos, duracion = terminal_metrics.turns, terminal_metrics.duration_api_ms
-        texto_final = terminal_final_message
-    if outcome is not None and outcome.opencode is not None:
-        tokens, coste, modelos = opencode_metrics(outcome.opencode.get("session"), conversation)
-        texto_final, turnos, duracion = opencode_conversation_numbers(conversation)
+    `final_message`, `turns`, `duration_api_ms`, `models` y la suma de `tokens` y `cost_usd` (ver el docstring del módulo).
+    `prompts`: los `PromptRun` que se han lanzado, en orden (`[]` si ninguno), de los que `outcome` es el último; `None` si no
+    se sabe (una ejecución huérfana)."""
+    resultado = (outcome.result if outcome is not None else None) or {}
+    gastos = [
+        _prompt_numbers(o, conversation, terminal_metrics, terminal_final_message)
+        for o in ([p.outcome for p in prompts] if prompts else [outcome])
+    ]
+    modelos = _total_models([g["models"] for g in gastos])
+    denegaciones, duracion_agente, subtipo, es_error = claude_result_fields(resultado)
     return {
         "status": estado,
         "exit_code": status_mod.EXIT_CODES[estado],
@@ -370,26 +429,28 @@ def build_result(
         "started_at": started_at,
         "finished_at": finished_at,
         "duration_ms": duration_ms,
-        "duration_api_ms": duracion,
+        "duration_api_ms": _total(g["duration_api_ms"] for g in gastos),
         "waiting_ms": waiting_ms,
         "agent": ctx.agent,
         "agent_version": agent_version,
         "model_requested": ctx.model,
         "terminal": ctx.terminal,
         "models_used": list(modelos) if modelos is not None else None,
-        "final_message": texto_final if isinstance(texto_final, str) else None,
+        "final_message": gastos[-1]["final_message"],
         "structured_output": resultado.get("structured_output"),
         "result_subtype": subtipo,
         "is_error": es_error,
         "agent_duration_ms": duracion_agente,
         "permission_denials": denegaciones,
-        "tokens": tokens,
-        "cost_usd": coste,
+        "tokens": _total_tokens([g["tokens"] for g in gastos]),
+        "cost_usd": _total(g["cost_usd"] for g in gastos),
         "models": modelos,
-        "turns": turnos,
-        "subagents": subagents,
-        "agent_subagents": subagentes_agente,
-        "tool_calls": tool_calls,
+        "turns": _total(g["turns"] for g in gastos),
+        "prompts": None if prompts is None else [
+            {"status": p.status, "duration_ms": p.duration_ms, "final_message": g["final_message"],
+             "models": g["models"], "tokens": g["tokens"], "cost_usd": g["cost_usd"]}
+            for p, g in zip(prompts, gastos)
+        ],
         "questions": questions,
         "questions_supported": questions_supported,
         "project": ctx.project,
@@ -397,7 +458,6 @@ def build_result(
         "git_commit": git_commit,
         "git_commit_end": git_commit_end,
         "commits": commits,
-        "files_changed": files_changed,
         "host": host or socket.gethostname(),
         "executor_version": VERSION,
         "sbx_version": sbx_version,

@@ -1,12 +1,12 @@
 ---
-description: Cómo funciona run --terminal - la orden que lanza el TerminalRunner (sbx exec -it con el TUI de Claude, sin timeout ni tareas en segundo plano), cómo hereda la terminal (sbx.exec_terminal y TerminalProcess), las señales (el Ctrl+C de la persona va a Claude por el pty, stop y SIGINT mandados a mano llaman a request_stop, terminate y kill solo al sbx exec y nunca killpg, restaurar termios), el RunOutcome que devuelve y cómo result.classify_terminal lo convierte en estado, cómo se cierra el claude que siga vivo antes de recoger, cómo claude_metrics.py saca las métricas de las conversaciones (cost-state o message.usage) por qué el prompt va tras un -- y el OpenCodeTerminalRunner (el TUI de OpenCode conectado al opencode serve de la VM, cómo se para y qué se hace al salir).
+description: Cómo funciona run --terminal - la orden que lanza el TerminalRunner (sbx exec -it con el TUI de Claude, sin timeout ni tareas en segundo plano), cómo hereda la terminal (sbx.exec_terminal y TerminalProcess), las señales (el Ctrl+C de la persona va a Claude por el pty; stop, cerrar la ventana y un SIGINT mandado a mano llaman a request_stop, terminate y kill solo al sbx exec y nunca killpg, restaurar termios), el RunOutcome que devuelve y cómo result.classify_terminal lo convierte en estado, cómo se cierra el claude que siga vivo antes de recoger, cómo claude_sessions.py y claude_metrics.py sacan las métricas y la respuesta final de las conversaciones (cost-state o message.usage), por qué el prompt va tras un -- y el OpenCodeTerminalRunner (el TUI de OpenCode conectado al opencode serve de la VM, cómo se para y qué se hace al salir).
 ---
 
 # `run --terminal`
 
 Con `--terminal` ([ADR-25](../ADR.md#adr-25--run---terminal-abre-el-tui-del-agente-y-deja-los-mismos-resultados)) la
-persona trabaja con el TUI de Claude Code o de OpenCode en su terminal, y la VM, la recogida, el transcript, `changes.patch`, el
-registro y el borrado son los de siempre. Cambia solo el vigilante: `execution.Execution._new_runner` elige
+persona trabaja con el TUI de Claude Code o de OpenCode en su terminal, y la VM, el registro y el borrado son los de
+siempre. Cambia solo el vigilante: `execution.Execution._new_runner` elige
 `terminal_runner.TerminalRunner` en lugar del `Runner` ([Claude en modo SDK](claude.md)) cuando `ctx.terminal`, y las
 señales de la fase `run` le llegan igual ([execution](execution.md#con---terminal)). Con OpenCode es
 `OpenCodeTerminalRunner` ([más abajo](#opencode)). Qué se mide de sbx y del TUI, en
@@ -25,10 +25,10 @@ Lo que sigue es el vigilante de Claude; el de OpenCode, [al final](#opencode).
 
 ## Cómo se lanza el `sbx exec`
 
-`terminal_runner.build_argv(model, prompt)` da la orden de dentro de la VM, con `vm.without_gh_token`:
+`terminal_runner.build_argv(model, prompt)` da la orden de dentro de la VM, con `vm.agent_argv`:
 
 ```
-env -u GH_TOKEN claude --dangerously-skip-permissions [--model M] [-- PROMPT]
+env -u GH_TOKEN AGENT_KIT_SITIO=sandbox claude --dangerously-skip-permissions [--model M] [-- PROMPT]
 ```
 
 Sin `-p` ni stream-json: es el TUI. **Sin** `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` (ADR-24 es del modo SDK, donde hay un solo
@@ -66,14 +66,14 @@ vigilar aparte de la parada.
 4. escribe la línea del final («Claude ha acabado (código N)» o «Claude parado (motivo)»);
 5. en el `finally`, `_kill()` (por si algo falló), restaura `termios` y cierra `progress.log`.
 
-No lee nada de la salida: sin eventos no hay más líneas de progreso, ni `init`, ni `native/claude-stream.jsonl`.
+No lee nada de la salida: sin eventos no hay más líneas de progreso ni `init`.
 
 ### Las señales
 
 `sbx exec -it` pone la terminal en modo raw: el Ctrl+C de la persona es un byte que va a Claude por el pty y **no genera
 SIGINT en el host**. Por eso el `TerminalRunner` **no ignora SIGINT**: no hace falta y, además, ignorarlo lo heredaría `sbx`
 y rompería el «SIGINT mandado a mano para». Los manejadores de `Execution` siguen puestos mientras se espera. Un SIGTERM
-(el de `stop`) o un SIGINT que llegue (mandado a mano, o el Ctrl+C de los instantes en que la terminal aún no está en raw)
+(el de `stop`), un SIGHUP (se cierra la ventana) o un SIGINT que llegue (mandado a mano, o el Ctrl+C de los instantes en que la terminal aún no está en raw)
 llaman a `request_stop`, que solo apunta el motivo y despierta al bucle (en un manejador no se puede esperar).
 
 Al verlo, `run()` para al `sbx exec` con `_kill()`: `terminate()` y, si a los 5 s sigue vivo, `kill()`, **solo a ese
@@ -83,30 +83,39 @@ y espera hasta 10 s, porque solo al cerrar escribe el coste. Un `sbx exec` muert
 deja la terminal en modo raw, así que `run()` restaura con `termios` los atributos que guardó al empezar (si stdin no es una
 terminal o no hay `termios`, no hace nada).
 
+**Al cerrar la ventana**, `sbx exec` comparte terminal y grupo con el vigilante y puede acabar antes de que a este le llegue
+el SIGHUP. Por eso, si `sbx exec` acaba y la terminal ya no está (`_tty_closed`: `POLLHUP` en su descriptor), también es una
+parada con motivo `SIGHUP`, y no el final del agente. Parando, un código negativo de `sbx exec` es que lo mató esa misma señal
+y se toma como `None`.
+
 ### El `RunOutcome` y el estado
 
 `run()` devuelve el `RunOutcome` de siempre con `result=None`, `init=None` y:
 
 - `stop=FINISHED` y `exit_code` el de `sbx exec` (el de `claude` dentro de la VM; 125 si sbx no pudo lanzarlo), o
-- `stop=STOPPED`, con `stop_detail` el motivo de `request_stop`, y `exit_code=None` si lo mató el runner (`killed=True`).
+- `stop=STOPPED`, con `stop_detail` el motivo de `request_stop`, y `exit_code=None` si lo mató el runner (`killed=True`) o la
+  misma señal que lo para todo.
 
 `Execution` lo clasifica con `result.classify(…, terminal=ctx.terminal)`: una excepción es `infra_error` y una parada es
 `stopped`, como siempre; si no, `classify_terminal(codigo)`: 0 es `completed`, 125 `infra_error` y cualquier otro código
 (también el 124, porque no hay `timeout`) `failed` con «Claude acabó con el código N.» en `error`. Los campos de
 `result.json` que salen del evento `result` quedan a `null`, menos las métricas y `final_message`, que salen de la
 conversación recogida (`claude_metrics.py`, [contrato](../contrato.md#run---terminal)); `agent_version` sale de
-`claude --version` (no hay `init`) y `session_id` de la última conversación recogida ([transcript](transcript.md#qué-sesión-se-lee)). `Execution.show_summary` no imprime
+`claude --version` (no hay `init`) y `session_id` de la última conversación ([las métricas](#las-métricas)). `Execution.show_summary` no imprime
 `final_message` en este modo, solo el resumen. El registro de ejecuciones guarda `terminal` en el `result.json`
 de una ejecución huérfana (`registry._write_orphan_result`, con `request.get("terminal") is True`).
 
 ## Las métricas
 
-El TUI no da evento `result`, así que todo sale de la conversación recogida, después de borrar la VM
-([execution](execution.md#con---terminal)):
+El TUI no da evento `result`, así que todo sale de la conversación, que se trae a una carpeta temporal antes de borrar la
+VM ([la recogida](execution.md#la-recogida)):
 
-1. `transcript.write_transcript(every_session=True)` lee todas las conversaciones y da `conversations` y
-   `final_message` ([transcript](transcript.md#qué-sesión-se-lee)).
-2. `claude_metrics.read_metrics(conversations)` vuelve a leer sus `.jsonl` y los de sus subagentes y devuelve un
+1. `claude_sessions.read_conversations(carpeta)` da las conversaciones (una `Conversation` por cada `.jsonl` de primer
+   nivel, con los de sus subagentes) con la última al final. De la última salen `session_id` y `final_message`, el último
+   texto del agente en su sesión principal (sin contar los `<synthetic>`). La última es la del `assistant` más reciente; no
+   vale el `mtime` ni cuál empezó más tarde, porque `/resume` sigue en el fichero reanudado. Una que no se puede abrir va al
+   principio, con `readable=False`, y se anota en `error`.
+2. `claude_metrics.read_metrics(conversaciones)` vuelve a leer sus `.jsonl` y los de sus subagentes y devuelve un
    `Metrics` (`tokens`, `cost_usd`, `models`, `turns`, `duration_api_ms` y `errors`). No lanza por una conversación rara.
 3. `result.build_result(terminal_metrics=…, terminal_final_message=…)` los pone en `result.json` en lugar de lo del
    `result`; `modelUsage` lo traduce `result.models_from_usage`, el mismo que con el modo SDK.

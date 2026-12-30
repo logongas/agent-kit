@@ -8,11 +8,11 @@ Igual que en las fases anteriores: repositorio de juguete en una carpeta tempora
 pide ejecutar `python3 -c 'import time; time.sleep(120)'` para que el `run` dure lo bastante. El `run` va en un
 proceso hijo (sin terminal) y las demás órdenes se lanzan desde la prueba con `agent-sandbox.sh`.
 
-**El registro es propio de cada prueba.** Los tests usan un `XDG_STATE_HOME` temporal (así no tocan el registro ni
-las fotos de ejecuciones reales de la persona). Como sbx también guarda su estado (login, plantilla, sandboxes) en
+**El registro es propio de cada prueba.** Los tests usan un `XDG_STATE_HOME` temporal (así no tocan el registro
+de las ejecuciones reales de la persona). Como sbx también guarda su estado (login, plantilla, sandboxes) en
 `$XDG_STATE_HOME/sandboxes`, la carpeta temporal lleva enlaces simbólicos a todo lo que haya en el estado real
 salvo `agent-sandbox`. Tras cada prueba (`ItCase.tearDown` y lo de `Phase4Case.tearDown`) no queda ningún sandbox
-`agent-sandbox-*`, ni reglas de red, ni entradas en el registro, ni fotos, ni procesos con la carpeta de la prueba.
+suyo, ni reglas de red, ni entradas en el registro, ni procesos con la carpeta de la prueba.
 """
 
 import os
@@ -50,7 +50,6 @@ class Phase4Case(phase3.QuestionsCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.runs_dir = os.path.join(self.state, "agent-sandbox", "runs")
-        self.snapshots_dir = os.path.join(self.state, "agent-sandbox", "snapshots")
         self.to_kill = []  # los procesos que un test deja huérfanos a propósito (para matarlos al acabar)
         self.addCleanup(lambda: fakesbx.kill_pids(self.to_kill))
 
@@ -59,9 +58,6 @@ class Phase4Case(phase3.QuestionsCase):
         entradas = self.registry_entries()
         if entradas:
             problemas.append("quedan entradas en el registro: %s" % entradas)
-        fotos = self.snapshots()
-        if fotos:
-            problemas.append("quedan fotos: %s" % fotos)
         colgados = self.stray_processes()
         if colgados:
             fakesbx.kill_pids(colgados)
@@ -74,12 +70,6 @@ class Phase4Case(phase3.QuestionsCase):
     def registry_entries(self):
         try:
             return sorted(os.listdir(self.runs_dir))
-        except OSError:
-            return []
-
-    def snapshots(self):
-        try:
-            return sorted(os.listdir(self.snapshots_dir))
         except OSError:
             return []
 
@@ -103,10 +93,6 @@ class Phase4Case(phase3.QuestionsCase):
 
     def describe(self, proc):
         return "código %s\n--- stdout ---\n%s\n--- stderr ---\n%s" % (proc.returncode, proc.stdout[-3000:], proc.stderr[-3000:])
-
-    def sandboxes_now(self):
-        """Los sandboxes `agent-sandbox-*` que hay ahora y no estaban antes de la prueba."""
-        return [n for n in it.leftover_sandboxes() if n not in self.before_sandboxes]
 
     def start_long_run(self, project):
         """Lanza el `run` largo y espera a que esté `running`, con su VM creada y el agente ejecutando el `sleep`.
@@ -157,7 +143,7 @@ class RunningRunTest(Phase4Case):
         self.assertIn("claude", listado.stdout)
         self.assertIn("running", listado.stdout)
         self.assertNotIn("No hay ejecuciones en marcha", listado.stdout)
-        self.assertNotIn("restos", listado.stderr)  # su sandbox está en el registro: no es un resto
+        self.assertNotIn(sandbox, listado.stderr)  # su sandbox está en el registro: no es un resto
 
         # `status` da 0 y `running`.
         estado = self.cmd("status", output)
@@ -211,14 +197,14 @@ class OrphanRunTest(Phase4Case):
         self.assertNotEqual(0, run.code, run.describe())
         self.assertFalse(os.path.exists(os.path.join(output, "result.json")), "el vigilante murió sin escribirlo")
         self.assertEqual("running", self.read_status(output).get("state"))
-        self.assertIn(sandbox, it.leftover_sandboxes(), "el sandbox real debe seguir vivo tras el SIGKILL")
+        self.assertIn(sandbox, self.sandboxes_now(), "el sandbox real debe seguir vivo tras el SIGKILL")
         self.assertEqual(1, len(self.registry_entries()))
 
         # `list` lo detecta como huérfano: borra su VM, deja `infra_error` y lo quita del registro.
         listado = self.cmd("list")
         self.assertEqual(0, listado.returncode, self.describe(listado))
         self.assertIn("No hay ejecuciones en marcha", listado.stdout)
-        self.assertNotIn(sandbox, it.leftover_sandboxes())  # ya no está en `sbx ls`
+        self.assertNotIn(sandbox, self.sandboxes_now())  # ya no está en `sbx ls`
         self.assertEqual([], self.sandboxes_now())
         result = it.read_json(os.path.join(output, "result.json"))
         self.assertEqual("infra_error", result["status"], result)

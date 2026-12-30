@@ -57,11 +57,6 @@ json.dump({"answers": [{"question": first["question"], "selected": [first["optio
 WAIT_LIMIT_S = 240  # lo que se espera a que el agente pregunte (Haiku + arranque de la VM)
 
 
-def read_jsonl(path):
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(linea) for linea in f if linea.strip()]
-
-
 class QuestionsCase(it.ItCase):
     """Base: un `run` en segundo plano (sin terminal) y ayudas para mirar `questions/` y `status.json`."""
 
@@ -142,19 +137,14 @@ class QuestionsCase(it.ItCase):
         entrada = question["questions"][0]
         self.assertEqual([OPTION_1, OPTION_2], [o["label"] for o in entrada["options"]], entrada)
 
-    def assert_question_answer_events(self, run, answered_by):
-        """El transcript tiene el evento `question` y, después, el `answer` (con quién contestó)."""
-        eventos = read_jsonl(run.path("transcript.jsonl"))
-        preguntas = [e for e in eventos if e.get("type") == "question"]
-        respuestas = [e for e in eventos if e.get("type") == "answer"]
-        self.assertEqual(1, len(preguntas), [e.get("type") for e in eventos])
-        self.assertEqual(1, len(respuestas), [e.get("type") for e in eventos])
-        self.assertEqual("main", preguntas[0]["source"])
-        self.assertEqual("001", preguntas[0]["content"]["id"])
-        self.assertEqual("001", respuestas[0]["content"]["id"])
-        self.assertEqual(answered_by, respuestas[0]["content"]["answered_by"])
-        self.assertLess(eventos.index(preguntas[0]), eventos.index(respuestas[0]))
-        return preguntas[0], respuestas[0]
+    def assert_question_answer_progress(self, run, answered_by):
+        """El progreso enseña la pregunta y, después, su respuesta (con quién contestó), una vez cada una."""
+        progreso = run.progress
+        pregunta, respuesta = "[main] ? Pregunta 001", "[main] ✓ Respuesta 001 (%s)" % answered_by
+        self.assertEqual((1, 1), (progreso.count("? Pregunta "), progreso.count("✓ Respuesta ")), progreso)
+        self.assertIn(pregunta, progreso)
+        self.assertIn(respuesta, progreso)
+        self.assertLess(progreso.index(pregunta), progreso.index(respuesta))
 
     def assert_final_state(self, run, questions=1):
         """`result.json` y `status.json` al acabar una ejecución que tuvo preguntas."""
@@ -195,14 +185,7 @@ class AnswererTest(QuestionsCase):
         self.assertEqual("001", answer["id"])
         self.assertEqual([{"question": question["questions"][0]["question"], "selected": [OPTION_2], "text": None}],
                          answer["answers"])
-        # Los eventos y la salida.
-        _, evento = self.assert_question_answer_events(run, "answerer")
-        self.assertEqual(answer["answers"], evento["content"]["answers"])
-        progreso = it.read_text(run.path("progress.log"))
-        self.assertIn("? Pregunta 001", progreso)
-        self.assertIn("✓ Respuesta 001 (answerer)", progreso)
-        # El agente de verdad recibió la respuesta por el canal de Claude (aparece en su conversación).
-        self.assertIn(OPTION_2, json.dumps(run.stream(), ensure_ascii=False))
+        self.assert_question_answer_progress(run, "answerer")
 
 
 @enabled
@@ -230,7 +213,7 @@ class AnswerCommandTest(QuestionsCase):
         answer = it.read_json(run.path("questions", "001.answer.json"))
         self.assertEqual("human", answer["answered_by"])
         self.assertEqual([OPTION_2], answer["answers"][0]["selected"])
-        self.assert_question_answer_events(run, "human")
+        self.assert_question_answer_progress(run, "human")
         # Con la ejecución ya acabada, `answer` no tiene nada que contestar (1) y no escribe nada.
         otra = subprocess.run(
             [it.LAUNCHER, "answer", output], cwd=self.tmp, input="1\n", capture_output=True, text=True,
@@ -260,8 +243,7 @@ class AnswerFileTest(QuestionsCase):
         answer = it.read_json(run.path("questions", "001.answer.json"))
         # El fichero se queda tal como se escribió (sin answered_by); el vigilante lo cuenta como `file`.
         self.assertEqual("file", answer.get("answered_by", "file"))
-        self.assert_question_answer_events(run, "file")
-        self.assertIn("✓ Respuesta 001 (file)", it.read_text(run.path("progress.log")))
+        self.assert_question_answer_progress(run, "file")
         self.assert_no_other_questions(run)
 
 
@@ -279,8 +261,7 @@ class WaitExpiredTest(QuestionsCase):
         self.assertEqual("wait_expired", answer["answered_by"])
         self.assertEqual([], answer["answers"])
         self.assert_asked_zebra_quokka(it.read_json(run.path("questions", "001.question.json")))
-        self.assert_question_answer_events(run, "wait_expired")
-        self.assertIn("✓ Respuesta 001 (wait_expired)", it.read_text(run.path("progress.log")))
+        self.assert_question_answer_progress(run, "wait_expired")
         # Esperó lo que dice --wait (unos 5 s), no más de lo razonable para una sola pregunta.
         self.assertGreaterEqual(run.result["waiting_ms"], 4000, run.result)
         self.assertLess(run.result["waiting_ms"], 60000, run.result)

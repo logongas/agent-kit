@@ -25,7 +25,7 @@ Este módulo no lanza procesos ni toca ficheros: son funciones y un formateador 
 
 import json
 
-from .vm import without_gh_token
+from .vm import agent_argv
 
 # Sin tareas en segundo plano: los subagentes y Bash van siempre en primer plano (varios `Agent` en un
 # mismo mensaje siguen yendo en paralelo). Con ellas, el principal o espera con `sleep` (y no se entera
@@ -57,7 +57,7 @@ ARG_KEYS = (
 
 def build_argv(model=None, timeout_s=None, json_schema=None):
     """La orden que se lanza dentro de la VM:
-    `env -u GH_TOKEN CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 [timeout <s>] claude -p ...`.
+    `env -u GH_TOKEN AGENT_KIT_SITIO=sandbox CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 [timeout <s>] claude -p ...`.
 
     `timeout_s` (entero > 0) es el tiempo que queda de `--timeout`; sin él, no hay límite dentro.
     `json_schema` es el texto del esquema de la salida estructurada (`--json-schema`), no un fichero.
@@ -72,7 +72,7 @@ def build_argv(model=None, timeout_s=None, json_schema=None):
         argv += ["--json-schema", json_schema]
     if timeout_s:
         argv = ["timeout", str(int(timeout_s))] + argv
-    return without_gh_token([NO_BACKGROUND_ENV] + argv)
+    return agent_argv([NO_BACKGROUND_ENV] + argv)
 
 
 # --- lo que se escribe por stdin -----------------------------------------------------------------

@@ -4,7 +4,7 @@
 
 It shares with `run` the creation and deletion of the VM (`vm.Vm`: same mounts and network, without anything of the
 person: no skills, agents or `CLAUDE.md`), the registry and `busy` (`registry.claim`), `status.json` and the signals
-(`execution.SignalGuard`). There is no snapshot, conversation, transcript or `changes.patch`.
+(`execution.SignalGuard`). There is no usage.
 
 The command runs in the VM as `env -u GH_TOKEN sh -c 'exec "$@" 2>&1' sh [timeout <s>] ORDEN [ARG...]`, with the
 project as working folder and no input. Its stdout and stderr, together and byte by byte, go to `<output>/exec.log` and to stdout; what
@@ -12,9 +12,9 @@ agent-sandbox says (the VM, warnings, the summary) goes to stderr. `<output>` ge
 `status.json`, `exec.log` and `result.json`, the last one, with the states and exit codes of `run`
 (`result.classify_exec`).
 
-Signals (`stop`, Ctrl+C, SIGTERM): while creating the VM they cut the creation; with the command running the first
+Signals (`stop`, Ctrl+C, SIGTERM, and SIGHUP when the window is closed): while creating the VM they cut the creation; with the command running the first
 one kills `sbx exec` and the VM is deleted (`stopped`, 4), and a second one deletes it without removing its rules
-first; once the command is over they only warn.
+first; once the command is over they only warn. A SIGHUP after another signal is ignored, as in `run`.
 """
 
 import codecs
@@ -28,8 +28,8 @@ import traceback
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import VERSION, execution, output as out, prepare, registry, result as result_mod, runner as runner_mod, sbx
-from . import snapshot as snapshot_mod, status as status_mod, vm as vm_mod
+from . import VERSION, console, execution, output as out, prepare, registry, result as result_mod, runner as runner_mod, sbx
+from . import project_git, status as status_mod, vm as vm_mod
 from .errors import UsageError
 
 KIND = "exec"
@@ -168,13 +168,13 @@ class ExecRun(execution.SignalGuard):
             out.write_bytes_atomic(self.ctx.path(EXEC_LOG), b"")
             self.status.update(status_mod.RUNNING)
             try:
-                self.git_branch, self.git_commit = snapshot_mod.git_info(self.ctx.project)
-                print("Creando la VM %s..." % self.vm.name, file=sys.stderr)
+                self.git_branch, self.git_commit = project_git.git_info(self.ctx.project)
+                console.say("Creando la VM %s..." % self.vm.name)
                 with self._window():
                     self.vm.create()
                 self._raise_if_stop_pending()
                 for aviso in self.vm.warnings:
-                    print("Aviso: %s" % aviso, file=sys.stderr)
+                    console.say("Aviso: %s" % aviso)
                 self.phase = execution.RUN
                 self.stop_signal = self.stop_pending  # it arrived between the last check and now
                 if self.stop_signal is None:
@@ -184,14 +184,14 @@ class ExecRun(execution.SignalGuard):
                 self._destroy_vm()
         except KeyboardInterrupt as e:
             self.stop_signal = self.stop_signal or getattr(e, "signal_name", "Ctrl+C")
-            print("Interrumpido (%s)." % self.stop_signal, file=sys.stderr)
+            console.say("Interrumpido (%s)." % self.stop_signal)
         except sbx.SbxError as e:
             self.exception = e
-            print("Error de sbx: %s" % e, file=sys.stderr)
+            console.say("Error de sbx: %s" % e)
         except Exception as e:  # a failure of agent-sandbox itself: infra_error, never failed
             self.exception = e
-            print("Error interno de agent-sandbox: %s: %s" % (type(e).__name__, e), file=sys.stderr)
-            traceback.print_exc(file=sys.stderr)
+            console.say("Error interno de agent-sandbox: %s: %s" % (type(e).__name__, e))
+            console.say(traceback.format_exc())
 
     def _run_command(self):
         """Launches the command in the VM and copies its output until it is over, a stop is asked or the host
@@ -248,14 +248,16 @@ class ExecRun(execution.SignalGuard):
                     raw.write(chunk)
                 self._terminal.flush()
             except (OSError, ValueError):  # closed terminal: the output is still in exec.log
+                console.discard(self._terminal)
                 self._terminal = None
         return True
 
     def _on_signal(self, signum, frame):
-        """The handler of SIGINT and SIGTERM (see the module). It does nothing long."""
-        name = signal.Signals(signum).name
-        first = not self.signals
-        self.signals.append(name)
+        """The handler of `execution.STOP_SIGNALS` (see the module). It does nothing long."""
+        noted = self._note_signal(signum)
+        if noted is None:
+            return
+        name, first = noted
         if self.phase == execution.RUN:
             if first:
                 self.stop_signal = name
@@ -300,13 +302,13 @@ class ExecRun(execution.SignalGuard):
             result_mod.write_result(self.ctx, data)
             self.status.update(estado)
         except OSError as e:
-            print("Error: no se pudo escribir la carpeta de resultados: %s" % e, file=sys.stderr)
+            console.say("Error: no se pudo escribir la carpeta de resultados: %s" % e)
             return status_mod.EXIT_CODES[status_mod.INFRA_ERROR]
         if not self._ends_line:
-            print(file=sys.stderr)
+            console.say()
         if error:
-            print("\nError: %s" % error, file=sys.stderr)
-        print("\n" + result_mod.format_exec_summary(data), file=sys.stderr)
+            console.say("\nError: %s" % error)
+        console.say("\n" + result_mod.format_exec_summary(data))
         return data["exit_code"]
 
 
@@ -315,7 +317,7 @@ def cmd_exec(args):
     errors (2) before `busy` (6, without touching `--output`); `result.json` is written in every other case."""
     ctx = validate_exec(args)
     with registry.claim(ctx) as claim:
-        with registry.sigterm_as_interrupt():  # until `execute()` installs its handlers
+        with registry.stop_signals_as_interrupt():  # until `execute()` installs its handlers
             create_exec(ctx)
             run = ExecRun(ctx, claim=claim)
         return run.execute()
