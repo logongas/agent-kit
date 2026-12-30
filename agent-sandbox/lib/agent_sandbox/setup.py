@@ -9,6 +9,8 @@
 3. **Secreto `github`**: sbx no puede tenerlo (con él, el agente podría escribir en GitHub y `run` falla).
 4. **Login de Claude**: el secreto `anthropic` de sbx. Si falta y hay terminal, lanza `sbx run claude --name
    agent-sandbox-login --rm` sobre una carpeta temporal vacía, para hacer `/login` y salir, y vuelve a comprobar.
+   Si está, le pregunta «hola» a Claude en un sandbox de usar y tirar (`probe_claude`), porque un login caducado sigue
+   teniendo su secreto: si Claude lo rechaza es como si faltara. Si no se puede saber (sin red, sin plantilla), avisa.
 5. **OpenCode**: informa de los secretos de proveedor que tiene sbx y de cómo añadir uno. No es un fallo no tenerlos.
 6. **Restos**: sandboxes `agent-sandbox-*` que no son de ninguna ejecución del registro. Con terminal pregunta y los
    borra; sin ella, los lista. No cuentan para el código de salida (no impiden usar `run`).
@@ -18,7 +20,7 @@
 Sale con 0 si al final todo está listo y con 1 si falta algo (un ✗). Los avisos (`!`) no cuentan.
 
 Con `--check` (para un programa que quiere saber si la máquina está lista) hace las mismas comprobaciones **sin cambiar
-nada** y sin preguntar, también con terminal: no lanza el login, no borra restos ni cierra huérfanas (solo avisa), no
+nada** y sin preguntar, también con terminal (solo crea y borra el sandbox del «hola»): no lanza el login, no borra restos ni cierra huérfanas (solo avisa), no
 construye la plantilla (si falta es un ✗) y no llama a `sbx secret set`, ni para su ayuda. Cada ✗ va a stderr, en una
 sola línea con lo que hay que hacer; lo demás, a stdout. Los códigos son los mismos.
 
@@ -26,8 +28,10 @@ Con terminal es que la entrada y la salida estándar lo son. Todo lo que habla c
 `err`, `interactive`) y el login (`login`) se puede inyectar, para los tests.
 """
 
+import json
 import os
 import platform
+import secrets as _secrets
 import shutil
 import subprocess
 import sys
@@ -44,6 +48,18 @@ KVM = "/dev/kvm"
 LOGIN_NAME = vm_mod.NAME_PREFIX + "login"
 LOGIN_ARGS = ["run", "claude", "--name", LOGIN_NAME, "--rm"]
 CLAUDE_SECRET = "anthropic"
+
+# El «hola» que comprueba que el login vale: el modelo más barato y sin herramientas, MCP, ajustes ni instrucciones.
+PROBE_PREFIX = LOGIN_NAME + "-check-"
+PROBE_LIMIT = 45  # segundos, dentro de la VM: sin red, Claude reintenta durante minutos
+PROBE_ARGV = [
+    "timeout", str(PROBE_LIMIT), "claude", "-p", "hola", "--model", "haiku", "--output-format", "json",
+    "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+    "--system-prompt", "Contesta solo: hola",
+]
+LOGIN_OK = "ok"
+LOGIN_REJECTED = "rejected"
+LOGIN_UNKNOWN = "unknown"
 
 # Lo que `--check` añade a un ✗ cuyo mensaje solo dice qué ha fallado.
 SBX_HINT = "Mira «sbx daemon logs» y lanza «agent-sandbox.sh setup»."
@@ -196,6 +212,52 @@ def login_claude(cwd):
     return sbx.run_interactive(LOGIN_ARGS, cwd=cwd)
 
 
+def read_probe(returncode, stdout):
+    """Lo que dice del login la respuesta al «hola» (el JSON de `claude -p`): `(estado, detalle)`."""
+    if returncode == 124:  # el de `timeout`
+        return LOGIN_UNKNOWN, "Claude no ha contestado en %d s" % PROBE_LIMIT
+    try:
+        datos = json.loads(stdout)
+    except ValueError:
+        datos = None
+    if not isinstance(datos, dict):
+        return LOGIN_UNKNOWN, "no se entiende la respuesta de Claude (código %s)" % returncode
+    if returncode == 0 and datos.get("is_error") is False:
+        return LOGIN_OK, ""
+    detalle = str(datos.get("result") or "código %s" % returncode).strip()
+    # Sin credenciales no llega a haber petición (ni código HTTP): «Not logged in · Please run /login».
+    if datos.get("api_error_status") in (401, 403) or "/login" in detalle:
+        return LOGIN_REJECTED, detalle
+    return LOGIN_UNKNOWN, detalle
+
+
+def probe_claude(warn):
+    """Pregunta «hola» a Claude en un sandbox de usar y tirar, que borra siempre. Devuelve `(estado, detalle)`:
+    `LOGIN_OK`, `LOGIN_REJECTED` (caducado o no válido) o `LOGIN_UNKNOWN` (no se ha podido saber)."""
+    nombre = PROBE_PREFIX + _secrets.token_hex(3)
+    carpeta = None
+    creado = False
+    try:
+        if not template.exists():
+            return LOGIN_UNKNOWN, "falta la plantilla %s" % template.IMAGE
+        carpeta = tempfile.mkdtemp(prefix="agent-sandbox-login-")
+        creado = True  # antes de crearlo: si falla a mitad, también hay que borrarlo
+        sbx.create(nombre, "claude", [carpeta], template=template.REF)
+        # Con la entrada vacía: sin ella, Claude espera 3 s por si le llega algo.
+        proc = sbx.exec_capture(nombre, PROBE_ARGV, workdir=carpeta, stdin="", timeout=PROBE_LIMIT + 30)
+        return read_probe(proc.returncode, proc.stdout)
+    except (sbx.SbxError, OSError) as e:
+        return LOGIN_UNKNOWN, str(e)
+    finally:
+        if creado:
+            try:
+                sbx.rm(nombre)
+            except sbx.SbxError as e:
+                warn("No se ha podido borrar el sandbox %s: %s. Se borrará como resto." % (nombre, e))
+        if carpeta is not None:
+            shutil.rmtree(carpeta, ignore_errors=True)
+
+
 class Setup:
     """Los siete pasos. Cada uno escribe sus líneas con `ok`, `fail`, `warn` e `info`; `missing` cuenta los ✗.
 
@@ -304,6 +366,10 @@ class Setup:
         else:
             self.ok("sbx no tiene el secreto «%s»: el agente puede bajar de GitHub pero no subir." % vm_mod.FORBIDDEN_SECRET)
 
+    def probe(self):
+        self.info("Pregunto «hola» a Claude en un sandbox de usar y tirar para ver si su login vale (unos segundos).")
+        return probe_claude(self.warn)
+
     def claude_login(self, nombres):
         """Devuelve los secretos al acabar (releídos si se ha hecho el login)."""
         self.step(4, "Login de Claude")
@@ -311,11 +377,17 @@ class Setup:
             self.info("No se puede comprobar: no se leen los secretos de sbx.")
             return nombres
         if CLAUDE_SECRET in nombres:
-            self.ok("Claude ya tiene su login (secreto «%s» de sbx)." % CLAUDE_SECRET)
-            return nombres
-        faltan = (
-            "Falta el login de Claude (el secreto «%s» de sbx)." % CLAUDE_SECRET
-        )
+            estado, detalle = self.probe()
+            if estado == LOGIN_OK:
+                self.ok("Claude ya tiene su login y funciona (secreto «%s» de sbx)." % CLAUDE_SECRET)
+                return nombres
+            if estado == LOGIN_UNKNOWN:
+                self.warn("Claude ya tiene su login (secreto «%s» de sbx), pero no se ha podido comprobar si ha "
+                          "caducado: %s." % (CLAUDE_SECRET, detalle.rstrip(".")))
+                return nombres
+            faltan = "El login de Claude ha caducado o no vale: %s." % detalle.rstrip(".")
+        else:
+            faltan = "Falta el login de Claude (el secreto «%s» de sbx)." % CLAUDE_SECRET
         if not self.interactive:
             self.fail(
                 faltan + "\nLanza «agent-sandbox.sh setup» en una terminal para hacerlo, o guarda una clave de API con: "
@@ -350,7 +422,15 @@ class Setup:
         if nombres is None:
             self.fail("No se han podido releer los secretos de sbx: %s" % self._secrets_error)
         elif CLAUDE_SECRET in nombres:
-            self.ok("Login hecho: sbx ya tiene el secreto «%s»." % CLAUDE_SECRET)
+            estado, detalle = self.probe()
+            if estado == LOGIN_REJECTED:
+                self.fail("Claude sigue rechazando el login: %s. Vuelve a lanzar «agent-sandbox.sh setup» y haz /login "
+                          "dentro de Claude." % detalle.rstrip("."))
+            elif estado == LOGIN_UNKNOWN:
+                self.warn("sbx tiene el secreto «%s», pero no se ha podido comprobar que el login funciona: %s."
+                          % (CLAUDE_SECRET, detalle.rstrip(".")))
+            else:
+                self.ok("Login hecho: sbx ya tiene el secreto «%s» y funciona." % CLAUDE_SECRET)
         else:
             self.fail(
                 "Sigue sin estar el secreto «%s». Vuelve a lanzar «agent-sandbox.sh setup» y haz /login dentro de "
@@ -387,17 +467,17 @@ class Setup:
         """`(restos, a_reintentar)` tras limpiar las huérfanas del registro. Lanza `SbxError` si `sbx ls` falla.
 
         Con `check` no limpia nada: `a_reintentar` son todas las huérfanas, que siguen en el registro.
-        Un `agent-sandbox-login` que está en marcha es el login de otro `setup`: no es un resto.
+        Un `agent-sandbox-login` o un `agent-sandbox-login-check-*` en marcha es de otro `setup`: no es un resto.
         """
         if self.check:
             vivas = [e for e in registry.load_entries(purge=False) if not registry.is_orphan(e)]
         else:
             vivas = registry.live_entries()
         restos, a_reintentar = listing.find_leftovers({e.output for e in vivas}, purge=not self.check)
-        if LOGIN_NAME in restos:
-            en_marcha = any(s.get("name") == LOGIN_NAME and s.get("status") == "running" for s in sbx.ls())
-            if en_marcha:
-                restos = [n for n in restos if n != LOGIN_NAME]
+        de_login = {n for n in restos if n == LOGIN_NAME or n.startswith(PROBE_PREFIX)}
+        if de_login:
+            en_marcha = {s.get("name") for s in sbx.ls() if s.get("status") == "running"}
+            restos = [n for n in restos if n not in de_login & en_marcha]
         return restos, a_reintentar
 
     def leftovers(self):

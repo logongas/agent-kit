@@ -553,7 +553,8 @@ carpeta suman más de 41 (el otro es el guion que los separa). El repositorio se
 `max(20, 41 - largo de la carpeta)` caracteres y la carpeta con lo que falte hasta 41. La carpeta sola se recorta a
 42. Se corta por el final, para que se siga viendo `issue-34-…`, y sin dejar un `-` en el corte.
 
-El del login de Claude que lanza [`setup`](implementacion/setup.md#los-siete-pasos) se llama `agent-sandbox-login`, sin sufijo.
+El del login de Claude que lanza [`setup`](implementacion/setup.md#los-siete-pasos) se llama `agent-sandbox-login`, sin sufijo,
+y el que comprueba que ese login vale, `agent-sandbox-login-check-<6 hex>`.
 
 ## El registro de la máquina
 

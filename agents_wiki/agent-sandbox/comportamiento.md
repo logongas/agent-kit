@@ -161,6 +161,11 @@ Las formas de sbx 0.55 de las que depende [`setup`](implementacion/setup.md), ob
   «daemon restart declined by user; run sbx daemon restart») no se ha podido provocar (haría falta actualizar sbx): `setup`
   se fía de dos marcas sacadas de los textos del binario de sbx 0.55 (`needs to restart` y `sbx daemon restart`), sin
   saber por cuál de las dos salidas sale.
+- **El proxy cambia las credenciales de la VM por las de sbx**: con un token falso o un `expiresAt` pasado en el
+  `~/.claude/.credentials.json` de la VM, Claude contesta igual. Lo que hay en la VM no dice si el login ha caducado:
+  solo lo dice una petición a Claude. Sin ese fichero no la hace («Not logged in · Please run /login»).
+- **Un token rechazado** (visto en el host, con uno falso) hace que `claude -p --output-format json` salga con 1,
+  `is_error` y `api_error_status` 401. Sin red reintenta durante minutos: por eso el «hola» de `setup` lleva `timeout`.
 - **Sin comprobar con sbx de verdad:** el login de Claude de `setup` (`sbx run claude --name agent-sandbox-login --rm` con
   la terminal de la persona, sin `--no-input`), el borrado de restos y el reinicio del daemon. Solo están en los tests,
   con el sbx falso.

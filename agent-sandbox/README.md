@@ -73,8 +73,9 @@ El agente ve `AGENT_KIT_SITIO=sandbox` en su entorno, para que un skill sepa dó
 2. el daemon de sbx (si pide reiniciarse, lo dice y da la orden `sbx daemon restart`, sin lanzarla);
 3. que sbx no tenga el secreto `github` (si lo tiene, `run` no funciona; dice cómo quitarlo);
 4. el login de Claude (el secreto `anthropic` de sbx): si falta y hay terminal, lanza `sbx run claude --name
-   agent-sandbox-login --rm` sobre una carpeta vacía para hacer `/login`, y vuelve a comprobarlo (solo mira que el
-   secreto exista: un login caducado no se detecta);
+   agent-sandbox-login --rm` sobre una carpeta vacía para hacer `/login`, y vuelve a comprobarlo. Si está, le
+   pregunta «hola» a Claude en un sandbox de usar y tirar (unos 10 segundos): si lo rechaza, porque ha caducado, es como
+   si faltara; si no se puede saber (sin red, sin plantilla), solo avisa;
 5. OpenCode: los secretos de proveedor que tiene sbx y cómo añadir uno (`sbx secret set <proveedor>`);
 6. los restos (sandboxes `agent-sandbox-*` sin ejecución): con terminal pregunta y los borra, sin ella los lista;
 7. la plantilla de la VM, `agent-sandbox:latest`: la construye a partir de `lib/template/Dockerfile` si falta
@@ -84,8 +85,8 @@ El agente ve `AGENT_KIT_SITIO=sandbox` en su entorno, para que un skill sepa dó
 
 Sale con 0 si al final todo está listo y con 1 si falta algo.
 
-`agent-sandbox.sh setup --check` hace las mismas comprobaciones sin cambiar ni preguntar nada, para quien lo llama desde
-un programa: no lanza el login ni `sbx secret set`, no borra restos ni cierra huérfanas (solo avisa) y no construye la
+`agent-sandbox.sh setup --check` hace las mismas comprobaciones (también el «hola» a Claude) sin cambiar ni preguntar nada,
+para quien lo llama desde un programa: no lanza el login ni `sbx secret set`, no borra restos ni cierra huérfanas (solo avisa) y no construye la
 plantilla. Sale con los mismos códigos, y cada cosa que falta va a stderr en una línea con lo que hay que hacer.
 
 ## Cómo se prueba

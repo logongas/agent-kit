@@ -47,7 +47,7 @@ La primera orden deja el comando `agent-sandbox.sh` en `~/.local/bin`. No hay na
 
 `agent-sandbox.sh setup --check` solo comprueba, para saber desde un script si la máquina está lista: no cambia ni pregunta nada (no abre el login, no borra restos y no construye la plantilla). Sale con 0 si todo está y, si no, con 1 y una línea en stderr por cada cosa que falta, con lo que hay que hacer. Los restos de sandboxes solo se avisan.
 
-> **Ni `setup` ni `setup --check` detectan un login de Claude caducado:** solo miran que exista el secreto. Si `run` falla con un error de autenticación, [renuévalo](#renovar-el-login-de-claude).
+Los dos detectan un login de Claude caducado: le preguntan «hola» a Claude en una VM de usar y tirar, que tarda unos 10 segundos y casi no gasta. Si Claude lo rechaza, [renuévalo](#renovar-el-login-de-claude). Si no se puede saber (sin red, por ejemplo), solo avisan.
 
 ## Aplicar un plan
 
@@ -316,7 +316,7 @@ Ninguna clave entra en la VM: las credenciales son **secretos de sbx**, que su p
 
 ### Renovar el login de Claude
 
-El login caduca, y `setup` y `setup --check` no lo ven: solo miran que exista el secreto. Lo notas porque `run` falla con un error de autenticación. Se renueva abriendo Claude en un sandbox de usar y tirar:
+El login caduca. Lo dicen `setup` y `setup --check`, y `run` falla con un error de autenticación. Lanza `agent-sandbox.sh setup` en una terminal: te ofrece renovarlo. También puedes hacerlo a mano, abriendo Claude en un sandbox de usar y tirar:
 
 ```bash
 cd "$(mktemp -d)" && sbx run claude --name agent-sandbox-login --rm

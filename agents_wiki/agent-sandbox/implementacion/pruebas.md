@@ -156,12 +156,13 @@ no usan el de verdad:
   plataforma. Cubre los requisitos uno a uno (y que se comprueban todos aunque falle uno y que no sigue), el daemon (el
   reinicio con las marcas por stderr o por stdout, y que no se lanza), el secreto `github` (que no se quita solo), el login
   de Claude (sin terminal, con terminal, la carpeta temporal vacía, el sandbox que se queda, `sbx run` que falla pero deja el
-  secreto, que se restaure SIGINT), los proveedores de OpenCode (la lista de servicios de la ayuda y la de respaldo), los
+  secreto, que se restaure SIGINT, y el «hola»: contesta, lo rechaza, no se sabe, y su sandbox se borra), los proveedores de OpenCode (la lista de servicios de la ayuda y la de respaldo), los
   restos (con y sin terminal, el que deja de serlo tras la pregunta, el login en marcha de otro `setup`, huérfanas del
   registro), la plantilla (falta, ya está, con y sin terminal, fallos de docker y de sbx), el código de salida y las
   preguntas por terminal (`ask_yes_no`). `CheckTest` cubre [`setup --check`](setup.md#setup---check): cada cosa que
   falta da 1 y una sola línea en stderr que la nombra, restos, huérfanas y entradas ilegibles se quedan como estaban y
-  nunca se llama a `sbx run`, `secret set`, `secret rm`, `rm`, `docker build` ni a nada que cambie la máquina.
+  nunca se llama a `sbx run`, `secret set`, `secret rm`, `rm`, `docker build` ni a nada que cambie la máquina (salvo el sandbox
+  del «hola», que `llamadas()` aparta).
 - `test_template.py` prueba `template.py` y el Dockerfile ([la plantilla](plantilla.md)): qué lleva cada herramienta, la caché del tar y la
   construcción entera (construir, guardar, cargar y los fallos de cada paso) con el docker falso. Lo de `setup` está en `test_setup.py`.
 - `test_opencode.py` prueba lanzar OpenCode (`opencode.py` y `opencode_runner.py`) con el sbx y el OpenCode falsos: las funciones

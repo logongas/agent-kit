@@ -396,12 +396,18 @@ que ser de solo lectura se pone fuera del proyecto.
 **Contexto:** un programa que usa agent-sandbox quiere saber al arrancar si la máquina está
 lista. `setup` es interactivo: lanza el login de Claude y construye la plantilla.
 **Decisión:** `setup --check` hace las mismas comprobaciones sin cambiar nada. Sale con 0 si todo está, y con 1 y la
-lista de lo que falta si no.
+lista de lo que falta si no. Para saber si el login de Claude ha caducado le pregunta «hola» en un sandbox de usar y
+tirar, que es lo único que crea y que borra siempre.
 **Alternativas descartadas:**
+- *Mirar solo que exista el secreto `anthropic`*: un login caducado lo sigue teniendo, `--check` salía con 0 y `run`
+  fallaba después.
+- *Mirar la fecha de caducidad*: la que se ve en la VM es la que pone el proxy de sbx y no dice si el login vale.
+- *Dar por caducado un «hola» sin respuesta*: sin red o con la API caída pediría un login que no hace falta. Solo avisa.
 - *Que quien llama compruebe la máquina por su cuenta*: duplicaba las comprobaciones y se desfasaba con la
   plantilla.
 
-**Consecuencias:** lo que `setup` arreglaría solo se dice. Los restos de sandboxes y las ejecuciones huérfanas no
+**Consecuencias:** cada `--check` tarda unos 10 segundos más y gasta una petición mínima de la suscripción. Lo que
+`setup` arreglaría solo se dice. Los restos de sandboxes y las ejecuciones huérfanas no
 cuentan para el código: se avisan y se quedan como estaban, y el registro se lee sin cerrojo y sin purgar
 ([`setup --check`](implementacion/setup.md#setup---check)).
 

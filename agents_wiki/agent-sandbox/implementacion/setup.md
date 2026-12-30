@@ -48,9 +48,17 @@ que haga falta. Cada `✗` dice qué hacer, con la orden. Los códigos del resto
    las peticiones del agente, que podría escribir en GitHub, y `run` se niega a lanzar
    ([la VM](vm.md#la-vm)). `setup` no lo quita. Reutiliza `vm.FORBIDDEN_SECRET` y `vm.REMOVE_SECRET_COMMAND`, para que
    `run` y `setup` digan lo mismo.
-4. **Login de Claude**, el secreto `anthropic` de sbx. Con él, ✓: solo se mira que exista, así que **un login caducado no se
-   detecta** (tampoco con `--check`) y `run` falla con un error de autenticación. Cómo se renueva, en
-   [`/docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md#credenciales). Si falta:
+4. **Login de Claude**, el secreto `anthropic` de sbx. Un login caducado sigue teniendo su secreto, así que si está
+   se **le pregunta «hola» a Claude** (`probe_claude()`) en un sandbox de usar y tirar, `agent-sandbox-login-check-<6 hex>`,
+   con la plantilla propia y sobre una carpeta temporal vacía; los dos se borran siempre. Va con el modelo `haiku`, sin
+   herramientas, MCP ni ajustes, y tarda unos 10 segundos. `read_probe()` lee la respuesta:
+   - contesta: ✓;
+   - la rechaza (`api_error_status` 401 o 403, o un mensaje que pide `/login`): ha caducado o no vale, y se sigue como si
+     faltara;
+   - no se puede saber (45 s sin contestar, otro error de la API, un fallo de sbx, falta la plantilla): `!`, que no cuenta
+     para el código.
+
+   Si falta o ha caducado:
    - **Sin terminal**: ✗ que dice que se lance `setup` en una terminal o se guarde una clave de API con
      `sbx secret set anthropic`.
    - **Con terminal**: lo explica y pregunta «¿Abrir Claude ahora para hacer el login?» (por defecto sí). Si no, ✗. Si sí,
@@ -61,7 +69,7 @@ que haga falta. Cada `✗` dice qué hacer, con la orden. Los códigos del resto
      porque perdería la terminal.
    - Al acabar borra la carpeta temporal, hace un `sbx rm` del sandbox por si Claude se cerró sin que el `--rm`
      lo borrara (si falla, avisa de que se borrará como resto) y **vuelve a leer los secretos**. Lo que cuenta es el
-     secreto: ✓ si ya está, ✗ si no, aunque `sbx run` haya salido con otro código (que se dice como aviso).
+     secreto y otro «hola», no el código de `sbx run` (que se dice como aviso): ✗ si no está o Claude lo sigue rechazando.
 5. **OpenCode.** Informativo, **nunca falla**: los modelos gratis `opencode/*` no necesitan nada; los proveedores con
    secreto en sbx (todos menos `github`) y cómo añadir otro (`sbx secret set <proveedor>`), con la lista de servicios que
    admite sbx. Esa lista se lee de `sbx secret set --help` (la línea «Available services:») y, si no se entiende la
@@ -70,8 +78,8 @@ que haga falta. Cada `✗` dice qué hacer, con la orden. Los códigos del resto
 6. **Restos.** Sandboxes `agent-sandbox-*` que no son de ninguna ejecución del registro
    ([la gestión](gestion.md#list), que usa la misma comprobación):
    `registry.live_entries()` limpia antes las huérfanas y devuelve las vivas, y `listing.find_leftovers()` da lo que
-   sobra. Un `agent-sandbox-login` **en marcha** (`running`) es el login de otro `setup` y no cuenta como resto; uno
-   parado sí.
+   sobra. Un `agent-sandbox-login` o un `agent-sandbox-login-check-*` **en marcha** (`running`) es de otro `setup` y no cuenta
+   como resto; uno parado sí.
    - Sin restos: ✓.
    - Con restos: `!` con la lista. **Sin terminal** no los borra. **Con terminal** pregunta «¿Borrarlos?» (por defecto sí),
      vuelve a mirar cuáles lo siguen siendo (ha pasado el tiempo de la pregunta y una ejecución pudo empezar o acabar) y
@@ -106,7 +114,7 @@ Lo que cambia en los pasos:
 | Paso | Con `--check` |
 |---|---|
 | Daemon | No lo reinicia |
-| Login de Claude | No lo lanza: si falta, `✗` |
+| Login de Claude | No lo lanza: si falta o ha caducado, `✗`. El «hola» sí se hace: su sandbox es lo único que `--check` crea, y lo borra |
 | OpenCode | Enseña los proveedores con secreto, pero no la lista de servicios que admite sbx: saldría de `sbx secret set --help` |
 | Restos | Solo `!`: no los borra. Las huérfanas tampoco se cierran ni se borra su VM. Lee el registro sin cerrojo y sin purgar (`registry.load_entries(purge=False)`, no `live_entries()`). Si falla `sbx ls`, `✗` |
 | Plantilla | Si falta, `✗`: no la construye |
@@ -124,6 +132,8 @@ devuelve `True` o `False`, `interactive` dice si hay terminal y `login(carpeta)`
 
 Con el sbx real se ha comprobado el `setup` entero en una máquina lista (los siete pasos en ✓ y código 0), la construcción
 de la plantilla y las formas de salida de `sbx version`, `sbx secret ls -g --json` y `sbx secret set --help`
-([comportamiento](../comportamiento.md#lo-que-usa-setup-de-sbx)), y `setup --check` en una máquina lista (código 0).
-**Solo con fakes** están: los `✗` de `--check`, el login de Claude de la terminal, el borrado de restos y el reinicio
+([comportamiento](../comportamiento.md#lo-que-usa-setup-de-sbx)), y `setup --check` en una máquina lista (código 0),
+con su «hola» a Claude.
+**Solo con fakes** están: los `✗` de `--check` (el 401 de un token rechazado se ha visto con `claude -p` en el host, no con un login
+de sbx caducado), el login de Claude de la terminal, el borrado de restos y el reinicio
 del daemon (su aviso no se ha podido provocar: haría falta actualizar sbx).

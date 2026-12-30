@@ -7,6 +7,7 @@ cada pregunta y devuelve lo que el test haya preparado. El `/dev/kvm` y la plata
 import argparse
 import contextlib
 import io
+import json
 import os
 import signal
 import subprocess
@@ -18,6 +19,7 @@ from test_reporting import Base as RunBase
 
 from agent_sandbox import cli, output, registry, sbx, setup, template
 
+CADUCADO = "Failed to authenticate. API Error: 401 OAuth access token is invalid."
 GITHUB = "sbx secret rm github --force"
 
 
@@ -52,6 +54,17 @@ class SetupBase(RunBase):
             p = unittest.mock.patch.object(objetivo, nombre, valor)
             p.start()
             self.addCleanup(p.stop)
+        self.contesta()
+
+    def contesta(self, code=0, **result):
+        """Lo que contesta Claude al «hola» que comprueba su login (por defecto, bien)."""
+        self.sbx.clear_exec()
+        self.sbx.exec_script("claude -p hola", stdout=json.dumps(dict(
+            {"type": "result", "subtype": "success", "is_error": False, "api_error_status": None, "result": "hola"},
+            **result)), code=code)
+
+    def caducado(self):
+        self.contesta(1, is_error=True, api_error_status=401, result=CADUCADO)
 
     def lanzar(self, *, interactive=False, ask=None, **kw):
         salida = []
@@ -61,7 +74,15 @@ class SetupBase(RunBase):
         return codigo, "\n".join(salida)
 
     def llamadas(self, orden):
-        return self.sbx.calls(orden)
+        """Las llamadas a sbx, sin las del sandbox del «hola» que comprueba el login."""
+        return [c for c in self.sbx.calls(orden) if not self.es_del_hola(c)]
+
+    def del_hola(self, orden):
+        return [c for c in self.sbx.calls(orden) if self.es_del_hola(c)]
+
+    @staticmethod
+    def es_del_hola(call):
+        return any(a.startswith(setup.PROBE_PREFIX) for a in call.rest)
 
 
 class RequisitosTest(SetupBase):
@@ -308,6 +329,7 @@ class GithubTest(SetupBase):
 class LoginTest(SetupBase):
     def setUp(self):
         super().setUp()
+        self.sbx.add_template(template.REPOSITORY, template.TAG)
         self.sbx.set_secrets([])
         self.sbx.configure(run={"adds_secret": "anthropic"})
 
@@ -315,7 +337,7 @@ class LoginTest(SetupBase):
         self.sbx.set_secrets(["anthropic"])
         ask = Preguntas()
         _, salida = self.lanzar(interactive=True, ask=ask)
-        self.assertIn("✓ Claude ya tiene su login", salida)
+        self.assertIn("✓ Claude ya tiene su login y funciona", salida)
         self.assertEqual(self.llamadas("run"), [])
         self.assertEqual([p for p, _ in ask.hechas if "login" in p], [])
 
@@ -337,7 +359,7 @@ class LoginTest(SetupBase):
         self.assertFalse(llamada.no_input)  # es interactivo: sin --no-input
         self.assertTrue(os.path.basename(llamada.cwd).startswith("agent-sandbox-login-"))
         self.assertFalse(os.path.exists(llamada.cwd))  # la carpeta temporal se ha borrado
-        self.assertIn("✓ Login hecho: sbx ya tiene el secreto «anthropic».", salida)
+        self.assertIn("✓ Login hecho: sbx ya tiene el secreto «anthropic» y funciona.", salida)
 
     def test_explica_que_va_a_hacer_antes_de_lanzarlo(self):
         ask = Preguntas()
@@ -404,6 +426,88 @@ class LoginTest(SetupBase):
         codigo, salida = self.lanzar(interactive=True)
         self.assertIn("! No se ha podido borrar el sandbox agent-sandbox-login", salida)
         self.assertEqual(codigo, 0)
+
+    def test_pregunta_hola_en_un_sandbox_que_borra(self):
+        self.sbx.set_secrets(["anthropic"])
+        self.lanzar()
+        creado, borrado = self.del_hola("create"), self.del_hola("rm")
+        self.assertEqual((len(creado), len(borrado)), (1, 1))
+        self.assertIn(template.REF, creado[0].rest)
+        carpeta = creado[0].rest[-1]
+        self.assertTrue(os.path.basename(carpeta).startswith("agent-sandbox-login-"))
+        self.assertFalse(os.path.exists(carpeta))
+        self.assertEqual(self.sbx.sandbox_names(), [])
+        hola = self.del_hola("exec")[0].exec
+        self.assertEqual(hola["argv"], setup.PROBE_ARGV)
+        self.assertTrue(hola["interactive"])  # con la entrada vacía, para que Claude no la espere
+
+    def test_sin_el_secreto_no_pregunta_hola(self):
+        self.lanzar()
+        self.assertEqual(self.del_hola("create"), [])
+
+    def test_caducado_sin_terminal_falla_y_dice_que_hacer(self):
+        self.sbx.set_secrets(["anthropic"])
+        self.caducado()
+        codigo, salida = self.lanzar()
+        self.assertEqual(codigo, 1)
+        self.assertIn("✗ El login de Claude ha caducado o no vale: " + CADUCADO, salida)
+        self.assertIn("en una terminal", salida)
+        self.assertEqual(self.sbx.sandbox_names(), [])
+
+    def test_caducado_con_terminal_se_renueva_y_se_vuelve_a_comprobar(self):
+        self.sbx.set_secrets(["anthropic"])
+        self.caducado()
+
+        def login(carpeta):
+            self.contesta()
+            return 0
+
+        codigo, salida = self.lanzar(interactive=True, login=login)
+        self.assertEqual(codigo, 0, salida)
+        self.assertIn("· El login de Claude ha caducado", salida)
+        self.assertIn("✓ Login hecho", salida)
+        self.assertEqual(len(self.del_hola("create")), 2)
+
+    def test_caducado_que_sigue_caducado_tras_el_login_falla(self):
+        self.sbx.set_secrets(["anthropic"])
+        self.caducado()
+        codigo, salida = self.lanzar(interactive=True)
+        self.assertEqual(codigo, 1)
+        self.assertIn("✗ Claude sigue rechazando el login", salida)
+
+    def test_si_no_se_puede_saber_avisa_y_no_falla(self):
+        def sin_vm():
+            self.sbx.respond("create", code=1, stderr="error: boom")
+
+        casos = (
+            (lambda: self.contesta(124), "no ha contestado"),
+            (lambda: self.contesta(1, is_error=True, api_error_status=529, result="Overloaded"), "Overloaded"),
+            (lambda: self.sbx.exec_script("claude -p hola", stdout="no es JSON"), "no se entiende"),
+            (sin_vm, "boom"),
+        )
+        self.sbx.set_secrets(["anthropic"])
+        for prepara, texto in casos:
+            with self.subTest(texto=texto):
+                self.sbx.clear_exec()
+                prepara()
+                codigo, salida = self.lanzar()
+                self.assertEqual(codigo, 0, salida)
+                self.assertIn("! Claude ya tiene su login", salida)
+                self.assertIn(texto, salida)
+                self.assertEqual(self.sbx.sandbox_names(), [])
+
+    def test_sin_plantilla_no_se_comprueba(self):
+        state = self.sbx.state()
+        state["templates"] = []
+        self.sbx._save_state(state)
+        self.sbx.set_secrets(["anthropic"])
+        _, salida = self.lanzar()
+        self.assertIn("no se ha podido comprobar si ha caducado: falta la plantilla", salida)
+        self.assertEqual(self.del_hola("create"), [])
+
+    def test_sin_credenciales_en_la_vm_es_rechazado(self):
+        respuesta = json.dumps({"is_error": True, "api_error_status": None, "result": "Not logged in · Please run /login"})
+        self.assertEqual(setup.read_probe(1, respuesta)[0], setup.LOGIN_REJECTED)
 
     def test_run_interactive_restaura_el_ctrl_c(self):
         antes = signal.getsignal(signal.SIGINT)
@@ -538,6 +642,15 @@ class RestosTest(SetupBase):
         _, salida = self.lanzar(interactive=True, ask=Preguntas(True))
         self.assertIn("✓ No hay sandboxes", salida)
         self.assertEqual(self.sbx.sandbox_names(), ["agent-sandbox-login"])
+
+    def test_el_hola_en_curso_de_otro_setup_no_es_un_resto_y_parado_si(self):
+        for estado, texto in (("running", "No hay sandboxes"), ("stopped", "Hay 1 sandbox")):
+            with self.subTest(estado=estado):
+                state = self.sbx.state()
+                state["sandboxes"] = []
+                self.sbx._save_state(state)
+                self.sbx.add_sandbox(setup.PROBE_PREFIX + "abc123", status=estado)
+                self.assertIn(texto, self.lanzar()[1])
 
     def test_un_login_parado_si_es_un_resto(self):
         self.sbx.add_sandbox("agent-sandbox-login", status="stopped")
@@ -745,6 +858,11 @@ class CheckTest(SetupBase):
     def test_falta_el_login_de_claude(self):
         self.sbx.set_secrets([])
         self.falta("Falta el login de Claude", "agent-sandbox.sh setup", interactive=True)
+
+    def test_el_login_de_claude_ha_caducado(self):
+        self.caducado()
+        self.falta("El login de Claude ha caducado", "agent-sandbox.sh setup", interactive=True)
+        self.assertEqual(self.sbx.sandbox_names(), [])
 
     def test_no_se_leen_los_secretos(self):
         self.sbx.respond("secret ls", code=1, stderr="error: boom")
