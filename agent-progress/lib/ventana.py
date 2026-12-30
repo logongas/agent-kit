@@ -1,4 +1,5 @@
-"""Abre agent-progress en una ventana de terminal nueva.
+"""Abre una orden en una ventana de terminal nueva: agent-progress (`abrir`) o la
+que se le dé (`abrir_orden`, que usa también do-plan-aplicar/sandbox.py).
 
 Solo biblioteca estándar (no importa Rich: tiene que poder dar el error de que
 falta). Las decisiones y las órdenes son funciones pequeñas que no tocan el
@@ -6,7 +7,7 @@ sistema (reciben el entorno, `which`, etc.), para poder probarlas sin abrir
 ventanas; solo `abrir` y `esperar_arranque` lanzan procesos y esperan.
 
 La app avisa de que ha arrancado creando un fichero (opción oculta
-`--arranque RUTA` de progreso.py) y lo borra al terminar: ha arrancado si
+`--arranque RUTA` de progreso.py y de sandbox.py) y lo borra al terminar: ha arrancado si
 existe y sigue existiendo un momento después.
 """
 
@@ -106,8 +107,8 @@ def orden_app(python, progreso, fichero, refresco=None, panel=None,
     return orden + [str(fichero)]
 
 
-def orden_linux(app):
-    return [TERMINAL_LINUX, "-T", TITULO, "-e"] + list(app)
+def orden_linux(app, titulo=TITULO):
+    return [TERMINAL_LINUX, "-T", titulo, "-e"] + list(app)
 
 
 def escapar_wt(argumento):
@@ -115,10 +116,10 @@ def escapar_wt(argumento):
     return argumento.replace(";", "\\;")
 
 
-def orden_windows_terminal(app, wt=WINDOWS_TERMINAL):
+def orden_windows_terminal(app, wt=WINDOWS_TERMINAL, titulo=TITULO):
     """`-w new`, para que sea una ventana nueva de verdad cuando Windows
     Terminal es la terminal por defecto."""
-    return [wt, "-w", "new", "new-tab", "--title", TITULO] + [escapar_wt(a) for a in app]
+    return [wt, "-w", "new", "new-tab", "--title", escapar_wt(titulo)] + [escapar_wt(a) for a in app]
 
 
 def orden_a_mano(app, sistema=None):
@@ -142,14 +143,14 @@ def opciones_popen(sistema, con_wt):
     return dict(sin_entrada, start_new_session=True)
 
 
-def orden_de_ventana(app, sistema, env, which):
+def orden_de_ventana(app, sistema, env, which, titulo=TITULO):
     """(orden, con_wt) para abrir la ventana con la orden de la app."""
     if es_windows(sistema):
         wt = which(WINDOWS_TERMINAL)
         if wt:
-            return orden_windows_terminal(app, wt), True
+            return orden_windows_terminal(app, wt, titulo), True
         return list(app), False
-    return orden_linux(app), False
+    return orden_linux(app, titulo), False
 
 
 # --- Abrir ------------------------------------------------------------------
@@ -173,10 +174,12 @@ def esperar_arranque(arranque, existe=os.path.exists, dormir=time.sleep,
     return False
 
 
-def abrir(python, progreso, fichero, refresco=None, panel=None, env=None,
-          which=None, lanzar=None, esperar=None, sistema=None):
-    """Abre la ventana y espera a que la app arranque en ella.
+def abrir_orden(orden_con, titulo, env=None, which=None, lanzar=None, esperar=None,
+                sistema=None):
+    """Abre una ventana con una orden y espera a que arranque en ella.
 
+    `orden_con(arranque)` da la orden que corre en la ventana, que tiene que crear
+    el fichero `arranque` al empezar; con None, la orden para lanzarla a mano.
     Devuelve (True, "") o (False, mensaje de error con la orden a mano).
     `which`, `lanzar` (subprocess.Popen) y `esperar` se pueden sustituir.
     """
@@ -187,12 +190,9 @@ def abrir(python, progreso, fichero, refresco=None, panel=None, env=None,
     esperar = esperar or esperar_arranque
     sistema = sistema or os.name
 
-    variables = variables_herdr(env, panel)
-    a_mano = orden_a_mano(orden_app(python, progreso, fichero, refresco, panel, variables),
-                          sistema)
+    a_mano = orden_a_mano(orden_con(None), sistema)
     arranque = fichero_de_arranque()
-    app = orden_app(python, progreso, fichero, refresco, panel, variables, arranque)
-    orden, con_wt = orden_de_ventana(app, sistema, env, which)
+    orden, con_wt = orden_de_ventana(orden_con(arranque), sistema, env, which, titulo)
     try:
         try:
             lanzar(orden, **opciones_popen(sistema, con_wt))
@@ -200,7 +200,7 @@ def abrir(python, progreso, fichero, refresco=None, panel=None, env=None,
             return False, (f"no he podido abrir la ventana ({error}). "
                            f"Lánzalo a mano en una terminal: {a_mano}")
         if not esperar(arranque):
-            return False, ("agent-progress no ha arrancado en la ventana nueva. "
+            return False, (f"{titulo} no ha arrancado en la ventana nueva. "
                            f"Lánzalo a mano en una terminal: {a_mano}")
         return True, ""
     finally:
@@ -208,6 +208,14 @@ def abrir(python, progreso, fichero, refresco=None, panel=None, env=None,
             os.remove(arranque)
         except OSError:
             pass
+
+
+def abrir(python, progreso, fichero, refresco=None, panel=None, env=None, **sustitutos):
+    """Abre agent-progress en una ventana nueva, como dice `abrir_orden`."""
+    variables = variables_herdr(os.environ if env is None else env, panel)
+    return abrir_orden(
+        lambda arranque: orden_app(python, progreso, fichero, refresco, panel, variables, arranque),
+        TITULO, env=env, **sustitutos)
 
 
 def mensaje_sin_terminal(python, progreso, fichero, refresco=None, panel=None, sistema=None):

@@ -44,7 +44,8 @@ implementación va en `lib/`.
 - `agent-progress.sh` (bash, Linux y Git Bash) y `agent-progress.cmd` (Windows): solo eligen python (el venv,
   o uno del sistema con Rich) y ejecutan `lib/progreso.py`; nunca instalan nada.
 - `lib/progreso.py`: el punto de entrada. `lib/ventana.py` abre la ventana nueva (Linux: `x-terminal-emulator`;
-  Windows: `wt.exe` o una consola nueva) y comprueba que la app arranca. `lib/extraer.py` lee los checks,
+  Windows: `wt.exe` o una consola nueva) y comprueba que la app arranca; su `abrir_orden` la usa también
+  `skills/global/do-plan-aplicar/sandbox.py` para su ventana. `lib/extraer.py` lee los checks,
   `lib/pintar.py` los pinta con Rich y `lib/agente.py` pregunta a herdr. Rich está en `lib/requirements.txt`.
 - El instalador deja el enlace `~/.local/bin/agent-progress.sh` (en Windows, además un `agent-progress.cmd`
   que llama al de esta carpeta) y crea el venv con Rich

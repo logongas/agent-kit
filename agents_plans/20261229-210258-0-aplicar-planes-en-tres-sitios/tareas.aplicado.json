@@ -1,0 +1,46 @@
+{
+  "sesiones": [
+    {
+      "inicio": "2026-12-29T21:28:23+01:00",
+      "fin": "2026-12-30T14:05:55+01:00",
+      "duracion": 59852,
+      "modelos": {
+        "claude-opus-5-6": {
+          "entrada": 1154,
+          "salida": 902971,
+          "cache_leida": 66704646,
+          "cache_escrita": 7511347,
+          "coste": null
+        }
+      },
+      "total": {
+        "tokens": 75120118,
+        "coste": null
+      },
+      "aproximado": true
+    },
+    {
+      "tipo": "reparar",
+      "sitio": "local",
+      "inicio": "2026-12-30T14:06:08+01:00",
+      "fin": "2026-12-30T14:11:20+01:00",
+      "duracion": 312,
+      "modelos": {
+        "claude-opus-5-6": {
+          "entrada": 12,
+          "salida": 2359,
+          "cache_leida": 237717,
+          "cache_escrita": 8086,
+          "coste": null
+        }
+      },
+      "total": {
+        "tokens": 248174,
+        "coste": null
+      },
+      "aproximado": true,
+      "tests": "pasan"
+    }
+  ],
+  "duracion": 60164
+}

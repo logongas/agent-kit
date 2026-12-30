@@ -1,10 +1,10 @@
 ---
 name: do-plan-aplicar
-description: Aplica un plan guardado en la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans), en AAAAMMDD-HHMMSS-n-slug/ (o el antiguo AAAA-MM-DD-slug/), sea de la clase que sea. Sin argumento busca el último plan (la hoja más reciente de la cadena de sources) y pregunta con AskUserQuestion si es ese, resumiéndolo en dos líneas con su título y su description; si no lo es, pide la ruta. Luego lee el plan entero y toda su cadena de planes anteriores, y lo ejecuta respetando su intención, lo descartado y lo que queda fuera de alcance. Si el plan tiene tareas con check (- [ ]), hace cada una pendiente en un subagente, sin reintentos, y la marca con ✅ si acaba bien o con ❌ si acaba mal; si alguna queda en ❌ (también si ya lo estaba al empezar) se para y no hace nada más (solo registra el fin de la sesión, si la había abierto). Si las tareas están repartidas en fases (tareas-001.md, tareas-002.md...), las aplica todas seguidas en orden, actualizando la wiki al acabar cada una. Registra con planes.py el tiempo de cada sesión y, al acabar bien, deja <plan>.aplicado.json junto al plan; no propone planes ya aplicados y, si se le pide uno expresamente, avisa y pregunta si se vuelve a aplicar. Usar cuando se pida aplicar, ejecutar o llevar a cabo un plan.
-argument-hint: "[ruta del plan .md, carpeta del proyecto o slug]"
+description: Aplica un plan de la carpeta de planes (agents_plans o la que diga agents.config.json), respetando su intención, lo descartado y lo que queda fuera de alcance. Sin argumento propone el último plan sin aplicar. Pregunta dónde se aplica - en local (esta sesión), en el sandbox (una VM de agent-sandbox, en una ventana nueva) o en cloud (agent-cloud, en GitHub Actions). Hace cada tarea con check (- [ ]) en un subagente, sin reintentos, y la marca con ✅ o con ❌; con un ❌ se para. Las fases (tareas-001.md, tareas-002.md...) van seguidas, con los tests rápidos y la wiki en cada una; con la ruta de una fase, aplica solo esa. Al acabar todas las tareas deja <plan>.aplicado.json junto al plan, con el tiempo y los tokens de cada sesión, y se pasan todos los tests y se repara lo que falle con do-test-reparar. Usar cuando se pida aplicar, ejecutar, llevar a cabo o retomar un plan, o una de sus fases, en local, en el sandbox o en cloud (la nube).
+argument-hint: "[ruta del plan .md o de una de sus fases, carpeta del proyecto o slug] [en local | en el sandbox | en cloud] [con <modelo>]"
 ---
 
-# /do-plan-aplicar [ruta]
+# /do-plan-aplicar [ruta] [sitio] [modelo]
 
 Ejecuta un plan que se escribió antes, con `/do-plan` o con cualquier otro
 skill. Los planes de un proyecto viven juntos en
@@ -29,7 +29,8 @@ el python: el primero de `python3`, `python` y `py` que arranque (en Windows
 `python3` puede no existir o ser el falso de la Store). Cada llamada a Bash es
 un shell nuevo y no recuerda `$py`, así que **cada orden con `planes.py` lleva
 delante esa línea `py=...`, en la misma llamada** (las demás referencias a
-`planes.py` de este skill, como `planes.py cadena <plan>`, se lanzan igual):
+`planes.py` de este skill, como `planes.py cadena <plan>`, se lanzan igual, y
+también las de `sandbox.py`, que está en `$HOME/.claude/skills/do-plan-aplicar/`):
 
 ```bash
 py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; break; }; done)"
@@ -38,6 +39,7 @@ py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; 
 "$py" "$HOME/.claude/skills/do-plan/planes.py" carpetas
 "$py" "$HOME/.claude/skills/do-plan/planes.py" sesion-inicio <ruta-del-plan>
 "$py" "$HOME/.claude/skills/do-plan/planes.py" sesion-fin <ruta-del-plan> [--aplicado]
+"$py" "$HOME/.claude/skills/do-plan/planes.py" solo-md
 ```
 
 (Cada una es una orden aparte, con su línea `py=...` delante.)
@@ -56,49 +58,79 @@ py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; 
   `sources` nombra un fichero que no es un plan (un anexo, una página de la
   wiki), sale también en la lista; las URLs no se siguen.
 - `carpetas`: `<planes>` y `<wiki>`, separadas por un tabulador.
-- `sesion-inicio` y `sesion-fin`: guardan el tiempo que lleva aplicar un plan.
+- `sesion-inicio` y `sesion-fin`: guardan el tiempo y el gasto de aplicar un plan.
   Reciben la ruta del plan (el `tareas.md`, no sus partes) y escriben, junto a
   él, dos ficheros con el mismo formato (una lista de sesiones, cada una con su
-  `inicio`, su `fin` y su `duracion` en segundos, y en el definitivo la
-  `duracion` total):
+  `tipo`, su `sitio`, su `inicio`, su `fin`, su `duracion` en segundos y sus
+  tokens por modelo en `modelos` y `total`, y en el definitivo la `duracion`
+  total; el formato completo, en el docstring de `planes.py`):
   - `.X.aplicado.json` (el **temporal**, con punto delante): las sesiones
     mientras se aplica el plan.
   - `X.aplicado.json` (el **definitivo**): el plan se aplicó bien. Es lo que
     hace que `hojas` deje de dar el plan.
 
   `sesion-inicio` abre una sesión en el temporal. `sesion-fin` cierra la última
-  (le pone el fin y la duración) y da error si no hay ninguna abierta; con
-  `--aplicado`, además, pasa las sesiones del temporal al definitivo (si ya
-  había uno, las añade al final de las suyas), calcula la duración total y
-  borra el temporal. Una sesión que se corta sin cerrarse se queda sin fin y no
-  cuenta en el total. Las horas y las duraciones las pone el script: el modelo
+  (le pone el fin, la duración y el gasto) y da error si no hay ninguna abierta.
+  En local, los tokens son aproximados (`"aproximado": true`) y sin coste; lo
+  que no se puede saber queda a `null`, y la sesión se cierra igual. Con
+  `--aplicado`, además, mira las tareas con check del plan y de todas sus
+  partes: si están todas hechas (o no hay ninguna), pasa las sesiones del
+  temporal al definitivo (si ya había uno, las añade al final de las suyas),
+  calcula la duración total y borra el temporal; si queda alguna, el plan no
+  queda aplicado, la sesión se cierra en el temporal y escribe las que quedan
+  (no es un error: sale con 0). Una sesión que se corta sin cerrarse se queda sin fin y no
+  cuenta en el total. Las horas, las duraciones y el gasto los pone el script: el modelo
   no escribe estos ficheros.
 
   Los dos ficheros son parte del cambio y se commitean con lo demás. El
   temporal también: así no se pierde si se retoma el plan en otro sitio.
+- `solo-md`: escribe `sí` si lo que hay cambiado en el repositorio son solo
+  ficheros `.md`, y `no` si hay algo más. Mira todo lo que está sin commitear, no
+  solo lo de la fase. Si da error, no se sabe: cuenta como `no`.
 
-## 0. Comprobar el modelo
+## Dentro del sandbox o de la nube
 
-Los planes se aplican con Sonnet. Lo primero, antes de buscar el plan, mirar
-el modelo con el que se está ejecutando (lo dice el prompt de sistema). Si
-no es Sonnet, preguntar con **`AskUserQuestion`**, nombrando el modelo
-actual:
+Este skill también corre dentro de agent-sandbox y de agent-cloud, que lo dicen en
+la variable de entorno `AGENT_KIT_SITIO` (`sandbox` o `cloud`). Lo primero de todo,
+mirarla con `echo "${AGENT_KIT_SITIO:-local}"`. Si dice `local`, esta sección no se
+aplica. Si no:
 
-> Estás usando `<modelo>` y los planes se aplican con Sonnet. ¿Sigo?
+- **No se pregunta el sitio ni el modelo, ni se ofrece ni se abre agent-progress**:
+  los pasos 3 y 4 se saltan. Lo eligió todo quien lanzó el agente.
+- **Lo que ya venga contestado en el prompt no se pregunta**: las dudas pendientes
+  del plan o que se vuelva a aplicar uno ya aplicado.
+- **No se lanza la reparación** (paso 8): es otro prompt, que lanza quien lanzó
+  este. En el resumen no se habla de ella ni de cómo han quedado los tests del plan.
+- **El gasto queda a `null`** en la sesión: lo pone después quien lanzó el agente.
+  En el resumen no se da.
 
-Opciones:
-- «No, paro y cambio a Sonnet (Recomendado)»: parar sin hacer nada más y
-  decir que se cambie con `/model sonnet` y se vuelva a lanzar
-  `/do-plan-aplicar`.
-- «Sí, seguir con `<modelo>`»: seguir con el paso 1.
+Lo demás se hace igual, como en local. Las otras preguntas de este skill dependen del
+sitio:
 
-Si ya es Sonnet, no se pregunta nada.
+- **`sandbox`**: se hacen con `AskUserQuestion`, como en local; contesta la persona
+  en su ventana. Si nadie contesta a tiempo, vale lo que se dice para `cloud`.
+- **`cloud`**: no hay a quién preguntar, así que no se pregunta nada:
+  - Si el plan **ya está aplicado** y el prompt no dice que se vuelva a aplicar,
+    parar sin hacer nada y decirlo.
+  - Si no se sabe qué plan es (no existe o hay varios posibles), parar y decirlo.
+    Sin argumento y con una sola hoja posible, es esa.
+  - Una duda pendiente del plan, o una decisión que aparece por el camino: elegir lo
+    que recomiende el plan o lo que mejor cumpla su intención, seguir y contarlo en
+    el resumen.
+  - Si el plan ya no vale, parar como con el «no» de una pregunta, cerrando la
+    sesión si está abierta.
 
 ## 1. Elegir el plan
+
+Al lanzar el skill se puede decir también el sitio («en el sandbox», «en cloud») o el modelo
+(«con Opus»): no son parte de la ruta, se usan en el paso 3.
 
 - **Con argumento**: es el plan a aplicar. Con argumento no se pregunta si es
   el plan: ya lo ha dicho el usuario.
   - Una ruta a un `.md`: ese es el plan.
+  - Una ruta a una parte (`tareas-001.md`): se aplican **solo las tareas de esa
+    fase**. El plan es el que la tiene (`tareas.md`), y es el que se da a todas
+    las órdenes de `planes.py` y el que se mira para saber si ya está aplicado.
   - Una carpeta de proyecto, su nombre (`20261122-174512-0-exportar-a-csv`)
     o solo su slug (`exportar-a-csv`), que se buscan en `<planes>/` (con el
     slug, la carpeta cuyo nombre acaba en `-exportar-a-csv`; si hay varias,
@@ -131,57 +163,234 @@ Si ya es Sonnet, no se pregunta nada.
   - **Si responde «No»**, o escribe otra cosa en «Other»: si lo escrito es una
     ruta o un slug, ese es el plan; si no, pedir en texto la ruta del plan y
     esperar. Con la ruta nueva no se vuelve a preguntar si es ese.
-- **Plan ya aplicado**: con cualquier forma de elegirlo (ruta, carpeta o la
-  lista), si el plan elegido tiene su `X.aplicado.json` (el definitivo, junto
-  al plan; el temporal no cuenta), avisar con **`AskUserQuestion`**, diciendo
-  cuándo se aplicó (el `fin` de la última sesión del JSON) y cuánto tardó (su
-  `duracion` total). Por ejemplo:
 
-  > El plan `<planes>/20261122-174512-0-exportar-a-csv/tareas.md` ya se
-  > aplicó el 2026-12-10 a las 23:51 y tardó 30 minutos. ¿Lo vuelvo a aplicar?
+## 2. Ver si se puede aplicar
+
+Antes de elegir el sitio, siempre en este orden. Aquí aún no hay sesión abierta: si se
+para, no hay nada que cerrar.
+
+1. **Checks con ❌** en el plan o en sus partes (ver «Tareas con check»). Si hay
+   alguno, **se para y no se hace nada más**. Solo se dice qué tareas están en ❌
+   (fichero y texto) y que, para seguir, hay que arreglar lo que falla y volver a
+   dejarlas como `- [ ]`.
+2. **Plan ya aplicado**: si tiene su `X.aplicado.json` (el definitivo, junto al plan;
+   el temporal no cuenta), avisar con **`AskUserQuestion`**, diciendo cuándo se aplicó
+   (el `fin` de la última sesión de tipo `aplicar` del JSON; las que no tienen `tipo`
+   también lo son), en la hora local de la persona (el `fin` lleva su zona, y el de
+   una VM va en UTC), y cuánto tardó (su `duracion` total). Por ejemplo:
+
+   > El plan `<planes>/20261122-174512-0-exportar-a-csv/tareas.md` ya se
+   > aplicó el 2026-12-10 a las 23:51 y tardó 30 minutos. ¿Lo vuelvo a aplicar?
+
+   Opciones:
+   - «No, no aplicarlo (Recomendado)»: parar sin hacer nada más.
+   - «Sí, volver a aplicarlo»: seguir. Las sesiones nuevas se añadirán a las que ya
+     tiene el JSON.
+3. **Dudas pendientes**: leer el plan y sus partes y, si queda alguna duda sin
+   resolver, preguntarla (con `AskUserQuestion` si las respuestas son cerradas). No se
+   resuelve suponiendo: sin respuesta, se para. Las respuestas no se escriben en el
+   plan: se tienen en cuenta al aplicarlo.
+4. **Sin `justfile`** en la raíz del proyecto, avisar de que los tests quedarán sin
+   comprobar (salvo que lo cree una tarea del plan) y seguir, sin preguntar.
+
+Aquí no se mira nada más: **se aplica el plan que se pida, sea de la clase que sea**,
+con checks o sin ellos. Saber si un plan se puede aplicar es cosa del usuario.
+
+## 3. Elegir el sitio, el modelo y agent-progress
+
+Dentro del sandbox o de la nube, este paso y el siguiente se saltan.
+
+### El sitio
+
+| Sitio | Qué pasa | Cuándo se puede usar |
+|---|---|---|
+| Local | El plan se aplica en esta sesión | Siempre |
+| Sandbox | Lo aplica otro agente en una VM, en una ventana nueva y sobre esta misma carpeta. Esta sesión termina | Si `sandbox.py comprobar` sale con 0. Si sale con 1, escribe el motivo |
+| Cloud | Lo aplica otro agente en GitHub Actions, en la rama de un issue: la actual o, desde la principal, una nueva. Esta sesión termina | Si `agent-cloud.sh --check` sale con 0. Si sale con 1, escribe el motivo; si la orden no existe, falta instalarla: `agent-kit-install.sh --con-agent-cloud` |
+
+- **Si eres un subagente** (otro agente te ha encargado aplicar el plan) y no te han
+  dicho el sitio, es local: ni se comprueba ni se pregunta.
+- **Si se ha dicho el sitio al lanzar**, es ese y no se pregunta: solo se
+  comprueba que se puede usar. Si no se puede, decir el motivo y preguntar si se
+  aplica en local o se deja; no pasar a local sin más.
+- **Si no se ha dicho**, comprobar cuáles se pueden usar, según la tabla:
+  - Si solo se puede local, decirlo con los motivos de los demás, en una frase, y
+    seguir en local sin preguntar.
+  - Si hay más de uno, preguntar con **`AskUserQuestion`**. Las opciones son solo los
+    que se pueden usar, con lo que pasa en cada uno; los demás se nombran en la
+    pregunta, con su motivo resumido:
+
+    > ¿Dónde aplico el plan? En cloud no se puede: el proyecto no es de GitHub.
+
+    Opciones, en este caso: «Local (Recomendado)» y «Sandbox».
+
+### El modelo
+
+- **En local**, los planes se aplican con Sonnet. Mirar el modelo de esta sesión (lo
+  dice el prompt de sistema) y, si no es Sonnet, preguntar con **`AskUserQuestion`**,
+  nombrándolo:
+
+  > Estás usando `<modelo>` y los planes se aplican con Sonnet. ¿Sigo?
 
   Opciones:
-  - «No, no aplicarlo (Recomendado)».
-  - «Sí, volver a aplicarlo».
+  - «No, paro y cambio a Sonnet (Recomendado)»: parar sin hacer nada más y decir que
+    se cambie con `/model sonnet` y se vuelva a lanzar `/do-plan-aplicar`.
+  - «Sí, seguir con `<modelo>`».
+- **En los otros sitios** no se pregunta, y el modelo de esta sesión da igual: es
+  Sonnet, salvo que se haya dicho otro al lanzar.
 
-  Si responde «No», parar sin hacer nada más. Con el «Sí», se sigue con el
-  paso 2: las sesiones nuevas se añadirán a las que ya tiene el JSON.
+### agent-progress
 
-## 2. Antes de empezar
+En local y en el sandbox, si el plan o sus partes tienen checks y te ha lanzado la
+persona directamente (si eres un subagente, ni se pregunta ni se lanza), preguntar con
+**`AskUserQuestion`**:
 
-- **Lo primero, buscar checks con ❌** en el plan y en sus partes (ver
-  «Tareas con check»). Si hay alguno, **se para y no se hace nada más**: ni
-  abrir la sesión, ni leer la cadena, ni aplicar nada, ni actualizar la
-  documentación. Solo se dice qué tareas están en ❌ (fichero y texto) y que,
-  para seguir, hay que arreglar lo que falla y volver a dejarlas como `- [ ]`.
-- **Abrir la sesión**, justo después de comprobar que no hay ❌ y antes de lo
-  demás: `planes.py sesion-inicio <plan>`. Así se mide el trabajo de aplicar,
-  no las preguntas de antes. Es una sola sesión para todo el plan (con fases,
-  todas las que se apliquen seguidas): el JSON es del plan (`tareas.md`), no de
-  cada fase. Si se pidió una parte (`tareas-001.md`), el plan para el JSON es el
-  que la tiene (`tareas.md`). Desde aquí, **toda parada antes de acabar cierra
-  la sesión** con `planes.py sesion-fin <plan>` (sin `--aplicado`): la de un ❌
-  (paso 3), la de un plan que ya no vale o la de una pregunta al usuario cuyo
-  «no» o falta de respuesta deja el plan sin aplicar. Eso es lo único que se
-  hace al parar: lo de «no se hace nada más» sigue valiendo para todo lo demás.
-- **Ofrecer ver el progreso**, solo si el plan o sus partes tienen checks **y
-  te ha lanzado la persona directamente**. Si eres un subagente (otro agente te
-  ha encargado aplicar el plan), ni se pregunta ni se lanza. Preguntar con
-  **`AskUserQuestion`**:
+> ¿Abro agent-progress para seguir el progreso del plan?
 
-  > ¿Abro agent-progress para seguir el progreso del plan?
+Opciones: «Sí, abrirlo (Recomendado)» y «No». Con el sí, seguir el skill
+`do-agent-progress` con este plan (el `tareas.md`, aunque se aplique una fase). Con el
+no, o si no se puede abrir, se aplica el plan igual.
 
-  Opciones: «Sí, abrirlo (Recomendado)» y «No». Con el sí, seguir el skill
-  `do-agent-progress` con este plan. Con el no, o si no se puede abrir, se
-  aplica el plan igual.
-- **Se aplica el plan que se pida, sea de la clase que sea**: saber si un plan
-  se puede aplicar es cosa del usuario.
+En local, se sigue en el paso 5.
+
+## 4. Lanzarlo en el sandbox o en cloud
+
+Solo si se ha elegido uno de los dos. Aquí no se abre sesión con `planes.py`, ni se lee
+la cadena, ni se aplica nada: todo eso lo hace el agente de dentro.
+
+A ese agente hay que darle una **nota** con lo que se ha contestado en el paso 2, porque
+no ve esta conversación: cada duda pendiente con su respuesta y, si el plan ya estaba
+aplicado, que la persona ha confirmado que se vuelva a aplicar. Si no hay nada que decir,
+no se pone.
+
+### En el sandbox
+
+```bash
+py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; break; }; done)"
+nota="$(cat <<'FIN_NOTA'
+<lo que tiene que saber el agente>
+FIN_NOTA
+)"
+"$py" "$HOME/.claude/skills/do-plan-aplicar/sandbox.py" lanzar <plan> --nota="$nota"
+```
+
+- `<plan>` es siempre el plan (`tareas.md`). Si se pidió una fase, se añade
+  `--fase tareas-NNN.md`, solo el nombre.
+- `--modelo <modelo>`, solo si se dijo otro al lanzar (`opus`, por ejemplo).
+- Sin nota, se quitan `nota` y `--nota`.
+
+La orden vuelve en unos segundos, sin esperar a que se aplique el plan:
+
+- **Si sale con 0**, terminar aquí, sin esperar ni mirar cómo va, y decir dónde mirar:
+  - La **ventana nueva**: lo que va haciendo el agente, sus preguntas, que se contestan
+    allí, y al final cómo ha ido. Cerrarla para el trabajo.
+  - **agent-progress**, si se ha abierto.
+  - El **`X.aplicado.json`**, junto al plan, cuando acabe: el tiempo, el gasto y los
+    tests, que se pasan y se reparan en la misma VM. Mientras tanto, o si el plan no
+    acaba, el temporal.
+
+  Y que los cambios quedan sin commitear en esta carpeta, así que mejor no tocarla
+  hasta que acabe.
+- **Si sale con 1**, no se ha lanzado. Dar a la persona lo que ha escrito, entera la
+  orden para lanzarlo a mano en una terminal si la da, y terminar. No lanzarla tú: el
+  agente necesita una terminal para preguntar.
+
+### En cloud
+
+El agente solo ve lo que hay en GitHub, así que **el plan tiene que estar commiteado y
+subido**, y no puede quedar nada más pendiente. Se mira desde la raíz del repositorio:
+
+```bash
+rama="$(git branch --show-current)"
+git status --porcelain --untracked-files=all
+git fetch --quiet origin
+git log --oneline "origin/$rama..HEAD"   # commits sin subir; si falla, la rama no está en origin
+git log --oneline "HEAD..origin/$rama"   # commits de origin que aquí faltan
+```
+
+- **Hay cambios sin commitear fuera de la carpeta del plan** (la de `tareas.md`, con sus
+  partes, sus anexos y sus `.aplicado.json`, también el temporal): parar y decir cuáles
+  son. Se commitean antes, por ejemplo con `/do-git-commit`.
+- **Aquí faltan commits de origin**, y la rama es la de un issue o hay algo que
+  commitear o que subir: parar y decir que se ponga al día la rama (`git pull --ff-only`
+  o, si no puede, `/do-git-update`) y se vuelva a lanzar. En la rama de un issue pueden
+  ser de otra ejecución en cloud y haber cambiado el plan. En la principal, sin nada
+  pendiente, da igual.
+- **No hay nada que commitear ni que subir**: lanzarlo, sin preguntar.
+- **Si no**, preguntar con **`AskUserQuestion`** si se commitea la carpeta del plan y se
+  sube, enseñando los ficheros y la rama. Los commits sin subir se enseñan también,
+  porque se suben con él; si la rama no está en origin, se dice que se crea allí:
+
+  > Para aplicarlo en cloud hay que subir a origin, a la rama `master`, la carpeta del plan:
+  > `diseno.md` y `tareas.md` de `<planes>/20261122-174512-0-exportar-a-csv/`. Con ella
+  > sube el commit `1a2b3c4 Corregir el login`, que está sin subir. ¿Lo hago?
+
+  Opciones: «Sí, subirlo y lanzarlo (Recomendado)» y «No». Con un «no» o sin respuesta,
+  parar. Con el sí, y sin el commit si solo había que subir:
+
+  ```bash
+  git add -A -- <carpeta del plan>
+  git commit -m "<mensaje>" -- <carpeta del plan>
+  git push -u origin "$rama"
+  ```
+
+  El mensaje es una sola línea, como los de `/do-git-commit` pero sin crear un issue solo
+  para el plan: en la rama de un issue, `Guardar el plan <nombre>`, y en la principal,
+  `docs:Guardar el plan <nombre>`, donde `<nombre>` es el slug con espacios («exportar a
+  csv»). Sin `Co-Authored-By` ni nada parecido. Si el commit o el push fallan, parar y
+  decir el error y cómo ha quedado; no se fuerza nada.
+
+Con todo subido, se lanza:
+
+```bash
+prompt="$(cat <<'FIN_PROMPT'
+/do-plan-aplicar <plan o fase>
+
+<nota>
+FIN_PROMPT
+)"
+agent-cloud.sh -- "$prompt"
+```
+
+- La primera línea es solo la orden con la ruta del `.md`, relativa a la raíz del
+  repositorio: el plan o, si se pidió una fase, su `tareas-NNN.md`.
+- El prompt se escribe en el issue, donde lo ve quien pueda ver el repositorio: la nota
+  no lleva contraseñas ni nada parecido.
+- `--model <modelo>` delante de `--`, solo si se dijo otro al lanzar.
+
+La orden vuelve en unos segundos, sin esperar a que se aplique el plan:
+
+- **Si sale con 0**, escribe la URL del issue. Terminar aquí, dándola y diciendo que:
+  - El **progreso** y el resultado de los tests salen en un comentario del issue. Los tests
+    se reparan allí mismo.
+  - Los **cambios** y el `X.aplicado.json`, con el tiempo, el gasto y los tests, quedan en
+    la rama del issue, no en esta carpeta. El issue no se cierra solo: cuando acabe,
+    `/do-git-issue-close <nnn>` lo junta todo en un commit en la rama principal.
+  - Para **retomar el plan** si se para, se lanza desde la rama del issue. Desde la
+    principal, donde el plan sigue sin aplicar, crearía otro issue.
+- **Si sale con otro código**, dar a la persona lo que ha escrito, entero, y terminar. Si
+  algo ha quedado a medias, ahí dice qué y cómo seguir o borrarlo; no repetir la orden ni
+  arreglarlo por tu cuenta.
+
+## 5. Preparar
+
+Desde aquí, todo es del agente que aplica el plan: esta sesión, si es en local, o el
+agente de dentro del sandbox o de la nube.
+
+- **Abrir la sesión**, lo primero: `planes.py sesion-inicio <plan>`. Así se mide el
+  trabajo de aplicar, no las preguntas de antes. Es una sola sesión para todo el plan
+  (con fases, todas las que se apliquen seguidas): el JSON es del plan (`tareas.md`),
+  también si se pidió una fase. Desde aquí, **toda parada antes de acabar cierra la
+  sesión** con `planes.py sesion-fin <plan>` (sin `--aplicado`): la de un ❌ (paso 6),
+  la de un plan que ya no vale o la de una pregunta al usuario cuyo «no» o falta de
+  respuesta deja el plan sin aplicar. Es lo único que se hace al parar, además de
+  contarlo.
 - **Leer la cadena entera**: `planes.py cadena <plan>` y leer cada fichero de
   la lista, del primero al último, con los anexos que enlazan. Los anteriores dan
   el porqué y las restricciones (sus Decisiones, Descartado y Fuera de alcance
   siguen valiendo); si el plan tiene una sección «Discrepancias con los planes
   anteriores», manda lo que dice el plan sobre lo de los anteriores.
-- Leer el plan **entero**, no solo los pasos. Lo que manda es la
+- El plan se lee **entero**, no solo los pasos. Lo que manda es la
   **Intención**: si un paso choca con la realidad (el fichero ya no es como
   dice el plan, la documentación ha cambiado), se decide pensando en el
   porqué del plan, no siguiendo la letra.
@@ -190,12 +399,12 @@ Si ya es Sonnet, no se pregunta nada.
   decirlo y preguntar antes de seguir.
 - **Checks ya empezados**: si el plan o sus partes tienen tareas en ✅ (o
   `x`), el plan se empezó a aplicar antes. Lo que está en ✅
-  **no se vuelve a hacer**: se sigue por la primera tarea pendiente.
-- **Dudas pendientes**: si el plan tiene alguna sin resolver, preguntarla antes
-  de empezar (con `AskUserQuestion` si las respuestas son cerradas). No se
-  resuelve suponiendo.
+  **no se vuelve a hacer**: se sigue por la primera tarea pendiente (de la fase
+  pedida, si se pidió una). La excepción es un plan ya aplicado que se ha confirmado
+  volver a aplicar: si a lo pedido no le queda ninguna tarea pendiente, sus checks
+  vuelven antes a `- [ ]`.
 
-## 3. Aplicarlo
+## 6. Aplicarlo
 
 - Seguir el cuerpo del plan en su orden, con las **Decisiones** tomadas como
   ya acordadas: no se vuelven a preguntar.
@@ -209,7 +418,7 @@ Si ya es Sonnet, no se pregunta nada.
   usuario, preguntarla; lo que tenga una respuesta obvia a la luz de la
   intención, se decide y se cuenta al final.
 - El plan no se modifica, ni sus partes ni los anteriores de su cadena,
-  salvo para marcar sus checks (ver «Tareas con check»).
+  salvo para cambiar sus checks (ver «Tareas con check»).
 
 ### Tareas con check
 
@@ -226,7 +435,7 @@ dice cómo está:
 |---|---|
 | `- [ ]` | Pendiente. |
 | `- [✅]` | Hecha. También `- [x]`, de planes anteriores a este formato. |
-| `- [❌]` | Ha fallado. |
+| `- [❌]` | Ha fallado ella o, si es la última de una fase, la comprobación de la fase. |
 
 Las tareas se hacen en el orden en que aparecen (primero las del plan y luego
 las de cada parte, de `001` en adelante), sin tocar las que están en ✅:
@@ -236,14 +445,20 @@ las de cada parte, de `001` en adelante), sin tocar las que están en ✅:
   y toda su explicación (las líneas sangradas de debajo) y los anexos que enlace, la ruta del
   plan y la lista de la cadena (`planes.py cadena <plan>`) para que lea la
   intención, las decisiones, lo descartado y lo fuera de alcance, las
-  instrucciones del proyecto que le afecten, lo que hicieron las tareas
-  anteriores si le hace falta, y que:
+  instrucciones del proyecto que le afecten, las respuestas a las dudas pendientes
+  del plan que le afecten, lo que hicieron las tareas anteriores si le hace falta, y
+  que:
   - Haga solo esa tarea.
   - No toque los planes ni sus partes, ni marque checks, ni haga commits.
-  - Devuelva si la ha terminado o no, qué ha hecho y, si no ha podido, por qué.
+  - Pase los tests de lo que toca, con `just` si hay una receta para ello (skill
+    `k-just`), y diga cuáles ha pasado y con qué resultado.
+  - Devuelva si la ha terminado o no, qué ha hecho y, si no ha podido, por qué, y
+    que lo último que haga sea escribir ese informe también en un fichero
+    temporal, cuya ruta se le da (ver «Esperar a un subagente»).
 - **Al volver**, comprobar que la tarea está hecha (lo que dice que ha
   cambiado y, si la tarea dice cómo saberlo, eso). Si lo está, **su check pasa
-  a `- [✅]`** en el plan o en su parte, antes de pasar a la siguiente.
+  a `- [✅]`** en el plan o en su parte, antes de pasar a la siguiente. La
+  última de una fase espera a la comprobación de la fase (ver «Fases»).
 - **Si falla** (no la ha terminado, o la comprobación no pasa), **su check
   pasa a `- [❌]` y se para: no se reintenta ni se hace nada más**, ni las
   tareas siguientes. Lo único que se hace antes
@@ -258,38 +473,118 @@ las de cada parte, de `001` en adelante), sin tocar las que están en ✅:
 Si el plan no tiene checks, se aplica como hasta ahora, sin subagentes
 obligatorios.
 
+### Esperar a un subagente
+
+Vale para las tareas y para la reparación del paso 8. Si la herramienta `Agent`
+devuelve el control antes de que el subagente acabe, **no se hace nada más hasta
+tener su informe**. Si te va a llegar un aviso cuando acabe, espéralo. Si corres
+con `claude -p`, eres un subagente o no lo sabes, **no acabes tu turno**: se
+cortaría todo. Espera a su fichero con esta orden, en primer plano y con
+`timeout` de 200000, repitiéndola mientras diga `sin acabar`:
+
+```bash
+f="<fichero del informe>"
+for i in $(seq 85); do [ -s "$f" ] && break; sleep 2; done
+cat "$f" 2>/dev/null || echo "sin acabar"
+```
+
+Si acaba sin dar un informe, o pasan 4 horas (entonces, páralo), cuenta como que
+ha fallado.
+
 ### Fases
 
 Si los checks están en las partes del plan (`tareas-001.md`, `tareas-002.md`...),
-cada parte es una **fase**. Se aplican todas en la misma ejecución, en el orden
-de su número y sin preguntar entre una y otra, haciendo las tareas de cada una
-como dice «Tareas con check».
+cada parte es una **fase**. Si se pidió el plan, se aplican todas las pendientes
+en la misma ejecución, en el orden de su número y sin preguntar entre una y otra,
+haciendo las tareas de cada una como dice «Tareas con check». Si se pidió una
+fase, se hacen solo sus tareas y se acaba (paso 8), sin tocar las demás fases.
+
+**Comprobar la fase**: cuando la última tarea de la fase está hecha, y **antes de
+marcarla con ✅**, lanzar tú `just build` y `just test-offline-fast`. Si pueden
+pasar de 10 minutos, el máximo de la herramienta Bash, se lanzan sueltas y se
+esperan con las dos órdenes del paso 2 de
+`$HOME/.claude/skills/do-test-reparar/SKILL.md`, no con `run_in_background` (en
+agent-cloud no existe). No se lanzan si:
+
+- `planes.py solo-md` dice `sí`, no hay `justfile` o `just` no está instalado.
+- Otra tarea de la fase, normalmente la penúltima, ya los ha pasado bien y después
+  solo han cambiado ficheros `.md`.
+
+No es un fallo que una receta diga que no está implementada, ni lo que el fichero
+de la fase dice que deja roto a propósito. Si van bien o no hacen falta, la última
+tarea pasa a ✅. Si fallan, **pasa a ❌** y se para como con cualquier otro, sin
+arreglar nada, diciendo que lo que falla es la comprobación de la fase y no esa
+tarea. Así, al retomar el plan, la fase se vuelve a comprobar.
+
+Un plan sin fases no lleva esta comprobación: lo pasa todo la reparación del
+paso 8.
 
 Una tarea en ❌ para todo: ni el resto de la fase ni las fases siguientes (salvo
-cerrar la sesión). Las fases comparten la sesión que se abrió en el paso 2: no
-se abre una por fase, y la sesión solo se cierra con `--aplicado` al acabar la
-última.
+cerrar la sesión). Las fases comparten la sesión que se abrió en el paso 5: no
+se abre una por fase, y se cierra al acabar la última que se aplique.
 
-## 4. La wiki
+## 7. La wiki
 
 Si el proyecto tiene `<wiki>/`, se actualiza al final del plan, o de cada fase,
 como una tarea más: es su último check. Si el plan o una fase no lo trae (no
 tiene checks o es anterior), actualízala igual al acabar, con el skill
 `k-wiki`.
 
-## 5. Al terminar
+## 8. Al terminar
 
-**Si todo ha acabado bien** (todas las tareas en ✅ y la wiki actualizada, o el
-plan sin checks aplicado), antes del resumen cerrar la sesión y dejar el plan
-como aplicado: `planes.py sesion-fin <plan> --aplicado`. Si no ha acabado bien
-(se ha parado por un ❌ o por otra cosa), la sesión ya se cerró al parar, sin
-`--aplicado`, y el plan no se marca como aplicado.
+Si no ha acabado bien (se ha parado por un ❌ o por otra cosa), la sesión ya se
+cerró al parar, sin `--aplicado`, y el plan no se marca como aplicado: solo queda
+el resumen. **Si lo pedido ha acabado bien** (todas las tareas del plan, o de la
+fase pedida, en ✅ y la wiki actualizada, o el plan sin checks aplicado), en este
+orden:
+
+1. **Cerrar la sesión** con `planes.py sesion-fin <plan> --aplicado`, **siempre**,
+   también si solo se ha aplicado una fase. Es `planes.py` quien comprueba si el
+   plan ha quedado aplicado, y lo escribe: si quedan tareas en otras fases, no lo
+   está, y el resumen nombra las que faltan.
+2. **Reparar los tests**, si `planes.py` ha dicho que el plan `queda aplicado`,
+   tenga checks o no y haya cambiado lo que haya cambiado (lo que no haga falta lo
+   decide la reparación). No se lanza si quedan fases, ni dentro del sandbox o de la
+   nube. Ver «La reparación».
+3. **El resumen**, cuando la reparación haya acabado.
+
+### La reparación
+
+Un subagente `general-purpose` (y se le espera como dice «Esperar a un
+subagente»), con este prompt. `<plan>` es siempre el plan (`tareas.md`), aunque se
+haya pedido una fase:
+
+```
+Sigue /do-test-reparar <plan>: carga el skill do-test-reparar con la herramienta Skill (si no está en la lista, lee
+<HOME>/.claude/skills/do-test-reparar/SKILL.md) y síguelo entero con ese argumento.
+Raíz del proyecto: <raíz>
+
+No hagas preguntas ni commits. No acabes tu turno hasta terminarlo. Lo último que haces es escribir el informe final del
+skill, entero, en <fichero del informe>, y devolverlo también como respuesta.
+```
+
+Abre y cierra su propia sesión, de tipo `reparar`: no se abre otra. **Diga lo que
+diga, el plan sigue aplicado**: un ❌ solo es que los tests fallan o no se han
+podido comprobar (`sin comprobar`, por ejemplo sin `justfile`). No se marca nada
+en el plan, no se vuelve a lanzar ni se arregla a mano lo que haya dejado: se
+cuenta. Si se ha cortado sin cerrar su sesión (la última de `.X.aplicado.json` no
+tiene `fin`), ciérrala con
+`planes.py sesion-fin <plan> --aplicado --tests "sin comprobar"`, y di que se puede
+repetir con `/do-test-reparar <plan>`.
+
+### El resumen
 
 Resumen breve:
 
 - Qué se ha hecho, paso por paso del plan, y lo que se haya cambiado.
-- Cuánto ha durado esta sesión y cuánto en total (la `duracion` del
-  `X.aplicado.json`), si el plan ha quedado aplicado.
+- Si se ha reparado: cómo han quedado los tests, qué se ha arreglado y, con su
+  porqué, **qué tests se han actualizado, relajado o reescrito y cuáles propone
+  borrar**, para que la persona lo decida. Y lo que siga fallando.
+- Cuánto ha durado cada sesión de esta ejecución (la de aplicar y la de reparar) y
+  sus tokens (`total` y, si hay varios modelos, `modelos`), leídos del
+  `X.aplicado.json` o, si el plan no ha quedado aplicado, del temporal. Decir que
+  los tokens son aproximados si la sesión lleva `"aproximado": true`, y que no se
+  saben si son `null`. Si ha quedado aplicado, también la `duracion` total.
 - Qué páginas de la documentación se han actualizado y qué ADR son nuevos o se
   han reescrito.
 - Lo que no se ha podido hacer o se ha hecho distinto del plan, y por qué. Si

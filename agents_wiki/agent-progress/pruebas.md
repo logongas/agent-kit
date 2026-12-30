@@ -15,6 +15,8 @@ Desde la raíz del kit:
 python3 -m unittest discover -s agent-progress/tests
 ```
 
+Van en la receta `just test-offline-fast`.
+
 Solo `unittest` y la biblioteca estándar. Cada fichero añade `/agent-progress/lib/` a `sys.path` y importa los
 módulos por su nombre (`import ventana`, `import extraer`). No importan `progreso.py` ni `pintar.py`, que necesitan
 Rich: lo que se prueba es lo que decide y lo que calcula, no lo que se dibuja.
@@ -66,7 +68,7 @@ Si se cambia `example/`, hay que cambiar los números del test.
 ## El instalador
 
 Los tests de lo que el instalador hace con agent-progress están en `/bin/tests/test_agent_kit_install.py`, con los demás
-del instalador (`python3 -m unittest discover -s bin/tests`). No prueban la app, solo que queda instalada:
+del instalador (`python3 -m unittest discover -s bin/tests`, también en `just test-offline-fast`). No prueban la app, solo que queda instalada:
 
 - **`AgentProgressTest`** (Linux):
   - El enlace `~/.local/bin/agent-progress.sh` se crea siempre, también con `--solo-global` y sin terminal ni

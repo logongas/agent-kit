@@ -1,5 +1,5 @@
 ---
-description: Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, --en-esta-terminal y la caída a la terminal actual, herdr (--panel, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
+description: Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, abrir_orden (la misma ventana para otra orden, la usa do-plan-aplicar), --en-esta-terminal y la caída a la terminal actual, herdr (--panel, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
 ---
 
 # Arquitectura de agent-progress
@@ -94,18 +94,29 @@ quiera verlo en su terminal.
 Cada función de `ventana.py` que decide o construye una orden (`decidir`, `puede_abrir_ventana`, `panel_de`,
 `variables_herdr`, `orden_app`, `orden_linux`, `orden_windows_terminal`, `orden_de_ventana`, `opciones_popen`,
 `orden_a_mano`) es **pura**: recibe el sistema, el entorno y `which` en vez de tocarlos, para probarla sin abrir
-ventanas. Solo `abrir` y `esperar_arranque` lanzan procesos y esperan, y también reciben sustitutos
+ventanas. Solo `abrir_orden` (y `abrir`, que la llama) y `esperar_arranque` lanzan procesos y esperan, y también reciben sustitutos
 (ver [pruebas.md](pruebas.md)).
 
 ### Cómo se sabe que ha arrancado
 
-`ventana.abrir` crea el nombre de un fichero temporal que no existe (`agent-progress-….arranque`) y se lo pasa a
+`ventana.abrir_orden` crea el nombre de un fichero temporal que no existe (`agent-progress-….arranque`) y se lo pasa a
 la app con la opción oculta `--arranque RUTA`. La app **crea ese fichero cuando ya está pintando**
 (`progreso.avisar_arranque`, tras el primer `live.refresh()`) y lo borra al terminar. `ventana.esperar_arranque`
 mira hasta 10 veces cada 0,5 s si aparece, y una vez visto espera 1 s más y comprueba que sigue ahí: así no da por
-bueno un arranque que muere enseguida. Si no aparece, o desaparece, `abrir` devuelve un error con la orden para
+bueno un arranque que muere enseguida. Si no aparece, o desaparece, `abrir_orden` devuelve un error con la orden para
 lanzarlo a mano. No depende de `pgrep` ni de PowerShell, por eso vale igual en Linux y en Windows
-([ADR-02](ADR.md)). Al terminar, `abrir` borra el fichero aunque algo falle.
+([ADR-02](ADR.md)). Al terminar, `abrir_orden` borra el fichero aunque algo falle.
+
+### La ventana sirve para otra orden
+
+`ventana.abrir_orden(orden_con, titulo)` abre una ventana con cualquier orden y hace todo lo anterior: elegir la terminal,
+esperar al arranque y dar el error con la orden a mano. `orden_con(arranque)` devuelve la orden que corre en la ventana, que
+tiene que crear el fichero `arranque` al empezar; con `None`, la que se enseña para lanzarla a mano. `abrir` es
+`abrir_orden` con la orden de agent-progress.
+
+La usa también `/skills/global/do-plan-aplicar/sandbox.py`, para la ventana en la que se aplica un plan en el sandbox
+([aplicar un plan](/agents_wiki/planes/TEMA.md)). La importa de `/agent-progress/lib/` por la ruta real del kit, junto con
+`puede_abrir_ventana`, `orden_a_mano` y `esperar_intro`: si se cambian, hay que mirar los dos.
 
 ### Si la app falla dentro de la ventana
 

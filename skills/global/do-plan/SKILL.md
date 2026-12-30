@@ -286,7 +286,7 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   uno en una subcarpeta es un anexo. La cabecera no dice nada de eso. Los
   `.json` no cuentan: `X.aplicado.json` y `.X.aplicado.json` los escribe
   `/do-plan-aplicar` para marcar que el plan `X.md` se ha aplicado y el tiempo
-  que costó. No son planes, ni partes, ni anexos, y `/do-plan` no los toca.
+  y el gasto de cada sesión. No son planes, ni partes, ni anexos, y `/do-plan` no los toca.
 - **Tareas con check**, opcionales: si el plan se va a aplicar por pasos, cada
   paso es una tarea con esta forma, siempre:
 
@@ -311,6 +311,21 @@ está**: no quedan dudas y el plan o el razonamiento está completo.
   - **Un check por tarea, y solo uno**: la explicación no lleva `- [ ]` (ni
     sublistas con check), porque cada `- [ ]` es una tarea que se aplica y se
     marca. Los checks se escriben siempre sin marcar.
+- **El `justfile`, lo primero**: si el plan que se va a aplicar toca código y el
+  proyecto no tiene `justfile` en la raíz, su primera tarea (la primera de la
+  primera fase, si las hay) es crearlo con el skill `k-just`; sin él, los tests
+  quedan sin comprobar. La explicación dice qué recetas se implementan: al
+  menos `build` y `test-offline-fast` y, si el proyecto tiene con qué, las demás
+  que usa `do-test-reparar` (`test-offline-slow`, `test-online-slow` y, para esta,
+  `start`, `stop` e `info`). Si el proyecto aún no tiene código, va justo después
+  de la tarea que crea su esqueleto.
+- **Un plan no deja nada roto a propósito**: si un cambio obliga a romper algo a
+  medias (un test, una pantalla que aún usa lo antiguo), romperlo y arreglarlo van
+  en el mismo plan, nunca en «ya se hará en otro». Con fases, ver «Fases».
+- **Pasar todos los tests no es una tarea**: al acabar el plan, `/do-plan-aplicar`
+  lanza `do-test-reparar`, que los pasa todos y repara lo que falle. En las tareas
+  solo van los tests de lo que toca cada una y, en las fases, su comprobación (ver
+  «Fases»).
 - **La wiki es una tarea más** (si el proyecto tiene `<wiki>/`): la última
   tarea con check del plan, o de cada fase, es siempre actualizar la wiki.
 - **Fases**, si las tareas son muchas: las partes de un plan con checks (ver
@@ -410,12 +425,26 @@ Una fase es una parte de un plan que tiene tareas con check: `tareas.md` →
   sus tests y se puede usar, aunque falten las siguientes (en un plan que no es
   técnico, deja algo completo y utilizable). Si un corte no lo cumple, las
   tareas se agrupan de otra forma. Una fase solo depende de las anteriores.
+- **Si un cambio obliga a dejar algo roto entre dos fases** y no hay otra forma de
+  agruparlas, se rompe en una y se arregla en otra posterior del mismo plan (la
+  última no deja nada roto). El fichero de la fase que lo rompe lo dice bajo su
+  título, con **qué receta o qué tests fallarán y en qué fase se arreglan**, y lo
+  repite la explicación de su tarea de comprobar. `/do-plan-aplicar` solo
+  perdona los fallos que estén dichos ahí: con cualquier otro, se para. Las fases
+  de en medio que lo sigan teniendo roto también lo dicen. Por ejemplo:
+
+  ```markdown
+  Deja rotos a propósito los tests de `AlumnoListadoTest` (`just test-offline-fast`),
+  que usan la API antigua. Se arreglan en la fase 3.
+  ```
+
 - **El fichero de cada fase**: su cabecera YAML (solo `description`), el título
   `# Fase n · nombre`, una o dos frases con lo que deja hecho y sus tareas con
   check, en orden (cada una con la forma de arriba: una línea con el check y,
   debajo, su explicación sin check). Su **penúltima tarea** es comprobar que todo funciona, diciendo
-  cómo (las órdenes de compilar y probar, lo que haya que mirar), y la
-  última, actualizar la wiki.
+  cómo: si la fase toca código, `just build` y `just test-offline-fast`, más lo que
+  haya que mirar. Ahí no va la suite entera (`test-offline-slow`,
+  `test-online-slow`). La última tarea es actualizar la wiki.
 - **El plan original** se queda con el esqueleto y, en el cuerpo, la lista
   numerada de fases, cada una con su enlace y lo que deja hecho. No tiene
   checks: están todos en las fases y no se repiten.

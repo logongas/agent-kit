@@ -69,13 +69,14 @@ flowchart TD
 1. **Empieza una tarea.** En la carpeta principal del proyecto, en la rama `develop`: `/do-git-issue-create "Crear la pantalla de login"`. Crea el issue, la rama `issue_nnn_...` y un worktree en `../issue_nnn_...`.
 2. **Abre Claude en el worktree.** Todo lo que sigue, hasta cerrar el issue, se hace allí.
 3. **Planifica con Opus.** `/do-plan ...` te va preguntando lo que no sabe y deja un `tareas.md` con checks. Si la tarea es grande, encadena planes: especificación, análisis, diseño y tareas.
-4. **Aplica en una sesión nueva y con Sonnet.** `/do-plan-aplicar` hace las tareas, te ofrece abrir agent-progress y, al acabar, actualiza la wiki.
-5. **Commitea lo que ha hecho el agente.** `/do-git-commit`. Se commitea antes de corregir para que el paso 7 vea solo tus cambios.
+4. **Aplica en una sesión nueva y con Sonnet.** `/do-plan-aplicar` te pregunta si lo aplica en esa sesión, en una [VM aislada](docs/AGENT-SANDBOX.md#aplicar-un-plan) o en [GitHub](docs/AGENT-CLOUD.md#aplicar-un-plan), hace las tareas, te ofrece abrir agent-progress (en GitHub, el progreso sale en el issue) y actualiza la wiki. Al acabar pasa todos los tests y repara lo que falle: lee en el resumen qué tests ha cambiado y cuáles propone borrar.
+5. **Commitea lo que ha hecho el agente.** `/do-git-commit`. (Si lo has aplicado en GitHub, ya está commiteado en la rama del issue: tráelo al worktree con `git pull`.) Se commitea antes de corregir para que el paso 7 vea solo tus cambios.
 6. **Revisa y corrige el código a mano.**
 7. **Que la wiki aprenda de tus correcciones.** `/do-wiki-update` (solo ve tus correcciones, porque lo del agente ya está commiteado) y después `/do-git-commit`.
 8. **Si al issue le falta algo**, vuelve al paso 3 con otro plan. Si `develop` ha avanzado y necesitas lo nuevo, antes lanza `/do-git-update`.
 9. **Termina en la carpeta principal.** `/do-git-issue-close 34`: un solo commit en `develop`, issue cerrado, y worktree y rama borrados. Y vuelta al paso 1 con la tarea siguiente.
-10. **Atajo para cambios pequeños.** Trabaja directamente en `develop`, en la carpeta principal, y lanza `/do-git-commit`: crea un issue por cada cambio, los commitea, hace push y los cierra.
+10. **Atajo con GitHub.** Si planificas en `develop`, sin crear antes el issue, y aplicas el plan en cloud, se crean solos el issue y su rama, sin worktree. Se termina igual, con `/do-git-issue-close`.
+11. **Atajo para cambios pequeños.** Trabaja directamente en `develop`, en la carpeta principal, y lanza `/do-git-commit`: crea un issue por cada cambio, los commitea, hace push y los cierra.
 
 ## Git
 
@@ -127,7 +128,8 @@ Requisitos: `gh` (GitHub) o `glab` (GitLab) con la sesión iniciada (`gh auth lo
 /do-git-issue-close 34
 ```
 
-- Se lanza en la **carpeta principal**, en `develop`. Sin número, te enseña los issues con worktree abierto y te pregunta cuál.
+- Se lanza en la **carpeta principal**, en `develop`. Sin número, te enseña los issues abiertos con worktree o con su rama en `origin` y te pregunta cuál.
+- Si el trabajo se ha hecho en GitHub con agent-cloud y la rama solo está en `origin`, crea antes su worktree. Si el agente aún está trabajando en ella, se para y te avisa.
 - La rama del issue tiene que estar toda commiteada.
 - Junta todos los commits de la rama en uno solo en `develop` (`<tipo>(#nnn):<título del issue>`), hace push, cierra el issue y borra el worktree y la rama (también en `origin`). Los commits intermedios del issue desaparecen.
 - Si `develop` ha avanzado, lo fusiona antes en la rama del issue.
@@ -157,12 +159,20 @@ Los planes quedan en la carpeta `agents_plans/` del proyecto, una subcarpeta por
 /do-plan-aplicar
 ```
 
-- Se lanza en una **sesión nueva** y con **Sonnet** (si no, te lo dice y te pregunta).
+- Se lanza en una **sesión nueva**.
 - Busca solo el último plan sin aplicar y te pregunta si es ese.
+- Te pregunta **dónde** aplicarlo. También puedes decirlo al lanzarlo: `/do-plan-aplicar en el sandbox`.
+  - **Local**: en esa misma sesión, que tiene que usar **Sonnet** (si no, te lo dice y te pregunta).
+  - **Sandbox**: lo aplica otro agente en una VM aislada, sobre tu misma carpeta y en una ventana nueva, donde ves lo que hace y contestas sus preguntas. Usa Sonnet, salvo que digas otro (`con opus`). Necesita [agent-sandbox](docs/AGENT-SANDBOX.md#aplicar-un-plan), solo en Linux; si no lo tienes, no te lo ofrece.
+  - **Cloud**: lo aplica otro agente en GitHub Actions, sin que tu ordenador tenga que estar encendido. Trabaja en la rama del issue o, si lo lanzas desde `develop`, crea el issue y su rama. Todo tiene que estar commiteado y subido; si solo falta el plan, te ofrece subirlo. El progreso sale en el issue, que nunca se cierra solo. También usa Sonnet, salvo que digas otro. Necesita [agent-cloud](docs/AGENT-CLOUD.md#aplicar-un-plan), solo en GitHub.
 - Hace cada tarea en un subagente y la marca con `✅` si sale bien o con `❌` si sale mal. Con un `❌` se para y no hace nada más. Para seguir, arregla lo que falla y deja la tarea otra vez en `- [ ]`.
 - Con fases, las aplica todas seguidas y actualiza la wiki al acabar cada una. Si no hay fases, la wiki se actualiza al final.
-- Al acabar bien deja un `<plan>.aplicado.json` junto al plan y ya no te lo vuelve a proponer.
-- **No commitea**: eso lo haces tú con `/do-git-commit`.
+- Para aplicar una sola fase, dale su fichero: `/do-plan-aplicar <carpeta del plan>/tareas-002.md`.
+- Cuando no queda ninguna tarea sin hacer, deja junto al plan un `<plan>.aplicado.json` con el tiempo y los tokens de cada sesión (en local, aproximados; en el sandbox y en cloud, también el coste), y ya no te lo vuelve a proponer.
+- Pasa los tests de lo que toca en cada tarea, y `just build` y `just test-offline-fast` al acabar cada fase. Si fallan, la última tarea de la fase queda en `❌` y se para.
+- Cuando el plan queda aplicado, lanza [`/do-test-reparar`](#reparar-los-tests), que pasa todos los tests y repara lo que falle. El plan sigue aplicado aunque algo siga fallando; el resultado queda también en el `.aplicado.json`.
+- Si el proyecto no tiene `justfile`, te avisa y lo aplica igual, pero los tests quedan sin comprobar.
+- **No commitea**: eso lo haces tú con `/do-git-commit`. En cloud sí: los commits quedan en la rama del issue.
 
 ### `/do-agent-progress [plan]`
 
@@ -170,7 +180,7 @@ Los planes quedan en la carpeta `agents_plans/` del proyecto, una subcarpeta por
 /do-agent-progress
 ```
 
-- `/do-plan-aplicar` te ofrece abrirlo; también puedes lanzarlo tú.
+- `/do-plan-aplicar` te ofrece abrirlo, salvo en cloud; también puedes lanzarlo tú.
 - Abre en una ventana de terminal nueva las barras de progreso del plan y de cada fase, y la tarea que se está haciendo. Solo lee los planes, no cambia nada.
 - Sales de la ventana con `q`.
 - Si usas herdr, además te avisa cuando el agente está bloqueado o parado.
@@ -212,11 +222,36 @@ Skill: [`k-just`](skills/global/k-just/SKILL.md).
 - Tus recetas propias van en `justfile.extension`; los agentes no lo usan ni lo cambian.
 - Usa [`just`](https://github.com/casey/just) 1.59.0: lo instala `agent-kit-install.sh` (en Linux lo compila con `cargo`, que instala con `apt` si falta) y la VM de agent-sandbox ya lo trae.
 
+## Reparar los tests
+
+Skills: [`do-test-reparar`](skills/global/do-test-reparar/SKILL.md) y [`do-test-revisar`](skills/global/do-test-revisar/SKILL.md). El proyecto necesita su `justfile` (ver la sección anterior).
+
+### `/do-test-reparar [plan]`
+
+```text
+/do-test-reparar
+```
+
+- `/do-plan-aplicar` lo lanza solo al acabar un plan. Lánzalo tú cuando falle la suite.
+- Pasa `just build`, `test-offline-fast`, `test-offline-slow` y `test-online-slow`. Las recetas sin implementar se las salta y te lo dice.
+- Repara lo que falla en **una sola pasada** y lo vuelve a pasar todo. Según la intención de los cambios (el plan, git), arregla el código, o actualiza, relaja o reescribe el test. Lo que no tiene claro no lo toca y te lo cuenta.
+- **Nunca borra un test**: te propone cuáles borrar y por qué. Los que cambia los revisa otro agente, y los que rechaza se dejan como estaban.
+- No pregunta nada ni commitea, y no pierde lo que tuvieras sin commitear.
+
+### `/do-test-revisar [tests] [--plan <plan>]`
+
+```text
+/do-test-revisar
+```
+
+- Dice si los tests que se han cambiado siguen comprobando lo importante o si se han cambiado solo para que pasen. Sin argumentos mira los que tienen cambios sin commitear.
+- Solo dictamina: no cambia nada ni ejecuta los tests. Lo usa `/do-test-reparar`, y puedes lanzarlo tú antes de commitear.
+
 ## Tests e2e
 
-Skills: [`k-test-e2e`](skills/global/k-test-e2e/SKILL.md), [`do-test-e2e-depurar`](skills/global/do-test-e2e-depurar/SKILL.md), [`do-test-e2e-crear`](skills/global/do-test-e2e-crear/SKILL.md), [`do-test-e2e-reparar`](skills/global/do-test-e2e-reparar/SKILL.md) y [`do-test-e2e-reparar-todos`](skills/global/do-test-e2e-reparar-todos/SKILL.md).
+Skills: [`k-test-e2e`](skills/global/k-test-e2e/SKILL.md), [`do-test-e2e-depurar`](skills/global/do-test-e2e-depurar/SKILL.md), [`do-test-e2e-crear`](skills/global/do-test-e2e-crear/SKILL.md), [`do-test-e2e-reparar`](skills/global/do-test-e2e-reparar/SKILL.md) y [`do-test-reparar`](skills/global/do-test-reparar/SKILL.md).
 
-Los tests e2e son de regresión, con Playwright, y los hacen los agentes: tú solo dices qué tiene que comprobar cada escenario. Cómo se hacen (formato, dónde va cada fichero, cómo se prepara un proyecto, las reglas de cada papel) lo cuenta [`k-test-e2e`](skills/global/k-test-e2e/SKILL.md), que el agente carga solo antes de tocar un test e2e; aquí solo está el flujo. El proyecto necesita su `justfile` (ver la sección anterior).
+Los tests e2e son de regresión, con Playwright, y los hacen los agentes: tú solo dices qué tiene que comprobar cada escenario. Cómo se hacen (formato, dónde va cada fichero, cómo se prepara un proyecto, las reglas de cada papel) lo cuenta [`k-test-e2e`](skills/global/k-test-e2e/SKILL.md), que el agente carga solo antes de tocar un test e2e; aquí solo está el flujo. El proyecto necesita su `justfile` (ver [Compilar, arrancar y probar](#compilar-arrancar-y-probar-el-justfile)).
 
 Tres palabras, cada una con un solo significado: **escenario → guion → test**.
 
@@ -225,8 +260,8 @@ Tres palabras, cada una con un solo significado: **escenario → guion → test*
 - **Test** (`test-NNN-<slug>.spec.ts`): el test ejecutable de Playwright. Es lo único que se llama «test».
 
 1. **Los escenarios son los `ESC-nn` de human-markdown.** Al planificar con `/do-plan`, los escenarios que van a ser tests e2e se escriben con el bloque `escenario` de human-markdown, en un `spec.md` o en un fichero de escenarios, y todos pasan a tests.
-2. **Las fases de e2e van en el plan de tareas.** El plan de tareas acaba con una fase para depurar la app (un check por escenario) y otra para crear los tests (otro check por escenario), más los checks que pasan la suite. Los guiones y los tests de cada fichero de escenarios van en su propia carpeta. `/do-plan-aplicar` los hace como cualquier otra tarea.
-3. **Cuando falla la suite**, lanza `/do-test-e2e-reparar-todos`: ejecuta `just test-online-slow`, escribe un plan nuevo con un check por cada test que falla y lo aplica.
+2. **Las fases de e2e van en el plan de tareas.** El plan de tareas acaba con una fase para depurar la app (un check por escenario) y otra para crear los tests (otro check por escenario). Los guiones y los tests de cada fichero de escenarios van en su propia carpeta. `/do-plan-aplicar` los hace como cualquier otra tarea y, al acabar, `do-test-reparar` pasa la suite entera.
+3. **Cuando falla la suite**, lanza `/do-test-reparar`: pasa todos los tests del proyecto, no solo los e2e, y repara los que fallan. Cada e2e lo repara con `/do-test-e2e-reparar`.
 4. **A mano, sin plan**, puedes lanzar los skills de uno en uno (se pierden el progreso y el retomar donde se quedó).
 
 ### `/do-test-e2e-depurar <escenarios> <ESC-nn> <.guion.md>`
@@ -240,11 +275,7 @@ Tres palabras, cada una con un solo significado: **escenario → guion → test*
 
 ### `/do-test-e2e-reparar <.spec.ts>`
 
-- Repara un test que falla: decide, por la intención de los cambios en git, si el fallo es del test (la funcionalidad cambió a propósito) o de la app, y arregla lo que toque. En la duda no toca nada y te lo dice.
-
-### `/do-test-e2e-reparar-todos`
-
-- Sin argumentos. Repara todos los tests que fallan con un plan nuevo, de modo que el progreso y los `✅`/`❌` funcionan como en cualquier plan. Un test que no consigue reparar para el plan; se retoma volviendo a aplicarlo.
+- Repara un test que falla: decide, por la intención de los cambios en git, si el fallo es del test (la funcionalidad cambió a propósito, exige algo que el escenario no pide o comprueba cómo está hecho el código) o de la app, y arregla lo que toque. En la duda no toca nada y te lo dice.
 
 ## Tests exploratorios: Bombadil
 
@@ -272,5 +303,5 @@ También hay una herramienta de Playwright, que está en todos los proyectos sin
 ## Aplicaciones
 
 - **human-markdown**: app en el navegador para revisar las especificaciones que escribe el agente y pedirle cambios. Mira [`HUMAN-MARKDOWN.md`](docs/HUMAN-MARKDOWN.md).
-- **agent-sandbox**: ejecuta Claude Code u OpenCode dentro de una VM de usar y tirar, sobre un proyecto, y deja en una carpeta lo que cambió y la conversación. Solo en Linux x86_64. Mira [`AGENT-SANDBOX.md`](docs/AGENT-SANDBOX.md).
-- **agent-cloud**: ejecuta Claude Code u OpenCode en GitHub Actions sobre una rama: se le pide con `agent-cloud.sh` o con un issue, sube los commits, los comprueba y lo cuenta en el issue. Solo en GitHub. Mira [`AGENT-CLOUD.md`](docs/AGENT-CLOUD.md).
+- **agent-sandbox**: ejecuta Claude Code u OpenCode dentro de una VM de usar y tirar, sobre un proyecto, y deja en una carpeta el estado, la respuesta final y el gasto. Solo en Linux x86_64. Mira [`AGENT-SANDBOX.md`](docs/AGENT-SANDBOX.md).
+- **agent-cloud**: ejecuta Claude Code u OpenCode en GitHub Actions en la rama de un issue: se le pide con `/do-plan-aplicar`, con `agent-cloud.sh` o desde la web, sube los commits, los comprueba y lo cuenta en el issue. Solo en GitHub. Mira [`AGENT-CLOUD.md`](docs/AGENT-CLOUD.md).

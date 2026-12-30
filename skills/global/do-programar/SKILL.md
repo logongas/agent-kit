@@ -23,7 +23,7 @@ la carpeta `subagents/` de este skill, un fichero por subagente:
 Verificar y Probar devuelven un **JSONL** (ver «El JSONL de problemas»): una línea por cosa a arreglar.
 
 **Nunca se toca la wiki** del proyecto, ni aquí ni en los subagentes: se lee, pero la actualiza quien lanzó la tarea
-(el paso 4 de `do-plan-aplicar`) o el usuario.
+(el paso 7 de `do-plan-aplicar`) o el usuario.
 
 ## 1. La tarea
 

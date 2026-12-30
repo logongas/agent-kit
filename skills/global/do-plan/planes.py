@@ -7,8 +7,10 @@ Solo necesita python3, sin dependencias. Uso:
     python3 ~/.claude/skills/do-plan/planes.py cadena <ruta-del-plan>
     python3 ~/.claude/skills/do-plan/planes.py carpetas
     python3 ~/.claude/skills/do-plan/planes.py nueva <slug>
-    python3 ~/.claude/skills/do-plan/planes.py sesion-inicio <ruta-del-plan>
-    python3 ~/.claude/skills/do-plan/planes.py sesion-fin <ruta-del-plan> [--aplicado]
+    python3 ~/.claude/skills/do-plan/planes.py sesion-inicio <ruta-del-plan> [--tipo aplicar|reparar]
+    python3 ~/.claude/skills/do-plan/planes.py sesion-fin <ruta-del-plan> [--aplicado] [--tests <valor>]
+    python3 ~/.claude/skills/do-plan/planes.py sesion-datos <ruta-del-plan> --tipo aplicar|reparar
+    python3 ~/.claude/skills/do-plan/planes.py solo-md
 
 La carpeta de los planes es la entrada «planes» del agents.config.json de la raíz
 del repositorio (por defecto agents_plans), y la de la wiki, la entrada «wiki»
@@ -48,13 +50,26 @@ nada en la cabecera para distinguirlos.
   un proyecto nuevo: <planes>/AAAAMMDD-HHMMSS-n-slug, con la fecha y la hora
   de ahora. n es el número del issue si la rama actual es la de un issue
   (issue_nnn_..., la que crea /do-git-issue-create) y 0 si no.
-- sesion-inicio: abre una sesión de /do-plan-aplicar en el temporal del plan.
+- sesion-inicio: abre una sesión en el temporal del plan: de aplicarlo (por
+  defecto) o, con --tipo reparar, de reparar los tests después.
 - sesion-fin: cierra la última sesión del temporal; con --aplicado, además,
-  deja el plan como aplicado (escribe el definitivo y borra el temporal).
+  deja el plan como aplicado (escribe el definitivo y borra el temporal), pero
+  solo si no le queda ninguna tarea sin hacer; si no, dice cuáles quedan. Con
+  --tests guarda en la sesión cómo han quedado los tests.
+- sesion-datos: pone el gasto, los tests o los dos en la última sesión de un
+  tipo, abierta o cerrada. Los lee de un JSON por la entrada estándar.
+- solo-md: escribe «sí» si en el repositorio solo han cambiado ficheros .md (o
+  no ha cambiado nada) y «no» si ha cambiado algo más. Mira todo el repositorio,
+  también desde una subcarpeta: lo que está sin commitear (cambiado, borrado,
+  renombrado o nuevo, sin lo que ignora git) y, con la variable
+  AGENT_KIT_SHA_BASE, además lo que cambia entre ese commit y HEAD. En un
+  renombrado cuentan los dos nombres. Los *.aplicado.json no cuentan, tampoco
+  los temporales. Si git falla (no hay repositorio, el commit no existe), da
+  error y no escribe nada.
 
-Los dos subcomandos de sesión reciben la ruta de un plan (un .md de la raíz de
-la carpeta de un proyecto que no es una parte); si no lo es, dan error. Para un
-plan <carpeta>/X.md guardan el tiempo de aplicarlo en dos ficheros:
+Los subcomandos de sesión reciben la ruta de un plan (un .md de la raíz de la
+carpeta de un proyecto que no es una parte); si no lo es, dan error. Para un
+plan <carpeta>/X.md guardan sus sesiones en dos ficheros:
 
     <carpeta>/.X.aplicado.json   <- temporal: las sesiones mientras se aplica
     <carpeta>/X.aplicado.json    <- definitivo: el plan se aplicó bien
@@ -66,19 +81,59 @@ de las duraciones de las sesiones que no son null.
 
     {
       "sesiones": [
-        {"inicio": "2026-12-10T23:21:05+01:00", "fin": "2026-12-10T23:51:39+01:00", "duracion": 1834},
-        {"inicio": "2026-12-11T09:00:00+01:00", "fin": null, "duracion": null}
+        {
+          "tipo": "aplicar",
+          "sitio": "sandbox",
+          "inicio": "2026-12-29T18:00:00+01:00",
+          "fin": "2026-12-29T18:42:00+01:00",
+          "duracion": 2520,
+          "modelos": {
+            "claude-sonnet-5-6": {
+              "entrada": 12000,
+              "salida": 45000,
+              "cache_leida": 2900000,
+              "cache_escrita": 150000,
+              "coste": 2.1
+            }
+          },
+          "total": {"tokens": 3107000, "coste": 2.1},
+          "tests": "pasan"
+        }
       ],
-      "duracion": 1834
+      "duracion": 2520
     }
+
+- tipo: aplicar o reparar. Las sesiones antiguas no lo tienen: son de aplicar.
+- sitio: local, sandbox o cloud. Sale de la variable AGENT_KIT_SITIO (sandbox o
+  cloud); sin ella, local.
+- modelos: los tokens y el coste (en dólares) de cada modelo, con su nombre
+  completo. total: la suma de todos. Lo que no se sabe es null, nunca 0, y un
+  total al que le falta algún sumando también es null.
+- aproximado: true si el gasto lo ha calculado sesion-fin en local, a partir de
+  los .jsonl de Claude Code (ver tokens.py). Va sin coste.
+- tests: pasan, fallan, sin comprobar (no hay justfile) o no hacen falta (solo
+  han cambiado .md). Solo está si se ha dado.
 
 sesion-inicio lee el temporal (si no hay, empieza sin sesiones), añade una
 sesión con el inicio de ahora y fin y duracion a null, y lo escribe. Una sesión
 anterior con fin null (se cortó) se deja como está: no se le inventa un fin. No
 toca el definitivo. sesion-fin pone el fin de ahora y la duración a la última
-sesión del temporal; si no hay temporal o ya está cerrada, da error. Con
---aplicado añade las sesiones del temporal a las del definitivo (si ya había
-uno), calcula la duracion total, escribe el definitivo y borra el temporal.
+sesión del temporal; si no hay temporal o ya está cerrada, da error. Si la
+sesión no tiene modelos, en local los calcula con la sesión de Claude Code de
+CLAUDE_CODE_SESSION_ID; en el sandbox y en la nube, o si no se puede, modelos y
+total quedan a null (en esos sitios los pone después quien lanza el agente).
+
+Con --aplicado, sesion-fin mira además las tareas del plan y de todas sus
+partes: las líneas «- [ ] ...» sin sangrar y fuera de los bloques de código. Si
+alguna no está hecha (✅ o x), la sesión se cierra en el temporal, el plan no
+queda aplicado y se escriben las que quedan; no es un error (sale con 0). Si
+están todas hechas, o el plan no tiene tareas, añade las sesiones del temporal a
+las del definitivo (si ya había uno), calcula la duracion total, escribe el
+definitivo y borra el temporal.
+
+sesion-datos lee {"modelos": {...}, "tests": "..."}, con una de las dos claves o
+las dos, y calcula el total. Si pone modelos, quita aproximado. Busca la última sesión del tipo en el temporal y,
+si allí no hay ninguna, en el definitivo; si tampoco, da error.
 
 Las carpetas antiguas, AAAA-MM-DD-slug, se siguen reconociendo.
 
@@ -90,6 +145,8 @@ a la raíz del repositorio; con esquema (https:...) es una URL y no se sigue.
       - resource: analisis.md
       - resource: /agents_wiki/front/bem/TEMA.md
 """
+import argparse
+import importlib.util
 import json
 import os
 import re
@@ -223,6 +280,35 @@ def partes(ruta):
     patron = re.compile(re.escape(base) + r"-\d{3}\.md$")
     return [os.path.join(carpeta, n) for n in sorted(os.listdir(carpeta))
             if patron.match(n) and os.path.isfile(os.path.join(carpeta, n))]
+
+
+# Una tarea: «- [ ] título», sin sangrar (lo sangrado es la explicación de la tarea).
+TAREA = re.compile(r"^- \[([ x✅❌])\]\s+(.*)")
+# El principio o el final de un bloque de código, también sangrado.
+VALLA = re.compile(r"^\s*(`{3,}(?!.*`)|~{3,})\s*(.*)")
+
+
+def tareas_sin_hacer(plan):
+    """Las tareas del plan y de sus partes que no están en ✅ ni en x: una lista
+    de (fichero, marca, título)."""
+    resultado = []
+    for ruta in [plan] + partes(plan):
+        with open(ruta, encoding="utf-8", errors="replace") as f:
+            lineas = f.read().splitlines()
+        valla = None
+        for linea_md in lineas:
+            m = VALLA.match(linea_md)
+            if valla:
+                if m and m.group(1).startswith(valla) and not m.group(2):
+                    valla = None
+                continue
+            if m:
+                valla = m.group(1)
+                continue
+            m = TAREA.match(linea_md)
+            if m and m.group(1) not in "x✅":
+                resultado.append((ruta, m.group(1), m.group(2)))
+    return resultado
 
 
 def planes_raiz(proyecto):
@@ -359,13 +445,22 @@ def rutas_aplicado(ruta):
             os.path.join(carpeta, f"{base}.aplicado.json"))
 
 
-def leer_sesiones(fichero):
-    """La lista de sesiones del JSON de aplicado, o [] si el fichero no existe."""
+TIPOS = ("aplicar", "reparar")
+SITIOS = ("local", "sandbox", "cloud")
+TESTS = ("pasan", "fallan", "sin comprobar", "no hacen falta")
+TOKENS = ("entrada", "salida", "cache_leida", "cache_escrita")
+
+
+def leer_aplicado(fichero):
+    """El JSON de aplicado, o uno sin sesiones si el fichero no existe."""
     if not os.path.isfile(fichero):
-        return []
+        return {"sesiones": []}
     try:
         with open(fichero, encoding="utf-8") as f:
-            return json.load(f)["sesiones"]
+            datos = json.load(f)
+        if not isinstance(datos["sesiones"], list) or not all(isinstance(s, dict) for s in datos["sesiones"]):
+            raise ValueError("«sesiones» no es una lista de objetos")
+        return datos
     except (OSError, ValueError, KeyError, TypeError) as e:
         sys.exit(f"No se puede leer {rel(fichero)}: {e}")
 
@@ -380,50 +475,211 @@ def ahora():
     return datetime.now().astimezone().replace(microsecond=0)
 
 
-def sesion_inicio(ruta):
+def sitio_actual():
+    """Dónde se está ejecutando: AGENT_KIT_SITIO o, sin ella, local."""
+    sitio = os.environ.get("AGENT_KIT_SITIO") or "local"
+    if sitio not in SITIOS:
+        sys.exit(f"AGENT_KIT_SITIO no válida: {sitio} (sandbox o cloud)")
+    return sitio
+
+
+def sesion_inicio(ruta, tipo):
     temporal, _ = rutas_aplicado(ruta)
-    sesiones = leer_sesiones(temporal)
-    sesiones.append({"inicio": ahora().isoformat(), "fin": None, "duracion": None})
+    sesiones = leer_aplicado(temporal)["sesiones"]
+    sesiones.append({"tipo": tipo, "sitio": sitio_actual(),
+                     "inicio": ahora().isoformat(), "fin": None, "duracion": None})
     escribir_json(temporal, {"sesiones": sesiones})
 
 
-def sesion_fin(ruta, aplicado):
+def tokens_locales(inicio, fin):
+    """El gasto por modelo de la sesión de Claude Code entre las dos horas, o None si
+    no se puede saber: un fallo aquí no puede impedir que se cierre la sesión."""
+    id_sesion = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not id_sesion:
+        return None
+    try:
+        # Por su ruta: con python -I la carpeta de este fichero no está en sys.path, y
+        # así tampoco se importa otro módulo que se llame igual.
+        ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tokens.py")
+        spec = importlib.util.spec_from_file_location("tokens", ruta)
+        tokens = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tokens)
+        return tokens.modelos(id_sesion, inicio, fin)
+    except Exception as e:
+        print(f"Aviso: no se han podido calcular los tokens: {e!r}", file=sys.stderr)
+        return None
+
+
+def sesion_fin(ruta, aplicado, tests):
     temporal, definitivo = rutas_aplicado(ruta)
-    sesiones = leer_sesiones(temporal)
+    sesiones = leer_aplicado(temporal)["sesiones"]
     if not sesiones or sesiones[-1].get("fin") is not None:
         sys.exit(f"No hay ninguna sesión abierta de {rel(ruta)}")
+    sesion = sesiones[-1]
     fin = ahora()
-    inicio = datetime.fromisoformat(sesiones[-1]["inicio"])
-    sesiones[-1]["fin"] = fin.isoformat()
-    sesiones[-1]["duracion"] = max(0, int((fin - inicio).total_seconds()))
-    if not aplicado:
+    inicio = datetime.fromisoformat(sesion["inicio"])
+    sesion["fin"] = fin.isoformat()
+    sesion["duracion"] = max(0, int((fin - inicio).total_seconds()))
+    if "modelos" not in sesion:
+        local = sesion.get("sitio", "local") == "local"
+        poner_modelos(sesion, tokens_locales(inicio, fin) if local else None)
+        if sesion["modelos"]:
+            sesion["aproximado"] = True
+    if tests:
+        sesion["tests"] = tests
+    pendientes = tareas_sin_hacer(ruta) if aplicado else []
+    if not aplicado or pendientes:
         escribir_json(temporal, {"sesiones": sesiones})
+        if pendientes:
+            print(f"El plan {rel(ruta)} no queda aplicado. Tareas sin hacer:")
+            for fichero, marca, texto in pendientes:
+                print(f"- [{marca}] {texto} ({os.path.basename(fichero)})")
         return
-    todas = leer_sesiones(definitivo) + sesiones
+    todas = leer_aplicado(definitivo)["sesiones"] + sesiones
     escribir_json(definitivo, {"sesiones": todas,
                                "duracion": sum(s["duracion"] for s in todas
                                                if s.get("duracion") is not None)})
     os.remove(temporal)
+    print(f"El plan {rel(ruta)} queda aplicado")
+
+
+def suma(valores):
+    """La suma, o None si falta alguno: no se sabe el total."""
+    valores = list(valores)
+    return None if None in valores else sum(valores)
+
+
+def poner_modelos(sesion, modelos):
+    """Pone en la sesión el gasto por modelo y su total. Sin ningún modelo no se
+    sabe el gasto: los dos quedan a None."""
+    if not modelos:
+        sesion["modelos"] = sesion["total"] = None
+        return
+    sesion["modelos"] = {nombre: {c: gasto.get(c) for c in TOKENS + ("coste",)}
+                         for nombre, gasto in modelos.items()}
+    gastos = sesion["modelos"].values()
+    coste = suma(g["coste"] for g in gastos)
+    sesion["total"] = {"tokens": suma(g[c] for g in gastos for c in TOKENS),
+                       # Sin los decimales de más que deja sumar en coma flotante.
+                       "coste": None if coste is None else round(coste, 6)}
+
+
+def comprobar_datos(datos):
+    """Acaba con un error si el JSON de sesion-datos no tiene la forma que toca."""
+    if not isinstance(datos, dict) or not datos or set(datos) - {"modelos", "tests"}:
+        sys.exit("El JSON tiene que ser un objeto con «modelos», «tests» o los dos")
+    if datos.get("tests") not in TESTS + (None,):
+        sys.exit(f"«tests» no válido: {datos['tests']} ({', '.join(TESTS)})")
+    modelos = datos.get("modelos")
+    if modelos is not None and not isinstance(modelos, dict):
+        sys.exit("«modelos» tiene que ser un objeto con el gasto de cada modelo")
+    for nombre, gasto in (modelos or {}).items():
+        if not isinstance(gasto, dict) or set(gasto) - set(TOKENS + ("coste",)):
+            sys.exit(f"El gasto de {nombre} solo puede tener {', '.join(TOKENS)} y coste")
+        for clave, valor in gasto.items():
+            tipos = (int, float) if clave == "coste" else (int,)
+            if valor is not None and (type(valor) not in tipos or not valor >= 0):
+                sys.exit(f"«{clave}» de {nombre} no válido: {valor}")
+
+
+def sesion_datos(ruta, tipo):
+    ficheros = rutas_aplicado(ruta)
+    try:
+        datos = json.loads(sys.stdin.buffer.read())
+    except ValueError as e:
+        sys.exit(f"La entrada no es un JSON válido: {e}")
+    comprobar_datos(datos)
+    for fichero in ficheros:
+        contenido = leer_aplicado(fichero)
+        sesiones = [s for s in contenido["sesiones"] if s.get("tipo", "aplicar") == tipo]
+        if sesiones:
+            if "modelos" in datos:
+                poner_modelos(sesiones[-1], datos["modelos"])
+                sesiones[-1].pop("aproximado", None)
+            if "tests" in datos:
+                sesiones[-1]["tests"] = datos["tests"]
+            escribir_json(fichero, contenido)
+            return
+    sys.exit(f"No hay ninguna sesión de tipo {tipo} de {rel(ruta)}")
+
+
+def git_nombres(*args):
+    """Lo que escribe una orden de git que separa los nombres por nulos."""
+    try:
+        r = subprocess.run(["git", "--no-optional-locks", *args], capture_output=True)
+    except OSError as e:
+        sys.exit(f"No se puede lanzar git: {e}")
+    if r.returncode:
+        sys.exit(f"Ha fallado git {args[0]}: {os.fsdecode(r.stderr).strip()}")
+    return [os.fsdecode(n) for n in r.stdout.split(b"\0") if n]
+
+
+def cambios_sin_commitear():
+    """Los ficheros cambiados y los nuevos que no ignora git, de todo el repositorio."""
+    # Cada entrada es «XY nombre». Con --no-renames, un renombrado son dos entradas.
+    return [e[3:] for e in git_nombres("status", "--porcelain", "-z", "--no-renames",
+                                       "--untracked-files=all")]
+
+
+def cambios_entre(desde, hasta):
+    """Los ficheros distintos entre dos commits, de todo el repositorio."""
+    return git_nombres("diff", "--name-only", "-z", "--no-renames", "--no-relative",
+                       desde, hasta, "--")
+
+
+def solo_md(ficheros):
+    """La regla: si todos son .md, sin contar los *.aplicado.json, que los escribe
+    el propio proceso de aplicar un plan."""
+    return all(f.endswith((".md", ".aplicado.json")) for f in ficheros)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    ordenes = parser.add_subparsers(dest="orden", metavar="orden", required=True)
+    p = ordenes.add_parser("hojas")
+    p.add_argument("carpeta", nargs="?")
+    p.add_argument("--todas", action="store_true")
+    p = ordenes.add_parser("cadena")
+    p.add_argument("plan")
+    ordenes.add_parser("carpetas")
+    p = ordenes.add_parser("nueva")
+    p.add_argument("slug")
+    p = ordenes.add_parser("sesion-inicio")
+    p.add_argument("plan")
+    p.add_argument("--tipo", choices=TIPOS, default="aplicar")
+    p = ordenes.add_parser("sesion-fin")
+    p.add_argument("plan")
+    p.add_argument("--aplicado", action="store_true")
+    p.add_argument("--tests", choices=TESTS)
+    p = ordenes.add_parser("sesion-datos")
+    p.add_argument("plan")
+    p.add_argument("--tipo", choices=TIPOS, required=True)
+    ordenes.add_parser("solo-md")
+    args = parser.parse_args()
+
+    raiz = raiz_repositorio()
+    if args.orden == "hojas":
+        hojas(args.carpeta or os.path.join(raiz, config("planes", raiz)), args.todas)
+    elif args.orden == "cadena":
+        cadena(args.plan)
+    elif args.orden == "carpetas":
+        print((config("planes", raiz) + "\t" + config("wiki", raiz)).replace(os.sep, "/"))
+    elif args.orden == "nueva":
+        nueva(args.slug)
+    elif args.orden == "sesion-inicio":
+        sesion_inicio(args.plan, args.tipo)
+    elif args.orden == "sesion-fin":
+        sesion_fin(args.plan, args.aplicado, args.tests)
+    elif args.orden == "sesion-datos":
+        sesion_datos(args.plan, args.tipo)
+    elif args.orden == "solo-md":
+        ficheros = cambios_sin_commitear()
+        base = os.environ.get("AGENT_KIT_SHA_BASE")
+        if base:
+            ficheros += cambios_entre(base, "HEAD")
+        print("sí" if solo_md(ficheros) else "no")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 2 and sys.argv[1] == "hojas" and len(sys.argv) <= 4 and \
-            len(sys.argv[2:]) - sys.argv[2:].count("--todas") <= 1 and sys.argv[2:].count("--todas") <= 1:
-        raiz = raiz_repositorio()
-        args = [a for a in sys.argv[2:] if a != "--todas"]
-        hojas(args[0] if args else os.path.join(raiz, config("planes", raiz)),
-              "--todas" in sys.argv[2:])
-    elif len(sys.argv) == 3 and sys.argv[1] == "cadena":
-        cadena(sys.argv[2])
-    elif len(sys.argv) == 2 and sys.argv[1] == "carpetas":
-        raiz = raiz_repositorio()
-        print((config("planes", raiz) + "\t" + config("wiki", raiz)).replace(os.sep, "/"))
-    elif len(sys.argv) == 3 and sys.argv[1] == "nueva":
-        nueva(sys.argv[2])
-    elif len(sys.argv) == 3 and sys.argv[1] == "sesion-inicio":
-        sesion_inicio(sys.argv[2])
-    elif len(sys.argv) in (3, 4) and sys.argv[1] == "sesion-fin" and (
-            len(sys.argv) == 3 or sys.argv[3] == "--aplicado"):
-        sesion_fin(sys.argv[2], len(sys.argv) == 4)
-    else:
-        sys.exit(__doc__)
+    main()
