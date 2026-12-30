@@ -42,6 +42,8 @@ hace commits** (ni él ni sus subagentes): el `.spec.ts` lo commitea la persona 
    subcarpeta del `.guion.md`) o por encima (`ficheros.md`). Léelo para saber **qué variable de entorno lee para la URL de la
    app** (`app.md`). Si no hay seed ni config, o el seed del `.guion.md` no existe, el proyecto no está preparado para e2e: acaba
    mal (❌), diciendo que hay que prepararlo (`preparar.md`). Todavía no ha empezado ningún generador, así que no borra nada.
+6. **Crea una carpeta temporal** con `mktemp -d` y apunta su ruta: es `<tmp>` en lo que sigue (cada llamada a Bash es un shell
+   nuevo: escribe siempre la ruta entera). Ahí dejan su informe los subagentes. Se borra al acabar, salga como salga.
 
 ## 2. Asegurar la app
 
@@ -63,9 +65,8 @@ motivo (3.1). Al **primer** fallo de la comprobación no se sigue con las demás
 
 ### 3.1 El generador
 
-Lanza un subagente `general-purpose` (con la herramienta `Agent`), en primer plano, **uno solo a la vez**. Un subagente no ve
-esta conversación: su prompt lleva todo lo necesario, con **rutas absolutas** (las de `~` ya resueltas). Plantilla, rellenando
-lo que va entre `<>`:
+Lanza un subagente `general-purpose` y espéralo, como dice «Lanzar un subagente y esperarlo» de `reglas-skills.md` (vale para los
+dos). Plantilla:
 
 ```
 Eres el GENERADOR de do-test-e2e-crear. Escribes el .spec.ts de UN test e2e a partir de su .guion.md, manejando la app con
@@ -138,8 +139,8 @@ rojo es lo esperado y no cuenta como fallo del test (tampoco para «dos fallos s
 
 ### 3.4 El verificador
 
-Lanza un subagente `general-purpose`, **distinto del generador** (uno nuevo, que no ve nada de su trabajo), en primer plano.
-Plantilla:
+Lanza un subagente `general-purpose`, **distinto del generador** (uno nuevo, que no ve nada de su trabajo), y espéralo
+igual. Plantilla:
 
 ```
 Eres el VERIFICADOR de do-test-e2e-crear. Juzgas el trabajo de otro agente: un .spec.ts escrito a partir de un .guion.md. Solo
@@ -202,6 +203,8 @@ reiniciar, o se agotan los 3 intentos.
 - No para la app.
 
 ## 6. Informe final
+
+Al acabar, bien o mal, borra `<tmp>` (`rm -rf`).
 
 Termina con un resumen corto, en español, que empiece por **✅** o **❌** (es lo que lee `/do-plan-aplicar` para marcar el
 check) y diga qué ha hecho:

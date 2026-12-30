@@ -1,7 +1,7 @@
 # La app y `just`
 
 Lo leen los skills de acción y todos sus subagentes (observador, corrector, generador, analizador),
-quien prepara el proyecto y quien escribe un plan de tareas (los checks que pasan la suite). Carga
+quien prepara el proyecto y quien escribe un plan de tareas (los checks de comprobar). Carga
 también `k-just`: aquí solo está lo que cambia para los e2e.
 
 La app se compila, se arranca, se para y se pasa su suite **solo con `just`**, desde la raíz del
@@ -15,7 +15,7 @@ wiki (salvo al implementar las recetas del `justfile` al preparar el proyecto: v
 | `just info` | La URL de la app y si está levantada (`running`). Es la fuente de la verdad |
 | `just start` | Arrancar la app si no lo está; vuelve cuando responde y la deja desacoplada |
 | `just stop` y `just build` | Reiniciar la app con el código nuevo, después de que el corrector lo cambie |
-| `just test-online-slow` | La suite e2e entera: los checks de comprobar del plan, `reparar-todos`, la persona y la CI |
+| `just test-online-slow` | La suite e2e entera: `do-test-reparar` (también al acabar un plan), la persona y la CI |
 
 - **`test-online-slow` no recibe argumentos** y nunca arranca la app: si no está arrancada, falla.
 - **El kit no tiene scripts de e2e**, ni hay recetas propias de e2e en el `justfile`: ejecutar un test suelto o llevar la sesión de

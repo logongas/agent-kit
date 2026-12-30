@@ -1,6 +1,6 @@
 ---
 name: k-test-e2e
-description: Cómo se hacen los tests e2e (de regresión, con Playwright) en los proyectos del kit - los escenarios que van a ser tests e2e (el bloque escenario de human-markdown, en un spec.md o en un fichero de escenarios), las fases de e2e de un plan de tareas, dónde va cada fichero (.guion.md, .spec.ts, config, seed, fixtures), cómo se prepara un proyecto, cómo se maneja el navegador con playwright-cli, las reglas por papel (observador, corrector, generador, verificador, analizador) y qué hace cada skill do-test-e2e-*. Cargar SIEMPRE antes de escribir escenarios que van a ser tests e2e (en un spec.md o en un fichero de escenarios), de escribir un plan de tareas con fases de e2e, de preparar un proyecto para e2e, y antes de depurar, crear o reparar un test e2e (los skills do-test-e2e-depurar, do-test-e2e-crear, do-test-e2e-reparar y do-test-e2e-reparar-todos, y sus subagentes). Este skill dice qué fichero de references/ lee cada uno; no escribir ni tocar tests e2e sin cargarlo.
+description: Cómo se hacen los tests e2e (de regresión, con Playwright) en los proyectos del kit - los escenarios que van a ser tests e2e (el bloque escenario de human-markdown, en un spec.md o en un fichero de escenarios), las fases de e2e de un plan de tareas, dónde va cada fichero (.guion.md, .spec.ts, config, seed, fixtures), cómo se prepara un proyecto, cómo se maneja el navegador con playwright-cli, las reglas por papel (observador, corrector, generador, verificador, analizador) y qué hace cada skill do-test-e2e-*. Cargar SIEMPRE antes de escribir escenarios que van a ser tests e2e (en un spec.md o en un fichero de escenarios), de escribir un plan de tareas con fases de e2e, de preparar un proyecto para e2e, y antes de depurar, crear o reparar un test e2e (los skills do-test-e2e-depurar, do-test-e2e-crear y do-test-e2e-reparar, y sus subagentes). Este skill dice qué fichero de references/ lee cada uno; no escribir ni tocar tests e2e sin cargarlo.
 ---
 
 # k-test-e2e
@@ -23,7 +23,7 @@ Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta
 | `do-test-e2e-depurar` | Depura la app para **un** escenario: escribe su guion y arregla el código |
 | `do-test-e2e-crear` | Crea el `.spec.ts` de **un** guion |
 | `do-test-e2e-reparar` | Repara **un** test que falla: decide si es del test o del código |
-| `do-test-e2e-reparar-todos` | Orquestador: ejecuta la suite, escribe un plan con un check por test que falla y lo aplica |
+| `do-test-reparar` | Pasa todos los tests del proyecto, no solo los e2e, y repara lo que falla: cada e2e, con `do-test-e2e-reparar` |
 | `justfile` | Del proyecto: compila, arranca, para, dice la URL y pasa la suite |
 
 ## Lo que no cambia
@@ -91,7 +91,5 @@ skills de acción, cada subagente lee lo de su papel.
 - **Reparar un test** (`do-test-e2e-reparar`): el skill lee `skills.md`, `app.md`, `ficheros.md` y
   `reglas-skills.md`; el analizador, `playwright-cli.md`, `app.md` y `reglas-analizador.md`; según
   el caso, el generador y el verificador (lo de arriba) o el corrector.
-- **Reparar todos** (`do-test-e2e-reparar-todos`): `skills.md`, `app.md` y `plan-de-tareas.md`
-  (los estados de los checks); cada check lanza `do-test-e2e-reparar`.
 
 Si algo de `playwright-cli` choca con lo que dicen estas referencias, manda `k-test-e2e`.

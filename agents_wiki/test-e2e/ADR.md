@@ -1,5 +1,5 @@
 ---
-description: Por qué los tests e2e se hacen con playwright-cli y no con el servidor MCP playwright-test ni sus agentes (que el kit no instala), cómo se lanza el seed y quiénes son los papeles, y qué se descartó; por qué los agentes compilan, arrancan y prueban un proyecto solo con su justfile (just) y no con una orden del kit por encima; cómo se crean los datos únicos de un test (timestamp, salvo que el escenario diga que el valor exacto importa, o un valor libre elegido al ejecutarse si el campo no lo admite, y no un código fijo); por qué se instala la última versión de @playwright/test (1.59.0 es el mínimo por --debug=cli, pero con ella playwright-cli attach falla); y por qué do-test-e2e-reparar-todos escribe un plan con un check por test que falla y lo aplica con do-plan-aplicar, en vez de llevar su propia lista de checks; por qué hay tres nombres, escenario (ESC-nn), guion (.guion.md) y test (.spec.ts), cada uno con una sola cosa; y por qué los escenarios son los ESC-nn de human-markdown (en un spec.md o en un fichero suelto) y la repetibilidad del test (estado inicial, login, timestamps, recargar, antes y después) la pone el observador al escribir el guion y no quien escribe el escenario.
+description: Por qué los tests e2e se hacen con playwright-cli y no con el servidor MCP playwright-test ni sus agentes (que el kit no instala), cómo se lanza el seed y quiénes son los papeles, y qué se descartó; por qué los agentes compilan, arrancan y prueban un proyecto solo con su justfile (just) y no con una orden del kit por encima; cómo se crean los datos únicos de un test (timestamp, salvo que el escenario diga que el valor exacto importa, o un valor libre elegido al ejecutarse si el campo no lo admite, y no un código fijo); por qué se instala la última versión de @playwright/test (1.59.0 es el mínimo por --debug=cli, pero con ella playwright-cli attach falla); por qué, cuando fallan varios tests, los repara do-test-reparar, con los demás del proyecto, y no un plan con un check por test; por qué hay tres nombres, escenario (ESC-nn), guion (.guion.md) y test (.spec.ts), cada uno con una sola cosa; por qué los escenarios son los ESC-nn de human-markdown (en un spec.md o en un fichero suelto) y la repetibilidad del test (estado inicial, login, timestamps, recargar, antes y después) la pone el observador al escribir el guion y no quien escribe el escenario; y por qué al reparar un e2e se puede relajar o reescribir sin un cambio intencionado, si es demasiado estricto o tautológico.
 ---
 
 # Decisiones de los tests e2e
@@ -64,16 +64,17 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 **Consecuencias:** la versión mínima y la que funciona no son la misma, así que no se pide el mínimo; quien prepare un proyecto comprueba que `attach` funciona, no solo la versión (lo dice `skills/global/k-test-e2e/references/preparar.md`).
 
-## ADR-05 · `do-test-e2e-reparar-todos` escribe un plan con un check por test que falla y lo aplica con `/do-plan-aplicar`
+## ADR-05 · Cuando fallan varios tests e2e, los repara `do-test-reparar`, no un plan
 
-**Contexto:** cuando la suite e2e falla en varios tests, hay que repararlos uno a uno con `do-test-e2e-reparar`, y la persona quiere ver el progreso, qué test acabó bien (✅) o mal (❌) y cuánto tardó cada uno.
+**Contexto:** `do-test-e2e-reparar` repara un solo test. Cuando la suite falla en varios, algo tiene que pasarla, reparar cada uno y volver a pasarla. Hace falta sobre todo al acabar un plan, y entonces pueden fallar también los tests que no son e2e.
 
-**Decisión:** `do-test-e2e-reparar-todos` asegura la app, ejecuta la suite con `just test-online-slow`, escribe un plan nuevo (directamente un `tareas.md`) con un check «Reparar `<fichero>`» por cada `.spec.ts` que falla y un último check que vuelve a lanzar la suite, y lo aplica con `/do-plan-aplicar`. Así tiene progreso, ✅/❌, tiempos y agent-progress como cualquier plan, y un test que no se consigue reparar para el plan y se retoma volviendo a aplicarlo. Como cada test roto por el mismo cambio intencionado tiene su propio check, `do-test-e2e-reparar` no exige que los demás de su carpeta pasen cuando ya fallaban por ese mismo cambio.
+**Decisión:** lo hace `do-test-reparar`, que pasa todos los tests del proyecto y lanza `do-test-e2e-reparar` en un subagente por cada e2e que falla, de uno en uno porque comparten la app. Ningún check de un plan pasa la suite e2e entera. Si uno no se consigue reparar, se deshace lo que haya tocado y se sigue con los demás.
 
 **Alternativas descartadas:**
-- Que `reparar-todos` lleve su propia lista de checks fuera de un plan: habría que reimplementar el progreso, los ✅/❌, los tiempos y la reanudación que ya da aplicar un plan.
+- Un skill solo para los e2e, que escriba un plan con un check por test que falla y lo aplique con `/do-plan-aplicar`: da progreso en agent-progress, el tiempo de cada test y poder retomarlo donde se quedó. Pero hace menos que `do-test-reparar`, se para en el primer test que no se consigue reparar, deja un plan nuevo cada vez y, como al acabar un plan se reparan los tests, haría falta una señal para no reparar dos veces.
+- Un último check en el plan que pase la suite: un test desfasado por el propio plan lo dejaría parado en un ❌.
 
-**Consecuencias:** cada ejecución de `reparar-todos` deja un plan nuevo en la carpeta de planes del proyecto. La excepción de «Junto a los demás» está en `skills/global/k-test-e2e/references/reglas-skills.md`.
+**Consecuencias:** no se ve el progreso test a test y, si la reparación se corta, se empieza de nuevo; se acepta, porque los tests ya reparados pasan y no se vuelven a tocar. Como cada test se repara aparte, `do-test-e2e-reparar` no exige que los demás de su carpeta pasen: basta con que los que fallan ya fallaran antes de arreglar nada («Junto a los demás», en `skills/global/k-test-e2e/references/reglas-skills.md`). `do-test-e2e-reparar` borra el test de una funcionalidad eliminada, pero `do-test-reparar` lo restaura y propone borrarlo, como con cualquier otro test (ver [Aplicar un plan](../planes/TEMA.md)).
 
 ## ADR-06 · Escenario, guion y test: un nombre para cada cosa
 
@@ -103,3 +104,15 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 - Una sección aparte con lo que no se prueba: si un escenario no se puede probar, el corrector lo dice y su check acaba en ❌.
 
 **Consecuencias:** `/do-test-e2e-depurar` recibe el fichero de escenarios y el `ESC-nn`. Las reglas de repetibilidad están en `skills/global/k-test-e2e/references/reglas-observador.md`.
+
+## ADR-08 · Un e2e demasiado estricto se relaja y uno tautológico se reescribe, sin un cambio intencionado que lo explique
+
+**Contexto:** al reparar, un test solo se da por desfasado si un cambio intencionado de la app modificó lo que comprueba. Pero hay tests que fallan sin que nadie haya cambiado nada a propósito y sin que la app tenga un error, porque el test está mal hecho. Con solo esa regla, el fallo sería de la app y se cambiaría código que está bien.
+
+**Decisión:** hay dos casos más en los que se cambia el test. Si es **demasiado estricto** (falla por algo que el escenario no pide: un texto exacto, un orden, un tiempo), se relaja solo eso. Si es **tautológico** (comprueba cómo está hecho el código y no lo que ve la persona), se reescribe para comprobar el comportamiento del guion. El analizador tiene que dar la línea del test que lo demuestra y citar lo que dice el guion; sin guion, o en la duda, no se toca nada. El verificador lo comprueba por su cuenta y solo lo acepta si se sigue comprobando todo lo que pide el guion. El test cambiado tiene que saber fallar, como los demás.
+
+**Alternativas descartadas:**
+- Cambiar el test solo si hay un cambio intencionado: obliga a retorcer la app para un test mal hecho.
+- Dejar relajar una aserción siempre que se explique: se acabaría relajando el test que ha encontrado un error. El guion es la medida que no depende de quien repara.
+
+**Consecuencias:** el guion sirve también al reparar, aunque no se actualice: lo que un cambio intencionado ya había modificado no se le exige al test. Un e2e sin guion no se puede relajar ni reescribir por estos dos motivos. Las reglas están en `skills/global/k-test-e2e/references/` (`reglas-analizador.md`, `reglas-generador.md` y `reglas-verificador.md`).

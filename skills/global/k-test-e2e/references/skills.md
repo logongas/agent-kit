@@ -1,6 +1,6 @@
 # Los skills de acción y los papeles
 
-Lo leen los skills de acción (`do-test-e2e-depurar`, `-crear`, `-reparar` y `-reparar-todos`) y
+Lo leen los skills de acción (`do-test-e2e-depurar`, `-crear` y `-reparar`) y
 quien escribe un plan de tareas (para saber qué lanza cada check). Las reglas que sigue cada papel
 están en su fichero de `reglas-*.md`.
 
@@ -10,11 +10,13 @@ están en su fichero de `reglas-*.md`.
   `general-purpose`**. Todos cargan `k-test-e2e` (y leen solo las referencias de su papel, ver el
   `SKILL.md`) y `playwright-cli`.
 - `depurar`, `crear` y `reparar` trabajan siempre sobre **un solo escenario o test**: `depurar` sobre un
-  escenario, `crear` y `reparar` sobre su test (con su guion). Normalmente los lanza un
-  check de un plan, pero la persona también puede lanzarlos a mano, con sus argumentos (ver
-  [`plan-de-tareas.md`](plan-de-tareas.md), «Sin plan»). `reparar-todos` lo lanza siempre la persona.
+  escenario, `crear` y `reparar` sobre su test (con su guion). Normalmente `depurar` y `crear` los
+  lanza un check de un plan, y `reparar`, el skill `do-test-reparar`, que pasa todos los tests del
+  proyecto y lo lanza una vez por cada e2e que falla. La persona también puede lanzarlos a mano, con
+  sus argumentos (ver [`plan-de-tareas.md`](plan-de-tareas.md), «Sin plan»).
 - **Acaban bien (✅) o mal (❌)**, y `/do-plan-aplicar` marca el check así. Un ❌ para el plan: no se
-  sigue con los demás tests.
+  sigue con los demás tests. `do-test-reparar`, en cambio, deshace lo que haya tocado un `reparar`
+  que acaba en ❌ y sigue con el siguiente test.
 - Preparar un proyecto no es un skill: a mano se le pide al agente, que sigue `k-test-e2e` y
   `k-just` (ver [`preparar.md`](preparar.md)).
 - La app (URL, arrancarla, reiniciarla, dos fallos seguidos) y la ejecución de un test suelto, en
@@ -34,12 +36,14 @@ están en su fichero de `reglas-*.md`.
   «Generate» (con lo que manda `k-test-e2e`, ver [`playwright-cli.md`](playwright-cli.md)). **El
   apartado «Heal» no se usa.**
 - El **verificador** es un subagente **distinto del generador**: al crear, comprueba que el
-  `.spec.ts` es fiel a su guion; al reparar, que el arreglo no debilita el test. Que el test
+  `.spec.ts` es fiel a su guion; al reparar, que el arreglo no debilita el test (si se
+  relaja o se reescribe, que sigue comprobando todo lo que pide el guion). Que el test
   pase no le prueba nada.
 - El observador y el generador manejan el navegador con el seed lanzado con `--debug=cli`. El
   analizador lanza igual el `.spec.ts` que falla, y lo para con `pause-at` en la línea que falla.
 - Las reglas de los propios skills (la app, dos fallos seguidos, tests sueltos, solo se deja lo que
-  ha salido bien, ya pasa, ver fallar el test, junto a los demás) están en
+  ha salido bien, ya pasa, ver fallar el test, junto a los demás), y cómo lanzan y esperan a sus
+  subagentes, están en
   [`reglas-skills.md`](reglas-skills.md).
 
 ## `do-test-e2e-depurar` (un escenario; arregla el código)
@@ -105,32 +109,41 @@ gastar vueltas. La app, con `just info` y `just start`.
 **Recibe**: el `.spec.ts` que falla. La app, con `just info` y `just start`.
 
 **Antes de nada** lo ejecuta con `npx playwright test <el .spec.ts>`: si pasa, acaba bien (✅) sin
-tocar nada. Pasa en `reparar-todos`, cuando la reparación de un test anterior ya ha arreglado este.
+tocar nada (por ejemplo, porque la reparación de un test anterior ya ha arreglado este).
 
 1. El **analizador** reproduce el fallo lanzando el `.spec.ts` con `--debug=cli` y parándolo con
    `playwright-cli` en la línea que falla, y decide, mirando la intención de los cambios en
-   `git log` y `git diff`, si ha cambiado la funcionalidad (el test está desfasado) o es un error de
-   la app:
+   `git log` y `git diff`, si ha cambiado la funcionalidad (el test está desfasado), si el test es
+   demasiado estricto o tautológico, o si es un error de la app:
    - El criterio es la **intención**: el test solo está desfasado si un cambio intencionado de la
      app modificó o eliminó lo que comprueba. Sin ese cambio, el fallo es de la app, aunque cambiar
-     el test sea más fácil.
+     el test sea más fácil, salvo en estos dos casos:
+     - **Demasiado estricto**: falla por algo que el escenario no pide (un texto exacto, un orden, un
+       tiempo). Se relaja solo eso.
+     - **Tautológico**: comprueba cómo está hecho el código y no lo que ve la persona. Se reescribe
+       para comprobar el comportamiento del guion.
+   - En esos dos casos tiene que decir qué línea lo demuestra y qué dice el guion. Si no hay
+     guion y parece uno de los dos, no puede decidir.
    - **Si no puede decidir, no se toca nada**: acaba mal (❌) diciendo el síntoma y lo que hay a
      favor de cada cosa, y decide la persona.
-2. Si es **del test**: el **generador** arregla directamente el `.spec.ts` para la nueva
-   funcionalidad, con lo que le dice el analizador y su sesión de `playwright-cli`, y con los pasos
-   y los límites de `crear` (3 intentos, ver fallar el test y junto a los demás; en este último, si el
-   test reparado pasa y los que fallan en su carpeta ya fallaban antes por ese mismo cambio intencionado,
-   el intento acaba bien, porque cada uno tiene su propio check en `reparar-todos`). Si agota los
+2. Si es **del test**: el **generador** arregla directamente el `.spec.ts` (lo actualiza a la
+   nueva funcionalidad, lo relaja o lo reescribe, según el caso), con lo que le dice el
+   analizador y su sesión de `playwright-cli`, y con los pasos y los límites de `crear` (3 intentos, ver fallar el test y junto a los demás; en este último, si el
+   test reparado pasa y los que fallan en su carpeta ya fallaban antes de arreglar nada, el intento
+   acaba bien, porque cada uno se repara aparte). Si agota los
    intentos, acaba mal (❌) sin borrar el `.spec.ts` ni deshacer nada. **Ni el guion ni los
    escenarios se tocan**, ni se deja ninguna nota en ellos (las trampas nuevas que
    vea el generador al reparar van como comentarios en el `.spec.ts`): quedan como historia y,
-   desde ese momento, lo que vale es el `.spec.ts`. Si el cambio intencionado **eliminó la
+   desde ese momento, lo que vale es el `.spec.ts` (el guion solo se lee para saber qué tiene que
+   seguir comprobando un test que se relaja o se reescribe). Si el cambio intencionado **eliminó la
    funcionalidad** que el test comprueba, el test se **borra** (el `.spec.ts` y su `.guion.md`) en
    vez de arreglarse: lo borra el propio skill, sin lanzar el generador.
 3. Si es **del código**: un **corrector** arregla la app, como en depurar, y se vuelve a ejecutar el
    test; si sigue en rojo, otra vuelta del corrector con el fallo nuevo. Como máximo **3 vueltas**.
 4. Si se ha arreglado o borrado el test, el **verificador** revisa el diff: cada cambio se explica
-   por el cambio intencionado (ninguna aserción se ha quitado ni relajado sin ese motivo), no hay
+   por el cambio intencionado (ninguna aserción se ha quitado ni relajado sin ese motivo) o, si el
+   test era demasiado estricto o tautológico, se sigue comprobando todo lo que pide el guion y no se
+   ha relajado nada más; no hay
    `test.skip`, `test.fixme` ni `test.fail`, solo cambia ese test y, si se ha borrado, la
    funcionalidad ya no existe. Si lo rechaza, acaba mal (❌). **No se deshace nada**: el plan se
    para y la persona ve el diff antes de commitear.
@@ -142,22 +155,6 @@ tocar nada. Pasa en `reparar-todos`, cuando la reparación de un test anterior y
   ❌ en cualquier otro caso (sin decidir, límites agotados, rechazado por el verificador, sigue en
   rojo).
 
-## `do-test-e2e-reparar-todos` (la suite; orquestador)
-
-La lanza siempre la persona, sin argumentos.
-
-1. Levanta la app si hace falta (ver [`app.md`](app.md)) y ejecuta `just test-online-slow`. De su
-   salida (la de Playwright) saca los `.spec.ts` que fallan.
-2. Crea un plan nuevo en la carpeta de planes (la ruta la da `planes.py nueva`), directamente un
-   `tareas.md` con un check por cada `.spec.ts` que falla («Reparar `<fichero>`», que lanza
-   `do-test-e2e-reparar`) y uno final que levanta la app si hace falta y lanza `just test-online-slow`. Si la suite
-   no falla en ningún test, acaba bien sin crear ningún plan.
-3. Lanza `/do-plan-aplicar` sobre ese `tareas.md`.
-
-Así el progreso, los ✅/❌, los tiempos y agent-progress funcionan como en cualquier plan, y queda
-constancia de qué se reparó. Un test que no se consigue reparar para el plan; se retoma dejando su
-check como `- [ ]` y volviendo a aplicarlo.
-
 ## Límites
 
 | Skill | Límite | Agotado |
@@ -166,4 +163,4 @@ check como `- [ ]` y volviendo a aplicarlo.
 | `crear` | 3 intentos del generador | ❌, borra el `.spec.ts` |
 | `reparar` | 3 intentos del generador, o 3 vueltas del corrector | ❌, no deshace nada |
 
-Agotados, el test queda en ❌, el plan se para y lo mira la persona; no se sigue con los demás tests.
+Agotados, acaba en ❌ (qué pasa entonces, en «Cómo funcionan»).

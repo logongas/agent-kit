@@ -1,7 +1,7 @@
 # Las fases de e2e de un plan de tareas
 
 Lo lee quien escribe un plan de tareas con tests e2e (`/do-plan`) y quien aplica un plan con fases
-de e2e (`/do-plan-aplicar`, `do-test-e2e-reparar-todos`). Para saber qué hace cada skill que lanzan
+de e2e (`/do-plan-aplicar`). Para saber qué hace cada skill que lanzan
 los checks, ver [`skills.md`](skills.md).
 
 ## Dónde van
@@ -22,14 +22,14 @@ Fase: depurar la app
 - [ ] Depurar ESC-01 de <fichero de escenarios> → <carpeta>/test-001-alta.guion.md
 - [ ] Depurar ESC-02 de <fichero de escenarios> → <carpeta>/test-002-....guion.md
 - [ ] ...
-- [ ] Comprobar: just build, just test-offline-fast y, levantando la app si hace falta, just test-online-slow
+- [ ] Comprobar: just build y just test-offline-fast
 - [ ] Actualizar la wiki
 
 Fase: crear los tests
 - [ ] Crear <carpeta>/test-001-alta.spec.ts
 - [ ] Crear <carpeta>/test-002-....spec.ts
 - [ ] ...
-- [ ] Suite: levantar la app si hace falta y just test-online-slow
+- [ ] Comprobar: just build y just test-offline-fast
 - [ ] Actualizar la wiki
 ```
 
@@ -56,13 +56,14 @@ Fase: crear los tests
   sin `@playwright/test` o sin `seed.spec.ts` y `fixtures.ts`. Lo comprueba quien escribe el plan
   leyendo el proyecto. El check lleva la **carpeta de los e2e** (la que contiene las subcarpetas de
   tests y donde van `seed.spec.ts` y `fixtures.ts`). Cómo se prepara, en [`preparar.md`](preparar.md).
-- **El check de comprobar** acaba la fase de depurar: que lo corregido no ha roto nada. Lanza
-  `just build`, `just test-offline-fast` y la suite e2e que ya había, con `just test-online-slow`.
-  Si `test-offline-fast` no está implementada (falla con «no está implementado»), se salta. Si
-  falla `build` o los tests de `test-offline-fast`, ❌ y el plan se para, como cualquier check.
-- **Los checks que pasan la suite levantan antes la app si hace falta** (ver [`app.md`](app.md)),
-  porque `test-online-slow` nunca la arranca: así el plan se puede retomar en ese check con la app
-  parada.
+- **El check de comprobar** es el de cualquier fase de `/do-plan`: `just build` y
+  `just test-offline-fast`. Si `test-offline-fast` no está implementada (falla con «no está
+  implementado»), se salta. Si falla `build` o los tests de `test-offline-fast`, ❌ y el plan se
+  para, como cualquier check.
+- **Ningún check pasa la suite e2e entera** (`just test-online-slow`): la pasa `do-test-reparar`, que
+  `/do-plan-aplicar` lanza al acabar el plan. Si la funcionalidad nueva ha dejado desfasado un test
+  anterior o ha roto algo, lo repara él, en vez de pararse el plan en un ❌. Los tests nuevos ya se
+  han ejecutado, cada uno solo y con los de su carpeta, al crearlos.
 - **Los checks no llevan la URL**: cada skill la pide a `just info`. Así el mismo plan vale en otra
   máquina, en otro worktree o con otro `.env`.
 - **Las tareas «Actualizar la wiki»** escriben dónde están los tests y el config del proyecto, con
@@ -91,7 +92,6 @@ El estado de cada check se lee en el plan y lo confirman los ficheros, con las m
 |---|---|---|
 | Depurar | Existe su `.guion.md` | No hay `.guion.md` |
 | Crear | Existe su `.spec.ts`, verde y verificado | No hay `.spec.ts` |
-| Reparar | Reparado, ya pasaba, o borrado con el visto bueno del verificador | No reparado |
 
 - **Solo se deja lo que ha salido bien**: si `depurar` acaba mal, borra el `.guion.md`; si `crear`
   acaba mal, borra el `.spec.ts`. Así ningún test a medias rompe la suite y los ficheros nunca
@@ -101,20 +101,6 @@ El estado de cada check se lee en el plan y lo confirman los ficheros, con las m
   `/do-plan-aplicar`: no se sigue con los demás. La persona lee el motivo, lo arregla (el
   código, o el escenario si estaba mal pedido), vuelve a dejar ese check como `- [ ]` y vuelve
   a aplicar el plan, que sigue donde se quedó. Con un check en ❌, `/do-plan-aplicar` no hace nada.
-- **Si un check de la suite falla por un test anterior** (la funcionalidad nueva lo ha dejado
-  desfasado o ha roto algo), también ❌. El check de la suite no repara solo: la persona lanza
-  `/do-test-e2e-reparar-todos`, revisa qué se ha dado por desfasado, vuelve a dejar ese check como
-  `- [ ]` y vuelve a aplicar el plan, que lo repite.
-
-## `do-test-e2e-reparar-todos`
-
-Escribe él mismo un plan de tareas, con las mismas marcas y estados:
-
-- un `tareas.md` nuevo en la carpeta de planes (la ruta la da `planes.py nueva`), con un check por
-  cada `.spec.ts` que falla («Reparar `<fichero>`», que lanza `do-test-e2e-reparar`) y uno final
-  con `just test-online-slow`;
-- lo aplica con `/do-plan-aplicar`. Un test que no se consigue reparar para el plan; se retoma
-  dejando su check como `- [ ]` y volviendo a aplicarlo.
 
 ## Sin plan
 

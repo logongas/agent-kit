@@ -48,6 +48,8 @@ Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta
 5. **Localiza el seed y el config** sin escribir nada: el `seed.spec.ts` es el de la carpeta de los e2e (la que contiene la
    subcarpeta del `.guion.md`); el `playwright.config.ts` está en esa carpeta o por encima (`ficheros.md`). Si no los hay, el
    proyecto no está preparado para e2e: acaba mal (❌), diciendo que hay que prepararlo (`preparar.md`).
+6. **Crea una carpeta temporal** con `mktemp -d` y apunta su ruta: es `<tmp>` en lo que sigue (cada llamada a Bash es un shell
+   nuevo: escribe siempre la ruta entera). Ahí dejan su informe los subagentes. Se borra al acabar, salga como salga.
 
 ## 2. Asegurar la app
 
@@ -67,9 +69,8 @@ se observa una vez más, solo para comprobarla, y si todavía no coincide, ❌.
 
 ### 3.1 El observador
 
-Lanza un subagente `general-purpose` (con la herramienta `Agent`), en primer plano, **uno solo a la vez**. Un subagente no ve esta
-conversación: su prompt lleva todo lo necesario, con **rutas absolutas** (las de `~` ya resueltas). Plantilla, rellenando lo que va
-entre `<>`:
+Lanza un subagente `general-purpose` y espéralo, como dice «Lanzar un subagente y esperarlo» de `reglas-skills.md` (vale para los
+dos). Plantilla:
 
 ```
 Eres el OBSERVADOR de do-test-e2e-depurar. Recorres una app con playwright-cli siguiendo UN escenario e2e y escribes el guion
@@ -130,7 +131,7 @@ Al volver el observador:
 
 ### 3.3 El corrector
 
-Lanza un subagente `general-purpose`, en primer plano. Plantilla:
+Lanza un subagente `general-purpose` y espéralo igual. Plantilla:
 
 ```
 Eres el CORRECTOR de do-test-e2e-depurar. Arreglas el CÓDIGO de la app para que haga lo que dice un escenario e2e. Nunca arreglas el escenario.
@@ -195,6 +196,8 @@ app no está arrancada tras corregir.
 - No para la app.
 
 ## 6. Informe final
+
+Al acabar, bien o mal, borra `<tmp>` (`rm -rf`).
 
 Termina con un resumen corto, en español, que empiece por **✅** o **❌** (es lo que lee `/do-plan-aplicar` para marcar el
 check) y diga qué ha hecho:

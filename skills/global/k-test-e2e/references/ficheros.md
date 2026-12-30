@@ -28,7 +28,8 @@ generador y el verificador, y los skills de acción.
   sale de su `.guion.md`.
 - Si más adelante `do-test-e2e-reparar` arregla el `.spec.ts`, **el `.guion.md` no se actualiza**
   (ni los escenarios): cuentan cómo era el test al crearlo, y desde ese momento lo que vale es el
-  `.spec.ts`.
+  `.spec.ts`. El guion solo se lee entonces para saber qué tiene que seguir comprobando un test que se
+  relaja o se reescribe.
 - Se llama guion porque no es un plan (un plan es el plan de tareas) ni se ejecuta: recoge lo que la
   app hace de verdad al recorrer el escenario, con los nombres reales de sus elementos, y de él sale
   el `.spec.ts`. Tampoco se llama `.spec.md`, porque en el kit `spec` ya es la especificación y
