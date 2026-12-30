@@ -62,8 +62,9 @@ Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
    - push de la rama del issue;
    - **nunca** crea ni cierra issues.
 4. **Terminar** — `/do-git-issue-close [<nnn>]`, desde la carpeta principal en develop (si no se
-   da el número, enseña los worktrees de issues abiertos y pregunta cuál):
-   - busca el worktree y la rama que llevan el número del issue;
+   da el número, enseña los issues abiertos con worktree o con rama en `origin` y pregunta cuál):
+   - busca el worktree y la rama que llevan el número del issue; si solo está la rama
+     `issue_<nnn>_<titulo_acortado>` en `origin`, crea antes su worktree;
    - la rama del issue tiene que estar limpia (lo pendiente se commitea antes con
      `/do-git-commit` en el worktree);
    - con `git-manager.sh update`, junta lo último de `origin/develop` en la rama del issue **dentro
@@ -77,6 +78,11 @@ Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
    El squash se hace en un worktree temporal sobre `origin/develop`: los cambios sin commitear de la
    carpeta principal no se tocan y sus commits sin subir no entran. Su develop solo avanza si la
    carpeta está limpia y se puede sin juntar historias.
+
+Los pasos 1 a 3 también los puede hacer un agente en GitHub, con agent-cloud
+(`/do-plan-aplicar` en cloud): si se lanza desde develop, crea el issue y su rama, solo en
+`origin` y sin worktree, y deja en ella sus commits. No cierra el issue: se termina igual, con
+`/do-git-issue-close`.
 
 ## Reglas comunes
 
@@ -109,7 +115,8 @@ Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
     recta, sin commits de merge.
 - **Crear issues solo en develop.** `do-git-commit` nunca crea issues en un worktree ni en una rama
   con un número en su nombre. Si una rama con número está en la carpeta principal (no en un
-  worktree), pregunta antes, porque `do-git-issue-close` no la encontraría.
+  worktree), pregunta antes, porque `do-git-issue-close` solo la encontraría si se llama
+  `issue_<nnn>_<titulo_acortado>` y está en `origin`.
 - **Siempre lo último de develop.** Antes de crear o juntar nada se baja lo último de `origin`. En
   el modo simple, `do-git-commit` lo hace con `git pull --ff-only`: si develop tiene commits sin
   subir y se ha separado de `origin`, se para. En el modo completo se trabaja sobre

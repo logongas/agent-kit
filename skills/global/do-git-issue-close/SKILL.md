@@ -1,14 +1,15 @@
 ---
 name: do-git-issue-close
 description: Termina el trabajo de un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json - con git-manager.sh trae a la rama del issue lo último de la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop), junta sus commits con squash en un solo commit <tipo>(#nnn):<título del issue> (el tipo sale de la etiqueta del issue o de los cambios) en esa rama, lo sube y borra el worktree y la rama del issue (local y en origin); después cierra el issue con gh o glab. No toca los cambios sin commitear de la carpeta principal. Si hay conflictos, los resuelve con un subagente, enseña cómo y pregunta si se continúa o se aborta. Usar siempre que se pida cerrar, terminar o acabar un issue, o llevar a la rama principal de desarrollo el trabajo de un worktree o de una rama de issue.
-argument-hint: '[número del issue; si no se da, se elige de los worktrees abiertos]'
+argument-hint: '[número del issue; si no se da, se elige de los worktrees y las ramas de issue abiertos]'
 ---
 
 # do-git-issue-close
 
-Lleva a `<ramaPrincipalDesarrollo>` el trabajo de un issue creado con `do-git-issue-create` y lo recoge todo: los
-commits de su rama se juntan en uno solo (squash) con el mensaje `<tipo>(#<nnn>):<título del issue>`, se sube
-a `origin/<ramaPrincipalDesarrollo>`, se borran el worktree y la rama y se cierra el issue. El git lo hace
+Lleva a `<ramaPrincipalDesarrollo>` el trabajo de un issue, creado con `do-git-issue-create` o hecho en GitHub
+con agent-cloud (entonces la rama está solo en `origin`, sin worktree), y lo recoge todo: los commits de su
+rama se juntan en uno solo (squash) con el mensaje `<tipo>(#<nnn>):<título del issue>`, se sube a
+`origin/<ramaPrincipalDesarrollo>`, se borran el worktree y la rama y se cierra el issue. El git lo hace
 `git-manager.sh`, que deja el instalador del kit: el skill no hace por su cuenta `merge`, `commit`, `push` ni
 borra worktrees o ramas. Sus únicas órdenes `git` son de lectura, salvo las de «Cambios fuera del commit» y la
 del conflicto de un submódulo.
@@ -101,12 +102,15 @@ El número del issue. Si no lo da, se le pregunta cuál cerrar enseñándole los
 1. De `git worktree list --porcelain`, sin la carpeta principal, se cogen los worktrees que tienen
    un número suelto **tanto en la carpeta como en la rama** (el mismo en las dos; en una rama
    `issue_<M>_…` el número es `M` y los demás no cuentan).
-2. Por cada uno se enseña el número, el título del issue (con `gh issue view` o `glab issue view`,
+2. De `git ls-remote --heads origin 'refs/heads/issue_*'` se cogen también las ramas
+   `issue_<nnn>_<slug>` cuyo número no tiene worktree (son, por ejemplo, las de agent-cloud).
+3. Por cada uno se enseña el número, el título del issue (con `gh issue view` o `glab issue view`,
    como dice «Formato del commit», decidiendo antes la plataforma como dice «Plataforma: GitHub o
-   GitLab»), la rama y la carpeta. Si no se puede leer el título, se enseña sin él.
-3. Se le pregunta cuál cierra. Si no hay ninguno, **se para y se avisa** de que no hay worktrees de
-   issues abiertos (un cierre cortado cuando ya se había quitado el worktree se termina dando el
-   número).
+   GitLab»), la rama y la carpeta, o que solo está en `origin`. Si no se puede leer el título, se
+   enseña sin él. Las del paso 2 cuyo issue ya está cerrado no se enseñan.
+4. Se le pregunta cuál cierra. Si no hay ninguno, **se para y se avisa** de que no hay worktrees ni
+   ramas de issues abiertos (un cierre cortado cuando ya se había quitado el worktree se termina dando
+   el número).
 
 ## Fase 1 — Comprobar
 
@@ -116,7 +120,15 @@ El número del issue. Si no lo da, se le pregunta cuál cerrar enseñándole los
 3. Se comprueba que está `git-manager.sh` (`command -v git-manager.sh`). Si no está, **se para** y se
    le dice al usuario que lance `agent-kit-install.sh --solo-global`.
 4. Se leen el título, las etiquetas y el estado del issue, como dice «Formato del commit». Si el
-   issue no existe, **se para y se avisa**.
+   issue no existe, **se para y se avisa**. Si tiene la etiqueta `agent-cloud`, un agente ha trabajado
+   en su rama desde GitHub y puede no haber acabado. Se mira su último comentario de progreso:
+
+   ```bash
+   gh issue view <nnn> --json comments --jq '[.comments[].body | select(startswith("### agent-cloud"))] | last // ""'
+   ```
+
+   Si su línea `**Estado:**` no dice `terminado` ni `cancelado`, **se para y se avisa**: se borraría
+   la rama en la que está trabajando. Solo se sigue si el usuario confirma que ya no hay nada en marcha.
 5. Se mira cómo está la rama del issue (también hace `fetch`):
 
    ```bash
@@ -129,7 +141,7 @@ El número del issue. Si no lo da, se le pregunta cuál cerrar enseñándole los
 
    | Código | Qué ha pasado | Qué se hace |
    |---|---|---|
-   | 3, `no worktree for issue` o `the folder of the worktree … is missing` | No hay worktree o se ha borrado su carpeta | Se mira si es un cierre a medias (paso 6). Si no, ver «Sin worktree» |
+   | 3, `no worktree for issue` o `the folder of the worktree … is missing` | No hay worktree o se ha borrado su carpeta | Se siguen los pasos 6 y 7. Si no se paran ahí, ver «Sin worktree» |
    | 3, otro | No hay `origin` o `<ramaPrincipalDesarrollo>` no está en él | Parar |
    | 2 | Hay varios worktrees con ese número | Parar con la lista, sin elegir |
    | 4 | Autenticación, permisos o no se llega a `origin` | Parar: que revise la red y las credenciales de git |
@@ -141,8 +153,9 @@ El número del issue. Si no lo da, se le pregunta cuál cerrar enseñándole los
    git log --format='%h %s' -F --grep='(#<nnn>):' origin/<ramaPrincipalDesarrollo> ^<rama>
    ```
 
-   Sin worktree no se pone `^<rama>`. Si sale un commit cuyo mensaje es `<tipo>(#<nnn>):…`, se va a
-   «Reanudar un cierre a medias», **sin hacer la Fase 3**.
+   Sin worktree se pone `^origin/<rama>` si la rama del issue está en `origin`
+   (`git branch -r --list 'origin/issue_<nnn>_*'`) y es una sola; si no, nada. Si sale un commit cuyo
+   mensaje es `<tipo>(#<nnn>):…`, se va a «Reanudar un cierre a medias», **sin hacer la Fase 3**.
 7. Si el issue ya está cerrado, **se para y se avisa**.
 8. Si `merge_en_curso` es `true`, **se para** y se dice que hay un merge a medias, que se puede terminar
    («Conflictos») o deshacer (`git-manager.sh update <nnn> --abort`, que también descarta lo
@@ -266,10 +279,25 @@ de la Fase 4 con **el mensaje de ese commit**, tal cual, como `-m`. Según cómo
 
 ## Sin worktree
 
-Si no hay worktree del issue (o falta su carpeta) y no es un cierre a medias, **se para y se avisa**, sin
-cerrar el issue. Si `git branch --all --list '*<nnn>*'` enseña una rama del issue, se le dice que sigue ahí y
-que, para cerrarlo, antes hay que darle worktree: `git-manager.sh start <nnn> <slug>` para una rama
-`issue_<nnn>_<slug>` (usa la que ya existe). El skill no lo crea si no se lo pide.
+Si no hay worktree del issue (o falta su carpeta) y no es un cierre a medias, se buscan sus ramas en
+`origin`, que el `status` de la Fase 1 acaba de traer: `git branch -r --list 'origin/issue_<nnn>_*'`.
+
+- **Una:** se crea su worktree, sin preguntar, con el `<slug>` exacto de la rama `issue_<nnn>_<slug>`:
+
+  ```bash
+  git-manager.sh start <nnn> <slug> --json
+  ```
+
+  Usa la rama de `origin`, no crea otra. Se le dice la carpeta al usuario y se sigue desde el paso 5 de la
+  Fase 1. Si sale con un código distinto de 0 (12: hay una rama local con otros commits; 1: la carpeta ya
+  existe o la rama está abierta en otra; 2: el nombre de la rama no lo admite `git-manager.sh`), **se
+  para** con el error, sin cerrar el issue ni hacerlo a mano con git.
+- **Varias:** se le pregunta cuál es, enseñando los commits de cada una (`git log --oneline
+  origin/<ramaPrincipalDesarrollo>..origin/<rama>`), y se sigue igual con la que diga. Las demás no se
+  tocan: se le recuerda al terminar que siguen en `origin`.
+- **Ninguna:** **se para y se avisa**, sin cerrar el issue. Si `git branch --all --list '*<nnn>*'` enseña otra
+  rama del issue, se le dice que sigue ahí. Si es una local `issue_<nnn>_<slug>`, para cerrarlo hay que
+  darle antes worktree con el mismo `start`, que además la sube; el skill no lo hace si no se lo pide.
 
 ## Nada que fusionar
 

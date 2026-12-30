@@ -75,9 +75,10 @@ rama es la de `git branch --show-current`.
   crean ni se cierran issues**.
 
   Si la rama con número está en la carpeta principal y no en un worktree, **se le pregunta al
-  usuario** si sigue en el modo `completo`, avisándole de que `do-git-issue-close` solo encuentra las
-  ramas de los issues que están en un worktree, así que esa rama no se podrá cerrar con él. Si dice
-  que no, se para sin tocar nada.
+  usuario** si sigue en el modo `completo`, avisándole de que `do-git-issue-close` se lanza con la
+  carpeta principal en `<ramaPrincipalDesarrollo>` y, sin worktree, solo encuentra las ramas que se
+  llaman `issue_<nnn>_<slug>` y están en `origin`: con otro nombre, esa rama no se podrá cerrar con
+  él. Si dice que no, se para sin tocar nada.
 - En cualquier otro caso (por ejemplo, otra rama sin número en la carpeta principal)
   **se para y se avisa** al usuario de dónde está y cuál es `<ramaPrincipalDesarrollo>` (diciendo si sale de
   `agents.config.json` o de `develop` por defecto), sin cambiar de rama ni tocar nada.
