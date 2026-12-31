@@ -38,5 +38,5 @@ description: Las palabras de human-markdown (especificación, entidad, regla, re
 - **Robot (🤖)**: el botón para hablar con el agente. No se usa para nada más.
 - **Supuesto (`S-nn`)**: algo que el agente decidió sin preguntar. La persona lo confirma o lo corrige.
 - **Validación (`VAL`)**: regla que se comprueba antes de una operación. Si falla no cambia nada y se ve su mensaje.
-- **Vista**: cada apartado de la app (Datos, Pantallas, Casos de uso…). En `spec.json`, también lo que ha hecho la persona: marcas de revisado, posiciones de los diagramas y pendientes decididos.
+- **Vista**: cada opción del menú de la app (Entidades, Pantallas, Casos de uso…). En `spec.json`, también lo que ha hecho la persona: marcas de revisado, posiciones de los diagramas y pendientes decididos.
 - **Wireframe**: ver Pantalla.

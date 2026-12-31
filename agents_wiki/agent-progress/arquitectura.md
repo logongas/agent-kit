@@ -1,5 +1,5 @@
 ---
-description: Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, abrir_orden (la misma ventana para otra orden, la usa do-plan-aplicar), --en-esta-terminal y la caída a la terminal actual, herdr (--panel, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
+description: Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, qué se cuenta como hecho o fallido, el JSON que se pasan extraer.py y pintar.py, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, abrir_orden (la misma ventana para otra orden, la usa do-plan-aplicar), --en-esta-terminal y la caída a la terminal actual, herdr (--panel, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
 ---
 
 # Arquitectura de agent-progress
@@ -10,8 +10,8 @@ aviso si el agente de herdr que lo aplica está bloqueado o parado. Se actualiza
 se sale con `q`. Es un comando del kit (`agent-progress.sh`; en PowerShell y cmd, `agent-progress.cmd`), no un
 skill ([ADR-01](ADR.md)): todo el código está en `/agent-progress/`.
 
-En la raíz de la carpeta solo está lo que se lanza, su documentación, sus tests y su ejemplo; la implementación
-va en `lib/` (la regla está en «Decisiones» de [`/AGENTS.md`](/AGENTS.md)):
+En la raíz de la carpeta solo está lo que se lanza, sus tests y su ejemplo; la implementación va en `lib/`
+(ADR-01 de [las decisiones comunes](../comun/ADR.md)):
 
 ```
 agent-progress/
@@ -24,11 +24,9 @@ agent-progress/
 │   ├── pintar.py          dibuja el progreso con Rich
 │   ├── agente.py          pregunta a herdr en qué estado está el agente
 │   ├── requirements.txt   rich
-│   └── screenshot.png     la imagen del README
+│   └── screenshot.png     la imagen del README del kit
 ├── example/               un plan de prueba de tres fases
-├── tests/                 tests con unittest (ver pruebas.md)
-├── README.md              el uso, para quien lo lanza
-└── AGENTS.md              cómo está hecha, para quien la toca
+└── tests/                 tests con unittest (ver pruebas.md)
 ```
 
 Necesita Python 3.8 o posterior. Solo `progreso.py` y `pintar.py` usan Rich; `ventana.py`, `extraer.py` y
@@ -43,10 +41,12 @@ tareas.md ──► extraer.py ──► un diccionario (raíz, fases, tarea act
                           agente.py (estado del agente, si hay panel)
 ```
 
-- **`extraer.extraer(fichero)`** lee los checks (`- [ ]`, `- [x]`, `- [✅]`, `- [❌]`, también en listas
-  numeradas), ignora lo que hay en bloques de código y sigue los enlaces a otros `.md` (las fases:
-  `tareas-001.md`…) que estén en la carpeta del fichero raíz o en sus subcarpetas ([ADR-06](ADR.md)). El árbol se recorre por niveles y cada fichero sale una sola vez, colgando del enlace más
-  cercano a la raíz: no hay ciclos ni barras repetidas. El texto de un check es solo su línea: las líneas sangradas de debajo (la explicación de la tarea, sin check, ver `do-plan`) no se añaden. Un fichero enlazado sin ningún check no sale. La tarea
+- **`extraer.extraer(fichero)`** lee los checks, también en listas numeradas (hecho es `[x]`, `[X]` o `[✅]`; fallido,
+  `[❌]`; pendiente, `[ ]`), ignora lo que hay en bloques de código y sigue los enlaces a otros `.md` (las fases:
+  `tareas-001.md`…) que estén en la carpeta del fichero raíz o en sus subcarpetas ([ADR-06](ADR.md)). Tampoco sigue los planes
+  de los que parte un fichero (los `resource` de `sources` en su cabecera YAML), aunque estén en la misma carpeta: ya
+  están aplicados y no son tareas de este. El árbol se recorre por niveles y cada fichero sale una sola vez, colgando del enlace más
+  cercano a la raíz: no hay ciclos ni barras repetidas. El texto de un check es solo su línea: las líneas sangradas de debajo (la explicación de la tarea, sin check, ver `do-plan`) no se añaden. Si empieza por un título en negrita, se enseña solo ese título. Un fichero enlazado sin ningún check no sale. La tarea
   actual es la primera `❌` o, si no hay, la primera pendiente.
 - **`pintar.pintar(datos)`** convierte ese diccionario en algo que Rich muestra: una fila por fichero con su
   barra (verde si está hecho, amarillo si no, rojo si hay una fallida), la tarea actual, el aviso del agente y la
@@ -56,10 +56,45 @@ tareas.md ──► extraer.py ──► un diccionario (raíz, fases, tarea act
 - **`progreso.ejecutar`** es el bucle: lee, pinta con `rich.live.Live` a pantalla completa y vuelve a leer cada
   `--refresco` segundos (10 por defecto); redibuja cada segundo para que avance el tiempo y si cambia el tamaño
   de la ventana, y sale con `q` (teclas con `termios` o `msvcrt`). El inicio es la hora a la que se lanza la app;
-  el fin, la primera vez que se ve el plan terminado o parado en una tarea fallida.
+  el fin, la primera vez que se ve el plan terminado o parado en una tarea fallida, así que puede llegar tarde lo que
+  dure un refresco. Si después vuelve a quedar algo pendiente, el fin se borra y se sigue contando. Al salir, también con
+  Ctrl+C, lo último que se veía queda escrito en la terminal.
 
-`extraer.py` y `pintar.py` también se pueden lanzar sueltos con `python3`
-(`python3 lib/extraer.py fichero.md | python3 lib/pintar.py`, desde `/agent-progress/`) para depurar. Lo que pinta la app y cómo lee los planes se ve en el código; esta página cuenta cómo se arranca.
+Desde el código, en `/agent-progress/`, `python3 lib/progreso.py` lleva las mismas opciones que el comando, con un python
+que tenga Rich. `extraer.py` y `pintar.py` también se pueden lanzar sueltos para depurar:
+
+```bash
+python3 lib/progreso.py --en-esta-terminal --refresco 3 example/tareas.md
+python3 lib/extraer.py example/tareas.md | python3 lib/pintar.py
+```
+
+Lo que pinta la app y cómo lee los planes se ve en el código; esta página cuenta cómo se arranca.
+
+### El JSON
+
+Lo que da `extraer.py` y pinta `pintar.py`:
+
+```json
+{
+  "generado": "2026-12-08T20:15:00",
+  "actual": {"tarea": "Texto del check", "titulo": "Su fichero", "fallida": false},
+  "raiz": {
+    "titulo": "Título del fichero",
+    "fichero": "/ruta/tareas.md",
+    "hechos": 3,
+    "fallidos": 0,
+    "total": 8,
+    "hijos": []
+  }
+}
+```
+
+- Cada elemento de `hijos` tiene la forma de `raiz`, y las cifras de un nodo incluyen las de sus hijos.
+- `actual` es `null` si está todo hecho.
+- `progreso.py` añade `inicio` y `fin` (fechas ISO; `fin` es `null` mientras no ha terminado). Si no están, `pintar.py`
+  no pinta los tiempos.
+- Con panel añade `"agente": {"panel": "wZ:p1", "titulo": "Título del panel", "estado": "working"}`. `titulo` es el
+  nombre puesto al panel en herdr o, si no, el de su terminal. `estado` es `null` si no se puede saber.
 
 ## Cómo se abre: siempre en una ventana nueva
 
@@ -82,6 +117,7 @@ quiera verlo en su terminal.
 
 - **Linux**: con `DISPLAY` o `WAYLAND_DISPLAY` y `x-terminal-emulator` en el `PATH`. Solo esa terminal
   ([ADR-02](ADR.md)); fuera de Debian y Ubuntu, o sin entorno gráfico, se cae a la terminal actual.
+  En macOS se decide igual, así que lo normal es que se vea en la terminal actual.
   - La orden es `x-terminal-emulator -T agent-progress -e <python> -B <progreso.py> --en-esta-terminal …`, lanzada
     con `subprocess.Popen(start_new_session=True)` y sin heredar entrada ni salida (lo que hacía `setsid -f`).
 - **Windows**: siempre.
@@ -126,12 +162,12 @@ ver qué pasó. Una salida normal no espera.
 
 ## herdr
 
-Si el plan lo aplica un agente en un panel de herdr, la app avisa de cuándo hay que ir a mirarlo (rojo si está
-bloqueado, amarillo si está parado y quedan tareas). El comando solo conserva `--panel` de todo lo que sabía de
+Si el plan lo aplica un agente en un panel de herdr, la app avisa en cada refresco de cuándo hay que ir a mirarlo: en
+rojo si está bloqueado (`blocked`) y en amarillo si está parado (`idle` o `done`) y quedan tareas. El comando solo conserva `--panel` de todo lo que sabía de
 herdr ([ADR-05](ADR.md)):
 
 - El panel es `--panel ID` y, si no se da, la variable `HERDR_PANE_ID` (`ventana.panel_de`). Un `--panel`
-  explícito manda.
+  explícito manda. El id de un panel se ve con `herdr agent list`.
 - Algunas terminales no heredan el entorno, y en Windows `wt.exe` puede no heredarlo. Por eso `ventana.abrir`
   **pasa a la ventana nueva, dentro de su orden, el panel y las variables** `HERDR_SOCKET_PATH` y
   `HERDR_BIN_PATH` (las que estén definidas, y solo si hay panel) como opciones ocultas `--variable CLAVE=VALOR`.

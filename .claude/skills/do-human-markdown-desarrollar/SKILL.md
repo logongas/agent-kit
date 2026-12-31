@@ -16,9 +16,11 @@ lo que sirve su servidor, para que los vea al recargar la pestaña **sin reinici
 | Donde compila el front (fuera de git) | `human-markdown/lib/back/public` |
 | Lo que sirve el servidor de la persona (en git) | `human-markdown/lib/app` |
 
-Antes de tocar nada lee `human-markdown/README.md` y, si el cambio no es trivial, la parte de human-markdown de la
-wiki del kit (skill `k-wiki`). El front tiene reglas de CSS propias (tokens, BEM `c-*`, flex y grid solo en los `l-*`
-salvo excepción justificada con comentario): sigue las que veas en los ficheros que tocas.
+Antes de tocar nada lee, con el skill `k-wiki`, `agents_wiki/human-markdown/comun/arquitectura.md`: qué partes hay, cómo
+se compilan y cómo se prueban. Si el cambio no es trivial, lee también lo que toque de `agents_wiki/human-markdown/`
+(el `ADR.md` y la `arquitectura.md` de `front/` o de `back/`). El front tiene reglas de CSS propias (tokens, BEM
+`c-*`, flex y grid solo en los `l-*` salvo excepción justificada con comentario): sigue las que veas en los ficheros
+que tocas.
 
 ## Al empezar
 

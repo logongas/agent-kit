@@ -10,17 +10,18 @@ preguntas, la respuesta final y el gasto. No guarda la conversación ni lo que c
 ([ADR-27](../ADR.md#adr-27--solo-se-guarda-el-gasto-y-lo-que-hace-falta-para-funcionar)). Es una pieza independiente
 ([ADR-01](../ADR.md#adr-01--agent-sandbox-es-una-pieza-independiente)).
 También ejecuta una orden sin agente en una VM igual (`exec`).
-Está en [`/agent-sandbox/`](/agent-sandbox/README.md): Python 3.10+, solo biblioteca estándar, y un lanzador
+Está en `/agent-sandbox/`: Python 3.10+, solo biblioteca estándar, y un lanzador
 bash. Solo Linux x86_64, con `/dev/kvm`, Docker Engine sin `sudo` y sbx.
 
 Las órdenes son `run` (con Claude o con OpenCode, o con `--terminal`, el TUI del agente en la terminal de la persona; con las preguntas del agente y el
 registro de ejecuciones que da `busy`), `exec` (una orden sin agente), `answer` (contesta una pregunta pendiente), `status`, `stop` y `list` (miran y
 paran las ejecuciones desde otra terminal) y `setup` (deja la máquina lista en siete pasos: requisitos, daemon, secreto
 `github`, login de Claude, proveedores de OpenCode, restos y plantilla; con `--check` solo comprueba que lo está). El instalador del kit, con
-`--agent-sandbox`, instala docker y sbx si faltan, deja el comando y ofrece lanzar `setup` si hace falta. La documentación de uso para quien usa el kit está en [`/docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md).
+`--agent-sandbox`, instala docker y sbx si faltan, deja el comando y ofrece lanzar `setup` si hace falta. Cómo se usan, con ejemplos, está en [uso](../uso.md).
 
 Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo medido de sbx y de los agentes, en
-[comportamiento](../comportamiento.md); por qué es así, en [las decisiones](../ADR.md).
+[comportamiento](../comportamiento.md); qué protege la VM y qué no, en [seguridad](../seguridad.md); por qué es así, en
+[las decisiones](../ADR.md).
 
 ## Páginas del tema
 
@@ -64,7 +65,6 @@ Qué se escribe en la carpeta de resultados, en [contrato](../contrato.md); lo m
 ```
 /agent-sandbox/
 ├── agent-sandbox.sh         lanzador bash
-├── README.md
 ├── tests/                   unittest, con sbx y docker falsos; tests/it/ con sbx de verdad
 └── lib/
     ├── agent_sandbox/       el paquete
@@ -115,6 +115,13 @@ Los módulos de `lib/agent_sandbox/`:
 | `errors.py` | `UsageError` y `BusyError` |
 
 ## Cómo se lanza un `run`
+
+```bash
+agent-sandbox.sh run --output <dir> --prompt "..."
+```
+
+Sin más opciones monta el `.git` de solo lectura y lo que la persona tiene en `~/.claude`. Todas las opciones están en
+`run --help`.
 
 1. **Validación** (`prepare.validate_run`). Se comprueba todo antes de crear nada y un problema es un `UsageError`
    (código 2, sin ejecución): `--output` obligatoria y vacía o inexistente; exactamente uno de `--prompt` y

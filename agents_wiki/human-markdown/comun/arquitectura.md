@@ -1,5 +1,5 @@
 ---
-description: Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill k-human-markdown, start, build y stop), cómo se instala y se compila (la app compilada en git, el hook pre-commit, el instalador del kit y los lanzadores human-markdown.sh y human-markdown.cmd), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para compilar y probar el front y el back
+description: Qué partes tiene el proyecto, con qué tecnología está hecha cada una, cómo se relacionan con herdr, cómo usa Claude el back (el skill k-human-markdown, start, build y stop), cómo se instala y se compila (la app compilada en git, el hook pre-commit, el instalador del kit y los lanzadores human-markdown.sh y human-markdown.cmd), cómo se genera spec.json, cómo se entera el front de que cambia, cómo se guarda lo que hace la persona, cómo llega una petición al agente, cómo sirve el back el front en un solo puerto y cómo se protege la API con un token, y los comandos para instalar las dependencias, compilar y probar el front y el back
 ---
 
 # Arquitectura
@@ -94,8 +94,8 @@ descarga nada (ADR-01 de [comun/ADR.md](ADR.md)).
   mano: la escribe [`lib/compilar-app`](/human-markdown/lib/compilar-app), que compila el front y el
   back y pasa los tests del back; si algo falla, no la toca.
 - **Cuándo se compila.** El hook [`lib/pre-commit`](/human-markdown/lib/pre-commit), al commitear en
-  la rama principal cambios de `back/` o `front/`, compila lo que está en el índice y mete `lib/app/`
-  en el mismo commit. En las demás ramas no hace nada. No se lanza en un `git pull` ni en un
+  la rama principal cambios de `back/` o `front/`, compila lo que está en el índice, pasa los tests del
+  back y mete `lib/app/` en el mismo commit; si algo falla, no hay commit. En las demás ramas no hace nada. No se lanza en un `git pull` ni en un
   `git rebase`: si después de uno `lib/app/` se queda atrás, se lanza `lib/compilar-app` a mano y se
   commitea.
 - **Instalación.** El instalador del kit (`lib/agent-kit-install.py`) solo instala human-markdown si se
@@ -197,10 +197,13 @@ suyos, contra el DNS rebinding. El front lo manda con un interceptor (`core/toke
 ## Dónde está cada parte
 
 En la raíz de `/human-markdown/` solo están los comandos (`human-markdown.sh` y `human-markdown.cmd`)
-y el `README.md`; lo demás está en `lib/`, por la regla de carpetas del kit (ver las decisiones de
-[`/AGENTS.md`](/AGENTS.md#decisiones)). El front vive en `/human-markdown/lib/front` y el back en
+y el `README.md`, que es solo para quien usa la app; lo demás está en `lib/`, por la regla de carpetas del kit
+([ADR-01 de las decisiones comunes](/agents_wiki/comun/ADR.md#adr-01--en-la-raíz-de-cada-herramienta-solo-está-lo-que-se-lanza-y-su-código-va-en-lib)). El front vive en `/human-markdown/lib/front` y el back en
 `/human-markdown/lib/back`: dos proyectos de pnpm independientes, cada uno con sus dependencias y sus
-tests. Los comandos se lanzan desde la carpeta de cada uno (las órdenes `cd` de esta tabla, desde
+tests. Antes de compilar hacen falta sus dependencias: las instala en los dos `just setup`, desde la raíz del kit, que
+lanza [`lib/instalar-dependencias`](/human-markdown/lib/instalar-dependencias) (`pnpm install --frozen-lockfile` en cada
+uno). `just build` compila los dos y `just test-offline-fast` y `just test-offline-slow` pasan sus tests con los del
+resto del kit (ver [las recetas](../../index.md)). Los comandos sueltos se lanzan desde la carpeta de cada uno (las órdenes `cd` de esta tabla, desde
 `/human-markdown/lib`):
 
 | Parte | Compilar | Tests |
@@ -214,3 +217,7 @@ y, para mandar peticiones al agente, `--panel` (ver [Configuración de arranque]
 en el puerto 3000, y sirve el front que haya compilado en `back/public/browser`. Para trabajar en
 el front se deja compilando (`pnpm exec ng build --watch --configuration development`) y se usa el
 back arrancado; ver [Arquitectura del front](../front/arquitectura.md).
+
+Para cambiar la app mientras la persona la está usando, el skill del proyecto
+[`do-human-markdown-desarrollar`](/.claude/skills/do-human-markdown-desarrollar/SKILL.md) dice cómo dejar cada cambio
+compilado en `lib/app/` sin parar su servidor.

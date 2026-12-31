@@ -1,5 +1,5 @@
 ---
-description: Por qué agent-sandbox es una pieza independiente, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio (cerrar la ventana para la ejecución), las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, setup --check que comprueba sin cambiar nada, exec en su propio módulo, --skills con --no-user-config, --no-ask el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad y Claude sin tareas en segundo plano, run --terminal que abre el TUI del agente y deja los mismos resultados, la VM sin los hooks de sbx y que solo se guarden el gasto y lo que hace falta para funcionar son como son, y qué se descartó.
+description: Por qué agent-sandbox es una pieza independiente, el git de solo lectura por defecto y --git rw para que el agente haga commits con hooks y configuración protegidos, las preguntas de Claude en modo SDK, la red de todo internet menos la local, la plantilla propia, el primer plano obligatorio (cerrar la ventana para la ejecución), las preguntas como ficheros donde gana la primera respuesta, el registro de ejecuciones (un fichero por ejecución con flock y la huérfana detectada por su vigilante), busy por carpeta de proyecto y no por repositorio, stop con un segundo SIGTERM y sin matar nunca al vigilante, OpenCode con opencode serve y su API HTTP (servidor en primer plano en un sbx exec largo), las preguntas de OpenCode que se contestan siempre (cancelar el form es el último recurso), la cuota de OpenCode reconocida por reglas sobre su error, agent-sandbox como aplicación de la máquina que no se guarda en agents.config.json, un setup que solo cambia lo que es suyo y pregunta antes de borrar o de abrir algo, setup --check que comprueba sin cambiar nada, exec en su propio módulo, --skills con --no-user-config, --no-ask, el solo lectura dentro de una carpeta con escritura como barrera contra accidentes y no de seguridad y Claude sin tareas en segundo plano, run --terminal que abre el TUI del agente y deja los mismos resultados, la VM sin los hooks de sbx y que solo se guarden el gasto y lo que hace falta para funcionar son como son, y qué se descartó.
 ---
 
 # Decisiones de agent-sandbox
@@ -355,8 +355,8 @@ entradas de cada `DIR`.
 comprobadas); enlaces en vez de copias (sus destinos no se ven dentro de la VM); sumar `--skills` a lo de la persona
 (no se pueden montar dos carpetas en `~/.claude/skills`).
 **Consecuencias:** `--skills` sin `--no-user-config` es un error de uso. Lo que se cambie en una carpeta durante la
-ejecución no se ve. Dos entradas con el mismo nombre en dos carpetas son un error, también los ficheros sueltos: en
-este kit, `skills/java` y `skills/nestjs` chocan por su `AGENTS.md`.
+ejecución no se ve. Dos entradas con el mismo nombre en dos carpetas son un error, también los ficheros sueltos: por
+ejemplo, dos carpetas con su propio `LICENSE`.
 
 ## ADR-20 · Con `--no-ask` toda pregunta se rechaza y decide el agente
 
@@ -379,10 +379,11 @@ y `config` con `--git rw`, y `--output` o `--mount` si caen dentro del proyecto.
 usuario del agente tiene `sudo` en ella: puede quitar el montaje y escribir en el host (medido en una VM real). Fuera
 de toda carpeta con escritura lo impone el host. Hay además huecos que no necesitan `sudo`: con `--git rw`, un
 `.git/config` que el host reescribe durante la ejecución vuelve a ser escribible y un `.git/commondir` nuevo no se
-puede proteger; con y sin él, los ficheros `.git` de los submódulos en el árbol de trabajo no se protegen
+puede proteger; con y sin él, los ficheros `.git` de los submódulos en el árbol de trabajo no se protegen, y con ellos
+se puede redirigir el git del host
 ([comportamiento](comportamiento.md#montajes-de-solo-lectura)).
-**Decisión:** se documenta y no se refuerza. `run --help`, `exec --help`,
-[`docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md) y el README dicen que evita accidentes, no a quien quiera saltárselo.
+**Decisión:** se documenta y no se refuerza. `run --help`, `exec --help` y
+[la página de seguridad](seguridad.md) dicen que evita accidentes, no a quien quiera saltárselo.
 **Alternativas descartadas:** comprobar al acabar que `hooks`, `config`, `commondir` y los ficheros `.git` no han
 cambiado y restaurarlos; que la VM trabaje en un clon desechable y los commits se traigan con `git fetch` (cambia
 cómo trabaja la VM con git).

@@ -1,10 +1,10 @@
 ---
-description: Cómo instala agent-kit-install.py agent-cloud (--agent-cloud) - el enlace de la orden agent-cloud.sh en ~/.local/bin, cuándo se instala y se guarda en agents.config.json, qué hace en el proyecto (copia de la plantilla sin pisar y etiqueta en GitHub), qué hay que copiar a mano en un proyecto ya instalado cuando cambia la plantilla, qué pasa con un proyecto de GitLab y con un insteadOf que esconde github, Windows y cómo se prueba (AgentCloudTest)
+description: Cómo instala agent-kit-install.py agent-cloud (--agent-cloud) - el enlace de la orden agent-cloud.sh en ~/.local/bin, cuándo se instala y se guarda en agents.config.json, qué hace en el proyecto (copia de la plantilla sin pisar y etiqueta en GitHub), cómo se prepara un proyecto a mano, con qué órdenes se ponen los secretos y quién ve la web de GitHub Pages, qué hay que copiar a mano en un proyecto ya instalado cuando cambia la plantilla, qué pasa con un proyecto de GitLab y con un insteadOf que esconde github, Windows y cómo se prueba (AgentCloudTest)
 ---
 
 # El instalador y agent-cloud
 
-El instalador del kit (`/lib/agent-kit-install.py`) instala agent-cloud con `--agent-cloud`. Cómo se usa y qué queda por hacer a mano está en [`/docs/AGENT-CLOUD.md`](/docs/AGENT-CLOUD.md); esta página cuenta cómo está hecho.
+El instalador del kit (`/lib/agent-kit-install.py`) instala agent-cloud con `--agent-cloud`. Esta página cuenta cómo está hecho y cómo se prepara un proyecto; cómo se usa, está en [uso](uso.md).
 
 ## Qué instala
 
@@ -25,6 +25,32 @@ El instalador no pone secretos ni activa Pages.
 `agent-cloud` está en `APLICACIONES`. La orden se instala si se pide con `--agent-cloud`, si el config del proyecto la lista en `aplicaciones` o si ya está instalada en la máquina (así se mantiene sola, también con `--update` y desde el hook `post-merge`).
 
 La parte del proyecto solo se hace si el proyecto lo lleva (`--agent-cloud` o el config), y entonces se apunta en `aplicaciones`. Por eso va en `instalar_proyecto()` y no en `instalar_aplicaciones()`, que no conoce el proyecto. Tenerla instalada en la máquina no toca ningún proyecto, y con `--update`, o si se responde que no a instalar lo del proyecto, solo se instala la orden.
+
+## Preparar un proyecto a mano
+
+El instalador hace el paso 1 y crea la etiqueta. Entero, sin él:
+
+1. Copiar el contenido de `/agent-cloud/plantilla/` a la raíz del proyecto, sin pisar lo que ya haya.
+2. Poner en `agents.config.json` los `grupos` del proyecto y su versión de `java`: `agent-cloud-preparar` instala esos programas. Si necesita otro runtime, añadir su paso en `.github/actions/agent-cloud-preparar/action.yml`.
+3. Tener en el `justfile` las recetas `setup`, `build`, `test-offline-fast`, `test-offline-slow`, `start`, `info`, `test-online-slow` y `stop`. Las que no estén implementadas se saltan.
+4. Commitear los tres ficheros y `agents.config.json`, y subirlos a la **rama por defecto** del repositorio en GitHub. El workflow, el formulario, la preparación de la máquina y la rama principal que dice el config salen siempre de ella: un cambio en ellos no vale hasta que está ahí. Las recetas de `just`, los `grupos` y la versión de `java`, en cambio, son los de la rama en la que trabaja el agente.
+5. En GitHub, crear la etiqueta `agent-cloud`, activar [Pages](#github-pages) y poner el secreto del agente que se vaya a usar ([qué pasa si falta](arquitectura.md#los-secretos)):
+
+   ```bash
+   claude setup-token                          # da el token de Claude, que caduca al año
+   gh secret set CLAUDE_CODE_OAUTH_TOKEN       # lo pide y lo guarda
+   gh secret set OPENCODE_API_KEY              # OpenCode; los modelos gratis opencode/* van sin él
+   ```
+
+   Un token no se pega nunca en un chat, un issue ni un fichero.
+
+### GitHub Pages
+
+En *Settings → Pages*, el origen (*Source*) tiene que ser **GitHub Actions**. Ahí se publican el informe y los vídeos de los e2e.
+
+- La web sustituye lo que el repositorio tuviera publicado en Pages.
+- **En un repositorio privado**, que se pueda usar Pages depende del plan de GitHub y, salvo con GitHub Enterprise Cloud, **la web la ve cualquiera**.
+- Si Pages no está disponible, las ejecuciones con informe de Playwright acaban en rojo.
 
 ## Un proyecto que ya lo tenía
 

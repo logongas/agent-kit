@@ -1,5 +1,5 @@
 ---
-description: Cómo se prueba git-manager - con python3 -m unittest discover -s git-manager/tests, con git de verdad y sin red (gitrepo.py, driver.sh), cómo se provocan los fallos, las carreras y los cortes (un git falso delante en el PATH, hooks, --verificar, un servidor HTTP para el token), qué cubren los tests del instalador, la prueba contra GitHub de verdad con tests/e2e.sh (qué aísla, qué toca y qué está comprobado con ella) y qué no está cubierto.
+description: Cómo se prueba git-manager - con python3 -m unittest discover -s git-manager/tests, con git de verdad y sin red (gitrepo.py, driver.sh), cómo se provocan los fallos, las carreras y los cortes (un git falso delante en el PATH, hooks, --verificar, un servidor HTTP para el token), qué cubren los tests del instalador, la prueba contra GitHub de verdad con tests/e2e.sh (cómo se lanza, qué aísla, qué toca y qué está comprobado con ella) y qué no está cubierto.
 ---
 
 # Pruebas de git-manager
@@ -50,11 +50,15 @@ Que se enlace no se prueba aquí, sino en `/bin/tests/test_agent_kit_install.py`
 ## Contra GitHub de verdad: `e2e.sh`
 
 [`/git-manager/tests/e2e.sh`](/git-manager/tests/e2e.sh) es un script de bash, no un test de `unittest`:
-`discover` no lo lanza. Cómo se lanza (`GIT_MANAGER_E2E_REPO` y `GIT_MANAGER_TOKEN`), en
-[el README](/git-manager/README.md#contra-github-de-verdad).
+`discover` no lo lanza. Se lanza a mano, con un repositorio de pruebas en el que se pueda subir y un token que pueda
+escribir en él. Sin las dos variables escribe el uso y sale con 0:
 
-- **No toca nada que no cree**: todo va con `--base` sobre una rama temporal `e2e-gm-<marca>` y con las ramas de
-  los issues `999999` y `999998`, que borra en `origin` al salir (también si falla). Un segundo clon hace de
+```bash
+GIT_MANAGER_E2E_REPO=me/test GIT_MANAGER_TOKEN=ghp_xxx git-manager/tests/e2e.sh
+```
+
+- **No toca nada que no cree**: todo va con `--base` sobre una rama temporal `e2e-gm-<marca>`, que sale de la rama por
+  defecto, y con las ramas `issue_999999_e2e_<marca>` e `issue_999998_e2e_<marca>`, que borra en `origin` al salir (también si falla). Un segundo clon hace de
   «otra persona».
 - **Aísla las credenciales**: git va con otro `HOME`, sin configuración de la persona ni credential helpers, y
   antes de crear nada comprueba que sin el token `push --dry-run` falla. Un `git` delante del de verdad apunta las

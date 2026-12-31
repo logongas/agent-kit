@@ -1,5 +1,5 @@
 ---
-description: Qué es git-manager/ (git-manager.sh, el git de las ramas de issue, solo git y sin forzar nada), qué es git-clone.sh (clona en la rama de desarrollo, con una carpeta por rama) y cómo está hecho lo común - un fichero por subcomando en lib/, opciones globales, rama base y códigos de salida, cómo se lanza git (entorno, token por GIT_CONFIG_*, fetch con refspec explícito), cómo se encuentra el worktree de un issue, cómo se sube una rama y se clasifican los errores de push, qué skills do-git-* la usan y qué dependen de ella, qué hay que respetar al tocarlo, cómo lo enlaza el instalador y qué no se ha comprobado.
+description: Qué es git-manager/ (git-manager.sh, el git de las ramas de issue, solo git y sin forzar nada), qué es git-clone.sh (clona en la rama de desarrollo, con una carpeta por rama, y sus códigos de salida) y cómo está hecho lo común - un fichero por subcomando en lib/, opciones globales, rama base y códigos de salida, cómo se lanza git (entorno, token por GIT_CONFIG_*, fetch con refspec explícito), cómo se encuentra el worktree de un issue, cómo se sube una rama y se clasifican los errores de push, qué skills do-git-* la usan, qué dependen de ella y qué pone do-git-issue-create en el worktree, qué hay que respetar al tocarlo, cómo lo enlaza el instalador y qué no se ha comprobado.
 ---
 
 # Arquitectura de git-manager/
@@ -16,18 +16,18 @@ git-manager/
 ├── lib/common.sh    lo que comparten los subcomandos y git-clone.sh: opciones, git, token, worktrees, push, conflictos, JSON
 ├── lib/<sub>.sh     un fichero por subcomando (start, status, pull, update, push, close, remove), con su ayuda
 ├── lib/clone.sh     el trabajo de git-clone.sh
-├── tests/           repositorios git de verdad, sin red (ver pruebas.md)
-└── README.md        el uso, para quien la lanza
+└── tests/           repositorios git de verdad, sin red (ver pruebas.md)
 ```
 
 Qué hace cada subcomando por dentro está en [git-manager.md](git-manager.md), y las palabras con un sentido
-propio, en [glosario.md](glosario.md). Las opciones y los campos de cada salida están en el
-[README](/git-manager/README.md) y en `git-manager.sh SUBCOMANDO --help`.
+propio, en [glosario.md](glosario.md). **El contrato** para quien la llama son
+esas dos páginas y `git-manager.sh SUBCOMANDO --help` (o `git-manager.sh help SUBCOMANDO`).
 
 El instalador del kit enlaza siempre las dos órdenes en `~/.local/bin` (`instalar_git_manager` en
 `/lib/agent-kit-install.py`), sin opción ni entrada en `agents.config.json`, y en Windows solo los enlaces para
-Git Bash ([ADR-06](ADR.md)). El instalador instala git si falta, pero no comprueba las versiones: las órdenes salen con 5 si falta bash 4 o git
-2.38 (por `git merge-tree --write-tree`).
+Git Bash ([ADR-06](ADR.md)). El instalador exige git y, si falta, para sin tocar nada; solo lo instala él con
+`--only-tools`. No comprueba las versiones: las órdenes salen con 5 si falta bash 4 o git 2.38 (por
+`git merge-tree --write-tree`).
 
 ## git-clone.sh
 
@@ -42,6 +42,18 @@ reservas-api/
 ├── issue_34_login   worktree que crea git-manager.sh start
 └── main             worktree opcional (git worktree add ../main main)
 ```
+
+Su único argumento es una URL o una ruta, como en `git clone`, y `<nombre>` es el del repositorio, sin `.git`. Va con
+las credenciales de git de la persona: no tiene `--token` ni usa `GIT_MANAGER_TOKEN`. Escribe la ruta del clon.
+
+| Código | Cuándo |
+|---|---|
+| 0 | Bien. |
+| 1 | Error de git, la carpeta `<nombre>` ya existe (no la toca) o la rama lleva `/`. |
+| 2 | Uso incorrecto. |
+| 3 | El repositorio no tiene rama por defecto (por ejemplo, está vacío). |
+| 4 | Autenticación, permisos o red. |
+| 5 | Falta un requisito (bash 4, git 2.38). |
 
 **Qué rama elige** (`clone_switch_to_development`): la `ramaPrincipalDesarrollo` del `agents.config.json` que haya en
 la rama por defecto, creada con upstream en `origin/<rama>`. Sin fichero o sin la clave, la rama por defecto; también,
@@ -74,6 +86,12 @@ antes de crear el issue, para no dejar uno sin rama). Si falla, no completan a m
 el worktree solo escriben con git, con el OK de la persona, para resolver lo que `update --continue` no puede:
 añadir o deshacer los cambios de fuera del conflicto y elegir el commit de un submódulo.
 
+`start` deja en el worktree solo lo que está en git. Lo demás lo pone `do-git-issue-create` después: lanza
+`just setup` y copia de la carpeta principal `.claude/settings.local.json` y los enlaces de los skills y agentes de
+grupo (`.claude/skills/` y `.claude/agents/`), que apuntan al kit con ruta absoluta. Solo copia los enlaces que el
+`.gitignore` del worktree ignora, para no dejar ficheros sin seguimiento; de los demás avisa, porque falta commitear
+el `.gitignore` del proyecto. No pisa nada que ya exista.
+
 | Skill | Qué lanza | Qué hay que saber |
 |---|---|---|
 | `do-git-issue-create` | `start` | La rama sale de `origin/<base>`: los cambios sin commitear y los commits sin subir de la carpeta principal se quedan en ella ([ADR-12](ADR.md)) |
@@ -89,7 +107,8 @@ skills `do-git-*` y se cambian a la vez.
 ## Forma común
 
 - `git-manager.sh SUBCOMANDO [argumentos] [opciones]`, como las órdenes de [github/](../github/arquitectura.md).
-  Las opciones globales (`--repo`, `--base`, `--token`, `--json`, `-h`) valen en cualquier posición; ayuda y
+  Las opciones globales (`--repo`, `--base`, `--token`, `--json`, `-h`) valen en cualquier posición, como
+  `--opción valor` o `--opción=valor`; ayuda y
   mensajes en inglés, y los errores a stderr como `git-manager.sh: error: ...`. La ayuda no necesita
   repositorio.
 - **Carpeta principal**: la primera entrada de `git worktree list` del repositorio de `--repo` o de la carpeta
@@ -142,7 +161,8 @@ con `LC_ALL=C`.
 
 ### Token
 
-`--token`, o `GIT_MANAGER_TOKEN`, o nada (las credenciales de git de la persona). La variable se quita del
+`--token`, o `GIT_MANAGER_TOKEN`, o nada (las credenciales de git de la persona). Mejor la variable: `--token` se ve
+con `ps`. La variable se quita del
 entorno al arrancar para que no la herede ningún hijo. Con un `origin` HTTP o HTTPS, `gmc_git` pone, solo en el
 entorno de esa llamada ([ADR-04](ADR.md)):
 
@@ -154,8 +174,10 @@ entorno de esa llamada ([ADR-04](ADR.md)):
 Con un `origin` por SSH el token no se usa y se avisa. El token no va en argumentos ni en ficheros, y todo mensaje
 pasa por `gmc_redact`, que cambia por `***` el token, la cabecera y las credenciales de cualquier URL.
 
-**Lo que git lanza hereda la cabecera**: los hooks locales, los filtros y los merge drivers la ven en
-`GIT_CONFIG_*`, y de ella sale el token. La orden de `close --verificar` no la recibe, porque no la lanza git.
+**Lo que git lanza hereda la cabecera**: los hooks locales (`pre-push`, `commit-msg`, `pre-commit`, `post-checkout`,
+`post-merge`...), los filtros y los merge drivers la ven en `GIT_CONFIG_*`, y de ella sale el token con decodificar
+base64. Las órdenes de git que lancen ellos usan también el token con el host de `origin`, y no los credential helpers
+de la persona. Por eso, con token, git-manager se usa **solo en repositorios en cuyos hooks se confíe**. La orden de `close --verificar` no la recibe, porque no la lanza git.
 
 ## fetch
 
@@ -191,7 +213,8 @@ El código de un push fallido sale de su stderr (`gmc_push_code`), que se lee **
 escriba un hook no pase por un mensaje de git: `! [remote rejected]` es 1; `! [rejected]` con
 `non-fast-forward` o `fetch first` es 12, igual que `cannot lock ref ... but expected` (otro ha subido a la
 vez); para lo demás solo cuentan las líneas `fatal:` y `error: RPC failed`, que dan 4 si son de red o de
-autenticación (`gmc_remote_code`) y 1 si no.
+autenticación (`gmc_remote_code`) y 1 si no, como cuando falla un hook `pre-push` local. El mensaje de un rechazo del
+servidor (una rama protegida o un hook) lleva sus líneas `remote:`.
 
 ## Sin comprobar
 

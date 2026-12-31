@@ -1,5 +1,5 @@
 ---
-description: Qué es la carpeta github/ (órdenes de bash genéricas sobre gh api, github-issue.sh y github-kanban.sh, que no saben nada de quien las llama), su forma común (opciones globales, salida en texto y en JSON de una línea, códigos de salida 0 a 6), cómo se resuelven el token (--token, GH_TOKEN, GITHUB_TOKEN, sesión de gh; sin gh auth login) y el repositorio, cómo lib/common.sh llama a gh api y clasifica sus errores (también los de GraphQL con HTTP 200, el estado HTTP en el mensaje y el corte por exceso de peticiones), cómo las enlaza el instalador del kit y qué hay que respetar al escribir una orden nueva.
+description: Qué es la carpeta github/ (órdenes de bash genéricas sobre gh api, github-issue.sh y github-kanban.sh, que no saben nada de quien las llama) y qué no hacen, su forma común (opciones globales, salida en texto y en JSON de una línea, códigos de salida 0 a 6), cómo se resuelven el token (--token, GH_TOKEN, GITHUB_TOKEN, sesión de gh; sin gh auth login), con sus scopes, y el repositorio, cómo lib/common.sh llama a gh api y clasifica sus errores (también los de GraphQL con HTTP 200, el estado HTTP en el mensaje y el corte por exceso de peticiones), cómo las enlaza el instalador del kit, qué hay que respetar al escribir una orden nueva y ejemplos de uso.
 ---
 
 # Arquitectura de github/
@@ -15,19 +15,22 @@ github/
 ├── github-issue.sh          issues, comentarios, etiquetas, issue status y cuentas (ver github-issue.md)
 ├── github-kanban.sh         proyectos v2 como kanban, sus columnas y sus tarjetas (ver github-kanban.md)
 ├── lib/common.sh            lo que comparten las órdenes: opciones globales, token, repositorio, llamadas a gh
-├── tests/                   tests con un gh falso, sin red, y e2e.sh contra GitHub de verdad (ver pruebas.md)
-└── README.md                el uso de las dos órdenes, para quien las lanza (token, subcomandos, ejemplos)
+└── tests/                   tests con un gh falso, sin red, y e2e.sh contra GitHub de verdad (ver pruebas.md)
 ```
 
 Las palabras con un sentido propio (columna, issue status, kanban, tarjeta) están en [glosario.md](glosario.md).
 
-En la raíz de la carpeta están solo lo que se lanza, el `README.md` y `tests/`; lo demás va en `lib/`. El
+En la raíz de la carpeta están solo lo que se lanza y `tests/`; lo demás va en `lib/`. El
 instalador del kit enlaza siempre las dos órdenes en `~/.local/bin` (`instalar_github` y `ORDENES_GITHUB` en
 `/lib/agent-kit-install.py`), sin opción ni entrada en `agents.config.json`, y en Windows sin `.cmd`, solo
 los enlaces para Git Bash ([ADR-06](ADR.md)). Si falta `gh` en el `PATH`, avisa y las enlaza igual. Los skills
-`do-git-*` usan `gh issue` y `gh label` con la sesión de `gh auth login`, no estas órdenes. El `README.md` es el
-uso para quien las llama: no repite lo que dicen las ayudas de las órdenes y remite a esta wiki para saber cómo
-están hechas.
+`do-git-*` usan `gh issue` y `gh label` con la sesión de `gh auth login`, no estas órdenes.
+
+**El contrato** para quien las llama es esta página, con lo común, y la ayuda de cada subcomando, que es la
+referencia de sus opciones y de los campos de su JSON (la wiki no la copia).
+
+**No hacen**: pull requests, hitos (solo asignar uno al crear un issue), iteraciones, campos del proyecto que no
+sean el de las columnas, borradores, borrar issues ni nada de GitLab.
 
 ## Forma común de las órdenes
 
@@ -35,7 +38,8 @@ están hechas.
   inglés (los comentarios del código, también). `--opcion valor` y `--opcion=valor` valen los dos.
 - **Requisitos**: bash 4 o posterior, `gh` 2.40 o posterior y `git` (solo para deducir el repositorio). Nada
   más: no usan `jq`, el JSON se filtra con el `--jq` de `gh`, que lleva el suyo. Si falta algo, código 5
-  (`ghc_require_gh`; `common.sh` comprueba bash 4 nada más cargarse).
+  (`ghc_require_gh`; `common.sh` comprueba bash 4 nada más cargarse). El instalador del kit instala `gh` si falta,
+  pero no actualiza uno antiguo.
 - **Opciones globales**, válidas en cualquier posición (`ghc_parse_global`): `--token`, `--repo`, `--json` y
   `-h`/`--help`. Un `--` corta la búsqueda: lo que va detrás no se toca (para un valor que parezca una opción
   global, como `--body -h`; con `--body=-h` también vale). `--token` y `--repo` con el valor que empieza por `-`
@@ -104,6 +108,8 @@ sesión de `gh` (`gh auth token`). Si no hay nada, código 4 con un mensaje que 
   los valores de `GH_TOKEN`, `GITHUB_TOKEN`, `--token` y la sesión. Lo que la orden no puede evitar es que
   `--token` se vea en `ps` mientras corre: la ayuda lo avisa y recomienda `GH_TOKEN`.
 - No hay `--token-file`: la variable ya evita el `ps` ([ADR-01](ADR.md)).
+- **Scopes**: `repo` para los issues y las etiquetas; `repo` y `project` para el kanban, con un token clásico (PAT):
+  los fine-grained no sirven para los proyectos de una cuenta de usuario.
 
 ### Repositorio
 
@@ -162,6 +168,40 @@ o `gh api rate_limit` no da un número.
   texto en `GHC_BODY`. Un fichero que no se puede leer es un error de uso.
 - `ghc_opt_value`: para los lectores de opciones de cada subcomando (`--title valor` o `--title=valor`); un
   valor que falta es un error de uso.
+
+## Ejemplos
+
+Crear un issue y llevarlo por un kanban. `create` escribe solo el número, así que se puede guardar:
+
+```bash
+export GH_TOKEN=ghp_xxx                    # o --token ghp_xxx en cada llamada
+n=$(github-issue.sh create --repo me/app --title "Login falla" --label bug --body-file nota.md)
+github-kanban.sh create --repo me/app --title app --column Backlog --column Doing --column Done
+github-kanban.sh move "$n" --repo me/app --project app --column Doing
+github-issue.sh comment "$n" --repo me/app --body "Arreglado en abc123"
+github-issue.sh close "$n" --repo me/app
+github-kanban.sh view --repo me/app --project app --json
+```
+
+Un script que arranca lanza `ensure`, y no `create`, porque vale tanto si el kanban existe como si no:
+
+```bash
+p=$(github-kanban.sh ensure --repo me/app --title app \
+    --column Backlog --column Doing:YELLOW --column Done:GREEN)
+github-kanban.sh move "$n" --repo me/app --project "$p" --column Doing
+```
+
+Sin `--repo`, en un clon con `origin` en github.com:
+
+```bash
+github-issue.sh list --state all --label bug --json
+github-issue.sh edit 12 --add-label "needs review" --remove-label wip
+github-issue.sh status 12 "In progress"
+github-kanban.sh columns --project app
+github-kanban.sh items --project app --column Doing --state open --json
+github-kanban.sh columns set Backlog Doing Review Done --project app
+github-kanban.sh column rename Doing "In work" --project app
+```
 
 ## Cómo se prueba
 

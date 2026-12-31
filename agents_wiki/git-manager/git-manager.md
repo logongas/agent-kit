@@ -1,11 +1,42 @@
 ---
-description: Cómo está hecho cada subcomando de git-manager.sh (start, status, pull, update con --continue y --abort, push, close y remove) - sus pasos y en qué orden, su JSON, qué se comprueba antes de crear o borrar nada, cómo se repite uno cortado, cómo reconoce close un squash ya publicado, qué hay que respetar al tocarlos y sus límites conocidos.
+description: Cómo está hecho cada subcomando de git-manager.sh (start, status, pull, update con --continue y --abort, push, close y remove) - su línea de órdenes con ejemplos, sus pasos y en qué orden, lo que escribe con --json y sin él, qué se comprueba antes de crear o borrar nada, cómo se repite uno cortado, cómo reconoce close un squash ya publicado, qué hay que respetar al tocarlos y sus límites conocidos.
 ---
 
 # git-manager.sh por dentro
 
 Cada subcomando está en `/git-manager/lib/<subcomando>.sh`. Lo común (worktrees, token, push, códigos de salida)
-está en [arquitectura.md](arquitectura.md), y el uso, en el [README](/git-manager/README.md).
+está en [arquitectura.md](arquitectura.md).
+
+## La línea de órdenes
+
+```
+git-manager.sh start N SLUG [--carpeta DIR]
+git-manager.sh status N [--desde SHA] [--contiene SHA]
+git-manager.sh pull N
+git-manager.sh update N [--continue | --abort]
+git-manager.sh push N
+git-manager.sh close N -m MENSAJE [--fichero DESTINO=ORIGEN]... [--verificar ORDEN]
+git-manager.sh remove N [--conservar-remota]
+```
+
+Un issue, de principio a fin:
+
+```bash
+wt=$(git-manager.sh start 12 pantalla_login)        # crea la rama y el worktree
+# ... commits en "$wt" ...
+git-manager.sh update 12                            # trae la rama base (10: resolver y --continue)
+git-manager.sh close 12 -m "feat(#12):Pantalla de login" --verificar "pnpm test"
+```
+
+Si `close` sale con 12 porque alguien ha subido antes a la rama base, se lanza `update` y se repite `close`. Desde un
+programa, con token y sobre otro repositorio:
+
+```bash
+export GIT_MANAGER_TOKEN=ghp_xxx
+git-manager.sh status 12 --json --repo ~/proyectos/app --base main
+git-manager.sh pull 12 --json --repo ~/proyectos/app
+# {"rama":"issue_12_pantalla_login","sha":"<sha>","avanzada":true}
+```
 
 ## JSON
 
@@ -20,6 +51,12 @@ Una sola línea por ejecución:
 | `push` | `rama`, `sha`, `subida` |
 | `close` | `squash`, `rama`, `rama_remota_borrada`, `base_local_actualizada`; con código 16, `squash` y `ficheros` |
 | `remove` | `rama`, `sha` (en el que estaba la rama local, para recuperarla), `rama_remota_borrada` |
+
+`rama_remota_borrada` dice si la ha borrado esta ejecución.
+
+Sin `--json`: `start` escribe la ruta del worktree; `status`, una línea `campo: valor` por campo (las listas, como
+arrays JSON); `pull`, el SHA del `HEAD` del worktree; `update`, qué ha hecho o, con código 10, los ficheros en conflicto,
+uno por línea; `push`, `pushed <rama>` o `nothing to push`; `close`, el SHA del commit; y `remove`, `removed <rama>`.
 
 ## start
 
@@ -38,13 +75,18 @@ borrado de `origin` no se vuelve a subir (se avisa). No toca la carpeta principa
 
 ## status
 
-`fetch` y nada más: mira el `HEAD` del worktree. `conflictos` lo prevé `git merge-tree` sin tocar nada.
+`fetch` y nada más: mira el `HEAD` del worktree, no lo que hay en `origin`. Si `por_detras` no es 0, en `origin` hay
+commits que no están en local y no se han mirado. `limpio` es sin cambios ni ficheros sin seguir. `conflictos` lo
+prevé `git merge-tree` sin tocar nada. Un fallo de git (historias sin relación, por ejemplo) es un error, nunca una
+lista vacía.
 
 Con `--desde` o `--contiene` comprueba además un conflicto que ha resuelto otro: `desciende_de` (la rama no se ha
 reescrito), `contiene` y `bloques` (`fichero:línea` de los bloques de conflicto commiteados). Un bloque es
 `<<<<<<< `, una línea exacta `=======` y `>>>>>>> `; un `=======` suelto (el subrayado de un título) no lo es. Se
-miran los ficheros cambiados desde `--desde` y se quitan los que están igual que en `--contiene`, que pueden
-llevar un bloque a propósito. Los SHA tienen que ser SHA: un nombre de rama es un error de uso.
+miran los ficheros cambiados desde `--desde` (todos, si no se da o ese commit no existe) y, si la rama contiene
+`--contiene`, se quitan los que están igual que en él, que pueden llevar un bloque a propósito. Los SHA tienen que ser
+SHA, completos o abreviados: un nombre de rama o `HEAD` es un error de uso. Un commit que no existe da `false` en
+`desciende_de` y `contiene`.
 
 ## pull
 
@@ -69,9 +111,13 @@ Exige el worktree limpio, hace `fetch`, avanza la rama con lo que haya de más e
 divergido, 12) y, si la base no está dentro, `merge --no-edit origin/<base>` y push. Los ficheros ignorados que el
 merge pisaría, y que git sustituiría sin avisar, lo paran antes con 15 (`gmc_overwritten`). Con conflictos deja
 el merge a medias y sale con 10. Si ya no hay nada que traer, sube lo que falte: es la forma de repetir un push
-que falló. Una rama borrada en `origin` no se vuelve a subir.
+que falló. Una rama borrada en `origin` no se vuelve a subir (se avisa): para eso está `push N`. Si un hook rechaza el
+commit del merge, sale con 1 y el merge se queda a medias, para `--continue` o `--abort`.
 
-**`--continue`** comprueba todo antes de tocar el índice. No hace `fetch`.
+Un conflicto se resuelve **editando los ficheros** (o borrándolos), sin `git add`.
+
+**`--continue`** comprueba todo antes de tocar el índice. No hace `fetch`. Sin un merge a medias sale con 2, como
+`--abort`.
 
 - Los ficheros en conflicto son los que siguen sin resolver y los ya resueltos con `add` o `rm`
   (`ls-files --unmerged` y `--resolve-undo`).
@@ -107,7 +153,8 @@ Sube el trabajo como un commit sobre la base y recoge todo ([ADR-03](ADR.md)). C
 5. En un worktree temporal desacoplado en `origin/<base>`, `merge --squash`, los `--fichero` y el commit con los
    hooks del repositorio (14 si no hay nada). El commit va con `--cleanup=whitespace` para que el mensaje se pueda
    reconocer diga lo que diga `commit.cleanup`.
-6. `--verificar` (13 si falla) y push **por el SHA** del commit: lo que la verificación haga allí no se sube.
+6. `--verificar` (13 si falla) y push **por el SHA** del commit: lo que la verificación haga allí no se sube. Si lo
+   rechazan porque alguien ha subido antes, 12.
 7. El squash y la rama solo pueden diferir en los `--fichero` (16). En la ejecución que publica, además, la rama
    no puede haber cambiado desde lo que se juntó, ni siquiera en un `--fichero` (16).
 8. Con el worktree otra vez limpio y en el commit comprobado (15, sin borrar nada), borra la rama de `origin` si `ls-remote` da el SHA comprobado (si se ha movido, o el servidor no deja, avisa y
@@ -116,8 +163,14 @@ Sube el trabajo como un commit sobre la base y recoge todo ([ADR-03](ADR.md)). C
 
 El worktree temporal se borra con un `trap` al salir por error o por señal; un `SIGKILL` lo deja.
 
-**Los `--fichero`** se comprueban en tres momentos. Al leer las opciones, el destino no puede salirse del
-repositorio ni llevar `.git` (tampoco como lo leería Windows) (2); antes de subir nada, cada origen tiene que
+**`--verificar ORDEN`** se lanza con `sh -c` en el worktree temporal, sin entrada y con su salida en stderr. Recibe
+`GIT_MANAGER_WORKTREE` (su ruta) y `GIT_MANAGER_SQUASH` (el SHA del commit), y no el token.
+
+**`--fichero DESTINO=ORIGEN`** (repetible) mete en el commit el fichero `ORIGEN`, relativo a la carpeta actual, como
+`DESTINO`, relativo al repositorio, aunque `.gitignore` lo ignore.
+
+**Los `--fichero`** se comprueban en tres momentos. Al leer las opciones, el destino no puede ser absoluto,
+salirse del repositorio ni llevar `.git` (tampoco como lo leería Windows) (2); antes de subir nada, cada origen tiene que
 poder leerse (3); y al copiarlo en el worktree temporal, con la rama ya subida, no puede pasar por un enlace
 simbólico ni un submódulo (2).
 
@@ -146,8 +199,10 @@ Descarta el trabajo, también los commits que no estén en otro sitio. Antes de 
 es la base (2), que no está en uso en otra carpeta, tampoco a medias de un rebase o un bisect (1), que el worktree
 está limpio (15) y que `origin` no tiene commits que no estén en local (12, que se vuelve a preguntar después de
 quitar el worktree). Borra por este orden: worktree, rama de `origin` y rama local ([ADR-10](ADR.md)). Sin
-worktree, para repetirlo, busca la rama local `issue_N_...` que se había subido. Con `--conservar-remota` no
-conecta con `origin`.
+worktree, para repetirlo, busca la rama local `issue_N_...` que se había subido: con varias, 2, y si no hay ninguna,
+también porque ya esté todo borrado, 3; una que nunca se ha subido no se toca. Si el servidor no deja borrar la rama
+de `origin`, sale con 1 y la local se queda; que ya no exista allí no es un error. Los ficheros ignorados se van con el
+worktree. Con `--conservar-remota` no conecta con `origin`.
 
 Antes de quitar un worktree, `close` y `remove` miran ellos si está limpio (`gmc_require_removable`): con
 `status.showUntrackedFiles=no`, `git worktree remove` borra sin avisar los ficheros sin seguir. Un worktree que ha

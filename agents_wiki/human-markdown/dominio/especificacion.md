@@ -1,5 +1,5 @@
 ---
-description: Qué contiene una especificación, cómo se identifican sus artefactos y cómo se relacionan entre sí
+description: Qué contiene una especificación, cómo se identifican sus artefactos, cómo se relacionan entre sí y por qué vistas se recorre en la app
 ---
 
 # Especificación
@@ -75,20 +75,23 @@ lleva al artefacto que nombra; si el artefacto no existe, se avisa.
 
 ## Lo que enseña la app
 
-La especificación se recorre por vistas, todas enlazadas entre sí:
+La especificación se recorre por vistas, todas enlazadas entre sí. En el menú van en este orden,
+agrupadas:
 
-| Vista | Qué enseña |
-|-------|------------|
-| Progreso | Cuánto se ha revisado, en total y por vista |
-| Contexto | Resumen y problema |
-| Requisitos | Los requisitos y qué los cubre |
-| Actores | Cada actor y los casos de uso que hace |
-| Datos | Los diagramas de entidades y la ficha de cada entidad con sus operaciones y reglas |
-| Pantallas | El mapa de navegación con los bocetos. Al abrir una pantalla se ve su boceto, qué se puede hacer en ella (las operaciones que declara, cada una un enlace a su ficha en la entidad), los casos de uso en los que está y cómo se comporta. También sus supuestos y preguntas abiertas, que se pueden contestar allí mismo |
-| Casos de uso | El flujo dibujado y sus escenarios |
-| Reglas y validaciones | Todas las reglas |
-| Estados | El diagrama de estados de cada entidad que tiene ciclo de vida |
-| Pendiente | Supuestos y preguntas abiertas, para confirmar, corregir o responder |
+| Grupo | Vista | Qué enseña |
+|-------|-------|------------|
+| | Progreso | Cuánto se ha revisado, en total y por tipo de artefacto |
+| | Pendiente | Supuestos y preguntas abiertas, para confirmar, corregir o responder |
+| General | Contexto | Resumen y problema |
+| General | Actores | Cada actor, con los casos de uso y las operaciones que hace |
+| General | Requisitos | Los requisitos, por prioridad, y qué los cubre |
+| Datos | Entidades | La ficha de cada entidad, con sus campos, sus relaciones, sus reglas y sus operaciones |
+| Datos | Diagramas de entidades | Las entidades y cómo se relacionan. Al pulsar una se abre su ficha |
+| Datos | Estados | El diagrama de estados de cada entidad que tiene ciclo de vida |
+| Datos | Reglas y validaciones | Todas las reglas, por tipo, menos las restricciones de campo, que se ven en su entidad |
+| Interfaz | Pantallas | La ficha de cada pantalla: su boceto, qué se puede hacer en ella (las operaciones que declara, cada una un enlace a su ficha en la entidad), los casos de uso en los que está y cómo se comporta. También sus supuestos y preguntas abiertas, que se pueden contestar allí mismo |
+| Interfaz | Diagramas de pantallas | El mapa de navegación con los bocetos: a qué pantalla se va desde cada una. Al pulsar una se abre su ficha |
+| Comportamiento | Casos de uso | El flujo dibujado, su descripción en texto y sus escenarios |
 
 Las cajas de los diagramas se pueden mover; su posición es de la persona y se guarda con la
 especificación.

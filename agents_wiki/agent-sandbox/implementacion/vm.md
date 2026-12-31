@@ -1,5 +1,5 @@
 ---
-description: El cliente de sbx (toda orden con --no-input, stdin en /dev/null, sesión propia, SbxError, rm idempotente) y la VM de una ejecución - comprobaciones previas, creación, los montajes (proyecto, git de solo lectura o, con --git rw, con escritura y sus hooks y config protegidos, --output, enlaces a skills y agentes, --mount, y los skills de la persona o los de --skills), qué quita --no-user-config, la identidad de git, la red, el paso que quita los hooks de sbx, el CLAUDE.md (o el AGENTS.md de OpenCode), GH_TOKEN y AGENT_KIT_SITIO, el borrado, qué cambia con OpenCode (sbx create con el agente opencode) y lo que la VM no protege.
+description: El cliente de sbx (toda orden con --no-input, stdin en /dev/null, sesión propia, SbxError, rm idempotente) y la VM de una ejecución - comprobaciones previas, creación, los montajes (proyecto, git de solo lectura o, con --git rw, con escritura y sus hooks y config protegidos, --output, enlaces a skills y agentes, --mount, y los skills de la persona o los de --skills), qué quita --no-user-config, la identidad de git, la red, el paso que quita los hooks de sbx, el CLAUDE.md (o el AGENTS.md de OpenCode), GH_TOKEN y AGENT_KIT_SITIO, el borrado, qué cambia con OpenCode (sbx create con el agente opencode) y qué impone el host y qué solo la VM.
 ---
 
 # La VM y el cliente de sbx
@@ -138,7 +138,5 @@ OpenCode, con `--terminal` y sin él. Así un skill sabe que corre en el sandbox
 que solo borra nombres con el prefijo `agent-sandbox-`. Con `clear_rules=False` va directo al `rm`, que borra
 también las reglas (lo que se hace con la segunda señal).
 
-**Lo que la VM no protege.** El proyecto está montado en vivo: el agente puede dejar en él código que luego se
-ejecuta en el ordenador real (hooks de `.claude/settings.json`, scripts de `package.json`, `.husky/`, `.envrc`...).
-La VM protege el ordenador durante la ejecución; lo que cambió en el proyecto se revisa antes de usarlo o
-commitearlo, con `git diff` y `git status`.
+**Lo que la VM no protege.** El proyecto está montado en vivo, internet está abierto y parte del solo lectura se puede quitar
+desde dentro: [qué protege la VM y qué no](../seguridad.md).

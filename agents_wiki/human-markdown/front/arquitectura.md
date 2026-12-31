@@ -308,7 +308,7 @@ El back reparte el `index.html` con el token de la API en un `<meta name="hm-tok
 
 Para programar Angular y Angular Material se usan los skills del grupo `angular` del kit
 (`angular-developer` y `angular-material-developer`; de dónde salen y cómo se actualizan, en
-[`/skills/angular/AGENTS.md`](/skills/angular/AGENTS.md)), y para el back los del grupo `nestjs`.
+[Skills de terceros](/agents_wiki/skills-de-terceros.md)), y para el back los del grupo `nestjs`.
 Se instalan con el instalador del kit lanzado desde la raíz del kit (que vale como proyecto):
 `agent-kit-install.sh --groups angular,nestjs`. Los enlaces quedan en `/.claude/skills`, que Claude Code
 descubre al trabajar en el kit, y el instalador los añade al `.gitignore` del repositorio, así que no se

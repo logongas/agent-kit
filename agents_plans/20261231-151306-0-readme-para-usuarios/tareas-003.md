@@ -6,7 +6,7 @@ description: README.md y human-markdown/README.md reescritos para quien solo usa
 
 `README.md` y `human-markdown/README.md` cuentan todo lo que necesita quien usa el kit, y nada interno.
 
-- [ ] Escribir en `README.md` la instalación y los proyectos
+- [✅] Escribir en `README.md` la instalación y los proyectos
   Reescribir `/README.md`, tuteando y solo para Linux, con estos apartados (el cuarto, en la tarea siguiente):
   1. **Qué es**: skills para Claude Code y OpenCode que dan un flujo de trabajo con issues, git, planes, wiki y tests.
   2. **Instalar agent-kit** (una vez por ordenador). Requisitos: git 2.38 o posterior con nombre y correo (con sus dos
@@ -28,7 +28,7 @@ description: README.md y human-markdown/README.md reescritos para quien solo usa
   No se nombran las opciones del instalador, Windows ni cómo está hecho nada por dentro. Se sabe que está hecho cuando cada
   afirmación coincide con el instalador, las imágenes existen y alguien que no conoce el kit puede seguirlo sin abrir otro
   fichero.
-- [ ] Escribir en `README.md` los skills
+- [✅] Escribir en `README.md` los skills
   Apartado **Los skills**, tras los anteriores. Por cada uno: para qué sirve, la orden con un ejemplo, dónde se lanza, qué
   pregunta, qué deja y qué no hace. Partir de los textos del README actual y comprobarlos con cada `SKILL.md`.
   - **Git**: `/do-git-issue-create`, `/do-git-commit`, `/do-git-update`, `/do-git-issue-close`.
@@ -48,7 +48,7 @@ description: README.md y human-markdown/README.md reescritos para quien solo usa
   No se nombra `/do-programar`, ni hay apartados de «El día a día», `justfile` o «Aplicaciones», ni enlaces a los
   `SKILL.md`. Se sabe que está hecho cuando están todos los skills de `skills/` menos `do-programar` y cada afirmación
   coincide con su `SKILL.md`.
-- [ ] Escribir `human-markdown/README.md` para el usuario
+- [✅] Escribir `human-markdown/README.md` para el usuario
   Antes de reescribirlo, comprobar que lo técnico que tiene (partes, desarrollar, `HUMAN_MARKDOWN_APP`, compilar
   `lib/app`) está en `agents_wiki/human-markdown/`, y pasar allí lo que falte. La página cuenta, con las capturas de
   `img/human-markdown/`: qué es y para qué sirve; cómo se instala (contestar que sí en el instalador) y que hay que abrir el
@@ -57,8 +57,8 @@ description: README.md y human-markdown/README.md reescritos para quien solo usa
   o responder lo pendiente; pedir un cambio con el robot 🤖, y pedirle al agente que la pare. Fuentes:
   `agents_wiki/human-markdown/dominio/`. **No se nombra ningún script ni orden** de la app, ni cómo está hecha. Cambiar
   `.claude/skills/do-human-markdown-desarrollar/SKILL.md:19`, que manda leer este README, para que mande a la wiki.
-- [ ] Comprobar que todo funciona
+- [✅] Comprobar que todo funciona
   Todos los enlaces relativos, imágenes y anclas de los dos README existen. `docs/` aún existe y puede enlazar a anclas del
   README que ya no están: se arregla en la fase 4, al borrarlo. `just build` y `just test-offline-fast` en verde.
-- [ ] Actualizar la wiki
+- [✅] Actualizar la wiki
   Con `k-wiki`: en `agents_wiki/index.md` y donde se nombre `human-markdown/README.md` como documento técnico, corregirlo.

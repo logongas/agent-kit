@@ -8,11 +8,11 @@ agent-cloud ejecuta un agente en GitHub Actions sobre la rama de un issue de un 
 
 **Nunca cierra el issue ni sube nada a la rama principal** (ADR-09 de [ADR.md](ADR.md)): el trabajo se termina con `/do-git-issue-close`. Cómo encaja con `/do-plan-aplicar`, en [Aplicar un plan](/agents_wiki/planes/TEMA.md#aplicar-en-cloud).
 
-El agente es Claude Code u OpenCode, y cada petición elige cuál y con qué modelo (ADR-07 de [ADR.md](ADR.md)).
+El agente es Claude Code u OpenCode, y cada petición elige cuál y con qué modelo (ADR-07 de [ADR.md](ADR.md)). Cómo se lanza a mano y qué hacer si sale en rojo, en [uso](uso.md).
 
 ## Ficheros
 
-En el kit (cómo se desarrolla, en [`/agent-cloud/README.md`](/agent-cloud/README.md)):
+En el kit:
 
 | Dónde | Qué es |
 |---|---|
@@ -91,7 +91,7 @@ Los artefactos se llaman `agent-cloud-prompt`, `agent-cloud-bundle`, `agent-clou
 
 ## La petición
 
-El workflow no lee el formulario sino el texto del issue (`/agent-cloud/lib/leer-peticion.sh`). Sus campos son los del formulario, cada uno con su título (`### Rama`, `### Agente`, `### Modelo` y `### Prompt`), y puede estar de dos formas:
+El workflow no lee el formulario sino el texto del issue (`/agent-cloud/lib/leer-peticion.sh`). Lo escriben `orden.sh` o el formulario de la plantilla: si cambia uno de los tres, hay que cambiar los otros. Sus campos son los del formulario, cada uno con su título (`### Rama`, `### Agente`, `### Modelo` y `### Prompt`), y puede estar de dos formas:
 
 - **Con marcas**, la que pone `agent-cloud.sh`: al final del texto, entre las líneas `<!-- agent-cloud:inicio ID -->` y `<!-- agent-cloud:fin ID -->`. Solo se lee lo de dentro, así que el issue puede tener su propia descripción, incluso con un `### Rama`. `ID` son 16 cifras hexadecimales que no están en ningún otro sitio del texto: así, unas marcas escritas en el prompt o en la descripción no cuentan.
 - **Sin marcas**, la del formulario: se lee todo el texto.
@@ -161,6 +161,7 @@ El plan de la petición lo busca `progreso.py`: es la primera ruta de un `.md` q
 
 GitHub corta un job a las 6 horas, y entonces se pierde todo. Por eso los dos agentes comparten un límite de 5 h 30 min **desde que empieza el job** (ADR-10 de [ADR.md](ADR.md)), y el job, uno de 350 minutos:
 
+- El límite tiene que ser menor que el del job, para que dé tiempo a guardar lo hecho: si cambia uno, hay que mirar el otro. Los dos están en `agent-cloud-ejecutar.yml`.
 - Cada agente se lanza con `timeout` y el tiempo que quede. Si ya no queda, no se lanza.
 - Al llegar al límite se para también todo lo que haya lanzado el agente. `timeout` solo avisa a su grupo de procesos, y cada orden de la herramienta Bash va en otro, así que los procesos se reconocen por una variable de entorno que heredan todos, `AGENT_KIT_EJECUCION`, que se busca en `/proc/*/environ`. No se paran los de otro usuario (`sudo`) ni los contenedores.
 - **La ejecución sale en rojo, pero lo hecho se sube**, y el comentario dice que se ha cortado. Lo comprueba `comprobar` como siempre.
@@ -243,11 +244,11 @@ Se impide que alguien sin escritura ponga al agente a trabajar; quienes la tiene
 3. El agente no recibe el `GITHUB_TOKEN`: el checkout de la rama en `trabajar` lleva `persist-credentials: false`, y el token solo está en el `env:` de los pasos del progreso.
 4. El agente recibe solo su clave, en el `env:` de los pasos que lo lanzan. El agente y el modelo también son texto de fuera: se validan y se pasan por `env:`.
 5. Logs, artefactos, comentarios y web pueden ser públicos: nada de la conversación del agente ni `--verbose`. `progreso.py` no escribe el prompt en el log, solo lee ficheros que, resueltos los enlaces simbólicos, están dentro de la rama, y evita que una `@` de una tarea avise a alguien.
-6. `permissions: {}` en cada workflow y lo mínimo en cada job. El job que llama a otro workflow concede la suma de lo que piden los de dentro, y lo mismo el workflow del proyecto.
+6. `permissions: {}` en cada workflow y lo mínimo en cada job. El job que llama a otro workflow concede la suma de lo que piden los de dentro, y lo mismo el workflow del proyecto. Por eso, si un job necesita un permiso nuevo, hay que concederlo además en el job `ejecutar` de `agent-cloud.yml`, en el workflow de `plantilla/` y en el de cada proyecto que ya lo tenga.
 7. Las actions van fijadas por el SHA de su commit, con la versión en un comentario. `agent-kit` y `playwright-cli` se usan en su última versión a propósito.
-8. Los scripts, también `planes.py`, salen de `agent-kit` y la preparación de la máquina, de la rama por defecto del proyecto: nunca de la rama de trabajo, que la escribe el agente.
+8. Los scripts, también `planes.py`, salen de `agent-kit` (entrada `ref-kit`, por defecto `master`) y la preparación de la máquina, de la rama por defecto del proyecto: nunca de la rama de trabajo, que la escribe el agente.
 9. **Ningún job con permiso de escritura en el repositorio ejecuta código de la rama.** `comprobar` sí lo ejecuta, y no lleva secretos ni permisos de escritura: por eso es `subir` quien anuncia que se está comprobando. `permiso` y `resultado` ni siquiera bajan la rama a una carpeta.
-10. El formulario no lleva `labels:`: GitHub pondría la etiqueta también al issue de un desconocido.
+10. El formulario no lleva `labels:`: GitHub pondría la etiqueta también al issue de un desconocido. `Prompt` es su último campo ([La petición](#la-petición)).
 
 ## Riesgos y comportamientos conocidos
 

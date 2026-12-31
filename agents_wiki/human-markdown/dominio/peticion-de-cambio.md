@@ -13,13 +13,13 @@ sabe qué está mirando y se lo manda al agente junto con la petición.
   otro botón lleva ese icono.
 - Al pasar el ratón por casi cualquier artefacto (entidad, campo, regla, requisito, pantalla,
   operación, paso, escenario, estado, título) aparece un robot en su esquina. Hay además un robot
-  fijo para peticiones sobre la vista entera.
+  fijo para peticiones sobre la vista entera. En la vista Progreso no sale ninguno.
 - En los chips (las etiquetas pequeñas que llevan a otro artefacto) no sale nunca.
 - Al pulsarlo se abre un diálogo con:
   - el **agente destino**: el panel de herdr donde está (p. ej. `w11:p2`). Lo fija quien arranca
     la app y la persona solo lo ve: no lo escribe ni lo cambia en cada petición;
   - **sobre qué** es la petición, como una ruta de fuera a dentro:
-    `vista «Datos» › entidad Cuenta › campo id`;
+    `vista «Entidades» › entidad Cuenta › campos de Cuenta › campo id`;
   - un campo para **escribir el cambio**;
   - el botón **Enviar** (también con Ctrl+Enter).
 - Si el agente está esperando un permiso, herdr rechaza la petición y la app lo avisa en el
@@ -31,8 +31,8 @@ Un texto con:
 
 - desde qué vista se pide;
 - cuál es la fuente de verdad (`spec/spec.md`) y que solo hay que cambiar lo afectado;
-- **dónde**: la ruta del artefacto (`vista «Datos» › entidad Cuenta › campo id`), o solo la vista si
-  se pide sobre la vista entera;
+- **dónde**: la ruta del artefacto (`vista «Entidades» › entidad Cuenta › campos de Cuenta › campo id`),
+  o solo la vista si se pide sobre la vista entera;
 - **la petición**, tal cual la escribió la persona (`que el id se llame identificador`), en una o
   varias líneas.
 

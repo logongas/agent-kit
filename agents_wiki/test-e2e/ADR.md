@@ -16,7 +16,7 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 - El servidor MCP `playwright-test`: arranca con la sesión del agente, sin la URL de la aplicación (que se conoce más tarde) y buscando el config de Playwright en la raíz del proyecto, no en la carpeta donde está de verdad. Además, un servidor MCP nuevo obliga a abrir otra sesión para que se vea.
 - Los agentes de Playwright (planner, generator y healer): sus instrucciones no se pueden editar (se pierden al actualizarlos) ni pueden cargar skills, así que no pueden seguir las reglas del kit.
 
-**Consecuencias:** un proyecto queda listo para los tests e2e sin reiniciar la sesión. Las reglas de cada papel viven en un skill del kit, que se edita aquí y se ve al momento en todos los proyectos. El kit solo mantiene de Playwright el skill `playwright-cli` (de terceros, documentado en `agents/global/AGENTS.md`).
+**Consecuencias:** un proyecto queda listo para los tests e2e sin reiniciar la sesión. Las reglas de cada papel viven en un skill del kit, que se edita aquí y se ve al momento en todos los proyectos. El kit solo mantiene de Playwright el skill `playwright-cli` (de terceros, documentado en [Skills de terceros](/agents_wiki/skills-de-terceros.md)).
 
 ## ADR-02 · Los agentes compilan, arrancan y prueban un proyecto solo con su `justfile`
 
