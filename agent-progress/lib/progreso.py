@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Muestra el progreso de un fichero markdown y lo refresca periódicamente.
 
-Uso: python3 progreso.py [--refresco SEGUNDOS] [--panel ID] [--en-esta-terminal] fichero.md
+Uso: python3 progreso.py [--refresco SEGUNDOS] [--panel ID | --sin-herdr] [--en-esta-terminal] fichero.md
 
 Abre una ventana de terminal nueva (ventana.py) y vuelve en cuanto la app ha
 arrancado en ella; con --en-esta-terminal la ejecuta en la terminal actual.
@@ -61,9 +61,13 @@ def argumentos(argv=None):
     parser.add_argument("fichero", help="fichero markdown raíz")
     parser.add_argument("--refresco", type=segundos_validos,
                         metavar="SEGUNDOS", help=f"cada cuánto se actualiza (por defecto {SEGUNDOS})")
-    parser.add_argument("--panel", metavar="ID",
-                        help="panel de herdr del agente, para avisar si necesita atención "
-                             "(por defecto, el de HERDR_PANE_ID si existe)")
+    herdr = parser.add_mutually_exclusive_group()
+    herdr.add_argument("--panel", metavar="ID",
+                       help="panel de herdr del agente, para avisar si necesita atención "
+                            "(por defecto, el de HERDR_PANE_ID si existe)")
+    herdr.add_argument("--sin-herdr", action="store_true",
+                       help="no enseñar el estado del agente, aunque exista HERDR_PANE_ID "
+                            "(para un plan que se aplica en el sandbox)")
     parser.add_argument("--en-esta-terminal", action="store_true",
                         help="ejecutarlo en la terminal actual en vez de abrir una ventana nueva "
                              "(es lo que ejecuta la ventana, y lo que se hace solo si no hay "
@@ -176,7 +180,7 @@ def en_terminal():
 def abrir_ventana(opciones, fichero, panel):
     """Abre la ventana, espera a que la app arranque en ella y vuelve."""
     ok, mensaje = ventana.abrir(sys.executable, Path(__file__).resolve(), fichero,
-                                opciones.refresco, panel)
+                                opciones.refresco, panel, sin_herdr=opciones.sin_herdr)
     if not ok:
         error(mensaje)
     vigila = f", vigilando a {panel}" if panel else ""
@@ -193,7 +197,7 @@ def main():
         if clave in ventana.VARIABLES_HERDR:
             os.environ[clave] = valor
     fichero = Path(opciones.fichero).expanduser().resolve()
-    opciones.panel = ventana.panel_de(opciones.panel, os.environ)
+    opciones.panel = ventana.panel_de(opciones.panel, os.environ, opciones.sin_herdr)
     if opciones.arranque:
         # Dentro de la ventana que ha abierto ventana.py: si falla, que se vea
         try:
@@ -216,7 +220,8 @@ def main():
         ejecutar(opciones, fichero)
     else:
         error(ventana.mensaje_sin_terminal(sys.executable, Path(__file__).resolve(), fichero,
-                                           opciones.refresco, opciones.panel))
+                                           opciones.refresco, opciones.panel,
+                                           sin_herdr=opciones.sin_herdr))
 
 
 def ejecutar(opciones, fichero):

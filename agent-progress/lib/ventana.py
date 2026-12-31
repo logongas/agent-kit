@@ -73,8 +73,11 @@ def decidir(sistema, env, which, hay_terminal, en_esta_terminal=False):
     return TERMINAL if hay_terminal else ERROR
 
 
-def panel_de(opcion, env):
-    """El panel pedido con --panel; si no, el de herdr (HERDR_PANE_ID)."""
+def panel_de(opcion, env, sin_herdr=False):
+    """El panel pedido con --panel; si no, el de herdr (HERDR_PANE_ID). Con
+    --sin-herdr, ninguno."""
+    if sin_herdr:
+        return None
     return opcion or env.get("HERDR_PANE_ID") or None
 
 
@@ -89,8 +92,10 @@ def variables_herdr(env, panel):
 
 
 def orden_app(python, progreso, fichero, refresco=None, panel=None,
-              variables=(), arranque=None):
+              variables=(), arranque=None, sin_herdr=False):
     """La orden que ejecuta la app en la terminal en la que esté.
+
+    `sin_herdr` va en la orden porque la ventana puede heredar HERDR_PANE_ID.
 
     Con `arranque` (lo usa la ventana) la app crea ese fichero al empezar y, si
     falla, espera a un Intro antes de cerrar.
@@ -100,6 +105,8 @@ def orden_app(python, progreso, fichero, refresco=None, panel=None,
         orden += ["--refresco", f"{refresco:g}"]
     if panel:
         orden += ["--panel", panel]
+    if sin_herdr:
+        orden.append("--sin-herdr")
     for variable in variables:
         orden += ["--variable", variable]
     if arranque:
@@ -210,17 +217,21 @@ def abrir_orden(orden_con, titulo, env=None, which=None, lanzar=None, esperar=No
             pass
 
 
-def abrir(python, progreso, fichero, refresco=None, panel=None, env=None, **sustitutos):
+def abrir(python, progreso, fichero, refresco=None, panel=None, env=None, sin_herdr=False,
+          **sustitutos):
     """Abre agent-progress en una ventana nueva, como dice `abrir_orden`."""
     variables = variables_herdr(os.environ if env is None else env, panel)
     return abrir_orden(
-        lambda arranque: orden_app(python, progreso, fichero, refresco, panel, variables, arranque),
+        lambda arranque: orden_app(python, progreso, fichero, refresco, panel, variables, arranque,
+                                   sin_herdr),
         TITULO, env=env, **sustitutos)
 
 
-def mensaje_sin_terminal(python, progreso, fichero, refresco=None, panel=None, sistema=None):
+def mensaje_sin_terminal(python, progreso, fichero, refresco=None, panel=None, sistema=None,
+                         sin_herdr=False):
     """Error cuando no hay ventana ni terminal (por ejemplo, lo lanza Claude con Bash)."""
-    a_mano = orden_a_mano(orden_app(python, progreso, fichero, refresco, panel), sistema)
+    a_mano = orden_a_mano(orden_app(python, progreso, fichero, refresco, panel,
+                                    sin_herdr=sin_herdr), sistema)
     return ("no puedo abrir una ventana ni hay una terminal en la que mostrarlo. "
             f"Lánzalo a mano en una terminal: {a_mano}")
 

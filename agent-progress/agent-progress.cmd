@@ -3,7 +3,7 @@ rem agent-progress: barras de progreso de las tareas de un plan, en una ventana 
 rem Solo elige el python y lanza lib\progreso.py. Nunca instala nada: el venv con Rich lo crea
 rem agent-kit-install. Python: el del venv si existe; si no, el primero de python3, python o py
 rem que pueda importar rich; si ninguno, error.
-rem Uso: agent-progress.cmd [--refresco SEGUNDOS] [--panel ID] [--en-esta-terminal] <plan>\tareas.md
+rem Uso: agent-progress.cmd [--refresco SEGUNDOS] [--panel ID | --sin-herdr] [--en-esta-terminal] <plan>\tareas.md
 rem El equivalente en bash para Linux y Git Bash es agent-progress.sh, de esta misma carpeta.
 setlocal
 set "DATOS=%XDG_DATA_HOME%"

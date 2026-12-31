@@ -1,5 +1,5 @@
 ---
-description: Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, qué se cuenta como hecho o fallido, el JSON que se pasan extraer.py y pintar.py, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, abrir_orden (la misma ventana para otra orden, la usa do-plan-aplicar), --en-esta-terminal y la caída a la terminal actual, herdr (--panel, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
+description: Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, qué se cuenta como hecho o fallido, el JSON que se pasan extraer.py y pintar.py, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, abrir_orden (la misma ventana para otra orden, la usa do-plan-aplicar), --en-esta-terminal y la caída a la terminal actual, herdr (--panel, --sin-herdr, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
 ---
 
 # Arquitectura de agent-progress
@@ -98,7 +98,7 @@ Lo que da `extraer.py` y pinta `pintar.py`:
 
 ## Cómo se abre: siempre en una ventana nueva
 
-`agent-progress.sh [--refresco SEGUNDOS] [--panel ID] [--en-esta-terminal] <tareas.md>` **abre siempre una ventana
+`agent-progress.sh [--refresco SEGUNDOS] [--panel ID | --sin-herdr] [--en-esta-terminal] <tareas.md>` **abre siempre una ventana
 nueva y vuelve en cuanto la app ha arrancado en ella** ([ADR-02](ADR.md)): quien lo lanza (una persona o Claude
 con su herramienta Bash) no se queda con la terminal ocupada. Lo hace `ventana.py`, en Python y con el mismo
 código en los dos sistemas. `progreso.main` convierte la ruta del plan en absoluta y, con `ventana.decidir`,
@@ -163,11 +163,14 @@ ver qué pasó. Una salida normal no espera.
 ## herdr
 
 Si el plan lo aplica un agente en un panel de herdr, la app avisa en cada refresco de cuándo hay que ir a mirarlo: en
-rojo si está bloqueado (`blocked`) y en amarillo si está parado (`idle` o `done`) y quedan tareas. El comando solo conserva `--panel` de todo lo que sabía de
-herdr ([ADR-05](ADR.md)):
+rojo si está bloqueado (`blocked`) y en amarillo si está parado (`idle` o `done`) y quedan tareas. De
+herdr, el comando solo tiene `--panel` y `--sin-herdr` ([ADR-05](ADR.md) y [ADR-07](ADR.md)):
 
 - El panel es `--panel ID` y, si no se da, la variable `HERDR_PANE_ID` (`ventana.panel_de`). Un `--panel`
   explícito manda. El id de un panel se ve con `herdr agent list`.
+- Con `--sin-herdr` no hay panel aunque exista `HERDR_PANE_ID`, y no sale la línea del agente. Es para los planes que se
+  aplican en el sandbox. No se puede dar junto a `--panel`, y se pasa en la orden de la ventana nueva, que puede heredar
+  `HERDR_PANE_ID`.
 - Algunas terminales no heredan el entorno, y en Windows `wt.exe` puede no heredarlo. Por eso `ventana.abrir`
   **pasa a la ventana nueva, dentro de su orden, el panel y las variables** `HERDR_SOCKET_PATH` y
   `HERDR_BIN_PATH` (las que estén definidas, y solo si hay panel) como opciones ocultas `--variable CLAVE=VALOR`.
@@ -225,5 +228,5 @@ funcione sin él).
 `/skills/global/do-agent-progress/SKILL.md` es lo único que queda del skill, sin código: elige el fichero de
 tareas **principal** del plan (el del argumento, el plan que se está aplicando o se acaba de escribir, o
 pregunta; nunca una fase suelta salvo que se pida) y lanza `agent-progress.sh <ruta/tareas.md>` con la herramienta
-Bash. Si el comando no existe, dice que se lance `agent-kit-install.sh`. `do-plan-aplicar` ofrece abrirlo al
+Bash, con `--sin-herdr` si el plan se aplica en el sandbox. Si el comando no existe, dice que se lance `agent-kit-install.sh`. `do-plan-aplicar` ofrece abrirlo al
 empezar a aplicar un plan, siguiendo este skill.

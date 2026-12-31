@@ -69,6 +69,9 @@ class PanelTest(unittest.TestCase):
     def test_un_panel_explicito_manda_sobre_herdr_pane_id(self):
         self.assertEqual(ventana.panel_de("otro:p9", {"HERDR_PANE_ID": "wZ:p1"}), "otro:p9")
 
+    def test_sin_herdr_no_hay_panel_aunque_este_herdr_pane_id(self):
+        self.assertIsNone(ventana.panel_de(None, {"HERDR_PANE_ID": "wZ:p1"}, sin_herdr=True))
+
     def test_sin_nada_no_hay_panel(self):
         self.assertIsNone(ventana.panel_de(None, {}))
         self.assertIsNone(ventana.panel_de("", {"HERDR_PANE_ID": ""}))
@@ -86,6 +89,10 @@ class OrdenAppTest(unittest.TestCase):
     def test_orden_minima(self):
         self.assertEqual(ventana.orden_app(PYTHON, PROGRESO, FICHERO),
                          [PYTHON, "-B", PROGRESO, "--en-esta-terminal", FICHERO])
+
+    def test_sin_herdr_va_en_la_orden(self):
+        self.assertEqual(ventana.orden_app(PYTHON, PROGRESO, FICHERO, sin_herdr=True),
+                         [PYTHON, "-B", PROGRESO, "--en-esta-terminal", "--sin-herdr", FICHERO])
 
     def test_orden_completa_con_el_fichero_al_final(self):
         orden = ventana.orden_app(PYTHON, PROGRESO, FICHERO, refresco=2.5, panel="wZ:p1",
@@ -277,6 +284,19 @@ class AbrirTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("no he podido abrir la ventana (no existe)", mensaje)
         self.assertIn(FICHERO, mensaje)
+
+
+class AbrirSinHerdrTest(unittest.TestCase):
+    def test_la_ventana_recibe_sin_herdr_y_ninguna_variable(self):
+        ordenes = []
+        ok, _ = ventana.abrir(PYTHON, PROGRESO, FICHERO, env=HERDR, sin_herdr=True,
+                              which=which_de("x-terminal-emulator"), sistema="posix",
+                              lanzar=lambda orden, **_: ordenes.append(orden),
+                              esperar=lambda _: True)
+        self.assertTrue(ok)
+        self.assertIn("--sin-herdr", ordenes[0])
+        self.assertNotIn("--panel", ordenes[0])
+        self.assertNotIn("--variable", ordenes[0])
 
 
 class EsperarIntroTest(unittest.TestCase):

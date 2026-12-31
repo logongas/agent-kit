@@ -32,6 +32,14 @@ Con la herramienta Bash:
 agent-progress.sh <ruta/tareas.md>
 ```
 
+Si el plan se aplica en el sandbox (lo dice la persona, o viene de
+`do-plan-aplicar` con ese sitio), añadir `--sin-herdr`: el agente está en una VM y
+el herdr de aquí no sabe su estado. Así no se enseña.
+
+```bash
+agent-progress.sh --sin-herdr <ruta/tareas.md>
+```
+
 Si el comando no existe, decir que se lance `agent-kit-install.sh` (es el que
 lo deja instalado) y parar.
 

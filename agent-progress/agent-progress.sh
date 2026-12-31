@@ -6,7 +6,7 @@
 # agent-kit-install.sh. Python: el del venv si existe; si no, el primero de python3, python o py
 # que pueda importar rich; si ninguno, error.
 #
-#   agent-progress.sh [--refresco SEGUNDOS] [--panel ID] [--en-esta-terminal] <plan>/tareas.md
+#   agent-progress.sh [--refresco SEGUNDOS] [--panel ID | --sin-herdr] [--en-esta-terminal] <plan>/tareas.md
 
 set -euo pipefail
 

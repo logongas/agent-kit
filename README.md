@@ -411,7 +411,7 @@ Abre una ventana con las barras de progreso de un plan: el total, cada fase y la
 - **Qué deja**: solo la ventana. Se sale con `q`.
 - **Qué no hace**: no cambia el plan ni lo aplica.
 
-Si abres el agente dentro de [herdr](https://herdr.dev), una terminal para agentes, la ventana también te avisa cuando está bloqueado o se ha parado sin acabar.
+Si abres el agente dentro de [herdr](https://herdr.dev), una terminal para agentes, la ventana también te avisa cuando está bloqueado o se ha parado sin acabar. Con un plan en el sandbox no avisa: mira la ventana en la que se aplica.
 
 ### Wiki
 

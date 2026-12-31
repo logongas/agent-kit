@@ -39,7 +39,7 @@ Qué cubre, por clases:
 
 - `DecidirTest`: cuándo elige ventana, terminal actual o error (Linux con `DISPLAY`, con Wayland, sin entorno
   gráfico, sin `x-terminal-emulator`, sin terminal; `--en-esta-terminal`; Windows siempre ventana).
-- `PanelTest`: que `HERDR_PANE_ID` da el panel, que un `--panel` explícito manda y que las variables de herdr solo
+- `PanelTest`: que `HERDR_PANE_ID` da el panel, que un `--panel` explícito manda, que con `--sin-herdr` no hay panel y que las variables de herdr solo
   se pasan con panel y si están definidas.
 - `OrdenAppTest`, `OrdenLinuxTest`, `OrdenWindowsTest`: la orden de la app (el fichero siempre al final, el
   refresco sin decimales si es entero), la de `x-terminal-emulator` con y sin herdr, la de `wt.exe -w new` (con el
@@ -52,6 +52,7 @@ Qué cubre, por clases:
 - `AbrirTest`: `abrir` entero con todo sustituido, en Linux y en Windows con y sin `wt.exe`, que el fichero de
   arranque llega a la orden de la app y se borra al acabar, y los errores (no arranca, no se puede lanzar) con la
   orden a mano.
+- `AbrirSinHerdrTest`: que `--sin-herdr` llega a la orden de la ventana, sin panel ni variables de herdr.
 - `EsperarIntroTest`: que avisa y espera un Intro, y que sin entrada o con Ctrl-C no falla.
 
 Al añadir una forma de abrir la ventana, se escribe como una función pura que construye la orden y se prueba aquí,

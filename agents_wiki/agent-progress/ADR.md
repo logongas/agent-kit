@@ -1,5 +1,5 @@
 ---
-description: Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, por qué de herdr solo queda --panel (que se pasa en la orden de la ventana) y por qué solo se siguen los enlaces a la carpeta del plan, y qué se descartó en cada caso.
+description: Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, por qué de herdr solo queda --panel (que se pasa en la orden de la ventana), por qué solo se siguen los enlaces a la carpeta del plan y por qué hay un --sin-herdr para el sandbox, y qué se descartó en cada caso.
 ---
 
 # Decisiones de agent-progress
@@ -48,3 +48,10 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza. Cómo 
 **Decisión:** `extraer.cargar` solo sigue un enlace si el fichero está en la carpeta del fichero raíz o en una subcarpeta.
 **Alternativas descartadas:** seguir solo los ficheros con nombre de fase (`tareas-NNN.md`), que ata la app a esos nombres y deja fuera las partes con otro nombre; seguir solo los enlaces que están en un check o en una lista, que depende de cómo se redacte cada plan; pedir que los planes no enlacen a otros, que no se puede garantizar.
 **Consecuencias:** las fases y partes de un plan tienen que estar en su carpeta; lo que esté fuera no se cuenta.
+
+## ADR-07 · Con un plan en el sandbox, `--sin-herdr` quita el estado del agente
+
+**Contexto:** cuando el plan se aplica en el sandbox, agent-progress se lanza en local desde la sesión que lo encargó. En la VM no hay herdr, y `HERDR_PANE_ID` es el panel de esa sesión: se enseñaba el estado de un agente que no es el que aplica el plan.
+**Decisión:** la opción `--sin-herdr` hace que no se mire `HERDR_PANE_ID` ni se enseñe la línea del agente. La ponen los skills (`do-agent-progress` y `do-plan-aplicar`) cuando el sitio es el sandbox.
+**Alternativas descartadas:** conectar con el agente de la VM (es difícil y allí no hay herdr); que agent-progress detecte solo que el plan va en el sandbox (corre en local y tendría que saber de los sitios de los planes).
+**Consecuencias:** en el sandbox agent-progress no avisa si el agente está bloqueado o parado: se ve en la ventana en la que se aplica. Quien lo lance a mano para un plan del sandbox tiene que poner la opción.

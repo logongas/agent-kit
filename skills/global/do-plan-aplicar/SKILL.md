@@ -248,8 +248,8 @@ persona directamente (si eres un subagente, ni se pregunta ni se lanza), pregunt
 > ¿Abro agent-progress para seguir el progreso del plan?
 
 Opciones: «Sí, abrirlo (Recomendado)» y «No». Con el sí, seguir el skill
-`do-agent-progress` con este plan (el `tareas.md`, aunque se aplique una fase). Con el
-no, o si no se puede abrir, se aplica el plan igual.
+`do-agent-progress` con este plan (el `tareas.md`, aunque se aplique una fase); en
+el sandbox, con `--sin-herdr`. Con el no, o si no se puede abrir, se aplica el plan igual.
 
 En local, se sigue en el paso 5.
 
