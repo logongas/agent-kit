@@ -1,5 +1,5 @@
 ---
-description: Por qué los tests e2e se hacen con playwright-cli y no con el servidor MCP playwright-test ni sus agentes (que el kit no instala), cómo se lanza el seed y quiénes son los papeles, y qué se descartó; por qué los agentes compilan, arrancan y prueban un proyecto solo con su justfile (just) y no con una orden del kit por encima; cómo sabe reset-database-develop que la base de datos es la de desarrollo (una marca dentro de ella) y por qué no basta la URL; cómo se crean los datos únicos de un test (timestamp, salvo que el escenario diga que el valor exacto importa, o un valor libre elegido al ejecutarse si el campo no lo admite, y no un código fijo); por qué se instala la última versión de @playwright/test (1.59.0 es el mínimo por --debug=cli, pero con ella playwright-cli attach falla); por qué, cuando fallan varios tests, los repara do-test-reparar, con los demás del proyecto, y no un plan con un check por test; por qué hay tres nombres, escenario (ESC-nn), guion (.guion.md) y test (.spec.ts), cada uno con una sola cosa; por qué los escenarios son los ESC-nn de human-markdown (en un spec.md o en un fichero suelto) y la repetibilidad del test (estado inicial, login, timestamps, recargar, antes y después) la pone el observador al escribir el guion y no quien escribe el escenario; y por qué al reparar un e2e se puede relajar o reescribir sin un cambio intencionado, si es demasiado estricto o tautológico.
+description: Por qué los tests e2e se hacen con playwright-cli y no con el servidor MCP playwright-test ni sus agentes (que el kit no instala), cómo se lanza el seed y quiénes son los papeles, y qué se descartó; por qué los agentes compilan, arrancan y prueban un proyecto solo con su justfile (just) y no con una orden del kit por encima; por qué cómo sabe reset-database-develop que la base de datos es la de desarrollo lo decide cada proyecto y no k-just; cómo se crean los datos únicos de un test (timestamp, salvo que el escenario diga que el valor exacto importa, o un valor libre elegido al ejecutarse si el campo no lo admite, y no un código fijo); por qué se instala la última versión de @playwright/test (1.59.0 es el mínimo por --debug=cli, pero con ella playwright-cli attach falla); por qué, cuando fallan varios tests, los repara do-test-reparar, con los demás del proyecto, y no un plan con un check por test; por qué hay tres nombres, escenario (ESC-nn), guion (.guion.md) y test (.spec.ts), cada uno con una sola cosa; por qué los escenarios son los ESC-nn de human-markdown (en un spec.md o en un fichero suelto) y la repetibilidad del test (estado inicial, login, timestamps, recargar, antes y después) la pone el observador al escribir el guion y no quien escribe el escenario; y por qué al reparar un e2e se puede relajar o reescribir sin un cambio intencionado, si es demasiado estricto o tautológico.
 ---
 
 # Decisiones de los tests e2e
@@ -117,17 +117,14 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza.
 
 **Consecuencias:** el guion sirve también al reparar, aunque no se actualice: lo que un cambio intencionado ya había modificado no se le exige al test. Un e2e sin guion no se puede relajar ni reescribir por estos dos motivos. Las reglas están en `skills/global/k-test-e2e/references/` (`reglas-analizador.md`, `reglas-generador.md` y `reglas-verificador.md`).
 
-## ADR-09 · `reset-database-develop` solo borra una base de datos local que lleva dentro la marca de desarrollo
+## ADR-09 · `reset-database-develop` solo borra la base de datos de desarrollo, y cómo se sabe cuál es lo decide cada proyecto
 
-**Contexto:** la receta borra todos los datos, y nunca puede hacerlo en producción. El script no tiene forma directa de saber a qué base de datos está conectado: `localhost` puede ser un túnel a producción o la propia máquina de producción.
+**Contexto:** la receta borra todos los datos, y nunca puede hacerlo en producción. Cómo se distingue la de desarrollo depende de cada proyecto (su motor, cómo se despliega, cómo se configura), y `k-just` no lo puede saber.
 
-**Decisión:** `exigir_bd_desarrollo` (en `scripts/lib/comun.sh` de la plantilla de `k-just`) exige que la URL sea de esta máquina y que la base de datos lleve dentro una marca, que se pone solo al crear la de desarrollo desde cero. Si falta algo o no se puede comprobar, no se borra. Una base de datos que ya existía la marca la persona, nunca un agente.
+**Decisión:** el contrato solo exige que se compruebe antes de borrar y que, si no es la de desarrollo o no se puede comprobar, la receta falle sin tocar nada. La comprobación la escribe cada proyecto en `exigir_bd_desarrollo` (en `scripts/lib/comun.sh`), que en la plantilla de `k-just` está `sin_implementar`. Si el proyecto no dice cómo se sabe, el agente se lo pregunta a la persona.
 
 **Alternativas descartadas:**
-- Mirar solo la URL o el puerto: no distingue un túnel.
-- Una variable de entorno o un `.env` (`ENTORNO=desarrollo`): describe la máquina desde la que se lanza, no la base de datos a la que se conecta.
-- Marcar producción en vez de desarrollo: si se olvida la marca, se borra. Al revés, si se olvida, solo falla.
+- Que `k-just` fije cómo se sabe (una marca dentro de la base de datos, que la URL sea `localhost`...): es de cada proyecto, y obligaría a todos a hacerlo igual.
 - Pedir confirmación por teclado: las recetas las lanzan agentes, que contestarían que sí.
-- Poner la marca en una migración: llegaría también a producción.
 
-**Consecuencias:** cada proyecto escribe la consulta de la marca para su motor. En PostgreSQL es un comentario de la base de datos, que un `pg_dump` sin `--create` no copia. Restaurar en producción una copia que sí lleve la marca anularía esa comprobación.
+**Consecuencias:** la receta falla hasta que el proyecto implementa la comprobación. Lo segura que sea depende de cada proyecto.

@@ -72,13 +72,11 @@ arreglar un test o un arranque.
 - Al acabar, la base de datos queda como recién creada; el esquema y los datos iniciales los pone lo mismo que la
   primera vez (normalmente, el siguiente `just start`).
 - Si el proyecto no tiene base de datos, lo dice y acaba bien.
-- **Nunca borra la de producción**: `exigir_bd_desarrollo` exige las dos cosas y, si falta una o no se puede comprobar,
-  falla sin tocar nada:
-  1. La URL es de esta máquina (`localhost`), escrita en `comun.sh`.
-  2. La propia base de datos lleva dentro una **marca de desarrollo**. La URL sola no basta: `localhost` puede ser un
-     túnel a producción o la máquina de producción.
-- **Si dice que falta la marca, un agente no la pone ni borra de otra forma**: se lo dice a la persona, que es quien
-  sabe si es la de desarrollo y la marca a mano.
+- **Nunca borra la de producción**: antes de borrar comprueba que la base de datos es la de desarrollo y, si no lo es o
+  no se puede comprobar, falla sin tocar nada. **Cómo se sabe lo decide cada proyecto**, y está en su
+  `exigir_bd_desarrollo` (`scripts/lib/comun.sh`): este contrato no lo dice.
+- **Si falla porque no es la de desarrollo, un agente no cambia nada para que pase ni borra de otra forma**: se lo dice
+  a la persona.
 
 ### Servicios y salida de `info`
 
@@ -143,31 +141,9 @@ Solo si la tarea lo pide. La plantilla está en [`plantilla/`](plantilla/), junt
 
 ## Implementar `reset-database-develop`
 
-1. **La marca** se pone solo donde se crea la base de datos de desarrollo desde cero, en un paso que producción no
-   ejecuta (con Docker, un script de `/docker-entrypoint-initdb.d`, que solo se lanza con el volumen vacío). Nunca en
-   las migraciones (también van a producción), ni en `start` o en la propia receta sobre una base de datos que ya
-   existía.
-   - PostgreSQL: `COMMENT ON DATABASE app IS 'entorno=desarrollo'`. Mejor que una tabla: un `pg_dump` normal (sin
-     `--create`) no copia el comentario, así que la marca no llega a producción con una copia.
-   - Otros motores: algo que quede fuera de la copia de los datos de la app (en MySQL, otra base de datos vacía llamada
-     `entorno_desarrollo`).
-2. **Leerla** es `bd_marcada_desarrollo`, en `comun.sh`. En PostgreSQL (dentro de un `if`, `set -e` no actúa: la función
-   tiene que acabar en la comparación):
-
-   ```bash
-   bd_marcada_desarrollo() {
-       local marca
-       marca=$(PGPASSWORD="$db_password" psql -h localhost -p "$db_port" -U "$db_user" -d app -XAtc \
-           "select shobj_description(oid, 'pg_database') from pg_database where datname = current_database()") || return 1
-       [ "$marca" = "entorno=desarrollo" ]
-   }
-   ```
-3. **Borrar**: en el script, después de `exigir_bd_desarrollo` y **con la misma conexión** con la que se lee la marca
-   (servidor, puerto y base de datos), para que lo comprobado sea lo que se borra. Si el borrado se lleva la marca
-   (`DROP DATABASE`), se vuelve a poner al crearla. Los datos de conexión salen de `comun.sh`, nunca de variables de
-   entorno como `DATABASE_URL`.
-4. **Compruébalo** con una base de datos de prueba: con la marca borra, y sin ella falla y los datos siguen ahí.
-   Si la de desarrollo ya existía, díselo a la persona, con la orden para marcarla.
-
-Es una red contra los errores, no un permiso: lo que de verdad impide borrar producción es que sus credenciales no
-estén en las máquinas de desarrollo.
+1. **Cómo se sabe que es la de desarrollo** lo define el proyecto. Si no lo dicen la tarea ni su wiki, se le pregunta a
+   la persona: no se inventa.
+2. **Comprobarlo** es `exigir_bd_desarrollo`, en `comun.sh`: sale con error, diciendo el motivo, si no es la de
+   desarrollo o no se puede comprobar.
+3. **Borrar** va en el script, después de `exigir_bd_desarrollo` y sobre la misma base de datos que se ha comprobado.
+4. **Compruébalo** con una base de datos de prueba: si es de desarrollo la borra, y si no, falla y los datos siguen ahí.
