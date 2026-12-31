@@ -13,12 +13,20 @@ Tiene dos partes, una de la máquina y otra del proyecto.
 | Parte | Función | Qué hace |
 |---|---|---|
 | Máquina | `instalar_agent_cloud()` | Enlaza `/agent-cloud/agent-cloud.sh` en `~/.local/bin/agent-cloud.sh`. La orden encuentra el resto del kit resolviendo el enlace |
-| Proyecto | `instalar_agent_cloud_en_proyecto()` | Copia la plantilla, crea la etiqueta y escribe lo que queda por hacer: los secretos, Pages, las recetas de `just` y commitear y subir a la rama por defecto |
+| Proyecto | `instalar_agent_cloud_en_proyecto()` | Copia la plantilla y crea la etiqueta |
 
 - **La plantilla** (`copiar_plantilla_agent_cloud()`): copia a la raíz del repositorio, también si se lanza desde una subcarpeta, los ficheros de `/agent-cloud/plantilla/` que falten. Nunca pisa uno que ya exista, porque el proyecto los adapta. Son copias y no enlaces: se commitean, porque GitHub los lee del repositorio, así que no van al bloque del `.gitignore`.
-- **La etiqueta** (`crear_etiqueta_agent_cloud()`): con `gh label list` y, si no está, `gh label create agent-cloud`. Si `origin` es de `github.com` se le pasa como `--repo`, porque en un fork `gh` podría elegir el repositorio original. Sin `gh`, sin sesión o si falla, avisa con la orden para crearla y sigue.
+- **La etiqueta** (`crear_etiqueta_agent_cloud()`): con `gh label list` y, si no está, `gh label create agent-cloud`. Si `origin` es de `github.com` se le pasa como `--repo`, porque en un fork `gh` podría elegir el repositorio original. Sin `gh`, sin sesión o si falla, avisa, deja la orden para crearla en «Te queda por hacer» y sigue.
 
-El instalador no pone secretos ni activa Pages.
+El instalador no pone secretos ni activa Pages: `apuntar_pendiente_agent_cloud()` los deja en «Te queda por hacer», con las recetas que faltan en el `justfile`. No apunta lo que ya está:
+
+| Qué | Cómo lo comprueba |
+|---|---|
+| El secreto de Claude o el de OpenCode: basta uno | `gh secret list`, que solo ve los del repositorio, no los de la organización |
+| Pages con origen GitHub Actions | `gh api repos/<repo>/pages`: `build_type` es `workflow` |
+| Las recetas (`RECETAS_AGENT_CLOUD`) | `just --summary` |
+
+Si no lo puede comprobar (sin `gh`, sin sesión o sin permiso), lo apunta. Commitear y subir los ficheros lo apunta `apuntar_commit()`.
 
 ## Cuándo se instala y cuándo se guarda
 

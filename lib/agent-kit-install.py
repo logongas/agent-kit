@@ -49,6 +49,7 @@ if sys.version_info < (3, 8):
 
 import argparse
 import codecs
+import contextlib
 import hashlib
 import json
 import ntpath
@@ -105,12 +106,80 @@ class ConfigInvalido(Exception):
 # ---------- utilidades ----------
 
 
+# Lo que se escribe es de tres clases, y se tienen que distinguir de un vistazo: lo que hace el instalador
+# (info() dentro de un paso()), lo que ha ido mal (aviso()) y lo que tiene que hacer la persona, que no se
+# escribe por el camino: se apunta en PENDIENTE y sale al final (resumen_final()).
+
+COLORES = {"negrita": "1", "tenue": "2", "rojo": "31", "verde": "32", "amarillo": "33", "cian": "36"}
+COLOR_DE_SIGNO = {"✓": "verde", "+": "verde", "~": "amarillo", "-": "amarillo", "⚠": "amarillo", "✗": "rojo"}
+
+# El paso en marcha: su título, que se escribe con su primera línea, y si ya se ha escrito
+PASO = {"titulo": None, "escrito": False}
+
+# Cuántos avisos ha habido, para decirlo al acabar
+AVISOS = {"cuantos": 0}
+
+
+def con_color(flujo):
+    """¿Se pueden usar colores? Solo en una terminal, y nunca con NO_COLOR (https://no-color.org)."""
+    return flujo.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+def color(texto, *estilos, flujo=None):
+    if not con_color(flujo or sys.stdout):
+        return texto
+    return "\033[%sm%s\033[0m" % (";".join(COLORES[e] for e in estilos), texto)
+
+
+def pintar(texto, flujo):
+    """Da color al signo con el que empieza cada línea y a las órdenes, que van entre `acentos`."""
+    if not con_color(flujo):
+        return texto
+    texto = re.sub(r"`[^`\n]+`", lambda m: color(m.group(), "cian", flujo=flujo), texto)
+    return re.sub(
+        r"(?m)^( *)([✓+~⚠✗-])(?= )",
+        lambda m: m.group(1) + color(m.group(2), "negrita", COLOR_DE_SIGNO[m.group(2)], flujo=flujo),
+        texto,
+    )
+
+
+def escribir_titulo_del_paso():
+    if PASO["titulo"] and not PASO["escrito"]:
+        PASO["escrito"] = True
+        print(color(PASO["titulo"], "negrita"), flush=True)
+
+
 def info(texto=""):
-    print(texto, flush=True)
+    escribir_titulo_del_paso()
+    print(pintar(texto, sys.stdout), flush=True)
 
 
 def aviso(texto):
-    print("⚠ " + texto, file=sys.stderr, flush=True)
+    escribir_titulo_del_paso()
+    AVISOS["cuantos"] += 1
+    limpio = texto.lstrip(" ")
+    sangria = "  " if PASO["titulo"] or limpio != texto else ""
+    print(pintar("%s⚠ %s" % (sangria, limpio), sys.stderr), file=sys.stderr, flush=True)
+
+
+def titulo(texto, estilo="cian"):
+    """El título de una de las partes de la salida."""
+    info()
+    info(color("── %s ──" % texto, "negrita", estilo))
+
+
+@contextlib.contextmanager
+def paso(nombre, callado=False):
+    """Un paso de la instalación. Su título solo sale si dentro se escribe algo; si no ha cambiado nada, queda en
+    una línea o, con callado, en ninguna."""
+    PASO.update(titulo=nombre, escrito=False)
+    try:
+        yield
+        if not PASO["escrito"] and not callado:
+            PASO["titulo"] = None
+            info("✓ %s: %s" % (nombre, color("sin cambios", "tenue")))
+    finally:
+        PASO.update(titulo=None, escrito=False)
 
 
 def es_windows():
@@ -848,7 +917,7 @@ def ensenar_programas(programas):
     faltan = [p for p in programas if not p.esta()]
     ya = [p.nombre for p in programas if p not in faltan]
     info()
-    info("Programas:")
+    info(color("Programas:", "negrita"))
     if ya:
         info("  ✓ ya están: %s" % ", ".join(ya))
     for p in faltan:
@@ -892,19 +961,24 @@ def asegurar_path():
             info("  + %s añadido al PATH en %s (abre una terminal nueva)" % (bin_local(), rc))
 
 
-def resumen_final():
-    """Lo que queda por hacer a mano y el código de salida: 1, diciendo qué falta, si algo de lo pedido no se
-    ha podido instalar."""
+def resumen_final(hecho):
+    """Cómo ha ido (hecho es lo que se dice si ha ido bien) y, lo último, para que no se pierda, lo que queda por
+    hacer a mano. Devuelve el código de salida: 1 si algo de lo pedido no se ha podido instalar."""
+    info()
+    if FALLOS:
+        texto = "No se ha podido instalar: %s. Mira los avisos de arriba y vuelve a lanzar esto." % ", ".join(FALLOS)
+        print(pintar("✗ ", sys.stderr) + color(texto, "negrita", "rojo", flujo=sys.stderr), file=sys.stderr, flush=True)
+    else:
+        info("✓ " + color(hecho, "negrita", "verde"))
+        if AVISOS["cuantos"]:
+            info("⚠ Con avisos (%d): míralos arriba, en las líneas con ⚠" % AVISOS["cuantos"])
     if PENDIENTE:
         info()
-        info("Te queda por hacer:")
+        info(color("Te queda por hacer:", "negrita", "amarillo"))
         for i, texto in enumerate(PENDIENTE, 1):
-            info("  %d. %s" % (i, texto))
-    if not FALLOS:
-        return 0
-    info()
-    aviso("No se ha podido instalar: %s. Mira los avisos de arriba y vuelve a lanzar esto." % ", ".join(FALLOS))
-    return 1
+            # Las demás líneas de una tarea van debajo de su texto
+            info("  %s %s" % (color("%d." % i, "negrita", "amarillo"), texto.replace("\n", "\n     ")))
+    return 1 if FALLOS else 0
 
 
 def ofrecer(pregunta, cmd, pendiente):
@@ -929,7 +1003,7 @@ def ofrecer_sesion_git(gitlab):
         ofrecer(
             "¿Iniciar ahora la sesión de %s, para los issues?" % nombre,
             [ruta, "auth", "login"],
-            "Inicia la sesión de %s, para los issues: %s auth login" % (nombre, cli),
+            "Inicia la sesión de %s, para los issues: `%s auth login`" % (nombre, cli),
         )
 
 
@@ -946,7 +1020,7 @@ def ofrecer_sesion_claude():
         ofrecer(
             "¿Iniciar ahora la sesión de Claude?",
             [ruta, "auth", "login"],
-            "Inicia la sesión de Claude: claude auth login",
+            "Inicia la sesión de Claude: `claude auth login`",
         )
 
 
@@ -1196,7 +1270,6 @@ def instalar_agent_sandbox():
     if not agent_sandbox_admitida():
         aviso(aviso_agent_sandbox_no_admitida())
         return
-    info("agent-sandbox")
     enlazar_lanzador(LANZADOR_AGENT_SANDBOX, lanzador, "")
 
     # Lo que tiene que tener el ordenador (solo avisa)
@@ -1216,11 +1289,11 @@ def preparar_agent_sandbox():
     puede lanzar ahora lo apunta en PENDIENTE."""
     orden = "%s setup" % LANZADOR_AGENT_SANDBOX
     if FALLOS:
-        info("Cuando esté instalado lo que falta, lanza «%s»" % orden)
+        PENDIENTE.append("Cuando esté instalado lo que falta, lanza `%s`" % orden)
         return
     lanzador = str(KIT / "agent-sandbox" / LANZADOR_AGENT_SANDBOX)
     pendiente = (
-        "Lanza en una terminal «%s»: te pide entrar en tu cuenta de Docker y en la de Claude y construye "
+        "Lanza en una terminal `%s`: te pide entrar en tu cuenta de Docker y en la de Claude y construye "
         "la máquina virtual (unos 5 minutos)" % orden
     )
     if not permisos_sandbox_activos():
@@ -1243,7 +1316,6 @@ def preparar_agent_sandbox():
 def instalar_agent_cloud():
     """La parte de la máquina de agent-cloud: su comando (agent-cloud/agent-cloud.sh del kit)
     enlazado en ~/.local/bin (en Windows solo el enlace, para Git Bash)."""
-    info("agent-cloud")
     enlazar_lanzador(LANZADOR_AGENT_CLOUD, KIT / "agent-cloud" / LANZADOR_AGENT_CLOUD, "")
 
 
@@ -1282,11 +1354,12 @@ def copiar_plantilla_agent_cloud(raiz):
 
 def crear_etiqueta_agent_cloud(raiz):
     """Crea con gh la etiqueta agent-cloud en el repositorio de origin, si no existe. Sin gh, sin
-    sesión o si falla por otra cosa, avisa y sigue."""
+    sesión o si falla por otra cosa, avisa, lo apunta en PENDIENTE y sigue."""
     orden = "gh label create %s" % ETIQUETA_AGENT_CLOUD
     gh = shutil.which("gh")
     if not gh:
-        aviso("  falta gh (https://cli.github.com): instálalo, lanza `gh auth login` y `%s`" % orden)
+        aviso("  falta gh (https://cli.github.com): no se crea la etiqueta %s" % ETIQUETA_AGENT_CLOUD)
+        PENDIENTE.append("Instala gh, inicia su sesión con `gh auth login` y crea la etiqueta con `%s`" % orden)
         return
     # El repositorio de origin, como agent-cloud.sh (en un fork gh podría elegir el upstream)
     _, origen = git(raiz, "remote", "get-url", "origin")
@@ -1304,28 +1377,70 @@ def crear_etiqueta_agent_cloud(raiz):
             return
         codigo, _ = lanzar("create", ETIQUETA_AGENT_CLOUD, "--description", "Lanza un agente en GitHub Actions")
     if codigo != 0:
-        aviso("  no se pudo crear la etiqueta (¿sin sesión? `gh auth login`): créala con `%s`" % orden)
+        aviso("  no se pudo crear la etiqueta %s en GitHub" % ETIQUETA_AGENT_CLOUD)
+        PENDIENTE.append("Crea la etiqueta de agent-cloud: `%s` (si no tienes sesión, antes `gh auth login`)" % orden)
         return
     info("  + etiqueta %s creada en GitHub" % ETIQUETA_AGENT_CLOUD)
 
 
-def instalar_agent_cloud_en_proyecto(proj):
-    """La parte del proyecto de agent-cloud: los ficheros de la plantilla, la etiqueta y lo que
-    queda por hacer a mano."""
+def raiz_del_repositorio(proj):
     codigo, top = git(proj, "rev-parse", "--show-toplevel")
-    raiz = Path(top.strip()) if codigo == 0 and top.strip() else proj  # .github va en la raíz
-    info("agent-cloud en %s" % raiz)
+    return Path(top.strip()) if codigo == 0 and top.strip() else proj
+
+
+def instalar_agent_cloud_en_proyecto(proj):
+    """La parte del proyecto de agent-cloud: los ficheros de la plantilla y la etiqueta."""
+    raiz = raiz_del_repositorio(proj)  # .github va en la raíz
     copiar_plantilla_agent_cloud(raiz)
     crear_etiqueta_agent_cloud(raiz)
-    info(
-        "  Para que funcione, lo que falte:\n"
-        "    - Los secretos del agente que uses: con Claude, `claude setup-token` y "
-        "`gh secret set CLAUDE_CODE_OAUTH_TOKEN`; con OpenCode, `gh secret set OPENCODE_API_KEY`\n"
-        "    - GitHub Pages con origen «GitHub Actions» (Settings → Pages)\n"
-        "    - Un justfile con setup, build, start, info, stop y los tests (test-offline-fast, test-offline-slow y "
-        "test-online-slow)\n"
-        "    - Commitear los ficheros y subirlos a la rama por defecto"
-    )
+
+
+RECETAS_AGENT_CLOUD = (
+    "setup", "build", "start", "info", "stop", "test-offline-fast", "test-offline-slow", "test-online-slow",
+)
+
+
+def apuntar_pendiente_agent_cloud(proj):
+    """Apunta en PENDIENTE lo que le falta a agent-cloud y tiene que hacer la persona. Lo que se puede comprobar y ya
+    está no se apunta; lo que no se puede comprobar (sin gh, sin sesión o sin permiso), sí."""
+    raiz = raiz_del_repositorio(proj)
+    _, origen = git(raiz, "remote", "get-url", "origin")
+    # Solo lo de después de github.com: lo de antes puede llevar credenciales
+    m = re.search(r"github\.com[:/]+([^/\s]+/[^/\s]+?)(?:\.git)?/?$", origen.strip())
+    repo = m.group(1) if m else None
+    gh = shutil.which("gh")
+
+    def preguntar_a_gh(*args):
+        if not gh or not repo:
+            return []
+        try:
+            codigo, salida = ejecutar([gh] + list(args), cwd=str(raiz), stdin=subprocess.DEVNULL, timeout=30)
+        except subprocess.SubprocessError:
+            return []
+        return salida.split() if codigo == 0 else []
+
+    secretos = preguntar_a_gh("secret", "list", "--repo", repo, "--json", "name", "--jq", ".[].name")
+    if not {"CLAUDE_CODE_OAUTH_TOKEN", "OPENCODE_API_KEY"} & set(secretos):
+        PENDIENTE.append(
+            "Guarda en GitHub la clave del agente que vaya a usar agent-cloud:\n"
+            "Claude: `claude setup-token` te la da y `gh secret set CLAUDE_CODE_OAUTH_TOKEN` la guarda\n"
+            "OpenCode: `gh secret set OPENCODE_API_KEY`"
+        )
+    if preguntar_a_gh("api", "repos/%s/pages" % repo, "--jq", ".build_type") != ["workflow"]:
+        PENDIENTE.append(
+            "Activa GitHub Pages para agent-cloud: en Settings → Pages, elige «GitHub Actions» en Source"
+            + ("\nhttps://github.com/%s/settings/pages" % repo if repo else "")
+        )
+    try:
+        recetas = ejecutar(["just", "--summary"], cwd=str(raiz), stdin=subprocess.DEVNULL, timeout=30)[1].split()
+    except subprocess.SubprocessError:
+        recetas = []
+    faltan = [r for r in RECETAS_AGENT_CLOUD if r not in recetas]
+    if faltan:
+        PENDIENTE.append(
+            "Pide al agente, en la carpeta del proyecto: «Crea el justfile de este proyecto»\n"
+            "agent-cloud usa estas recetas, que faltan: %s" % ", ".join(faltan)
+        )
 
 
 # ---------- human-markdown ----------
@@ -1356,8 +1471,6 @@ def instalar_human_markdown():
     vieja = datos_usuario() / "human-markdown" / "app"
     hooks = KIT / ".git" / "hooks"
     hook = hooks / "pre-commit"
-
-    info("human-markdown")
 
     # El lanzador (en Windows, además, el .cmd para PowerShell y cmd)
     enlazar_lanzador(LANZADOR_HUMAN_MARKDOWN, lanzador, "")
@@ -1459,12 +1572,14 @@ def aplicaciones_instaladas():
 
 
 def instalar_aplicaciones(a_instalar):
-    if "human-markdown" in a_instalar:
-        instalar_human_markdown()
-    if "agent-sandbox" in a_instalar:
-        instalar_agent_sandbox()
-    if "agent-cloud" in a_instalar:
-        instalar_agent_cloud()
+    for nombre, instalar_aplicacion in (
+        ("human-markdown", instalar_human_markdown),
+        ("agent-sandbox", instalar_agent_sandbox),
+        ("agent-cloud", instalar_agent_cloud),
+    ):
+        if nombre in a_instalar:
+            with paso(nombre):
+                instalar_aplicacion()
 
 
 # ---------- Windows ----------
@@ -1703,7 +1818,7 @@ def instalar_hook_post_merge():
         return
     escribir_texto(hook, texto)
     hacer_ejecutable(hook)
-    info("  (instalado el hook post-merge del kit: git pull resincroniza los globales)")
+    info("  + hook post-merge del kit (git pull pone al día los globales)")
 
 
 def instalar_comando_propio():
@@ -1983,7 +2098,7 @@ def preguntar_config(proj):
 
 def crear_config(config_json, datos):
     escribir_texto(config_json, json.dumps(datos, indent=4, ensure_ascii=False) + "\n")
-    info("  + agents.config.json (commitéalo: es la configuración de los skills para este proyecto)")
+    info("  + agents.config.json (la configuración de los skills para este proyecto)")
 
 
 def valor_config(datos, clave, defecto):
@@ -2143,31 +2258,66 @@ def grupos_validos_del_config(grupos):
     return r
 
 
+def apuntar_commit(proj, con_agent_cloud):
+    """Apunta en PENDIENTE los ficheros del proyecto que deja el instalador y están sin commitear."""
+    raiz = raiz_del_repositorio(proj)
+    datos = {}
+    if (proj / "agents.config.json").is_file():
+        datos = _cargar_config(proj / "agents.config.json")
+    candidatos = [
+        proj / "agents.config.json",
+        proj / valor_config(datos, "wiki", "agents_wiki").lstrip("/\\") / "index.md",
+        proj / valor_config(datos, "planes", "agents_plans").lstrip("/\\") / ".gitkeep",
+        raiz / ".gitignore",
+    ]
+    if con_agent_cloud:
+        plantilla = KIT / "agent-cloud" / "plantilla"
+        candidatos += [raiz / f.relative_to(plantilla) for f in sorted(plantilla.rglob("*")) if f.is_file()]
+    sin_commitear = [
+        os.path.relpath(real(f), real(proj)).replace("\\", "/")
+        for f in candidatos
+        if git(proj, "status", "--porcelain", "--", str(f))[1].strip()
+    ]
+    if sin_commitear:
+        PENDIENTE.append(
+            "Commitea y sube estos ficheros del proyecto%s:\n%s"
+            % (
+                " a la rama por defecto, de donde los lee GitHub" if con_agent_cloud else "",
+                "\n".join(sin_commitear),
+            )
+        )
+
+
 def instalar_proyecto(d):
     """Deja en el proyecto lo que dice la Decision d."""
     proj = d.proyecto
     config_json = proj / "agents.config.json"
-    info()
-    info("Proyecto: %s" % proj)
-    if d.config_nuevo:
-        crear_config(config_json, d.config_nuevo)
+    con_agent_cloud = "agent-cloud" in d.a_guardar
 
-    if d.grupos is not None:
-        for t in TIPOS:
-            info("Del proyecto en %s/.claude/%s" % (proj, t))
-            instalar(t, proj / ".claude" / t, d.grupos)
-    actualizar_exclude(proj)
+    with paso("Skills y agentes del proyecto", callado=d.grupos is None):
+        if d.grupos is not None:
+            for t in TIPOS:
+                instalar(t, proj / ".claude" / t, d.grupos)
+        actualizar_exclude(proj)
 
     # agent-cloud va aquí y no en instalar_aplicaciones(): necesita el proyecto
-    if "agent-cloud" in d.a_guardar:
-        instalar_agent_cloud()
-        instalar_agent_cloud_en_proyecto(proj)
+    if con_agent_cloud:
+        with paso("agent-cloud"):
+            instalar_agent_cloud()
+            instalar_agent_cloud_en_proyecto(proj)
 
-    if config_json.exists():
-        grupos = d.grupos if d.grupos is not None else leer_config_kit(config_json)[0]
-        if guardar_config_kit(config_json, grupos, d.a_guardar, d.java):
-            info('  ~ agents.config.json: guardado lo que lleva el proyecto en "%s" (commitéalo)' % CLAVE_CONFIG)
-        crear_carpetas(proj, config_json)
+    with paso("Configuración del proyecto", callado=not (d.config_nuevo or config_json.exists())):
+        if d.config_nuevo:
+            crear_config(config_json, d.config_nuevo)
+        if config_json.exists():
+            grupos = d.grupos if d.grupos is not None else leer_config_kit(config_json)[0]
+            if guardar_config_kit(config_json, grupos, d.a_guardar, d.java) and not d.config_nuevo:
+                info("  ~ agents.config.json: guardados los grupos y las aplicaciones del proyecto")
+            crear_carpetas(proj, config_json)
+
+    if con_agent_cloud:
+        apuntar_pendiente_agent_cloud(proj)
+    apuntar_commit(proj, con_agent_cloud)
 
 
 # ---------- opciones y main ----------
@@ -2269,6 +2419,7 @@ def leer_argumentos(argv):
 
 def main(argv=None):
     if es_windows():
+        os.system("")  # así cmd y PowerShell entienden los colores
         # Con la salida redirigida, la consola de Windows usa una página de códigos que no tiene ⚠ ni —
         for flujo in (sys.stdout, sys.stderr):
             if hasattr(flujo, "reconfigure"):
@@ -2276,6 +2427,7 @@ def main(argv=None):
     args = leer_argumentos(argv)
     del FALLOS[:]
     del PENDIENTE[:]
+    AVISOS["cuantos"] = 0
     preparar_path()
     donde = sitio()
     if donde:
@@ -2307,16 +2459,18 @@ def main(argv=None):
 
 def instalar_globales():
     """Lo del kit que va en la máquina: los skills y agentes globales y los comandos."""
-    for t in TIPOS:
-        info("Globales en %s/.claude/%s" % (home(), t))
-        instalar(t, home() / ".claude" / t, ["global"])
-    quitar_mcp_antiguo()
-    instalar_hook_post_merge()
-    instalar_comando_propio()
-    instalar_agent_progress()
-    instalar_github()
-    instalar_git_manager()
-    limpiar_software_factory()
+    with paso("Skills y agentes globales"):
+        for t in TIPOS:
+            instalar(t, home() / ".claude" / t, ["global"])
+    with paso("Comandos del kit"):
+        instalar_hook_post_merge()
+        instalar_comando_propio()
+        instalar_agent_progress()
+        instalar_github()
+        instalar_git_manager()
+    with paso("Restos de versiones anteriores", callado=True):
+        quitar_mcp_antiguo()
+        limpiar_software_factory()
 
 
 def actualizar():
@@ -2354,7 +2508,7 @@ def instalar_solo_programas(args):
     )
     instalar_programas(ensenar_programas(programas))
     asegurar_path()
-    return resumen_final()
+    return resumen_final("Los programas están listos")
 
 
 class Decision:
@@ -2488,19 +2642,18 @@ def grupos_sin_terminal(config_json, grupos_config):
 
 
 def ensenar_resto(d):
-    info("Del kit:")
+    info(color("Del kit:", "negrita"))
     info("  + skills, agentes y comandos globales, en %s" % home())
     for a in d.a_instalar:
         info("  + %s" % a)
     if d.proyecto:
-        info("En el proyecto %s:" % d.proyecto)
+        info(color("En el proyecto %s:" % d.proyecto, "negrita"))
         if d.config_nuevo:
             info("  + agents.config.json (%s)" % ", ".join("%s: %s" % v for v in d.config_nuevo.items()))
         if d.grupos is not None:
             info("  + skills y agentes de: %s" % (" ".join(d.grupos) or "ningún grupo"))
         if "agent-cloud" in d.a_guardar:
             info("  + los ficheros de agent-cloud y su etiqueta en GitHub")
-    info()
 
 
 def instalar_todo(args):
@@ -2508,7 +2661,7 @@ def instalar_todo(args):
     if requisitos:
         aviso("Antes de instalar agent-kit hace falta:")
         for r in requisitos:
-            aviso("  - %s" % r)
+            print(pintar("  - %s" % r, sys.stderr), file=sys.stderr, flush=True)
         return 1
     preguntar_todo = interactivo() and not args.pide
     d = decidir(args, preguntar_todo)
@@ -2516,9 +2669,12 @@ def instalar_todo(args):
         return 1
     faltan = ensenar_programas(programas_necesarios(d.grupos or (), d.java, d.pedidas, d.gitlab))
     ensenar_resto(d)
-    if preguntar_todo and not preguntar_si("¿Continuar?", True):
-        raise Cancelado()
+    if preguntar_todo:
+        info()
+        if not preguntar_si("¿Continuar?", True):
+            raise Cancelado()
 
+    titulo("Instalación")
     # Los programas van antes, porque lo demás los usa
     instalar_programas(faltan)
     ofrecer_sesion_git(d.gitlab)
@@ -2533,7 +2689,7 @@ def instalar_todo(args):
     ofrecer_sesion_claude()
     if sandbox:
         preparar_agent_sandbox()
-    return resumen_final()
+    return resumen_final("agent-kit está instalado")
 
 
 if __name__ == "__main__":

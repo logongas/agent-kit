@@ -64,10 +64,24 @@ enlaces](#windows). Después, `instalar_todo()`:
 5. **Deja lo de la máquina** (`instalar_globales()` e `instalar_aplicaciones()`).
 6. **Deja lo del proyecto** (`instalar_proyecto()`).
 7. **Ofrece la sesión de Claude** y, si se ha pedido agent-sandbox, su `setup`.
-8. **Acaba** (`resumen_final()`) con «Te queda por hacer» y, si algo de lo pedido no se ha podido instalar, dice qué y sale
-   con 1.
+8. **Acaba** (`resumen_final()`) diciendo si ha ido bien o qué no se ha podido instalar (entonces sale con 1), y con «Te
+   queda por hacer».
 
 Un programa que falla no para a los demás: queda en `FALLOS`. Al volver a lanzarlo solo se instala lo que falta.
+
+### Lo que se escribe
+
+La persona tiene que distinguir de un vistazo lo que hace el instalador, lo que ha ido mal y lo que tiene que hacer ella:
+
+- **Lo que hace** va con `info()` dentro de un `paso()`, con `+` (nuevo), `~` (cambiado) o `-` (quitado). El título del paso
+  solo sale si cambia algo; si no, queda en una línea, «✓ …: sin cambios».
+- **Lo que va mal** va con `aviso()`, con `⚠` y por la salida de error. Al acabar se dice cuántos ha habido.
+- **Lo que tiene que hacer la persona** no se escribe por el camino: se añade a `PENDIENTE` y sale lo último, numerado. Las
+  órdenes van entre `` ` `` y una tarea puede tener más líneas, separadas con `\n`. Solo se apunta lo que falta de verdad, si
+  se puede comprobar: `apuntar_commit()` mira en git qué ficheros del proyecto están sin commitear.
+
+Los colores los ponen `pintar()`, por el signo con el que empieza la línea, y `color()`. Solo salen en una terminal: nunca con
+la salida redirigida, con `NO_COLOR` ni con `TERM=dumb`.
 
 ### Los pasos de la persona
 
@@ -343,4 +357,4 @@ una vez.
 
 - **En una máquina recién instalada**, `/bin/tests/vm/probar.py`, a mano al cambiar el instalador
   ([cómo](../index.md#el-instalador-en-una-máquina-nueva)).
-- **Al cambiar una pregunta** hay que rehacer [las capturas](../index.md#las-capturas-de-la-documentación) del README.
+- **Al cambiar una pregunta** o cómo se escribe algo que sale en ellas hay que rehacer [las capturas](../index.md#las-capturas-de-la-documentación) del README.

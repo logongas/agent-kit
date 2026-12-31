@@ -78,7 +78,7 @@ Mientras instala te ofrece entrar en tus cuentas, si no lo has hecho ya:
 
 ### «Te queda por hacer»
 
-Es la lista con la que acaba el instalador, como en la imagen anterior: lo que tienes que hacer tú, con la orden de cada cosa. Ahí queda, por ejemplo, cada sesión a la que has contestado que no. Si la lista no sale, no te queda nada.
+Es la lista con la que acaba el instalador, como en la imagen anterior: lo que tienes que hacer tú, con la orden de cada cosa. Lo que sale antes es lo que ha hecho él, y no tienes que hacer nada con ello, salvo que haya líneas con `⚠`: son avisos. Ahí queda, por ejemplo, cada sesión a la que has contestado que no. Si la lista no sale, no te queda nada.
 
 Si pone «Abre una terminal nueva», hazlo antes de seguir: en la que tienes abierta aún no funcionan las órdenes que se acaban de instalar. Si pone «Cierra la sesión del ordenador y vuelve a entrar», que puede salir con agent-sandbox, haz eso en su lugar.
 
@@ -198,7 +198,7 @@ Por último te enseña todo lo que va a hacer. Con `s` empieza; con `n` se cance
 
 ![La lista de lo que se va a instalar en el ordenador y en el proyecto](img/instalador/proyecto-resumen.png)
 
-Si aún no has entrado en tu cuenta de GitHub, de GitLab o de Claude, te lo vuelve a ofrecer. También puede acabar con «Te queda por hacer».
+Si aún no has entrado en tu cuenta de GitHub, de GitLab o de Claude, te lo vuelve a ofrecer. Acaba con «Te queda por hacer», con los ficheros que tienes que commitear y, si has elegido agent-cloud, lo que le falta.
 
 Para cambiar de grupos más adelante, vuelve a lanzarlo en la misma carpeta y escribe los números de **todos** los que quieres: los que no pongas se quitan.
 
@@ -258,7 +258,7 @@ Solo si quieres que el agente pueda aplicar los planes en GitHub, con [`/do-plan
    gh secret set CLAUDE_CODE_OAUTH_TOKEN
    ```
 
-   La primera orden te da una clave, que caduca al año. La segunda te la pide y la guarda como secreto en el repositorio. El instalador nombra también `OPENCODE_API_KEY`: para `/do-plan-aplicar` no hace falta.
+   La primera orden te da una clave, que caduca al año. La segunda te la pide y la guarda como secreto en el repositorio. «Te queda por hacer» nombra también `OPENCODE_API_KEY`: para `/do-plan-aplicar` no hace falta.
 3. En la web de GitHub, en el repositorio, entra en *Settings → Pages* y elige **GitHub Actions** en *Source*. Ahí se publican los vídeos y el informe de los tests e2e, en lugar de lo que el repositorio tuviera publicado. En un repositorio privado, depende de tu plan de GitHub que puedas usarlo.
 4. Comprueba que el proyecto tiene `justfile`. Si no, [pídele al agente que lo cree](#lo-que-tiene-que-tener-el-proyecto): con él se instalan las dependencias y se pasan los tests en GitHub.
 5. Commitea, si no lo has hecho ya, los ficheros que ha creado el instalador (`agents.config.json` y los tres de `.github/`) y el `justfile`, y súbelos a la **rama por defecto** del repositorio en GitHub. Si trabajas en `develop` y la rama por defecto es `main`, tienen que estar también en `main`.

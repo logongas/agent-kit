@@ -1841,6 +1841,58 @@ class GithubTest(Base):
             self.assertEnlace(self.bin / n, self.kit / "github" / n)
 
 
+class SalidaTest(Base):
+    """Cómo se escribe: los pasos, los avisos, los colores y el final."""
+
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    def escribir_en(self, flujo, hacer, **entorno):
+        mod = self.cargar()
+        with mock.patch.dict(os.environ, dict({"TERM": "xterm", "NO_COLOR": ""}, **entorno)), \
+                contextlib.redirect_stdout(flujo), contextlib.redirect_stderr(flujo):
+            hacer(mod)
+        return flujo.getvalue()
+
+    def test_solo_hay_colores_en_una_terminal_y_sin_no_color(self):
+        def hacer(mod):
+            mod.info("  + uno con `orden`")
+            mod.aviso("  dos")
+
+        plano = "  + uno con `orden`\n  ⚠ dos\n"
+        self.assertEqual(self.escribir_en(io.StringIO(), hacer), plano)
+        self.assertEqual(self.escribir_en(self.Terminal(), hacer, NO_COLOR="1"), plano)
+        self.assertEqual(self.escribir_en(self.Terminal(), hacer, TERM="dumb"), plano)
+        en_color = self.escribir_en(self.Terminal(), hacer)
+        self.assertIn("\033[1;32m+\033[0m uno", en_color)
+        self.assertIn("\033[36m`orden`\033[0m", en_color)
+        self.assertIn("\033[1;33m⚠\033[0m dos", en_color)
+
+    def test_el_titulo_de_un_paso_solo_sale_si_cambia_algo(self):
+        def hacer(mod):
+            with mod.paso("uno"):
+                mod.info("  + algo")
+            with mod.paso("dos"):
+                pass
+            with mod.paso("tres", callado=True):
+                pass
+
+        self.assertEqual(self.escribir_en(io.StringIO(), hacer), "uno\n  + algo\n✓ dos: sin cambios\n")
+
+    def test_lo_que_queda_por_hacer_es_lo_ultimo(self):
+        for fallos, codigo in (([], 0), (["gh"], 1)):
+            def hacer(mod):
+                mod.FALLOS.extend(fallos)
+                mod.PENDIENTE.append("una tarea\ncon su detalle")
+                self.assertEqual(mod.resumen_final("hecho"), codigo)
+
+            texto = self.escribir_en(io.StringIO(), hacer)
+            self.assertEqual("✓ hecho" in texto, not fallos)
+            self.assertEqual("✗ No se ha podido instalar: gh." in texto, bool(fallos))
+            self.assertTrue(texto.endswith("\n\nTe queda por hacer:\n  1. una tarea\n     con su detalle\n"), texto)
+
+
 class AgentCloudTest(Base):
     """--agent-cloud. El gh es falso: apunta lo que le piden y guarda las etiquetas en un
     fichero, así que nada llega a GitHub."""
@@ -1909,11 +1961,31 @@ class AgentCloudTest(Base):
         self.assertNotIn("agent-cloud", self.exclude())  # las copias se commitean
         self.assertEqual(self.etiquetas.read_text(), "agent-cloud\n")
         for orden in self.ordenes_gh():
-            self.assertIn("--repo " + self.ORIGEN, orden)
+            self.assertIn("ejemplo/proyecto", orden)  # nunca el repositorio que elija gh
         self.assertEqual(self.aplicaciones(), ["agent-cloud"])
         for texto in ("claude setup-token", "gh secret set CLAUDE_CODE_OAUTH_TOKEN", "OPENCODE_API_KEY",
-                      "«GitHub Actions»", "justfile", "Commitear"):
-            self.assertIn(texto, r.stdout)
+                      "«GitHub Actions»",
+                      "https://github.com/ejemplo/proyecto/settings/pages", "justfile", "Commitea y sube",
+                      "agents.config.json", PLANTILLA_AGENT_CLOUD[2]):
+            self.assertIn(texto, self.pendiente(r))
+
+    def pendiente(self, r):
+        return r.stdout.partition("Te queda por hacer:")[2]
+
+    def test_lo_que_ya_esta_hecho_no_queda_por_hacer(self):
+        self.escribir_config()
+        escribir(self.sin_docker / "just", "#!/bin/sh\n[ \"$1\" = --summary ] && echo 'setup build start info stop "
+                 "test-offline-fast test-offline-slow test-online-slow' || echo 'just 1.59.0'\n", True)
+        escribir(self.sin_docker / "gh", "#!/bin/sh\ncase \"$1\" in\nsecret) echo CLAUDE_CODE_OAUTH_TOKEN ;;\n"
+                 "api) echo workflow ;;\nlabel) echo agent-cloud ;;\nesac\n", True)
+        pendiente = self.pendiente(self.instalar("--agent-cloud"))
+        for texto in ("setup-token", "Pages", "justfile"):
+            self.assertNotIn(texto, pendiente)
+        self.assertIn("Commitea y sube", pendiente)
+        subprocess.run(["git", "add", "."], cwd=str(self.proj), check=True)
+        subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "x"],
+                       cwd=str(self.proj), check=True)
+        self.assertNotIn("Commitea y sube", self.instalar("--agent-cloud").stdout)
 
     def test_la_segunda_vez_con_el_config_no_pisa_ni_repite_la_etiqueta(self):
         self.escribir_config()
@@ -1925,7 +1997,7 @@ class AgentCloudTest(Base):
         self.assertEqual((self.proj / PLANTILLA_AGENT_CLOUD[2]).read_text(), "# adaptado\n")
         self.assertTrue((self.proj / PLANTILLA_AGENT_CLOUD[0]).is_file())
         self.assertNotIn("+ " + PLANTILLA_AGENT_CLOUD[2], r.stdout)
-        self.assertEqual([o.split()[:2] for o in self.ordenes_gh()], [["label", "list"]])
+        self.assertEqual([o for o in self.ordenes_gh() if o.startswith("label create")], [])
         self.assertEqual(self.aplicaciones(), ["agent-cloud"])
 
     def test_desde_una_subcarpeta_los_ficheros_van_a_la_raiz_del_repositorio(self):
@@ -1983,7 +2055,7 @@ class AgentCloudTest(Base):
         self.escribir_config()
         r = self.instalar("--agent-cloud")
         self.assertIn("no se pudo crear la etiqueta", r.stderr)
-        self.assertIn("gh label create agent-cloud", r.stderr)
+        self.assertIn("gh label create agent-cloud", self.pendiente(r))
         self.assertTrue((self.proj / PLANTILLA_AGENT_CLOUD[2]).is_file())
         self.assertEqual(self.aplicaciones(), ["agent-cloud"])
         self.assertIn("claude setup-token", r.stdout)
@@ -3008,7 +3080,7 @@ class WindowsTest(ComandoAgentProgress, Base):
         self.assertIn("No se pueden crear enlaces simbólicos", err)
         self.assertIn("Modo de desarrollador", err)
         self.assertIn("Para programadores", err)
-        self.assertNotIn("Globales en", out)
+        self.assertNotIn("Skills y agentes globales", out)
         self.assertSinEnlaces()
         self.assertNoExiste(self.hook_pc)
 
