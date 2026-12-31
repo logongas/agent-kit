@@ -84,6 +84,29 @@ Si pone «Abre una terminal nueva», hazlo antes de seguir: en la que tienes abi
 
 Si lo que sale es «No se ha podido instalar», mira los avisos de más arriba y vuelve a lanzar el instalador: solo instala lo que falta.
 
+### Preparar el sandbox
+
+Solo si quieres que el agente pueda aplicar los planes en una máquina virtual, con [`/do-plan-aplicar`](#do-plan-aplicar). Se hace una vez por ordenador y vale para todos tus proyectos. Necesitas:
+
+- Linux en un procesador Intel o AMD de 64 bits (x86_64), con la virtualización activada en la BIOS.
+- Python 3.10 o posterior.
+- Una cuenta de Docker y otra de Claude.
+- Unos 10 GB libres.
+
+1. Si al instalar agent-kit contestaste que no a «¿Instalar agent-sandbox…?», vuelve a lanzar `agent-kit-install.sh` desde tu carpeta personal y contesta que sí. Te pide la contraseña, para instalar docker y `sbx`, el programa de Docker que crea las máquinas virtuales.
+2. Si en «Te queda por hacer» pone «Cierra la sesión del ordenador y vuelve a entrar», hazlo. Es la sesión del ordenador: no basta con abrir otra terminal.
+3. Lanza en una terminal:
+
+   ```bash
+   agent-sandbox.sh setup
+   ```
+
+   Te pide entrar en Docker, en el navegador, y después en Claude: se abre Claude Code, escribes `/login`, entras con tu cuenta y sales con `/exit`. Luego prepara la máquina virtual, que tarda unos 5 minutos.
+
+Si no hacía falta cerrar la sesión, el propio instalador te pregunta «¿Preparar ahora agent-sandbox…?». Si contestas que sí, hace el punto 3 por ti.
+
+La orden va comprobando cada cosa: `✓` es que está bien y `✗` que falta algo, y te dice qué hacer. Arréglalo y lanza otra vez la misma orden. Lánzala también si algún día la sesión de Claude caduca.
+
 ### Actualizarlo
 
 ```bash
@@ -223,6 +246,23 @@ Crea el justfile de este proyecto
 Prepara este proyecto para tests e2e
 ```
 
+### Preparar cloud
+
+Solo si quieres que el agente pueda aplicar los planes en GitHub, con [`/do-plan-aplicar`](#do-plan-aplicar). Se hace una vez en cada proyecto, porque los ficheros, la clave de Claude y los ajustes se guardan en su repositorio. Solo vale para proyectos de **GitHub**.
+
+1. Si al preparar el proyecto contestaste que no a «¿Instalar agent-cloud…?», vuelve a lanzar `agent-kit-install.sh` en la carpeta del proyecto y contesta que sí.
+2. Dale acceso a tu cuenta de Claude. En la carpeta del proyecto:
+
+   ```bash
+   claude setup-token
+   gh secret set CLAUDE_CODE_OAUTH_TOKEN
+   ```
+
+   La primera orden te da una clave, que caduca al año. La segunda te la pide y la guarda como secreto en el repositorio. El instalador nombra también `OPENCODE_API_KEY`: para `/do-plan-aplicar` no hace falta.
+3. En la web de GitHub, en el repositorio, entra en *Settings → Pages* y elige **GitHub Actions** en *Source*. Ahí se publican los vídeos y el informe de los tests e2e, en lugar de lo que el repositorio tuviera publicado. En un repositorio privado, depende de tu plan de GitHub que puedas usarlo.
+4. Comprueba que el proyecto tiene `justfile`. Si no, [pídele al agente que lo cree](#lo-que-tiene-que-tener-el-proyecto): con él se instalan las dependencias y se pasan los tests en GitHub.
+5. Commitea, si no lo has hecho ya, los ficheros que ha creado el instalador (`agents.config.json` y los tres de `.github/`) y el `justfile`, y súbelos a la **rama por defecto** del repositorio en GitHub. Si trabajas en `develop` y la rama por defecto es `main`, tienen que estar también en `main`.
+
 ## Los skills
 
 Abre el agente en la carpeta del proyecto y escribe la orden, como en los ejemplos. También puedes pedírselo con tus palabras, como «commitea esto»; menos `/do-plan`, que hay que escribirlo.
@@ -348,53 +388,13 @@ Hace lo que dice un plan, tarea a tarea.
   | **Sandbox** | En una máquina virtual, aislado de tu ordenador. Se abre una ventana en la que ves lo que hace y contestas a sus preguntas. No toques la carpeta hasta que acabe. | En tu carpeta, sin commitear |
   | **Cloud** | En GitHub, aunque apagues el ordenador. No te pregunta nada: lo que no esté en el plan lo decide él. Ves cómo va en un comentario del issue. | Commiteados en la rama del issue: tráelos con `git pull` |
 
-  Antes de usarlos la primera vez hay que [preparar el sandbox](#preparar-el-sandbox) o [preparar cloud](#preparar-cloud). En los dos trabaja siempre Claude, con Sonnet; para usar otro modelo, dilo: `/do-plan-aplicar en el sandbox con opus`.
+  Antes de usarlos la primera vez hay que [preparar el sandbox](#preparar-el-sandbox), una vez por ordenador, o [preparar cloud](#preparar-cloud), una vez en cada proyecto. En los dos trabaja siempre Claude, con Sonnet; para usar otro modelo, dilo: `/do-plan-aplicar en el sandbox con opus`.
 
 - **Qué deja**: las tareas hechas y marcadas con `✅` en el plan, y la wiki al día. Al acabar el plan pasa todos los tests y repara lo que falle, como [`/do-test-reparar`](#do-test-reparar). Lee el resumen: dice qué tests ha cambiado y cuáles propone borrar.
 - **Si una tarea falla**, la marca con `❌` y se para. Arregla lo que falla, vuelve a poner `- [ ]` en esa tarea del plan y lanza otra vez `/do-plan-aplicar`: sigue por donde iba.
 - **Qué no hace**: en local y en el sandbox no commitea; hazlo tú con `/do-git-commit`. En cloud tampoco cierra el issue: revísalo y ciérralo con `/do-git-issue-close`.
 
 En cloud todo tiene que estar commiteado y subido; si solo falta el plan, te ofrece subirlo. Si lo lanzas desde la carpeta principal, crea él el issue y su rama, pero no su carpeta: mira los cambios en GitHub.
-
-##### Preparar el sandbox
-
-Se hace una vez por ordenador. Necesitas:
-
-- Linux en un procesador Intel o AMD de 64 bits (x86_64), con la virtualización activada en la BIOS.
-- Python 3.10 o posterior.
-- Una cuenta de Docker y otra de Claude.
-- Unos 10 GB libres.
-
-1. Lanza `agent-kit-install.sh` desde tu carpeta personal y contesta que sí a «¿Instalar agent-sandbox…?». Te pide la contraseña, para instalar docker y `sbx`, el programa de Docker que crea las máquinas virtuales. Si ya contestaste que sí al instalar agent-kit, pasa al punto siguiente.
-2. Si en «Te queda por hacer» pone «Cierra la sesión del ordenador y vuelve a entrar», hazlo. Es la sesión del ordenador: no basta con abrir otra terminal.
-3. Lanza en una terminal:
-
-   ```bash
-   agent-sandbox.sh setup
-   ```
-
-   Te pide entrar en Docker, en el navegador, y después en Claude: se abre Claude Code, escribes `/login`, entras con tu cuenta y sales con `/exit`. Luego prepara la máquina virtual, que tarda unos 5 minutos.
-
-Si no hacía falta cerrar la sesión, el propio instalador te pregunta «¿Preparar ahora agent-sandbox…?». Si contestas que sí, hace el punto 3 por ti.
-
-La orden va comprobando cada cosa: `✓` es que está bien y `✗` que falta algo, y te dice qué hacer. Arréglalo y lanza otra vez la misma orden. Lánzala también si algún día la sesión de Claude caduca.
-
-##### Preparar cloud
-
-Se hace una vez por proyecto, y solo vale para proyectos de **GitHub**.
-
-1. Lanza `agent-kit-install.sh` en la carpeta principal y contesta que sí a «¿Instalar agent-cloud…?». Si ya contestaste que sí al preparar el proyecto, pasa al punto siguiente.
-2. Dale acceso a tu cuenta de Claude. En la carpeta del proyecto:
-
-   ```bash
-   claude setup-token
-   gh secret set CLAUDE_CODE_OAUTH_TOKEN
-   ```
-
-   La primera orden te da una clave, que caduca al año. La segunda te la pide y la guarda como secreto en el repositorio. El instalador nombra también `OPENCODE_API_KEY`: para `/do-plan-aplicar` no hace falta.
-3. En la web de GitHub, en el repositorio, entra en *Settings → Pages* y elige **GitHub Actions** en *Source*. Ahí se publican los vídeos y el informe de los tests e2e, en lugar de lo que el repositorio tuviera publicado. En un repositorio privado, depende de tu plan de GitHub que puedas usarlo.
-4. Comprueba que el proyecto tiene `justfile`. Si no, [pídele al agente que lo cree](#lo-que-tiene-que-tener-el-proyecto): con él se instalan las dependencias y se pasan los tests en GitHub.
-5. Commitea los ficheros que ha creado el instalador (`agents.config.json` y los tres de `.github/`) y el `justfile`, y súbelos a la **rama por defecto** del repositorio en GitHub. Si trabajas en `develop` y la rama por defecto es `main`, tienen que estar también en `main`.
 
 #### `/do-agent-progress`
 
