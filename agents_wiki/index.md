@@ -37,6 +37,22 @@ Se hace con `just` desde la raíz del kit: las recetas están en [`/justfile`](/
 - **Fuera de las recetas** quedan `github/tests/e2e.sh` y `git-manager/tests/e2e.sh`, que se lanzan a mano: necesitan
   GitHub y, sin sus variables, salen con 0 sin probar nada, así que en una receta parecería que pasan.
 
+### El instalador en una máquina nueva
+
+`bin/tests/vm/probar.py` prueba el instalador de verdad en máquinas virtuales (QEMU) con un Ubuntu Server recién instalado,
+una por prueba, que se borran al acabar. Prueba el kit como está en la carpeta, también lo que no está commiteado. No está
+en ninguna receta: baja muchos programas y necesita QEMU y `/dev/kvm`. Se lanza a mano al cambiar el instalador.
+
+- **Sin argumentos**, todas las pruebas automáticas, en unos 2 minutos: `completo` (`--all` con todos los grupos, y repetirlo),
+  `requisitos` (sin git configurado ni agente, o dentro de un sandbox o de GitHub, para sin tocar nada),
+  `solo-programas` (`--only-tools`), `interactivo` (las preguntas, cancelar y repetir), `gitlab` y `tests` (los de
+  `bin/tests`, en una máquina sin docker). Con sus nombres, solo esas.
+- **`--sandbox`** instala agent-sandbox, lanza su `setup` para que la persona entre con sus cuentas de Docker y de Claude y
+  hace un encargo a Claude y otro a OpenCode. Gasta un poco de la suscripción. Las sesiones se borran con la máquina.
+- La imagen de Ubuntu y los registros de cada prueba quedan en `~/.local/share/agent-kit-vm`.
+- **Qué no prueba**: `/do-plan-aplicar` ni `agent-sandbox.sh run --terminal` (la máquina no tiene escritorio), la
+  etiqueta de agent-cloud (necesita sesión de GitHub) ni Windows.
+
 Los tests de una sola herramienta se lanzan con la orden suelta que da su página de pruebas.
 
 ## human-markdown
@@ -101,7 +117,7 @@ modo que no hay dos en el mismo proyecto (`busy`) y se pueden ver (`status`, `li
 terminal, y las que quedan huérfanas (se apaga la máquina, se mata al vigilante) las limpia la siguiente orden. Cerrar la ventana la para, como Ctrl+C. Tiene `run` con Claude y con OpenCode (con
 preguntas y registro; con `--terminal`, el TUI del agente en la terminal de la persona, dentro de la VM), `exec`, `answer`, `status`, `stop`, `list` y `setup` (deja la máquina lista en siete pasos: requisitos, daemon
 de sbx, secreto `github`, login de Claude, OpenCode, restos y plantilla; `setup --check` solo lo comprueba, para un programa). Se instala con `agent-kit-install.sh
---agent-sandbox`, que instala docker y sbx si faltan, enlaza el comando `agent-sandbox.sh` y lanza `setup` si hace falta:
+--agent-sandbox`, que instala docker y sbx si faltan, enlaza el comando `agent-sandbox.sh` y ofrece lanzar `setup` si hace falta:
 es una aplicación de la máquina y no se guarda en `agents.config.json`. Para quien lo usa, se cuenta en [`/docs/AGENT-SANDBOX.md`](/docs/AGENT-SANDBOX.md). Su código está en
 [`/agent-sandbox/`](/agent-sandbox/README.md) y estas páginas cuentan cómo está hecho, qué se midió de sbx y de los
 agentes, qué escribe y por qué es así.
