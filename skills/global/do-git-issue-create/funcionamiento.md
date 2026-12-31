@@ -51,7 +51,8 @@ Para trabajos largos, que se quieren aislar o hacer en paralelo con otras cosas.
    - con `git-manager.sh start`, crea desde lo último de `origin/develop` la rama
      `issue_<nnn>_<titulo_acortado>` y su worktree en
      `../issue_<nnn>_<titulo_acortado>`, y sube la rama;
-   - prepara el worktree (`just setup`).
+   - prepara el worktree: lanza `just setup` y copia de la carpeta principal lo que git no lleva, los
+     permisos locales de Claude Code y los enlaces de los skills y agentes de grupo.
 
    No toca los ficheros de la carpeta principal: sus cambios sin commitear y sus commits sin subir
    se quedan en ella y no entran en la rama.

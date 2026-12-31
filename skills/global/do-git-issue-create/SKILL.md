@@ -1,6 +1,6 @@
 ---
 name: do-git-issue-create
-description: Crea un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, a partir de la descripción que da el usuario, y para trabajar en él crea con git-manager.sh, desde la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop), una rama issue_nnn_titulo_acortado, subida a origin, y su git worktree en ../issue_nnn_titulo_acortado, y lo prepara (just setup). No toca los ficheros de la carpeta principal. Usar siempre que se pida crear o abrir un issue nuevo, empezar a trabajar en un issue, o crear una rama o un worktree para un issue.
+description: Crea un issue de GitHub (gh) o GitLab (glab), según la URL de origin y agents.config.json, a partir de la descripción que da el usuario, y para trabajar en él crea con git-manager.sh, desde la rama principal de desarrollo (ramaPrincipalDesarrollo de agents.config.json, por defecto develop), una rama issue_nnn_titulo_acortado, subida a origin, y su git worktree en ../issue_nnn_titulo_acortado, y lo prepara (just setup, los permisos locales de Claude Code y los enlaces de los skills y agentes de grupo). No toca los ficheros de la carpeta principal. Usar siempre que se pida crear o abrir un issue nuevo, empezar a trabajar en un issue, o crear una rama o un worktree para un issue.
 argument-hint: '<descripción del issue>'
 ---
 
@@ -182,6 +182,25 @@ El worktree solo trae lo que está en git. Para poder trabajar en él:
    worktree está sin preparar y por qué, y se sigue.
 2. Si la carpeta principal tiene `.claude/settings.local.json` (los permisos locales de Claude
    Code, que no se versionan), se copia a la misma ruta del worktree.
+3. Los skills y agentes de grupo (java, angular…) que deja `agent-kit-install.sh` son enlaces que git ignora, así que
+   tampoco llegan. Se copian, desde la carpeta principal, con esta orden, cambiando solo la ruta de la primera línea:
+
+   ```bash
+   worktree="<ruta absoluta del worktree>"
+   for enlace in .claude/skills/* .claude/agents/*; do
+     [ -L "$enlace" ] || continue
+     destino="$worktree/$enlace"
+     if [ -e "$destino" ] || [ -L "$destino" ]; then continue; fi
+     if git -C "$worktree" check-ignore -q "$enlace"; then
+       mkdir -p "${destino%/*}" && cp -P "$enlace" "$destino"
+     else
+       echo "Sin copiar, git no lo ignora en el worktree: $enlace"
+     fi
+   done
+   ```
+
+   Solo copia enlaces y no pisa nada. Si no hay ninguno, no hace nada. Si dice que alguno se queda sin copiar, se avisa
+   al usuario de cuáles y de que falta commitear el `.gitignore` del proyecto.
 
 Si `just setup` falla, se avisa al usuario con el error y se sigue: el worktree y la rama ya valen.
 
