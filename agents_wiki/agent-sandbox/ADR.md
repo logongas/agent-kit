@@ -293,16 +293,16 @@ comparten otros proyectos y otras herramientas.
 - **El daemon** no se reinicia: `sbx daemon restart` para todos los sandboxes en marcha de la máquina, también los de
   otros proyectos. Se da la orden.
 - **El secreto `github`** no se quita: es un ✗ con `sbx secret rm github --force`.
-- **El login de Claude** solo se lanza con terminal y tras preguntar (por defecto sí): es una sesión interactiva de la
-  persona.
+- **La sesión de Docker (`sbx login`) y el login de Claude** solo se lanzan con terminal y tras preguntar (por defecto
+  sí): son sesiones interactivas de la persona.
 - **Los restos** (`agent-sandbox-*` sin ejecución) solo se borran con terminal y tras preguntar (por defecto sí), y solo
   los que siguen siendo restos después de la pregunta. Sin terminal se listan.
 - **La plantilla** se construye sin preguntar si falta (sin ella `run` no funciona); si ya está, se pregunta si se
   reconstruye, y por defecto no (tarda unos 5 minutos y baja unos 5 GB).
 **Alternativas descartadas:** arreglarlo todo sin preguntar (reiniciar el daemon o borrar sandboxes por error afectaría a
-trabajo ajeno a agent-sandbox); solo diagnosticar (el login y la plantilla son lo que hay que hacer una vez por máquina
+trabajo ajeno a agent-sandbox); solo diagnosticar (los logins y la plantilla son lo que hay que hacer una vez por máquina
 y `setup` es donde se espera hacerlo).
-**Consecuencias:** sin terminal `setup` solo diagnostica y, si falta el login de Claude, deja un ✗ (no se puede
+**Consecuencias:** sin terminal `setup` solo diagnostica y, si falta alguno de los dos logins, deja un ✗ (no se puede
 ofrecer). Los restos y las huérfanas pendientes son un aviso (`!`) y no cuentan para el código de salida, porque no
 impiden usar `run`; sí cuentan los requisitos, el daemon, el secreto `github`, el login y la plantilla
 ([setup](implementacion/setup.md)).

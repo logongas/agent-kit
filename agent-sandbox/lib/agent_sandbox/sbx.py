@@ -346,6 +346,9 @@ def rm(name):
 # está medido por cuál de las dos salidas sale: se miran las dos.
 RESTART_MARKS = ("needs to restart", "sbx daemon restart")
 
+# Sin la sesión de Docker (sbx 0.57): «error: not signed in to Docker» y «try: sbx login».
+LOGIN_MARKS = ("not signed in", "sbx login")
+
 # Servicios de `sbx secret set` si no se puede leer la lista de su ayuda (sbx 0.55).
 KNOWN_SERVICES = (
     "anthropic", "copilot", "cursor", "devin", "droid", "github", "google", "groq", "mistral", "nebius", "openai",
@@ -358,6 +361,7 @@ def daemon_state():
 
     - `("ok", "")`: responde;
     - `("restart", texto)`: sbx pide reiniciar el daemon (se ha actualizado sbx): hay que lanzar `sbx daemon restart`;
+    - `("login", texto)`: falta la sesión de Docker: hay que lanzar `sbx login`;
     - `("error", texto)`: falla por otra razón (sbx no instalado, daemon parado...). `texto` es lo que dijo sbx.
     """
     args = ["ls", "--json"]
@@ -370,6 +374,8 @@ def daemon_state():
     salida = (proc.stderr + "\n" + proc.stdout).strip()
     if any(marca in salida.lower() for marca in RESTART_MARKS):
         return "restart", salida
+    if any(marca in salida.lower() for marca in LOGIN_MARKS):
+        return "login", salida
     return "error", str(_fallo(args, proc.returncode, proc.stderr))
 
 

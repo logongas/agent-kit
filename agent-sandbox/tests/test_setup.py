@@ -182,7 +182,7 @@ class PasosTest(SetupBase):
         self.assertIn("✓ git version", salida)
         self.assertIn("docker.io/library/agent-sandbox:latest lista en sbx", salida)
         self.assertIn("pesa 1,0 MB en sbx", salida)
-        self.assertTrue(salida.rstrip().endswith("Todo listo: ya puedes lanzar «agent-sandbox.sh run»."))
+        self.assertTrue(salida.rstrip().endswith("Todo listo: ya puedes aplicar planes en el sandbox con «/do-plan-aplicar»."))
 
     def test_sin_terminal_no_pregunta_nada(self):
         ask = Preguntas()
@@ -291,6 +291,60 @@ class DaemonTest(SetupBase):
         estado, detalle = sbx.daemon_state()
         self.assertEqual(estado, "restart")
         self.assertIn("needs to restart", detalle)
+        self.sbx.respond("ls", code=1, stderr=self.SIN_SESION)
+        self.assertEqual(sbx.daemon_state()[0], "login")
+
+    # La sesión de Docker
+
+    SIN_SESION = "error: not signed in to Docker\n  try: sbx login\n"
+
+    def sin_sesion(self, *respuestas, code=0, entra=True):
+        """Lanza setup con terminal y sin sesión de Docker. `entra`: si el login la inicia."""
+        self.sbx.respond("ls", code=1, stderr=self.SIN_SESION)
+        logins = []
+
+        def login():
+            logins.append(1)
+            if entra:
+                self.sbx.respond_seq("ls", [{}])  # lo normal
+            return code
+
+        ask = Preguntas(*respuestas)
+        codigo, salida = self.lanzar(interactive=True, ask=ask, docker_login=login)
+        return codigo, salida, logins, ask
+
+    def test_sin_sesion_y_sin_terminal_dice_como_iniciarla(self):
+        self.sbx.respond("ls", code=1, stderr=self.SIN_SESION)
+        codigo, salida = self.lanzar(docker_login=lambda: self.fail("no debe lanzar el login"))
+        self.assertEqual(codigo, 1)
+        self.assertIn("✗ Falta iniciar la sesión de Docker", salida)
+        self.assertIn("sbx login", salida)
+        self.assertNotIn("no responde", salida)
+        self.assertNotIn("3/7", salida)
+
+    def test_sin_sesion_y_con_terminal_la_inicia_y_sigue(self):
+        codigo, salida, logins, ask = self.sin_sesion()
+        self.assertEqual(ask.hechas[0], ("¿Iniciar la sesión de Docker ahora?", True))
+        self.assertEqual(len(logins), 1)
+        self.assertIn("✓ El daemon de sbx responde.", salida)
+        self.assertEqual(codigo, 0, salida)
+
+    def test_si_no_quiere_iniciar_la_sesion_no_sigue(self):
+        codigo, salida, logins, _ = self.sin_sesion(False)
+        self.assertEqual((codigo, logins), (1, []))
+        self.assertNotIn("3/7", salida)
+
+    def test_si_el_login_de_docker_no_se_acaba_no_sigue(self):
+        codigo, salida, logins, _ = self.sin_sesion(code=1, entra=False)
+        self.assertEqual((codigo, len(logins)), (1, 1))
+        self.assertIn("código 1", salida)
+        self.assertIn("✗ sbx sigue sin la sesión de Docker", salida)
+        self.assertNotIn("3/7", salida)
+
+    def test_el_login_de_docker_es_sbx_login(self):
+        with unittest.mock.patch.object(sbx, "run_interactive", return_value=0) as lanzado:
+            self.assertEqual(setup.login_docker(), 0)
+        lanzado.assert_called_once_with(["login"])
 
 
 class GithubTest(SetupBase):
@@ -850,6 +904,10 @@ class CheckTest(SetupBase):
     def test_el_daemon_pide_reinicio_y_no_lo_reinicia(self):
         self.sbx.respond("ls", code=1, stderr=DaemonTest.REINICIO)
         self.falta("pide reiniciar su daemon", "sbx daemon restart")
+
+    def test_falta_la_sesion_de_docker(self):
+        self.sbx.respond("ls", code=1, stderr=DaemonTest.SIN_SESION)
+        self.falta("Falta iniciar la sesión de Docker", "sbx login", interactive=True)
 
     def test_hay_secreto_github(self):
         self.sbx.set_secrets(["anthropic", "github"])

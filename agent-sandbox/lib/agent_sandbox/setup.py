@@ -5,7 +5,8 @@
 1. **Requisitos**: Linux x86_64, `/dev/kvm` con lectura y escritura, `docker` sin sudo, `sbx` (con su versión) y `git`.
    Si falta uno, no se sigue: el resto necesita todos.
 2. **Daemon de sbx**: responde. Si sbx pide reiniciarlo (tras actualizar sbx), lo dice y da la orden
-   (`sbx daemon restart`), pero no la lanza: para todos los sandboxes de la máquina. Si no responde, no se sigue.
+   (`sbx daemon restart`), pero no la lanza: para todos los sandboxes de la máquina. Si falta la sesión de Docker y
+   hay terminal, pregunta y lanza `sbx login`. Si no responde o sigue sin sesión, no se sigue.
 3. **Secreto `github`**: sbx no puede tenerlo (con él, el agente podría escribir en GitHub y `run` falla).
 4. **Login de Claude**: el secreto `anthropic` de sbx. Si falta y hay terminal, lanza `sbx run claude --name
    agent-sandbox-login --rm` sobre una carpeta temporal vacía, para hacer `/login` y salir, y vuelve a comprobar.
@@ -20,12 +21,12 @@
 Sale con 0 si al final todo está listo y con 1 si falta algo (un ✗). Los avisos (`!`) no cuentan.
 
 Con `--check` (para un programa que quiere saber si la máquina está lista) hace las mismas comprobaciones **sin cambiar
-nada** y sin preguntar, también con terminal (solo crea y borra el sandbox del «hola»): no lanza el login, no borra restos ni cierra huérfanas (solo avisa), no
+nada** y sin preguntar, también con terminal (solo crea y borra el sandbox del «hola»): no lanza los logins, no borra restos ni cierra huérfanas (solo avisa), no
 construye la plantilla (si falta es un ✗) y no llama a `sbx secret set`, ni para su ayuda. Cada ✗ va a stderr, en una
 sola línea con lo que hay que hacer; lo demás, a stdout. Los códigos son los mismos.
 
 Con terminal es que la entrada y la salida estándar lo son. Todo lo que habla con la persona (`out`, `ask`,
-`err`, `interactive`) y el login (`login`) se puede inyectar, para los tests.
+`err`, `interactive`) y los logins (`login`, `docker_login`) se puede inyectar, para los tests.
 """
 
 import json
@@ -212,6 +213,11 @@ def login_claude(cwd):
     return sbx.run_interactive(LOGIN_ARGS, cwd=cwd)
 
 
+def login_docker():
+    """Lanza `sbx login`, que inicia la sesión de Docker en el navegador. Devuelve su código."""
+    return sbx.run_interactive(["login"])
+
+
 def read_probe(returncode, stdout):
     """Lo que dice del login la respuesta al «hola» (el JSON de `claude -p`): `(estado, detalle)`."""
     if returncode == 124:  # el de `timeout`
@@ -264,13 +270,14 @@ class Setup:
     Con `check` no cambia nada ni pregunta (`interactive` no vale) y los ✗ van a `err`, cada uno en una línea.
     """
 
-    def __init__(self, out, ask, interactive, login, *, check=False, err=_say_error):
+    def __init__(self, out, ask, interactive, login, *, docker_login=login_docker, check=False, err=_say_error):
         self.out = out
         self.err = err
         self.check = check
         self.ask = ask
         self.interactive = interactive and not check
         self.login = login
+        self.docker_login = docker_login
         self.missing = 0
         self._secrets_error = None  # por qué no se pudieron leer los secretos
 
@@ -325,6 +332,13 @@ class Setup:
         """Devuelve si sbx responde."""
         self.step(2, "Daemon de sbx")
         estado, detalle = sbx.daemon_state()
+        if estado == "login":
+            if not self._docker_session():
+                return False
+            estado, detalle = sbx.daemon_state()
+        if estado == "login":
+            self.fail("sbx sigue sin la sesión de Docker. Vuelve a lanzar «agent-sandbox.sh setup» y entra con tu cuenta.")
+            return False
         if estado == "ok":
             self.ok("El daemon de sbx responde.")
             return True
@@ -342,6 +356,26 @@ class Setup:
             "Mira «sbx daemon status» y «sbx daemon logs»; para arrancarlo: sbx daemon start." % detalle
         )
         return False
+
+    def _docker_session(self):
+        """Falta la sesión de Docker: con terminal, ofrece hacer `sbx login`. Devuelve si se ha lanzado."""
+        falta = "Falta iniciar la sesión de Docker en sbx."
+        if not self.interactive:
+            self.fail(falta + "\nLanza «agent-sandbox.sh setup» en una terminal para hacerlo, o «sbx login».")
+            return False
+        self.info(falta)
+        self.out("    sbx te dará una dirección y un código: ábrela en el navegador y entra con tu cuenta de Docker.")
+        if not self.ask("¿Iniciar la sesión de Docker ahora?", True):
+            self.fail("Sin la sesión de Docker no se puede usar sbx. Vuelve a lanzar «agent-sandbox.sh setup».")
+            return False
+        try:
+            codigo = self.docker_login()
+        except sbx.SbxError as e:
+            self.fail("No se ha podido lanzar «sbx login»: %s" % e)
+            return False
+        if codigo != 0:
+            self.warn("sbx ha acabado con el código %d." % codigo)
+        return True
 
     # --- 3, 4 y 5. secretos ---
 
@@ -585,7 +619,7 @@ class Setup:
             return EXIT_MISSING
         if not self.daemon():
             self.out("")
-            self.out("sbx no responde: no sigo con lo demás.")
+            self.out("Sin sbx no sigo con lo demás.")
             return EXIT_MISSING
         nombres = self.secrets()
         self.github_secret(nombres)
@@ -598,18 +632,19 @@ class Setup:
             self.out("%s: arréglalo y vuelve a lanzar «agent-sandbox.sh setup»."
                      % ("Falta 1 cosa" if self.missing == 1 else "Faltan %d cosas" % self.missing))
             return EXIT_MISSING
-        self.out("Todo listo: ya puedes lanzar «agent-sandbox.sh run».")
+        self.out("Todo listo: ya puedes aplicar planes en el sandbox con «/do-plan-aplicar».")
         return EXIT_OK
 
 
-def run_setup(args=None, *, out=_say, ask=None, interactive=None, login=None, err=_say_error):
+def run_setup(args=None, *, out=_say, ask=None, interactive=None, login=None, docker_login=None, err=_say_error):
     """Lo que hace `agent-sandbox.sh setup` (con `args.check`, `setup --check`). Devuelve el código de salida.
 
     `out(texto)` escribe una línea y `err(texto)` otra por stderr (los ✗ de `--check`);
     `ask(pregunta, default)` devuelve `True` o `False`; `interactive` dice si hay
     terminal (por defecto, si la entrada y la salida estándar lo son); `login(carpeta)` lanza el login de Claude
-    sobre esa carpeta y devuelve el código de `sbx run`.
+    sobre esa carpeta y devuelve el código de `sbx run`; `docker_login()` lanza `sbx login` y devuelve su código.
     """
     interactive = is_terminal() if interactive is None else interactive
     check = bool(getattr(args, "check", False))
-    return Setup(out, ask or ask_yes_no, interactive, login or login_claude, check=check, err=err).run()
+    return Setup(out, ask or ask_yes_no, interactive, login or login_claude,
+                 docker_login=docker_login or login_docker, check=check, err=err).run()

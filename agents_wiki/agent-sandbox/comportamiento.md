@@ -161,6 +161,9 @@ Las formas de sbx 0.55 de las que depende [`setup`](implementacion/setup.md), ob
   «daemon restart declined by user; run sbx daemon restart») no se ha podido provocar (haría falta actualizar sbx): `setup`
   se fía de dos marcas sacadas de los textos del binario de sbx 0.55 (`needs to restart` y `sbx daemon restart`), sin
   saber por cuál de las dos salidas sale.
+- **Sin la sesión de Docker** (sbx 0.57), `sbx ls --json` sale con 1 y «error: not signed in to Docker / try: sbx login» en
+  stderr, también con `--no-input`; `sbx secret ls -g --json` contesta igual. `sbx login` da una dirección y un código para
+  el navegador y espera; con Ctrl+C sale con 1.
 - **El proxy cambia las credenciales de la VM por las de sbx**: con un token falso o un `expiresAt` pasado en el
   `~/.claude/.credentials.json` de la VM, Claude contesta igual. Lo que hay en la VM no dice si el login ha caducado:
   solo lo dice una petición a Claude. Sin ese fichero no la hace («Not logged in · Please run /login»).

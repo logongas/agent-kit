@@ -1,5 +1,5 @@
 ---
-description: La orden setup (setup.py) - los siete pasos con sus marcas ✓ ✗ ! ·, cuáles impiden seguir y cuáles cuentan para el código de salida (requisitos, daemon con su reinicio sin lanzar, secreto github, login de Claude en un sandbox de usar y tirar con sbx run sin --no-input, proveedores de OpenCode, restos de sandboxes, plantilla), qué cambia con y sin terminal, cómo comprueba setup --check sin cambiar nada, qué se puede inyectar para probarla y lo que no se ha comprobado en real.
+description: La orden setup (setup.py) - los siete pasos con sus marcas ✓ ✗ ! ·, cuáles impiden seguir y cuáles cuentan para el código de salida (requisitos, daemon con su reinicio sin lanzar, sesión de Docker con sbx login, secreto github, login de Claude en un sandbox de usar y tirar con sbx run sin --no-input, proveedores de OpenCode, restos de sandboxes, plantilla), qué cambia con y sin terminal, cómo comprueba setup --check sin cambiar nada, qué se puede inyectar para probarla y lo que no se ha comprobado en real.
 ---
 
 # La orden `setup`
@@ -22,7 +22,7 @@ Cada paso se anuncia con `N/7 Título` y escribe sus líneas con una marca:
 | `!` | Aviso: algo que mirar, pero `run` funciona | No |
 | `·` | Información | No |
 
-Sale con **0** si no hay ningún `✗` («Todo listo: ya puedes lanzar «agent-sandbox.sh run».») y con **1** si hay alguno
+Sale con **0** si no hay ningún `✗` («Todo listo: ya puedes aplicar planes en el sandbox con «/do-plan-aplicar».») y con **1** si hay alguno
 («Falta 1 cosa» o «Faltan N cosas: arréglalo y vuelve a lanzar «agent-sandbox.sh setup».»). Se puede repetir las veces
 que haga falta. Cada `✗` dice qué hacer, con la orden. Los códigos del resto de órdenes, en
 [contrato](../contrato.md#códigos-de-salida).
@@ -33,14 +33,18 @@ que haga falta. Cada `✗` dice qué hacer, con la orden. Los códigos del resto
    60 s), `sbx` con su versión (`sbx version`) y `git`. Los comprueba **todos** aunque falle uno, para decirlo todo de
    una vez; si falta alguno, **no sigue** (los demás pasos los necesitan) y sale con 1.
 2. **Daemon de sbx** (`sbx.daemon_state()`, que hace un `sbx ls --json`, porque `sbx version` no consulta el daemon:
-   [comportamiento](../comportamiento.md#lo-que-usa-setup-de-sbx)). Tres resultados:
+   [comportamiento](../comportamiento.md#lo-que-usa-setup-de-sbx)). Cuatro resultados:
    - responde: ✓;
    - **pide reiniciarse** (se ha actualizado sbx): ✗ con la orden `sbx daemon restart` y el motivo de no lanzarla (para
      todos los sandboxes de la máquina). Se reconoce con las marcas `needs to restart` y `sbx daemon restart` de la
      salida;
+   - **falta la sesión de Docker** (`not signed in` o `sbx login` en la salida, `sbx.LOGIN_MARKS`): con terminal pregunta
+     «¿Iniciar la sesión de Docker ahora?» (por defecto sí), lanza `sbx login` con `sbx.run_interactive()` y vuelve a
+     mirar el estado, que es lo que cuenta, no el código de `sbx login`. Sin terminal, si no se quiere o si sigue sin
+     sesión, ✗;
    - no responde por otra razón: ✗ con «sbx daemon status», «sbx daemon logs» y `sbx daemon start`.
 
-   En los dos ✗ **no sigue**: los demás pasos hablan con sbx.
+   Con cualquier ✗ **no sigue**: los demás pasos hablan con sbx.
 
    Los secretos se leen **una vez** (`sbx secret ls -g --json`) y se comparten en los pasos 3, 4 y 5. Si no se pueden
    leer, el 3 es ✗ y el 4 y el 5 solo lo dicen.
@@ -63,7 +67,7 @@ que haga falta. Cada `✗` dice qué hacer, con la orden. Los códigos del resto
      `sbx secret set anthropic`.
    - **Con terminal**: lo explica y pregunta «¿Abrir Claude ahora para hacer el login?» (por defecto sí). Si no, ✗. Si sí,
      lanza `sbx run claude --name agent-sandbox-login --rm` sobre una **carpeta temporal vacía**
-     (`agent-sandbox-login-*`; no el proyecto de nadie), para que la persona haga `/login` y salga. Es la única orden
+     (`agent-sandbox-login-*`; no el proyecto de nadie), para que la persona haga `/login` y salga. Es, con `sbx login`, la única orden
      que se lanza **sin `--no-input`** y con la terminal de quien la lanza (entrada, salida y error): `sbx.run_interactive()`.
      Mientras espera, este proceso **ignora SIGINT** (el Ctrl+C va a sbx y a lo que corra dentro) y no abre sesión nueva,
      porque perdería la terminal.
@@ -113,7 +117,7 @@ Lo que cambia en los pasos:
 
 | Paso | Con `--check` |
 |---|---|
-| Daemon | No lo reinicia |
+| Daemon | No lo reinicia ni lanza `sbx login`: si falta la sesión de Docker, `✗` |
 | Login de Claude | No lo lanza: si falta o ha caducado, `✗`. El «hola» sí se hace: su sandbox es lo único que `--check` crea, y lo borra |
 | OpenCode | Enseña los proveedores con secreto, pero no la lista de servicios que admite sbx: saldría de `sbx secret set --help` |
 | Restos | Solo `!`: no los borra. Las huérfanas tampoco se cierran ni se borra su VM. Lee el registro sin cerrojo y sin purgar (`registry.load_entries(purge=False)`, no `live_entries()`). Si falla `sbx ls`, `✗` |
@@ -121,10 +125,10 @@ Lo que cambia en los pasos:
 
 ## Cómo se prueba
 
-`run_setup(args=None, *, out, ask, interactive, login, err)` recibe lo que habla con la persona: `out(texto)` escribe una
+`run_setup(args=None, *, out, ask, interactive, login, docker_login, err)` recibe lo que habla con la persona: `out(texto)` escribe una
 línea, `err(texto)` otra por stderr (los `✗` de `--check`, que se activa con `args.check`), `ask(pregunta, default)`
-devuelve `True` o `False`, `interactive` dice si hay terminal y `login(carpeta)` lanza el login y devuelve el código de
-`sbx run`. Los tests de `/agent-sandbox/tests/test_setup.py` los sustituyen, y también el
+devuelve `True` o `False`, `interactive` dice si hay terminal y `login(carpeta)` lanza el login de Claude y devuelve el código de
+`sbx run`, y `docker_login()` lanza `sbx login` y devuelve el suyo. Los tests de `/agent-sandbox/tests/test_setup.py` los sustituyen, y también el
 `/dev/kvm` y la plataforma (`setup.KVM`, `platform`), con el sbx y el docker falsos
 ([pruebas](pruebas.md)).
 
