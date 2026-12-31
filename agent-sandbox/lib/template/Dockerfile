@@ -12,6 +12,10 @@ FROM docker/sandbox-templates:claude-code
 
 USER root
 
+# Dice al instalador del kit que esto es una VM de agent-sandbox, se entre como se entre en ella: aquí solo pone
+# programas, nunca los skills ni las aplicaciones.
+RUN echo sandbox > /etc/agent-kit-sitio
+
 # Paquetes de apt: los clientes de bases de datos, python con pip y venv, y OpenJDK 21, para los proyectos que lo
 # necesiten. El java y el javac por defecto son los del 25 de la base, y JAVA_HOME los apunta.
 RUN apt-get update \

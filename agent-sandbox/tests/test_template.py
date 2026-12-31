@@ -67,6 +67,7 @@ class DockerfileTest(unittest.TestCase):
     def test_lleva_cada_herramienta(self):
         for trozo in (
             "https://opencode.ai/v2/install",
+            "echo sandbox > /etc/agent-kit-sitio",  # con esto el instalador del kit sabe dónde está
             "openjdk-21-jdk-headless",
             "update-alternatives --set java ",
             "update-alternatives --set javac ",

@@ -13,13 +13,15 @@
 #
 # Tres formas de lanzarlo (ver leer_argumentos()):
 #   - Sin opciones y con terminal pregunta todo (decidir()), enseña la lista y pide confirmación; con
-#     --human-markdown, --agent-sandbox, --agent-cloud, --all o --groups no pregunta: instala la base y lo
-#     pedido. Sin opciones ni terminal instala lo que dice agents.config.json. La base son los programas
+#     --human-markdown, --agent-sandbox, --agent-cloud, --all o --groups no lo pregunta: instala la base y lo
+#     pedido. Exige git configurado y un agente (requisitos_que_faltan()) y, con terminal, ofrece los pasos que
+#     necesitan a la persona (ofrecer()). Sin opciones ni terminal instala lo que dice agents.config.json. La base son los programas
 #     (programas_necesarios()), los skills y agentes globales, en ~/.claude, y los comandos del kit, en
 #     ~/.local/bin (instalar_globales()). En el proyecto enlaza los grupos en ./.claude, crea
 #     agents.config.json y las carpetas de la wiki y de los planes.
 #   - --only-tools: solo los programas. Es lo que usan el Dockerfile de agent-sandbox y agent-cloud.
 #   - --update: solo lo del kit en la máquina, sin programas ni proyecto. Es lo que lanza el hook post-merge.
+# En una VM de agent-sandbox y en GitHub Actions (sitio()) solo hay --only-tools, se pida o no.
 #
 # Las aplicaciones que ya están instaladas (su lanzador de ~/.local/bin apunta al kit) se ponen al día siempre.
 # human-markdown y agent-cloud se guardan en agents.config.json; agent-sandbox no, porque es de la máquina.
@@ -85,6 +87,9 @@ HOOK_PRE_COMMIT = (
     'script="$(git rev-parse --show-toplevel)/%s"\n'
     '[ ! -x "$script" ] || exec "$script"\n'
 ) % RUTA_PRE_COMMIT
+
+# La deja en la imagen de la VM el Dockerfile de agent-sandbox (ver sitio())
+MARCA_SITIO = Path("/etc/agent-kit-sitio")
 
 RE_JAVA = re.compile(r"[1-9]\d?\Z")  # la versión de Java de agents.config.json
 
@@ -379,6 +384,9 @@ MARCA_JAVA_FIN = "# <<< agent-kit java <<<"
 
 # Lo pedido que no se ha podido instalar en esta ejecución: con algo aquí se sale con error
 FALLOS = []
+
+# Lo que tiene que hacer la persona a mano después, en orden: se enseña al acabar
+PENDIENTE = []
 
 # El PATH con el que se lanzó el instalador, antes de ponerle delante ~/.local/bin
 PATH_ORIGINAL = {"valor": ""}
@@ -722,12 +730,12 @@ def tiene_permiso(ruta, grupo):
     """¿Puede usar la persona ese dispositivo o socket, ahora o al volver a iniciar sesión (ya está en el grupo)?"""
     if os.access(ruta, os.R_OK | os.W_OK):
         return True
-    import getpass
-    import grp
-
     try:
+        import getpass
+        import grp
+
         return getpass.getuser() in grp.getgrnam(grupo).gr_mem
-    except KeyError:
+    except (ImportError, KeyError):
         return False
 
 
@@ -736,6 +744,11 @@ PERMISOS_SANDBOX = (("/dev/kvm", "kvm"), ("/var/run/docker.sock", "docker"))
 
 def permisos_sandbox_puestos():
     return all(tiene_permiso(ruta, grupo) for ruta, grupo in PERMISOS_SANDBOX)
+
+
+def permisos_sandbox_activos():
+    """¿Valen ya en esta sesión? Recién puesta en los grupos, la persona tiene que volver a entrar."""
+    return all(os.access(ruta, os.R_OK | os.W_OK) for ruta, _ in PERMISOS_SANDBOX)
 
 
 def poner_permisos_sandbox():
@@ -789,7 +802,9 @@ def programas_necesarios(grupos=(), java=None, aplicaciones=(), gitlab=False, so
     java es la versión que pide el proyecto; None: vale cualquier JDK que haya."""
     local = "en ~/.local" if not es_windows() else "con winget"
     apt = "con apt, pide sudo"
-    r = [Programa("git", apt, hay("git"), lambda: instalar_con_apt("git"))]
+    r = []
+    if solo_programas:  # en una máquina de verdad se exige antes (ver requisitos_que_faltan())
+        r.append(Programa("git", apt, hay("git"), lambda: instalar_con_apt("git")))
     if not solo_programas and platform.system() == "Linux" and not venv_con_rich(ruta_venv_agent_progress()):
         # Debian y Ubuntu lo traen aparte; hace falta para el entorno de agent-progress
         def hay_venv():
@@ -878,12 +893,105 @@ def asegurar_path():
 
 
 def resumen_final():
-    """El código de salida: 1, diciendo qué falta, si algo de lo pedido no se ha podido instalar."""
+    """Lo que queda por hacer a mano y el código de salida: 1, diciendo qué falta, si algo de lo pedido no se
+    ha podido instalar."""
+    if PENDIENTE:
+        info()
+        info("Te queda por hacer:")
+        for i, texto in enumerate(PENDIENTE, 1):
+            info("  %d. %s" % (i, texto))
     if not FALLOS:
         return 0
     info()
     aviso("No se ha podido instalar: %s. Mira los avisos de arriba y vuelve a lanzar esto." % ", ".join(FALLOS))
     return 1
+
+
+def ofrecer(pregunta, cmd, pendiente):
+    """Pregunta si se lanza ya un paso que necesita a la persona y lo lanza. Si no hay terminal, no quiere o
+    falla, lo apunta en PENDIENTE."""
+    if interactivo():
+        try:
+            if preguntar_si(pregunta, True) and subprocess.call(cmd) == 0:
+                return
+        except (Cancelado, KeyboardInterrupt, OSError):
+            info()  # solo se salta este paso: lo ya instalado y lo que falta siguen su curso
+    PENDIENTE.append(pendiente)
+
+
+def ofrecer_sesion_git(gitlab):
+    """La sesión de gh o glab. Va antes de preparar el proyecto, porque la etiqueta de agent-cloud la usa."""
+    # «gh auth token» no usa la red; glab no tiene nada igual
+    cli, sesion = ("glab", ["auth", "status"]) if gitlab else ("gh", ["auth", "token"])
+    ruta = shutil.which(cli)
+    if ruta and ejecutar([ruta] + sesion)[0] != 0:
+        nombre = "GitLab" if gitlab else "GitHub"
+        ofrecer(
+            "¿Iniciar ahora la sesión de %s, para los issues?" % nombre,
+            [ruta, "auth", "login"],
+            "Inicia la sesión de %s, para los issues: %s auth login" % (nombre, cli),
+        )
+
+
+def ofrecer_sesion_claude():
+    ruta = shutil.which("claude")
+    if not ruta:
+        return
+    try:
+        _, salida = ejecutar([ruta, "auth", "status"], stdin=subprocess.DEVNULL, timeout=30)
+    except subprocess.SubprocessError:
+        return
+    # Se mira lo que escribe y no el código: un Claude Code antiguo, sin esa orden, también sale con error
+    if re.search(r'"loggedIn"\s*:\s*false', salida):
+        ofrecer(
+            "¿Iniciar ahora la sesión de Claude?",
+            [ruta, "auth", "login"],
+            "Inicia la sesión de Claude: claude auth login",
+        )
+
+
+def apuntar_pendiente(sandbox):
+    """Apunta en PENDIENTE, lo primero, lo que hay que hacer para que valga lo recién instalado."""
+    if sandbox and not permisos_sandbox_activos():
+        PENDIENTE.insert(
+            0, "Cierra la sesión del ordenador y vuelve a entrar: hasta entonces no valen los permisos de KVM y docker"
+        )
+    elif str(bin_local()) not in PATH_ORIGINAL["valor"].split(os.pathsep):
+        PENDIENTE.insert(0, "Abre una terminal nueva, para que encuentre los comandos")
+
+
+# ---------- dónde se está ejecutando y qué se exige ----------
+
+
+def sitio():
+    """"sandbox" (una VM de agent-sandbox), "cloud" (GitHub Actions) o None (una máquina de verdad)."""
+    try:
+        marca = MARCA_SITIO.read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        marca = ""
+    for s in (marca, os.environ.get("AGENT_KIT_SITIO")):
+        if s in ("sandbox", "cloud"):
+            return s
+    return "cloud" if os.environ.get("GITHUB_ACTIONS") == "true" else None
+
+
+def requisitos_que_faltan():
+    """Lo que el instalador no pone y tiene que estar ya: git con la identidad de la persona y un agente."""
+    faltan = []
+    if not shutil.which("git"):
+        faltan.append("git: instálalo (en Ubuntu, sudo apt install git)")
+    for clave, variable, ejemplo in (
+        ("user.name", "GIT_AUTHOR_NAME", "Tu nombre"),
+        ("user.email", "GIT_AUTHOR_EMAIL", "tu@correo"),
+    ):
+        if not os.environ.get(variable) and not git(Path.cwd(), "config", clave)[1].strip():
+            faltan.append('%s de git: git config --global %s "%s"' % (clave, clave, ejemplo))
+    if not shutil.which("claude") and not shutil.which("opencode"):
+        faltan.append(
+            "Claude Code (https://claude.com/claude-code) u OpenCode (https://opencode.ai): instala al menos uno "
+            "y abre una terminal nueva"
+        )
+    return faltan
 
 
 # ---------- servidor MCP antiguo ----------
@@ -1092,8 +1200,7 @@ def instalar_agent_sandbox():
     enlazar_lanzador(LANZADOR_AGENT_SANDBOX, lanzador, "")
 
     # Lo que tiene que tener el ordenador (solo avisa)
-    kvm = "/dev/kvm"
-    if not (os.access(kvm, os.R_OK) and os.access(kvm, os.W_OK)):
+    if not tiene_permiso("/dev/kvm", "kvm"):
         aviso("  /dev/kvm no accesible: sudo usermod -aG kvm $USER y vuelve a iniciar sesión")
     if not shutil.which("docker"):
         aviso("  falta Docker Engine (y sbx): curl -fsSL https://get.docker.com | sudo SBX=1 sh")
@@ -1104,25 +1211,30 @@ def instalar_agent_sandbox():
 
 
 def preparar_agent_sandbox():
-    """Tras instalar agent-sandbox porque se ha pedido, lanza su setup, que comprueba la máquina, pide el login
-    de Claude y prepara la plantilla de la VM. Si ya está todo no hace nada, y si no se puede lanzar ahora
-    dice cómo."""
+    """Tras instalar agent-sandbox porque se ha pedido, ofrece lanzar su setup, que comprueba la máquina, pide el
+    login de Docker y el de Claude y prepara la plantilla de la VM. Si ya está todo no hace nada, y si no se
+    puede lanzar ahora lo apunta en PENDIENTE."""
     orden = "%s setup" % LANZADOR_AGENT_SANDBOX
     if FALLOS:
         info("Cuando esté instalado lo que falta, lanza «%s»" % orden)
         return
-    if not all(os.access(ruta, os.R_OK | os.W_OK) for ruta, _ in PERMISOS_SANDBOX):
-        aviso("Los permisos de KVM y docker valen al volver a iniciar sesión: hazlo y lanza «%s»" % orden)
-        return
-    if not interactivo():
-        info("Lanza «%s» en una terminal para preparar la máquina virtual" % orden)
-        return
     lanzador = str(KIT / "agent-sandbox" / LANZADOR_AGENT_SANDBOX)
+    pendiente = (
+        "Lanza en una terminal «%s»: te pide entrar en tu cuenta de Docker y en la de Claude y construye "
+        "la máquina virtual (unos 5 minutos)" % orden
+    )
+    if not permisos_sandbox_activos():
+        PENDIENTE.append(pendiente)
+        return
     info("Comprobando agent-sandbox…")
     if ejecutar([lanzador, "setup", "--check"])[0] == 0:
         info("  ✓ agent-sandbox está preparado")
-    elif subprocess.call([lanzador, "setup"]) != 0:
-        fallo("%s setup" % LANZADOR_AGENT_SANDBOX, "Falló «%s»: vuelve a lanzarlo cuando arregles lo que dice" % orden)
+        return
+    ofrecer(
+        "¿Preparar ahora agent-sandbox (entrar en Docker y en Claude y construir la máquina virtual, unos 5 minutos)?",
+        [lanzador, "setup"],
+        pendiente,
+    )
 
 
 # ---------- agent-cloud ----------
@@ -2087,7 +2199,10 @@ def crear_parser():
         prog="agent-kit-install.sh",
         usage="agent-kit-install.sh [opciones]",
         description="Sin opciones pregunta qué instalar, enseña la lista y pide confirmación.\n"
-        "Con opciones no pregunta: instala la base (programas, skills y comandos del kit) y lo que se pide.",
+        "Con opciones no lo pregunta: instala la base (programas, skills y comandos del kit) y lo que se pide.\n"
+        "Con terminal ofrece al acabar los pasos que falten: iniciar las sesiones y preparar agent-sandbox.\n"
+        "Hace falta tener git, con tu nombre y tu correo, y Claude Code u OpenCode.\n"
+        "En una máquina virtual de agent-sandbox y en GitHub Actions siempre actúa como con --only-tools.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         allow_abbrev=False,
         add_help=False,
@@ -2160,7 +2275,20 @@ def main(argv=None):
                 flujo.reconfigure(errors="replace")
     args = leer_argumentos(argv)
     del FALLOS[:]
+    del PENDIENTE[:]
     preparar_path()
+    donde = sitio()
+    if donde:
+        nombre = "una máquina virtual de agent-sandbox" if donde == "sandbox" else "GitHub Actions"
+        if args.human_markdown or args.agent_sandbox or args.agent_cloud:
+            aviso("Esto es %s: aquí solo se instalan programas, no las aplicaciones del kit" % nombre)
+            return 1
+        if args.update:
+            info("Esto es %s: no hay nada que poner al día" % nombre)
+            return 0
+        if not args.only_tools:
+            info("Esto es %s: se instalan solo los programas (--only-tools)" % nombre)
+            args.only_tools = True
     try:
         if es_windows() and not comprobar_windows():
             return 1
@@ -2376,6 +2504,12 @@ def ensenar_resto(d):
 
 
 def instalar_todo(args):
+    requisitos = requisitos_que_faltan()
+    if requisitos:
+        aviso("Antes de instalar agent-kit hace falta:")
+        for r in requisitos:
+            aviso("  - %s" % r)
+        return 1
     preguntar_todo = interactivo() and not args.pide
     d = decidir(args, preguntar_todo)
     if d is None:
@@ -2387,13 +2521,17 @@ def instalar_todo(args):
 
     # Los programas van antes, porque lo demás los usa
     instalar_programas(faltan)
+    ofrecer_sesion_git(d.gitlab)
     instalar_globales()
     # agent-cloud, si el proyecto lo lleva, lo instala instalar_proyecto()
     en_proyecto = d.a_guardar if d.proyecto else ()
     instalar_aplicaciones([a for a in d.a_instalar if a != "agent-cloud" or a not in en_proyecto])
     if d.proyecto:
         instalar_proyecto(d)
-    if args.agent_sandbox and "agent-sandbox" in d.a_instalar:
+    sandbox = args.agent_sandbox and "agent-sandbox" in d.a_instalar
+    apuntar_pendiente(sandbox)
+    ofrecer_sesion_claude()
+    if sandbox:
         preparar_agent_sandbox()
     return resumen_final()
 

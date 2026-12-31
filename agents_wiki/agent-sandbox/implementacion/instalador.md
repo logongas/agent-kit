@@ -1,5 +1,5 @@
 ---
-description: Cómo instala agent-kit-install.py agent-sandbox (--agent-sandbox) - el enlace del lanzador agent-sandbox.sh en ~/.local/bin, APLICACIONES y resolver_aplicaciones (se instala si se pide, si viene en el config o si ya está instalado, y nunca se guarda en agents.config.json), agent_sandbox_admitida (solo Linux x86_64, con su aviso para Windows y para otras máquinas), los programas que instala (docker, sbx y los grupos kvm y docker), los avisos de lo que falte, cuándo lanza setup, las actualizaciones automáticas y cómo se prueba (Base.en_maquina).
+description: Cómo instala agent-kit-install.py agent-sandbox (--agent-sandbox) - el enlace del lanzador agent-sandbox.sh en ~/.local/bin, APLICACIONES y resolver_aplicaciones (se instala si se pide, si viene en el config o si ya está instalado, y nunca se guarda en agents.config.json), agent_sandbox_admitida (solo Linux x86_64, con su aviso para Windows y para otras máquinas), los programas que instala (docker, sbx y los grupos kvm y docker), los avisos de lo que falte, cuándo ofrece lanzar setup, cómo sabe que está dentro de una VM (sitio, /etc/agent-kit-sitio) y no lo instala allí, las actualizaciones automáticas y cómo se prueba (Base.en_maquina).
 ---
 
 # El instalador y agent-sandbox
@@ -18,13 +18,27 @@ Nada que bajar ni compilar, y ningún hook. `instalar_agent_sandbox()`:
    `aviso_agent_sandbox_no_admitida()`.
 2. Enlaza el lanzador `agent-sandbox/agent-sandbox.sh` del kit en `~/.local/bin/agent-sandbox.sh`
    (`enlazar_lanzador`, `LANZADOR_AGENT_SANDBOX`; el comando lleva el `.sh`, como todos los comandos bash del kit).
-3. Avisa, sin parar, de lo que falte en la máquina: `/dev/kvm` sin lectura y escritura, Docker o sbx que no están en el PATH
+3. Avisa, sin parar, de lo que falte en la máquina: `/dev/kvm` sin permiso (`tiene_permiso()`: no avisa si la persona ya
+   está en el grupo `kvm` y solo le falta volver a entrar), Docker o sbx que no están en el PATH
    y `python3`/`python` de la 3.10 o posterior (`python_310_disponible()`, lo que busca el lanzador).
 
 Si se ha pedido (con la opción, con `--all`, al preguntarlo o en el config), antes `programas_necesarios()` añade sus programas:
 docker y `sbx`, con el instalador de Docker, y los grupos `kvm` y `docker` de la persona. Y si se ha pedido en esa ejecución,
-al acabar `preparar_agent_sandbox()` lanza `agent-sandbox.sh setup` ([setup](setup.md)), salvo que `setup --check` diga que ya
-está. No lo lanza sin terminal, si ha fallado algo o si los grupos no valen hasta volver a iniciar sesión: entonces lo dice.
+al acabar `preparar_agent_sandbox()` ofrece lanzar `agent-sandbox.sh setup` ([setup](setup.md)), salvo que `setup --check`
+diga que ya está. Lo pregunta con `ofrecer()`, como las sesiones de `gh`, `glab` y Claude, también si el instalador lleva
+opciones. Sin terminal, si la persona dice que no, si `setup` falla o si los grupos no valen hasta volver a iniciar sesión
+(`permisos_sandbox_activos()`), queda apuntado en `PENDIENTE`, la lista «Te queda por hacer» que `resumen_final()` enseña al
+acabar, y no cambia el código de salida. `apuntar_pendiente()` pone lo primero en ella volver a entrar en la sesión del
+ordenador o abrir una terminal nueva. Si ha fallado algún programa, no lo ofrece.
+
+## Dentro de la VM
+
+El instalador nunca instala agent-sandbox ni las demás aplicaciones dentro de una VM de agent-sandbox o de GitHub Actions:
+`sitio()` dice dónde está y allí todo es `--only-tools`; pedir una aplicación sale con 1 sin tocar nada. En la VM lo sabe por el
+fichero `/etc/agent-kit-sitio` (`MARCA_SITIO`), que deja el Dockerfile de [la plantilla](plantilla.md), y por
+`AGENT_KIT_SITIO`. Hace falta el fichero porque la variable solo la ve el agente: la orden de [`exec`](exec.md) no la lleva. No
+se intenta adivinar si la máquina es virtual o un contenedor, porque hay quien trabaja siempre dentro de uno y ahí hay que
+instalarlo todo.
 
 ## Cuándo se instala y cuándo se guarda
 

@@ -19,6 +19,8 @@ description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 25 y
 - Google Chrome (`CHROME_BIN`; el chromium de apt es un envoltorio de snap que no funciona en el sandbox) y el
   chromium de Playwright en `/opt/ms-playwright`, carpeta del usuario `agent` para que cada proyecto pueda bajar
   allí el chromium de su versión de `@playwright/test`;
+- el fichero `/etc/agent-kit-sitio`, con `sandbox`, por el que el instalador del kit sabe que está en la VM
+  ([el instalador](instalador.md#dentro-de-la-vm));
 - `psql` y `mysql`, `python3-pip`, `python3-venv` y uv;
 - Claude Code actualizado (`claude update`), sin las versiones viejas.
 

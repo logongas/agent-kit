@@ -20,13 +20,42 @@ cd agent-kit
 
 Sin opciones, el instalador pregunta qué quieres, enseña la lista de todo lo que va a instalar y pide confirmación. Hasta ahí no ha tocado nada.
 
+### En una máquina nueva, de principio a fin
+
+Antes de instalar el kit hacen falta git, con tu nombre y tu correo, y Claude Code u OpenCode. Si falta algo, el instalador lo dice todo de una vez y sale con error sin tocar nada. En un Ubuntu recién instalado:
+
+```bash
+sudo apt install git
+git config --global user.name "Tu nombre"
+git config --global user.email "tu@correo"
+curl -fsSL https://claude.ai/install.sh | bash  # Claude Code; después, abre una terminal nueva
+```
+
+Y el kit, con todo:
+
+```bash
+git clone https://github.com/logongas/agent-kit.git
+cd <tu proyecto>
+<kit>/agent-kit-install.sh --all --groups java,angular   # tus grupos; sin --groups no instala ninguno
+```
+
+En una terminal te ofrece, uno a uno, los pasos que falten y que necesitan que entres en tus cuentas. Lo que ya está hecho no se menciona:
+
+- la sesión de GitHub (`gh auth login`) o de GitLab (`glab auth login`);
+- la sesión de Claude, si tienes Claude Code (`claude auth login`);
+- con `--agent-sandbox` o `--all`, preparar la máquina virtual (`agent-sandbox.sh setup`), que pide entrar en Docker y en Claude.
+
+Lo que saltes o falle queda en la lista «Te queda por hacer» del final. En una máquina nueva, `agent-sandbox.sh setup` siempre queda ahí: antes tienes que cerrar la sesión del ordenador y volver a entrar, para que valgan los permisos de KVM y docker.
+
+agent-cloud necesita además su propia preparación en cada proyecto: mira [`AGENT-CLOUD.md`](AGENT-CLOUD.md).
+
 ### Los programas
 
 Instala los programas que falten. El que ya está y vale no se toca.
 
 | Programa | Cuándo | Cómo se instala |
 |---|---|---|
-| `git` y, si falta el entorno de agent-progress, `python3-venv` | Siempre | Con `apt`, pide sudo |
+| `python3-venv` | Si falta el entorno de agent-progress | Con `apt`, pide sudo |
 | `gh` (en un proyecto de GitLab, `glab`) | Siempre | En `~/.local` |
 | Node LTS (vale el que haya desde la 22) y `just` 1.59.0 (vale el que haya) | Siempre | En `~/.local` |
 | `pnpm` y `playwright-cli` | Siempre | Con `npm install -g` |
@@ -53,7 +82,7 @@ Instala los programas que falten. El que ya está y vale no se toca.
 Solo se instalan si las pides, con su opción o al preguntarte. Una vez instaladas se actualizan solas.
 
 - [human-markdown](HUMAN-MARKDOWN.md) (`--human-markdown`): el comando `human-markdown.sh`, para revisar las especificaciones en el navegador.
-- [agent-sandbox](AGENT-SANDBOX.md) (`--agent-sandbox`): el comando `agent-sandbox.sh`, que ejecuta un agente en una máquina virtual. Solo Linux x86_64: en otra máquina avisa, no lo instala y sale con error (con `--all`, solo avisa). Al acabar lanza `agent-sandbox.sh setup`, si hace falta. Si acaba de ponerte en los grupos `kvm` o `docker`, antes tienes que volver a iniciar sesión, y te lo dice. Es de la máquina: no se guarda en el `agents.config.json`.
+- [agent-sandbox](AGENT-SANDBOX.md) (`--agent-sandbox`): el comando `agent-sandbox.sh`, que ejecuta un agente en una máquina virtual. Solo Linux x86_64: en otra máquina avisa, no lo instala y sale con error (con `--all`, solo avisa). Al acabar ofrece lanzar `agent-sandbox.sh setup`, si hace falta. Si acaba de ponerte en los grupos `kvm` o `docker`, antes tienes que volver a iniciar sesión, y te lo dice. Es de la máquina: no se guarda en el `agents.config.json`.
 - [agent-cloud](AGENT-CLOUD.md) (`--agent-cloud`): el comando `agent-cloud.sh`, que pone a un agente a trabajar en GitHub Actions. Solo proyectos de GitHub: en uno de GitLab avisa, no lo instala y sale con error (con `--all`, solo avisa). En el proyecto copia los ficheros que falten, sin pisar ninguno, y crea la etiqueta `agent-cloud`. Los secretos y GitHub Pages los pones tú.
 
 En los proyectos no hace falta volver a lanzar nada cuando editas un skill. Solo tienes que volver a lanzar el instalador en un proyecto cuando se añade o se borra un skill o agente de alguno de sus grupos.
@@ -103,7 +132,7 @@ agent-kit-install.sh --only-tools                  # solo los programas (para un
 agent-kit-install.sh --update                      # solo pone al día los skills y comandos del kit
 ```
 
-- **Sin opciones** pregunta. **Con `--human-markdown`, `--agent-sandbox`, `--agent-cloud`, `--all` o `--groups`** no pregunta nada: instala la base (los programas, los skills y los comandos del kit) y solo lo que pides.
+- **Sin opciones** pregunta. **Con `--human-markdown`, `--agent-sandbox`, `--agent-cloud`, `--all` o `--groups`** no pregunta qué instalar: instala la base (los programas, los skills y los comandos del kit) y solo lo que pides. En los dos casos, con terminal, ofrece los pasos que falten (las sesiones y el `setup` de agent-sandbox).
 - `--agent-cloud`, `--all` y `--groups` crean el `agents.config.json` si no existe, con los valores por defecto. Con solo `--human-markdown` o `--agent-sandbox`, la carpeta no se toca si no tiene ya un `agents.config.json`.
 - `--only-tools`: solo los programas de la base y los de los grupos (los de `--groups` o, sin ella, los del `agents.config.json`). No deja skills ni comandos, ni toca el proyecto. La usan [agent-cloud y agent-sandbox](#en-una-vm-o-en-github-actions).
 - `--update`: solo lo del kit en tu máquina. No instala programas, no pregunta y no toca ningún proyecto. La lanza el hook después de cada `git pull`; a mano solo hace falta si se rompe o falta algún enlace.
@@ -112,8 +141,8 @@ agent-kit-install.sh --update                      # solo pone al día los skill
 
 Cada vez que se lanza, el instalador:
 
-1. Decide qué hay que instalar: con las preguntas, con las opciones o, sin terminal ni opciones, con el `agents.config.json`. Enseña la lista.
-2. Instala los programas que falten.
+1. Comprueba que tienes git, con tu nombre y tu correo, y Claude Code u OpenCode. Si no, para. Después decide qué hay que instalar: con las preguntas, con las opciones o, sin terminal ni opciones, con el `agents.config.json`. Enseña la lista.
+2. Instala los programas que falten y, con terminal, ofrece iniciar la sesión de GitHub o GitLab.
 3. Sincroniza `~/.claude/skills` con `skills/global/` y `~/.claude/agents` con `agents/global/`, y deja los comandos y las aplicaciones: las pedidas, las del config y las ya instaladas en la máquina.
 4. En el proyecto (nunca en `$HOME`):
    - Crea el `agents.config.json` si no existe ([ver más abajo](#agentsconfigjson)). Sin terminal ni opciones no lo crea: avisa.
@@ -121,6 +150,8 @@ Cada vez que se lanza, el instalador:
    - Añade los enlaces al `.gitignore` de la raíz del repositorio (en un bloque entre marcas), para que no entren en el git del proyecto; hay que commitear ese `.gitignore`. Si una versión anterior los dejó en `.git/info/exclude`, quita esa entrada.
    - Si lleva agent-cloud, copia sus ficheros y crea la etiqueta.
    - Guarda los grupos, las aplicaciones y la versión de Java en el `agents.config.json`, y crea las carpetas de la wiki (con un `index.md` inicial) y de los planes (con un `.gitkeep`), si no existen.
+5. Con terminal, ofrece iniciar la sesión de Claude y, si has pedido agent-sandbox, preparar su máquina virtual.
+6. Termina con «Te queda por hacer», si queda algo: volver a entrar en la sesión del ordenador o abrir una terminal nueva, y los pasos que hayas saltado o hayan fallado.
 
 ### En una VM o en GitHub Actions
 
@@ -131,7 +162,9 @@ agent-kit-install.sh --only-tools                              # según el agent
 agent-kit-install.sh --only-tools --groups java,angular,nestjs # sin proyecto
 ```
 
-En GitHub Actions deja además `~/.local/bin` y `JAVA_HOME` para los pasos siguientes. La primera es la que lanza la preparación de agent-cloud, y la segunda, el `Dockerfile` de agent-sandbox. Para usar `apt` sin terminal hace falta `sudo` sin contraseña.
+En GitHub Actions deja además `~/.local/bin` y `JAVA_HOME` para los pasos siguientes. La primera es la que lanza la preparación de agent-cloud, y la segunda, el `Dockerfile` de agent-sandbox. Para usar `apt` sin terminal hace falta `sudo` sin contraseña. Aquí no se exige tener git configurado ni un agente, y git se instala si falta.
+
+Dentro de una máquina virtual de agent-sandbox o de GitHub Actions el instalador lo detecta y actúa siempre así, aunque no lleve `--only-tools`: nunca deja allí skills ni aplicaciones. Si se le pide una (`--all`, `--agent-sandbox`...), lo dice y sale con error sin tocar nada, y `--update` no hace nada. Sabe dónde está por el fichero `/etc/agent-kit-sitio` de la imagen de agent-sandbox y por las variables `AGENT_KIT_SITIO` (`sandbox` o `cloud`) y `GITHUB_ACTIONS`. Si tu imagen de agent-sandbox es anterior a ese fichero, vuelve a lanzar `agent-sandbox.sh setup`.
 
 ### El menú de grupos
 

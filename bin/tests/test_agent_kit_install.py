@@ -77,7 +77,14 @@ def es_ejecutable(ruta):
 PROGRAMAS_FALSOS = {
     "node": "v24.0.0", "npm": "", "pnpm": "", "just": "just 1.59.0", "playwright-cli": "", "glab": "", "herdr": "",
     "javac": "javac 25.0.1", "mvn": "", "ng": "", "nest": "", "sbx": "",
+    "claude": '{"loggedIn": true}',
 }
+
+# Lo del ordenador donde se pasan los tests (también una VM de agent-sandbox o GitHub Actions) que no deben ver
+VARIABLES_FUERA = (
+    "JAVA_HOME", "GITHUB_PATH", "GITHUB_ENV", "NPM_CONFIG_PREFIX", "AGENT_KIT_SITIO", "GITHUB_ACTIONS",
+)
+
 
 def script_marca(carpeta):
     """Un .instalar.py que se apunta en MARCA_REQ al instalar y dice con --check si ya lo ha hecho."""
@@ -120,11 +127,12 @@ class Base(unittest.TestCase):
         self.sin_docker = self.base / "sin-docker"
         for nombre, salida in PROGRAMAS_FALSOS.items():
             escribir(self.sin_docker / nombre, "#!/bin/sh\necho '%s'\n" % salida, True)
+        escribir(self.home / ".gitconfig", "[user]\n\tname = x\n\temail = x@x\n")
         os.symlink(shutil.which("git"), str(self.sin_docker / "git"))
         # Un docker sin imágenes delante del PATH: el instalador las mira, y no debe ver las reales.
         escribir(self.sin_docker / "docker", "#!/bin/sh\nexit 0\n", True)
-        # Y un gh sin sesión: ningún test debe llegar a GitHub con el gh real.
-        escribir(self.sin_docker / "gh", "#!/bin/sh\nexit 1\n", True)
+        # Y un gh con sesión en el que falla lo demás: ningún test debe llegar a GitHub con el gh real.
+        escribir(self.sin_docker / "gh", "#!/bin/sh\n[ \"$1 $2\" = 'auth token' ]\n", True)
 
     def path_de_prueba(self):
         return str(self.sin_docker) + os.pathsep + os.environ.get("PATH", "")
@@ -134,7 +142,9 @@ class Base(unittest.TestCase):
     def crear_kit(self, kit):
         kit.mkdir()
         (kit / "lib").mkdir(parents=True)
-        shutil.copyfile(str(INSTALADOR), str(kit / "lib" / "agent-kit-install.py"))
+        codigo = INSTALADOR.read_text(encoding="utf-8")
+        self.sitio = self.base / "agent-kit-sitio"  # la marca de la VM, para no mirar la de verdad
+        escribir(kit / "lib" / "agent-kit-install.py", codigo.replace("/etc/agent-kit-sitio", str(self.sitio)))
         for grupo in ("global", "java", "angular"):
             for n in (1, 2):
                 escribir(kit / "skills" / grupo / ("s-%s-%d" % (grupo, n)) / "SKILL.md", "# skill\n")
@@ -162,7 +172,7 @@ class Base(unittest.TestCase):
         env["XDG_CONFIG_HOME"] = str(self.xdg_config)
         env["MARCA_REQ"] = str(self.marca)
         env["PATH"] = self.path_de_prueba()
-        for k in ("JAVA_HOME", "GITHUB_PATH", "GITHUB_ENV", "NPM_CONFIG_PREFIX"):
+        for k in VARIABLES_FUERA:
             env.pop(k, None)
         env.update(extra)
         return env
@@ -206,7 +216,7 @@ class Base(unittest.TestCase):
         }
         with contextlib.ExitStack() as pila:
             pila.enter_context(mock.patch.dict(os.environ, entorno))
-            for k in ("JAVA_HOME", "GITHUB_PATH", "GITHUB_ENV", "NPM_CONFIG_PREFIX"):
+            for k in VARIABLES_FUERA:
                 os.environ.pop(k, None)
             pila.enter_context(mock.patch("builtins.input", side_effect=itertools.chain(entradas, itertools.repeat(""))))
             pila.enter_context(mock.patch.object(mod, "interactivo", return_value=tty))
@@ -221,15 +231,16 @@ class Base(unittest.TestCase):
                 os.chdir(antes)
         return codigo, out.getvalue(), err.getvalue()
 
-    def en_maquina(self, argv, sistema="Linux", maquina="x86_64", **kw):
+    def en_maquina(self, argv, sistema="Linux", maquina="x86_64", permisos=(), **kw):
         """Lanza main() como si la máquina fuera esa (sin terminal y sin ningún programa en el PATH:
-        no hay docker ni sbx ni python que mirar)."""
+        no hay docker ni sbx ni python que mirar). permisos sustituye a PERMISOS_SANDBOX, para no mirar los de
+        la máquina de verdad; sin nada, están todos puestos."""
         mod = kw.pop("mod", None) or self.cargar()
         with mock.patch.object(mod.platform, "system", return_value=sistema), mock.patch.object(
             mod.platform, "machine", return_value=maquina
         ), mock.patch.object(mod.shutil, "which", return_value=None), mock.patch.object(
             mod, "programas_necesarios", return_value=[]
-        ):
+        ), mock.patch.object(mod, "requisitos_que_faltan", return_value=[]), mock.patch.object(mod, "PERMISOS_SANDBOX", permisos):
             return self.en_proceso(argv, tty=False, mod=mod, **kw)
 
     # Comprobaciones
@@ -926,6 +937,7 @@ class AplicacionesTest(Base):
     # agent-sandbox: en el mismo proceso, con la máquina sustituida
 
     def test_con_agent_sandbox_enlaza_el_lanzador_y_avisa_de_setup(self):
+        escribir(self.kit / "agent-sandbox" / "agent-sandbox.sh", "#!/bin/sh\nexit 1\n", True)  # falta el setup
         codigo, out, err = self.en_maquina(["--agent-sandbox"])
         self.assertEqual(codigo, 0, err)
         self.assertEnlace(self.bin / "agent-sandbox.sh", self.kit / "agent-sandbox" / "agent-sandbox.sh")
@@ -935,6 +947,14 @@ class AplicacionesTest(Base):
         self.assertIn("python 3.10", err)
         self.assertNoExiste(self.bin / "human-markdown.sh")
         self.assertNoExiste(self.hook)
+
+    def test_agent_sandbox_sin_permisos_pide_volver_a_iniciar_sesion(self):
+        codigo, out, err = self.en_maquina(["--agent-sandbox"], permisos=((str(self.home / "no-existe"), "kvm"),))
+        self.assertEqual(codigo, 0, err)
+        pendiente = out[out.index("Te queda por hacer:"):]
+        self.assertIn("  1. Cierra la sesión del ordenador", pendiente)
+        self.assertNotIn("Abre una terminal nueva", pendiente)
+        self.assertLess(pendiente.index("Cierra la sesión"), pendiente.index("agent-sandbox.sh setup"))
 
     def test_agent_sandbox_ya_instalado_se_actualiza_sin_con(self):
         self.en_maquina(["--agent-sandbox"])
@@ -1138,7 +1158,7 @@ class LimpiarSoftwareFactoryTest(Base):
         mod = self.cargar()
         with mock.patch.object(mod.shutil, "which", return_value=None), mock.patch.object(
             mod, "programas_necesarios", return_value=[]
-        ), mock.patch.object(mod, "ejecutar", side_effect=AssertionError("no debe lanzar nada")) as ejecutar:
+        ), mock.patch.object(mod, "requisitos_que_faltan", return_value=[]), mock.patch.object(mod, "ejecutar", side_effect=AssertionError("no debe lanzar nada")) as ejecutar:
             codigo, out, err = self.en_proceso(["--update"], tty=False, mod=mod)
         self.assertEqual(codigo, 0, err)
         ejecutar.assert_not_called()
@@ -1854,7 +1874,9 @@ class AgentCloudTest(Base):
         )
 
     def ordenes_gh(self):
-        return self.log.read_text().splitlines() if self.log.exists() else []
+        """Lo pedido a gh, sin la consulta de si hay sesión, que se hace siempre al acabar."""
+        lineas = self.log.read_text().splitlines() if self.log.exists() else []
+        return [x for x in lineas if x != "auth token"]
 
     def escribir_config(self, repositorio="github", aplicaciones=()):
         datos = {"repositorio": repositorio,
@@ -1993,6 +2015,7 @@ class McpAntiguoTest(Base):
 
     def path(self, claude=True, codigo=0):
         """Un PATH con solo un claude falso, que apunta sus argumentos y sale con el código dado (o sin nada)."""
+        (self.sin_docker / "claude").unlink(missing_ok=True)
         carpeta = self.base / "path"
         carpeta.mkdir(exist_ok=True)
         if claude:
@@ -2068,7 +2091,7 @@ class McpAntiguoTest(Base):
         self.con_entrada()
         r = self.lanzar("--groups", "", "--no-config", PATH=self.path())
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.llamadas(), ["mcp remove -s user playwright-test"])
+        self.assertEqual(self.llamadas()[0], "mcp remove -s user playwright-test")
 
     def test_quita_los_enlaces_de_agentes_globales_que_ya_no_existen(self):
         # Los agentes playwright-test-* que se borraron del kit: sus enlaces en ~/.claude/agents sobran
@@ -2401,7 +2424,7 @@ class OpcionesTest(Base):
         codigo, out, err = self.en_proceso([], ["", "", "", "", "", "2", "21", "s", "s", "s", "n"])
         self.assertEqual(codigo, 1)
         self.assertIn("Cancelado.", out)
-        for texto in ("Programas:", "ya están: git", "+ human-markdown", "+ agent-cloud", "repositorio: github"):
+        for texto in ("Programas:", "gh, node LTS", "+ human-markdown", "+ agent-cloud", "repositorio: github"):
             self.assertIn(texto, out)
         self.assertNoExiste(self.home / ".claude")
         self.assertNoExiste(self.home / ".local")
@@ -2461,27 +2484,147 @@ class OpcionesTest(Base):
 
     # El setup de agent-sandbox
 
-    def preparar_sandbox(self, check, setup=0, permisos=True, tty=True):
+    def preparar_sandbox(self, check, setup=0, permisos=True, tty=True, respuesta=""):
         mod = self.cargar()
         lanzadas = []
         with mock.patch.object(mod, "ejecutar", return_value=(check, "")), mock.patch.object(
             mod.subprocess, "call", side_effect=lambda cmd: lanzadas.append(cmd[1:]) or setup
         ), mock.patch.object(mod.os, "access", return_value=permisos), mock.patch.object(
             mod, "interactivo", return_value=tty
-        ), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+        ), mock.patch("builtins.input", return_value=respuesta), contextlib.redirect_stdout(io.StringIO()):
             mod.preparar_agent_sandbox()
-        return lanzadas, out.getvalue() + err.getvalue(), mod.FALLOS
+        return lanzadas, mod.PENDIENTE
+
+    def test_lo_primero_que_queda_es_volver_a_entrar_o_una_terminal_nueva(self):
+        def pendiente(path, sandbox=False, permisos=True):
+            mod = self.cargar()
+            mod.PATH_ORIGINAL["valor"] = path or str(mod.bin_local())
+            mod.PENDIENTE.append("otra cosa")
+            with mock.patch.object(mod, "permisos_sandbox_activos", return_value=permisos):
+                mod.apuntar_pendiente(sandbox)
+            return mod.PENDIENTE
+
+        self.assertEqual(pendiente(None), ["otra cosa"])
+        self.assertIn("terminal nueva", pendiente("/usr/bin")[0])
+        # Volver a entrar ya abre terminales nuevas
+        textos = pendiente("/usr/bin", sandbox=True, permisos=False)
+        self.assertEqual(len(textos), 2)
+        self.assertIn("Cierra la sesión", textos[0])
+
+    # Las sesiones
+
+    def programa_con_sesion(self, nombre, sin_sesion, login=0):
+        """Un programa falso sin sesión, que apunta en self.logins las veces que se le pide iniciarla."""
+        self.logins = self.base / "logins"
+        escribir(self.sin_docker / nombre, "#!/bin/sh\nif [ \"$1 $2\" = 'auth login' ]; then echo %s >> '%s'; exit %d; fi\n%s\n"
+                 % (nombre, self.logins, login, sin_sesion), True)
+
+    def test_ofrece_iniciar_las_sesiones_que_faltan(self):
+        self.programa_con_sesion("gh", "exit 1")
+        self.programa_con_sesion("claude", "echo '{\"loggedIn\": false}'; exit 1")
+        codigo, out, err = self.en_proceso(["--groups", "java"], ["s", "s"])
+        self.assertEqual(codigo, 0, err)
+        self.assertEqual(self.logins.read_text(), "gh\nclaude\n")
+        self.assertNotIn("auth login", out)
+
+    def test_una_sesion_que_se_salta_o_falla_queda_por_hacer(self):
+        for login, tty, respuestas in ((0, True, ["n", "n"]), (1, True, ["s", "s"]), (0, False, []),
+                                       (0, True, [KeyboardInterrupt, EOFError])):
+            with self.subTest(login=login, tty=tty, respuestas=respuestas):
+                self.programa_con_sesion("gh", "exit 1", login)
+                if self.logins.exists():
+                    self.logins.unlink()
+                self.programa_con_sesion("claude", "echo '{\"loggedIn\": false}'; exit 1", login)
+                codigo, out, err = self.en_proceso(["--groups", "java"], respuestas, tty=tty)
+                self.assertEqual(codigo, 0, err)
+                pendiente = out[out.index("Te queda por hacer:"):]
+                self.assertIn("gh auth login", pendiente)
+                self.assertIn("claude auth login", pendiente)
+                self.assertEqual(self.logins.exists(), login == 1)
+
+    def test_en_gitlab_ofrece_la_sesion_de_glab(self):
+        self.origen("https://gitlab.com/x/y.git")
+        self.programa_con_sesion("glab", "exit 1")
+        codigo, out, err = self.en_proceso(["--groups", "java"], ["s"])
+        self.assertEqual(codigo, 0, err)
+        self.assertEqual(self.logins.read_text(), "glab\n")
+
+    def test_un_claude_antiguo_sin_auth_status_no_se_menciona(self):
+        self.programa_con_sesion("claude", "echo 'unknown command' >&2; exit 1")
+        codigo, out, err = self.en_proceso(["--groups", "java"], [AssertionError("no debe preguntar")])
+        self.assertEqual(codigo, 0, err)
+        self.assertNotIn("claude auth login", out)
+
+    # Los requisitos
+
+    def test_sin_los_requisitos_los_dice_todos_y_no_toca_nada(self):
+        (self.home / ".gitconfig").unlink()
+        for n in ("claude", "git"):
+            (self.sin_docker / n).unlink()
+        env = {"PATH": str(self.sin_docker), "GIT_CONFIG_NOSYSTEM": "1"}
+        for args in ([], ["--all"], ["--groups", "java"]):
+            r = self.lanzar(*args, **env)
+            self.assertEqual(r.returncode, 1)
+            for texto in ("apt install git", "git config --global user.name", "git config --global user.email",
+                          "Claude Code"):
+                self.assertIn(texto, r.stderr)
+        self.assertNoExiste(self.home / ".claude")
+        self.assertNoExiste(self.home / ".local")
+        self.assertEqual(self.nombres(self.proj), [".git"])
+        # Ni al preparar una máquina ni desde el hook post-merge se exigen
+        self.assertNotIn("hace falta", self.lanzar("--update", **env).stderr)
+        self.assertNotIn("Antes de instalar", self.lanzar("--only-tools", **env).stderr)
+
+    def test_vale_solo_opencode_y_la_identidad_de_las_variables_de_git(self):
+        (self.home / ".gitconfig").unlink()
+        (self.sin_docker / "claude").rename(self.sin_docker / "opencode")
+        r = self.lanzar("--groups", "java", PATH=str(self.sin_docker), GIT_CONFIG_NOSYSTEM="1",
+                        GIT_AUTHOR_NAME="x", GIT_AUTHOR_EMAIL="x@x")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    # Dentro de una VM de agent-sandbox o de GitHub Actions
+
+    def test_en_el_sandbox_y_en_github_solo_instala_programas(self):
+        self.config.write_text('{"logongas/agent-kit": {"grupos": ["java"], "aplicaciones": ["agent-cloud"]}}')
+        (self.home / ".gitconfig").unlink()  # allí no se exige nada
+        for marca, env, nombre in (("sandbox\n", {}, "agent-sandbox"), ("", {"AGENT_KIT_SITIO": "sandbox"}, "agent-sandbox"),
+                                   ("", {"AGENT_KIT_SITIO": "cloud"}, "GitHub"), ("", {"GITHUB_ACTIONS": "true"}, "GitHub")):
+            with self.subTest(marca=marca, env=env):
+                self.sitio.write_text(marca)
+                for args in ([], ["--groups", "java"], ["--only-tools"]):
+                    r = self.lanzar(*args, **env)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertIn("Maven", r.stdout)
+                    self.assertEqual("Esto es" in r.stdout, args != ["--only-tools"])
+                for opcion in ("--all", "--human-markdown", "--agent-sandbox", "--agent-cloud"):
+                    r = self.lanzar(opcion, **env)
+                    self.assertEqual(r.returncode, 1)
+                    self.assertIn(nombre, r.stderr)
+                r = self.lanzar("--update", **env)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertNoExiste(self.home / ".claude")
+                self.assertNoExiste(self.bin)
+                self.assertEqual(self.nombres(self.proj), [".git", "agents.config.json"])
+
+    def test_otro_valor_en_la_marca_o_en_las_variables_es_una_maquina_de_verdad(self):
+        self.sitio.write_text("otra cosa")
+        r = self.lanzar("--groups", "java", AGENT_KIT_SITIO="local", GITHUB_ACTIONS="false")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((self.home / ".claude").is_dir())
+
+    def test_only_tools_y_update_no_dicen_lo_que_queda_por_hacer(self):
+        for opcion in ("--only-tools", "--update"):
+            self.assertNotIn("Te queda por hacer", self.en_maquina([opcion])[1])
 
     def test_setup_de_agent_sandbox(self):
-        self.assertEqual(self.preparar_sandbox(check=0)[0], [])  # ya está preparado
-        self.assertEqual(self.preparar_sandbox(check=1)[0], [["setup"]])
-        self.assertEqual(self.preparar_sandbox(check=1, setup=1)[2], ["agent-sandbox.sh setup"])
-        lanzadas, texto, _ = self.preparar_sandbox(check=1, permisos=False)
-        self.assertEqual(lanzadas, [])
-        self.assertIn("volver a iniciar sesión", texto)
-        lanzadas, texto, _ = self.preparar_sandbox(check=1, tty=False)
-        self.assertEqual(lanzadas, [])
-        self.assertIn("agent-sandbox.sh setup", texto)
+        self.assertEqual(self.preparar_sandbox(check=0), ([], []))  # ya está preparado
+        self.assertEqual(self.preparar_sandbox(check=0, tty=False), ([], []))
+        self.assertEqual(self.preparar_sandbox(check=1), ([["setup"]], []))
+        for lanzadas, caso in (([["setup"]], {"setup": 1}), ([], {"respuesta": "n"}), ([], {"permisos": False}),
+                               ([], {"tty": False})):
+            hechas, pendiente = self.preparar_sandbox(check=1, **caso)
+            self.assertEqual(hechas, lanzadas, caso)
+            self.assertIn("agent-sandbox.sh setup", pendiente[0])
 
 
 class RegistroFalso:
@@ -2854,7 +2997,7 @@ class WindowsTest(ComandoAgentProgress, Base):
         for rc in (".bashrc", ".zshrc", ".profile"):
             (self.home / rc).unlink()
         self.ok(["--update"])
-        self.assertEqual(sorted(p.name for p in self.home.iterdir()), [".claude", ".local"])
+        self.assertEqual(sorted(p.name for p in self.home.iterdir()), [".claude", ".gitconfig", ".local"])
 
     # Comprobaciones al empezar
 
