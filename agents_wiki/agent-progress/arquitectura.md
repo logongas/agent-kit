@@ -1,5 +1,5 @@
 ---
-description: Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, qué se cuenta como hecho o fallido, el JSON que se pasan extraer.py y pintar.py, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, abrir_orden (la misma ventana para otra orden, la usa do-plan-aplicar), --en-esta-terminal y la caída a la terminal actual, herdr (--panel, --sin-herdr, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
+description: Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, sesion.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, qué se cuenta como hecho o fallido, el JSON que se pasan extraer.py y pintar.py, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, abrir_orden (la misma ventana para otra orden, la usa do-plan-aplicar), --en-esta-terminal y la caída a la terminal actual, herdr (--panel, --sin-herdr, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
 ---
 
 # Arquitectura de agent-progress
@@ -21,6 +21,7 @@ agent-progress/
 │   ├── progreso.py        punto de entrada: opciones, decide qué hacer y, en la terminal, el bucle de pantalla
 │   ├── ventana.py         abre la ventana nueva y comprueba que la app arranca en ella
 │   ├── extraer.py         lee los checks de los ficheros markdown y calcula el progreso
+│   ├── sesion.py          lee de los .aplicado.json del plan cuándo empezó y acabó
 │   ├── pintar.py          dibuja el progreso con Rich
 │   ├── agente.py          pregunta a herdr en qué estado está el agente
 │   ├── requirements.txt   rich
@@ -29,8 +30,8 @@ agent-progress/
 └── tests/                 tests con unittest (ver pruebas.md)
 ```
 
-Necesita Python 3.8 o posterior. Solo `progreso.py` y `pintar.py` usan Rich; `ventana.py`, `extraer.py` y
-`agente.py` usan la biblioteca estándar, y `ventana.py` en concreto no importa Rich para poder dar el error de que
+Necesita Python 3.8 o posterior. Solo `progreso.py` y `pintar.py` usan Rich; `ventana.py`, `extraer.py`,
+`sesion.py` y `agente.py` usan la biblioteca estándar, y `ventana.py` en concreto no importa Rich para poder dar el error de que
 falta (ver [Rich y el venv](#rich-y-el-venv)).
 
 ## El flujo
@@ -48,16 +49,20 @@ tareas.md ──► extraer.py ──► un diccionario (raíz, fases, tarea act
   están aplicados y no son tareas de este. El árbol se recorre por niveles y cada fichero sale una sola vez, colgando del enlace más
   cercano a la raíz: no hay ciclos ni barras repetidas. El texto de un check es solo su línea: las líneas sangradas de debajo (la explicación de la tarea, sin check, ver `do-plan`) no se añaden. Si empieza por un título en negrita, se enseña solo ese título. Un fichero enlazado sin ningún check no sale. La tarea
   actual es la primera `❌` o, si no hay, la primera pendiente.
+- **`sesion.ultima(fichero)`** da el inicio y el fin de la última sesión del plan ([ADR-08](ADR.md)). Mira
+  `.X.aplicado.json` (mientras se aplica) y `X.aplicado.json` (ya aplicado), que escribe `planes.py` junto al plan, y
+  de todas las sesiones de los dos usa la que tiene el inicio mayor. Una fase (`tareas-001.md`) usa los de su plan. Si
+  no hay ninguna sesión, no se enseñan los tiempos; lo que no se puede leer se salta.
 - **`pintar.pintar(datos)`** convierte ese diccionario en algo que Rich muestra: una fila por fichero con su
   barra (verde si está hecho, amarillo si no, rojo si hay una fallida), la tarea actual, el aviso del agente y la
-  línea de tiempos (`Inicio`, y `Lleva` o `Fin` y `Duración`; `Parado` si acabó en una tarea fallida).
+  línea de tiempos (`Inicio`, y `Lleva` o `Fin` y `Duración`; `Parado` si la sesión se cerró con tareas sin hacer).
 - **`agente.consultar(panel)`** lanza `herdr agent get <panel>` y devuelve su estado. Si herdr no contesta, el
   estado es `None` y se enseña «No encuentro ningún agente».
 - **`progreso.ejecutar`** es el bucle: lee, pinta con `rich.live.Live` a pantalla completa y vuelve a leer cada
   `--refresco` segundos (10 por defecto); redibuja cada segundo para que avance el tiempo y si cambia el tamaño
-  de la ventana, y sale con `q` (teclas con `termios` o `msvcrt`). El inicio es la hora a la que se lanza la app;
-  el fin, la primera vez que se ve el plan terminado o parado en una tarea fallida, así que puede llegar tarde lo que
-  dure un refresco. Si después vuelve a quedar algo pendiente, el fin se borra y se sigue contando. Al salir, también con
+  de la ventana, y sale con `q` (teclas con `termios` o `msvcrt`). El inicio y el fin
+  también se leen en cada refresco: con la sesión abierta, lo que lleva es la hora actual menos su inicio; cerrada, la
+  duración es su fin menos su inicio. Al salir, también con
   Ctrl+C, lo último que se veía queda escrito en la terminal.
 
 Desde el código, en `/agent-progress/`, `python3 lib/progreso.py` lleva las mismas opciones que el comando, con un python
@@ -91,7 +96,7 @@ Lo que da `extraer.py` y pinta `pintar.py`:
 
 - Cada elemento de `hijos` tiene la forma de `raiz`, y las cifras de un nodo incluyen las de sus hijos.
 - `actual` es `null` si está todo hecho.
-- `progreso.py` añade `inicio` y `fin` (fechas ISO; `fin` es `null` mientras no ha terminado). Si no están, `pintar.py`
+- `progreso.py` añade `inicio` y `fin` (fechas ISO con zona; `fin` es `null` con la sesión abierta, y los dos si no hay ninguna). Sin `inicio`, `pintar.py`
   no pinta los tiempos.
 - Con panel añade `"agente": {"panel": "wZ:p1", "titulo": "Título del panel", "estado": "working"}`. `titulo` es el
   nombre puesto al panel en herdr o, si no, el de su terminal. `estado` es `null` si no se puede saber.

@@ -14,10 +14,10 @@ import sys
 import time
 import traceback
 from contextlib import contextmanager
-from datetime import datetime
 from pathlib import Path
 
 import ventana
+from sesion import ultima
 
 try:
     from rich.console import Console, Group
@@ -79,30 +79,16 @@ def argumentos(argv=None):
     return parser.parse_args(argv)
 
 
-def ahora():
-    return datetime.now().isoformat(timespec="seconds")
-
-
-def terminado(datos):
-    """Todo hecho, o parado en una tarea fallida."""
-    return datos["raiz"]["total"] > 0 and (not datos["actual"] or datos["actual"]["fallida"])
-
-
-def leer(fichero, panel, inicio, fin):
-    """Lee los markdown y el agente. Devuelve los datos (o el error) y el fin.
-
-    El fin es la hora a la que se vio por primera vez el plan terminado; se
-    borra si vuelve a quedar algo pendiente.
-    """
+def leer(fichero, panel):
+    """Lee los markdown, los tiempos del plan y el agente. Devuelve los datos (o el error)."""
     try:
         datos = extraer(fichero)
     except OSError as error:
-        return Text(f"No se puede leer {fichero}: {error.strerror}", style="red"), fin
+        return Text(f"No se puede leer {fichero}: {error.strerror}", style="red")
     if panel:
         datos["agente"] = consultar(panel)
-    fin = (fin or ahora()) if terminado(datos) else None
-    datos["inicio"], datos["fin"] = inicio, fin
-    return datos, fin
+    datos["inicio"], datos["fin"] = ultima(fichero)
+    return datos
 
 
 def vista(datos):
@@ -238,9 +224,7 @@ def ejecutar(opciones, fichero):
                       markup=False, soft_wrap=True)
         sys.exit(1)
 
-    # La app se lanza al empezar el plan: esa es la hora de inicio
-    inicio = ahora()
-    datos, fin = leer(fichero, opciones.panel, inicio, None)
+    datos = leer(fichero, opciones.panel)
     contenido = vista(datos)
     try:
         # screen=True: usa la pantalla completa y redibuja siempre desde arriba
@@ -254,10 +238,10 @@ def ejecutar(opciones, fichero):
             while not pulsada_q(min(0.2, segundos)):
                 toca_leer = time.monotonic() >= proxima
                 if toca_leer:
-                    datos, fin = leer(fichero, opciones.panel, inicio, fin)
+                    datos = leer(fichero, opciones.panel)
                     proxima = time.monotonic() + segundos
                 # Cada segundo, para que avance el tiempo que lleva
-                toca_reloj = int(time.monotonic()) != segundo and not fin
+                toca_reloj = int(time.monotonic()) != segundo
                 if toca_leer or toca_reloj:
                     segundo = int(time.monotonic())
                     contenido = vista(datos)

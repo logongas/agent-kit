@@ -1,5 +1,5 @@
 ---
-description: Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, por qué de herdr solo queda --panel (que se pasa en la orden de la ventana), por qué solo se siguen los enlaces a la carpeta del plan y por qué hay un --sin-herdr para el sandbox, y qué se descartó en cada caso.
+description: Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, por qué de herdr solo queda --panel (que se pasa en la orden de la ventana), por qué solo se siguen los enlaces a la carpeta del plan, por qué hay un --sin-herdr para el sandbox y por qué los tiempos salen de los .aplicado.json del plan, y qué se descartó en cada caso.
 ---
 
 # Decisiones de agent-progress
@@ -55,3 +55,10 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza. Cómo 
 **Decisión:** la opción `--sin-herdr` hace que no se mire `HERDR_PANE_ID` ni se enseñe la línea del agente. La ponen los skills (`do-agent-progress` y `do-plan-aplicar`) cuando el sitio es el sandbox.
 **Alternativas descartadas:** conectar con el agente de la VM (es difícil y allí no hay herdr); que agent-progress detecte solo que el plan va en el sandbox (corre en local y tendría que saber de los sitios de los planes).
 **Consecuencias:** en el sandbox agent-progress no avisa si el agente está bloqueado o parado: se ve en la ventana en la que se aplica. Quien lo lance a mano para un plan del sandbox tiene que poner la opción.
+
+## ADR-08 · Los tiempos salen de los `.aplicado.json` del plan
+
+**Contexto:** el inicio era la hora a la que se lanzaba agent-progress. Si se abría con el plan empezado, se volvía a abrir o se miraba un plan ya aplicado, el inicio y la duración eran falsos. `planes.py` ya guarda las horas de cada sesión junto al plan.
+**Decisión:** el inicio y el fin son los de la sesión con el inicio mayor entre `.X.aplicado.json` y `X.aplicado.json`. Con la sesión abierta, lo que lleva es la hora actual menos su inicio. Sin sesiones no se enseñan los tiempos.
+**Alternativas descartadas:** usar la hora de lanzamiento si no hay sesiones (vuelve a dar una hora falsa); sumar las duraciones de todas las sesiones (se quiere lo que lleva la última).
+**Consecuencias:** agent-progress depende del formato de esos ficheros. Mientras se reparan los tests, que es otra sesión, el tiempo es el de la reparación. Una sesión que se cortó sin cerrarse sigue contando hasta que se abre otra o se cierra.

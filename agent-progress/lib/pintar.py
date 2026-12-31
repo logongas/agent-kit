@@ -60,7 +60,7 @@ def pintar(datos):
 
 
 def fecha(iso):
-    return datetime.fromisoformat(iso).strftime("%d/%m/%Y %H:%M:%S")
+    return datetime.fromisoformat(iso).astimezone().strftime("%d/%m/%Y %H:%M:%S")
 
 
 def duracion(segundos):
@@ -77,18 +77,18 @@ def duracion(segundos):
 
 def tiempos(datos):
     """Cuándo empezó, cuándo acabó y cuánto ha durado (o lleva, si sigue)."""
-    inicio = datetime.fromisoformat(datos["inicio"])
+    inicio = datetime.fromisoformat(datos["inicio"]).astimezone()
     partes = [("\nInicio: ", "dim"), (fecha(datos["inicio"]), "bold")]
     if datos.get("fin"):
         fallido = bool(datos["actual"])
         partes += [("  ·  ", "dim"), ("Parado: " if fallido else "Fin: ", "dim"),
                    (fecha(datos["fin"]), "bold red" if fallido else "bold green"),
                    ("  ·  Duración: ", "dim"),
-                   (duracion((datetime.fromisoformat(datos["fin"]) - inicio).total_seconds()),
+                   (duracion((datetime.fromisoformat(datos["fin"]).astimezone() - inicio).total_seconds()),
                     "bold red" if fallido else "bold green")]
     else:
         partes += [("  ·  Lleva: ", "dim"),
-                   (duracion((datetime.now() - inicio).total_seconds()), "bold yellow")]
+                   (duracion((datetime.now().astimezone() - inicio).total_seconds()), "bold yellow")]
     return Text.assemble(*partes)
 
 

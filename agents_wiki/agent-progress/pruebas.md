@@ -1,5 +1,5 @@
 ---
-description: Cómo se prueba agent-progress - con python3 -m unittest discover -s agent-progress/tests, sin abrir ventanas ni usar Rich (qué se sustituye y qué cubre test_ventana.py y test_extraer.py) - y qué cubren los tests del instalador sobre sus enlaces, su .cmd de Windows y su venv (AgentProgressTest y WindowsTest de bin/tests/test_agent_kit_install.py), con pip y venv simulados y sin red.
+description: Cómo se prueba agent-progress - con python3 -m unittest discover -s agent-progress/tests, sin abrir ventanas ni usar Rich (qué se sustituye y qué cubre test_ventana.py, test_extraer.py y test_sesion.py) - y qué cubren los tests del instalador sobre sus enlaces, su .cmd de Windows y su venv (AgentProgressTest y WindowsTest de bin/tests/test_agent_kit_install.py), con pip y venv simulados y sin red.
 ---
 
 # Pruebas de agent-progress
@@ -18,7 +18,7 @@ python3 -m unittest discover -s agent-progress/tests
 Van en la receta `just test-offline-fast`.
 
 Solo `unittest` y la biblioteca estándar. Cada fichero añade `/agent-progress/lib/` a `sys.path` y importa los
-módulos por su nombre (`import ventana`, `import extraer`). No importan `progreso.py` ni `pintar.py`, que necesitan
+módulos por su nombre (`import ventana`, `import extraer`, `import sesion`). No importan `progreso.py` ni `pintar.py`, que necesitan
 Rich: lo que se prueba es lo que decide y lo que calcula, no lo que se dibuja.
 
 ### `tests/test_ventana.py`
@@ -65,6 +65,12 @@ temporales que crea el propio test: los totales, las fases en orden con sus fich
 primera pendiente, que una tarea fallida manda sobre las pendientes, que un plan terminado no tiene tarea actual,
 y que los enlaces a las subcarpetas del plan se cuentan y los de fuera de su carpeta no.
 Si se cambia `example/`, hay que cambiar los números del test.
+
+### `tests/test_sesion.py`
+
+Prueba `sesion.py` sobre planes temporales: sin ficheros, con el temporal, con el definitivo y con los dos; que vale la
+sesión del inicio mayor aunque no sea la última de la lista o esté en otra zona horaria; que una fase usa los de su
+plan, y que se salta lo que no se puede leer.
 
 ## El instalador
 
