@@ -1,5 +1,5 @@
 ---
-description: Cómo se prueba agent-progress - con python3 -m unittest discover -s agent-progress/tests, sin abrir ventanas ni usar Rich (qué se sustituye y qué cubre test_ventana.py, test_extraer.py y test_sesion.py) - y qué cubren los tests del instalador sobre sus enlaces, su .cmd de Windows y su venv (AgentProgressTest y WindowsTest de bin/tests/test_agent_kit_install.py), con pip y venv simulados y sin red.
+description: Cómo se prueba agent-progress - con python3 -m unittest discover -s agent-progress/tests, sin abrir ventanas ni usar Rich (qué se sustituye, qué cubre test_ventana.py, test_extraer.py y test_sesion.py, y qué no se prueba) - y qué cubren los tests del instalador sobre sus enlaces, su .cmd de Windows y su venv (AgentProgressTest y WindowsTest de bin/tests/test_agent_kit_install.py), con pip y venv simulados y sin red.
 ---
 
 # Pruebas de agent-progress
@@ -19,7 +19,8 @@ Van en la receta `just test-offline-fast`.
 
 Solo `unittest` y la biblioteca estándar. Cada fichero añade `/agent-progress/lib/` a `sys.path` y importa los
 módulos por su nombre (`import ventana`, `import extraer`, `import sesion`). No importan `progreso.py` ni `pintar.py`, que necesitan
-Rich: lo que se prueba es lo que decide y lo que calcula, no lo que se dibuja.
+Rich: lo que se prueba es lo que decide y lo que calcula, no lo que se dibuja. Al cambiar `pintar.py` hay que mirar la pantalla,
+también a 80 columnas.
 
 ### `tests/test_ventana.py`
 
@@ -68,9 +69,15 @@ Si se cambia `example/`, hay que cambiar los números del test.
 
 ### `tests/test_sesion.py`
 
-Prueba `sesion.py` sobre planes temporales: sin ficheros, con el temporal, con el definitivo y con los dos; que vale la
-sesión del inicio mayor aunque no sea la última de la lista o esté en otra zona horaria; que una fase usa los de su
-plan, y que se salta lo que no se puede leer.
+Prueba `sesion.py`:
+
+- `SesionesTest`, sobre planes temporales: sin ficheros y con el temporal, el definitivo o los dos; que salen todas las
+  sesiones de la más antigua a la más nueva, también con zonas horarias distintas; que de las repetidas queda la que tiene
+  fin, y que con otro tipo no es repetida; que sin `tipo` es de aplicar y sin `sitio` es local; que una fase usa los de su
+  plan, y que se salta lo que no se puede leer.
+- `FilasTest`: lo que dice cada fila de la tabla de ejecuciones y el estado del que sale su color: cerrada, en marcha (y que
+  avanza), cortada, parada y cada valor de `tests`. La hora actual se pasa como argumento. Los colores y la tabla, que son
+  de `pintar.py`, no se prueban.
 
 ## El instalador
 

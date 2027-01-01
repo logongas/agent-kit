@@ -15,6 +15,11 @@ from rich.progress_bar import ProgressBar
 from rich.table import Table
 from rich.text import Text
 
+from sesion import AVISO, BIEN, MAL, filas
+
+# El color de cada estado de sesion.py
+COLORES = {BIEN: "green", MAL: "red", AVISO: "yellow", None: ""}
+
 
 def ruta_corta(fichero):
     """La ruta absoluta, o a partir de ~ si está dentro del home."""
@@ -24,8 +29,12 @@ def ruta_corta(fichero):
         return fichero
 
 
-def pintar(datos):
-    """Convierte el diccionario del JSON en algo que Rich puede mostrar."""
+def pintar(datos, ahora=None):
+    """Convierte el diccionario del JSON en algo que Rich puede mostrar.
+
+    ahora (datetime con zona) es la hora con la que se calcula lo que lleva la
+    ejecución en marcha; si no se da, la actual.
+    """
     tabla = Table.grid(padding=(0, 2))
     tabla.add_column(no_wrap=True, overflow="ellipsis")
     tabla.add_column()
@@ -54,42 +63,26 @@ def pintar(datos):
     hora = datos["generado"].split("T")[1]
     ruta = Text(ruta_corta(raiz["fichero"]), style="cyan")
     avisos = [aviso_agente(datos)] if datos.get("agente") else []
-    reloj = [tiempos(datos)] if datos.get("inicio") else []
-    return Group(ruta, *avisos, cuerpo, tarea_actual(datos), *reloj,
+    # El JSON de extraer.py no lleva las ejecuciones: las añade progreso.py
+    tabla_ejecuciones = ([Text(""), ejecuciones(datos, ahora or datetime.now().astimezone())]
+                         if datos.get("sesiones") else [])
+    return Group(ruta, *avisos, cuerpo, tarea_actual(datos), *tabla_ejecuciones,
                  Text(f"\nDatos de las {hora}", style="dim"))
 
 
-def fecha(iso):
-    return datetime.fromisoformat(iso).astimezone().strftime("%d/%m/%Y %H:%M:%S")
-
-
-def duracion(segundos):
-    """1 h 02 min 05 s, 3 min 07 s o 42 s."""
-    segundos = max(0, int(segundos))
-    horas, resto = divmod(segundos, 3600)
-    minutos, segundos = divmod(resto, 60)
-    if horas:
-        return f"{horas} h {minutos:02d} min {segundos:02d} s"
-    if minutos:
-        return f"{minutos} min {segundos:02d} s"
-    return f"{segundos} s"
-
-
-def tiempos(datos):
-    """Cuándo empezó, cuándo acabó y cuánto ha durado (o lleva, si sigue)."""
-    inicio = datetime.fromisoformat(datos["inicio"]).astimezone()
-    partes = [("\nInicio: ", "dim"), (fecha(datos["inicio"]), "bold")]
-    if datos.get("fin"):
-        fallido = bool(datos["actual"])
-        partes += [("  ·  ", "dim"), ("Parado: " if fallido else "Fin: ", "dim"),
-                   (fecha(datos["fin"]), "bold red" if fallido else "bold green"),
-                   ("  ·  Duración: ", "dim"),
-                   (duracion((datetime.fromisoformat(datos["fin"]).astimezone() - inicio).total_seconds()),
-                    "bold red" if fallido else "bold green")]
-    else:
-        partes += [("  ·  Lleva: ", "dim"),
-                   (duracion((datetime.now().astimezone() - inicio).total_seconds()), "bold yellow")]
-    return Text.assemble(*partes)
+def ejecuciones(datos, ahora):
+    """Una fila por cada ejecución del plan, de la más antigua a la más nueva."""
+    tabla = Table.grid(padding=(0, 2))
+    for _ in range(4):
+        tabla.add_column(no_wrap=True)
+    tabla.add_column()  # el resultado es lo único que se parte si no cabe
+    for fila in filas(datos["sesiones"], bool(datos["actual"]), ahora):
+        texto, estado = fila["duracion"]
+        resultado = Text("  ").join(Text(nota, style=COLORES[color])
+                                    for nota, color in fila["resultado"])
+        tabla.add_row(fila["tipo"], fila["sitio"], fila["inicio"],
+                      Text(texto, style=COLORES[estado]), resultado)
+    return tabla
 
 
 def aviso_agente(datos):

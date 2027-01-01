@@ -4,6 +4,7 @@
     bin/capturas/capturas.py                   todas
     bin/capturas/capturas.py instalador        las del instalador, en img/instalador/
     bin/capturas/capturas.py human-markdown    las de human-markdown, en img/human-markdown/
+    bin/capturas/capturas.py agent-progress    la de agent-progress, en img/agent-progress/
 
 El instalador se lanza de verdad, en un contenedor de Ubuntu que se borra al acabar, con una copia del kit tal como
 está en la carpeta, también lo que no está commiteado. Si una pregunta no es la esperada, falla y dice cuál. Los PNG
@@ -12,12 +13,16 @@ solo se cambian si sale todo bien.
 Las de human-markdown salen de su app compilada (human-markdown/lib/app), con una copia de la especificación de sus
 tests y un herdr simulado: no se manda ninguna petición.
 
-Necesita Chrome o Chromium; para las del instalador, además docker y Rich (vale el que instala agent-progress), y para
-las de human-markdown, Node y Playwright (el de @playwright/cli).
+La de agent-progress es lo que pinta con un plan de ejemplo que se crea en la carpeta temporal. Las horas y la ruta que
+se ven son inventadas, para que salga siempre igual.
+
+Necesita Chrome o Chromium; para las del instalador, además docker y Rich (vale el que instala agent-progress); para las
+de human-markdown, Node y Playwright (el de @playwright/cli), y para la de agent-progress, Rich.
 """
 
 import argparse
 import fcntl
+import json
 import math
 import os
 import pty
@@ -33,6 +38,7 @@ import tempfile
 import termios
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[2]
@@ -300,7 +306,8 @@ def pintar_terminal(chrome, lineas, titulo, png):
     from rich.console import Console
 
     with open(os.devnull, "w") as nada:
-        consola = Console(record=True, width=COLUMNAS, file=nada)
+        # Sin color_system, Rich no dibuja la parte vacía de las barras de progreso
+        consola = Console(record=True, width=COLUMNAS, file=nada, color_system="truecolor")
         for linea in lineas:
             consola.print(linea)
         svg = consola.export_svg(title=titulo)
@@ -503,10 +510,80 @@ def capturas_human_markdown(chrome, temporal):
     guardar(temporal, IMG / "human-markdown", nombres)
 
 
+# ---------- agent-progress ----------
+
+
+PLAN = {
+    "tareas.md": """# Carrito de la compra
+
+- [Fase 1](tareas-001.md)
+- [Fase 2](tareas-002.md)
+- [Fase 3](tareas-003.md)
+""",
+    "tareas-001.md": """# Fase 1 · Guardar el carrito
+
+- [✅] Crear las tablas del carrito
+- [✅] Añadir y quitar productos
+- [✅] Calcular el total con los descuentos
+- [✅] Actualizar la wiki
+""",
+    "tareas-002.md": """# Fase 2 · La pantalla del carrito
+
+- [✅] Enseñar los productos y el total
+- [✅] Cambiar la cantidad de un producto
+- [ ] Avisar si un producto se ha agotado
+- [ ] Actualizar la wiki
+""",
+    "tareas-003.md": """# Fase 3 · Pagar
+
+- [ ] Pedir la dirección de envío
+- [ ] Pagar con tarjeta
+- [ ] Mandar el correo de confirmación
+- [ ] Vaciar el carrito al pagar
+- [ ] Actualizar la wiki
+""",
+}
+RUTA_PLAN = "~/proyectos/tienda/agents_plans/20261014-091530-0-carrito/tareas.md"
+
+
+def hora(texto):
+    """Esa hora en la zona de este ordenador: agent-progress la enseña igual en cualquiera."""
+    return datetime.fromisoformat("2026-10-14T" + texto).astimezone()
+
+
+def capturas_agent_progress(chrome, temporal):
+    sys.path.insert(0, str(KIT / "agent-progress" / "lib"))
+    from extraer import extraer
+    from pintar import pintar
+    from progreso import SEGUNDOS, con_pie
+    from sesion import sesiones
+
+    print("Pintando un plan con agent-progress…", flush=True)
+    plan = temporal / "plan" / "tareas.md"
+    plan.parent.mkdir()
+    for nombre, texto in PLAN.items():
+        (plan.parent / nombre).write_text(texto, encoding="utf-8")
+    # El plan se paró en la fase 2 y se ha vuelto a lanzar: la segunda ejecución está en marcha
+    ejecuciones = [{"tipo": "aplicar", "sitio": "local", "inicio": hora("09:32:10"), "fin": hora("09:58:47")},
+                   {"tipo": "aplicar", "sitio": "local", "inicio": hora("10:05:21")}]
+    (plan.parent / ".tareas.aplicado.json").write_text(
+        json.dumps({"sesiones": ejecuciones}, default=datetime.isoformat), encoding="utf-8")
+    ahora = hora("10:13:59")
+    datos = extraer(plan)
+    datos["sesiones"] = sesiones(plan)
+    datos["generado"] = ahora.strftime("%Y-%m-%dT%H:%M:%S")
+    datos["raiz"]["fichero"] = RUTA_PLAN
+    if len(datos["sesiones"]) != len(ejecuciones):
+        raise Fallo("agent-progress no lee las ejecuciones del plan de ejemplo: mira si ha cambiado su formato")
+    pintar_terminal(chrome, [con_pie(pintar(datos, ahora), SEGUNDOS)], "agent-progress", temporal / "plan.png")
+    guardar(temporal, IMG / "agent-progress", ["plan.png"])
+
+
 # ---------- lanzarlas ----------
 
 
-PARTES = {"instalador": capturas_instalador, "human-markdown": capturas_human_markdown}
+PARTES = {"instalador": capturas_instalador, "human-markdown": capturas_human_markdown,
+          "agent-progress": capturas_agent_progress}
 
 
 def cancelar(*_):
@@ -525,6 +602,7 @@ def main():
         chrome = buscar_chrome()
         if "instalador" in partes:
             comprobar_docker()
+        if "instalador" in partes or "agent-progress" in partes:
             asegurar_rich()
         if "human-markdown" in partes:
             buscar_playwright()

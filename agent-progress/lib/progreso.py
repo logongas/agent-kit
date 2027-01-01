@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import ventana
-from sesion import ultima
+from sesion import sesiones
 
 try:
     from rich.console import Console, Group
@@ -80,14 +80,14 @@ def argumentos(argv=None):
 
 
 def leer(fichero, panel):
-    """Lee los markdown, los tiempos del plan y el agente. Devuelve los datos (o el error)."""
+    """Lee los markdown, las ejecuciones del plan y el agente. Devuelve los datos (o el error)."""
     try:
         datos = extraer(fichero)
     except OSError as error:
         return Text(f"No se puede leer {fichero}: {error.strerror}", style="red")
     if panel:
         datos["agente"] = consultar(panel)
-    datos["inicio"], datos["fin"] = ultima(fichero)
+    datos["sesiones"] = sesiones(fichero)
     return datos
 
 

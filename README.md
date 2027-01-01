@@ -413,9 +413,9 @@ En cloud todo tiene que estar commiteado y subido; si solo falta el plan, te ofr
 
 #### `/do-agent-progress`
 
-Abre una ventana con las barras de progreso de un plan: el total, cada fase y la tarea que se está haciendo. Se actualiza sola.
+Abre una ventana con las barras de progreso de un plan: el total, cada fase y la tarea que se está haciendo. Debajo salen todas las ejecuciones del plan, con cuándo empezó cada una y cuánto duró. Se actualiza sola.
 
-![Las barras de progreso de un plan con cuatro fases y la tarea que se está haciendo](agent-progress/lib/screenshot.png)
+![Las barras de progreso de un plan con tres fases, la tarea que se está haciendo y sus dos ejecuciones: una acabada y otra en marcha](img/agent-progress/plan.png)
 
 ```text
 /do-agent-progress

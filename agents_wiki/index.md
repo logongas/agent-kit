@@ -56,15 +56,15 @@ Los tests de una sola herramienta se lanzan con la orden suelta que da su págin
 
 ### Las capturas de la documentación
 
-`bin/capturas/capturas.py` rehace los PNG de `img/instalador/` y `img/human-markdown/`, que se commitean. Se lanza a mano al
-cambiar una pregunta del instalador o el aspecto de human-markdown. No está en ninguna receta: baja programas y necesita
+`bin/capturas/capturas.py` rehace los PNG de `img/instalador/`, `img/human-markdown/` e `img/agent-progress/`, que se
+commitean. Se lanza a mano al cambiar una pregunta del instalador o el aspecto de human-markdown o de agent-progress. No está en ninguna receta: baja programas y necesita
 docker y Chrome.
 
-- **Sin argumentos** las hace todas, en menos de un minuto si la imagen de Ubuntu ya está bajada. Con `instalador` o
-  `human-markdown`, solo esas. Los PNG de cada parte solo se cambian si toda ella sale bien; después hay que mirarlos.
+- **Sin argumentos** las hace todas, en menos de un minuto si la imagen de Ubuntu ya está bajada. Con `instalador`,
+  `human-markdown` o `agent-progress`, solo esas. Los PNG de cada parte solo se cambian si toda ella sale bien; después hay que mirarlos.
 - **Necesita** Linux, internet y Chrome o Chromium (solo se ha probado con Chrome). Las del instalador, además, docker y
-  Rich (vale el del venv de agent-progress); las de human-markdown, Node y el `@playwright/cli` global. Si falta algo, lo
-  dice y sale con 1.
+  Rich (vale el del venv de agent-progress); las de human-markdown, Node y el `@playwright/cli` global; la de
+  agent-progress, solo Rich. Si falta algo, lo dice y sale con 1.
 - **Las del instalador** salen de lanzarlo de verdad en un contenedor de Ubuntu 24.04, con una copia del kit como está en
   la carpeta, también lo que no está commiteado, y un `claude` simulado. Si una pregunta falta, sobra o cambia, falla y
   dice cuál: se corrigen las preguntas y respuestas en `capturas_instalador()`. La ejecución en el proyecto se corta tras
@@ -73,6 +73,9 @@ docker y Chrome.
   hasta compilarla, al commitear en la rama principal o con `human-markdown/lib/compilar-app`.
   Usa una copia de la especificación de prueba `banco-cuentas`, un puerto libre y un `herdr` simulado, así que no manda
   ninguna petición a un agente. Una vista nueva se añade en `VISTAS`.
+- **La de agent-progress** es `plan.png`: lo que pinta con un plan de ejemplo con fases y dos ejecuciones, una acabada y otra
+  en marcha. El plan está en `PLAN`, dentro del script, y se crea en la carpeta temporal. Las horas y la ruta que se ven son
+  inventadas y fijas, para que salga siempre igual.
 - Al acabar, fallar o cancelar borra el contenedor y para el servidor. Con `kill -9`, el servidor de human-markdown y la
   carpeta temporal se quedan.
 - `casos.png` puede salir cambiado para git sin que se note a la vista: si no ha cambiado nada más, no hace falta commitearlo.
@@ -185,11 +188,11 @@ git-manager/ es una orden de bash, `git-manager.sh`, con el git de las ramas de 
 
 ## agent-progress
 
-agent-progress es la app cuyo comando `agent-progress.sh <tareas.md>` (`agent-progress.cmd` en Windows) enseña en una ventana de terminal el progreso de un plan: una barra del plan entero y una de cada fase, con las tareas hechas, las fallidas y la que toca ahora, el tiempo que lleva y un aviso si el agente de herdr que lo aplica está bloqueado o parado. Se actualiza sola y se sale con `q`. Siempre abre una ventana nueva (la abre `lib/ventana.py`, en Python, con el mismo código en Linux y en Windows) y vuelve en cuanto la app ha arrancado; con `--en-esta-terminal` se ejecuta en la terminal actual. Rich va en un venv que crea `agent-kit-install` solo si falta, y el instalador deja el comando siempre, también con `--update`. El skill global `do-agent-progress` solo elige el plan y lanza el comando. Su código está en `/agent-progress/` y estas páginas cuentan cómo está hecho, cómo se prueba y por qué es así.
+agent-progress es la app cuyo comando `agent-progress.sh <tareas.md>` (`agent-progress.cmd` en Windows) enseña en una ventana de terminal el progreso de un plan: una barra del plan entero y una de cada fase, con las tareas hechas, las fallidas y la que toca ahora, una tabla con todas sus ejecuciones y un aviso si el agente de herdr que lo aplica está bloqueado o parado. Se actualiza sola y se sale con `q`. Siempre abre una ventana nueva (la abre `lib/ventana.py`, en Python, con el mismo código en Linux y en Windows) y vuelve en cuanto la app ha arrancado; con `--en-esta-terminal` se ejecuta en la terminal actual. Rich va en un venv que crea `agent-kit-install` solo si falta, y el instalador deja el comando siempre, también con `--update`. El skill global `do-agent-progress` solo elige el plan y lanza el comando. Su código está en `/agent-progress/` y estas páginas cuentan cómo está hecho, cómo se prueba y por qué es así.
 
-- [Arquitectura de agent-progress](agent-progress/arquitectura.md) — Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, sesion.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, qué se cuenta como hecho o fallido, el JSON que se pasan extraer.py y pintar.py, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, abrir_orden (la misma ventana para otra orden, la usa do-plan-aplicar), --en-esta-terminal y la caída a la terminal actual, herdr (--panel, --sin-herdr, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
-- [Pruebas de agent-progress](agent-progress/pruebas.md) — Cómo se prueba agent-progress - con python3 -m unittest discover -s agent-progress/tests, sin abrir ventanas ni usar Rich (qué se sustituye y qué cubre test_ventana.py, test_extraer.py y test_sesion.py) - y qué cubren los tests del instalador sobre sus enlaces, su .cmd de Windows y su venv (AgentProgressTest y WindowsTest de bin/tests/test_agent_kit_install.py), con pip y venv simulados y sin red.
-- [Decisiones de agent-progress](agent-progress/ADR.md) — Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, por qué de herdr solo queda --panel (que se pasa en la orden de la ventana), por qué solo se siguen los enlaces a la carpeta del plan, por qué hay un --sin-herdr para el sandbox y por qué los tiempos salen de los .aplicado.json del plan, y qué se descartó en cada caso.
+- [Arquitectura de agent-progress](agent-progress/arquitectura.md) — Qué es agent-progress (la app de barras de progreso de los planes, en Python con Rich, con su comando agent-progress.sh, agent-progress.cmd en Windows), la carpeta /agent-progress/ (los comandos en la raíz y la app en lib/) y sus módulos (progreso.py, ventana.py, extraer.py, sesion.py, pintar.py, agente.py), el flujo del fichero de tareas a la pantalla, qué se cuenta como hecho o fallido, la tabla con todas las ejecuciones del plan, el JSON que se pasan extraer.py y pintar.py, cómo se abre la ventana nueva en Linux y en Windows y se comprueba que la app ha arrancado, abrir_orden (la misma ventana para otra orden, la usa do-plan-aplicar), --en-esta-terminal y la caída a la terminal actual, herdr (--panel, --sin-herdr, HERDR_PANE_ID y las variables pasadas en la orden), los lanzadores (agent-progress.sh y agent-progress.cmd), el venv con Rich y lo que hace el instalador, y cómo lo usa el skill do-agent-progress.
+- [Pruebas de agent-progress](agent-progress/pruebas.md) — Cómo se prueba agent-progress - con python3 -m unittest discover -s agent-progress/tests, sin abrir ventanas ni usar Rich (qué se sustituye, qué cubre test_ventana.py, test_extraer.py y test_sesion.py, y qué no se prueba) - y qué cubren los tests del instalador sobre sus enlaces, su .cmd de Windows y su venv (AgentProgressTest y WindowsTest de bin/tests/test_agent_kit_install.py), con pip y venv simulados y sin red.
+- [Decisiones de agent-progress](agent-progress/ADR.md) — Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, por qué de herdr solo queda --panel (que se pasa en la orden de la ventana), por qué solo se siguen los enlaces a la carpeta del plan, por qué hay un --sin-herdr para el sandbox, por qué los tiempos salen de los .aplicado.json del plan, con una fila por ejecución, y por qué solo depende del plan, de esos ficheros y de herdr, y qué se descartó en cada caso.
 
 ## agent-cloud
 
