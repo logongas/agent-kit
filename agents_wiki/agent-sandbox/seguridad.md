@@ -8,7 +8,7 @@ La VM protege el ordenador **mientras el agente trabaja**. No protege el proyect
 
 ## Lo que protege
 
-El agente trabaja con todos los permisos, pero dentro de la VM. No ve:
+El agente trabaja con todos los permisos, pero dentro de la VM, donde también puede usar Docker. Ni él ni sus contenedores ven:
 
 - los ficheros del ordenador, salvo el proyecto, los skills, los agentes y el `CLAUDE.md` de la persona, y las carpetas de
   `--mount` ([los montajes](implementacion/TEMA.md)). Con `--no-user-config`, nada de la persona;

@@ -1,5 +1,5 @@
 # Plantilla de agent-sandbox: la VM de sbx donde corre Claude Code u OpenCode.
-# Parte de la imagen de Claude Code de sbx (Ubuntu, usuario agent, Git, gh, Docker, Python, Go,
+# Parte de la imagen de Claude Code de sbx (Ubuntu, usuario agent, Git, gh, Docker con su motor, Python, Go,
 # Node 22 y OpenJDK 25) y añade lo que un agente suele necesitar para programar sin pedir nada:
 # OpenCode, Node LTS, Google Chrome, los navegadores de Playwright, los clientes de PostgreSQL y MySQL, pip, venv,
 # uv y la caché de Maven con Spring Boot. Los programas del kit y de sus grupos (pnpm, just, playwright-cli,
@@ -8,7 +8,9 @@
 # La construye `agent-sandbox.sh setup` con `docker build --pull --no-cache -t agent-sandbox:latest`
 # (contexto: la raíz del kit), la pasa a sbx con `docker image save` y `sbx template load`, y se vuelve
 # a lanzar para actualizarla: sin caché, cada construcción trae las últimas versiones.
-FROM docker/sandbox-templates:claude-code
+# La variante -docker, porque lleva el motor de Docker y su etiqueta start-docker, con la que sbx lo arranca. La
+# normal solo trae el cliente, y los proyectos que levantan su base de datos en un contenedor no arrancaban.
+FROM docker/sandbox-templates:claude-code-docker
 
 USER root
 

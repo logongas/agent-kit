@@ -186,7 +186,7 @@ def h_build(ctx, rest):
         "no_cache": "--no-cache" in flags, "dockerfile": content,
     }})
     time.sleep(float(ctx.cfg.get("build_sleep", 0)))
-    out("#1 [internal] load build definition from Dockerfile\n#2 FROM docker/sandbox-templates:claude-code\n")
+    out("#1 [internal] load build definition from Dockerfile\n#2 FROM docker/sandbox-templates:claude-code-docker\n")
     with ctx.store() as st:
         st["ids"] += 1
         for tag in tags:

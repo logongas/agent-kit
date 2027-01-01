@@ -81,17 +81,20 @@ Las reglas son de cada sandbox y se quitan con él.
 nada (Maven con su caché, Angular, Playwright, clientes de bases de datos...), y la de Claude no trae
 OpenCode: con `-t` esa imagen y `sbx create opencode` no hay `opencode`.
 **Decisión:** una imagen propia, `agent-sandbox:latest`, construida desde `/agent-sandbox/lib/template/Dockerfile`
-(parte de `docker/sandbox-templates:claude-code`) por `agent-sandbox.sh setup` con `docker build --pull
+(parte de `docker/sandbox-templates:claude-code-docker`) por `agent-sandbox.sh setup` con `docker build --pull
 --no-cache`, `docker image save` y `sbx template load`. Se vuelve a lanzar
 `setup` para actualizarla. Lleva lo que dice [la página de la plantilla](implementacion/TEMA.md) del tema.
-Si falta, `run` falla con `infra_error` y dice que se lance `setup`.
-**Alternativas descartadas:** los agentes de serie de sbx sin plantilla (faltan herramientas y OpenCode no
+Si falta, `run` falla con `infra_error` y dice que se lance `setup`. La base es la variante `-docker` porque
+muchos proyectos levantan su base de datos en un contenedor, y sin el motor no arrancan ni pasan sus e2e.
+**Alternativas descartadas:** la base `claude-code`, que solo trae el cliente de Docker (e instalar `dockerd` a mano
+en la VM no sirvió: sin los permisos que da la etiqueta `start-docker`, no pudo ejecutar contenedores); los agentes de serie de sbx sin plantilla (faltan herramientas y OpenCode no
 va en la imagen de Claude); una plantilla mínima (se prefirió «cuanto más mejor», para que el agente no
 pierda tiempo instalando); construirla con caché (cada construcción tiene que traer las últimas versiones de
 Claude, OpenCode, Node, las CLI y Spring Boot).
 **Consecuencias:** `setup` tarda unos 5 minutos y la plantilla pesa unos 5 GB en sbx y otros 5 en
 Docker (cifras en [comportamiento](comportamiento.md#la-plantilla)). Hay que lanzarlo una vez por máquina
-antes del primer `run` y de vez en cuando para actualizar.
+antes del primer `run` y de vez en cuando para actualizar. Con la base `-docker`, el agente tiene dentro de la VM todos
+los permisos de administrador, pero ni la red ni los montajes se abren más ([lo medido](comportamiento.md#docker-dentro-de-la-vm)).
 
 ## ADR-06 · `run` siempre va en primer plano
 

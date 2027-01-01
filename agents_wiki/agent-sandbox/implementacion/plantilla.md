@@ -5,7 +5,7 @@ description: Qué lleva la plantilla agent-sandbox:latest (OpenCode 2, Java 25 y
 # La plantilla
 
 `agent-sandbox:latest` se construye desde `/agent-sandbox/lib/template/Dockerfile`, que parte de
-`docker/sandbox-templates:claude-code` y añade
+`docker/sandbox-templates:claude-code-docker` (la que lleva el motor de Docker, que sbx arranca solo) y añade
 ([ADR-05](../ADR.md#adr-05--la-plantilla-de-la-vm-es-propia-y-la-construye-setup)):
 
 - OpenCode 2 (con su instalador, `https://opencode.ai/v2/install`), en `~/.opencode/bin` del usuario `agent`;

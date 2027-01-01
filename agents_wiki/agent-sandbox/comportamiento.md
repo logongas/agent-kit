@@ -505,13 +505,12 @@ Comprobado de punta a punta, con sbx de verdad y Claude Haiku
 
 `agent-sandbox:latest`, medida con `setup` en una máquina real:
 
-- **Tamaño**: 5.191.721.925 bytes en sbx (4,8 GB) y 5,1 GB en Docker.
-- **Tiempo**: unos 5 minutos (estimado, sin medir): construir ~2 min más ~1 min 45 s de compilar `just`,
-  guardar el tar ~50 s y cargarlo en sbx ~30 s.
+- **Tamaño**: 5.610.074.595 bytes en sbx (5,2 GiB) y 5.529.048.279 en Docker.
+- **Tiempo**: 3 min 32 s: construir 2 min 10 s, guardar el tar 59 s y cargarlo en sbx 24 s.
 - **Qué pesa**: la caché de Maven (Spring Boot 4.2.0, con Hibernate 7) son 102 MB y los navegadores de
   Playwright, 719 MB.
-- La base (`docker/sandbox-templates:claude-code`, Ubuntu 26.04) ya trae uv y pip, OpenJDK 25, Node 22, npm,
-  Docker (29.10.2 dentro de la VM, que baja imágenes), gh, jq, curl, git y python3. Con `-t` esa imagen y
+- La base (`docker/sandbox-templates:claude-code-docker`, Ubuntu 26.04) ya trae uv y pip, OpenJDK 25, Node 22, npm,
+  Docker con su motor ([cómo va](#docker-dentro-de-la-vm)), gh, jq, curl, git y python3. Con `-t` esa imagen y
   `sbx create opencode`, no hay `opencode`.
 - **Node LTS** es el 26 («Lithium») a 12-12-2026: se baja el tar de nodejs.org con la versión que marca
   `index.json` y se instala en `/usr/local`, que va antes que `/usr/bin` en el PATH.
@@ -525,6 +524,20 @@ Comprobado de punta a punta, con sbx de verdad y Claude Haiku
 - `https://opencode.ai/install` solo instala OpenCode 1 (1.19.6): OpenCode 2 se instala con
   `https://opencode.ai/v2/install`.
 - Al reconstruir, `setup` borra la imagen anterior de Docker, que se queda sin etiqueta.
+
+### Docker dentro de la VM
+
+Medido con sbx 0.57 y la plantilla sobre `claude-code-docker`:
+
+- La variante `claude-code-docker` lleva `docker-ce`, `containerd.io` y la etiqueta `com.docker.sandboxes.start-docker=true`,
+  que hereda la plantilla. Con ella sbx arranca `dockerd` (29.9.2) al crear la VM. La variante `claude-code` solo trae el
+  cliente: no existe `/var/run/docker.sock`.
+- `mariadb:11` arranca, responde, publica su puerto en la VM y aguanta un `docker stop` y un `docker start`.
+- **La red de los contenedores es la de la VM**, también con `--privileged --network host`: internet da 200; por el proxy,
+  `host.docker.internal`, `localhost` y la red local dan 403, y las conexiones directas a esas direcciones no llegan.
+- El agente tiene todos los permisos (`CapEff` `1ffffffffff`; con `claude-code`, `a82425fb`). Aun así, lo montado `:ro`
+  fuera de toda carpeta con escritura no se puede escribir, ni como root ni volviéndolo a montar. Lo que está
+  dentro de una, sí, [igual que con `claude-code`](#montajes-de-solo-lectura).
 
 ## OpenCode
 

@@ -62,7 +62,7 @@ class DockerfileTest(unittest.TestCase):
             cls.texto = f.read()
 
     def test_parte_de_la_imagen_de_claude_code_de_sbx(self):
-        self.assertIn("FROM docker/sandbox-templates:claude-code\n", self.texto)
+        self.assertIn("FROM docker/sandbox-templates:claude-code-docker\n", self.texto)
 
     def test_lleva_cada_herramienta(self):
         for trozo in (
@@ -116,7 +116,7 @@ class BuildTest(Base):
         self.assertEqual(build[0]["stdin_kind"], "devnull")
         self.assertTrue(build[0]["build"]["pull"] and build[0]["build"]["no_cache"])
         self.assertEqual(build[0]["build"]["context"], template.kit_dir())
-        self.assertIn("FROM docker/sandbox-templates:claude-code", build[0]["build"]["dockerfile"])
+        self.assertIn("FROM docker/sandbox-templates:claude-code-docker", build[0]["build"]["dockerfile"])
         guardar = self.fake.docker_calls("image save")
         self.assertEqual(len(guardar), 1)
         self.assertEqual(guardar[0]["argv"][:3], ["image", "save", "-o"])
