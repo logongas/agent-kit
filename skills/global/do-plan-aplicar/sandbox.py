@@ -53,9 +53,11 @@ ORDEN = "agent-sandbox.sh"
 MODELO = "sonnet"
 TITULO = "do-plan-aplicar en el sandbox"
 ESPERA_COMPROBAR = 60
-# Va en el prompt porque, solo con AGENT_KIT_SITIO, el agente de dentro a veces hace las preguntas de fuera.
+# Va en el prompt porque, solo con AGENT_KIT_SITIO, el agente de dentro a veces hace las preguntas de fuera
+# y repara los tests, que se repararían dos veces.
 AVISO = ("Eres la llamada de dentro del sandbox, no la de la persona: sáltate los pasos 3 y 4 del "
-         "skill. No compruebes ni preguntes el sitio ni el modelo, y no ofrezcas ni abras agent-progress, que se ve en el ordenador de la persona.")
+         "skill. No compruebes ni preguntes el sitio ni el modelo, y no ofrezcas ni abras agent-progress, que se ve en el ordenador de la persona. "
+         "Al acabar no lances la reparación de los tests del paso 8: se lanza sola después, en esta misma VM.")
 # De los tokens de result.json a los del .aplicado.json (los de razonar ya van en la salida).
 TOKENS = {"input": "entrada", "output": "salida", "cache_read": "cache_leida", "cache_write": "cache_escrita"}
 

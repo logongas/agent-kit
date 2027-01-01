@@ -145,7 +145,7 @@ Ninguno es obligatorio en los workflows, y al agente solo le llega el suyo. Open
 | Claude Code | `claude -p --output-format json` | `--dangerously-skip-permissions` | `--append-system-prompt` |
 | OpenCode | `opencode run --standalone --format json` | `--auto` | No tiene esa opción: van en un fichero fuera del proyecto, que no acaba en un commit, cargado con `instructions` de `OPENCODE_CONFIG_CONTENT` |
 
-- Las instrucciones son las mismas: leer `AGENTS.md`, decidir él lo que no esté claro, comprobar con `just`, no hacer push ni cambiar de rama y, si aplica un plan, hacerlo él mismo (sin los pasos de `/do-plan-aplicar` que eligen el sitio y lanzan a otro agente) y marcar cada tarea en cuanto la termine.
+- Las instrucciones son las mismas: leer `AGENTS.md`, decidir él lo que no esté claro, comprobar con `just`, no hacer push ni cambiar de rama y, si aplica un plan, hacerlo él mismo (sin los pasos de `/do-plan-aplicar` que eligen el sitio, lanzan a otro agente y reparan los tests) y marcar cada tarea en cuanto la termine.
 - Recibe **`AGENT_KIT_SITIO=cloud`**, con la que `/do-plan-aplicar` sabe que no hay a quién preguntar y `planes.py` pone el sitio de la sesión, y **`AGENT_KIT_SHA_BASE`**, el commit de partida, para que `planes.py solo-md` cuente también lo commiteado.
 - Claude va sin tareas en segundo plano (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`): con `claude -p`, los subagentes en segundo plano hacen que el principal espere de más o los deje a medias.
 - El paso acaba bien aunque el agente falle, para que se guarden los cambios. El rojo lo pone después `resultado-agente.sh`, que solo escribe en el log el motivo del error.

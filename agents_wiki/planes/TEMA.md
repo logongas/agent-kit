@@ -72,8 +72,9 @@ si le quedan dudas pendientes. Lo que se contesta se le pasa al agente del sandb
 3. **Dentro de la VM** corre otra vez el mismo skill: la persona lo lanza una vez, pero la primera llamada elige y lanza, y
    la segunda aplica. El agente ve `AGENT_KIT_SITIO=sandbox`, que pone agent-sandbox. Con ella, `/do-plan-aplicar` no
    pregunta el sitio ni el modelo, no ofrece agent-progress y no lanza la reparación; lo demás lo hace igual que en local,
-   también abrir y cerrar su sesión. `planes.py` escribe ese `sitio`. Lo que no tiene que preguntar se lo repite `ejecutar` en
-   el prompt (`AVISO`), porque con la variable sola el agente llegó a ofrecer agent-progress desde la VM.
+   también abrir y cerrar su sesión. `planes.py` escribe ese `sitio`. Lo que no tiene que preguntar ni lanzar se lo repite
+   `ejecutar` en el prompt (`AVISO`), porque con la variable sola el agente llegó a ofrecer agent-progress desde la VM y a
+   reparar los tests, que se repararon dos veces.
 4. **Al acabar**, `ejecutar` guarda el gasto, enseña cómo ha quedado el plan, los tests y el gasto, y espera un Intro para que
    la ventana no se cierre sin verlo.
 
@@ -114,7 +115,7 @@ caducado por ejemplo), no se guarda, para no pisar el de una sesión anterior.
    ([cómo](/agents_wiki/agent-cloud/arquitectura.md#la-orden-agent-cloudsh)). El prompt es `/do-plan-aplicar` con la ruta del
    plan o de la fase, y detrás la nota con lo que se ha contestado. Se queda escrito en el issue.
 3. **En GitHub** corre la segunda llamada del skill, la que aplica. El agente ve `AGENT_KIT_SITIO=cloud`: además de lo mismo que
-   en el sandbox, no pregunta nada. Que se salte elegir y lanzar se lo repiten las instrucciones de `ejecutar-agente.sh`, que
+   en el sandbox, no pregunta nada. Que se salte elegir, lanzar y reparar se lo repiten las instrucciones de `ejecutar-agente.sh`, que
    van aparte del prompt porque ese se escribe en el issue. La reparación la
    lanza el workflow, no el agente, y solo si el plan ha quedado aplicado en esa ejecución. Los dos comparten un límite de
    5 h 30 min.
