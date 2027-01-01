@@ -509,8 +509,8 @@ for i in $(seq 85); do [ -s "$f" ] && break; sleep 2; done
 cat "$f" 2>/dev/null || echo "sin acabar"
 ```
 
-Si acaba sin dar un informe, o pasan 4 horas (entonces, páralo), cuenta como que
-ha fallado.
+Si acaba sin dar un informe, o pasan 4 horas en una tarea u 8 en la reparación
+(entonces, páralo), cuenta como que ha fallado.
 
 ### Fases
 
@@ -598,9 +598,10 @@ repetir con `/do-test-reparar <plan>`.
 Resumen breve:
 
 - Qué se ha hecho, paso por paso del plan, y lo que se haya cambiado.
-- Si se ha reparado: cómo han quedado los tests, qué se ha arreglado y, con su
-  porqué, **qué tests se han actualizado, relajado o reescrito y cuáles propone
-  borrar**, para que la persona lo decida. Y lo que siga fallando.
+- Si se ha reparado: cómo han quedado los tests, cuántas vueltas ha habido, qué se
+  ha arreglado y, con su porqué, **qué tests se han actualizado, relajado o
+  reescrito y cuáles propone borrar**, para que la persona lo decida. Y lo que siga
+  fallando.
 - Cuánto ha durado cada sesión de esta ejecución (la de aplicar y la de reparar) y
   sus tokens (`total` y, si hay varios modelos, `modelos`), leídos del
   `X.aplicado.json` o, si el plan no ha quedado aplicado, del temporal. Decir que

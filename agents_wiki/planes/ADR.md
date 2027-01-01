@@ -1,5 +1,5 @@
 ---
-description: Por qué todo el resumen de aplicar un plan (tiempos, gasto y tests) va a su .aplicado.json y no a un registro de ejecuciones ni a un comentario del issue, por qué un plan está aplicado cuando acaban bien todas sus tareas, lo comprueba planes.py y los tests son un dato aparte, por qué aplicar un plan y reparar sus tests son dos pasos con agentes distintos en la misma máquina, por qué se reparan los tests y no solo el código, pero borrarlos solo se propone, por qué el sitio donde se aplica un plan se elige en /do-plan-aplicar, por qué en el sandbox el agente trabaja solo y no con --terminal y por qué pensar y planificar son dos skills, y lo pensado se pasa en un prompt y no en un fichero.
+description: Por qué todo el resumen de aplicar un plan (tiempos, gasto y tests) va a su .aplicado.json y no a un registro de ejecuciones ni a un comentario del issue, por qué un plan está aplicado cuando acaban bien todas sus tareas, lo comprueba planes.py y los tests son un dato aparte, por qué aplicar un plan y reparar sus tests son dos pasos con agentes distintos en la misma máquina, por qué se repara en 3 vueltas como mucho y qué no se reintenta, por qué se reparan los tests y no solo el código, pero borrarlos solo se propone, por qué el sitio donde se aplica un plan se elige en /do-plan-aplicar, por qué en el sandbox el agente trabaja solo y no con --terminal y por qué pensar y planificar son dos skills, y lo pensado se pasa en un prompt y no en un fichero.
 ---
 
 # Decisiones de los planes
@@ -49,11 +49,15 @@ VM (`--then-prompt`), y en cloud, un segundo agente en el mismo job. Diga lo que
 - *Una última tarea en cada plan que pase la suite y la arregle*: un test que falla dejaría el plan parado en un ❌, y habría
   que acordarse de escribirla en todos.
 - *Reparar en una máquina nueva*: habría que volver a instalar las dependencias.
-- *Reparar hasta que todo pase*: puede no acabar nunca. Es una sola pasada, y lo que siga fallando lo decide la persona.
+- *Reparar sin límite hasta que todo pase*: puede no acabar nunca. Son 3 vueltas como mucho, y lo que siga fallando lo decide
+  la persona.
+- *Una sola vuelta*: deja sin arreglar lo que destapa o rompe un arreglo, y hay que volver a lanzarla a mano.
 
 **Consecuencias:** `/do-test-reparar` vale también suelto, sin plan, y se puede repetir sobre un plan aplicado. Un plan
 puede quedar aplicado con `tests` en `fallan`. El agente que repara no sabe lo que se habló al aplicar: lo que importe tiene
-que estar en el plan.
+que estar en el plan. Lo que no está claro y los cambios de tests que rechaza la revisión no se reintentan en otra vuelta:
+insistir llevaría a aflojar los tests hasta que pasaran. La revisión compara con el inicio de cada vuelta, así que no ve
+juntos los cambios de varias.
 
 ## ADR-04 · Se reparan los tests, no solo el código, pero borrarlos solo se propone
 

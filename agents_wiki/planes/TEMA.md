@@ -1,13 +1,13 @@
 ---
-description: Cómo se aplica un plan con /do-plan-aplicar (en local, en el sandbox o en cloud, cómo se elige y en qué se diferencian, el camino entero del sandbox con sandbox.py y el de cloud con agent-cloud.sh, AGENT_KIT_SITIO, sesiones, fases, aplicar una sola fase y cuándo queda aplicado), qué tests se pasan en cada tarea, en cada fase y al acabar el plan, qué hace la reparación (do-test-reparar y do-test-revisar) y cómo deshace un arreglo, el formato completo del .aplicado.json (tipo, sitio, gasto por modelo, tests) y quién rellena cada campo en cada sitio, las órdenes de planes.py, cómo se calculan los tokens en local y por qué son aproximados, la regla de solo-md y cómo se prueba.
+description: Cómo se aplica un plan con /do-plan-aplicar (en local, en el sandbox o en cloud, cómo se elige y en qué se diferencian, el camino entero del sandbox con sandbox.py y el de cloud con agent-cloud.sh, AGENT_KIT_SITIO, sesiones, fases, aplicar una sola fase y cuándo queda aplicado), qué tests se pasan en cada tarea, en cada fase y al acabar el plan, qué hace la reparación (do-test-reparar y do-test-revisar), cuántas vueltas da, cuándo se para y cómo deshace un arreglo, el formato completo del .aplicado.json (tipo, sitio, gasto por modelo, tests) y quién rellena cada campo en cada sitio, las órdenes de planes.py, cómo se calculan los tokens en local y por qué son aproximados, la regla de solo-md y cómo se prueba.
 ---
 
 # Aplicar un plan
 
 - [Decisiones](ADR.md): por qué todo el resumen de un plan va a su `.aplicado.json`, por qué que esté aplicado lo
-  comprueba `planes.py`, por qué aplicar y reparar son dos pasos, por qué se reparan los tests y no solo el código, por qué el
-  sitio se elige en `/do-plan-aplicar`, por qué en el sandbox el agente trabaja solo y por qué pensar y planificar son dos
-  skills.
+  comprueba `planes.py`, por qué aplicar y reparar son dos pasos, por qué se repara en 3 vueltas como mucho, por qué se
+  reparan los tests y no solo el código, por qué el sitio se elige en `/do-plan-aplicar`, por qué en el sandbox el agente
+  trabaja solo y por qué pensar y planificar son dos skills.
 
 Un plan se escribe con `/do-plan` y se aplica con `/do-plan-aplicar`: un agente hace sus tareas, una a una, y las marca
 en el propio fichero. Al acabar el plan, otro agente pasa todos los tests y repara lo que falle. Lo que ha
@@ -23,7 +23,7 @@ El código está en `/skills/global/`. El Python solo usa la biblioteca estánda
 | `do-plan/planes.py` | Busca los planes y su cadena, y escribe el `.aplicado.json`. Su docstring es la referencia de las órdenes |
 | `do-plan/tokens.py` | Calcula los tokens de una sesión en local. Lo carga `planes.py` |
 | `do-plan-aplicar/sandbox.py` | Aplica un plan en agent-sandbox: comprueba si se puede, abre la ventana y guarda el gasto. Corre en el ordenador, no en la VM. Su docstring es la referencia de las órdenes |
-| `do-test-reparar/copias.sh` | Guarda cómo está el repositorio antes de reparar, para poder deshacer un arreglo |
+| `do-test-reparar/copias.sh` | Guarda cómo está el repositorio al empezar cada vuelta de la reparación y antes de cada e2e, para poder deshacer un arreglo |
 
 ## Dónde se aplica
 
@@ -184,15 +184,31 @@ plan no escribe ningún `.aplicado.json`. Los pasos están en
 [`/skills/global/do-test-reparar/SKILL.md`](/skills/global/do-test-reparar/SKILL.md):
 
 1. Pasa los tests. Si todo va bien, acaba.
-2. Hace **una sola pasada** por lo que falla. Según la intención de los cambios (el plan, git), arregla el código, o
-   actualiza, relaja o reescribe el test ([ADR-04](ADR.md)). Lo que no está claro no lo toca, y borrar un test solo lo
-   propone. No pregunta nada, porque puede no haber nadie.
+2. Si algo falla, repara en un **bucle de hasta 3 vueltas**. Una vuelta son los pasos 2 a 5 de esta lista. Según la
+   intención de los cambios (el plan, git), arregla el código, o actualiza, relaja o reescribe el test ([ADR-04](ADR.md)). Lo
+   que no está claro no lo toca, y borrar un test solo lo propone. No pregunta nada, porque puede no haber nadie.
 3. Cada e2e lo repara `/do-test-e2e-reparar`, en su propio subagente. Si acaba en ❌, se deshace lo que haya tocado. Ese
    skill sí borra el test de una funcionalidad eliminada: `/do-test-reparar` lo restaura y propone borrarlo.
 4. Si ha cambiado algún test, otro subagente lo juzga con
    [`/do-test-revisar`](/skills/global/do-test-revisar/SKILL.md), que solo dictamina. Lo que rechaza se deshace, junto con
    el código que se cambió por la misma causa.
-5. Lo pasa todo otra vez. Si algo sigue fallando, lo cuenta y no lo vuelve a intentar.
+5. Lo pasa todo otra vez, desde `build` y con la app reiniciada. Si algo sigue fallando, da otra vuelta, salvo que se cumpla
+   una de estas:
+   - Era la tercera vuelta.
+   - La vuelta no ha dejado ningún cambio: repetir daría lo mismo.
+   - Solo falla lo que no se reintenta.
+
+En la vuelta siguiente, cada fallo se trata según lo que pasó con él ([ADR-03](ADR.md)):
+
+- **No se reintenta** lo que no estaba claro, el test cuyo cambio rechazó la revisión (o no se pudo revisar) ni el que se
+  propone borrar. Quedan para la persona, en el informe.
+- **Se reintenta de otra forma** lo que se intentó y no se consiguió, también los e2e: otro arreglo puede haberlo desbloqueado.
+- **Un test que ha roto un arreglo** es un fallo más. Si al final sigue fallando, se cuenta y no se deshace nada.
+
+El informe dice cuántas vueltas ha habido, qué se arregló en cada una y por qué se paró. El `.aplicado.json` no lo guarda.
+
+En local, `/do-plan-aplicar` espera a la reparación 8 horas como mucho, y no 4 como a una tarea, para que quepan 3 vueltas con
+tests lentos. En cloud comparte [el límite](#aplicar-en-cloud) con aplicar el plan, y puede cortarse a media vuelta.
 
 No commitea, no cambia el `justfile` ni omite tests, y deja la app como la encontró, arrancada o parada.
 
@@ -200,6 +216,10 @@ No commitea, no cambia el `justfile` ni omite tests, y deja la app como la encon
 `git stash`. `copias.sh` guarda todo el repositorio, menos lo que ignora git, en un índice de git con sus propios objetos,
 fuera del repositorio y sin tocar su `.git`. Con él se ve qué ha cambiado desde entonces, cómo era antes (es lo que lee
 `/do-test-revisar`) y se restaura fichero a fichero.
+
+Hay una copia por vuelta, y otra antes de cada e2e. Deshacer con la de una vuelta deja el fichero como estaba al empezar esa
+vuelta, con lo reparado en las anteriores. Todo lo temporal (copias, informes y logs) lleva el número de su vuelta o de su
+pasada: si se repitiera un nombre, `guardar` fallaría y se daría por bueno un informe viejo.
 
 ## El `.aplicado.json`
 

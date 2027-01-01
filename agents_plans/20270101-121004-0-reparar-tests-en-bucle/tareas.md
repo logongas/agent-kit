@@ -37,13 +37,13 @@ lanzan `sandbox.py` o el workflow. Se reparaba dos veces; con el bucle serían d
   reparación. En cloud, aplicar y reparar comparten 5 h 30 min; si se corta, lo que haya se commitea igual y la sesión se cierra
   con `sin comprobar`. `sandbox.py` lanza la VM sin límite de tiempo.
 - Ningún test automático comprueba el texto de los `SKILL.md`.
-- **Ya hecho, sin commitear al escribir este plan**: el aviso al agente de que no lance la reparación, en
+- **Ya hecho y commiteado (#225)**: el aviso al agente de que no lance la reparación, en
   `skills/global/do-plan-aplicar/sandbox.py` (`AVISO`), `agent-cloud/lib/ejecutar-agente.sh` (`instrucciones`),
   `agents_wiki/agent-cloud/arquitectura.md` y `agents_wiki/planes/TEMA.md`.
 
 ## Tareas
 
-- [ ] Convertir la reparación de do-test-reparar en un bucle de hasta 3 vueltas
+- [✅] Convertir la reparación de do-test-reparar en un bucle de hasta 3 vueltas
   En `skills/global/do-test-reparar/SKILL.md`, sin renumerar el paso 2. Una **vuelta** son los pasos 3, 4, 5 y 6: entender los
   fallos, reparar, revisar los tests cambiados y pasar **todos** los tests otra vez, desde `build` y con la app reiniciada. La
   primera vez que se pasan los tests no es una vuelta: como mucho, la suite se pasa 4 veces.
@@ -71,19 +71,19 @@ lanzan `sandbox.py` o el workflow. Se reparaba dos veces; con el bucle serían d
   Está hecho cuando, leyendo el skill de principio a fin, los casos «falla y se arregla en la vuelta 2», «sigue fallando tras 3»,
   «una vuelta sin cambios» y «solo queda lo no claro» acaban donde dice esta tarea, y ningún fichero de una vuelta pisa
   al de otra.
-- [ ] Subir a 8 horas el límite de la reparación en do-plan-aplicar
+- [✅] Subir a 8 horas el límite de la reparación en do-plan-aplicar
   En «Esperar a un subagente» de `skills/global/do-plan-aplicar/SKILL.md`, el límite de 4 horas vale para todo. Dejarlo en 4 horas
   para las tareas y ponerlo en 8 para la reparación del paso 8. Revisar en «La reparación» y «El resumen» que nada contradiga el
   bucle; el resumen cuenta también cuántas vueltas ha habido.
-- [ ] Comprobar que el agente del sandbox y el de cloud no lanzan la reparación
+- [✅] Comprobar que el agente del sandbox y el de cloud no lanzan la reparación
   El cambio ya está hecho (ver Contexto). Comprobar que sigue en los dos prompts (`AVISO` de `sandbox.py` e `instrucciones` de
   `ejecutar-agente.sh`) y que coincide con el paso 8 de `do-plan-aplicar/SKILL.md`. Si falta, hacerlo. Está hecho cuando pasan
   `just build` y `just test-offline-fast`, que incluyen `test_sandbox.py` y los tests de agent-cloud.
-- [ ] Contar el bucle en el README
+- [✅] Contar el bucle en el README
   En la sección `/do-test-reparar` de `README.md`, «Lo intenta una vez, lo pasa todo de nuevo y te cuenta qué ha hecho y qué sigue
   fallando» pasa a decir que repara y vuelve a pasarlo todo hasta que no falla nada, 3 veces como mucho. Es para el
   usuario: sin detalles internos.
-- [ ] Actualizar la wiki
+- [✅] Actualizar la wiki
   Con el skill `k-wiki`, lo que dice «Documentación».
 
 ## Decisiones
@@ -137,5 +137,5 @@ Ninguna.
 
 ## Fuera de alcance
 
-- El cambio de Docker en el sandbox (la base `claude-code-docker` de la plantilla), también sin commitear: va en su propio issue y
+- El cambio de Docker en el sandbox (la base `claude-code-docker` de la plantilla), ya commiteado en su propio issue (#224) y
   en otro commit.

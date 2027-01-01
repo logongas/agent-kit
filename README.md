@@ -465,7 +465,7 @@ Compila, pasa todos los tests del proyecto y repara lo que falle.
 
 - **Dónde**: en la carpeta donde estás trabajando. `/do-plan-aplicar` ya lo hace al acabar un plan; lánzalo tú cuando fallen los tests.
 - **Qué pregunta**: nada.
-- **Qué deja**: el código arreglado, si el error es del código, o el test cambiado, si es el test el que ya no vale. Lo intenta una vez, lo pasa todo de nuevo y te cuenta qué ha hecho y qué sigue fallando.
+- **Qué deja**: el código arreglado, si el error es del código, o el test cambiado, si es el test el que ya no vale. Repara y vuelve a pasarlo todo hasta que no falla nada, 3 veces como mucho, y te cuenta qué ha hecho y qué sigue fallando.
 - **Qué no hace**: no borra ningún test; te dice cuáles borraría y por qué. Lo que no tiene claro no lo toca.
 
 #### `/do-test-revisar`
