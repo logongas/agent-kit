@@ -6,11 +6,13 @@ description: Cómo se aplica un plan con /do-plan-aplicar (en local, en el sandb
 
 - [Decisiones](ADR.md): por qué todo el resumen de un plan va a su `.aplicado.json`, por qué que esté aplicado lo
   comprueba `planes.py`, por qué aplicar y reparar son dos pasos, por qué se reparan los tests y no solo el código, por qué el
-  sitio se elige en `/do-plan-aplicar` y por qué en el sandbox el agente trabaja solo.
+  sitio se elige en `/do-plan-aplicar`, por qué en el sandbox el agente trabaja solo y por qué pensar y planificar son dos
+  skills.
 
 Un plan se escribe con `/do-plan` y se aplica con `/do-plan-aplicar`: un agente hace sus tareas, una a una, y las marca
 en el propio fichero. Al acabar el plan, otro agente pasa todos los tests y repara lo que falle. Lo que ha
-costado queda en un JSON junto al plan. Qué es un plan, una parte y un anexo, en
+costado queda en un JSON junto al plan. Antes, si aún no se sabe qué hacer, `/do-pensar` ayuda a encontrarlo y da el prompt
+para `/do-plan` ([ADR-07](ADR.md)). Qué es un plan, una parte y un anexo, en
 [`/skills/global/do-plan/SKILL.md`](/skills/global/do-plan/SKILL.md); los pasos de aplicarlo, en
 [`/skills/global/do-plan-aplicar/SKILL.md`](/skills/global/do-plan-aplicar/SKILL.md).
 

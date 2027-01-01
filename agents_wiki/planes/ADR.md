@@ -1,5 +1,5 @@
 ---
-description: Por qué todo el resumen de aplicar un plan (tiempos, gasto y tests) va a su .aplicado.json y no a un registro de ejecuciones ni a un comentario del issue, por qué un plan está aplicado cuando acaban bien todas sus tareas, lo comprueba planes.py y los tests son un dato aparte, por qué aplicar un plan y reparar sus tests son dos pasos con agentes distintos en la misma máquina, por qué se reparan los tests y no solo el código, pero borrarlos solo se propone, por qué el sitio donde se aplica un plan se elige en /do-plan-aplicar y por qué en el sandbox el agente trabaja solo y no con --terminal.
+description: Por qué todo el resumen de aplicar un plan (tiempos, gasto y tests) va a su .aplicado.json y no a un registro de ejecuciones ni a un comentario del issue, por qué un plan está aplicado cuando acaban bien todas sus tareas, lo comprueba planes.py y los tests son un dato aparte, por qué aplicar un plan y reparar sus tests son dos pasos con agentes distintos en la misma máquina, por qué se reparan los tests y no solo el código, pero borrarlos solo se propone, por qué el sitio donde se aplica un plan se elige en /do-plan-aplicar, por qué en el sandbox el agente trabaja solo y no con --terminal y por qué pensar y planificar son dos skills, y lo pensado se pasa en un prompt y no en un fichero.
 ---
 
 # Decisiones de los planes
@@ -100,3 +100,20 @@ pregunta sale en la ventana.
 
 **Consecuencias:** no se puede hablar con el agente mientras trabaja, solo contestarle o pararlo. Lo que se le quiera decir
 tiene que ir en el plan o decirse antes de lanzarlo.
+
+## ADR-07 · Pensar y planificar son dos skills
+
+**Contexto:** `/do-plan` servía también para «simplemente pensar», pero sus reglas (no suponer nada, preguntarlo todo con
+opciones cerradas, acabar en un documento) son para cuando ya se sabe qué se quiere. Sin una idea clara, obligan a decidir
+demasiado pronto.
+**Decisión:** `/do-pensar` busca qué hacer, en una conversación en la que el agente propone, opina y puede suponer. `/do-plan`
+decide cómo hacerlo y ya no sirve para pensar. Lo pensado pasa de uno a otro en un prompt que la persona copia, y que separa
+lo que ha decidido ella de lo que solo ha propuesto el agente: lo primero no se vuelve a preguntar y lo segundo sí.
+**Alternativas descartadas:**
+- *Un modo de pensar dentro de `/do-plan`*: sus reglas son las contrarias, y el skill ya es muy largo.
+- *Guardar lo pensado en la carpeta de planes*: parecería un plan pendiente de aplicar, y la mayoría de las conversaciones no
+  acaban en uno.
+- *Que `/do-pensar` pregunte hasta cerrar todas las dudas*: sería repetir `/do-plan`.
+
+**Consecuencias:** `/do-pensar` no es un paso obligatorio. Tiene que seguir siendo corto: si se le añaden tareas, formatos o
+preguntas cerradas, vuelve a ser `/do-plan`. Si cambian las secciones del prompt, hay que cambiar los dos `SKILL.md`.

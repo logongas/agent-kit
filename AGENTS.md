@@ -12,7 +12,7 @@ Cuando la carpeta de la wiki no se llama igual:
 |---|---|
 | `lib/`, `agent-kit-install.sh`, `agent-kit-install.cmd` y `bin/tests/` | `instalador/` |
 | `human-markdown/` y el skill `k-human-markdown` | `human-markdown/comun/`, `human-markdown/back/` y `human-markdown/front/` |
-| Los skills de planes (`do-plan` y `do-plan-aplicar`) | `planes/` |
+| Los skills de planes (`do-pensar`, `do-plan` y `do-plan-aplicar`) | `planes/` |
 | Los skills de e2e (`k-test-e2e` y `do-test-e2e-*`) | `test-e2e/` |
 | Los skills de issues (`do-git-*`) | `git-manager/` |
 | El skill `do-agent-progress` | `agent-progress/` |

@@ -1,16 +1,26 @@
 ---
 name: do-plan
-description: Modo de planificación y reflexión que no toca el proyecto (solo puede escribir el plan y hacer pruebas en una carpeta temporal fuera del repositorio). No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica el proyecto. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAAMMDD-HHMMSS-n-slug/ (n, el número del issue si se está en su rama, o 0), con cabecera YAML y sources hacia el plan del que parte (si las tareas son muchas propone, o hace si se le pide, repartirlas en fases numeradas), y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, planificar algo o simplemente pensar o razonar sobre un tema.
-argument-hint: "[qué se quiere planificar o pensar]"
+description: Modo de planificación que no toca el proyecto (solo puede escribir el plan y hacer pruebas en una carpeta temporal fuera del repositorio). No supone nada, pregunta todo lo que el usuario no ha dicho (preferentemente con AskUserQuestion y la respuesta recomendada), investiga leyendo código, ficheros, la documentación del proyecto o internet y lanzando subagentes de exploración, pero no modifica el proyecto. Al empezar pregunta si el plan continúa el último proyecto de la carpeta de planes (entrada planes de agents.config.json, por defecto agents_plans) (un plan que parte de otro, como especificación → análisis → diseño → tareas) o es uno nuevo. Solo cuando cree que se ha terminado pregunta, en texto, si guarda el plan en <planes>/AAAAMMDD-HHMMSS-n-slug/ (n, el número del issue si se está en su rama, o 0), con cabecera YAML y sources hacia el plan del que parte (si las tareas son muchas propone, o hace si se le pide, repartirlas en fases numeradas), y únicamente lo guarda con un sí explícito o si el usuario se lo pide. El plan puede ser de cualquier tipo, técnico o no, y siempre recoge la intención, lo descartado y lo que queda fuera de alcance. Usar cuando se pida hacer un plan o un documento de análisis o diseño, o planificar algo; si aún no se sabe qué hacer y se buscan ideas, usar do-pensar.
+argument-hint: "[qué se quiere planificar]"
 disable-model-invocation: true
 ---
 
 # /do-plan [tema]
 
-Sirve para dos cosas: **hacer un plan** (preparar algo que se hará después) o
-**simplemente pensar** (razonar sobre un tema, comparar opciones, entender un
-problema). El tema es lo que venga tras la orden; si no viene nada, preguntar
-qué se quiere planificar o pensar.
+Sirve para **hacer un plan**: preparar algo que se hará después. El tema es lo
+que venga tras la orden; si no viene nada, preguntar qué se quiere planificar.
+
+Para buscar ideas cuando aún no se sabe qué hacer está `/do-pensar`, que acaba
+en un prompt para este skill. Si el tema es uno de esos prompts («Viene de
+/do-pensar»):
+
+- Lo de «Decidido», «Descartado» y «Fuera de alcance» ya lo ha dicho el
+  usuario: no se vuelve a preguntar, salvo que al investigar se vea que no
+  vale, y pasa a las secciones del plan que le corresponden.
+- Lo de «Propuesto, sin decidir» y «Dudas» no lo ha decidido nadie: se
+  pregunta.
+- Lo de «Averiguado» es un punto de partida: se comprueba lo que sostenga el
+  plan.
 
 Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
 
@@ -202,7 +212,7 @@ proyecto viven en la misma carpeta (ver «Guardar el plan»).
 ## Cuándo se ha terminado
 
 Se itera (investigar, preguntar, proponer, ajustar) hasta que **yo creo que ya
-está**: no quedan dudas y el plan o el razonamiento está completo.
+está**: no quedan dudas y el plan está completo.
 
 - **Antes de preguntar si se guarda, repasar las suposiciones**: recorrer el
   plan punto por punto y, de cada afirmación, saber si la dijo el usuario, se

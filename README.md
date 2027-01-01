@@ -265,7 +265,7 @@ Solo si quieres que el agente pueda aplicar los planes en GitHub, con [`/do-plan
 
 ## Los skills
 
-Abre el agente en la carpeta del proyecto y escribe la orden, como en los ejemplos. También puedes pedírselo con tus palabras, como «commitea esto»; menos `/do-plan`, que hay que escribirlo.
+Abre el agente en la carpeta del proyecto y escribe la orden, como en los ejemplos. También puedes pedírselo con tus palabras, como «commitea esto»; menos `/do-pensar` y `/do-plan`, que hay que escribirlos.
 
 En lo que sigue:
 
@@ -275,7 +275,7 @@ En lo que sigue:
 | Para | Skills |
 |---|---|
 | [Issues y git](#git) | `/do-git-issue-create`, `/do-git-commit`, `/do-git-update`, `/do-git-issue-close` |
-| [Planificar y programar](#planes) | `/do-plan`, `/do-plan-aplicar`, `/do-agent-progress` |
+| [Pensar, planificar y programar](#planes) | `/do-pensar`, `/do-plan`, `/do-plan-aplicar`, `/do-agent-progress` |
 | [Que el agente aprenda de tus correcciones](#wiki) | `/do-wiki-update` |
 | [Pasar, reparar y crear tests](#tests) | `/do-test-reparar`, `/do-test-revisar`, `/do-test-e2e-depurar`, `/do-test-e2e-crear`, `/do-test-e2e-reparar` |
 | [Lo que el agente usa solo](#los-que-usa-el-agente-solo) | `k-wiki`, `k-just`, `k-human-markdown`, `k-test-e2e`, `k-test-bombadil`, `playwright-cli` |
@@ -352,11 +352,26 @@ Termina un issue: lleva su trabajo a la rama de desarrollo y lo recoge todo.
 
 ### Planes
 
-Para algo que no sea muy pequeño, primero se hace un plan con el agente y después, en otra sesión, se aplica.
+Para algo que no sea muy pequeño, primero se hace un plan con el agente y después, en otra sesión, se aplica. Si aún no sabes qué hacer, empieza por `/do-pensar`.
+
+#### `/do-pensar`
+
+Te ayuda a encontrar la solución a un problema, hablando como con un compañero de trabajo: te propone ideas, te dice cuál elegiría y te avisa si ve un problema en las tuyas.
+
+```text
+/do-pensar los alumnos reservan aulas que luego no usan
+```
+
+- **Dónde**: en la carpeta del proyecto, para que pueda mirar el código y la wiki.
+- **Qué pregunta**: poco, y siempre como parte de la conversación.
+- **Qué deja**: cuando se lo pidas, un resumen de lo hablado que empieza por `/do-plan`. Cópialo y pégalo en una sesión nueva para hacer el plan.
+- **Qué no hace**: no cambia nada del proyecto ni guarda ningún fichero. Si cierras la sesión sin copiar el resumen, no queda en el proyecto.
+
+Si ya sabes lo que quieres, no te hace falta: ve directamente a `/do-plan`.
 
 #### `/do-plan`
 
-Prepara un plan contigo. También sirve solo para pensar sobre un tema.
+Prepara un plan contigo.
 
 ```text
 /do-plan exportar el listado de reservas a CSV
