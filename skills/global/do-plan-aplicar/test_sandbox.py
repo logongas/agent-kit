@@ -20,6 +20,9 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 SANDBOX = AQUI / "sandbox.py"
 PLANES = AQUI.parent / "do-plan" / "planes.py"
+sys.path.insert(0, str(AQUI))
+
+from sandbox import AVISO  # noqa: E402
 
 FALSO = r'''#!@PYTHON@
 import json, os, signal, subprocess, sys, time
@@ -166,6 +169,7 @@ class LanzarTest(Base):
             opciones = self.llamada()["opciones"]
             self.assertEqual(opciones["--model"], "haiku")
             self.assertEqual(opciones["--prompt"], "/do-plan-aplicar agents_plans/20260101-000000-0-prueba/tareas-001.md"
+                             f"\n\n{AVISO}"
                                                    "\n\n-dudas: 'a'\n\"b\" $c")
             self.assertEqual(opciones["--then-prompt"],
                              "/do-test-reparar agents_plans/20260101-000000-0-prueba/tareas.md")
@@ -202,7 +206,7 @@ class EjecutarTest(Base):
         self.assertEqual(llamada["opciones"]["--project"], str(self.proyecto))
         self.assertEqual(llamada["opciones"]["--model"], "sonnet")
         self.assertEqual(llamada["opciones"]["--prompt"],
-                         "/do-plan-aplicar agents_plans/20260101-000000-0-prueba/tareas.md")
+                         f"/do-plan-aplicar agents_plans/20260101-000000-0-prueba/tareas.md\n\n{AVISO}")
 
     def test_plan_sin_acabar_solo_pone_el_gasto_de_aplicar(self):
         plan = str(self.plan)

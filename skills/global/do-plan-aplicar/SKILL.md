@@ -21,6 +21,57 @@ fuente; con `/` inicial, la ruta parte de la raíz del repositorio).
 de la raíz del repositorio (por defecto `agents_plans` y `agents_wiki`). Las da
 `planes.py carpetas`.
 
+## Lo primero: qué llamada eres
+
+La persona lanza este skill **una sola vez**, pero si elige el sandbox o cloud el skill
+corre **dos veces**, con dos agentes distintos y el mismo plan:
+
+1. **La de la persona**, en su ordenador: elige el plan y el sitio, abre
+   agent-progress, lanza al otro agente y termina. No aplica nada.
+2. **La de dentro**, en la VM o en GitHub: la lanza la primera, no la persona, con todo
+   ya elegido. Solo aplica el plan.
+
+En local hay una sola llamada, que elige y aplica.
+
+Antes de nada, mirar cuál eres con `echo "${AGENT_KIT_SITIO:-local}"`:
+
+| Dice | Eres | Pasos |
+|---|---|---|
+| `local` | La de la persona | 1, 2 y 3. Si se elige local, del 5 al 8; si se elige sandbox o cloud, el 4 y se acaba |
+| `sandbox` o `cloud` | La de dentro | 1, 2 y del 5 al 8. **Nunca el 3 ni el 4** |
+
+«Elegir el sandbox» es siempre cosa de la primera: si la variable ya dice `sandbox`, no hay
+nada que elegir ni que lanzar.
+
+### Si eres la de dentro
+
+- **No se pregunta el sitio ni el modelo, ni se ofrece ni se abre agent-progress**:
+  los pasos 3 y 4 se saltan. Lo eligió todo quien lanzó el agente.
+- **Lo que ya venga contestado en el prompt no se pregunta**: las dudas pendientes
+  del plan o que se vuelva a aplicar uno ya aplicado.
+- **No se lanza la reparación** (paso 8): es otro prompt, que lanza quien lanzó
+  este. En el resumen no se habla de ella ni de cómo han quedado los tests del plan.
+- **El gasto queda a `null`** en la sesión: lo pone después quien lanzó el agente.
+  En el resumen no se da.
+
+Lo demás se hace igual, como en local. Las otras preguntas de este skill dependen del
+sitio:
+
+- **`sandbox`**: se hacen con `AskUserQuestion`, como en local; contesta la persona
+  en su ventana. Si nadie contesta a tiempo, vale lo que se dice para `cloud`.
+- **`cloud`**: no hay a quién preguntar, así que no se pregunta nada:
+  - Si el plan **ya está aplicado** y el prompt no dice que se vuelva a aplicar,
+    parar sin hacer nada y decirlo.
+  - Si no se sabe qué plan es (no existe o hay varios posibles), parar y decirlo.
+    Sin argumento y con una sola hoja posible, es esa.
+  - Una duda pendiente del plan, o una decisión que aparece por el camino: elegir lo
+    que recomiende el plan o lo que mejor cumpla su intención, seguir y contarlo en
+    el resumen.
+  - Si el plan ya no vale, parar como con el «no» de una pregunta, cerrando la
+    sesión si está abierta.
+
+## Órdenes de apoyo
+
 Las órdenes de este skill son de bash: en Windows, lánzalas con la herramienta Bash (Git Bash), no con PowerShell.
 
 Para buscar planes se usa el script de apoyo de `/do-plan`, desde la carpeta en
@@ -87,38 +138,6 @@ py="$(for p in python3 python py; do "$p" -c '' >/dev/null 2>&1 && { echo "$p"; 
 - `solo-md`: escribe `sí` si lo que hay cambiado en el repositorio son solo
   ficheros `.md`, y `no` si hay algo más. Mira todo lo que está sin commitear, no
   solo lo de la fase. Si da error, no se sabe: cuenta como `no`.
-
-## Dentro del sandbox o de la nube
-
-Este skill también corre dentro de agent-sandbox y de agent-cloud, que lo dicen en
-la variable de entorno `AGENT_KIT_SITIO` (`sandbox` o `cloud`). Lo primero de todo,
-mirarla con `echo "${AGENT_KIT_SITIO:-local}"`. Si dice `local`, esta sección no se
-aplica. Si no:
-
-- **No se pregunta el sitio ni el modelo, ni se ofrece ni se abre agent-progress**:
-  los pasos 3 y 4 se saltan. Lo eligió todo quien lanzó el agente.
-- **Lo que ya venga contestado en el prompt no se pregunta**: las dudas pendientes
-  del plan o que se vuelva a aplicar uno ya aplicado.
-- **No se lanza la reparación** (paso 8): es otro prompt, que lanza quien lanzó
-  este. En el resumen no se habla de ella ni de cómo han quedado los tests del plan.
-- **El gasto queda a `null`** en la sesión: lo pone después quien lanzó el agente.
-  En el resumen no se da.
-
-Lo demás se hace igual, como en local. Las otras preguntas de este skill dependen del
-sitio:
-
-- **`sandbox`**: se hacen con `AskUserQuestion`, como en local; contesta la persona
-  en su ventana. Si nadie contesta a tiempo, vale lo que se dice para `cloud`.
-- **`cloud`**: no hay a quién preguntar, así que no se pregunta nada:
-  - Si el plan **ya está aplicado** y el prompt no dice que se vuelva a aplicar,
-    parar sin hacer nada y decirlo.
-  - Si no se sabe qué plan es (no existe o hay varios posibles), parar y decirlo.
-    Sin argumento y con una sola hoja posible, es esa.
-  - Una duda pendiente del plan, o una decisión que aparece por el camino: elegir lo
-    que recomiende el plan o lo que mejor cumpla su intención, seguir y contarlo en
-    el resumen.
-  - Si el plan ya no vale, parar como con el «no» de una pregunta, cerrando la
-    sesión si está abierta.
 
 ## 1. Elegir el plan
 
@@ -198,7 +217,9 @@ con checks o sin ellos. Saber si un plan se puede aplicar es cosa del usuario.
 
 ## 3. Elegir el sitio, el modelo y agent-progress
 
-Dentro del sandbox o de la nube, este paso y el siguiente se saltan.
+**Solo lo hace la llamada de la persona** (`AGENT_KIT_SITIO` sin definir). La de dentro no
+comprueba ningún sitio ni pregunta nada de este paso, tampoco agent-progress: sigue en
+el paso 5.
 
 ### El sitio
 
@@ -241,7 +262,7 @@ Dentro del sandbox o de la nube, este paso y el siguiente se saltan.
 
 ### agent-progress
 
-En local y en el sandbox, si el plan o sus partes tienen checks y te ha lanzado la
+Si se ha elegido local o sandbox, el plan o sus partes tienen checks y te ha lanzado la
 persona directamente (si eres un subagente, ni se pregunta ni se lanza), preguntar con
 **`AskUserQuestion`**:
 
@@ -255,7 +276,7 @@ En local, se sigue en el paso 5.
 
 ## 4. Lanzarlo en el sandbox o en cloud
 
-Solo si se ha elegido uno de los dos. Aquí no se abre sesión con `planes.py`, ni se lee
+Solo lo hace la llamada de la persona, si ha elegido uno de los dos. Aquí no se abre sesión con `planes.py`, ni se lee
 la cadena, ni se aplica nada: todo eso lo hace el agente de dentro.
 
 A ese agente hay que darle una **nota** con lo que se ha contestado en el paso 2, porque

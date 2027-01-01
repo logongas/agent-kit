@@ -153,6 +153,7 @@ class Ejecutar(unittest.TestCase):
         self.assertIn("/temporales/", ruta)
         args = claude["args"]
         self.assertEqual(texto, args[args.index("--append-system-prompt") + 1] + "\n")
+        self.assertIn("sáltate los pasos 3 y 4", texto)
 
     def test_opencode_sin_clave(self):
         _, llamada, _ = self.ejecutar(AGENTE="opencode", MODELO="opencode/big-pickle", OPENCODE_API_KEY="")

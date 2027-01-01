@@ -19,7 +19,7 @@ Solo corre en la máquina real, sin dependencias. Uso:
 
 <plan> es el plan (tareas.md), también con --fase, que es el nombre de una de sus
 partes. --nota es un texto que se añade al prompt, detrás del plan: las respuestas a
-sus dudas pendientes, por ejemplo.
+sus dudas pendientes, por ejemplo. Antes va siempre un aviso de que ya está en el sandbox.
 
 El agente de dentro abre y cierra las sesiones del .aplicado.json, pero no sabe lo que
 gasta: lo pone «ejecutar» desde result.json, y solo en las sesiones que se han abierto
@@ -53,6 +53,9 @@ ORDEN = "agent-sandbox.sh"
 MODELO = "sonnet"
 TITULO = "do-plan-aplicar en el sandbox"
 ESPERA_COMPROBAR = 60
+# Va en el prompt porque, solo con AGENT_KIT_SITIO, el agente de dentro a veces hace las preguntas de fuera.
+AVISO = ("Eres la llamada de dentro del sandbox, no la de la persona: sáltate los pasos 3 y 4 del "
+         "skill. No compruebes ni preguntes el sitio ni el modelo, y no ofrezcas ni abras agent-progress, que se ve en el ordenador de la persona.")
 # De los tokens de result.json a los del .aplicado.json (los de razonar ya van en la salida).
 TOKENS = {"input": "entrada", "output": "salida", "cache_read": "cache_leida", "cache_write": "cache_escrita"}
 
@@ -271,7 +274,7 @@ def aplicar(opciones):
     # La ventana puede no heredar el PATH de quien la abrió: entonces, el del kit.
     orden = shutil.which(ORDEN) or str(KIT / "agent-sandbox" / ORDEN)
     raiz = planes.raiz_repositorio(os.path.dirname(plan))
-    prompt = f"/do-plan-aplicar {os.path.relpath(fichero, raiz)}"
+    prompt = f"/do-plan-aplicar {os.path.relpath(fichero, raiz)}\n\n{AVISO}"
     if opciones.nota:
         prompt += f"\n\n{opciones.nota}"
     antes = len(sesiones(plan))

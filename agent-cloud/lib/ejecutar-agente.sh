@@ -63,6 +63,7 @@ instrucciones='Antes de empezar, lee el fichero AGENTS.md de la raíz del proyec
 Trabajas en una máquina de GitHub Actions, sin nadie a quien preguntar: si algo no está claro, decide tú.
 Comprueba tu trabajo con las recetas de just (just build, just test-offline-fast...).
 No hagas git push ni cambies de rama: de subir los commits se ocupa el workflow.
+Si te piden /do-plan-aplicar, eres la llamada de dentro de cloud, no la de la persona: sáltate los pasos 3 y 4 del skill. No compruebes ni preguntes el sitio ni el modelo, no ofrezcas ni abras agent-progress y no lances otro agente: aplica tú el plan, aquí.
 Si aplicas un plan con /do-plan-aplicar, marca cada tarea en el fichero del plan en cuanto la termines, antes de empezar la siguiente: el progreso del issue se saca de ahí.'
 
 terminar() {
