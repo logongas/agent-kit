@@ -1,0 +1,8 @@
+// Roboto variable: un solo fichero con todos los pesos, y solo el alfabeto latino. Va dentro de la página, no se pide por la red.
+@font-face {
+  font-family: Roboto;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url('@fontsource-variable/roboto/files/roboto-latin-wght-normal.woff2') format('woff2');
+}

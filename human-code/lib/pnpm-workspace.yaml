@@ -1,0 +1,3 @@
+# Su script de instalación no hace falta: trae el binario ya compilado para cada sistema. Sin decirlo, pnpm install falla.
+allowBuilds:
+  esbuild: false

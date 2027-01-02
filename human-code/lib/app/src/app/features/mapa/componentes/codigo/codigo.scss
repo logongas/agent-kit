@@ -1,0 +1,51 @@
+:host {
+  // Tokens de diseño. El color de cada trozo lo dice el tema de Shiki
+  --codigo-font-family: var(--hc-sys-font-monospace);
+  --codigo-font-size: var(--hc-sys-font-size-4);
+  --codigo-line-height: var(--hc-sys-line-height-relaxed);
+  --codigo-numero-color: var(--hc-sys-color-pizarra-5);
+  --codigo-numero-ancho: calc(max(var(--codigo-cifras), 3) * 1ch);
+  --codigo-numero-margin: var(--hc-sys-margin-7);
+  --codigo-aviso-margin: 0 0 var(--hc-sys-margin-5);
+
+  display: block;
+}
+
+.c-codigo {
+  display: block;
+  font-family: var(--codigo-font-family);
+  font-size: var(--codigo-font-size);
+  line-height: var(--codigo-line-height);
+
+  &__aviso {
+    margin: var(--codigo-aviso-margin);
+  }
+
+  // Los que no se ven no se pintan: con miles de líneas, es lo que hace que se abra y se desplace con fluidez
+  &__bloque {
+    display: block;
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(var(--codigo-bloque-lineas) * 1lh);
+  }
+
+  &__linea {
+    position: relative;
+    display: block;
+    padding-left: calc(var(--codigo-numero-ancho) + var(--codigo-numero-margin));
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    &::before {
+      content: attr(data-numero);
+      position: absolute;
+      left: 0;
+      width: var(--codigo-numero-ancho);
+      text-align: right;
+      color: var(--codigo-numero-color);
+    }
+  }
+
+  &__trozo--cursiva {
+    font-style: italic;
+  }
+}

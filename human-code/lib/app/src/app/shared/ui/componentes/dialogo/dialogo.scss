@@ -1,0 +1,42 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.c-dialogo {
+  // Tokens de diseño
+  --dialogo-cabecera-gap: var(--hc-sys-margin-5);
+  --dialogo-cabecera-padding: var(--hc-sys-padding-7) var(--hc-sys-padding-8)
+    var(--hc-sys-padding-3);
+  --dialogo-titulo-font-size: var(--hc-sys-font-size-8);
+  --dialogo-titulo-line-height: var(--hc-sys-line-height-tight);
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  &__cabecera {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--dialogo-cabecera-gap);
+    padding: var(--dialogo-cabecera-padding);
+  }
+
+  &__titulo {
+    margin: 0;
+    font-size: var(--dialogo-titulo-font-size);
+    line-height: var(--dialogo-titulo-line-height);
+    overflow-wrap: anywhere;
+  }
+
+  &__x {
+    flex: none;
+    margin-left: auto;
+  }
+
+  &__contenido {
+    flex: 1;
+    min-height: 0;
+  }
+}

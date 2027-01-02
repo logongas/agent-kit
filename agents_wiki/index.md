@@ -7,6 +7,7 @@ usa, para esa persona, está en el [README](/README.md). Por carpetas:
 - `lib/`: el instalador, en Python, que deja el kit en la máquina y en cada proyecto. Sus lanzadores,
   `agent-kit-install.sh` y `agent-kit-install.cmd`, están en la raíz, y sus tests, en `bin/tests/`.
 - `human-markdown/`: la app para revisar especificaciones, del skill `k-human-markdown` (Angular y NestJS).
+- `human-code/`: un visor de los cambios de una rama, en construcción (Python, TypeScript y Angular).
 - `agent-sandbox/`: lanza un agente en una VM aislada de sbx (Python).
 - `agent-cloud/`: pone a un agente a trabajar en GitHub Actions, en el issue y la rama de un trabajo (bash y Python).
 - `agent-progress/`: las barras de progreso de los planes (Python con Rich).
@@ -21,13 +22,13 @@ Se hace con `just` desde la raíz del kit: las recetas están en [`/justfile`](/
 
 | Receta | Qué lleva | Cuánto tarda |
 |---|---|---|
-| `just setup` | Instala las dependencias del back y del front de human-markdown, si faltan o están anticuadas | |
-| `just build` | Lanza `setup` y compila el back y el front de human-markdown. No toca `human-markdown/lib/app`, que la recompila el hook `pre-commit` | |
-| `just test-offline-fast` | Los tests de `bin/tests` (el instalador), agent-progress, agent-cloud, `skills/global/do-plan`, `skills/global/do-plan-aplicar` y `skills/global/do-test-reparar`, los unitarios del back y del front de human-markdown y, si está instalado, `shellcheck` sobre los scripts de agent-cloud (si no, avisa) | 1 minuto |
-| `just test-offline-slow` | Los tests de github (unos 3 minutos), git-manager (1 y medio) y agent-sandbox (8), y los e2e del back de human-markdown | 12 minutos |
+| `just setup` | Instala las dependencias del back y del front de human-markdown y las de human-code y su app, si faltan o están anticuadas, y el Chromium de Playwright para los tests de navegador de human-code | |
+| `just build` | Lanza `setup` y compila el back y el front de human-markdown. No toca `human-markdown/lib/app`, que la recompila el hook `pre-commit`. De human-code, mira los tipos y compila la app en `human-code/lib/plantilla.html`, que está en git: si cambia, va en el commit | |
+| `just test-offline-fast` | Los tests de `bin/tests` (el instalador), agent-progress, agent-cloud, `skills/global/do-plan`, `skills/global/do-plan-aplicar` y `skills/global/do-test-reparar`, los unitarios del back y del front de human-markdown, los de human-code (TypeScript, su app y Python), que `plantilla.html` está al día y, si está instalado, `shellcheck` sobre los scripts de agent-cloud (si no, avisa) | Algo más de 2 minutos |
+| `just test-offline-slow` | Los tests de github (unos 3 minutos), git-manager (1 y medio) y agent-sandbox (8), los e2e del back de human-markdown y los de navegador de human-code, del mapa y de la app (medio minuto) | 12 minutos |
 | `just test-offline-long-running` | Los de integración de agent-sandbox (`agent-sandbox/tests/it`), con sbx y los agentes de verdad. **Gastan de la suscripción** | 13 minutos |
 
-- Los tests de human-markdown necesitan las dependencias que instala `just setup` (también `just build`): se lanza antes.
+- Los tests de human-markdown y los de TypeScript de human-code, también los de navegador, necesitan lo que instala `just setup` (también `just build`): se lanza antes.
 - `test-offline-slow` no cabe en los 10 minutos que la herramienta Bash de Claude Code deja a una orden en primer
   plano: un agente la lanza en segundo plano.
 - Cada receta de tests lanza todos sus bloques aunque falle alguno; al final dice cuáles han fallado y sale con error.
@@ -139,6 +140,21 @@ hace, cómo está construida y por qué. En ellas, `back/` y `front/` sin `/` in
 - [Decisiones del front](human-markdown/front/ADR.md) — Decisiones del front - Material en vez de componentes propios, solo *-overrides, un servicio por diálogo, botón propio, globales g--, carpetas sNN_ de SASS, matcher para segmentos opcionales, detalle por parámetro de consulta, páginas creadas con los datos ya cargados, lo que guarda la persona va a spec.json por el back, recarga por polling sin tapar la pantalla, agente destino de solo lectura, desarrollo con ng build --watch y sin proxy, un componente singular (con tres estilos) y uno plural por artefacto, la ficha de entidad en pestañas antes que apretar las tablas de reglas, la de pantalla solo enlaza sus operaciones, en el diálogo de una ficha, la X en la cabecera fija de la ficha y las restricciones de campo en la columna de su campo, sin casilla propia
 - [Diálogos](human-markdown/front/dialogo/TEMA.md) — Cómo se hace un diálogo (componente de contenido dentro de mlt-dialogo y un servicio con open()), el marco mlt-dialogo, el diálogo de una ficha y ejemplos de mensaje y confirmación
 - [Sistema de diseño](human-markdown/front/sistema-diseno/TEMA.md) — El SASS del front - carpeta styles/ (s01 a s06), tokens de sistema --mlt-sys-*, tokens de diseño y estado privado de cada componente, globales g--, layouts l- y cómo se personaliza Angular Material
+
+## human-code
+
+human-code es un visor de los cambios de una rama: un mapa de carpetas y piezas de código que enseña qué ha cambiado y
+cómo está construido. Tiene el formato del JSON con el que trabaja, con qué recorrerlo y comprobarlo, un ejemplo con datos reales, el mapa y la app, la
+página en la que se elige una vista, se recorre en el mapa, se filtra y se abre el código de cada pieza, con lo que ha cambiado línea sobre línea. Está en
+construcción: falta el programa que genera el JSON, así que solo se puede ver el ejemplo.
+Su código está en `/human-code/lib/` y el ejemplo, en `/human-code/example/`.
+
+- [El JSON del grafo](human-code/grafo.md) — Qué es grafo.json, el JSON con todo lo que human-code enseña de una rama - dónde está escrita su forma (grafo.schema.json), lo que el esquema no dice (ids, versiones, relaciones, saltos, textos y líneas), cómo se recorre desde TypeScript con crearArbol, qué comprueba cada módulo de Python y qué no comprueba nadie, qué es el ejemplo de human-code/example y qué números suyos fijan los tests, cómo se cambia un campo y cómo se prueba
+- [El visualizador](human-code/visualizador.md) — Qué es el visualizador de human-code (el mapa isométrico de carpetas y piezas) y qué no sabe, su API, quién manda en el estado y lo que tiene que saber quien lo usa, para qué es cada módulo, cómo se ordena y se coloca el mapa para que nada cambie de lado, qué se ve en Antes y en Ahora, qué flechas salen y por dónde van, cómo se compara, los rótulos, las píldoras y la ficha, cuándo se mueve la cámara, el mapa compacto de al lado del código, la animación, el ratón y sus dos trampas, el teclado, cómo se pinta en SVG, qué se toca para cambiar cada cosa, cómo se mide, con las medidas del ejemplo, cómo se prueba y qué no está probado
+- [La app](human-code/app.md) — Qué es la app de human-code (la página de Angular que enseña el grafo), qué hay en cada carpeta y quién importa a quién, cómo lee los datos y qué hace si no puede o si falla al arrancar, el marco de la pantalla y el menú, dónde vive el estado, el visor, cómo se pasa de una vista y unos filtros a lo que pinta el mapa, qué hace cada clic, cómo se funden una interfaz y sus implementaciones en un solo edificio y qué consecuencias tiene, cómo se ve el código de un edificio en un diálogo con pestañas, con qué límites se colorea y qué se ve de un fichero que ha cambiado, cómo se calcula y se pinta el diff línea sobre línea, los seis paneles de filtros, las carpetas ocultas que se recuerdan en el navegador, qué cuenta la barra de estado, los estilos, la letra y los iconos, qué se toca para cambiar cada cosa, cómo se compila y se prueba, y qué no está probado
+- [Del código a un HTML con datos](human-code/plantilla.md) — Cómo se llega del código de human-code a un HTML suelto con los datos dentro - qué es plantilla.html y por qué está en git, cómo la compila compilar.mjs con Angular y cuándo se niega, los tres huecos, la letra y los iconos, la política de seguridad, por qué se cambian los «<», cómo mete construir.py el grafo y las capturas y cuándo se niega, cómo se ve el ejemplo, y qué hacer si la plantilla está vieja, da un conflicto o la página dice que no puede arrancar
+- [Glosario](human-code/glosario.md) — Las palabras de human-code con un sentido propio (carpeta, fuera, fundir, hermana, hilo, paso, pieza, receta, relación y su flujo, salto, vista y zona) y qué significan
+- [Decisiones de human-code](human-code/ADR.md) — Por qué la forma del JSON de human-code está escrita una sola vez, en un esquema que Python interpreta sin dependencias; por qué en una relación «depende de» y «por aquí pasa la ejecución» son campos distintos; por qué en el mapa el color es el estado y la altura, cuánto ha cambiado; por qué el orden del mapa se calcula una vez, en la página y sin ELK; por qué lo que está bajo el ratón nunca mueve el mapa; por qué los tests del mapa solo fallan por reglas y no por medidas; por qué la plantilla compilada está en git y la vieja se detecta recompilando; por qué la app va en Angular y acaba en un HTML suelto; por qué el menú lo define la IA en el JSON y los filtros son fijos; por qué una interfaz y sus implementaciones son un solo edificio; por qué el diff va línea sobre línea, con solo la palabra distinta encendida; y qué se descartó en cada caso
 
 ## agent-sandbox
 

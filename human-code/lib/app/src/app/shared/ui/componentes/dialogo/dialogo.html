@@ -1,0 +1,10 @@
+<div class="c-dialogo">
+  <header class="c-dialogo__cabecera">
+    <h2 class="c-dialogo__titulo">{{ titulo() }}</h2>
+    <ng-content select="[junto-al-titulo]" />
+    <button matIconButton type="button" mat-dialog-close aria-label="Cerrar" class="c-dialogo__x">
+      <mat-icon svgIcon="close" />
+    </button>
+  </header>
+  <div class="c-dialogo__contenido"><ng-content /></div>
+</div>

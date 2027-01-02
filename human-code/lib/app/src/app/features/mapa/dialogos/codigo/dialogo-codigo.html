@@ -1,0 +1,55 @@
+<hc-dialogo [titulo]="edificio.nombre">
+  <span
+    junto-al-titulo
+    class="c-dialogo-codigo__estado"
+    [class.c-dialogo-codigo__estado--texto-claro]="estado.texto === 'claro'"
+    [style.background-color]="estado.color"
+    >{{ estado.nombre }}</span
+  >
+  <hc-pestanas class="c-dialogo-codigo__pestanas" [pestanas]="pestanas" [(activa)]="activa">
+    @for (fichero of ficheros; track fichero.ruta) {
+      <!-- Cada una se pinta al abrirla, y empieza por arriba -->
+      @if (fichero.ruta === activa()) {
+        <div class="c-dialogo-codigo__fichero">
+          <div class="c-dialogo-codigo__barra">
+            <p class="c-dialogo-codigo__ruta">
+              {{ fichero.ruta }}
+              @if (fichero.rutaAntes) {
+                <span class="c-dialogo-codigo__ruta-antes">Antes: {{ fichero.rutaAntes }}</span>
+              }
+            </p>
+            @if (fichero.cambia) {
+              <!-- Lo que se ve no se parece a lo de antes: se empieza por arriba -->
+              <hc-conmutador
+                class="c-dialogo-codigo__modo"
+                nombre="Qué se ve del fichero"
+                [opciones]="modos"
+                [(elegida)]="fichero.modo"
+                (elegidaChange)="codigoVisible.scrollTop = 0"
+              />
+            }
+          </div>
+          <div
+            #codigoVisible
+            class="c-dialogo-codigo__codigo"
+            role="region"
+            tabindex="0"
+            [attr.aria-label]="'Código de ' + fichero.nombre"
+          >
+            @if (fichero.cambia && fichero.modo() === 'cambios') {
+              <hc-diff-de-codigo
+                [diff]="fichero.diff()"
+                [antes]="fichero.antes()!"
+                [ahora]="fichero.codigo()!"
+              />
+            } @else if (fichero.codigo(); as codigo) {
+              <hc-codigo [codigo]="codigo" />
+            } @else {
+              <p class="c-dialogo-codigo__aviso">{{ noExiste }}</p>
+            }
+          </div>
+        </div>
+      }
+    }
+  </hc-pestanas>
+</hc-dialogo>

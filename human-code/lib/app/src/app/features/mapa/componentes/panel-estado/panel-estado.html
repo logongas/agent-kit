@@ -1,0 +1,38 @@
+<hc-panel titulo="Estado">
+  @for (fila of filas(); track fila.id) {
+    <hc-check
+      [etiqueta]="fila.nombre"
+      [numero]="fila.piezas"
+      [marcado]="estados().includes(fila.id)"
+      (marcadoChange)="cambiar(fila.id, $event)"
+    >
+      <svg
+        muestra
+        class="c-panel-estado__muestra"
+        aria-hidden="true"
+        [attr.viewBox]="'0 0 ' + lado + ' ' + lado"
+      >
+        <rect class="c-panel-estado__marco" [attr.width]="lado" [attr.height]="lado" />
+        <rect
+          [attr.x]="fila.relleno.margen"
+          [attr.y]="fila.relleno.margen"
+          [attr.width]="fila.relleno.lado"
+          [attr.height]="fila.relleno.lado"
+          [attr.fill]="fila.color"
+        />
+        @if (fila.grosor) {
+          <rect
+            class="c-panel-estado__borde"
+            [attr.x]="fila.borde.margen"
+            [attr.y]="fila.borde.margen"
+            [attr.width]="fila.borde.lado"
+            [attr.height]="fila.borde.lado"
+            [attr.stroke-width]="fila.grosor"
+            [attr.stroke-dasharray]="fila.trazos"
+            [attr.stroke-linecap]="fila.trazos ? 'round' : null"
+          />
+        }
+      </svg>
+    </hc-check>
+  }
+</hc-panel>

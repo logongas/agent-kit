@@ -1,0 +1,22 @@
+<mat-radio-group
+  class="c-grupo-radios"
+  [class.c-grupo-radios--en-fila]="enFila()"
+  [aria-label]="nombre()"
+  [value]="elegido()"
+  (change)="elegido.set($event.value)"
+>
+  @for (opcion of opciones(); track opcion.valor) {
+    <div class="c-grupo-radios__opcion">
+      <mat-radio-button
+        class="c-grupo-radios__control"
+        [value]="opcion.valor"
+        [disabled]="opcion.apagada ?? false"
+        [aria-describedby]="opcion.nota ? idNota + '-' + $index : ''"
+        >{{ opcion.nombre }}</mat-radio-button
+      >
+      @if (opcion.nota) {
+        <span class="c-nota" [id]="idNota + '-' + $index">{{ opcion.nota }}</span>
+      }
+    </div>
+  }
+</mat-radio-group>

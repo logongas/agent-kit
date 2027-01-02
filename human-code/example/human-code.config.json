@@ -1,0 +1,18 @@
+{
+  "ramaPrincipal": "master",
+  "raices": [
+    {
+      "nodo": "front", "ruta": "banco/front/src/app", "adaptador": "angular",
+      "agrupar": ["features", "shared"],
+      "omitir": ["paginas", "dialogos", "componentes", "layout"],
+      "nombres": { ".": "app" },
+      "urls": { "apiUrl": "/api" }
+    },
+    {
+      "nodo": "back", "ruta": "banco/back/src/main/java/com/fpmislata/banco", "adaptador": "spring",
+      "tests": "banco/back/src/test/java/com/fpmislata/banco",
+      "omitir": ["internal"]
+    },
+    { "nodo": "back", "ruta": "banco/back/src/main/resources", "adaptador": "spring", "omitir": ["migration"] }
+  ]
+}

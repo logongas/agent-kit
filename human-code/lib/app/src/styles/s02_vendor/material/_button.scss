@@ -1,0 +1,14 @@
+// Los botones de Material para toda la app: solo los de texto (matButton).
+@use '@angular/material' as mat;
+
+html {
+  @include mat.button-overrides(
+    (
+      text-label-text-color: var(--hc-sys-color-principal-4),
+      text-container-shape: var(--hc-sys-border-radius-5),
+      text-container-height: var(--hc-sys-width-9),
+      text-label-text-size: var(--hc-sys-font-size-4),
+      text-label-text-weight: var(--hc-sys-font-weight-medium),
+    )
+  );
+}

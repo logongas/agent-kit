@@ -1,0 +1,48 @@
+<mat-tree
+  class="c-arbol-checks"
+  [attr.aria-label]="nombre()"
+  [dataSource]="raices()"
+  [childrenAccessor]="hijasDe"
+>
+  <mat-tree-node
+    *matTreeNodeDef="let id"
+    class="c-arbol-checks__nodo"
+    [style.--arbol-checks-privateState-nivel]="fila(id).nivel"
+    [isExpandable]="fila(id).hijas.length > 0"
+    [cdkTreeNodeTypeaheadLabel]="fila(id).nombre"
+    [attr.aria-label]="fila(id).nombre"
+    [attr.aria-checked]="fila(id).marcado || fila(id).dentroDeMarcado"
+    [attr.aria-disabled]="fila(id).dentroDeMarcado || null"
+    (expandedChange)="alDesplegar(id, $event)"
+    (activation)="alternar(id)"
+    (focusin)="enfocarNodo($event)"
+  >
+    @if (fila(id).hijas.length) {
+      <!-- Dentro de uno marcado se sigue pudiendo desplegar: sin decirlo, heredaría el aria-disabled del nodo -->
+      <button
+        matTreeNodeToggle
+        type="button"
+        aria-disabled="false"
+        class="c-arbol-checks__flecha"
+        [attr.aria-label]="
+          (desplegados().includes(id) ? 'Plegar ' : 'Desplegar ') + fila(id).nombre
+        "
+      >
+        <mat-icon
+          class="c-arbol-checks__icono"
+          [svgIcon]="desplegados().includes(id) ? 'arrow_drop_down' : 'arrow_right'"
+        />
+      </button>
+    } @else {
+      <span class="c-arbol-checks__flecha"></span>
+    }
+    <hc-check
+      [etiqueta]="fila(id).nombre"
+      [marcado]="fila(id).marcado || fila(id).dentroDeMarcado"
+      [apagado]="fila(id).dentroDeMarcado"
+      [tachado]="fila(id).marcado || fila(id).dentroDeMarcado"
+      [tabulable]="false"
+      (marcadoChange)="cambio.emit({ id, marcado: $event })"
+    />
+  </mat-tree-node>
+</mat-tree>

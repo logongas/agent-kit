@@ -1,0 +1,38 @@
+<div class="c-barra-estado">
+  @if (resumen(); as r) {
+    <span class="c-barra-estado__dato">
+      <strong>{{ conPunto(r.ficheros.seVen) }}</strong> de {{ conPunto(r.ficheros.total) }}
+      {{ segun(r.ficheros.total, 'fichero', 'ficheros') }}
+    </span>
+    <span class="c-barra-estado__dato">
+      Altura total: <strong>{{ conPunto(r.lineas) }}</strong>
+      {{ segun(r.lineas, 'línea', 'líneas') }}
+    </span>
+    <span class="c-barra-estado__dato">
+      <strong>{{ conPunto(r.carpetas.abiertas) }}</strong> de {{ conPunto(r.carpetas.total) }}
+      {{ segun(r.carpetas.total, 'carpeta expandida', 'carpetas expandidas') }}
+    </span>
+    <span class="c-barra-estado__dato">
+      <strong>{{ conPunto(r.ocultas) }}</strong>
+      {{ segun(r.ocultas, 'carpeta oculta', 'carpetas ocultas') }}
+    </span>
+    @if (r.paso; as paso) {
+      <span class="c-barra-estado__paso" [title]="paso.frase">
+        Paso <strong>{{ paso.numero }}</strong>: {{ paso.frase }}
+      </span>
+    }
+  }
+  <span class="c-barra-estado__vista" [title]="vista()">
+    Vista: <strong>{{ vista() }}</strong>
+  </span>
+  <button
+    matButton
+    type="button"
+    class="c-barra-estado__ver-todo"
+    title="Volver a ver el mapa entero"
+    (click)="verTodo.emit()"
+  >
+    <mat-icon class="c-barra-estado__icono" svgIcon="fit_screen" />
+    Ver todo
+  </button>
+</div>

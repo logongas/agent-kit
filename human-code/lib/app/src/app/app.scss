@@ -1,0 +1,13 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.c-app {
+  &__error {
+    --app-error-padding: var(--hc-sys-padding-8);
+
+    margin: 0;
+    padding: var(--app-error-padding);
+  }
+}

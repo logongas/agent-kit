@@ -1,0 +1,15 @@
+// Solo posición (y a veces tamaño) de las áreas: nunca colores ni fuentes. Están las variantes que se usan.
+.l-flex {
+  display: flex;
+
+  &--direction-column {
+    flex-direction: column;
+  }
+  &--gap-4 {
+    gap: var(--hc-sys-margin-4);
+  }
+
+  &__area--grow {
+    flex-grow: 1;
+  }
+}

@@ -1,0 +1,150 @@
+// Las escalas del sistema. Los tokens --hc-sys-* se generan desde aquí. Las gamas y los pasos son los de human-markdown, y van
+// enteros hasta el último que se usa: así un número quiere decir lo mismo en las dos apps.
+@use 'sass:map';
+
+// Cada gama va del tono más oscuro (1) al más claro (9)
+$colores: (
+  'blanco': (
+    #ebebeb,
+    #ededed,
+    #f0f0f0,
+    #f2f2f2,
+    #f5f5f5,
+    #f7f7f7,
+    #fafafa,
+    #fcfcfc,
+    #ffffff,
+  ),
+  'rojo': (
+    #82181a,
+    #9f0712,
+    #c10007,
+    #e7000b,
+    #fb2c36,
+    #ff6467,
+    #ffa2a2,
+    #ffc9c9,
+    #ffe2e2,
+  ),
+  'indigo': (
+    #312c85,
+    #3c3a9e,
+    #432dd7,
+    #4f39f6,
+    #615fff,
+    #7c86ff,
+    #a3b3ff,
+    #c6d2ff,
+    #e0e7ff,
+  ),
+  'pizarra': (
+    #0f172b,
+    #1d293d,
+    #314158,
+    #45556c,
+    #62748e,
+    #90a1b9,
+    #cad5e2,
+    #e2e8f0,
+    #f1f5f9,
+  ),
+);
+
+// Cada color semántico apunta a una gama de $colores
+$colores-semanticos: (
+  'principal': 'indigo',
+  'peligroso': 'rojo',
+);
+
+// El fondo del mapa y del código. Es el mismo que `COLOR.fondo` del visualizador (visualizador/ajustes.ts): si uno cambia, el otro también
+$color-oscuro: #1a2b3e;
+
+// Lo que cambia en un fichero, sobre $color-oscuro
+$colores-diff: (
+  'pareja': #263d57,
+  'nueva': #5bb8f5,
+  'nueva-fondo': #1f5273,
+  'cambiada': #f99b1c,
+  'cambiada-fondo': #7a4b08,
+  'antes': #ff8fa8,
+  'antes-fondo': #5b2f43,
+  'antes-texto': #ffd3dd,
+  'borrada-1': #4a3245,
+  'borrada-2': #3b2c40,
+);
+
+$fuentes: (
+  // Roboto va dentro de la página (s03_base/_fonts.scss)
+  'sans-serif': (
+    Roboto,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    'Helvetica Neue',
+    Arial,
+    sans-serif,
+  ),
+  'monospace': (
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    'Liberation Mono',
+    'Courier New',
+    monospace,
+  ),
+);
+
+// La usa mat.theme en styles.scss
+$familia-sans: map.get($fuentes, 'sans-serif');
+
+// Escalas de espacio (margin, padding y gap) y de letra: los pasos son finos al principio (donde 2 px se nota) y cada vez más grandes (donde no)
+$font-sizes: (10px, 11px, 12px, 13px, 14px, 16px, 18px, 20px, 24px);
+$font-weights: (
+  'normal': 400,
+  'medium': 500,
+  'bold': 700,
+);
+$line-heights: (
+  'tight': 1.2,
+  'normal': 1.45,
+  'relaxed': 1.6,
+);
+$margins: (0px, 2px, 4px, 6px, 8px, 10px, 12px, 16px);
+$paddings: (0px, 2px, 4px, 6px, 8px, 10px, 12px, 16px, 20px);
+$border-radius: (1px, 2px, 4px, 6px, 8px, 12px, 16px, 999px);
+$border-widths: (
+  'fino': 1px,
+  'medio': 2px,
+  'grueso': 4px,
+);
+// La del diálogo
+$box-shadows: (
+  5: 0 24px 80px rgba(15, 20, 35, 0.35),
+);
+// Tamaños de las piezas pequeñas: controles, filas, botones y la barra de arriba
+$widths: (0px, 1px, 4px, 8px, 12px, 16px, 20px, 24px, 28px, 32px, 36px, 40px, 48px, 56px);
+
+// Transición de los efectos de interacción (hover, foco, selección)
+$transiciones: (
+  'rapida': 120ms ease,
+);
+// Opacidades: tinte casi invisible y lo que no cambia en un diff
+$opacidades: (
+  'fantasma': 0.12,
+  'diff': 0.65,
+);
+// Tamaños de icono, de menor a mayor
+$icon-sizes: (14px, 16px, 18px, 20px);
+// Anchos de las piezas de la pantalla: los dos lados, el diálogo de código y lo mínimo que mide la página antes de desplazarse a lo ancho
+$anchos: (
+  'menu': 230px,
+  'filtros': 262px,
+  'dialogo': 1080px,
+  'pagina-minimo': 1000px,
+);
+// Altos, sobre el de la ventana. El diálogo mide siempre lo mismo, para que no salte al cambiar de pestaña
+$altos: (
+  'dialogo': 82vh,
+);

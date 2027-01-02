@@ -1,0 +1,17 @@
+// Si quien lo usa le da más alto, la tarjeta lo ocupa entero
+:host {
+  display: grid;
+}
+
+.c-panel-carpetas {
+  &__ayuda {
+    // Tokens de diseño
+    --panel-carpetas-ayuda-margin: 0 0 var(--hc-sys-margin-2);
+    --panel-carpetas-ayuda-font-size: var(--hc-sys-font-size-2);
+    --panel-carpetas-ayuda-color: var(--hc-sys-color-pizarra-5);
+
+    margin: var(--panel-carpetas-ayuda-margin);
+    font-size: var(--panel-carpetas-ayuda-font-size);
+    color: var(--panel-carpetas-ayuda-color);
+  }
+}

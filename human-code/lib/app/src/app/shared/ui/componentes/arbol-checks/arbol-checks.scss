@@ -1,0 +1,40 @@
+// Los colores y el alto de las filas salen de mat.tree-overrides (styles/s02_vendor/material/_tree.scss).
+.c-arbol-checks {
+  // Tokens de diseño
+  --arbol-checks-sangria: var(--hc-sys-width-5);
+  --arbol-checks-flecha-width: var(--hc-sys-width-5);
+  --arbol-checks-flecha-height: var(--hc-sys-width-6);
+  --arbol-checks-flecha-color: var(--hc-sys-color-pizarra-4);
+  --arbol-checks-border-radius: var(--hc-sys-border-radius-2);
+
+  &__nodo {
+    // Estado privado: cuántos nodos tiene por encima. Lo pone la plantilla
+    --arbol-checks-privateState-nivel: 0;
+
+    padding-left: calc(var(--arbol-checks-sangria) * var(--arbol-checks-privateState-nivel));
+    border-radius: var(--arbol-checks-border-radius);
+
+    // Las filas van pegadas: por fuera, el contorno taparía las de al lado
+    &:focus-visible {
+      outline-offset: 0;
+    }
+  }
+
+  // También la lleva, vacía, el que no tiene nada dentro: así los checks de un mismo nivel quedan alineados
+  &__flecha {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--arbol-checks-flecha-width);
+    height: var(--arbol-checks-flecha-height);
+    color: var(--arbol-checks-flecha-color);
+  }
+
+  // El dibujo ocupa poco de su cuadrado: se sale de la flecha para que se vea
+  &__icono {
+    flex: none;
+    width: var(--hc-sys-icon-size-4);
+    height: var(--hc-sys-icon-size-4);
+  }
+}

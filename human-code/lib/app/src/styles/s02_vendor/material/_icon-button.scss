@@ -1,0 +1,18 @@
+// El botón de icono de Material para toda la app.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.icon-button-overrides(
+    (
+      icon-color: var(--hc-sys-color-pizarra-4),
+      icon-size: var(--hc-sys-icon-size-4),
+      state-layer-size: var(--hc-sys-width-10),
+      touch-target-display: none,
+      container-shape: var(--hc-sys-border-radius-8),
+      // El fondo gris claro al pasar el ratón: el tinte de Material pasa a ser el propio gris, opaco
+      state-layer-color: var(--hc-sys-color-pizarra-9),
+      hover-state-layer-opacity: 1,
+      pressed-state-layer-opacity: 1,
+    )
+  );
+}

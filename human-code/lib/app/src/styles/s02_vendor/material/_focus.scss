@@ -1,0 +1,24 @@
+// El foco del teclado en los controles de Material: el mismo contorno que en el resto de la app (s03_base/_reset.scss).
+@use '@angular/material' as mat;
+
+@include mat.strong-focus-indicators(
+  (
+    border-color: var(--hc-sys-color-principal-4),
+    border-width: var(--hc-sys-border-width-medio),
+    border-radius: var(--hc-sys-border-radius-5),
+  )
+);
+
+// En un check y un radio, Material lo pone alrededor del cuadrado o del círculo, que aquí es tan pequeño que lo tapa.
+// Va alrededor de todo el control, con su etiqueta.
+mat-checkbox,
+mat-radio-button {
+  --mat-focus-indicator-display: none;
+
+  border-radius: var(--hc-sys-border-radius-2);
+
+  &:has(:focus-visible) {
+    outline: var(--hc-sys-border-width-medio) solid var(--hc-sys-color-principal-4);
+    outline-offset: var(--hc-sys-border-width-fino);
+  }
+}

@@ -1,0 +1,56 @@
+<hc-main-layout>
+  <hc-cabecera cabecera [titulo]="grafo().comparacion.titulo" />
+  <hc-menu-lateral
+    menu
+    [opciones]="opciones()"
+    [elegida]="elegida()"
+    (pulsada)="elegida.set($event)"
+  />
+  <!-- Dentro de un div: por su entrada `filtros`, el marco lo pondría en la columna de los filtros -->
+  <div class="c-mapa__centro">
+    <hc-visor
+      #visor
+      [grafo]="grafo()"
+      [vista]="vista()"
+      [filtros]="filtros()"
+      (abrirCodigo)="abrirCodigo($event)"
+      (ocultarCarpeta)="ocultarCarpeta($event)"
+      (resumen)="resumen.set($event)"
+    />
+  </div>
+  <div filtros class="c-mapa__filtros l-flex l-flex--direction-column l-flex--gap-4">
+    <hc-panel-estado
+      [grafo]="grafoVisto()"
+      [estados]="filtros().estados"
+      (estadosChange)="cambiar({ estados: $event })"
+    />
+    <hc-panel-version
+      [version]="filtros().version"
+      (versionChange)="cambiar({ version: $event })"
+    />
+    <hc-panel-flechas
+      [loQueUsa]="filtros().loQueUsa"
+      (loQueUsaChange)="cambiar({ loQueUsa: $event })"
+      [quienLoUsa]="filtros().quienLoUsa"
+      (quienLoUsaChange)="cambiar({ quienLoUsa: $event })"
+    />
+    <hc-panel-altura />
+    <hc-panel-java
+      [implementaciones]="filtros().implementaciones"
+      (implementacionesChange)="cambiar({ implementaciones: $event })"
+    />
+    <!-- Con el original: una carpeta que solo lleva implementaciones se tiene que poder volver a enseñar -->
+    <hc-panel-carpetas
+      class="l-flex__area--grow"
+      [grafo]="grafo()"
+      [ocultas]="filtros().carpetasOcultas"
+      (cambio)="marcarCarpeta($event)"
+    />
+  </div>
+  <hc-barra-estado
+    barra
+    [vista]="nombreVista()"
+    [resumen]="resumen()"
+    (verTodo)="visor.encuadrar()"
+  />
+</hc-main-layout>

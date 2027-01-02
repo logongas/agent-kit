@@ -1,0 +1,21 @@
+<nav mat-tab-nav-bar class="c-pestanas__barra" [mat-stretch-tabs]="false" [tabPanel]="panel">
+  @for (pestana of pestanas(); track pestana.id) {
+    <button
+      mat-tab-link
+      type="button"
+      [active]="pestana.id === activa()"
+      (click)="activa.set(pestana.id)"
+    >
+      <!-- Material pone en fila lo que va dentro: juntos, la nota queda debajo -->
+      <span class="c-pestanas__textos">
+        <span class="c-pestanas__titulo">{{ pestana.titulo }}</span>
+        @if (pestana.nota) {
+          <small class="c-pestanas__nota">{{ pestana.nota }}</small>
+        }
+      </span>
+    </button>
+  }
+</nav>
+<mat-tab-nav-panel #panel class="c-pestanas__panel">
+  <ng-content />
+</mat-tab-nav-panel>

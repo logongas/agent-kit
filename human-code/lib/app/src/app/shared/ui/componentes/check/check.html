@@ -1,0 +1,26 @@
+<div class="c-check">
+  <mat-checkbox
+    class="c-check__control"
+    [class.c-check__control--tachado]="tachado()"
+    [checked]="marcado()"
+    [disabled]="apagado()"
+    [tabIndex]="tabulable() ? 0 : -1"
+    [aria-describedby]="conDetalle() ? idDetalle : ''"
+    (change)="marcado.set($event.checked)"
+  >
+    <span class="c-check__etiqueta">
+      <ng-content select="[muestra]" />
+      <span class="c-check__nombre">{{ etiqueta() }}</span>
+    </span>
+  </mat-checkbox>
+  @if (conDetalle()) {
+    <span class="c-check__detalle" [id]="idDetalle">
+      @if (nota(); as nota) {
+        <span class="c-nota">{{ nota }}</span>
+      }
+      @if (numero() !== null) {
+        <span class="c-check__numero">{{ numero() }}</span>
+      }
+    </span>
+  }
+</div>

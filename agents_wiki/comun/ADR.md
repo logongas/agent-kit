@@ -10,7 +10,7 @@ Las decisiones que valen para todo el kit. Cada una lleva un número `ADR-NN` co
 
 **Contexto:** quien entra en la carpeta de una herramienta tiene que ver qué hace sin perderse en los detalles.
 **Decisión:** en la raíz del kit (el instalador) y en las de `agent-progress/`, `github/`, `git-manager/`, `agent-sandbox/`,
-`agent-cloud/` y `human-markdown/` solo están:
+`agent-cloud/`, `human-markdown/` y `human-code/` solo están:
 - el comando: bash para Linux y Git Bash y, en las que también se lanzan desde PowerShell y cmd, un `.cmd`;
 - `tests/`, `example/` y, en agent-cloud, `plantilla/` (lo que se copia a los proyectos);
 - un `README.md`, solo si hay algo que contar al usuario ([ADR-02](#adr-02--los-readme-son-para-el-usuario-y-lo-interno-va-en-la-wiki)).

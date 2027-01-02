@@ -1,0 +1,36 @@
+:host {
+  display: block;
+}
+
+// Los colores y el tamaño de los radios salen de mat.radio-overrides (styles/s02_vendor/material/_radio.scss).
+.c-grupo-radios {
+  // Tokens de diseño
+  // El círculo mide lo mismo que la fila: sin separación, se tocarían
+  --grupo-radios-gap-en-columna: var(--hc-sys-margin-1);
+  --grupo-radios-gap: var(--hc-sys-margin-4);
+  --grupo-radios-gap-en-fila: var(--hc-sys-margin-7);
+  --grupo-radios-font-size: var(--hc-sys-font-size-4);
+
+  display: flex;
+  flex-direction: column;
+  row-gap: var(--grupo-radios-gap-en-columna);
+  // El control es una caja en línea: con una letra mayor que la suya, la fila crecería
+  font-size: var(--grupo-radios-font-size);
+
+  &--en-fila {
+    flex-flow: row wrap;
+    column-gap: var(--grupo-radios-gap-en-fila);
+  }
+
+  &__opcion {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--grupo-radios-gap);
+  }
+
+  &__control {
+    display: flex;
+    min-width: 0;
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Grafo",
+  "description": "El formato de grafo.json. Lo que no cabe aquí (referencias, saltos, líneas) lo miran escaner/grafo.py y escaner/validar.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formato", "comparacion", "estados", "tipos", "nodos", "relaciones", "ficheros", "pantallas", "vistas", "avisos", "fuera"],
+  "properties": {
+    "formato": { "const": 1 },
+    "comparacion": { "$ref": "#/$defs/comparacion" },
+    "estados": { "type": "array", "items": { "$ref": "#/$defs/estado" } },
+    "tipos": { "type": "array", "items": { "$ref": "#/$defs/tipo" } },
+    "nodos": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "if": { "type": "object", "required": ["clase"], "properties": { "clase": { "const": "carpeta" } } },
+        "then": { "$ref": "#/$defs/carpeta" },
+        "else": { "$ref": "#/$defs/pieza" }
+      }
+    },
+    "relaciones": { "type": "array", "items": { "$ref": "#/$defs/relacion" } },
+    "ficheros": { "type": "object", "additionalProperties": { "$ref": "#/$defs/fichero" } },
+    "pantallas": { "type": "array", "items": { "$ref": "#/$defs/pantalla" } },
+    "vistas": { "type": "array", "items": { "$ref": "#/$defs/vista" } },
+    "avisos": { "type": "array", "items": { "$ref": "#/$defs/aviso" } },
+    "fuera": { "type": "array", "items": { "$ref": "#/$defs/fuera" } }
+  },
+  "$defs": {
+    "texto": { "type": "string", "minLength": 1 },
+    "ids": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/texto" } },
+    "en": { "enum": ["antes", "ahora", "ambas"] },
+    "comparacion": {
+      "type": "object", "additionalProperties": false, "required": ["titulo", "base", "actual"],
+      "properties": { "titulo": { "$ref": "#/$defs/texto" }, "base": { "$ref": "#/$defs/texto" }, "actual": { "$ref": "#/$defs/texto" } }
+    },
+    "estado": {
+      "type": "object", "additionalProperties": false, "required": ["id", "nombre", "color"],
+      "properties": {
+        "id": { "enum": ["nuevo", "cambiado", "receta", "igual", "borrado"] },
+        "nombre": { "$ref": "#/$defs/texto" },
+        "color": { "type": "string", "pattern": "^#[0-9a-f]{6}$" }
+      }
+    },
+    "tipo": {
+      "type": "object", "additionalProperties": false, "required": ["id", "nombre"],
+      "properties": { "id": { "$ref": "#/$defs/texto" }, "nombre": { "$ref": "#/$defs/texto" } }
+    },
+    "carpeta": {
+      "type": "object", "additionalProperties": false, "required": ["id", "padre", "nombre", "clase", "en"],
+      "properties": {
+        "id": { "$ref": "#/$defs/texto" }, "padre": { "type": ["string", "null"] }, "nombre": { "$ref": "#/$defs/texto" },
+        "clase": { "const": "carpeta" }, "en": { "$ref": "#/$defs/en" }
+      }
+    },
+    "pieza": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "padre", "nombre", "clase", "en", "tipo", "estado", "lineas", "ficheros", "tests"],
+      "properties": {
+        "id": { "$ref": "#/$defs/texto" }, "padre": { "type": ["string", "null"] }, "nombre": { "$ref": "#/$defs/texto" },
+        "clase": { "const": "fichero" }, "en": { "$ref": "#/$defs/en" },
+        "tipo": { "$ref": "#/$defs/texto" },
+        "estado": { "enum": ["nuevo", "cambiado", "receta", "igual", "borrado"] },
+        "lineas": { "$ref": "#/$defs/lineas" },
+        "ficheros": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/texto" } },
+        "rutaAntes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/texto" } },
+        "tests": { "$ref": "#/$defs/ids" },
+        "receta": { "$ref": "#/$defs/receta" }
+      }
+    },
+    "lineas": {
+      "type": "object", "additionalProperties": false, "required": ["mas", "menos"],
+      "properties": { "mas": { "type": "integer", "minimum": 0 }, "menos": { "type": "integer", "minimum": 0 } }
+    },
+    "receta": {
+      "type": "object", "additionalProperties": false, "required": ["de", "parecido"],
+      "properties": {
+        "de": { "$ref": "#/$defs/texto" },
+        "parecido": { "type": "number", "minimum": 0, "maximum": 1 },
+        "nombres": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/nombres" } }
+      }
+    },
+    "nombres": {
+      "type": "object", "additionalProperties": false, "required": ["mio", "suyo"],
+      "properties": { "mio": { "$ref": "#/$defs/ids" }, "suyo": { "$ref": "#/$defs/ids" } }
+    },
+    "relacion": {
+      "type": "object", "additionalProperties": false, "required": ["de", "a", "clase", "flujo", "en"],
+      "properties": {
+        "de": { "$ref": "#/$defs/texto" }, "a": { "$ref": "#/$defs/texto" }, "clase": { "$ref": "#/$defs/texto" },
+        "flujo": { "enum": ["directo", "inverso", "no"] }, "en": { "$ref": "#/$defs/en" },
+        "detalle": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/texto" } }
+      }
+    },
+    "fichero": {
+      "type": "object", "additionalProperties": false, "required": ["lenguaje", "antes", "ahora"],
+      "properties": { "lenguaje": { "$ref": "#/$defs/texto" }, "antes": { "type": ["string", "null"] }, "ahora": { "type": ["string", "null"] } }
+    },
+    "pantalla": {
+      "type": "object", "additionalProperties": false, "required": ["id", "nombre", "imagen", "ancho", "alto", "raiz", "zonas"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" }, "nombre": { "$ref": "#/$defs/texto" }, "imagen": { "type": ["string", "null"] },
+        "ancho": { "type": "integer", "minimum": 1 }, "alto": { "type": "integer", "minimum": 1 },
+        "raiz": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/texto" } },
+        "nota": { "$ref": "#/$defs/texto" },
+        "zonas": { "type": "array", "items": { "$ref": "#/$defs/zona" } }
+      }
+    },
+    "zona": {
+      "type": "object", "additionalProperties": false, "required": ["id", "x", "y", "ancho", "alto", "nodo", "accion"],
+      "properties": {
+        "id": { "$ref": "#/$defs/texto" },
+        "x": { "type": "number" }, "y": { "type": "number" }, "ancho": { "type": "number", "minimum": 1 }, "alto": { "type": "number", "minimum": 1 },
+        "nodo": { "$ref": "#/$defs/texto" }, "accion": { "enum": ["contiene", "abre"] },
+        "rotulo": { "$ref": "#/$defs/texto" }, "fuera": { "type": "boolean" }
+      }
+    },
+    "flecha": {
+      "type": "object", "additionalProperties": false, "required": ["de", "a"],
+      "properties": { "de": { "$ref": "#/$defs/texto" }, "a": { "$ref": "#/$defs/texto" } }
+    },
+    "codigo": {
+      "type": "object", "additionalProperties": false, "required": ["fichero", "desde", "hasta"],
+      "properties": {
+        "fichero": { "$ref": "#/$defs/texto" }, "desde": { "type": "integer", "minimum": 1 }, "hasta": { "type": "integer", "minimum": 1 },
+        "marca": { "$ref": "#/$defs/texto" }
+      }
+    },
+    "paso": {
+      "type": "object", "additionalProperties": false, "required": ["de", "a", "frase"],
+      "properties": {
+        "de": { "type": ["string", "null"] }, "a": { "$ref": "#/$defs/texto" }, "frase": { "$ref": "#/$defs/texto" },
+        "vuelta": { "type": "boolean" }, "codigo": { "$ref": "#/$defs/codigo" }
+      }
+    },
+    "nota": {
+      "type": "object", "additionalProperties": false, "required": ["titulo", "texto"],
+      "properties": { "titulo": { "$ref": "#/$defs/texto" }, "texto": { "$ref": "#/$defs/texto" } }
+    },
+    "comparar": {
+      "type": "object", "additionalProperties": false, "required": ["nombre", "visibles", "flechas"],
+      "properties": { "nombre": { "$ref": "#/$defs/texto" }, "visibles": { "$ref": "#/$defs/ids" }, "flechas": { "type": "array", "items": { "$ref": "#/$defs/flecha" } } }
+    },
+    "vista": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "nombre", "grupo", "abiertas", "visibles", "flechas", "pasos"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" }, "nombre": { "$ref": "#/$defs/texto" },
+        "grupo": { "enum": ["arquitectura", "recorrido", "pantalla"] }, "ejemplo": { "$ref": "#/$defs/texto" },
+        "abiertas": { "$ref": "#/$defs/ids" }, "visibles": { "$ref": "#/$defs/ids" },
+        "flechas": { "type": "array", "items": { "$ref": "#/$defs/flecha" } },
+        "pasos": { "type": "array", "items": { "$ref": "#/$defs/paso" } },
+        "rotulos": { "type": "object", "additionalProperties": { "$ref": "#/$defs/texto" } },
+        "pantalla": {
+          "type": "object", "additionalProperties": false, "required": ["id", "zonas"],
+          "properties": { "id": { "$ref": "#/$defs/texto" }, "zonas": { "$ref": "#/$defs/ids" } }
+        },
+        "notas": { "type": "array", "items": { "$ref": "#/$defs/nota" } },
+        "comparar": { "$ref": "#/$defs/comparar" }
+      }
+    },
+    "aviso": {
+      "type": "object", "additionalProperties": false, "required": ["titulo", "texto", "nodos"],
+      "properties": {
+        "titulo": { "$ref": "#/$defs/texto" }, "texto": { "$ref": "#/$defs/texto" },
+        "nodos": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/texto" } }, "codigo": { "$ref": "#/$defs/codigo" }
+      }
+    },
+    "fuera": {
+      "type": "object", "additionalProperties": false, "required": ["ruta", "motivo"],
+      "properties": { "ruta": { "$ref": "#/$defs/texto" }, "motivo": { "$ref": "#/$defs/texto" } }
+    }
+  }
+}

@@ -58,3 +58,21 @@ entrar_human_markdown() {
         return 1
     fi
 }
+
+# Entra en human-code/lib. Las dependencias las instala setup.sh.
+entrar_human_code() {
+    cd human-code/lib
+    if [ ! -d node_modules ]; then
+        echo "ERROR: faltan las dependencias de human-code/lib: lanza antes just setup" >&2
+        return 1
+    fi
+}
+
+# Entra en la app de human-code, que tiene sus propias dependencias. Las instala setup.sh.
+entrar_app_human_code() {
+    cd human-code/lib/app
+    if [ ! -d node_modules ]; then
+        echo "ERROR: faltan las dependencias de human-code/lib/app: lanza antes just setup" >&2
+        return 1
+    fi
+}

@@ -1,0 +1,17 @@
+// Una aclaración corta junto a un control, como «más adelante».
+.c-nota {
+  // Tokens de diseño
+  --nota-padding: 0 var(--hc-sys-padding-3);
+  --nota-font-size: var(--hc-sys-font-size-2);
+  --nota-color: var(--hc-sys-color-pizarra-5);
+  --nota-fondo: var(--hc-sys-color-pizarra-9);
+  --nota-border-radius: var(--hc-sys-border-radius-8);
+
+  flex: none;
+  padding: var(--nota-padding);
+  border-radius: var(--nota-border-radius);
+  font-size: var(--nota-font-size);
+  white-space: nowrap;
+  color: var(--nota-color);
+  background: var(--nota-fondo);
+}

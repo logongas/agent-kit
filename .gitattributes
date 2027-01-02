@@ -5,3 +5,9 @@
 
 # Compilado por human-markdown/lib/compilar-app: sin diferencias de texto ni retoques de fin de línea
 human-markdown/lib/app/** -text -diff linguist-generated
+
+# El ejemplo de human-code: 2 MB de datos generados, que no se leen en un diff
+human-code/example/grafo.json -diff linguist-generated
+
+# Compilada por human-code/lib/compilar.mjs. Un conflicto en ella se arregla con `just build`
+human-code/lib/plantilla.html -text -diff linguist-generated

@@ -1,0 +1,28 @@
+<mat-nav-list class="c-menu-lateral" aria-label="Vistas">
+  <ng-container [ngTemplateOutlet]="rama" [ngTemplateOutletContext]="{ $implicit: opciones() }" />
+
+  <ng-template #rama let-opciones>
+    @for (opcion of opciones; track opcion.id) {
+      <!-- aria-pressed y no aria-current: Material reserva ese para los enlaces y lo quita de un botón -->
+      <button
+        mat-list-item
+        type="button"
+        class="c-menu-lateral__opcion"
+        [class.c-menu-lateral__opcion--elegida]="opcion.id === elegida()"
+        [activated]="opcion.id === elegida()"
+        [attr.aria-pressed]="opcion.id === elegida()"
+        (click)="pulsada.emit(opcion.id)"
+      >
+        <span class="c-menu-lateral__nombre">{{ opcion.nombre }}</span>
+      </button>
+      @if (opcion.hijas?.length) {
+        <div class="c-menu-lateral__hijas" role="group" [attr.aria-label]="opcion.nombre">
+          <ng-container
+            [ngTemplateOutlet]="rama"
+            [ngTemplateOutletContext]="{ $implicit: opcion.hijas }"
+          />
+        </div>
+      }
+    }
+  </ng-template>
+</mat-nav-list>

@@ -1,0 +1,74 @@
+@use '@angular/material' as mat;
+
+.c-barra-estado {
+  // Tokens de diseño
+  --barra-estado-height: var(--hc-sys-width-8);
+  --barra-estado-padding: var(--hc-sys-padding-7);
+  --barra-estado-font-size: var(--hc-sys-font-size-3);
+  --barra-estado-color: var(--hc-sys-color-pizarra-3);
+  --barra-estado-fondo: var(--hc-sys-color-blanco-9);
+  --barra-estado-color-destacado: var(--hc-sys-color-pizarra-1);
+  --barra-estado-separacion: var(--hc-sys-margin-7);
+  --barra-estado-separador: var(--hc-sys-border-width-fino) solid var(--hc-sys-color-pizarra-8);
+  --barra-estado-paso-min-width: var(--hc-sys-width-13);
+  --barra-estado-boton-height: var(--hc-sys-width-7);
+  --barra-estado-boton-padding: var(--hc-sys-padding-4);
+
+  display: flex;
+  align-items: center;
+  height: var(--barra-estado-height);
+  padding: 0 var(--barra-estado-padding);
+  font-size: var(--barra-estado-font-size);
+  white-space: nowrap;
+  color: var(--barra-estado-color);
+  background: var(--barra-estado-fondo);
+
+  strong {
+    color: var(--barra-estado-color-destacado);
+  }
+
+  &__dato {
+    flex: none;
+    margin-right: var(--barra-estado-separacion);
+    padding-right: var(--barra-estado-separacion);
+    border-right: var(--barra-estado-separador);
+  }
+
+  // Se queda con lo que dejan los demás: si no cabe, se corta él, y no el nombre de la vista
+  &__paso {
+    flex: 1 1 0;
+    min-width: var(--barra-estado-paso-min-width);
+    margin-right: var(--barra-estado-separacion);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // A la derecha
+  &__vista {
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // Dentro de un botón, Material da al icono el alto de un renglón, y el dibujo quedaría subido. El selector doble gana al suyo
+  .c-barra-estado__icono {
+    display: flex;
+  }
+
+  &__ver-todo {
+    flex: none;
+    margin-left: var(--barra-estado-separacion);
+
+    @include mat.button-overrides(
+      (
+        text-container-height: var(--barra-estado-boton-height),
+        text-horizontal-padding: var(--barra-estado-boton-padding),
+        text-with-icon-horizontal-padding: var(--barra-estado-boton-padding),
+        // Si no, lo que se puede pulsar del botón se saldría de la barra y taparía el mapa
+        text-touch-target-display: none,
+        text-label-text-size: var(--barra-estado-font-size),
+      )
+    );
+  }
+}

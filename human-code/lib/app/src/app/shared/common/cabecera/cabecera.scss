@@ -1,0 +1,52 @@
+// El alto y los colores de la barra salen de mat.toolbar-overrides (styles/s02_vendor/material/_toolbar.scss).
+.c-cabecera {
+  // Tokens de diseño
+  --cabecera-gap: var(--hc-sys-margin-6);
+  --cabecera-line-height: var(--hc-sys-line-height-tight);
+  --cabecera-logo-size: var(--hc-sys-width-9);
+  --cabecera-logo-fondo: var(--hc-sys-color-principal-4);
+  --cabecera-logo-color: var(--hc-sys-color-blanco-9);
+  --cabecera-logo-border-radius: var(--hc-sys-border-radius-5);
+  --cabecera-logo-font-size: var(--hc-sys-font-size-4);
+  --cabecera-nombre-font-size: var(--hc-sys-font-size-6);
+  --cabecera-nombre-font-weight: var(--hc-sys-font-weight-bold);
+  --cabecera-titulo-font-size: var(--hc-sys-font-size-3);
+  --cabecera-titulo-font-weight: var(--hc-sys-font-weight-normal);
+  --cabecera-titulo-color: var(--hc-sys-color-pizarra-5);
+
+  gap: var(--cabecera-gap);
+
+  &__logo {
+    flex: none;
+    width: var(--cabecera-logo-size);
+    border-radius: var(--cabecera-logo-border-radius);
+    font-size: var(--cabecera-logo-font-size);
+    font-weight: var(--cabecera-nombre-font-weight);
+    line-height: var(--cabecera-logo-size);
+    text-align: center;
+    background: var(--cabecera-logo-fondo);
+    color: var(--cabecera-logo-color);
+  }
+
+  &__textos {
+    min-width: 0;
+  }
+
+  // El selector doble gana a los h1 de Material dentro de una barra
+  .c-cabecera__nombre {
+    margin: 0;
+    font-size: var(--cabecera-nombre-font-size);
+    font-weight: var(--cabecera-nombre-font-weight);
+    line-height: var(--cabecera-line-height);
+  }
+
+  &__titulo {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--cabecera-titulo-font-size);
+    font-weight: var(--cabecera-titulo-font-weight);
+    line-height: var(--cabecera-line-height);
+    text-overflow: ellipsis;
+    color: var(--cabecera-titulo-color);
+  }
+}

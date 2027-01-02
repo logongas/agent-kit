@@ -1,0 +1,334 @@
+{
+ "pantallas": [
+  {
+   "id": "menu",
+   "nombre": "Menú",
+   "imagen": "capturas/menu.png",
+   "ancho": 1280,
+   "alto": 800,
+   "raiz": [
+    "front/shared/common/main-layout",
+    "front/features/inicio/inicio"
+   ],
+   "zonas": [
+    {
+     "id": "menu-lateral",
+     "x": 0,
+     "y": 66,
+     "ancho": 240,
+     "alto": 534,
+     "nodo": "front/shared/common/menu-lateral",
+     "accion": "contiene"
+    },
+    {
+     "id": "cabecera",
+     "x": 0,
+     "y": 0,
+     "ancho": 1280,
+     "alto": 64,
+     "nodo": "front/shared/common/cabecera",
+     "accion": "contiene"
+    },
+    {
+     "id": "texto",
+     "x": 256,
+     "y": 84,
+     "ancho": 330,
+     "alto": 32,
+     "nodo": "front/shared/ui/texto",
+     "accion": "contiene"
+    }
+   ],
+   "nota": "No es una pantalla propia: es el marco (main-layout) con la bienvenida (inicio) dentro."
+  },
+  {
+   "id": "comunidades",
+   "nombre": "Comunidades",
+   "imagen": "capturas/comunidades.png",
+   "ancho": 1280,
+   "alto": 800,
+   "raiz": [
+    "front/shared/common/main-layout",
+    "front/features/territorio/comunidad-autonoma/comunidad-autonoma-listado"
+   ],
+   "zonas": [
+    {
+     "id": "comunidad-autonoma-tabla",
+     "x": 264,
+     "y": 152,
+     "ancho": 992,
+     "alto": 644,
+     "nodo": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-tabla",
+     "accion": "contiene"
+    },
+    {
+     "id": "titulo",
+     "x": 264,
+     "y": 88,
+     "ancho": 320,
+     "alto": 42,
+     "nodo": "front/shared/ui/titulo",
+     "accion": "contiene"
+    },
+    {
+     "id": "abre-comunidad-autonoma-detalle",
+     "x": 1022,
+     "y": 89,
+     "ancho": 234,
+     "alto": 39,
+     "nodo": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-detalle",
+     "accion": "abre"
+    }
+   ]
+  },
+  {
+   "id": "comunidad",
+   "nombre": "Una comunidad",
+   "imagen": "capturas/comunidad.png",
+   "ancho": 1280,
+   "alto": 800,
+   "raiz": [
+    "front/features/territorio/comunidad-autonoma/comunidad-autonoma-detalle"
+   ],
+   "zonas": [
+    {
+     "id": "provincia-tabla",
+     "x": 344,
+     "y": 392,
+     "ancho": 592,
+     "alto": 208,
+     "nodo": "front/features/territorio/provincia/provincia-tabla",
+     "accion": "contiene"
+    },
+    {
+     "id": "comunidad-autonoma-formulario",
+     "x": 344,
+     "y": 180,
+     "ancho": 592,
+     "alto": 136,
+     "nodo": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-formulario",
+     "accion": "contiene"
+    },
+    {
+     "id": "abre-provincia-detalle",
+     "x": 788,
+     "y": 337,
+     "ancho": 148,
+     "alto": 39,
+     "nodo": "front/features/territorio/provincia/provincia-detalle",
+     "accion": "abre"
+    }
+   ]
+  },
+  {
+   "id": "provincia",
+   "nombre": "Una provincia",
+   "imagen": "capturas/provincia.png",
+   "ancho": 1280,
+   "alto": 800,
+   "raiz": [
+    "front/features/territorio/provincia/provincia-detalle"
+   ],
+   "zonas": [
+    {
+     "id": "municipio-tabla",
+     "x": 344,
+     "y": 404,
+     "ancho": 592,
+     "alto": 242,
+     "nodo": "front/features/territorio/municipio/municipio-tabla",
+     "accion": "contiene"
+    },
+    {
+     "id": "provincia-formulario",
+     "x": 344,
+     "y": 196,
+     "ancho": 592,
+     "alto": 138,
+     "nodo": "front/features/territorio/provincia/provincia-formulario",
+     "accion": "contiene"
+    },
+    {
+     "id": "campo-lectura",
+     "x": 344,
+     "y": 140,
+     "ancho": 300,
+     "alto": 48,
+     "nodo": "front/shared/ui/campo-lectura",
+     "accion": "contiene"
+    },
+    {
+     "id": "abre-municipio-detalle",
+     "x": 784,
+     "y": 354,
+     "ancho": 152,
+     "alto": 39,
+     "nodo": "front/features/territorio/municipio/municipio-detalle",
+     "accion": "abre"
+    }
+   ]
+  },
+  {
+   "id": "municipio",
+   "nombre": "Un municipio",
+   "imagen": "capturas/municipio.png",
+   "ancho": 1280,
+   "alto": 800,
+   "raiz": [
+    "front/features/territorio/municipio/municipio-detalle"
+   ],
+   "zonas": [
+    {
+     "id": "municipio-formulario",
+     "x": 384,
+     "y": 354,
+     "ancho": 512,
+     "alto": 138,
+     "nodo": "front/features/territorio/municipio/municipio-formulario",
+     "accion": "contiene"
+    },
+    {
+     "id": "campo-lectura",
+     "x": 384,
+     "y": 298,
+     "ancho": 300,
+     "alto": 48,
+     "nodo": "front/shared/ui/campo-lectura",
+     "accion": "contiene"
+    }
+   ],
+   "nota": "Mismo componente que «Municipio suelto»."
+  },
+  {
+   "id": "provincias",
+   "nombre": "Provincias",
+   "imagen": "capturas/provincias.png",
+   "ancho": 1280,
+   "alto": 800,
+   "raiz": [
+    "front/shared/common/main-layout",
+    "front/features/territorio/provincia/provincia-listado"
+   ],
+   "zonas": [
+    {
+     "id": "provincia-tabla",
+     "x": 264,
+     "y": 152,
+     "ancho": 992,
+     "alto": 644,
+     "nodo": "front/features/territorio/provincia/provincia-tabla",
+     "accion": "contiene"
+    },
+    {
+     "id": "titulo",
+     "x": 264,
+     "y": 88,
+     "ancho": 200,
+     "alto": 42,
+     "nodo": "front/shared/ui/titulo",
+     "accion": "contiene"
+    },
+    {
+     "id": "abre-provincia-detalle",
+     "x": 1109,
+     "y": 89,
+     "ancho": 147,
+     "alto": 39,
+     "nodo": "front/features/territorio/provincia/provincia-detalle",
+     "accion": "abre"
+    }
+   ]
+  },
+  {
+   "id": "municipios",
+   "nombre": "Municipios",
+   "imagen": "capturas/municipios.png",
+   "ancho": 1280,
+   "alto": 800,
+   "raiz": [
+    "front/shared/common/main-layout",
+    "front/features/territorio/municipio/municipio-listado"
+   ],
+   "zonas": [
+    {
+     "id": "municipio-tabla",
+     "x": 264,
+     "y": 232,
+     "ancho": 992,
+     "alto": 500,
+     "nodo": "front/features/territorio/municipio/municipio-tabla",
+     "accion": "contiene"
+    },
+    {
+     "id": "paginador",
+     "x": 560,
+     "y": 752,
+     "ancho": 400,
+     "alto": 48,
+     "nodo": "front/shared/ui/paginador",
+     "accion": "contiene",
+     "rotulo": "paginador, más abajo",
+     "fuera": true
+    },
+    {
+     "id": "provincia-selector",
+     "x": 264,
+     "y": 146,
+     "ancho": 212,
+     "alto": 62,
+     "nodo": "front/features/territorio/provincia/provincia-selector",
+     "accion": "contiene"
+    },
+    {
+     "id": "campo-edicion",
+     "x": 492,
+     "y": 146,
+     "ancho": 212,
+     "alto": 62,
+     "nodo": "front/shared/ui/campo-edicion",
+     "accion": "contiene"
+    },
+    {
+     "id": "abre-municipio-detalle",
+     "x": 1104,
+     "y": 89,
+     "ancho": 152,
+     "alto": 39,
+     "nodo": "front/features/territorio/municipio/municipio-detalle",
+     "accion": "abre"
+    }
+   ]
+  },
+  {
+   "id": "municipio-suelto",
+   "nombre": "Municipio suelto",
+   "imagen": "capturas/municipio-suelto.png",
+   "ancho": 1280,
+   "alto": 800,
+   "raiz": [
+    "front/features/territorio/municipio/municipio-detalle"
+   ],
+   "zonas": [
+    {
+     "id": "municipio-formulario",
+     "x": 384,
+     "y": 360,
+     "ancho": 512,
+     "alto": 134,
+     "nodo": "front/features/territorio/municipio/municipio-formulario",
+     "accion": "contiene"
+    },
+    {
+     "id": "provincia-selector",
+     "x": 384,
+     "y": 288,
+     "ancho": 512,
+     "alto": 62,
+     "nodo": "front/features/territorio/provincia/provincia-selector",
+     "accion": "contiene"
+    }
+   ],
+   "nota": "Mismo componente que «Un municipio»."
+  }
+ ]
+}

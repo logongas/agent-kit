@@ -1,0 +1,61 @@
+// En una ventana más estrecha que la página, el desplazamiento a lo ancho es de aquí y no de la ventana: así su barra no
+// quita alto y no aparece también el vertical.
+:host {
+  display: block;
+  height: 100%;
+  overflow: auto hidden;
+}
+
+.c-main-layout {
+  // Tokens de diseño
+  --main-layout-min-width: var(--hc-sys-ancho-pagina-minimo);
+  --main-layout-menu-width: var(--hc-sys-ancho-menu);
+  --main-layout-filtros-width: var(--hc-sys-ancho-filtros);
+  --main-layout-borde: var(--hc-sys-border-width-fino) solid var(--hc-sys-color-pizarra-8);
+  --main-layout-menu-fondo: var(--hc-sys-color-blanco-9);
+  --main-layout-filtros-fondo: var(--hc-sys-color-pizarra-9);
+  --main-layout-filtros-padding: var(--hc-sys-padding-4);
+
+  display: grid;
+  grid-template-areas:
+    'cabecera cabecera cabecera'
+    'menu centro filtros'
+    'barra barra barra';
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: var(--main-layout-menu-width) minmax(0, 1fr) var(
+      --main-layout-filtros-width
+    );
+  min-width: var(--main-layout-min-width);
+  height: 100%;
+
+  &__cabecera {
+    grid-area: cabecera;
+    border-bottom: var(--main-layout-borde);
+  }
+
+  // El menú y los filtros se desplazan cada uno por su lado
+  &__menu {
+    grid-area: menu;
+    overflow-y: auto;
+    border-right: var(--main-layout-borde);
+    background: var(--main-layout-menu-fondo);
+  }
+
+  &__centro {
+    grid-area: centro;
+    overflow: hidden;
+  }
+
+  &__filtros {
+    grid-area: filtros;
+    overflow-y: auto;
+    padding: var(--main-layout-filtros-padding);
+    border-left: var(--main-layout-borde);
+    background: var(--main-layout-filtros-fondo);
+  }
+
+  &__barra {
+    grid-area: barra;
+    border-top: var(--main-layout-borde);
+  }
+}

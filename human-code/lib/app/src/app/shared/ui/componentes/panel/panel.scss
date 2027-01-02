@@ -1,0 +1,27 @@
+// Si quien lo usa le da más alto, la tarjeta lo ocupa entero
+:host {
+  display: grid;
+}
+
+.c-panel {
+  // Tokens de diseño
+  --panel-padding-vertical: var(--hc-sys-padding-4);
+  --panel-padding-horizontal: var(--hc-sys-padding-6);
+  --panel-fondo: var(--hc-sys-color-blanco-9);
+  --panel-borde: var(--hc-sys-border-width-fino) solid var(--hc-sys-color-pizarra-8);
+  --panel-border-radius: var(--hc-sys-border-radius-5);
+  --panel-font-size: var(--hc-sys-font-size-4);
+  --panel-titulo-font-size: var(--hc-sys-font-size-3);
+  --panel-titulo-margin: var(--hc-sys-margin-2);
+
+  padding: var(--panel-padding-vertical) var(--panel-padding-horizontal);
+  border: var(--panel-borde);
+  border-radius: var(--panel-border-radius);
+  font-size: var(--panel-font-size);
+  background: var(--panel-fondo);
+
+  &__titulo {
+    margin: 0 0 var(--panel-titulo-margin);
+    font-size: var(--panel-titulo-font-size);
+  }
+}

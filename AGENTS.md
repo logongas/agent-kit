@@ -35,6 +35,7 @@ skills/
 agents/
 └── global/             → enlazados en ~/.claude/agents (ahora no hay ninguno)
 human-markdown/         → la app del skill k-human-markdown y su comando; lib/app/ es la app compilada y no se edita a mano
+human-code/             → un visor de los cambios de una rama; en construcción
 agent-progress/         → el comando agent-progress.sh, del skill do-agent-progress: el progreso de un plan
 github/                 → github-issue.sh y github-kanban.sh: los issues y los kanban de GitHub
 git-manager/            → git-manager.sh, el git de las ramas de issue, y git-clone.sh, clonar con una carpeta por rama

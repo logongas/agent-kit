@@ -1,0 +1,23 @@
+// El check de Material para toda la app: pequeño, para que quepan los paneles de filtros.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.checkbox-overrides(
+    (
+      // Lo que mide la fila. El cuadrado es siempre de 18 px: Material no deja cambiarlo
+      state-layer-size: var(--hc-sys-width-6),
+      touch-target-display: none,
+      // El foco es el contorno de _focus.scss, sin el círculo gris de Material
+      unselected-focus-state-layer-opacity: 0,
+      selected-focus-state-layer-opacity: 0,
+      label-text-size: var(--hc-sys-font-size-4),
+      label-text-line-height: var(--hc-sys-line-height-normal),
+      label-text-tracking: 0,
+      label-text-color: var(--hc-sys-color-pizarra-1),
+      unselected-icon-color: var(--hc-sys-color-pizarra-5),
+      disabled-label-color: var(--hc-sys-color-pizarra-5),
+      disabled-unselected-icon-color: var(--hc-sys-color-pizarra-7),
+      disabled-selected-icon-color: var(--hc-sys-color-principal-7),
+    )
+  );
+}

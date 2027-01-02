@@ -1,0 +1,63 @@
+@use '@angular/material' as mat;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+// Los colores y el tamaño del check salen de mat.checkbox-overrides (styles/s02_vendor/material/_checkbox.scss).
+.c-check {
+  // Tokens de diseño
+  --check-gap: var(--hc-sys-margin-4);
+  --check-font-size: var(--hc-sys-font-size-4);
+  --check-numero-font-size: var(--hc-sys-font-size-3);
+  --check-numero-color: var(--hc-sys-color-pizarra-5);
+  --check-tachado-color: var(--hc-sys-color-pizarra-5);
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--check-gap);
+  // El control es una caja en línea: con una letra mayor que la suya, la fila crecería
+  font-size: var(--check-font-size);
+
+  &__control {
+    display: flex;
+    min-width: 0;
+
+    &--tachado {
+      @include mat.checkbox-overrides(
+        (
+          label-text-color: var(--check-tachado-color),
+        )
+      );
+    }
+  }
+
+  &__etiqueta {
+    display: flex;
+    align-items: center;
+    gap: var(--check-gap);
+  }
+
+  &__nombre {
+    overflow-wrap: anywhere;
+  }
+
+  &__control--tachado &__nombre {
+    text-decoration: line-through;
+  }
+
+  &__detalle {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--check-gap);
+  }
+
+  &__numero {
+    font-size: var(--check-numero-font-size);
+    font-variant-numeric: tabular-nums;
+    color: var(--check-numero-color);
+  }
+}

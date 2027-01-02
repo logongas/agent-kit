@@ -1,0 +1,86 @@
+:host {
+  // Tokens de diseño
+  --diff-font-size: var(--hc-sys-font-size-4);
+  --diff-line-height: var(--hc-sys-line-height-relaxed);
+  // Lo que mide «antes», como poco
+  --diff-numero-ancho: calc(max(var(--diff-cifras), 5) * 1ch);
+  --diff-numero-left: var(--hc-sys-margin-4);
+  --diff-margen-ancho: calc(
+    var(--diff-numero-left) + var(--diff-numero-ancho) + var(--hc-sys-margin-5)
+  );
+  // El signo, su espacio y lo que lo separa del texto
+  --diff-signo-margin: var(--hc-sys-margin-3);
+  --diff-signo-ancho: calc(2ch + var(--diff-signo-margin));
+  // Donde empieza el texto, contando el borde de la línea
+  --diff-texto: calc(
+    var(--diff-margen-ancho) + var(--diff-signo-ancho) + var(--hc-sys-border-width-grueso)
+  );
+  --diff-separacion: var(--hc-sys-margin-3);
+  --diff-pareja-fondo: var(--hc-sys-color-diff-pareja);
+  --diff-nota-color: var(--hc-sys-color-pizarra-6);
+  --diff-plegado-color: var(--hc-sys-color-principal-7);
+  --diff-plegado-color-hover: var(--hc-sys-color-blanco-9);
+  --diff-plegado-borde: var(--hc-sys-border-width-fino) dashed var(--hc-sys-color-pizarra-5);
+  --diff-plegado-padding: var(--hc-sys-padding-2);
+
+  display: block;
+  // Los anchos van en letras del código
+  font-family: var(--hc-sys-font-monospace);
+  font-size: var(--diff-font-size);
+  line-height: var(--diff-line-height);
+}
+
+.c-diff {
+  // Las que no se ven no se pintan, como en `hc-codigo`
+  &__tanda {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(var(--diff-renglones) * 1lh);
+  }
+
+  &__pareja {
+    margin: var(--diff-separacion) 0;
+    background: var(--diff-pareja-fondo);
+  }
+
+  &__aviso,
+  &__nota {
+    margin: 0;
+    padding-left: var(--diff-texto);
+    font-family: var(--hc-sys-font-default);
+  }
+
+  &__aviso {
+    margin-block: var(--diff-separacion);
+  }
+
+  // No es del fichero: copiada entre sus líneas, estorbaría
+  &__nota {
+    color: var(--diff-nota-color);
+    user-select: none;
+  }
+
+  &__plegado {
+    display: flex;
+    align-items: center;
+    width: calc(100% - var(--diff-texto));
+    margin: var(--diff-separacion) 0 var(--diff-separacion) var(--diff-texto);
+    padding: var(--diff-plegado-padding) 0;
+    border-top: var(--diff-plegado-borde);
+    font-family: var(--hc-sys-font-default);
+    color: var(--diff-plegado-color);
+
+    &:hover {
+      color: var(--diff-plegado-color-hover);
+    }
+
+    // Por dentro: por fuera lo taparía el borde del diálogo
+    &:focus-visible {
+      outline-color: var(--hc-sys-color-principal-7);
+      outline-offset: calc(-1 * var(--hc-sys-border-width-medio));
+    }
+  }
+
+  &__flecha {
+    flex: none;
+  }
+}

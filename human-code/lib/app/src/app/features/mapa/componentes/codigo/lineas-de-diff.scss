@@ -1,0 +1,129 @@
+:host {
+  // Tokens de diseño. El color de cada trozo lo dice el tema de Shiki
+  --lineas-de-diff-margen-color: var(--hc-sys-color-pizarra-6);
+  --lineas-de-diff-borde-width: var(--hc-sys-border-width-grueso);
+  --lineas-de-diff-antes: var(--hc-sys-color-diff-antes);
+  --lineas-de-diff-antes-fondo: var(--hc-sys-color-diff-antes-fondo);
+  --lineas-de-diff-antes-texto: var(--hc-sys-color-diff-antes-texto);
+  --lineas-de-diff-cambiada: var(--hc-sys-color-diff-cambiada);
+  --lineas-de-diff-cambiada-fondo: var(--hc-sys-color-diff-cambiada-fondo);
+  --lineas-de-diff-cambiada-texto: var(--hc-sys-color-blanco-9);
+  --lineas-de-diff-nueva: var(--hc-sys-color-diff-nueva);
+  --lineas-de-diff-nueva-fondo: var(--hc-sys-color-diff-nueva-fondo);
+  --lineas-de-diff-raya: var(--hc-sys-border-width-medio);
+  --lineas-de-diff-rayado: var(--hc-sys-width-3);
+
+  display: block;
+}
+
+.c-lineas-de-diff {
+  display: block;
+  font-size: inherit;
+
+  // El signo cuelga a la izquierda del texto: lo que se parte empieza debajo del texto, no del signo
+  &__linea {
+    position: relative;
+    display: block;
+    padding-left: calc(var(--diff-margen-ancho) + var(--diff-signo-ancho));
+    border-left: var(--lineas-de-diff-borde-width) solid transparent;
+    text-indent: calc(-1 * var(--diff-signo-ancho));
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    &::before {
+      content: attr(data-margen);
+      // Lo mismo, con otra lectura: si el navegador no la entiende, se queda con la de arriba
+      content: attr(data-margen) / attr(data-lectura);
+      position: absolute;
+      left: var(--diff-numero-left);
+      width: var(--diff-numero-ancho);
+      text-align: right;
+      text-indent: 0;
+      color: var(--lineas-de-diff-margen-color);
+    }
+
+    &--nueva {
+      border-left-color: var(--lineas-de-diff-nueva);
+      background: var(--lineas-de-diff-nueva-fondo);
+    }
+
+    &--cambiada {
+      border-left-color: var(--lineas-de-diff-cambiada);
+    }
+
+    &--antes,
+    &--borrada {
+      border-left: var(--lineas-de-diff-borde-width) dotted var(--lineas-de-diff-antes);
+    }
+
+    &--antes::before {
+      color: var(--lineas-de-diff-antes-texto);
+    }
+
+    &--borrada {
+      background: repeating-linear-gradient(
+        135deg,
+        var(--hc-sys-color-diff-borrada-1) 0 var(--lineas-de-diff-rayado),
+        var(--hc-sys-color-diff-borrada-2) var(--lineas-de-diff-rayado)
+          calc(2 * var(--lineas-de-diff-rayado))
+      );
+    }
+  }
+
+  &__signo {
+    margin-right: var(--diff-signo-margin);
+    font-weight: var(--hc-sys-font-weight-bold);
+
+    .c-lineas-de-diff__linea--nueva > & {
+      color: var(--lineas-de-diff-nueva);
+    }
+
+    .c-lineas-de-diff__linea--cambiada > & {
+      color: var(--lineas-de-diff-cambiada);
+    }
+
+    .c-lineas-de-diff__linea--borrada > & {
+      color: var(--lineas-de-diff-antes);
+    }
+
+    // Ya lo dice el margen. Sigue ahí para quien copia
+    .c-lineas-de-diff__linea--antes > & {
+      color: transparent;
+    }
+  }
+
+  &__segmento {
+    &--apagado {
+      opacity: var(--hc-sys-opacity-diff);
+    }
+
+    &--encendido {
+      .c-lineas-de-diff__linea--antes > &,
+      .c-lineas-de-diff__linea--borrada > & {
+        text-decoration: line-through var(--lineas-de-diff-antes) var(--lineas-de-diff-raya);
+      }
+
+      .c-lineas-de-diff__linea--antes > & {
+        color: var(--lineas-de-diff-antes-texto);
+        background: var(--lineas-de-diff-antes-fondo);
+      }
+
+      .c-lineas-de-diff__linea--cambiada > & {
+        font-weight: var(--hc-sys-font-weight-bold);
+        color: var(--lineas-de-diff-cambiada-texto);
+        background: var(--lineas-de-diff-cambiada-fondo);
+        box-shadow: 0 var(--lineas-de-diff-raya) 0 var(--lineas-de-diff-cambiada);
+      }
+    }
+
+    // Una raya donde falta algo, sin mover el texto
+    &--quitado {
+      margin-right: calc(-1 * var(--lineas-de-diff-raya));
+      border-left: var(--lineas-de-diff-raya) solid var(--lineas-de-diff-antes);
+    }
+  }
+
+  &__trozo--cursiva {
+    font-style: italic;
+  }
+}

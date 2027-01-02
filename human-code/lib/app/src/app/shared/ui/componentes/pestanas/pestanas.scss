@@ -1,0 +1,38 @@
+// Los colores y el subrayado salen de mat.tabs-overrides (styles/s02_vendor/material/_tabs.scss).
+:host {
+  // Tokens de diseño
+  --pestanas-barra-padding: 0 var(--hc-sys-padding-8);
+  --pestanas-line-height: var(--hc-sys-line-height-tight);
+  --pestanas-nota-font-size: var(--hc-sys-font-size-2);
+  --pestanas-nota-font-weight: var(--hc-sys-font-weight-normal);
+
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.c-pestanas {
+  &__barra {
+    flex: none;
+    padding: var(--pestanas-barra-padding);
+  }
+
+  &__textos,
+  &__titulo,
+  &__nota {
+    display: block;
+    line-height: var(--pestanas-line-height);
+    text-align: left;
+  }
+
+  &__nota {
+    font-size: var(--pestanas-nota-font-size);
+    font-weight: var(--pestanas-nota-font-weight);
+  }
+
+  &__panel {
+    display: block;
+    flex: 1;
+    min-height: 0;
+  }
+}

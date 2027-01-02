@@ -1,0 +1,12 @@
+<div class="c-conmutador" role="group" [attr.aria-label]="nombre()">
+  @for (opcion of opciones(); track opcion.valor) {
+    <button
+      type="button"
+      class="c-conmutador__opcion"
+      [attr.aria-pressed]="opcion.valor === elegida()"
+      (click)="elegida.set(opcion.valor)"
+    >
+      {{ opcion.nombre }}
+    </button>
+  }
+</div>

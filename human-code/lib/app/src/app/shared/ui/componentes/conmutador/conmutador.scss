@@ -1,0 +1,51 @@
+:host {
+  display: block;
+}
+
+.c-conmutador {
+  // Tokens de diseño
+  --conmutador-borde: var(--hc-sys-border-width-fino) solid var(--hc-sys-color-principal-4);
+  --conmutador-border-radius: var(--hc-sys-border-radius-4);
+  // El de dentro del borde: recortarlo con overflow taparía el contorno del foco
+  --conmutador-opcion-border-radius: calc(
+    var(--conmutador-border-radius) - var(--hc-sys-border-width-fino)
+  );
+  --conmutador-padding: var(--hc-sys-padding-2) var(--hc-sys-padding-6);
+  --conmutador-font-size: var(--hc-sys-font-size-4);
+  --conmutador-color: var(--hc-sys-color-principal-4);
+  --conmutador-fondo-hover: var(--hc-sys-color-principal-9);
+  --conmutador-color-puesta: var(--hc-sys-color-blanco-9);
+  --conmutador-fondo-puesta: var(--hc-sys-color-principal-4);
+
+  display: flex;
+  border: var(--conmutador-borde);
+  border-radius: var(--conmutador-border-radius);
+
+  &__opcion {
+    padding: var(--conmutador-padding);
+    font-family: var(--hc-sys-font-default);
+    font-size: var(--conmutador-font-size);
+    color: var(--conmutador-color);
+    transition: background-color var(--hc-sys-transicion-rapida);
+
+    &:first-child {
+      border-radius: var(--conmutador-opcion-border-radius) 0 0
+        var(--conmutador-opcion-border-radius);
+    }
+
+    &:last-child {
+      border-radius: 0 var(--conmutador-opcion-border-radius) var(--conmutador-opcion-border-radius)
+        0;
+    }
+
+    &:hover {
+      background: var(--conmutador-fondo-hover);
+    }
+
+    &[aria-pressed='true'] {
+      font-weight: var(--hc-sys-font-weight-bold);
+      color: var(--conmutador-color-puesta);
+      background: var(--conmutador-fondo-puesta);
+    }
+  }
+}

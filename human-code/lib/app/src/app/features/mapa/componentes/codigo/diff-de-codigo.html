@@ -1,0 +1,49 @@
+@if (sinColor(); as motivo) {
+  <p class="c-diff__aviso">{{ motivo }}</p>
+}
+@if (diff().soloFinalesDeLinea) {
+  <p class="c-diff__aviso">
+    Solo cambian los finales de línea o el último salto: el texto es el mismo
+  </p>
+}
+<div class="c-diff">
+  @for (tanda of tandas(); track $index) {
+    <div class="c-diff__tanda" [style.--diff-renglones]="tanda.renglones">
+      @for (bloque of tanda.bloques; track $index) {
+        @switch (bloque.tipo) {
+          @case ('plegado') {
+            <button
+              type="button"
+              class="c-diff__plegado"
+              [attr.aria-expanded]="desplegados().has(bloque)"
+              (click)="alternar(bloque)"
+            >
+              <mat-icon
+                class="c-diff__flecha"
+                [svgIcon]="desplegados().has(bloque) ? 'arrow_drop_down' : 'arrow_right'"
+              />{{ bloque.texto }}
+            </button>
+            @if (desplegados().has(bloque)) {
+              @for (lineas of enPartes(bloque.lineas); track $index) {
+                <div class="c-diff__tanda" [style.--diff-renglones]="lineas.length">
+                  <hc-lineas-de-diff [lineas]="lineas" />
+                </div>
+              }
+            }
+          }
+          @case ('aviso') {
+            <p class="c-diff__aviso">{{ bloque.texto }}</p>
+          }
+          @default {
+            <div [class.c-diff__pareja]="bloque.tipo === 'pareja'">
+              @if (bloque.texto) {
+                <p class="c-diff__nota">{{ bloque.texto }}</p>
+              }
+              <hc-lineas-de-diff [lineas]="bloque.lineas" />
+            </div>
+          }
+        }
+      }
+    </div>
+  }
+</div>

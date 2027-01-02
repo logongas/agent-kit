@@ -1,0 +1,13 @@
+// El árbol de Material para toda la app: filas bajas, del alto de un check.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.tree-overrides(
+    (
+      container-background-color: transparent,
+      node-min-height: var(--hc-sys-width-6),
+      node-text-color: var(--hc-sys-color-pizarra-1),
+      node-text-size: var(--hc-sys-font-size-4),
+    )
+  );
+}

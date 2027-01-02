@@ -1,0 +1,94 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.c-dialogo-codigo {
+  &__estado {
+    // Tokens de diseño. El fondo es el color del estado, que lo dice el grafo
+    --dialogo-codigo-estado-padding: var(--hc-sys-padding-1) var(--hc-sys-padding-5);
+    --dialogo-codigo-estado-border-radius: var(--hc-sys-border-radius-8);
+    --dialogo-codigo-estado-font-size: var(--hc-sys-font-size-3);
+    --dialogo-codigo-estado-font-weight: var(--hc-sys-font-weight-bold);
+    --dialogo-codigo-estado-color: var(--hc-sys-color-pizarra-1);
+
+    flex: none;
+    padding: var(--dialogo-codigo-estado-padding);
+    border-radius: var(--dialogo-codigo-estado-border-radius);
+    font-size: var(--dialogo-codigo-estado-font-size);
+    font-weight: var(--dialogo-codigo-estado-font-weight);
+    color: var(--dialogo-codigo-estado-color);
+
+    &--texto-claro {
+      --dialogo-codigo-estado-color: var(--hc-sys-color-blanco-9);
+    }
+  }
+
+  &__pestanas {
+    height: 100%;
+  }
+
+  &__fichero {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  &__barra {
+    // Tokens de diseño
+    --dialogo-codigo-barra-padding: var(--hc-sys-padding-4) var(--hc-sys-padding-8);
+    --dialogo-codigo-barra-gap: var(--hc-sys-margin-7);
+
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--dialogo-codigo-barra-gap);
+    padding: var(--dialogo-codigo-barra-padding);
+  }
+
+  &__modo {
+    flex: none;
+  }
+
+  &__ruta {
+    // Tokens de diseño
+    --dialogo-codigo-ruta-font-size: var(--hc-sys-font-size-3);
+    --dialogo-codigo-ruta-color: var(--hc-sys-color-pizarra-4);
+
+    min-width: 0;
+    margin: 0;
+    font-family: var(--hc-sys-font-monospace);
+    font-size: var(--dialogo-codigo-ruta-font-size);
+    color: var(--dialogo-codigo-ruta-color);
+    overflow-wrap: anywhere;
+  }
+
+  &__ruta-antes {
+    display: block;
+  }
+
+  &__codigo {
+    // Tokens de diseño
+    --dialogo-codigo-padding: var(--hc-sys-padding-6) var(--hc-sys-padding-8);
+    --dialogo-codigo-fondo: var(--hc-sys-color-oscuro);
+    --dialogo-codigo-color: var(--hc-sys-color-pizarra-8);
+
+    flex: 1;
+    min-height: 0;
+    padding: var(--dialogo-codigo-padding);
+    overflow: hidden auto;
+    color: var(--dialogo-codigo-color);
+    background: var(--dialogo-codigo-fondo);
+
+    // Por dentro: por fuera lo taparía el borde del diálogo
+    &:focus-visible {
+      outline-color: var(--hc-sys-color-principal-7);
+      outline-offset: calc(-1 * var(--hc-sys-border-width-medio));
+    }
+  }
+
+  &__aviso {
+    margin: 0;
+  }
+}

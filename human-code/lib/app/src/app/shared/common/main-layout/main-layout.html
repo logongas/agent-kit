@@ -1,0 +1,17 @@
+<div class="c-main-layout">
+  <header class="c-main-layout__cabecera">
+    <ng-content select="[cabecera]" />
+  </header>
+  <div class="c-main-layout__menu">
+    <ng-content select="[menu]" />
+  </div>
+  <main class="c-main-layout__centro">
+    <ng-content />
+  </main>
+  <aside class="c-main-layout__filtros" aria-label="Filtros">
+    <ng-content select="[filtros]" />
+  </aside>
+  <footer class="c-main-layout__barra">
+    <ng-content select="[barra]" />
+  </footer>
+</div>

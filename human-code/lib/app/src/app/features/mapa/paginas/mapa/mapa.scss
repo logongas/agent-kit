@@ -1,0 +1,15 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.c-mapa {
+  &__centro {
+    height: 100%;
+  }
+
+  // Aunque sobre sitio, el último panel llega hasta abajo
+  &__filtros {
+    min-height: 100%;
+  }
+}

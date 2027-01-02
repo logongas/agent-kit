@@ -1,0 +1,7 @@
+# Hace también que pnpm no tome esta carpeta por parte de human-code/lib.
+# Sus scripts de instalación no hacen falta: traen el binario ya compilado para cada sistema. Sin decirlo, pnpm install falla.
+allowBuilds:
+  '@parcel/watcher': false
+  esbuild: false
+  lmdb: false
+  msgpackr-extract: false

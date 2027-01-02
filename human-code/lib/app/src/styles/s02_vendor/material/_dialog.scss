@@ -1,0 +1,13 @@
+// El diálogo de Material para toda la app.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.dialog-overrides(
+    (
+      container-shape: var(--hc-sys-border-radius-7),
+      container-color: var(--hc-sys-color-blanco-9),
+      container-elevation-shadow: var(--hc-sys-box-shadow-5),
+      container-max-width: none,
+    )
+  );
+}

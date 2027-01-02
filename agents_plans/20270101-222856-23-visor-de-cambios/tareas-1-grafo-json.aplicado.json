@@ -1,0 +1,48 @@
+{
+  "sesiones": [
+    {
+      "tipo": "aplicar",
+      "sitio": "local",
+      "inicio": "2027-01-02T02:27:53+01:00",
+      "fin": "2027-01-02T03:10:10+01:00",
+      "duracion": 2537,
+      "modelos": {
+        "claude-opus-5-6": {
+          "entrada": 222,
+          "salida": 125066,
+          "cache_leida": 7446861,
+          "cache_escrita": 1268052,
+          "coste": null
+        }
+      },
+      "total": {
+        "tokens": 8840201,
+        "coste": null
+      },
+      "aproximado": true
+    },
+    {
+      "tipo": "reparar",
+      "sitio": "local",
+      "inicio": "2027-01-02T03:10:24+01:00",
+      "fin": "2027-01-02T03:24:38+01:00",
+      "duracion": 854,
+      "modelos": {
+        "claude-opus-5-6": {
+          "entrada": 20,
+          "salida": 2045,
+          "cache_leida": 344838,
+          "cache_escrita": 143579,
+          "coste": null
+        }
+      },
+      "total": {
+        "tokens": 490482,
+        "coste": null
+      },
+      "aproximado": true,
+      "tests": "pasan"
+    }
+  ],
+  "duracion": 3391
+}

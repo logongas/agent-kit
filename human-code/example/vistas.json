@@ -1,0 +1,762 @@
+{
+ "vistas": [
+  {
+   "id": "listado-por-paginas",
+   "nombre": "Listado por páginas",
+   "grupo": "arquitectura",
+   "ejemplo": "municipio",
+   "abiertas": [
+    "back",
+    "back/territorio",
+    "back/territorio/controller",
+    "back/territorio/domain",
+    "back/territorio/domain/service",
+    "back/territorio/domain/service/impl",
+    "back/territorio/persistence",
+    "back/territorio/persistence/dao",
+    "back/territorio/persistence/dao/impl",
+    "back/territorio/persistence/repository",
+    "back/territorio/usecase",
+    "front",
+    "front/api",
+    "front/features/territorio",
+    "front/features/territorio/municipio",
+    "front/features/territorio/provincia",
+    "front/shared/ui"
+   ],
+   "visibles": [
+    "back/territorio/controller/MunicipioController",
+    "back/territorio/controller/MunicipioHttpApi",
+    "back/territorio/domain/service/impl/MunicipioServiceImpl",
+    "back/territorio/persistence/dao/impl/MunicipioDaoImpl",
+    "back/territorio/persistence/repository/MunicipioRepositoryImpl",
+    "back/territorio/usecase/MunicipioUseCase",
+    "front/api/municipio",
+    "front/features/territorio/municipio/municipio-listado",
+    "front/features/territorio/provincia/provincia-selector",
+    "front/shared/ui/campo-edicion",
+    "front/shared/ui/paginador"
+   ],
+   "flechas": [
+    {
+     "de": "front/features/territorio/municipio/municipio-listado",
+     "a": "front/features/territorio/provincia/provincia-selector"
+    },
+    {
+     "de": "front/features/territorio/municipio/municipio-listado",
+     "a": "front/shared/ui/campo-edicion"
+    }
+   ],
+   "pasos": [
+    {
+     "de": null,
+     "a": "front/features/territorio/municipio/municipio-listado",
+     "frase": "Cambias un filtro: vuelve a la página 0",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/municipio/paginas/municipio-listado/municipio-listado.ts",
+      "desde": 37,
+      "hasta": 37,
+      "marca": "computation: () => 0"
+     }
+    },
+    {
+     "de": "front/features/territorio/municipio/municipio-listado",
+     "a": "front/api/municipio",
+     "frase": "Pide una página con los filtros",
+     "codigo": {
+      "fichero": "banco/front/src/app/api/municipio/municipio-api.ts",
+      "desde": 19,
+      "hasta": 19,
+      "marca": "'pagina'"
+     }
+    },
+    {
+     "de": "front/api/municipio",
+     "a": "back/territorio/controller/MunicipioHttpApi",
+     "frase": "Entra en el back por GET /pagina",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/controller/MunicipioHttpApi.java",
+      "desde": 35,
+      "hasta": 36,
+      "marca": "@GetMapping(\"/pagina\")"
+     }
+    },
+    {
+     "de": "back/territorio/controller/MunicipioHttpApi",
+     "a": "back/territorio/controller/MunicipioController",
+     "frase": "Pasa los datos y traduce la respuesta",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/controller/MunicipioController.java",
+      "desde": 30,
+      "hasta": 30,
+      "marca": "useCase.listarPagina("
+     }
+    },
+    {
+     "de": "back/territorio/controller/MunicipioController",
+     "a": "back/territorio/usecase/MunicipioUseCase",
+     "frase": "Abre la transacción",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/usecase/MunicipioUseCase.java",
+      "desde": 27,
+      "hasta": 27,
+      "marca": "return service.listarPagina"
+     }
+    },
+    {
+     "de": "back/territorio/usecase/MunicipioUseCase",
+     "a": "back/territorio/domain/service/impl/MunicipioServiceImpl",
+     "frase": "Si la página ya no existe, da la última",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/domain/service/impl/MunicipioServiceImpl.java",
+      "desde": 39,
+      "hasta": 39,
+      "marca": "Math.min(pagina, ultima)"
+     }
+    },
+    {
+     "de": "back/territorio/domain/service/impl/MunicipioServiceImpl",
+     "a": "back/territorio/persistence/repository/MunicipioRepositoryImpl",
+     "frase": "Convierte las filas en municipios",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/persistence/repository/MunicipioRepositoryImpl.java",
+      "desde": 28,
+      "hasta": 28,
+      "marca": "return dao.findPagina"
+     }
+    },
+    {
+     "de": "back/territorio/persistence/repository/MunicipioRepositoryImpl",
+     "a": "back/territorio/persistence/dao/impl/MunicipioDaoImpl",
+     "frase": "SQL: solo las filas de esa página",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/persistence/dao/impl/MunicipioDaoImpl.java",
+      "desde": 44,
+      "hasta": 44,
+      "marca": "LIMIT :tamanyo OFFSET :desde"
+     }
+    },
+    {
+     "de": "front/features/territorio/municipio/municipio-listado",
+     "a": "front/shared/ui/paginador",
+     "frase": "Con el total que vuelve, pinta las páginas",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/municipio/paginas/municipio-listado/municipio-listado.html",
+      "desde": 20,
+      "hasta": 20,
+      "marca": "[total]=\"p.total\""
+     }
+    }
+   ],
+   "rotulos": {
+    "front/features/territorio/provincia/provincia-selector": "+ provincia-selector",
+    "front/shared/ui/campo-edicion": "+ campo-edicion",
+    "front/shared/ui/paginador": "+ paginador",
+    "front/api/municipio": "municipio-api + /pagina",
+    "back/territorio/controller/MunicipioHttpApi": "MunicipioHttpApi + /pagina",
+    "back/territorio/controller/MunicipioController": "MunicipioController +",
+    "back/territorio/usecase/MunicipioUseCase": "MunicipioUseCase +",
+    "back/territorio/domain/service/impl/MunicipioServiceImpl": "MunicipioServiceImpl + total",
+    "back/territorio/persistence/repository/MunicipioRepositoryImpl": "MunicipioRepositoryImpl +",
+    "back/territorio/persistence/dao/impl/MunicipioDaoImpl": "MunicipioDaoImpl + LIMIT"
+   },
+   "pantalla": {
+    "id": "municipios",
+    "zonas": [
+     "paginador",
+     "provincia-selector",
+     "campo-edicion"
+    ]
+   },
+   "notas": [
+    {
+     "titulo": "+",
+     "texto": "lo que el listado normal (provincia) no tiene"
+    },
+    {
+     "titulo": "Igual en",
+     "texto": "ninguno más"
+    },
+    {
+     "titulo": "Salvo",
+     "texto": "municipio no deja pedirlos todos: sin página, exige la provincia"
+    }
+   ],
+   "comparar": {
+    "nombre": "provincia, que los pide todos",
+    "visibles": [
+     "back/territorio/controller/ProvinciaController",
+     "back/territorio/controller/ProvinciaHttpApi",
+     "back/territorio/domain/service/impl/ProvinciaServiceImpl",
+     "back/territorio/persistence/dao/impl/ProvinciaDaoImpl",
+     "back/territorio/persistence/repository/ProvinciaRepositoryImpl",
+     "back/territorio/usecase/ProvinciaUseCase",
+     "front/api/provincia",
+     "front/features/territorio/provincia/provincia-listado"
+    ],
+    "flechas": [
+     {
+      "de": "front/features/territorio/provincia/provincia-listado",
+      "a": "front/api/provincia"
+     },
+     {
+      "de": "front/api/provincia",
+      "a": "back/territorio/controller/ProvinciaHttpApi"
+     },
+     {
+      "de": "back/territorio/controller/ProvinciaHttpApi",
+      "a": "back/territorio/controller/ProvinciaController"
+     },
+     {
+      "de": "back/territorio/controller/ProvinciaController",
+      "a": "back/territorio/usecase/ProvinciaUseCase"
+     },
+     {
+      "de": "back/territorio/usecase/ProvinciaUseCase",
+      "a": "back/territorio/domain/service/impl/ProvinciaServiceImpl"
+     },
+     {
+      "de": "back/territorio/domain/service/impl/ProvinciaServiceImpl",
+      "a": "back/territorio/persistence/repository/ProvinciaRepositoryImpl"
+     },
+     {
+      "de": "back/territorio/persistence/repository/ProvinciaRepositoryImpl",
+      "a": "back/territorio/persistence/dao/impl/ProvinciaDaoImpl"
+     }
+    ]
+   }
+  },
+  {
+   "id": "padre-e-hijos",
+   "nombre": "Padre e hijos",
+   "grupo": "arquitectura",
+   "ejemplo": "provincia",
+   "abiertas": [
+    "front",
+    "front/api",
+    "front/features/territorio",
+    "front/features/territorio/municipio",
+    "front/features/territorio/provincia"
+   ],
+   "visibles": [
+    "back/territorio/controller/MunicipioHttpApi",
+    "front/api/municipio",
+    "front/features/territorio/municipio/municipio-detalle",
+    "front/features/territorio/municipio/municipio-tabla",
+    "front/features/territorio/provincia/provincia-detalle",
+    "front/features/territorio/provincia/provincia-formulario"
+   ],
+   "flechas": [
+    {
+     "de": "front/features/territorio/provincia/provincia-detalle",
+     "a": "front/features/territorio/provincia/provincia-formulario"
+    },
+    {
+     "de": "front/api/municipio",
+     "a": "back/territorio/controller/MunicipioHttpApi"
+    }
+   ],
+   "pasos": [
+    {
+     "de": "front/features/territorio/provincia/provincia-detalle",
+     "a": "front/api/municipio",
+     "frase": "Pide los hijos, aparte del padre",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/provincia/dialogos/provincia-detalle/provincia-detalle.ts",
+      "desde": 60,
+      "hasta": 60,
+      "marca": "getMunicipiosDeProvincia(this.id)"
+     }
+    },
+    {
+     "de": "front/features/territorio/provincia/provincia-detalle",
+     "a": "front/features/territorio/municipio/municipio-tabla",
+     "frase": "Los pinta con la tabla del hijo",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/provincia/dialogos/provincia-detalle/provincia-detalle.html",
+      "desde": 10,
+      "hasta": 10,
+      "marca": "<mlt-municipio-tabla"
+     }
+    },
+    {
+     "de": "front/features/territorio/provincia/provincia-detalle",
+     "a": "front/features/territorio/municipio/municipio-detalle",
+     "frase": "Abre el diálogo del hijo y le pasa el padre",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/provincia/dialogos/provincia-detalle/provincia-detalle.ts",
+      "desde": 118,
+      "hasta": 118,
+      "marca": "padre"
+     }
+    },
+    {
+     "de": "front/features/territorio/municipio/municipio-detalle",
+     "a": "front/features/territorio/provincia/provincia-detalle",
+     "frase": "Si devuelve true, recarga solo los hijos",
+     "vuelta": true,
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/provincia/dialogos/provincia-detalle/provincia-detalle.ts",
+      "desde": 120,
+      "hasta": 120,
+      "marca": "this.recursoMunicipios.reload()"
+     }
+    }
+   ],
+   "pantalla": {
+    "id": "provincia",
+    "zonas": [
+     "municipio-tabla",
+     "provincia-formulario",
+     "abre-municipio-detalle"
+    ]
+   },
+   "notas": [
+    {
+     "titulo": "Igual en",
+     "texto": "comunidad-autonoma, con provincias dentro"
+    },
+    {
+     "titulo": "Salvo",
+     "texto": "municipio: tiene padre, pero no hijos"
+    },
+    {
+     "titulo": "No",
+     "texto": "trabajador: ni padre ni hijos"
+    }
+   ]
+  },
+  {
+   "id": "listado-y-detalle",
+   "nombre": "Listado y detalle",
+   "grupo": "arquitectura",
+   "ejemplo": "comunidad-autonoma",
+   "abiertas": [
+    "front",
+    "front/api",
+    "front/features/territorio",
+    "front/features/territorio/comunidad-autonoma"
+   ],
+   "visibles": [
+    "back/territorio/controller/ComunidadAutonomaHttpApi",
+    "front/api/comunidad-autonoma",
+    "front/features/territorio/comunidad-autonoma/comunidad-autonoma-detalle",
+    "front/features/territorio/comunidad-autonoma/comunidad-autonoma-formulario",
+    "front/features/territorio/comunidad-autonoma/comunidad-autonoma-listado",
+    "front/features/territorio/comunidad-autonoma/comunidad-autonoma-tabla"
+   ],
+   "flechas": [
+    {
+     "de": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-detalle",
+     "a": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-formulario"
+    },
+    {
+     "de": "front/api/comunidad-autonoma",
+     "a": "back/territorio/controller/ComunidadAutonomaHttpApi"
+    }
+   ],
+   "pasos": [
+    {
+     "de": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-listado",
+     "a": "front/api/comunidad-autonoma",
+     "frase": "El listado pide todas las filas",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/comunidad-autonoma/paginas/comunidad-autonoma-listado/comunidad-autonoma-listado.ts",
+      "desde": 20,
+      "hasta": 20,
+      "marca": "readonly recursoListado"
+     }
+    },
+    {
+     "de": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-listado",
+     "a": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-tabla",
+     "frase": "Las pinta en su tabla",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/comunidad-autonoma/paginas/comunidad-autonoma-listado/comunidad-autonoma-listado.html",
+      "desde": 7,
+      "hasta": 7,
+      "marca": "(filaPulsada)=\"abrir($event)\""
+     }
+    },
+    {
+     "de": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-listado",
+     "a": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-detalle",
+     "frase": "Pulsas una fila: abre el diálogo",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/comunidad-autonoma/paginas/comunidad-autonoma-listado/comunidad-autonoma-listado.ts",
+      "desde": 24,
+      "hasta": 24,
+      "marca": "this.comunidadAutonomaDetalle.open("
+     }
+    },
+    {
+     "de": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-detalle",
+     "a": "front/api/comunidad-autonoma",
+     "frase": "El diálogo guarda",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/comunidad-autonoma/dialogos/comunidad-autonoma-detalle/comunidad-autonoma-detalle.ts",
+      "desde": 79,
+      "hasta": 79,
+      "marca": "this.comunidadAutonomaApi.modificar("
+     }
+    },
+    {
+     "de": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-detalle",
+     "a": "front/features/territorio/comunidad-autonoma/comunidad-autonoma-listado",
+     "frase": "Si devuelve true, recarga la lista",
+     "vuelta": true,
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/comunidad-autonoma/paginas/comunidad-autonoma-listado/comunidad-autonoma-listado.ts",
+      "desde": 25,
+      "hasta": 25,
+      "marca": "this.recursoListado.reload()"
+     }
+    }
+   ],
+   "pantalla": {
+    "id": "comunidades",
+    "zonas": [
+     "comunidad-autonoma-tabla",
+     "abre-comunidad-autonoma-detalle"
+    ]
+   },
+   "notas": [
+    {
+     "titulo": "Igual en",
+     "texto": "trabajador (el primero) y provincia"
+    },
+    {
+     "titulo": "Salvo",
+     "texto": "municipio: su listado va por páginas"
+    }
+   ]
+  },
+  {
+   "id": "filtrar-municipios",
+   "nombre": "Filtrar municipios",
+   "grupo": "recorrido",
+   "abiertas": [
+    "back",
+    "back/db",
+    "back/territorio",
+    "back/territorio/controller",
+    "back/territorio/domain",
+    "back/territorio/domain/service",
+    "back/territorio/domain/service/impl",
+    "back/territorio/persistence",
+    "back/territorio/persistence/dao",
+    "back/territorio/persistence/dao/impl",
+    "back/territorio/persistence/repository",
+    "back/territorio/usecase",
+    "front",
+    "front/api",
+    "front/features/territorio",
+    "front/features/territorio/municipio",
+    "front/features/territorio/provincia",
+    "front/shared/ui"
+   ],
+   "visibles": [
+    "back/db/V4__territorio",
+    "back/territorio/controller/MunicipioController",
+    "back/territorio/controller/MunicipioHttpApi",
+    "back/territorio/domain/service/impl/MunicipioServiceImpl",
+    "back/territorio/persistence/dao/impl/MunicipioDaoImpl",
+    "back/territorio/persistence/repository/MunicipioRepositoryImpl",
+    "back/territorio/usecase/MunicipioUseCase",
+    "front/api/municipio",
+    "front/features/territorio/municipio/municipio-listado",
+    "front/features/territorio/provincia/provincia-selector",
+    "front/shared/ui/campo-edicion"
+   ],
+   "flechas": [
+    {
+     "de": "front/features/territorio/municipio/municipio-listado",
+     "a": "front/features/territorio/provincia/provincia-selector"
+    },
+    {
+     "de": "front/features/territorio/municipio/municipio-listado",
+     "a": "front/shared/ui/campo-edicion"
+    }
+   ],
+   "pasos": [
+    {
+     "de": null,
+     "a": "front/features/territorio/municipio/municipio-listado",
+     "frase": "Cambias un filtro: vuelve a la página 0",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/municipio/paginas/municipio-listado/municipio-listado.ts",
+      "desde": 37,
+      "hasta": 37,
+      "marca": "computation: () => 0"
+     }
+    },
+    {
+     "de": "front/features/territorio/municipio/municipio-listado",
+     "a": "front/api/municipio",
+     "frase": "Pide una página con los filtros",
+     "codigo": {
+      "fichero": "banco/front/src/app/api/municipio/municipio-api.ts",
+      "desde": 19,
+      "hasta": 19,
+      "marca": "'pagina'"
+     }
+    },
+    {
+     "de": "front/api/municipio",
+     "a": "back/territorio/controller/MunicipioHttpApi",
+     "frase": "Entra en el back por GET /pagina",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/controller/MunicipioHttpApi.java",
+      "desde": 35,
+      "hasta": 36,
+      "marca": "@GetMapping(\"/pagina\")"
+     }
+    },
+    {
+     "de": "back/territorio/controller/MunicipioHttpApi",
+     "a": "back/territorio/controller/MunicipioController",
+     "frase": "Pasa los datos y traduce la respuesta",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/controller/MunicipioController.java",
+      "desde": 30,
+      "hasta": 30,
+      "marca": "useCase.listarPagina("
+     }
+    },
+    {
+     "de": "back/territorio/controller/MunicipioController",
+     "a": "back/territorio/usecase/MunicipioUseCase",
+     "frase": "Abre la transacción",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/usecase/MunicipioUseCase.java",
+      "desde": 27,
+      "hasta": 27,
+      "marca": "return service.listarPagina"
+     }
+    },
+    {
+     "de": "back/territorio/usecase/MunicipioUseCase",
+     "a": "back/territorio/domain/service/impl/MunicipioServiceImpl",
+     "frase": "Si la página ya no existe, da la última",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/domain/service/impl/MunicipioServiceImpl.java",
+      "desde": 39,
+      "hasta": 39,
+      "marca": "Math.min(pagina, ultima)"
+     }
+    },
+    {
+     "de": "back/territorio/domain/service/impl/MunicipioServiceImpl",
+     "a": "back/territorio/persistence/repository/MunicipioRepositoryImpl",
+     "frase": "Convierte las filas en municipios",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/persistence/repository/MunicipioRepositoryImpl.java",
+      "desde": 28,
+      "hasta": 28,
+      "marca": "return dao.findPagina"
+     }
+    },
+    {
+     "de": "back/territorio/persistence/repository/MunicipioRepositoryImpl",
+     "a": "back/territorio/persistence/dao/impl/MunicipioDaoImpl",
+     "frase": "SQL: solo las filas de esa página",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/persistence/dao/impl/MunicipioDaoImpl.java",
+      "desde": 44,
+      "hasta": 44,
+      "marca": "LIMIT :tamanyo OFFSET :desde"
+     }
+    },
+    {
+     "de": "back/territorio/persistence/dao/impl/MunicipioDaoImpl",
+     "a": "back/db/V4__territorio",
+     "frase": "La tabla de la que salen",
+     "codigo": {
+      "fichero": "banco/back/src/main/resources/db/migration/V4__territorio.sql",
+      "desde": 26,
+      "hasta": 26,
+      "marca": "CREATE TABLE municipio"
+     }
+    }
+   ],
+   "pantalla": {
+    "id": "municipios",
+    "zonas": [
+     "provincia-selector",
+     "campo-edicion"
+    ]
+   }
+  },
+  {
+   "id": "guardar-un-municipio",
+   "nombre": "Guardar un municipio",
+   "grupo": "recorrido",
+   "abiertas": [
+    "back",
+    "back/db",
+    "back/territorio",
+    "back/territorio/controller",
+    "back/territorio/domain",
+    "back/territorio/domain/service",
+    "back/territorio/domain/service/impl",
+    "back/territorio/persistence",
+    "back/territorio/persistence/dao",
+    "back/territorio/persistence/dao/impl",
+    "back/territorio/persistence/repository",
+    "back/territorio/usecase",
+    "front",
+    "front/api",
+    "front/features/territorio",
+    "front/features/territorio/municipio"
+   ],
+   "visibles": [
+    "back/db/V4__territorio",
+    "back/territorio/controller/MunicipioController",
+    "back/territorio/controller/MunicipioHttpApi",
+    "back/territorio/domain/service/impl/MunicipioServiceImpl",
+    "back/territorio/persistence/dao/impl/MunicipioDaoImpl",
+    "back/territorio/persistence/repository/MunicipioRepositoryImpl",
+    "back/territorio/usecase/MunicipioUseCase",
+    "front/api/municipio",
+    "front/features/territorio/municipio/municipio-detalle",
+    "front/features/territorio/municipio/municipio-formulario"
+   ],
+   "flechas": [
+    {
+     "de": "front/features/territorio/municipio/municipio-detalle",
+     "a": "front/features/territorio/municipio/municipio-formulario"
+    }
+   ],
+   "pasos": [
+    {
+     "de": null,
+     "a": "front/features/territorio/municipio/municipio-detalle",
+     "frase": "Pulsas Guardar y el formulario es válido",
+     "codigo": {
+      "fichero": "banco/front/src/app/features/territorio/municipio/dialogos/municipio-detalle/municipio-detalle.ts",
+      "desde": 78,
+      "hasta": 78,
+      "marca": "this.municipioApi.modificar("
+     }
+    },
+    {
+     "de": "front/features/territorio/municipio/municipio-detalle",
+     "a": "front/api/municipio",
+     "frase": "Manda el municipio por PUT",
+     "codigo": {
+      "fichero": "banco/front/src/app/api/municipio/municipio-api.ts",
+      "desde": 54,
+      "hasta": 54,
+      "marca": "this.http.put<"
+     }
+    },
+    {
+     "de": "front/api/municipio",
+     "a": "back/territorio/controller/MunicipioHttpApi",
+     "frase": "Entra en el back por PUT /{id}",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/controller/MunicipioHttpApi.java",
+      "desde": 54,
+      "hasta": 54,
+      "marca": "@PutMapping(\"/{id}\")"
+     }
+    },
+    {
+     "de": "back/territorio/controller/MunicipioHttpApi",
+     "a": "back/territorio/controller/MunicipioController",
+     "frase": "Pasa los datos y traduce la respuesta",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/controller/MunicipioController.java",
+      "desde": 45,
+      "hasta": 45,
+      "marca": "useCase.modificar(id"
+     }
+    },
+    {
+     "de": "back/territorio/controller/MunicipioController",
+     "a": "back/territorio/usecase/MunicipioUseCase",
+     "frase": "Abre la transacción",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/usecase/MunicipioUseCase.java",
+      "desde": 42,
+      "hasta": 42,
+      "marca": "return service.modificar"
+     }
+    },
+    {
+     "de": "back/territorio/usecase/MunicipioUseCase",
+     "a": "back/territorio/domain/service/impl/MunicipioServiceImpl",
+     "frase": "Aquí están las reglas de negocio",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/domain/service/impl/MunicipioServiceImpl.java",
+      "desde": 62,
+      "hasta": 62,
+      "marca": "validar(datos, actual);"
+     }
+    },
+    {
+     "de": "back/territorio/domain/service/impl/MunicipioServiceImpl",
+     "a": "back/territorio/persistence/repository/MunicipioRepositoryImpl",
+     "frase": "Convierte el municipio en fila",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/persistence/repository/MunicipioRepositoryImpl.java",
+      "desde": 66,
+      "hasta": 66,
+      "marca": "dao.update("
+     }
+    },
+    {
+     "de": "back/territorio/persistence/repository/MunicipioRepositoryImpl",
+     "a": "back/territorio/persistence/dao/impl/MunicipioDaoImpl",
+     "frase": "Cambia la fila",
+     "codigo": {
+      "fichero": "banco/back/src/main/java/com/fpmislata/banco/territorio/internal/persistence/dao/impl/MunicipioDaoImpl.java",
+      "desde": 91,
+      "hasta": 91,
+      "marca": "UPDATE municipio SET"
+     }
+    },
+    {
+     "de": "back/territorio/persistence/dao/impl/MunicipioDaoImpl",
+     "a": "back/db/V4__territorio",
+     "frase": "La tabla que queda cambiada",
+     "codigo": {
+      "fichero": "banco/back/src/main/resources/db/migration/V4__territorio.sql",
+      "desde": 26,
+      "hasta": 26,
+      "marca": "CREATE TABLE municipio"
+     }
+    }
+   ],
+   "pantalla": {
+    "id": "municipio",
+    "zonas": [
+     "municipio-formulario"
+    ]
+   }
+  }
+ ],
+ "avisos": [
+  {
+   "titulo": "Las tres carpetas se necesitan en los dos sentidos",
+   "texto": "El padre abre el diálogo del hijo; el hijo usa el selector del padre.",
+   "nodos": [
+    "front/features/territorio"
+   ]
+  },
+  {
+   "titulo": "municipio-listado no sigue la receta",
+   "texto": "Es el único con filtros y páginas.",
+   "nodos": [
+    "front/features/territorio/municipio/municipio-listado"
+   ]
+  },
+  {
+   "titulo": "shared/ui cambia para todos",
+   "texto": "Cinco cambiados, que trabajadores ya usaba, y tres nuevos.",
+   "nodos": [
+    "front/shared/ui"
+   ]
+  }
+ ]
+}

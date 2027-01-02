@@ -18,12 +18,12 @@ import 'justfile.extension'
 default:
     scripts/help.sh
 
-# Instala las dependencias del back y del front de human-markdown, si faltan o están anticuadas.
+# Instala las dependencias de human-markdown (back y front) y de human-code (con su app y el Chromium de sus tests), si faltan o están anticuadas.
 [group('app')]
 setup:
     scripts/setup.sh
 
-# Compila human-markdown (back y front), sin tocar human-markdown/lib/app.
+# Compila human-markdown (back y front), sin tocar human-markdown/lib/app, y human-code: los tipos y su app, en human-code/lib/plantilla.html.
 [group('app')]
 build:
     scripts/build.sh
@@ -53,7 +53,7 @@ reset-database-develop:
 test-offline-fast:
     scripts/test-offline-fast.sh
 
-# Tests del código por sí solo, lentos: github, git-manager, agent-sandbox y los e2e del back de human-markdown.
+# Tests del código por sí solo, lentos: github, git-manager, agent-sandbox, los e2e del back de human-markdown y los de navegador de human-code.
 [group('test')]
 test-offline-slow:
     scripts/test-offline-slow.sh

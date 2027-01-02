@@ -1,0 +1,10 @@
+<hc-panel titulo="Ocultar carpetas">
+  <p class="c-panel-carpetas__ayuda">Lo marcado no sale nunca</p>
+  <hc-arbol-checks
+    nombre="Carpetas que se pueden ocultar"
+    [nodos]="carpetas()"
+    [marcados]="ocultas()"
+    [(desplegados)]="desplegadas"
+    (cambio)="cambio.emit($event)"
+  />
+</hc-panel>

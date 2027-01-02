@@ -1,0 +1,27 @@
+:host {
+  display: block;
+}
+
+.c-panel-estado {
+  &__muestra {
+    // Tokens de diseño
+    --panel-estado-muestra-size: var(--hc-sys-icon-size-2);
+    --panel-estado-muestra-border-radius: var(--hc-sys-border-radius-3);
+    --panel-estado-muestra-marco: var(--hc-sys-color-oscuro);
+    --panel-estado-muestra-borde: var(--hc-sys-color-blanco-9);
+
+    flex: none;
+    width: var(--panel-estado-muestra-size);
+    height: var(--panel-estado-muestra-size);
+    border-radius: var(--panel-estado-muestra-border-radius);
+  }
+
+  &__marco {
+    fill: var(--panel-estado-muestra-marco);
+  }
+
+  &__borde {
+    fill: none;
+    stroke: var(--panel-estado-muestra-borde);
+  }
+}

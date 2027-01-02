@@ -1,0 +1,15 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+// El mapa ocupa todo su sitio, y trae sus propios estilos
+.c-visor {
+  height: 100%;
+}
+
+// El visualizador pone su marco de foco siempre que el mapa lo recibe sin pulsarlo, también al cerrar con el ratón un diálogo.
+// Solo tiene que salir con el teclado. Lo crea él, sin Angular, y el marco va en su `style`
+:host ::ng-deep svg:focus:not(:focus-visible) {
+  outline: none !important;
+}

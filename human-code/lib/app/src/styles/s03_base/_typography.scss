@@ -1,0 +1,24 @@
+html {
+  font-family: var(--hc-sys-font-default);
+  font-size: var(--hc-sys-font-size-6);
+  line-height: var(--hc-sys-line-height-normal);
+  color: var(--hc-sys-color-pizarra-1);
+}
+
+h1 {
+  font-size: var(--hc-sys-font-size-9);
+  font-weight: var(--hc-sys-font-weight-bold);
+}
+
+h2 {
+  font-size: var(--hc-sys-font-size-8);
+  font-weight: var(--hc-sys-font-weight-bold);
+}
+
+strong {
+  font-weight: var(--hc-sys-font-weight-bold);
+}
+
+code {
+  font-size: var(--hc-sys-font-size-3);
+}

@@ -1,0 +1,19 @@
+// El radio de Material para toda la app: pequeño, como el check.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.radio-overrides(
+    (
+      // Lo que mide la fila. El círculo es siempre de 20 px: Material no deja cambiarlo
+      state-layer-size: var(--hc-sys-width-6),
+      touch-target-display: none,
+      label-text-size: var(--hc-sys-font-size-4),
+      label-text-line-height: var(--hc-sys-line-height-normal),
+      label-text-tracking: 0,
+      label-text-color: var(--hc-sys-color-pizarra-1),
+      unselected-icon-color: var(--hc-sys-color-pizarra-5),
+      disabled-label-color: var(--hc-sys-color-pizarra-5),
+      disabled-unselected-icon-color: var(--hc-sys-color-pizarra-6),
+    )
+  );
+}

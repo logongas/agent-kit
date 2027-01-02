@@ -1,0 +1,87 @@
+@use 'sass:list';
+@use 'sass:map';
+@use 'sass:meta';
+@use '../s01_utilities/index' as u;
+
+:root {
+  @each $nombre, $tonos in u.$colores {
+    @for $i from 1 through list.length($tonos) {
+      --hc-sys-color-#{$nombre}-#{$i}: #{list.nth($tonos, $i)};
+    }
+  }
+
+  // Cada tono de un color semántico apunta al mismo tono de su gama
+  @each $nombre, $gama in u.$colores-semanticos {
+    @for $i from 1 through list.length(map.get(u.$colores, $gama)) {
+      --hc-sys-color-#{$nombre}-#{$i}: var(--hc-sys-color-#{$gama}-#{$i});
+    }
+  }
+
+  --hc-sys-color-oscuro: #{u.$color-oscuro};
+
+  @each $nombre, $color in u.$colores-diff {
+    --hc-sys-color-diff-#{$nombre}: #{$color};
+  }
+
+  @each $nombre, $fuente in u.$fuentes {
+    --hc-sys-font-#{$nombre}: #{meta.inspect($fuente)};
+  }
+  --hc-sys-font-default: var(--hc-sys-font-sans-serif);
+
+  @for $i from 1 through list.length(u.$font-sizes) {
+    --hc-sys-font-size-#{$i}: #{list.nth(u.$font-sizes, $i)};
+  }
+
+  @each $nombre, $valor in u.$font-weights {
+    --hc-sys-font-weight-#{$nombre}: #{$valor};
+  }
+
+  @each $nombre, $valor in u.$line-heights {
+    --hc-sys-line-height-#{$nombre}: #{$valor};
+  }
+
+  // Los margins, paddings y anchos empiezan en 0
+  @for $i from 0 through list.length(u.$margins) - 1 {
+    --hc-sys-margin-#{$i}: #{list.nth(u.$margins, $i + 1)};
+  }
+
+  @for $i from 0 through list.length(u.$paddings) - 1 {
+    --hc-sys-padding-#{$i}: #{list.nth(u.$paddings, $i + 1)};
+  }
+
+  @for $i from 1 through list.length(u.$border-radius) {
+    --hc-sys-border-radius-#{$i}: #{list.nth(u.$border-radius, $i)};
+  }
+
+  @each $nombre, $valor in u.$border-widths {
+    --hc-sys-border-width-#{$nombre}: #{$valor};
+  }
+
+  @each $nombre, $valor in u.$box-shadows {
+    --hc-sys-box-shadow-#{$nombre}: #{$valor};
+  }
+
+  @for $i from 0 through list.length(u.$widths) - 1 {
+    --hc-sys-width-#{$i}: #{list.nth(u.$widths, $i + 1)};
+  }
+
+  @each $nombre, $valor in u.$transiciones {
+    --hc-sys-transicion-#{$nombre}: #{$valor};
+  }
+
+  @each $nombre, $valor in u.$opacidades {
+    --hc-sys-opacity-#{$nombre}: #{$valor};
+  }
+
+  @for $i from 1 through list.length(u.$icon-sizes) {
+    --hc-sys-icon-size-#{$i}: #{list.nth(u.$icon-sizes, $i)};
+  }
+
+  @each $nombre, $valor in u.$anchos {
+    --hc-sys-ancho-#{$nombre}: #{$valor};
+  }
+
+  @each $nombre, $valor in u.$altos {
+    --hc-sys-alto-#{$nombre}: #{$valor};
+  }
+}

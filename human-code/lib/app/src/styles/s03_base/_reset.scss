@@ -1,0 +1,36 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+// Un botón sin más es solo su texto: las opciones del menú, que son botones, no llevan el marco del navegador. A los de Material no les afecta
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+h1,
+h2,
+p {
+  margin-top: 0;
+}
+
+code {
+  font-family: var(--hc-sys-font-monospace);
+}
+
+// Un único contorno de foco para toda la app
+:focus-visible {
+  outline: var(--hc-sys-border-width-medio) solid var(--hc-sys-color-principal-4);
+  outline-offset: var(--hc-sys-border-width-medio);
+}

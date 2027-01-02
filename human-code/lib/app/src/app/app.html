@@ -1,0 +1,5 @@
+@if (lectura.correcta) {
+  <hc-mapa [grafo]="lectura.grafo" />
+} @else {
+  <p class="c-app__error" role="alert">{{ lectura.mensaje }}</p>
+}

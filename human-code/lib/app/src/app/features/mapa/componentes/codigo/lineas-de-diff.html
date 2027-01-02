@@ -1,0 +1,25 @@
+<!--
+  Como en `hc-codigo`, cada línea acaba en su salto y no puede haber más espacios que los suyos. El margen lo pone el CSS, y no se
+  copia; el signo, sí.
+-->
+<code class="c-lineas-de-diff">
+  @for (linea of lineas(); track $index) {
+    <!-- prettier-ignore -->
+    <span
+      [class]="'c-lineas-de-diff__linea c-lineas-de-diff__linea--' + linea.tipo"
+      [attr.data-tipo]="linea.tipo"
+      [attr.data-margen]="margen(linea)"
+      [attr.data-lectura]="lectura(linea)"
+    ><span class="c-lineas-de-diff__signo" aria-hidden="true">{{ signos[linea.tipo] + ' ' }}</span>
+      @for (segmento of linea.segmentos; track $index) {
+        <span
+          [class]="'c-lineas-de-diff__segmento c-lineas-de-diff__segmento--' + segmento.tipo"
+          [attr.role]="papel(linea, segmento)"
+        >
+          @for (trozo of segmento.trozos; track $index) {
+            <span [style.color]="trozo.color" [class.c-lineas-de-diff__trozo--cursiva]="trozo.cursiva">{{ trozo.texto }}</span>
+          }
+        </span>
+      }{{ '\n' }}</span>
+  }
+</code>

@@ -1,0 +1,13 @@
+// La toolbar de Material para toda la app: cabecera clara como el menú lateral.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.toolbar-overrides(
+    (
+      container-background-color: var(--hc-sys-color-blanco-9),
+      standard-height: var(--hc-sys-width-13),
+      mobile-height: var(--hc-sys-width-13),
+      container-text-color: var(--hc-sys-color-pizarra-1),
+    )
+  );
+}

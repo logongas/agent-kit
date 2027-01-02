@@ -1,0 +1,74 @@
+@use '@angular/material' as mat;
+
+// Los colores de las opciones salen de mat.list-overrides (styles/s02_vendor/material/_list.scss).
+.c-menu-lateral {
+  // Tokens de diseño
+  --menu-lateral-padding: var(--hc-sys-padding-4);
+  --menu-lateral-color: var(--hc-sys-color-pizarra-2);
+  --menu-lateral-color-elegida: var(--hc-sys-color-principal-3);
+  --menu-lateral-line-height: var(--hc-sys-line-height-normal);
+  --menu-lateral-font-size: var(--hc-sys-font-size-5);
+  --menu-lateral-font-size-hijas: var(--hc-sys-font-size-4);
+  --menu-lateral-font-weight: var(--hc-sys-font-weight-medium);
+  --menu-lateral-font-weight-hijas: var(--hc-sys-font-weight-normal);
+  --menu-lateral-font-weight-elegida: var(--hc-sys-font-weight-bold);
+  --menu-lateral-opcion-padding-vertical: var(--hc-sys-padding-2);
+  --menu-lateral-opcion-padding-horizontal: var(--hc-sys-padding-5);
+  --menu-lateral-hijas-margin: var(--hc-sys-margin-6);
+  --menu-lateral-hijas-borde: var(--hc-sys-border-width-medio) solid var(--hc-sys-color-pizarra-8);
+
+  // Estado privado: una opción de las de arriba, sin elegir
+  --menu-lateral-privateState-font-size: var(--menu-lateral-font-size);
+  --menu-lateral-privateState-font-weight: var(--menu-lateral-font-weight);
+
+  display: block;
+  padding: var(--menu-lateral-padding);
+
+  @include mat.list-overrides(
+    (
+      list-item-label-text-color: var(--menu-lateral-color),
+      list-item-label-text-line-height: var(--menu-lateral-line-height),
+      // La opción mide lo que su nombre, que puede ocupar dos líneas, y no los 48 px de Material
+      list-item-one-line-container-height: auto,
+    )
+  );
+
+  // El selector doble gana a la regla de Material
+  .c-menu-lateral__opcion {
+    padding: var(--menu-lateral-opcion-padding-vertical)
+      var(--menu-lateral-opcion-padding-horizontal);
+  }
+
+  &__nombre {
+    display: block;
+    font-size: var(--menu-lateral-privateState-font-size);
+    font-weight: var(--menu-lateral-privateState-font-weight);
+    line-height: var(--menu-lateral-line-height);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  &__hijas {
+    --menu-lateral-privateState-font-size: var(--menu-lateral-font-size-hijas);
+    --menu-lateral-privateState-font-weight: var(--menu-lateral-font-weight-hijas);
+
+    margin-left: var(--menu-lateral-hijas-margin);
+    border-left: var(--menu-lateral-hijas-borde);
+  }
+
+  // Después de las hijas: también la elegida de dentro va en negrita
+  &__opcion--elegida {
+    --menu-lateral-privateState-font-weight: var(--menu-lateral-font-weight-elegida);
+
+    @include mat.list-overrides(
+      (
+        list-item-label-text-color: var(--menu-lateral-color-elegida),
+        list-item-hover-label-text-color: var(--menu-lateral-color-elegida),
+        list-item-focus-label-text-color: var(--menu-lateral-color-elegida),
+        // Ya está marcada: el gris de pasar por encima o de tener el foco solo ensuciaría su fondo
+        list-item-hover-state-layer-opacity: 0,
+        list-item-focus-state-layer-opacity: 0,
+      )
+    );
+  }
+}

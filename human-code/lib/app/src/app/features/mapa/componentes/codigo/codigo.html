@@ -1,0 +1,20 @@
+@if (codigo().sinColor; as motivo) {
+  <p class="c-codigo__aviso">{{ motivo }}</p>
+}
+<!--
+  Cada línea acaba en su salto, para que al copiar salga el texto tal cual: un espacio junto a él en la plantilla saldría
+  también. El número lo pone el CSS, y no se copia.
+-->
+<code class="c-codigo">
+  @for (bloque of bloques(); track $index) {
+    <span class="c-codigo__bloque" [style.--codigo-bloque-lineas]="bloque.lineas.length">
+      @for (linea of bloque.lineas; track $index) {
+        <!-- prettier-ignore -->
+        <span class="c-codigo__linea" [attr.data-numero]="bloque.desde + $index">
+          @for (trozo of linea; track $index) {
+            <span [style.color]="trozo.color" [class.c-codigo__trozo--cursiva]="trozo.cursiva">{{ trozo.texto }}</span>
+          }{{ '\n' }}</span>
+      }
+    </span>
+  }
+</code>

@@ -1,0 +1,22 @@
+// Las pestañas de Material para toda la app.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.tabs-overrides(
+    (
+      active-indicator-color: var(--hc-sys-color-principal-4),
+      active-indicator-height: var(--hc-sys-border-width-medio),
+      active-label-text-color: var(--hc-sys-color-principal-4),
+      inactive-label-text-color: var(--hc-sys-color-pizarra-5),
+      active-hover-label-text-color: var(--hc-sys-color-principal-4),
+      inactive-hover-label-text-color: var(--hc-sys-color-pizarra-1),
+      active-focus-label-text-color: var(--hc-sys-color-principal-4),
+      inactive-focus-label-text-color: var(--hc-sys-color-pizarra-1),
+      divider-color: var(--hc-sys-color-pizarra-8),
+      divider-height: var(--hc-sys-border-width-fino),
+      label-text-size: var(--hc-sys-font-size-5),
+      label-text-weight: var(--hc-sys-font-weight-bold),
+      container-height: var(--hc-sys-width-12),
+    )
+  );
+}

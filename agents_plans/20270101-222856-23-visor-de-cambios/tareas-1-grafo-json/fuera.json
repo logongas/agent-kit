@@ -1,0 +1,1138 @@
+[
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/.human-markdown.json",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/.human-markdown.log",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/design.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/spec.json",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/spec.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas-001.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas-002.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas-003.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas-004.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas-005.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas-006.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas-007.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas-008.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas-009.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas.aplicado.json",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas/comparar_ejemplos.sh",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas/comparar_ine.py",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_plans/20270101-141722-23-banco-territorios/tareas/e2e.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/back/ADR.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/back/arquitectura.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/back/modelo-de-datos.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/comun/ADR.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/comun/api.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/comun/compilar-y-arrancar.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/comun/e2e.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/comun/integraciones/TEMA.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/dominio/glosario.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/dominio/pantallas/TEMA.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/dominio/pantallas/panel.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/dominio/pantallas/territorios.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/dominio/territorios.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/dominio/usuarios.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/front/arquitectura.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/front/diseno-grafico.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/banco/index.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/ADR.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/api.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/ADR.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/arquitectura.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/ADR.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/TEMA.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/base/src/main/java/com/fpmislata/banco/shared/util/Paginado.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/main/java/com/fpmislata/banco/producto/internal/domain/model/Categoria.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/main/java/com/fpmislata/banco/producto/internal/domain/model/Producto.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/main/java/com/fpmislata/banco/producto/internal/domain/repository/CategoriaRepository.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/main/java/com/fpmislata/banco/producto/internal/domain/repository/ProductoRepository.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/main/java/com/fpmislata/banco/producto/internal/domain/repository/VarianteRepository.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/main/java/com/fpmislata/banco/producto/internal/domain/service/ProductoService.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/main/java/com/fpmislata/banco/producto/internal/domain/service/impl/ProductoServiceImpl.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/main/java/com/fpmislata/banco/producto/internal/persistence/dao/ProductoDao.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/main/java/com/fpmislata/banco/producto/internal/persistence/dao/impl/ProductoDaoImpl.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/main/java/com/fpmislata/banco/producto/internal/persistence/entity/ProductoEntity.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/producto/src/test/java/com/fpmislata/banco/producto/internal/domain/service/ProductoServiceImplTest.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/main/java/com/fpmislata/banco/trabajador/dto/TrabajadorResumen.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/main/java/com/fpmislata/banco/trabajador/internal/application/mapper/TrabajadorResumenMapper.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/main/java/com/fpmislata/banco/trabajador/internal/controller/dto/TrabajadorResponse.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/main/java/com/fpmislata/banco/trabajador/internal/controller/mapper/TrabajadorMapper.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/main/java/com/fpmislata/banco/trabajador/internal/domain/model/Trabajador.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/main/java/com/fpmislata/banco/trabajador/internal/domain/service/impl/TrabajadorServiceImpl.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/main/java/com/fpmislata/banco/trabajador/internal/persistence/dao/impl/TrabajadorDaoImpl.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/main/java/com/fpmislata/banco/trabajador/internal/persistence/entity/TrabajadorEntity.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/main/java/com/fpmislata/banco/trabajador/internal/persistence/mapper/TrabajadorEntityMapper.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/main/resources/db/migration/V1__trabajador.sql",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/test/java/com/fpmislata/banco/trabajador/internal/controller/TrabajadorControllerTest.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/back/crud/examples/trabajador/src/test/java/com/fpmislata/banco/trabajador/internal/domain/service/TrabajadorServiceImplTest.java",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/arquitectura.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/ADR.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/TEMA.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/campo-edicion/campo-edicion.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/campo-edicion/campo-edicion.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/campo-seleccion/campo-seleccion.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/campo-seleccion/campo-seleccion.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/campo-seleccion/campo-seleccion.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/campo-seleccion/campo-seleccion.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/dialogo/dialogo.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/dialogo/dialogo.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/dialogo/dialogo.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/dialogo/dialogo.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/paginador/paginador.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/paginador/paginador.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/paginador/paginador.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/paginador/paginador.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/recurso/recurso.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/recurso/recurso.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/recurso/recurso.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/recurso/recurso.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/tabla/columna.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/tabla/tabla.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/tabla/tabla.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/tabla/tabla.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/tabla/tabla.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/titulo/titulo.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/titulo/titulo.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/titulo/titulo.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/titulo/titulo.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/vacio/vacio.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/vacio/vacio.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/componentes/vacio/vacio.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/shared/ui/dialogos/confirmacion/confirmacion.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/base/src/app/util/paginado.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/api/categoria/categoria-api.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/api/categoria/categoria-api.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/api/categoria/categoria.model.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/api/producto/producto-api.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/api/producto/producto-api.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/api/producto/producto.model.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/api/variante/variante-api.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/api/variante/variante-api.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/api/variante/variante.model.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-formulario/categoria-formulario.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-formulario/categoria-formulario.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-formulario/categoria-formulario.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-formulario/categoria-formulario.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-selector/categoria-selector.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-selector/categoria-selector.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-selector/categoria-selector.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-selector/categoria-selector.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-tabla/categoria-tabla.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-tabla/categoria-tabla.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/componentes/categoria-tabla/categoria-tabla.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/dialogos/categoria-detalle/categoria-detalle-service.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/dialogos/categoria-detalle/categoria-detalle.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/dialogos/categoria-detalle/categoria-detalle.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/dialogos/categoria-detalle/categoria-detalle.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/paginas/categoria-listado/categoria-listado.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/paginas/categoria-listado/categoria-listado.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/paginas/categoria-listado/categoria-listado.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/categoria/paginas/categoria.routes.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/componentes/producto-formulario/producto-formulario.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/componentes/producto-formulario/producto-formulario.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/componentes/producto-formulario/producto-formulario.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/componentes/producto-selector/producto-selector.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/componentes/producto-selector/producto-selector.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/componentes/producto-selector/producto-selector.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/componentes/producto-selector/producto-selector.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/componentes/producto-tabla/producto-tabla.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/componentes/producto-tabla/producto-tabla.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/componentes/producto-tabla/producto-tabla.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/dialogos/producto-detalle/producto-detalle-service.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/dialogos/producto-detalle/producto-detalle.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/dialogos/producto-detalle/producto-detalle.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/dialogos/producto-detalle/producto-detalle.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/paginas/producto-listado/producto-listado.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/paginas/producto-listado/producto-listado.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/producto/paginas/producto.routes.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/componentes/variante-formulario/variante-formulario.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/componentes/variante-formulario/variante-formulario.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/componentes/variante-formulario/variante-formulario.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/componentes/variante-formulario/variante-formulario.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/componentes/variante-tabla/variante-tabla.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/componentes/variante-tabla/variante-tabla.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/componentes/variante-tabla/variante-tabla.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/dialogos/variante-detalle/variante-detalle-service.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/dialogos/variante-detalle/variante-detalle.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/dialogos/variante-detalle/variante-detalle.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/dialogos/variante-detalle/variante-detalle.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/paginas/variante-listado/variante-listado.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/paginas/variante-listado/variante-listado.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/paginas/variante-listado/variante-listado.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/examples/producto/src/app/features/variante/paginas/variante.routes.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/maestro-detalle.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/scripts/generar-crud.sh",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/api/__entidad__/__entidad__-api.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/api/__entidad__/__entidad__-api.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/api/__entidad__/__entidad__.model.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/componentes/__entidad__-formulario/__entidad__-formulario.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/componentes/__entidad__-formulario/__entidad__-formulario.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/componentes/__entidad__-formulario/__entidad__-formulario.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/componentes/__entidad__-selector/__entidad__-selector.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/componentes/__entidad__-selector/__entidad__-selector.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/componentes/__entidad__-selector/__entidad__-selector.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/componentes/__entidad__-selector/__entidad__-selector.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/componentes/__entidad__-tabla/__entidad__-tabla.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/componentes/__entidad__-tabla/__entidad__-tabla.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/componentes/__entidad__-tabla/__entidad__-tabla.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/dialogos/__entidad__-detalle/__entidad__-detalle-service.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/dialogos/__entidad__-detalle/__entidad__-detalle.html",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/dialogos/__entidad__-detalle/__entidad__-detalle.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/dialogos/__entidad__-detalle/__entidad__-detalle.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/paginas/__entidad__-listado/__entidad__-listado.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/crud/templates/src/app/features/__entidad__/paginas/__entidad__-listado/__entidad__-listado.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/diseno-grafico/TEMA.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/diseno-grafico/botones.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/diseno-grafico/dialogos.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/diseno-grafico/espaciado.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/diseno-grafico/estados.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/diseno-grafico/formularios.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/estilos/examples/src/styles/s01_utilities/_variables.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/estilos/examples/src/styles/s03_base/_system-tokens.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/estilos/examples/src/styles/s05_layouts/_l-flex.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/estilos/layouts.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/estilos/material.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/comun/front/estilos/tokens-de-sistema.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "agents_wiki/index.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/back/src/test/java/com/fpmislata/banco/territorio/internal/domain/service/RepositoriosFalsos.java",
+  "motivo": "Test que no es de ninguna pieza"
+ },
+ {
+  "ruta": "banco/front/e2e/panel-trabajadores/test-001-entra-en-el-panel.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/panel-trabajadores/test-001-entra-en-el-panel.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/territorios.helper.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-001-despliega-y-pliega-territorios.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-001-despliega-y-pliega-territorios.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-002-ve-las-comunidades.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-002-ve-las-comunidades.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-003-ve-las-provincias-con-su-comunidad.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-003-ve-las-provincias-con-su-comunidad.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-004-ve-los-municipios-con-su-provincia.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-004-ve-los-municipios-con-su-provincia.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-005-de-la-comunidad-al-municipio.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-005-de-la-comunidad-al-municipio.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-006-de-la-provincia-al-municipio.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-006-de-la-provincia-al-municipio.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-007-cierra-los-dialogos-de-uno-en-uno.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-007-cierra-los-dialogos-de-uno-en-uno.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-008-alta-de-comunidad.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-008-alta-de-comunidad.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-009-alta-de-comunidad-vacia.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-009-alta-de-comunidad-vacia.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-010-alta-de-comunidad-repetida.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-010-alta-de-comunidad-repetida.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-011-alta-de-comunidad-con-codigo-de-una-cifra.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-011-alta-de-comunidad-con-codigo-de-una-cifra.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-012-cancela-el-alta-de-comunidad.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-012-cancela-el-alta-de-comunidad.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-013-modifica-codigo-y-nombre-de-comunidad.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-013-modifica-codigo-y-nombre-de-comunidad.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-014-modifica-comunidad-con-nombre-vacio-o-repetido.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-014-modifica-comunidad-con-nombre-vacio-o-repetido.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-015-borra-comunidad-sin-provincias.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-015-borra-comunidad-sin-provincias.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-016-no-borra-comunidad-con-provincias.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-016-no-borra-comunidad-con-provincias.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-017-se-arrepiente-de-borrar-comunidad.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-017-se-arrepiente-de-borrar-comunidad.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-018-alta-de-provincia-desde-el-menu.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-018-alta-de-provincia-desde-el-menu.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-019-alta-de-provincia-desde-su-comunidad.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-019-alta-de-provincia-desde-su-comunidad.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-020-alta-de-provincia-vacia.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-020-alta-de-provincia-vacia.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-021-alta-de-provincia-con-codigo-repetido.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-021-alta-de-provincia-con-codigo-repetido.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-022-cambia-provincia-de-comunidad.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-022-cambia-provincia-de-comunidad.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-023-modifica-provincia-desde-su-comunidad.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-023-modifica-provincia-desde-su-comunidad.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-024-modifica-provincia-con-nombre-repetido.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-024-modifica-provincia-con-nombre-repetido.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-025-no-borra-provincia-con-municipios.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-025-no-borra-provincia-con-municipios.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-026-borra-provincia-desde-su-comunidad.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-026-borra-provincia-desde-su-comunidad.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-027-busca-municipios-sin-tildes.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-027-busca-municipios-sin-tildes.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-028-filtra-por-provincia-y-pasa-de-pagina.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-028-filtra-por-provincia-y-pasa-de-pagina.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-029-busqueda-sin-resultados.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-029-busqueda-sin-resultados.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-030-alta-de-municipio-desde-el-menu.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-030-alta-de-municipio-desde-el-menu.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-031-alta-de-municipio-desde-el-tercer-nivel.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-031-alta-de-municipio-desde-el-tercer-nivel.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-032-alta-de-municipio-con-codigo-de-otra-provincia.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-032-alta-de-municipio-con-codigo-de-otra-provincia.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-033-alta-de-municipio-vacia.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-033-alta-de-municipio-vacia.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-034-alta-de-municipio-repetido.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-034-alta-de-municipio-repetido.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-035-modifica-municipio-y-conserva-la-busqueda.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-035-modifica-municipio-y-conserva-la-busqueda.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-036-modifica-municipio-con-nombre-repetido.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-036-modifica-municipio-con-nombre-repetido.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-037-borra-municipio-desde-el-menu.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-037-borra-municipio-desde-el-menu.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-038-borra-municipio-y-su-provincia.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-038-borra-municipio-y-su-provincia.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-039-no-cambia-el-codigo-de-provincia-con-municipios.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-039-no-cambia-el-codigo-de-provincia-con-municipios.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-040-cambia-municipio-de-provincia.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-040-cambia-municipio-de-provincia.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-041-cambia-municipio-de-provincia-sin-cambiar-el-codigo.guion.md",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/e2e/territorios/test-041-cambia-municipio-de-provincia-sin-cambiar-el-codigo.spec.ts",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/src/styles/s01_utilities/_variables.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/src/styles/s03_base/_system-tokens.scss",
+  "motivo": "No está en ninguna raíz"
+ },
+ {
+  "ruta": "banco/front/src/styles/s05_layouts/_l-flex.scss",
+  "motivo": "No está en ninguna raíz"
+ }
+]
