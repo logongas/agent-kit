@@ -31,6 +31,7 @@ class Nodo:
     checks: list = field(default_factory=list)  # [marca, texto]
     enlaces: list = field(default_factory=list)
     fuentes: list = field(default_factory=list)  # los planes de los que parte (sources)
+    con_fuentes: bool = False  # tiene sources: es un plan, no una fase
     hijos: list = field(default_factory=list)
 
 
@@ -44,8 +45,10 @@ def leer(ruta):
         # Cabecera YAML: solo interesan las fuentes, que no son tareas de este plan
         fin = next((i for i, l in enumerate(lineas[1:], 1) if l.strip() == "---"), 0)
         for linea in lineas[1:fin]:
-            if (fuente := FUENTE.match(linea)) and not fuente[1].startswith("/"):
-                nodo.fuentes.append((ruta.parent / fuente[1].strip()).resolve())
+            if fuente := FUENTE.match(linea):
+                nodo.con_fuentes = True
+                if not fuente[1].startswith("/"):
+                    nodo.fuentes.append((ruta.parent / fuente[1].strip()).resolve())
         lineas = lineas[fin + 1:]
     for linea in lineas:
         marca = VALLA.match(linea)
@@ -80,7 +83,8 @@ def cargar(raiz):
     de fuera son referencias (a otro plan...) y sus checks no son de este.
     Tampoco se siguen los planes de los que parte un fichero (su `sources`),
     aunque estén en la misma carpeta: ya se aplicaron antes y no son tareas de
-    este plan.
+    este plan. Ni los ficheros que tienen `sources`: las fases no lo llevan, así
+    que son otros planes (el siguiente, por ejemplo) que solo se mencionan.
     """
     carpeta = raiz.parent
     arbol = leer(raiz)
@@ -99,7 +103,8 @@ def cargar(raiz):
                 hijo = leer(ruta)
             except OSError:
                 continue
-            fuentes.update(hijo.fuentes)
+            if hijo.con_fuentes:
+                continue
             nodo.hijos.append(hijo)
             pendientes.append(hijo)
     return arbol

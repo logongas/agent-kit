@@ -53,7 +53,8 @@ tareas.md ──► extraer.py ──► un diccionario (raíz, fases, tarea act
   `[❌]`; pendiente, `[ ]`), ignora lo que hay en bloques de código y sigue los enlaces a otros `.md` (las fases:
   `tareas-001.md`…) que estén en la carpeta del fichero raíz o en sus subcarpetas ([ADR-06](ADR.md)). Tampoco sigue los planes
   de los que parte un fichero (los `resource` de `sources` en su cabecera YAML), aunque estén en la misma carpeta: ya
-  están aplicados y no son tareas de este. El árbol se recorre por niveles y cada fichero sale una sola vez, colgando del enlace más
+  están aplicados y no son tareas de este. Ni los ficheros enlazados que tienen `sources`: las fases no lo llevan, así que
+  son otros planes, como el siguiente de la misma carpeta. El árbol se recorre por niveles y cada fichero sale una sola vez, colgando del enlace más
   cercano a la raíz: no hay ciclos ni barras repetidas. El texto de un check es solo su línea: las líneas sangradas de debajo (la explicación de la tarea, sin check, ver `do-plan`) no se añaden. Si empieza por un título en negrita, se enseña solo ese título. Un fichero enlazado sin ningún check no sale. La tarea
   actual es la primera `❌` o, si no hay, la primera pendiente.
 - **`sesion.sesiones(plan)`** da todas las ejecuciones (sesiones) del plan, de la más antigua a la más nueva

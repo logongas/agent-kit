@@ -1,5 +1,5 @@
 ---
-description: Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, por qué de herdr solo queda --panel (que se pasa en la orden de la ventana), por qué solo se siguen los enlaces a la carpeta del plan, por qué hay un --sin-herdr para el sandbox, por qué los tiempos salen de los .aplicado.json del plan, con una fila por ejecución, y por qué solo depende del plan, de esos ficheros y de herdr, y qué se descartó en cada caso.
+description: Por qué agent-progress es un comando del kit en el PATH y no parte del skill, por qué el comando siempre abre una ventana nueva y la abre Python (con solo x-terminal-emulator en Linux y un fichero para saber que ha arrancado), por qué Rich va en un venv que crea el instalador solo si falta o está roto, por qué se instala siempre y no es una aplicación opcional, por qué de herdr solo queda --panel (que se pasa en la orden de la ventana), por qué solo se siguen los enlaces a la carpeta del plan y no los de otros planes que estén en ella, por qué hay un --sin-herdr para el sandbox, por qué los tiempos salen de los .aplicado.json del plan, con una fila por ejecución, y por qué solo depende del plan, de esos ficheros y de herdr, y qué se descartó en cada caso.
 ---
 
 # Decisiones de agent-progress
@@ -42,12 +42,12 @@ Cada decisión lleva un número `ADR-NN` correlativo que no se reutiliza. Cómo 
 **Alternativas descartadas:** mantener `--herdr` para abrir un panel (no se quiere); que el skill pase `--panel $HERDR_PANE_ID` (el skill tendría que saber de herdr); quitar herdr del todo (se pierde el aviso de agente bloqueado); pasar las variables con `env` en la orden de Linux (en Windows `wt.exe` puede no heredar el entorno y habría dos mecanismos).
 **Consecuencias:** dentro de herdr agent-progress se abre en una ventana aparte, no en un panel.
 
-## ADR-06 · Solo se siguen los enlaces a la carpeta del plan y sus subcarpetas
+## ADR-06 · Solo se siguen los enlaces a la carpeta del plan y sus subcarpetas, y no a otros planes
 
-**Contexto:** un plan enlaza sus fases, pero también otros documentos: un plan que continúa otro lo cita con un enlace en su texto. Siguiendo cualquier enlace, las tareas de ese otro plan se sumaban a las barras y podían salir como la tarea actual.
-**Decisión:** `extraer.cargar` solo sigue un enlace si el fichero está en la carpeta del fichero raíz o en una subcarpeta.
-**Alternativas descartadas:** seguir solo los ficheros con nombre de fase (`tareas-NNN.md`), que ata la app a esos nombres y deja fuera las partes con otro nombre; seguir solo los enlaces que están en un check o en una lista, que depende de cómo se redacte cada plan; pedir que los planes no enlacen a otros, que no se puede garantizar.
-**Consecuencias:** las fases y partes de un plan tienen que estar en su carpeta; lo que esté fuera no se cuenta.
+**Contexto:** un plan enlaza sus fases, pero también otros documentos: un plan que continúa otro lo cita con un enlace en su texto. Siguiendo cualquier enlace, las tareas de ese otro plan se sumaban a las barras y podían salir como la tarea actual. Pasa también dentro de una carpeta, cuando tiene varios planes y uno menciona al siguiente.
+**Decisión:** `extraer.cargar` solo sigue un enlace si el fichero está en la carpeta del fichero raíz o en una subcarpeta, y no tiene `sources` en su cabecera YAML: según `do-plan`, las fases solo llevan `description`, así que un fichero con `sources` es otro plan. Tampoco sigue los planes de los que parte el fichero raíz (su `sources`).
+**Alternativas descartadas:** seguir solo los ficheros con nombre de fase (`tareas-NNN.md`), que ata la app a esos nombres y deja fuera las partes con otro nombre; seguir solo los enlaces que están en un check o en una lista, que depende de cómo se redacte cada plan; pedir que los planes no enlacen a otros, que no se puede garantizar; no seguir los ficheros que tengan sus propias fases (`X-001.md`), que también depende de los nombres y no detecta un plan sin fases.
+**Consecuencias:** las fases y partes de un plan tienen que estar en su carpeta y no llevar `sources`; lo demás no se cuenta. En el plan antiguo `2026-12-06-back-nestjs-puente-herdr`, ya aplicado, las fases lo llevan y sus tareas no salen.
 
 ## ADR-07 · Con un plan en el sandbox, `--sin-herdr` quita el estado del agente
 
